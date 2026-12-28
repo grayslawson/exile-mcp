@@ -22,6 +22,8 @@ interface NextToolHintRule {
   isEmpty?: (payload: Record<string, unknown>) => boolean;
   /** Follow-up calls for that empty payload. */
   emptyHints?: readonly NextToolHint[];
+  /** Dynamic follow-up calls for non-empty structured results. */
+  resultHints?: (payload: Record<string, unknown>) => NextToolHint[];
   /** Optional predicate on the error message; omit to match any error. */
   onError?: (message: string) => boolean;
   /** Follow-up calls when the tool errored. */
@@ -547,6 +549,32 @@ export const NEXT_TOOL_HINT_RULES: Readonly<Record<string, NextToolHintRule>> = 
       { tool: "poe2_memory", hint: "check saved paths or session preferences" },
       { tool: "poe2_pob_audit", hint: "audit a PoB2 build export instead" },
     ],
+    resultHints: (p) => {
+      const hints: NextToolHint[] = [];
+      const state =
+        p.state && typeof p.state === "object" && !Array.isArray(p.state)
+          ? (p.state as Record<string, unknown>)
+          : p;
+      const deaths = typeof state.deaths === "number" ? state.deaths : 0;
+      const deathsPerMap = typeof state.deathsPerMap === "number" ? state.deathsPerMap : 0;
+      if (deaths > 0 || deathsPerMap >= 1) {
+        hints.push(
+          { tool: "poe2_map_clear", hint: "check lethal map mods and revive safety" },
+          { tool: "poe2_pob_audit", hint: "audit defences after recent deaths" },
+        );
+      }
+      if (
+        p.suggested_profile_patch &&
+        typeof p.suggested_profile_patch === "object" &&
+        !Array.isArray(p.suggested_profile_patch)
+      ) {
+        hints.push({
+          tool: "poe2_memory",
+          hint: "save detected character profile with action='set_profile'",
+        });
+      }
+      return hints;
+    },
     errorHints: [
       { tool: "poe2_memory", hint: "check saved file paths and league profile" },
       { tool: "poe2_module", hint: 'describe("poe2_client_log") for input options' },
@@ -579,6 +607,10 @@ export function computeNextToolHints(
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return [];
   const obj = payload as Record<string, unknown>;
   if ("next_tools" in obj) return [];
+  const dynamicHints = rule?.resultHints?.(obj);
+  if (dynamicHints && dynamicHints.length > 0) {
+    return dynamicHints.filter((h) => h.tool !== toolName);
+  }
   if (!rule?.isEmpty || !rule.emptyHints?.length) return [];
   if (!rule.isEmpty(obj)) return [];
   return rule.emptyHints.filter((h) => h.tool !== toolName);

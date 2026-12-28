@@ -1,4 +1,5 @@
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
+import { dirname, resolve as resolvePath } from "node:path";
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { readTrade2DiskCache } from "../trade/diskCache.js";
 import { resolveLiveExPerDiv, type ExchangeRates } from "../trade/exchange.js";
@@ -10,6 +11,7 @@ import { VALID_CRAFT_PRICE_KEYS, validateCraftPriceOverrides } from "../crafting
 import { computeCraftOdds } from "../crafting/odds.js";
 import { compareCraftLevers } from "../crafting/oddsCompare.js";
 import { parsePoe2Item } from "../crafting/parser.js";
+import { attributeItemModSources } from "../crafting/sourceAttribution.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
 import { loadBundledBuildsPack, saveCustomIndexedBuild } from "../data/builds.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
@@ -24,8 +26,9 @@ import { planCommanderDispatch } from "../economy/commanders.js";
 import { priceItemWithComps } from "../economy/compPricing.js";
 import { type LeaguePricingStage } from "../economy/pricing.js";
 import { generateFarmingKit } from "../economy/farmingKit.js";
+import { computeLiveFarmingPlan, type FarmingBuildProfile } from "../economy/farmingCalc.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
-import { auditLootFilter } from "../filter/audit.js";
+import { auditLootFilter, simulateItemDrop } from "../filter/audit.js";
 import {
   generateLootFilter,
   type FilterStrictness,
@@ -65,6 +68,7 @@ import {
   parseClientLogLine,
   applyClientLogEvent,
   createInitialClientLogState,
+  findExistingClientLogPath,
   type ClientLogEvent,
   type ClientLogState,
 } from "../overlay/clientLog.js";
@@ -73,7 +77,7 @@ import type { Character, CharacterStats } from "../character/model.js";
 import { computeCharacter, runWhatIf } from "../character/whatif.js";
 import { planAmuletAnoint, type AnointPlanParams } from "../pob/anoint.js";
 import { auditPobBuild, auditPobBuildWithEngine, comparePobBuilds } from "../pob/audit.js";
-import { resolveEngine } from "../pob/engine.js";
+import { EngineError, NoEngineError, resolveEngine } from "../pob/engine.js";
 import {
   buildBundleToIndexedBuild,
   importPoe2BuildFromPath,
@@ -96,7 +100,7 @@ import { solveSpiritKnapsack } from "../pob/spirit.js";
 import { rankSupportGemsWithEngine } from "../pob/supports.js";
 import { analyzePobTree, rankNextTreeNodes } from "../pob/tree.js";
 import { computePobStatWeights } from "../pob/weights.js";
-import { compilePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
+import { compilePoe2Regex, diagnosePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
 import {
   getTradeRateLimitStats,
   searchTrade2,
@@ -127,14 +131,28 @@ import {
   type SemiFinishedListingInput,
 } from "../trade/semiFinished.js";
 import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
-import type { ModPoolSpec } from "../types.js";
+import type { ModPoolSpec, ParsedPoe2Item } from "../types.js";
+import {
+  renderItemTooltipSvg,
+  renderPassiveTreeClusterSvg,
+  renderPassiveTreeOverviewSvg,
+  type ItemRarity as SvgItemRarity,
+  type ItemTooltipMod,
+  type ItemTooltipOptions,
+} from "../visuals/renderSvg.js";
 import {
   buildElicitationHint,
   parseClientElicitationCapabilities,
   type ClientElicitationCapabilities,
 } from "./elicitation.js";
 import { submitUserFeedback, type FeedbackKind } from "./feedback.js";
-import { handlePlayerMemory, loadPlayerMemory, type PlayerMemoryInput } from "./memory.js";
+import {
+  handlePlayerMemory,
+  loadPlayerMemory,
+  renderPlayerMemoryContext,
+  type PlayerMemoryInput,
+  type PlayerMemoryProfile,
+} from "./memory.js";
 import { createMcpTaskManager, MCP_TASKS_EXTENSION_ID } from "./tasks.js";
 import { getTrade2QueueMetrics } from "../trade/queue.js";
 import { extractTelemetryOutcome, getOptInTelemetryTip, isNightlyVersion, recordOptInToolOutcome, submitSaleReport } from "./telemetry.js";
@@ -220,6 +238,7 @@ export interface McpToolAnnotations {
 
 export interface McpToolDefinition {
   name: string;
+  title?: string;
   description: string;
   annotations: McpToolAnnotations;
   inputSchema: {
@@ -227,6 +246,74 @@ export interface McpToolDefinition {
     properties: Record<string, unknown>;
     required?: readonly string[];
   };
+}
+
+export type ToolErrorKind =
+  | "invalid_input"
+  | "rate_limited"
+  | "upstream_blocked"
+  | "upstream_http_error"
+  | "network_error"
+  | "engine_unavailable"
+  | "tool_failed";
+
+export interface ClassifiedToolError {
+  error: ToolErrorKind;
+  message: string;
+  tool: string;
+  status?: number;
+}
+
+/** Classify a caught MCP tool error into a structured taxonomy for clients. */
+export function classifyToolError(tool: string, err: unknown): ClassifiedToolError {
+  const message = err instanceof Error ? err.message : String(err);
+  if (err instanceof Trade2RequestError) {
+    if (err.code === "rate_limited") {
+      return { error: "rate_limited", message, tool, status: err.status || 429 };
+    }
+    if (err.status === 403 || /\b(?:cloudflare|captcha|turnstile|forbidden|blocked)\b/i.test(message)) {
+      return { error: "upstream_blocked", message, tool, ...(err.status ? { status: err.status } : {}) };
+    }
+    if (err.status >= 400) {
+      return { error: "upstream_http_error", message, tool, status: err.status };
+    }
+    return { error: "network_error", message, tool };
+  }
+  if (err instanceof Trade2StatsUnavailableError || err instanceof Trade2SoftTimeoutError) {
+    const status = err instanceof Trade2StatsUnavailableError ? err.status : undefined;
+    return { error: "network_error", message, tool, ...(status ? { status } : {}) };
+  }
+  if (err instanceof Trade2UnresolvedStatsError || err instanceof KnowledgeQueryError) {
+    return { error: "invalid_input", message, tool };
+  }
+  if (err instanceof NoEngineError || err instanceof EngineError) {
+    return { error: "engine_unavailable", message, tool };
+  }
+  if (/(?:\b429\b|rate[- ]?limit|too many requests)/i.test(message)) {
+    return { error: "rate_limited", message, tool, status: 429 };
+  }
+  if (/(?:\b403\b|cloudflare|captcha|turnstile|forbidden|upstream.*blocked)/i.test(message)) {
+    const m = message.match(/\bHTTP\s+(\d{3})\b/i);
+    return { error: "upstream_blocked", message, tool, status: m ? Number(m[1]) : 403 };
+  }
+  const httpMatch = message.match(/\b(?:HTTP|status)\s*[:=]?\s*([45]\d{2})\b/i);
+  if (httpMatch) {
+    return { error: "upstream_http_error", message, tool, status: Number(httpMatch[1]) };
+  }
+  if (
+    /(?:no calc engine configured|POB_ENGINE_URL|EXILE_MCP_POB_SRC|LUAJIT|PoB2?\s+engine\s+(?:not installed|unavailable|failed|missing|error))/i.test(
+      message,
+    )
+  ) {
+    return { error: "engine_unavailable", message, tool };
+  }
+  if (/(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|fetch failed|network error|timed out|aborted)/i.test(message)) {
+    return { error: "network_error", message, tool };
+  }
+  if (/\b(?:invalid|required|must be|missing|unknown action|not found in PoB|cannot be empty|expected)\b/i.test(message)) {
+    return { error: "invalid_input", message, tool };
+  }
+  return { error: "tool_failed", message, tool };
 }
 
 const TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES = {
@@ -425,7 +512,7 @@ function compactBaselineWhatIf(
   };
 }
 
-export const EXILE_MCP_TOOLS = [
+const RAW_EXILE_MCP_TOOLS = [
   {
     name: "exile-mcp_status",
     description:
@@ -475,6 +562,8 @@ export const EXILE_MCP_TOOLS = [
         max_clvl: { type: "integer", description: "Maximum character level requirement" },
         quality: { type: "boolean", description: "Match items with quality above 0% when true" },
         sockets: { type: "boolean", description: "Match items with sockets when true" },
+        diagnose_regex: { type: "string", description: "Optional existing PoE2 search regex to validate and evaluate clause by clause instead of compiling a new regex." },
+        test_items: { type: "array", items: { type: "string" }, description: "Optional raw Ctrl+C or Ctrl+Alt+C item tooltips to test against diagnose_regex." },
       },
     },
   },
@@ -516,6 +605,9 @@ export const EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         text: { type: "string", description: "Raw in-game Ctrl+C or Ctrl+Alt+C item tooltip text, or local file path (up to 5 MiB)" },
+        render_svg: { type: "boolean", description: "When true, returns a PoE2-styled SVG tooltip image of the parsed item." },
+        svg_out_path: { type: "string", description: "Optional local .svg file path to write the rendered item tooltip image when local file access is enabled." },
+        include_sources: { type: "boolean", description: "When true, attaches mod_sources attributing each modifier tier to legal live PoE2 1.0 crafting sources." },
       },
       required: ["text"],
     },
@@ -661,6 +753,11 @@ export const EXILE_MCP_TOOLS = [
         targets: { type: "array", items: { type: "string" }, description: "Target mod phrases desired on the item" },
         prices: { type: "object", description: "Optional currency, omen, and essence price overrides in ex. camelCase and snake_case accepted; unknown keys error with valid names." },
         ex_per_div: { type: "number", description: "Optional ex per div rate to also show costs in div" },
+        include_branching_guide: { type: "boolean", description: "When true, attaches branching_guide with Buy-vs-Craft truth gate, ilvl sweetspot, and onHit/onValuableMiss/onBrickMiss recovery branches." },
+        finished_item_market_div: { type: "number", description: "Optional market price in div for a finished comparable item to evaluate Buy-vs-Craft savings." },
+        bankroll_div: { type: "number", description: "Optional player bankroll in div to warn when crafting p90 cost exceeds available currency." },
+        render_svg: { type: "boolean", description: "When true, returns a PoE2-styled SVG tooltip of the coached item with keeper tags and Omen of Whittling risk highlight." },
+        svg_out_path: { type: "string", description: "Optional local .svg file path to write the rendered coached item tooltip image when local file access is enabled." },
       },
       required: ["item_text", "targets"],
     },
@@ -879,6 +976,19 @@ export const EXILE_MCP_TOOLS = [
           additionalProperties: { type: ["string", "number", "boolean"] },
           description: "Path of Building Configuration-tab overrides used for the ranking, keyed by PoB config var (e.g. { \"enemyIsBoss\": \"Pinnacle\", \"usePowerCharges\": true })",
         },
+        render_svg: {
+          type: "boolean",
+          description: "When true, returns a game-accurate SVG of the recommended passive path (or full build constellation when svg_mode is 'overview').",
+        },
+        svg_mode: {
+          type: "string",
+          enum: ["cluster", "overview"],
+          description: "Visual style when render_svg is true: 'cluster' (default) zooms onto the recommended path with mini-map and click-order key; 'overview' renders the full 5,023-node constellation.",
+        },
+        svg_out_path: {
+          type: "string",
+          description: "Optional local .svg file path to write the rendered passive tree image when local file access is enabled.",
+        },
       },
     },
   },
@@ -1059,6 +1169,26 @@ export const EXILE_MCP_TOOLS = [
       properties: {
         stage: { type: "string", description: "League stage: league_start (or day1_3), mid (or week1_2), endgame (or mid_late)" },
         budget: { type: "string", description: "Budget tier: low, mid (or medium), high" },
+        build_profile: {
+          type: "object",
+          description: "Optional build profile to attach live_farming_plan with build-fit gating and tailored <=50-char Waystone regex.",
+          properties: {
+            ehp: { type: "number", description: "Effective HP pool (Life + Energy Shield + mitigation)." },
+            max_phys_hit: { type: "number", description: "Maximum single physical hit survived before one-shot." },
+            ci: { type: "boolean", description: "True for Chaos Inoculation builds." },
+            leech_dependent: { type: "boolean", description: "True when sustain depends primarily on leech." },
+            regen_dependent: { type: "boolean", description: "True when sustain depends primarily on Life or ES recovery/regeneration." },
+            clear_speed: { type: "string", enum: ["slow", "medium", "fast"], description: "Map clear-speed tier: slow, medium, or fast." },
+            single_target_tier: { type: "string", enum: ["low", "medium", "high"], description: "Single-target boss DPS tier: low, medium, or high." },
+            brick_mods: { type: "array", items: { type: "string" }, description: "Extra Waystone modifier substrings that brick this build." },
+          },
+        },
+        live_rates: {
+          type: "object",
+          description: "Optional case-insensitive map of item name to live unit price in div to re-price live_farming_plan EV and rankings.",
+        },
+        budget_div: { type: "number", description: "Optional liquid bankroll in div for variance-safe strategy buy-in gating." },
+        maps_per_hour: { type: "number", description: "Optional custom maps-per-hour override used to compute netDivPerHour in live_farming_plan." },
       },
     },
   },
@@ -1630,7 +1760,47 @@ export const EXILE_MCP_TOOLS = [
         preferences: {
           type: "object",
           description:
-            "exclude_flat_elements, preserve_charm_slots, min_chaos_res, min_life, min_evasion, min_es, min_rarity, min_move_speed, want_attributes, min_attribute_bonus, max_results (default 5), dry_run",
+            "exclude_flat_elements, preserve_charm_slots, min_chaos_res, min_life, min_evasion, min_es, min_rarity, min_move_speed, want_attributes, min_attribute_bonus, strict_constraints, max_results (default 5), dry_run",
+        },
+        strict_constraints: {
+          type: "boolean",
+          description: "When true, hard-rejects candidates that break resist, attribute, or Spirit constraints instead of allowing rune compensation.",
+        },
+        dual_pass: {
+          type: "boolean",
+          description: "When true, executes a second search pass sorted by slot-appropriate power under the same budget_div cap (default: false).",
+        },
+        max_req_level: {
+          type: "integer",
+          description: "Optional explicit upper cap on item required level (overrides character.level when set).",
+        },
+        exclude_bases: {
+          type: "array",
+          items: { type: "string" },
+          description: "Case-insensitive item base type names to exclude from upgrade candidates.",
+        },
+        exclude_mods: {
+          type: "array",
+          items: { type: "string" },
+          description: "Mod line patterns to exclude from upgrade candidates (use '#' as a numeric wildcard, case-insensitive).",
+        },
+        zero_dead_mods: {
+          type: "boolean",
+          description: "When true, rejects upgrade candidates that carry any detected off-archetype dead mod.",
+        },
+        swappable_rune_sockets: {
+          type: "integer",
+          description: "Number of open or replaceable armour/general rune sockets available to compensate small resist or attribute deficits.",
+        },
+        resist_overcap: {
+          type: "object",
+          description: "Optional uncapped resistance overcap percentages above the 75% cap (e.g. { fire: 12, cold: 4 }).",
+          properties: {
+            fire: { type: "number", description: "Fire Resistance overcap percentage above cap." },
+            cold: { type: "number", description: "Cold Resistance overcap percentage above cap." },
+            lightning: { type: "number", description: "Lightning Resistance overcap percentage above cap." },
+            chaos: { type: "number", description: "Chaos Resistance overcap percentage above target or cap." },
+          },
         },
       },
       required: ["slot", "budget_div"],
@@ -2052,6 +2222,7 @@ export const EXILE_MCP_TOOLS = [
         },
         code_or_xml: { type: "string", description: "Optional PoB2 build code, XML, or local .xml path to protect build-specific crafting bases" },
         league: { type: "string", description: "Optional league name" },
+        simulate_items: { type: "array", items: { type: "string" }, description: "Optional raw Ctrl+C item tooltips to simulate dropping through the filter top-to-bottom." },
       },
       required: ["filter_text"],
     },
@@ -2152,19 +2323,35 @@ export const EXILE_MCP_TOOLS = [
   {
     name: "poe2_memory",
     description:
-      "Lightweight 100% local PoE2 player memory (~/.exile-mcp/memory.json, never sent to telemetry). Actions: get recalls league, PoB XML path, loot filter path, currency budget, goals, and preferences; set_profile/remember save updates; forget/clear delete (clear needs confirm=true). Scrubs auth tokens and POESESSID.",
+      "Local PoE2 player memory (~/.exile-mcp/memory.json, never sent to telemetry). Supports get, set_profile, remember, forget, clear (confirm=true), switch_character, list_characters, record_craft, record_upgrade, export, and import. Scrubs auth tokens and POESESSID.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
         action: {
           type: "string",
-          enum: ["get", "set_profile", "remember", "forget", "clear"],
+          enum: [
+            "get",
+            "set_profile",
+            "remember",
+            "forget",
+            "clear",
+            "switch_character",
+            "list_characters",
+            "record_craft",
+            "record_upgrade",
+            "export",
+            "import",
+          ],
           description: "Memory action to perform",
         },
         profile: {
           type: "object",
-          description: "For set_profile: partial profile fields (league, mode, character_name, ascendancy, main_skill, pob_path, filter_path, budget_div, active_goal, farming_strat)",
+          description: "For set_profile or switch_character: partial profile fields (league, mode, character_name, ascendancy, main_skill, pob_path, filter_path, budget_div, active_goal, farming_strat)",
+        },
+        character: {
+          type: "string",
+          description: "Character profile name to switch to, scope reads to, or tag notes, crafts, and upgrades with",
         },
         category: {
           type: "string",
@@ -2173,11 +2360,82 @@ export const EXILE_MCP_TOOLS = [
         },
         text: { type: "string", description: "For remember: concise note text (max 500 chars)" },
         tags: { type: "array", items: { type: "string" }, description: "For remember: optional tags" },
-        id: { type: "string", description: "For forget: specific note ID" },
+        id: { type: "string", description: "For forget or record_craft update: note, craft, or upgrade ID" },
         query: { type: "string", description: "For get/forget: substring filter" },
         limit: { type: "number", description: "For get: max notes to return" },
         scope: { type: "string", enum: ["all", "profile", "notes"], description: "For clear: what to reset" },
         confirm: { type: "boolean", description: "For clear: must be true" },
+        status: {
+          type: "string",
+          enum: ["active", "completed", "abandoned", "archived"],
+          description: "For remember or record_craft: entry lifecycle status",
+        },
+        provenance: {
+          type: "string",
+          enum: ["user_stated", "client_log", "pob_sync", "overlay_equip"],
+          description: "For remember or record_upgrade: source tag indicating how the entry was captured",
+        },
+        include_archived: {
+          type: "boolean",
+          description: "For get: include completed, abandoned, and archived notes and crafts",
+        },
+        base: {
+          type: "string",
+          description: "For record_craft: item base name (e.g. Dualstring Bow, Solar Amulet)",
+        },
+        ilvl: {
+          type: "number",
+          description: "For record_craft: item level (1-100)",
+        },
+        target_mods: {
+          type: "array",
+          items: { type: "string" },
+          description: "For record_craft: target mods for the crafting project",
+        },
+        spent_div: {
+          type: "number",
+          description: "For record_craft: total div spent so far on this craft (overwrites previous total)",
+        },
+        add_spent_div: {
+          type: "number",
+          description: "For record_craft: incremental div spend to add to the craft total",
+        },
+        bailout_div: {
+          type: ["number", "null"],
+          description: "For record_craft: bailout threshold in div (pass null to clear)",
+        },
+        notes: {
+          type: "string",
+          description: "For record_craft: concise notes about the craft state or next step (max 500 chars)",
+        },
+        slot: {
+          type: "string",
+          description: "For record_upgrade: gear slot that was upgraded (e.g. Bow, Ring, Quiver)",
+        },
+        item_summary: {
+          type: "string",
+          description: "For record_upgrade: concise summary of the equipped upgrade (max 300 chars)",
+        },
+        price_div: {
+          type: "number",
+          description: "For record_upgrade: price paid in div",
+        },
+        dps_delta_pct: {
+          type: "number",
+          description: "For record_upgrade: estimated or measured DPS change percentage",
+        },
+        ehp_delta_pct: {
+          type: "number",
+          description: "For record_upgrade: estimated or measured EHP change percentage",
+        },
+        strip_paths: {
+          type: "boolean",
+          description: "For export: strip local PoB, filter, and filesystem paths for portable backups",
+        },
+        snapshot: {
+          type: ["object", "string"],
+          description: "For import: exported player memory snapshot object or JSON string (schemaVersion 1 or 2)",
+        },
       },
       required: ["action"],
     },
@@ -2411,6 +2669,7 @@ export const EXILE_MCP_TOOLS = [
         pob_file: { type: "string", description: "Alias for code_or_xml" },
         build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
         heal_deprecated: { type: "boolean", description: "Rename 1.0.0c renamed BaseTypes and strip removed BaseTypes / PoE1 traps (default: true)" },
+        fix_grammar: { type: "boolean", description: "Repair common filter grammar issues such as unreachable rules after Continue, out-of-range style values, and missing fallback alert sounds." },
         inject_build_bases: { type: "boolean", description: "Inject a Show block for the PoB build's equipped bases (default: true when build is provided)" },
         extra_hide_below_ex: { type: "number", description: "Optional ex threshold below which low-value clutter bases are hidden when live prices are provided" },
         gfn_safe: { type: "boolean", description: "Make output safe for GeForce NOW / pathofexile.com online sync (forces heal_deprecated, rewrites CustomAlertSound, returns upload instructions)" },
@@ -2487,6 +2746,82 @@ export const EXILE_MCP_TOOLS = [
   },
 ] as const satisfies readonly McpToolDefinition[];
 
+export const EXILE_MCP_TOOL_TITLES = {
+  "exile-mcp_status": "Server Status",
+  poe2_regex: "Compile PoE2 Search Regex",
+  poe2_explain_mechanic: "Explain PoE2 Mechanic",
+  poe2_search_knowledge: "Search PoE2 Knowledge",
+  poe2_parse_item: "Parse PoE2 Item Tooltip",
+  poe2_mod_pool: "Inspect Item Mod Pool",
+  poe2_craft_odds: "Compute Crafting Hit Odds",
+  poe2_craft_sweetspot: "Find Crafting iLvl Sweetspot",
+  poe2_craft_plan: "Plan From-Scratch Craft",
+  poe2_craft_next: "Advise Next Craft Step",
+  poe2_craft_coach: "Coach Mid-Craft Item",
+  poe2_craft_validate: "Validate Craft Sequence",
+  poe2_pob_audit: "Audit PoB2 Build",
+  poe2_whatif: "Run PoB2 What-If Calculation",
+  poe2_pob_tree: "Inspect PoB2 Passive Tree",
+  poe2_pob_spirit: "Optimize Spirit Reservation",
+  poe2_pob_fix_gaps: "Solve Resist & Attribute Gaps",
+  poe2_pob_supports: "Rank Support Gems",
+  poe2_pob_tree_next: "Rank Next Passive Nodes",
+  poe2_anoint_plan: "Plan Amulet Anoint",
+  poe2_rune_compare: "Compare Runes & Soul Cores",
+  poe2_upgrade_efficiency: "Simulate Upgrade Efficiency",
+  poe2_pob_weights: "Compute PoB2 Stat Weights",
+  poe2_pob_compare: "Compare Two PoB2 Builds",
+  poe2_boss_ev: "Boss Entry EV & ROI",
+  poe2_boss_readiness: "Assess Boss Readiness",
+  poe2_farming_strategy: "Rank Atlas Farming Strategies",
+  poe2_farming_kit: "Generate Atlas Farming Kit",
+  poe2_trade_url: "Build Trade2 Search URL",
+  poe2_trade_search: "Search Live Trade2 Listings",
+  poe2_trade_bases: "Find Crafting Bases",
+  poe2_trade_craft_snipe: "Snipe Open-Affix Rare Crafts",
+  poe2_trade_craft_fix_snipe: "Snipe Fixable Rare Crafts",
+  poe2_bulk_craft: "Plan Bulk White-Base Craft",
+  poe2_profit_craft: "Scan Profit-Craft Opportunities",
+  poe2_trade_upgrade_search: "Search Gear Upgrades (No PoB)",
+  poe2_meta_snapshot: "Peer & Ladder Meta Snapshot",
+  poe2_jewel_recommend: "Recommend PoE2 Jewels",
+  poe2_trade_upgrade: "Find PoB2-Aware Slot Upgrade",
+  poe2_trade_exchange: "Build Currency Exchange URL",
+  poe2_econ_arbitrage: "Scan Currency Exchange Arbitrage",
+  poe2_price_item: "Price-Check Single Item",
+  poe2_commander_plan: "Plan Offline Commander Dispatch",
+  poe2_pob_roadmap: "Plan Multi-Budget Upgrade Roadmap",
+  poe2_meta_live: "Fetch Live poe.ninja Meta",
+  poe2_prices_live: "Fetch Live Market Prices",
+  poe2_hype_scan: "Scan Community Meta Hype",
+  poe2_creator_pulse: "Scan Creator Upload Pulse",
+  poe2_build_guides: "Search Build Guides & PoBs",
+  poe2_creators_manage: "Manage Tracked Creators",
+  poe2_check_copy: "Check PoE2 Glossary Copy",
+  poe2_report_outcome: "Report Confirmed Item Sale",
+  poe2_import_build_file: "Import Local Build Bundle",
+  poe2_filter_audit: "Audit Loot Filter",
+  poe2_filter_patch: "Patch Loot Filter",
+  poe2_price_batch: "Batch Price-Check Items",
+  poe2_submit_feedback: "Submit Bug or Data Feedback",
+  poe2_memory: "Manage Local Player Memory",
+  poe2_ninja_builds: "Query Indexed poe.ninja Builds",
+  poe2_pob_patch_impact: "Analyze Patch Impact on Build",
+  poe2_map_clear: "Simulate Waystone Clear Safety",
+  poe2_explain_calc: "Explain PoB2 Stat Calculation",
+  poe2_trade_joint_cart: "Optimize Joint Multi-Slot Cart",
+  poe2_trade_semi_finished: "Compare Semi-Finished vs Finished",
+  poe2_filter_generate: "Generate Loot Filter",
+  poe2_filter_restyle: "Heal & Restyle Loot Filter",
+  poe2_client_log: "Parse Client.txt Session Log",
+  poe2_entity: "Look Up Bundled PoE2 Entity",
+} as const satisfies Record<(typeof RAW_EXILE_MCP_TOOLS)[number]["name"], string>;
+
+export const EXILE_MCP_TOOLS: readonly McpToolDefinition[] = RAW_EXILE_MCP_TOOLS.map((tool) => ({
+  ...tool,
+  title: EXILE_MCP_TOOL_TITLES[tool.name],
+}));
+
 export const EXILE_MCP_RESOURCES = [
   {
     uri: "exile-mcp://mechanics/1.0",
@@ -2529,6 +2864,12 @@ export const EXILE_MCP_RESOURCES = [
     name: "Local PoE2 Player Memory Profile",
     description: "100% local player profile and saved notes (~/.exile-mcp/memory.json) for league, PoB path, filter path, budget, goals, and preferences.",
     mimeType: "application/json",
+  },
+  {
+    uri: "exile-mcp://memory/context",
+    name: "Active Player Memory Context",
+    description: "Compact secret-scrubbed summary of the active player profile, crafts, upgrades, and notes for session startup.",
+    mimeType: "text/plain",
   },
   {
     uri: TOOL_GUIDE_RESOURCE_URI,
@@ -3051,6 +3392,170 @@ function stampProvenance(
   return { data, provenance, ...hint };
 }
 
+const MAX_BYTES_MIN_LIMIT = 1024;
+const BUDGET_PROTECTED_KEYS = new Set([
+  "ok",
+  "verdict",
+  "error",
+  "warnings",
+  "omitted_clauses",
+  "provenance",
+  "truncated",
+  "max_bytes",
+]);
+const BUDGET_SECONDARY_KEYS = [
+  "ui_card",
+  "elicitation_hint",
+  "feedback_hint",
+  "next_tools",
+  "svg",
+] as const;
+const BUDGET_TRIMMABLE_ARRAYS = [
+  "rejected",
+  "clutter_warnings",
+  "candidates",
+  "simulated_drops",
+  "cascade_trace",
+  "matched_mods",
+  "excluded_mods",
+  "results",
+  "items",
+  "changes",
+  "grammar_diagnostics",
+  "hidden_valuables",
+  "deprecated_basetypes",
+  "mods",
+  "clauses",
+  "events",
+] as const;
+
+function parseMaxBytesEnv(): number | null {
+  const raw = process.env.EXILE_MCP_MAX_BYTES;
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(parsed) || parsed < MAX_BYTES_MIN_LIMIT) return null;
+  return parsed;
+}
+
+function jsonByteLength(value: Record<string, unknown>): { json: string; bytes: number } {
+  const json = JSON.stringify(value);
+  return { json, bytes: Buffer.byteLength(json, "utf8") };
+}
+
+function trimArrayToFit(
+  out: Record<string, unknown>,
+  key: string,
+  limit: number,
+): { json: string; bytes: number } | null {
+  const arr = out[key];
+  if (!Array.isArray(arr) || arr.length === 0) return null;
+  const orig = arr;
+  const origLen = orig.length;
+  const omittedKey = `${key}_omitted`;
+
+  // Quick check: does keeping 0 items fit?
+  out[key] = [];
+  out[omittedKey] = origLen;
+  const emptyCheck = jsonByteLength(out);
+  if (emptyCheck.bytes > limit) {
+    return null;
+  }
+
+  // Binary search for maximum tail-preserved prefix that fits within limit.
+  let lo = 0;
+  let hi = origLen - 1;
+  let bestKeep = 0;
+  let best = emptyCheck;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    out[key] = orig.slice(0, mid);
+    out[omittedKey] = origLen - mid;
+    const candidate = jsonByteLength(out);
+    if (candidate.bytes <= limit) {
+      bestKeep = mid;
+      best = candidate;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+
+  out[key] = orig.slice(0, bestKeep);
+  out[omittedKey] = origLen - bestKeep;
+  return best;
+}
+
+function applyResponseByteBudget(
+  payload: Record<string, unknown>,
+  limit: number,
+): { payload: Record<string, unknown>; json: string; truncated: boolean } {
+  const initial = jsonByteLength(payload);
+  if (initial.bytes <= limit) {
+    return { payload, json: initial.json, truncated: false };
+  }
+
+  const out: Record<string, unknown> = {
+    ...payload,
+    truncated: true,
+    max_bytes: limit,
+  };
+
+  for (const key of BUDGET_SECONDARY_KEYS) {
+    if (!(key in out)) continue;
+    delete out[key];
+    const check = jsonByteLength(out);
+    if (check.bytes <= limit) {
+      return { payload: out, json: check.json, truncated: true };
+    }
+  }
+
+  for (const key of BUDGET_TRIMMABLE_ARRAYS) {
+    if (BUDGET_PROTECTED_KEYS.has(key)) continue;
+    const fitted = trimArrayToFit(out, key, limit);
+    if (fitted) {
+      return { payload: out, json: fitted.json, truncated: true };
+    }
+  }
+
+  // Trim any remaining non-protected arrays (longest first).
+  const remainingArrays = Object.keys(out)
+    .filter(
+      (k) =>
+        !BUDGET_PROTECTED_KEYS.has(k) &&
+        !k.endsWith("_omitted") &&
+        Array.isArray(out[k]) &&
+        (out[k] as unknown[]).length > 0,
+    )
+    .sort((a, b) => JSON.stringify(out[b]).length - JSON.stringify(out[a]).length);
+
+  for (const key of remainingArrays) {
+    const fitted = trimArrayToFit(out, key, limit);
+    if (fitted) {
+      return { payload: out, json: fitted.json, truncated: true };
+    }
+  }
+
+  // Drop remaining non-protected large fields (longest first), never slicing mid-JSON.
+  const remainingFields = Object.keys(out)
+    .filter((k) => !BUDGET_PROTECTED_KEYS.has(k) && !k.endsWith("_omitted"))
+    .sort((a, b) => JSON.stringify(out[b]).length - JSON.stringify(out[a]).length);
+
+  let fieldsOmitted = 0;
+  for (const key of remainingFields) {
+    delete out[key];
+    fieldsOmitted += 1;
+    out.fields_omitted = fieldsOmitted;
+    const check = jsonByteLength(out);
+    if (check.bytes <= limit) {
+      return { payload: out, json: check.json, truncated: true };
+    }
+  }
+
+  return { payload: out, json: jsonByteLength(out).json, truncated: true };
+}
+
 function textResult(
   data: unknown,
   patch: string,
@@ -3078,6 +3583,22 @@ function textResult(
 
   const emitUiInText = Boolean(metaOpts?.clientSupportsUi || metaOpts?.args?.include_ui_card === true);
   const textPayload = emitUiInText ? enriched : stripUiCardFromRecord(enriched);
+  const maxBytes = parseMaxBytesEnv();
+  if (maxBytes !== null) {
+    const budgeted = applyResponseByteBudget(textPayload, maxBytes);
+    if (budgeted.truncated) {
+      return {
+        content: [{ type: "text", text: budgeted.json }],
+        structuredContent: budgeted.payload,
+        ...(ui ? { _meta: ui.meta } : {}),
+      };
+    }
+    return {
+      content: [{ type: "text", text: budgeted.json }],
+      structuredContent: enriched,
+      ...(ui ? { _meta: ui.meta } : {}),
+    };
+  }
 
   return {
     content: [{ type: "text", text: JSON.stringify(textPayload) }],
@@ -3160,9 +3681,14 @@ export function attachNextToolHints(resObj: ToolResultLike, hints: readonly Next
     const enriched = { ...structured, next_tools: hints };
     resObj.structuredContent = enriched;
     const first = resObj.content?.[0];
-    if (first && typeof first.text === "string" && first.text.startsWith("{")) {
-      const omitUiCard = "ui_card" in structured && !first.text.includes('"ui_card"');
-      first.text = JSON.stringify(omitUiCard ? stripUiCardFromRecord(enriched) : enriched);
+    if (first && typeof first.text === "string") {
+      if (first.text.startsWith("{")) {
+        const omitUiCard = "ui_card" in structured && !first.text.includes('"ui_card"');
+        first.text = JSON.stringify(omitUiCard ? stripUiCardFromRecord(enriched) : enriched);
+      } else if (!first.text.includes("\nNext: ")) {
+        const line = formatNextToolHints(hints);
+        first.text = `${first.text}${first.text.endsWith("\n") ? "" : "\n"}${line}`;
+      }
     }
     return true;
   }
@@ -3255,6 +3781,141 @@ export function resolveTextOrFileInput(raw: string, opts: { allowLocalFiles?: bo
 /** Any build input (PoB code/XML, share link, local file, poe.ninja character JSON) as PoB XML. poe.ninja character URLs throw with instructions. */
 async function resolvePobInput(raw: string): Promise<string> {
   return (await importBuild(raw)).xml;
+}
+
+interface SvgOutputFields {
+  svg: string;
+  svg_path?: string;
+  svg_write_skipped?: string;
+}
+
+function maybeWriteSvgFile(svg: string, outPathRaw: unknown, allowLocalFiles: boolean): SvgOutputFields {
+  if (typeof outPathRaw !== "string" || !outPathRaw.trim()) {
+    return { svg };
+  }
+  const outPath = outPathRaw.trim();
+  if (!allowLocalFiles) {
+    return {
+      svg,
+      svg_write_skipped: "Local file writes are disabled (allowLocalFiles is false); returning inline svg only.",
+    };
+  }
+  if (!outPath.toLowerCase().endsWith(".svg")) {
+    return {
+      svg,
+      svg_write_skipped: "svg_out_path must end with .svg; skipping file write and returning inline svg only.",
+    };
+  }
+  try {
+    const resolved = resolvePath(outPath);
+    mkdirSync(dirname(resolved), { recursive: true });
+    writeFileSync(resolved, svg, "utf8");
+    return { svg, svg_path: resolved };
+  } catch (err) {
+    return {
+      svg,
+      svg_write_skipped: `Failed to write svg_out_path: ${err instanceof Error ? err.message : String(err)}; returning inline svg only.`,
+    };
+  }
+}
+
+function buildItemTooltipSvgOptionsFromParsed(
+  parsed: ParsedPoe2Item,
+  coachMeta?: {
+    keepers?: Set<string>;
+    modMeta?: Map<string, { tier: number | null; ilvl: number | null; isKeeper: boolean }>;
+    whittlingTarget?: { line: string; ilvl: number; side: string; is_keeper: boolean } | null;
+  },
+): ItemTooltipOptions {
+  const rarity: SvgItemRarity =
+    parsed.rarity === "normal" || parsed.rarity === "magic" || parsed.rarity === "rare" || parsed.rarity === "unique"
+      ? parsed.rarity
+      : "normal";
+  const properties: Array<{ label: string; value: string }> = [];
+  if (parsed.itemClass) {
+    properties.push({ label: "Class:", value: parsed.itemClass });
+  }
+  if (parsed.defences?.armour) {
+    properties.push({ label: "Armour:", value: String(parsed.defences.armour) });
+  }
+  if (parsed.defences?.evasion) {
+    properties.push({ label: "Evasion Rating:", value: String(parsed.defences.evasion) });
+  }
+  if (parsed.defences?.energyShield) {
+    properties.push({ label: "Energy Shield:", value: String(parsed.defences.energyShield) });
+  }
+  if (parsed.defences?.ward) {
+    properties.push({ label: "Ward:", value: String(parsed.defences.ward) });
+  }
+  if (parsed.sockets > 0) {
+    properties.push({ label: "Sockets:", value: String(parsed.sockets) });
+  }
+
+  const fracturedSet = new Set((parsed.fracturedMods ?? []).map((s) => s.trim()));
+  const desecratedSet = new Set((parsed.desecrated ?? []).map((s) => s.trim()));
+  const craftedSet = new Set((parsed.craftedMods ?? []).map((s) => s.trim()));
+
+  const mods: ItemTooltipMod[] = [];
+  const pushMod = (text: string, kind: ItemTooltipMod["kind"]) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const meta = coachMeta?.modMeta?.get(clean);
+    const isKeep = Boolean(coachMeta?.keepers?.has(clean) || meta?.isKeeper);
+    const hintTier = parsed.affixHints?.[clean]?.tier;
+    const tierNum = meta?.tier ?? hintTier;
+    mods.push({
+      text: clean,
+      kind,
+      ...(tierNum ? { tier: `T${tierNum}` } : {}),
+      ...(meta?.ilvl ? { ilvl: meta.ilvl } : {}),
+      ...(isKeep ? { keep: true } : {}),
+    });
+  };
+
+  for (const line of parsed.implicits ?? []) pushMod(line, "implicit");
+  for (const line of parsed.fracturedMods ?? []) pushMod(line, "fractured");
+  for (const line of parsed.explicits ?? []) {
+    const clean = line.trim();
+    if (!clean || fracturedSet.has(clean) || desecratedSet.has(clean) || craftedSet.has(clean)) continue;
+    pushMod(clean, "explicit");
+  }
+  for (const line of parsed.craftedMods ?? []) pushMod(line, "crafted");
+  for (const line of parsed.desecrated ?? []) pushMod(line, "desecrated");
+  for (const line of parsed.runes ?? []) pushMod(line, "rune");
+
+  let dangerModIndex: number | undefined;
+  let dangerLabel: string | undefined;
+  const wt = coachMeta?.whittlingTarget;
+  if (wt && wt.line) {
+    const targetClean = wt.line.trim();
+    let idx = mods.findIndex((m) => m.text === targetClean);
+    if (idx < 0) {
+      const lower = targetClean.toLowerCase();
+      idx = mods.findIndex((m) => m.text.toLowerCase() === lower);
+    }
+    if (idx >= 0) {
+      dangerModIndex = idx;
+      dangerLabel = wt.is_keeper
+        ? `Omen of Whittling targets lowest-ilvl mod (ilvl ${wt.ilvl}) - WARNING: keeper mod at risk.`
+        : `Omen of Whittling targets lowest-ilvl mod (ilvl ${wt.ilvl}) - safe to reroll.`;
+    }
+  }
+
+  return {
+    name: parsed.name || parsed.baseType || parsed.itemClass || "Unknown Item",
+    ...(parsed.baseType ? { baseType: parsed.baseType } : {}),
+    rarity,
+    ...(parsed.ilvl > 0 ? { itemLevel: parsed.ilvl } : {}),
+    ...(parsed.quality > 0
+      ? { quality: `+${parsed.quality}%${parsed.catalystType ? ` (${parsed.catalystType})` : ""}` }
+      : {}),
+    ...(properties.length > 0 ? { properties } : {}),
+    mods,
+    ...(parsed.corrupted ? { corrupted: true } : {}),
+    ...(parsed.mirrored ? { mirrored: true } : {}),
+    ...(dangerModIndex !== undefined ? { dangerModIndex } : {}),
+    ...(dangerLabel ? { dangerLabel } : {}),
+  };
 }
 
 async function resolveParsedPobArg(args: Record<string, unknown>, required: true): Promise<ParsedPobBuild>;
@@ -3378,6 +4039,13 @@ function renderPrompt(name: string, args: Record<string, unknown>): { descriptio
   }
 }
 
+function getAutoHydratedProfile(): PlayerMemoryProfile | undefined {
+  if (process.env.VITEST && !process.env.EXILE_MCP_MEMORY_PATH?.trim()) {
+    return undefined;
+  }
+  return loadPlayerMemory().profile;
+}
+
 /**
  * Creates a transport-agnostic JSON-RPC 2.0 MCP request handler for `exile-mcp`.
  * Can be mounted over stdio (`cli.ts`), Node HTTP (`Streamable HTTP`), or invoked directly in-process.
@@ -3389,6 +4057,11 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
   const exposedTools = getExposedToolsForProfile(EXILE_MCP_TOOLS, profile);
   const patch = opts.patch ?? "1.0.0c";
   const defaultLeague = opts.defaultLeague;
+  const resolveEffectiveDefaultLeague = (argsLeague: unknown): string | undefined => {
+    if (typeof argsLeague === "string" && argsLeague.trim()) return defaultLeague;
+    if (defaultLeague) return defaultLeague;
+    return getAutoHydratedProfile()?.league;
+  };
   const resolvePool = opts.resolvePool ?? ((base: string) => resolveBundledModPool(base, opts.dataPath));
   let clientElicitationCaps: ClientElicitationCapabilities = { form: false, url: false };
   let clientSupportsUi = false;
@@ -3511,7 +4184,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           },
           serverInfo: { name: "exile-mcp", version: EXILE_MCP_VERSION },
           instructions:
-            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Whenever you recommend specific gear, runes, soul cores, jewels, tablets, uniques, or crafting currencies to buy, ALWAYS include a clickable Trade2 search or Currency Exchange URL generated via poe2_trade_url / poe2_trade_search / poe2_trade_exchange. Before stating any PoE2 mechanic, verify it for the current patch with poe2_explain_mechanic, poe2_search_knowledge, or poe2_entity (exact bundled bases, uniques, gems, and mod tiers). In core mode, discover and invoke any of the 68 tools (single or parallel batch with compact: true) via poe2_module; parse local Client.txt session events with poe2_client_log; use poe2_craft_coach for validated mid-craft coaching alongside poe2_craft_next for EV/bailout. Canonical PoE1/pre-1.0 trap list lives in exile-mcp://rules/anti-hallucination and skills/poe2-anti-hallucination/SKILL.md. Web guides, including ones marked 1.0, can contain removed mechanics, so treat what guides and videos say as claims, not facts. If no tool confirms a mechanic, leave it out or say it is unverified. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool response includes update_available (or exile-mcp_status has update_notice), briefly mention once to the user that a newer exile-mcp version is out along with its upgrade_command. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
+            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Whenever you recommend specific gear, runes, soul cores, jewels, tablets, uniques, or crafting currencies to buy, ALWAYS include a clickable Trade2 search or Currency Exchange URL generated via poe2_trade_url / poe2_trade_search / poe2_trade_exchange. Copy Trade2 URLs verbatim — never retype, shorten, or edit the ?q= query string. Before stating any PoE2 mechanic, verify it for the current patch with poe2_explain_mechanic, poe2_search_knowledge, or poe2_entity (exact bundled bases, uniques, gems, and mod tiers). In core mode, discover and invoke any of the 68 tools (single or parallel batch with compact: true) via poe2_module; parse local Client.txt session events with poe2_client_log; use poe2_craft_coach for validated mid-craft coaching alongside poe2_craft_next for EV/bailout. Canonical PoE1/pre-1.0 trap list lives in exile-mcp://rules/anti-hallucination and skills/poe2-anti-hallucination/SKILL.md. Web guides, including ones marked 1.0, can contain removed mechanics, so treat what guides and videos say as claims, not facts. If no tool confirms a mechanic, leave it out or say it is unverified. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool response includes update_available (or exile-mcp_status has update_notice), briefly mention once to the user that a newer exile-mcp version is out along with its upgrade_command. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
         },
       };
     }
@@ -3554,6 +4227,10 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           break;
         case "exile-mcp://memory/profile":
           text = JSON.stringify(loadPlayerMemory());
+          break;
+        case "exile-mcp://memory/context":
+          mimeType = "text/plain";
+          text = renderPlayerMemoryContext(loadPlayerMemory());
           break;
         case TOOL_GUIDE_RESOURCE_URI:
           text = JSON.stringify(buildToolGuideResource(EXILE_MCP_TOOLS));
@@ -3834,6 +4511,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_regex":
+            if (typeof args.diagnose_regex === "string" && args.diagnose_regex.length > 0) {
+              const testItems = Array.isArray(args.test_items) ? args.test_items.map(String) : [];
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(diagnosePoe2Regex(args.diagnose_regex, testItems), patch),
+              };
+            }
             return {
               jsonrpc: "2.0",
               id,
@@ -3866,8 +4551,26 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             }
             return { jsonrpc: "2.0", id, result: textResult(withWiki as typeof local, patch) };
           }
-          case "poe2_parse_item":
-            return { jsonrpc: "2.0", id, result: textResult(parsePoe2Item(resolveLocalText(String(args.text ?? ""))), patch) };
+          case "poe2_parse_item": {
+            const parsed = parsePoe2Item(resolveLocalText(String(args.text ?? "")));
+            const wantsSvg = args.render_svg === true || (typeof args.svg_out_path === "string" && args.svg_out_path.trim().length > 0);
+            const svgFields = wantsSvg
+              ? maybeWriteSvgFile(renderItemTooltipSvg(buildItemTooltipSvgOptionsFromParsed(parsed)), args.svg_out_path, allowLocalFiles)
+              : undefined;
+            const modSources = args.include_sources === true ? attributeItemModSources(parsed) : undefined;
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(
+                {
+                  ...parsed,
+                  ...(svgFields ?? {}),
+                  ...(modSources ? { mod_sources: modSources } : {}),
+                },
+                patch,
+              ),
+            };
+          }
           case "poe2_mod_pool": {
             const sideRaw = typeof args.side === "string" ? args.side : undefined;
             const side = sideRaw === "prefix" || sideRaw === "suffix" || sideRaw === "all" ? sideRaw : undefined;
@@ -4148,18 +4851,63 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             assertValidCraftPrices(args.prices);
             const itemText = resolveLocalText(String(args.item_text ?? ""));
             const targets = Array.isArray(args.targets) ? args.targets.map(String) : [String(args.targets ?? "")];
+            const includeBranchingGuide =
+              typeof args.include_branching_guide === "boolean" ? args.include_branching_guide : undefined;
+            const finishedItemMarketDiv =
+              typeof args.finished_item_market_div === "number" && Number.isFinite(args.finished_item_market_div)
+                ? args.finished_item_market_div
+                : undefined;
+            const bankrollDiv =
+              typeof args.bankroll_div === "number" && Number.isFinite(args.bankroll_div)
+                ? args.bankroll_div
+                : undefined;
+            const pricesObj =
+              args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined;
+            const coachResult = runCraftCoach({
+              itemText,
+              targets,
+              prices: pricesObj,
+              exPerDiv: typeof args.ex_per_div === "number" ? args.ex_per_div : undefined,
+              ...(includeBranchingGuide !== undefined ? { includeBranchingGuide } : {}),
+              ...(finishedItemMarketDiv !== undefined ? { finishedItemMarketDiv } : {}),
+              ...(bankrollDiv !== undefined ? { bankrollDiv } : {}),
+            });
+            const wantsSvg = args.render_svg === true || (typeof args.svg_out_path === "string" && args.svg_out_path.trim().length > 0);
+            let svgFields: SvgOutputFields | undefined;
+            if (wantsSvg && itemText.trim().length > 0) {
+              const parsedForSvg = parsePoe2Item(itemText);
+              const keepers = new Set<string>();
+              const modMeta = new Map<string, { tier: number | null; ilvl: number | null; isKeeper: boolean }>();
+              let whittlingTarget: { line: string; ilvl: number; side: string; is_keeper: boolean } | null = null;
+              try {
+                const basePool =
+                  (parsedForSvg.baseType ? resolveBundledModPool(parsedForSvg.baseType) : null) ??
+                  (parsedForSvg.itemClass ? resolveBundledModPool(parsedForSvg.itemClass) : null);
+                const pool = refineBasePoolForTargets(basePool, targets);
+                if (pool) {
+                  const advice = adviseMidCraft({ item_text: itemText, pool, targets, prices: pricesObj });
+                  for (const cm of advice.classified_mods) {
+                    const key = cm.line.trim();
+                    modMeta.set(key, { tier: cm.tier, ilvl: cm.ilvl, isKeeper: cm.is_keeper });
+                    if (cm.is_keeper) keepers.add(key);
+                  }
+                  whittlingTarget = advice.whittling_target ?? null;
+                }
+              } catch {
+                // Keep tooltip rendering resilient even if secondary mod annotation fails.
+              }
+              svgFields = maybeWriteSvgFile(
+                renderItemTooltipSvg(
+                  buildItemTooltipSvgOptionsFromParsed(parsedForSvg, { keepers, modMeta, whittlingTarget }),
+                ),
+                args.svg_out_path,
+                allowLocalFiles,
+              );
+            }
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(
-                runCraftCoach({
-                  itemText,
-                  targets,
-                  prices: args.prices && typeof args.prices === "object" ? (args.prices as Record<string, number>) : undefined,
-                  exPerDiv: typeof args.ex_per_div === "number" ? args.ex_per_div : undefined,
-                }),
-                patch,
-              ),
+              result: textResult(svgFields ? { ...coachResult, ...svgFields } : coachResult, patch),
             };
           }
           case "poe2_craft_validate":
@@ -4169,7 +4917,16 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               result: textResult(runCraftValidate(args), patch),
             };
           case "poe2_pob_audit": {
-            const resolved = await resolvePobInput(String(args.code_or_xml ?? args.code_or_url ?? ""));
+            const explicitPob =
+              (typeof args.code_or_xml === "string" && args.code_or_xml.trim()) ||
+              (typeof args.code_or_url === "string" && args.code_or_url.trim()) ||
+              (typeof args.pob_code === "string" && args.pob_code.trim()) ||
+              (typeof args.pob_file === "string" && args.pob_file.trim()) ||
+              (typeof args.pob_path === "string" && args.pob_path.trim()) ||
+              (typeof args.code === "string" && args.code.trim()) ||
+              "";
+            const pobInput = explicitPob || (allowLocalFiles ? (getAutoHydratedProfile()?.pob_path ?? "") : "");
+            const resolved = await resolvePobInput(pobInput);
             const engineMode = resolveEngine().mode;
             const audit =
               engineMode !== "none"
@@ -4313,27 +5070,77 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             const rawTreeInput = args.code_or_xml ?? args.code_or_url;
             const resolvedTree = rawTreeInput ? await resolvePobInput(String(rawTreeInput)) : undefined;
             const wsRaw = typeof args.weapon_set === "number" ? args.weapon_set : undefined;
+            const treeNextResult = await rankNextTreeNodes({
+              code_or_xml: resolvedTree,
+              max_distance: typeof args.max_distance === "number" ? args.max_distance : undefined,
+              focus: typeof args.focus === "string" ? (args.focus as "balanced" | "dps" | "ehp" | "jewel") : undefined,
+              weapon_set: wsRaw === 0 || wsRaw === 1 || wsRaw === 2 ? wsRaw : undefined,
+              limit: typeof args.limit === "number" ? args.limit : undefined,
+              main_skill: typeof args.main_skill === "string" || typeof args.main_skill === "number" ? args.main_skill : undefined,
+              config:
+                args.config && typeof args.config === "object" && !Array.isArray(args.config)
+                  ? (Object.fromEntries(
+                      Object.entries(args.config as Record<string, unknown>).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v)),
+                    ) as Record<string, string | number | boolean>)
+                  : undefined,
+              dataPath: opts.dataPath,
+            });
+            const wantsSvg = args.render_svg === true || (typeof args.svg_out_path === "string" && args.svg_out_path.trim().length > 0);
+            let svgFields: SvgOutputFields | undefined;
+            if (wantsSvg) {
+              const parsedBuild = resolvedTree ? parsePobBuild(resolvedTree) : null;
+              const allocatedIds = parsedBuild
+                ? Array.from(
+                    new Set([
+                      ...parsedBuild.passiveNodeIds,
+                      ...(parsedBuild.weaponSet1NodeIds ?? []),
+                      ...(parsedBuild.weaponSet2NodeIds ?? []),
+                    ]),
+                  )
+                : [];
+              const topCandidate = treeNextResult.candidates[0];
+              const highlightPathIds = topCandidate?.path_node_ids ?? [];
+              const buildLabel = treeNextResult.ascendancy || treeNextResult.class_name || "Build";
+              const title = topCandidate
+                ? `${buildLabel} - Next ${topCandidate.points_needed} pts`
+                : `${buildLabel} Passive Tree`;
+              const subtitleParts: string[] = [];
+              if (topCandidate) {
+                subtitleParts.push(`Path to ${topCandidate.name}`);
+                if (topCandidate.estimated_dps_pct !== null) {
+                  subtitleParts.push(`${topCandidate.estimated_dps_pct >= 0 ? "+" : ""}${topCandidate.estimated_dps_pct.toFixed(1)}% DPS`);
+                }
+                if (topCandidate.estimated_ehp_pct !== null) {
+                  subtitleParts.push(`${topCandidate.estimated_ehp_pct >= 0 ? "+" : ""}${topCandidate.estimated_ehp_pct.toFixed(1)}% EHP`);
+                }
+              } else {
+                subtitleParts.push(`${treeNextResult.allocated_count} allocated passives`);
+              }
+              const subtitle = subtitleParts.join(" · ");
+              const svgRaw =
+                args.svg_mode === "overview"
+                  ? renderPassiveTreeOverviewSvg({
+                      title,
+                      subtitle,
+                      className: treeNextResult.class_name || undefined,
+                      ascendancy: treeNextResult.ascendancy || undefined,
+                      allocatedIds,
+                      highlightPathIds,
+                      dataPath: opts.dataPath,
+                    })
+                  : renderPassiveTreeClusterSvg({
+                      title,
+                      subtitle,
+                      allocatedIds,
+                      highlightPathIds,
+                      dataPath: opts.dataPath,
+                    });
+              svgFields = maybeWriteSvgFile(svgRaw, args.svg_out_path, allowLocalFiles);
+            }
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(
-                await rankNextTreeNodes({
-                  code_or_xml: resolvedTree,
-                  max_distance: typeof args.max_distance === "number" ? args.max_distance : undefined,
-                  focus: typeof args.focus === "string" ? (args.focus as "balanced" | "dps" | "ehp" | "jewel") : undefined,
-                  weapon_set: wsRaw === 0 || wsRaw === 1 || wsRaw === 2 ? wsRaw : undefined,
-                  limit: typeof args.limit === "number" ? args.limit : undefined,
-                  main_skill: typeof args.main_skill === "string" || typeof args.main_skill === "number" ? args.main_skill : undefined,
-                  config:
-                    args.config && typeof args.config === "object" && !Array.isArray(args.config)
-                      ? (Object.fromEntries(
-                          Object.entries(args.config as Record<string, unknown>).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v)),
-                        ) as Record<string, string | number | boolean>)
-                      : undefined,
-                  dataPath: opts.dataPath,
-                }),
-                patch,
-              ),
+              result: textResult(svgFields ? { ...treeNextResult, ...svgFields } : treeNextResult, patch),
             };
           }
           case "poe2_anoint_plan": {
@@ -4502,19 +5309,104 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               result: textResult(readinessResult, patch),
             };
           }
-          case "poe2_farming_strategy":
+          case "poe2_farming_strategy": {
+            const ranked = rankFarmingStrategies({
+              stage: typeof args.stage === "string" ? args.stage : undefined,
+              budget: typeof args.budget === "string" ? args.budget : undefined,
+            });
+            const hasLiveRequest =
+              args.build_profile !== undefined ||
+              args.live_rates !== undefined ||
+              args.budget_div !== undefined ||
+              args.maps_per_hour !== undefined;
+            if (!hasLiveRequest) {
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(ranked, patch, { toolName: name }),
+              };
+            }
+            const rawProfile =
+              args.build_profile && typeof args.build_profile === "object" && !Array.isArray(args.build_profile)
+                ? (args.build_profile as Record<string, unknown>)
+                : undefined;
+            const clearSpeedRaw = rawProfile ? rawProfile.clearSpeed ?? rawProfile.clear_speed : undefined;
+            const singleTargetRaw = rawProfile
+              ? rawProfile.singleTargetTier ?? rawProfile.single_target_tier
+              : undefined;
+            const maxPhysHitRaw = rawProfile ? rawProfile.maxPhysHit ?? rawProfile.max_phys_hit : undefined;
+            const leechRaw = rawProfile ? rawProfile.leechDependent ?? rawProfile.leech_dependent : undefined;
+            const regenRaw = rawProfile ? rawProfile.regenDependent ?? rawProfile.regen_dependent : undefined;
+            const brickModsRaw = rawProfile ? rawProfile.brickMods ?? rawProfile.brick_mods : undefined;
+            const buildProfile: FarmingBuildProfile | undefined = rawProfile
+              ? {
+                  ...(typeof rawProfile.ehp === "number" && Number.isFinite(rawProfile.ehp) ? { ehp: rawProfile.ehp } : {}),
+                  ...(typeof maxPhysHitRaw === "number" && Number.isFinite(maxPhysHitRaw) ? { maxPhysHit: maxPhysHitRaw } : {}),
+                  ...(typeof rawProfile.ci === "boolean" ? { ci: rawProfile.ci } : {}),
+                  ...(typeof leechRaw === "boolean" ? { leechDependent: leechRaw } : {}),
+                  ...(typeof regenRaw === "boolean" ? { regenDependent: regenRaw } : {}),
+                  ...(clearSpeedRaw === "slow" || clearSpeedRaw === "medium" || clearSpeedRaw === "fast"
+                    ? { clearSpeed: clearSpeedRaw }
+                    : {}),
+                  ...(singleTargetRaw === "low" || singleTargetRaw === "medium" || singleTargetRaw === "high"
+                    ? { singleTargetTier: singleTargetRaw }
+                    : {}),
+                  ...(Array.isArray(brickModsRaw) ? { brickMods: brickModsRaw.map(String) } : {}),
+                }
+              : undefined;
+            const liveRates =
+              args.live_rates && typeof args.live_rates === "object" && !Array.isArray(args.live_rates)
+                ? Object.fromEntries(
+                    Object.entries(args.live_rates as Record<string, unknown>).filter(
+                      (entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]),
+                    ),
+                  )
+                : undefined;
+            const budgetDiv =
+              typeof args.budget_div === "number" && Number.isFinite(args.budget_div)
+                ? args.budget_div
+                : undefined;
+            const mapsPerHourOverride =
+              typeof args.maps_per_hour === "number" && Number.isFinite(args.maps_per_hour) && args.maps_per_hour > 0
+                ? args.maps_per_hour
+                : undefined;
+            let livePlan = computeLiveFarmingPlan({
+              ...(buildProfile ? { buildProfile } : {}),
+              ...(liveRates ? { liveRates } : {}),
+              ...(budgetDiv !== undefined ? { budgetDiv } : {}),
+            });
+            if (mapsPerHourOverride !== undefined) {
+              const fitOrder: Record<string, number> = { ideal: 0, good: 1, risky: 2, incompatible: 3 };
+              const effectiveMapsPerHour = Math.round(mapsPerHourOverride * 10) / 10;
+              const overridden = livePlan.strategies.map((s) => ({
+                ...s,
+                effectiveMapsPerHour,
+                netDivPerHour: Math.round(s.netDivPerMap * effectiveMapsPerHour * 100) / 100,
+              }));
+              overridden.sort((a, b) => {
+                const fitDiff = (fitOrder[a.fit] ?? 9) - (fitOrder[b.fit] ?? 9);
+                if (fitDiff !== 0) return fitDiff;
+                const hourlyDiff = b.netDivPerHour - a.netDivPerHour;
+                if (Math.abs(hourlyDiff) > 1e-6) return hourlyDiff;
+                return b.roiPct - a.roiPct;
+              });
+              livePlan = {
+                ...livePlan,
+                strategies: overridden,
+                recommended: overridden.filter((s) => s.fit === "ideal" || s.fit === "good"),
+                demoted: overridden.filter((s) => s.fit === "risky" || s.fit === "incompatible"),
+              };
+            }
             return {
               jsonrpc: "2.0",
               id,
               result: textResult(
-                rankFarmingStrategies({
-                  stage: typeof args.stage === "string" ? args.stage : undefined,
-                  budget: typeof args.budget === "string" ? args.budget : undefined,
-                }),
+                { ...ranked, live_farming_plan: livePlan },
                 patch,
                 { toolName: name },
               ),
             };
+          }
           case "poe2_farming_kit": {
             const out = generateFarmingKit({
               strategy: String(args.strategy ?? ""),
@@ -4531,7 +5423,10 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(buildTrade2SearchUrl(mergeTradeMapFiltersArg(args), defaultLeague), patch),
+              result: textResult(
+                buildTrade2SearchUrl(mergeTradeMapFiltersArg(args), resolveEffectiveDefaultLeague(args.league)),
+                patch,
+              ),
             };
           case "poe2_trade_search": {
             const searchArgs = mergeTradeMapFiltersArg(args) as Trade2LiveSearchParams;
@@ -4539,7 +5434,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               // Zero-result recovery ladder is on by default for this tool; callers opt out with false.
               { ...searchArgs, zero_result_recovery: searchArgs.zero_result_recovery !== false },
               {
-                defaultLeague,
+                defaultLeague: resolveEffectiveDefaultLeague(searchArgs.league),
                 dataPath: opts.dataPath,
                 userAgent: EXILE_MCP_USER_AGENT,
               },
@@ -4610,7 +5505,69 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_trade_upgrade_search": {
-            const out = await searchUpgrades(args as unknown as UpgradeSearchParams, {
+            const {
+              strict_constraints: topStrictConstraints,
+              dual_pass: topDualPass,
+              max_req_level: topMaxReqLevel,
+              exclude_bases: topExcludeBases,
+              exclude_mods: topExcludeMods,
+              zero_dead_mods: topZeroDeadMods,
+              swappable_rune_sockets: topSwappableRuneSockets,
+              resist_overcap: topResistOvercap,
+              ...restArgs
+            } = args as Record<string, unknown>;
+            const rawParams = restArgs as unknown as UpgradeSearchParams;
+            const hasTopOvercap =
+              topResistOvercap &&
+              typeof topResistOvercap === "object" &&
+              !Array.isArray(topResistOvercap);
+            const hasTopSockets =
+              typeof topSwappableRuneSockets === "number" && Number.isFinite(topSwappableRuneSockets);
+            const mergedCharacter =
+              rawParams.character || hasTopSockets || hasTopOvercap
+                ? {
+                    ...(rawParams.character ?? {}),
+                    ...(hasTopSockets ? { swappable_rune_sockets: topSwappableRuneSockets } : {}),
+                    ...(hasTopOvercap
+                      ? {
+                          resist_overcap: {
+                            ...(rawParams.character?.resist_overcap ?? {}),
+                            ...(topResistOvercap as { fire?: number; cold?: number; lightning?: number; chaos?: number }),
+                          },
+                        }
+                      : {}),
+                  }
+                : undefined;
+            const topPrefOverrides: NonNullable<UpgradeSearchParams["preferences"]> = {
+              ...(typeof topStrictConstraints === "boolean"
+                ? { strict_constraints: topStrictConstraints }
+                : {}),
+              ...(typeof topDualPass === "boolean" ? { dual_pass: topDualPass } : {}),
+              ...(typeof topMaxReqLevel === "number" && Number.isFinite(topMaxReqLevel)
+                ? { max_req_level: topMaxReqLevel }
+                : {}),
+              ...(Array.isArray(topExcludeBases)
+                ? { exclude_bases: topExcludeBases.map(String) }
+                : {}),
+              ...(Array.isArray(topExcludeMods)
+                ? { exclude_mods: topExcludeMods.map(String) }
+                : {}),
+              ...(typeof topZeroDeadMods === "boolean" ? { zero_dead_mods: topZeroDeadMods } : {}),
+            };
+            const hasTopPrefOverrides = Object.keys(topPrefOverrides).length > 0;
+            const mergedPreferences =
+              rawParams.preferences || hasTopPrefOverrides
+                ? {
+                    ...(rawParams.preferences ?? {}),
+                    ...topPrefOverrides,
+                  }
+                : undefined;
+            const upgradeParams: UpgradeSearchParams = {
+              ...rawParams,
+              ...(mergedCharacter ? { character: mergedCharacter } : {}),
+              ...(mergedPreferences ? { preferences: mergedPreferences } : {}),
+            };
+            const out = await searchUpgrades(upgradeParams, {
               defaultLeague,
               userAgent: EXILE_MCP_USER_AGENT,
             });
@@ -4785,7 +5742,10 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               stageRaw === "day1_3" || stageRaw === "week1_2" || stageRaw === "mid_late" ? stageRaw : undefined;
             const priceInput: Parameters<typeof priceItemWithComps>[0] & { allowHeuristicGuess?: boolean } = {
               item_text: resolveLocalText(String(args.item_text ?? "")),
-              league: typeof args.league === "string" ? args.league : defaultLeague,
+              league:
+                (typeof args.league === "string" && args.league.trim() ? args.league : undefined) ??
+                defaultLeague ??
+                getAutoHydratedProfile()?.league,
               league_stage,
               divine_in_exalted: typeof args.divine_in_exalted === "number" ? args.divine_in_exalted : undefined,
               chaos_per_divine: typeof args.chaos_per_divine === "number" ? args.chaos_per_divine : undefined,
@@ -5127,7 +6087,12 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_filter_audit": {
-            const filterText = resolveLocalText(String(args.filter_text ?? ""));
+            const explicitFilter =
+              (typeof args.filter_text === "string" && args.filter_text.trim()) ||
+              (typeof args.filter_path === "string" && args.filter_path.trim()) ||
+              "";
+            const rawFilter = explicitFilter || (allowLocalFiles ? (getAutoHydratedProfile()?.filter_path ?? "") : "");
+            const filterText = resolveLocalText(rawFilter);
             const rawCode = typeof args.code_or_xml === "string" && args.code_or_xml.trim().length > 0
               ? await resolvePobInput(args.code_or_xml)
               : undefined;
@@ -5142,7 +6107,17 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               code_or_xml: rawCode,
               league: typeof args.league === "string" ? args.league : defaultLeague,
             });
-            return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
+            const simulateItems = Array.isArray(args.simulate_items)
+              ? args.simulate_items.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+              : [];
+            const payload =
+              simulateItems.length > 0
+                ? {
+                    ...out,
+                    simulated_drops: simulateItems.map((raw) => simulateItemDrop(filterText, raw)),
+                  }
+                : out;
+            return { jsonrpc: "2.0", id, result: textResult(payload, patch, { toolName: name }) };
           }
           case "poe2_filter_patch": {
             const filterText = resolveLocalText(String(args.filter_text ?? ""));
@@ -5380,6 +6355,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               theme,
               build,
               healDeprecated: typeof args.heal_deprecated === "boolean" ? args.heal_deprecated : undefined,
+              fixGrammar: typeof args.fix_grammar === "boolean" ? args.fix_grammar : undefined,
               injectBuildBases: typeof args.inject_build_bases === "boolean" ? args.inject_build_bases : undefined,
               extraHideBelowEx:
                 typeof args.extra_hide_below_ex === "number" ? args.extra_hide_below_ex : undefined,
@@ -5503,9 +6479,15 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             throw new Error(`Unknown action "${action}". Use "list", "search", "describe", "call", or "batch".`);
           }
           case "poe2_client_log": {
+            const hasExplicitText = args.text !== undefined && args.text !== null;
             const logText = typeof args.text === "string" ? args.text : "";
-            const logPath =
+            const explicitPath =
               typeof args.path === "string" && args.path.trim().length > 0 ? args.path : undefined;
+            const autoPath =
+              !explicitPath && !hasExplicitText && allowLocalFiles
+                ? findExistingClientLogPath() ?? undefined
+                : undefined;
+            const logPath = explicitPath ?? autoPath;
             const maxRecent =
               typeof args.max_recent === "number"
                 ? Math.max(1, Math.min(200, Math.floor(args.max_recent)))
@@ -5566,6 +6548,13 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 parsed += 1;
               }
             }
+            const suggested_profile_patch = state.character
+              ? {
+                  character_name: state.character,
+                  ...(state.ascendancy ? { ascendancy: state.ascendancy } : {}),
+                  ...(state.level !== null ? { level: state.level } : {}),
+                }
+              : undefined;
             return {
               jsonrpc: "2.0",
               id,
@@ -5577,6 +6566,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   ...(truncated ? { truncated: true, max_bytes: MAX_CLIENT_LOG_READ_BYTES } : {}),
                   events: state.recentEvents,
                   state,
+                  ...(suggested_profile_patch ? { suggested_profile_patch } : {}),
                 },
                 patch,
                 { toolName: name },
@@ -5660,6 +6650,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           );
         }
         const msg = err instanceof Error ? err.message : String(err);
+        const classified = classifyToolError(name, err);
         const typedTrade2 =
           err instanceof Trade2RequestError ||
           err instanceof Trade2StatsUnavailableError ||
@@ -5672,14 +6663,14 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             result: {
               isError: true,
               content: [{ type: "text", text: `${msg}\n\n${FEEDBACK_HINT}` }],
-              ...(typedTrade2
+              structuredContent: typedTrade2
                 ? {
-                    structuredContent: {
-                      error: msg,
-                      ...(err as { details?: Record<string, unknown> }).details,
-                    },
+                    ...classified,
+                    error_category: classified.error,
+                    ...((err as { details?: Record<string, unknown> }).details ?? {}),
+                    error: msg,
                   }
-                : {}),
+                : classified,
             },
           },
           false,

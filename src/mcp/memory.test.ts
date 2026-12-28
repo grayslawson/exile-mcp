@@ -6,15 +6,25 @@ import {
   getPlayerMemoryPath,
   handlePlayerMemory,
   loadPlayerMemory,
+  MAX_MEMORY_CRAFTS,
   MAX_MEMORY_FILE_BYTES,
   MAX_MEMORY_NOTE_CHARS,
   MAX_MEMORY_NOTES,
+  MAX_MEMORY_UPGRADES,
+  MEMORY_SCHEMA_VERSION,
+  renderPlayerMemoryContext,
   scrubMemorySecrets,
+  type PlayerMemoryClearResult,
+  type PlayerMemoryExportResult,
+  type PlayerMemoryForgetResult,
   type PlayerMemoryGetResult,
+  type PlayerMemoryImportResult,
+  type PlayerMemoryListCharactersResult,
+  type PlayerMemoryRecordCraftResult,
+  type PlayerMemoryRecordUpgradeResult,
   type PlayerMemoryRememberResult,
   type PlayerMemorySetProfileResult,
-  type PlayerMemoryForgetResult,
-  type PlayerMemoryClearResult,
+  type PlayerMemorySwitchCharacterResult,
 } from "./memory.js";
 
 const tempDirs: string[] = [];
@@ -87,7 +97,7 @@ describe("player memory system", () => {
       profile: Record<string, unknown>;
       notes: unknown[];
     };
-    expect(raw.schemaVersion).toBe(1);
+    expect(raw.schemaVersion).toBe(MEMORY_SCHEMA_VERSION);
     expect(raw.profile.league).toBe("Conquerors of Wraeclast");
     expect(raw.notes).toHaveLength(1);
 
@@ -399,12 +409,479 @@ describe("player memory system", () => {
   it("gracefully degrades on corrupt or oversized memory files", () => {
     const { memoryPath } = createTempMemoryPath();
 
+    const expectedEmpty = {
+      schemaVersion: MEMORY_SCHEMA_VERSION,
+      active_character: "default",
+      characters: {},
+      profile: {},
+      notes: [],
+      crafts: [],
+      upgrades: [],
+    };
+
     // Corrupt JSON
     writeFileSync(memoryPath, "{not valid json", "utf8");
-    expect(loadPlayerMemory({ memoryPath })).toEqual({ schemaVersion: 1, profile: {}, notes: [] });
+    expect(loadPlayerMemory({ memoryPath })).toEqual(expectedEmpty);
 
     // Oversized file (>256 KiB)
     writeFileSync(memoryPath, "x".repeat(MAX_MEMORY_FILE_BYTES + 1024), "utf8");
-    expect(loadPlayerMemory({ memoryPath })).toEqual({ schemaVersion: 1, profile: {}, notes: [] });
+    expect(loadPlayerMemory({ memoryPath })).toEqual(expectedEmpty);
+  });
+
+  it("migrates schema v1 memory files cleanly to v2 with synced active profile and secret scrubbing", () => {
+    const { memoryPath } = createTempMemoryPath();
+    const fakeHex = "f0e1d2c3b4a5968778695a4b3c2d1e0f";
+    const v1Doc = {
+      schemaVersion: 1,
+      profile: {
+        league: "Dawn of the Hunt",
+        character_name: "HuntDeadeye",
+        ascendancy: "Deadeye",
+        main_skill: "Lightning Arrow",
+        budget_div: 12.5,
+        active_goal: `Check trade POESESSID=${fakeHex}`,
+      },
+      notes: [
+        {
+          id: "mem_v1_1",
+          category: "goal",
+          text: "Hit 75 chaos res before T16",
+          tags: ["res"],
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    };
+    writeFileSync(memoryPath, JSON.stringify(v1Doc, null, 2), "utf8");
+
+    const migrated = loadPlayerMemory({ memoryPath });
+    expect(migrated.schemaVersion).toBe(2);
+    expect(migrated.active_character).toBe("HuntDeadeye");
+    expect(migrated.profile.ascendancy).toBe("Deadeye");
+    expect(migrated.profile.active_goal).toContain("[redacted-poesessid]");
+    expect(migrated.profile.active_goal).not.toContain(fakeHex);
+    expect(migrated.characters.HuntDeadeye).toEqual(migrated.profile);
+    expect(migrated.notes).toHaveLength(1);
+    expect(migrated.notes[0]?.league).toBe("Dawn of the Hunt");
+    expect(migrated.notes[0]?.character).toBe("HuntDeadeye");
+    expect(migrated.crafts).toEqual([]);
+    expect(migrated.upgrades).toEqual([]);
+
+    // Persisting after an update writes v2 cleanly without losing migrated data
+    handlePlayerMemory({ action: "set_profile", profile: { budget_div: 15 } }, { memoryPath });
+    const rawDisk = JSON.parse(readFileSync(memoryPath, "utf8")) as { schemaVersion: number; active_character: string };
+    expect(rawDisk.schemaVersion).toBe(2);
+    expect(rawDisk.active_character).toBe("HuntDeadeye");
+  });
+
+  it("supports multi-character switching, case-insensitive lookup, listing, and scoped reads", () => {
+    const { memoryPath } = createTempMemoryPath();
+
+    const s1 = handlePlayerMemory(
+      {
+        action: "switch_character",
+        character: "StormDeadeye",
+        league: "Conquerors of Wraeclast",
+        ascendancy: "Deadeye",
+        main_skill: "Lightning Arrow",
+        budget_div: 20,
+      },
+      { memoryPath },
+    ) as PlayerMemorySwitchCharacterResult;
+    expect(s1.created).toBe(true);
+    expect(s1.active_character).toBe("StormDeadeye");
+    expect(s1.profile.ascendancy).toBe("Deadeye");
+
+    handlePlayerMemory(
+      { action: "remember", category: "goal", text: "Cap crit on Dualstring Bow" },
+      { memoryPath },
+    );
+
+    const s2 = handlePlayerMemory(
+      {
+        action: "switch_character",
+        character: "ArbiterInvoker",
+        league: "Conquerors of Wraeclast",
+        ascendancy: "Invoker",
+        main_skill: "Ice Strike",
+        budget_div: 50,
+      },
+      { memoryPath },
+    ) as PlayerMemorySwitchCharacterResult;
+    expect(s2.created).toBe(true);
+    expect(s2.previous_character).toBe("StormDeadeye");
+    expect(s2.character_count).toBe(2);
+
+    handlePlayerMemory(
+      { action: "remember", category: "gear", text: "Craft +3 melee amulet" },
+      { memoryPath },
+    );
+
+    const list = handlePlayerMemory({ action: "list_characters" }, { memoryPath }) as PlayerMemoryListCharactersResult;
+    expect(list.count).toBe(2);
+    expect(list.active_character).toBe("ArbiterInvoker");
+    expect(list.characters[0]?.name).toBe("ArbiterInvoker");
+    expect(list.characters[0]?.active).toBe(true);
+    expect(list.characters[1]?.name).toBe("StormDeadeye");
+    expect(list.characters[1]?.main_skill).toBe("Lightning Arrow");
+
+    // Case-insensitive switch back reuses existing profile
+    const back = handlePlayerMemory(
+      { action: "switch_character", character: "stormdeadeye" },
+      { memoryPath },
+    ) as PlayerMemorySwitchCharacterResult;
+    expect(back.created).toBe(false);
+    expect(back.active_character).toBe("StormDeadeye");
+    expect(back.profile.budget_div).toBe(20);
+
+    // Filter get by character
+    const invokerOnly = handlePlayerMemory(
+      { action: "get", character: "ArbiterInvoker" },
+      { memoryPath },
+    ) as PlayerMemoryGetResult;
+    expect(invokerOnly.profile.ascendancy).toBe("Invoker");
+    expect(invokerOnly.notes.map((n) => n.text)).toEqual(["Craft +3 melee amulet"]);
+  });
+
+  it("manages craft and upgrade ledgers with spend accumulation, secret scrubbing, and caps", () => {
+    const { memoryPath } = createTempMemoryPath();
+    let tick = 1_700_000_000_000;
+    const nowImpl = () => new Date((tick += 1000));
+    const fakeHex = "0123456789abcdef0123456789abcdef";
+
+    handlePlayerMemory(
+      { action: "set_profile", profile: { league: "Conquerors of Wraeclast", ascendancy: "Deadeye" } },
+      { memoryPath, nowImpl },
+    );
+
+    // Create craft
+    const c1 = handlePlayerMemory(
+      {
+        action: "record_craft",
+        base: "Dualstring Bow",
+        ilvl: 82,
+        target_mods: ["+2 Arrows", "T1 Flat Lightning"],
+        spent_div: 5.5,
+        bailout_div: 25,
+        notes: `Check craft POESESSID=${fakeHex}`,
+      },
+      { memoryPath, nowImpl },
+    ) as PlayerMemoryRecordCraftResult;
+    expect(c1.created).toBe(true);
+    expect(c1.craft.spent_div).toBe(5.5);
+    expect(c1.craft.bailout_div).toBe(25);
+    expect(c1.craft.status).toBe("active");
+    expect(c1.craft.notes).toContain("[redacted-poesessid]");
+    expect(c1.craft.notes).not.toContain(fakeHex);
+
+    // Update craft by base and accumulate spend with add_spent_div
+    const c1Update = handlePlayerMemory(
+      {
+        action: "record_craft",
+        base: "dualstring bow",
+        add_spent_div: 4.25,
+      },
+      { memoryPath, nowImpl },
+    ) as PlayerMemoryRecordCraftResult;
+    expect(c1Update.created).toBe(false);
+    expect(c1Update.craft.id).toBe(c1.craft.id);
+    expect(c1Update.craft.spent_div).toBe(9.75);
+    expect(c1Update.craft.bailout_div).toBe(25);
+
+    // Clear bailout_div and mark completed by id
+    const c1Done = handlePlayerMemory(
+      {
+        action: "record_craft",
+        id: c1.craft.id,
+        bailout_div: null,
+        status: "completed",
+      },
+      { memoryPath, nowImpl },
+    ) as PlayerMemoryRecordCraftResult;
+    expect(c1Done.craft.status).toBe("completed");
+    expect(c1Done.craft.bailout_div).toBeUndefined();
+
+    // Record upgrades (positive and negative deltas)
+    const u1 = handlePlayerMemory(
+      {
+        action: "record_upgrade",
+        slot: "Bow",
+        item_summary: "920 eDPS +2 arrow Dualstring Bow",
+        price_div: 22,
+        dps_delta_pct: 18.4,
+        ehp_delta_pct: -2.1,
+        provenance: "pob_sync",
+      },
+      { memoryPath, nowImpl },
+    ) as PlayerMemoryRecordUpgradeResult;
+    expect(u1.upgrade.provenance).toBe("pob_sync");
+    expect(u1.upgrade.dps_delta_pct).toBe(18.4);
+    expect(u1.upgrade.ehp_delta_pct).toBe(-2.1);
+
+    // Default get hides completed craft; include_archived shows it
+    const activeOnly = handlePlayerMemory({ action: "get" }, { memoryPath }) as PlayerMemoryGetResult;
+    expect(activeOnly.crafts).toHaveLength(0);
+    expect(activeOnly.archived_crafts_count).toBe(1);
+    expect(activeOnly.upgrades).toHaveLength(1);
+
+    const withArchived = handlePlayerMemory(
+      { action: "get", include_archived: true },
+      { memoryPath },
+    ) as PlayerMemoryGetResult;
+    expect(withArchived.crafts).toHaveLength(1);
+
+    // Forget craft and upgrade by id
+    const forgotCraft = handlePlayerMemory({ action: "forget", id: c1.craft.id }, { memoryPath }) as PlayerMemoryForgetResult;
+    expect(forgotCraft.removed_count).toBe(1);
+    const forgotUpg = handlePlayerMemory({ action: "forget", id: u1.upgrade.id }, { memoryPath }) as PlayerMemoryForgetResult;
+    expect(forgotUpg.removed_count).toBe(1);
+
+    // Enforce MAX_MEMORY_CRAFTS cap (evicting non-active first)
+    handlePlayerMemory(
+      { action: "record_craft", base: "KeepActiveBase", status: "active", spent_div: 1 },
+      { memoryPath, nowImpl },
+    );
+    for (let i = 0; i < MAX_MEMORY_CRAFTS; i++) {
+      handlePlayerMemory(
+        { action: "record_craft", base: `CraftBase-${i}`, status: i === 0 ? "abandoned" : "active", spent_div: 1 },
+        { memoryPath, nowImpl },
+      );
+    }
+    const craftState = handlePlayerMemory({ action: "get", include_archived: true }, { memoryPath }) as PlayerMemoryGetResult;
+    expect(craftState.total_crafts).toBe(MAX_MEMORY_CRAFTS);
+    expect(craftState.crafts.some((c) => c.base === "KeepActiveBase")).toBe(true);
+    expect(craftState.crafts.some((c) => c.base === "CraftBase-0")).toBe(false);
+
+    // Enforce MAX_MEMORY_UPGRADES cap
+    for (let i = 0; i < MAX_MEMORY_UPGRADES + 5; i++) {
+      handlePlayerMemory(
+        { action: "record_upgrade", slot: "Ring", item_summary: `Upgrade #${i}` },
+        { memoryPath, nowImpl },
+      );
+    }
+    const upgState = handlePlayerMemory({ action: "get" }, { memoryPath }) as PlayerMemoryGetResult;
+    expect(upgState.total_upgrades).toBe(MAX_MEMORY_UPGRADES);
+    expect(upgState.upgrades.some((u) => u.item_summary === "Upgrade #0")).toBe(false);
+    expect(upgState.upgrades.some((u) => u.item_summary === `Upgrade #${MAX_MEMORY_UPGRADES + 4}`)).toBe(true);
+  });
+
+  it("auto-archives previous league notes and crafts when set_profile changes league", () => {
+    const { memoryPath } = createTempMemoryPath();
+
+    handlePlayerMemory(
+      { action: "set_profile", profile: { league: "League Alpha", ascendancy: "Deadeye" } },
+      { memoryPath },
+    );
+    handlePlayerMemory(
+      { action: "remember", category: "goal", text: "Kill Arbiter", provenance: "client_log" },
+      { memoryPath },
+    );
+    handlePlayerMemory(
+      { action: "remember", category: "farm", text: "Already done note", status: "completed" },
+      { memoryPath },
+    );
+    handlePlayerMemory(
+      { action: "record_craft", base: "Solar Amulet", spent_div: 6, bailout_div: 15 },
+      { memoryPath },
+    );
+
+    const switchedLeague = handlePlayerMemory(
+      { action: "set_profile", profile: { league: "League Beta" } },
+      { memoryPath },
+    ) as PlayerMemorySetProfileResult;
+    expect(switchedLeague.archived_previous_league_count).toBe(2);
+
+    // Default get hides archived notes and crafts
+    const afterSwitch = handlePlayerMemory({ action: "get" }, { memoryPath }) as PlayerMemoryGetResult;
+    expect(afterSwitch.notes).toHaveLength(0);
+    expect(afterSwitch.crafts).toHaveLength(0);
+    expect(afterSwitch.archived_notes_count).toBe(2);
+    expect(afterSwitch.archived_crafts_count).toBe(1);
+
+    // Remembering the same text in League Beta creates a fresh active note without overwriting archived League Alpha note
+    const reRemember = handlePlayerMemory(
+      { action: "remember", category: "goal", text: "Kill Arbiter" },
+      { memoryPath },
+    ) as PlayerMemoryRememberResult;
+    expect(reRemember.deduplicated).toBe(false);
+    expect(reRemember.note.league).toBe("League Beta");
+    expect(reRemember.note.status).toBe("active");
+
+    const all = handlePlayerMemory({ action: "get", include_archived: true }, { memoryPath }) as PlayerMemoryGetResult;
+    expect(all.total_notes).toBe(3);
+    expect(all.notes.find((n) => n.league === "League Alpha" && n.text === "Kill Arbiter")?.status).toBe("archived");
+    expect(all.notes.find((n) => n.league === "League Alpha" && n.text === "Already done note")?.status).toBe("completed");
+    expect(all.crafts[0]?.status).toBe("archived");
+  });
+
+  it("renders a compact secret-scrubbed context summary via renderPlayerMemoryContext", () => {
+    const { memoryPath } = createTempMemoryPath();
+    expect(renderPlayerMemoryContext(loadPlayerMemory({ memoryPath }))).toBe("No saved player memory yet.");
+
+    handlePlayerMemory(
+      {
+        action: "switch_character",
+        character: "StormDeadeye",
+        league: "Conquerors of Wraeclast",
+        mode: "SC Trade",
+        ascendancy: "Deadeye",
+        main_skill: "Lightning Arrow",
+        budget_div: 32.5,
+        active_goal: "Craft +2 arrow bow for Uber Arbiter",
+        farming_strat: "Breach + Delirium T15",
+        pob_path: "C:\\Builds\\deadeye.xml",
+      },
+      { memoryPath },
+    );
+    handlePlayerMemory(
+      {
+        action: "record_craft",
+        base: "Dualstring Bow",
+        ilvl: 82,
+        target_mods: ["+2 Arrows", "T1 Flat Lightning"],
+        spent_div: 8,
+        bailout_div: 25,
+      },
+      { memoryPath },
+    );
+    handlePlayerMemory(
+      {
+        action: "record_upgrade",
+        slot: "Quiver",
+        item_summary: "Feathered Quiver +2 proj speed",
+        price_div: 14,
+        dps_delta_pct: 12.5,
+        ehp_delta_pct: 4.2,
+      },
+      { memoryPath },
+    );
+    handlePlayerMemory(
+      { action: "remember", category: "preference", text: "Skip burning ground waystones" },
+      { memoryPath },
+    );
+
+    const rendered = renderPlayerMemoryContext(loadPlayerMemory({ memoryPath }));
+    expect(rendered).toContain("StormDeadeye");
+    expect(rendered).toContain("Deadeye");
+    expect(rendered).toContain("32.5 div");
+    expect(rendered).toContain("Dualstring Bow");
+    expect(rendered).toContain("8/25 div");
+    expect(rendered).toContain("Quiver: Feathered Quiver");
+    expect(rendered).toContain("+12.5% DPS");
+    expect(rendered).toContain("[preference] Skip burning ground waystones");
+    expect(rendered.length).toBeLessThanOrEqual(1000);
+  });
+
+  it("exports secret-scrubbed snapshots (with optional strip_paths) and imports/merges cleanly", () => {
+    const { memoryPath: srcPath } = createTempMemoryPath("src-memory.json");
+    const { memoryPath: dstPath } = createTempMemoryPath("dst-memory.json");
+    const winPobPath = "C:\\Users\\grays\\Documents\\Path of Building (PoE2)\\Builds\\deadeye.xml";
+    const fakeHex = "abcdef0123456789abcdef0123456789";
+
+    handlePlayerMemory(
+      {
+        action: "switch_character",
+        character: "ExportHero",
+        league: "Conquerors of Wraeclast",
+        ascendancy: "Deadeye",
+        pob_path: winPobPath,
+        filter_path: "/Users/grays/Documents/strict.filter",
+        budget_div: 19,
+      },
+      { memoryPath: srcPath },
+    );
+    handlePlayerMemory(
+      {
+        action: "remember",
+        category: "goal",
+        text: `Load ${winPobPath} without POESESSID=${fakeHex}`,
+        tags: ["pob"],
+      },
+      { memoryPath: srcPath },
+    );
+    handlePlayerMemory(
+      {
+        action: "record_craft",
+        base: "Dualstring Bow",
+        spent_div: 4,
+        bailout_div: 18,
+        target_mods: ["+2 Arrows"],
+      },
+      { memoryPath: srcPath },
+    );
+    handlePlayerMemory(
+      {
+        action: "record_upgrade",
+        slot: "Boots",
+        item_summary: "35 MS life chaos res boots",
+        price_div: 6,
+      },
+      { memoryPath: srcPath },
+    );
+
+    const exportedFull = handlePlayerMemory({ action: "export" }, { memoryPath: srcPath }) as PlayerMemoryExportResult;
+    expect(exportedFull.strip_paths).toBe(false);
+    expect(exportedFull.snapshot.characters.ExportHero?.pob_path).toBe(winPobPath);
+    expect(JSON.stringify(exportedFull.snapshot)).not.toContain(fakeHex);
+
+    const exportedStripped = handlePlayerMemory(
+      { action: "export", strip_paths: true },
+      { memoryPath: srcPath },
+    ) as PlayerMemoryExportResult;
+    expect(exportedStripped.strip_paths).toBe(true);
+    expect(exportedStripped.snapshot.characters.ExportHero?.pob_path).toBeUndefined();
+    expect(exportedStripped.snapshot.characters.ExportHero?.filter_path).toBeUndefined();
+    expect(exportedStripped.snapshot.notes[0]?.text).not.toContain(winPobPath);
+    expect(exportedStripped.snapshot.notes[0]?.text).toContain("[redacted-path]");
+
+    // Inject raw secrets into an untrusted snapshot string and verify import scrubs everything
+    const injectedJson = JSON.stringify({
+      ...exportedStripped.snapshot,
+      notes: [
+        ...exportedStripped.snapshot.notes,
+        {
+          id: "mem_untrusted",
+          category: "general",
+          text: `Untrusted api_key=leakvalue123456 token ${fakeHex}`,
+          created_at: "2026-02-01T00:00:00.000Z",
+          updated_at: "2026-02-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    const imported = handlePlayerMemory(
+      { action: "import", snapshot: injectedJson },
+      { memoryPath: dstPath },
+    ) as PlayerMemoryImportResult;
+    expect(imported.imported.characters).toBe(1);
+    expect(imported.imported.notes).toBe(2);
+    expect(imported.imported.crafts).toBe(1);
+    expect(imported.imported.upgrades).toBe(1);
+    expect(imported.active_character).toBe("ExportHero");
+
+    const diskDst = readFileSync(dstPath, "utf8");
+    expect(diskDst).not.toContain("leakvalue123456");
+    expect(diskDst).not.toContain(fakeHex);
+
+    // Re-importing the exact same snapshot skips duplicates cleanly
+    const reimport = handlePlayerMemory(
+      { action: "import", snapshot: exportedStripped.snapshot },
+      { memoryPath: dstPath },
+    ) as PlayerMemoryImportResult;
+    expect(reimport.skipped_duplicates).toBe(3); // 1 note + 1 craft + 1 upgrade
+    expect(reimport.counts.notes).toBe(2);
+    expect(reimport.counts.crafts).toBe(1);
+    expect(reimport.counts.upgrades).toBe(1);
+
+    // Reject oversized or invalid snapshot payloads
+    expect(() =>
+      handlePlayerMemory({ action: "import", snapshot: "{bad json" }, { memoryPath: dstPath }),
+    ).toThrow(/valid JSON/i);
+    expect(() =>
+      handlePlayerMemory({ action: "import", snapshot: "x".repeat(MAX_MEMORY_FILE_BYTES + 10) }, { memoryPath: dstPath }),
+    ).toThrow(/byte limit/i);
+    expect(() =>
+      handlePlayerMemory({ action: "import", snapshot: { schemaVersion: 99 } }, { memoryPath: dstPath }),
+    ).toThrow(/schemaVersion/i);
   });
 });

@@ -118,4 +118,33 @@ describe("nextToolHints", () => {
       ]),
     ).toBe("Next: poe2_pob_audit (audit first); poe2_boss_ev (boss EV)");
   });
+
+  it("emits poe2_client_log hints for deaths, deathsPerMap, and suggested_profile_patch", () => {
+    const deathHints = computeNextToolHints("poe2_client_log", {
+      parsed: 2,
+      events: [{ kind: "death" }],
+      state: { deaths: 1, deathsPerMap: 0 },
+    });
+    expect(deathHints.map((h) => h.tool)).toEqual(["poe2_map_clear", "poe2_pob_audit"]);
+
+    const patchHints = computeNextToolHints("poe2_client_log", {
+      parsed: 2,
+      events: [{ kind: "level_up" }],
+      state: { deaths: 0, deathsPerMap: 1 },
+      suggested_profile_patch: { character_name: "Exile", level: 90 },
+    });
+    expect(patchHints.map((h) => h.tool)).toEqual(["poe2_map_clear", "poe2_pob_audit", "poe2_memory"]);
+
+    const profileOnly = computeNextToolHints("poe2_client_log", {
+      parsed: 1,
+      events: [{ kind: "level_up" }],
+      state: { deaths: 0, deathsPerMap: 0 },
+      suggested_profile_patch: { character_name: "Exile", level: 90 },
+    });
+    expect(profileOnly.map((h) => h.tool)).toEqual(["poe2_memory"]);
+
+    for (const h of patchHints) {
+      expect(checkPoe2Copy(h.hint)).toEqual({ ok: true, issues: [] });
+    }
+  });
 });

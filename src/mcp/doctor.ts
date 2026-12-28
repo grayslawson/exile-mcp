@@ -1,9 +1,12 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { engineStatus, pobSetupCommand } from "../pob/engine.js";
 import { formatUserAgent } from "../net/userAgent.js";
 import { getDefaultPobBuildsDirs, listLocalPobBuilds } from "../pob/localDiscovery.js";
+import { findExistingClientLogPath } from "../overlay/clientLog.js";
+import { getPlayerMemoryPath } from "./memory.js";
 
 const STALE_CATALOG_DAYS = 14;
 const NETWORK_TIMEOUT_MS = 5000;
@@ -265,6 +268,185 @@ function checkTrade2Auth(env: NodeJS.ProcessEnv): DoctorCheck {
   };
 }
 
+function checkClientLog(opts: RunDoctorOptions, env: NodeJS.ProcessEnv): DoctorCheck {
+  const logPath = findExistingClientLogPath({
+    env,
+    platform: opts.platform,
+    homeDir: opts.homeDir,
+  });
+  if (!logPath) {
+    return {
+      id: "client-log",
+      label: "Client.txt log",
+      status: "warn",
+      detail: "No PoE 2 Client.txt found in default locations",
+      fix: "Launch Path of Exile 2 or set EXILE_MCP_CLIENT_TXT to your logs/Client.txt path",
+    };
+  }
+  let sizeLabel = "";
+  try {
+    sizeLabel = ` (${formatKb(statSync(logPath).size)})`;
+  } catch {
+    sizeLabel = "";
+  }
+  return {
+    id: "client-log",
+    label: "Client.txt log",
+    status: "pass",
+    detail: `Found ${logPath}${sizeLabel}`,
+  };
+}
+
+function checkPlayerMemory(env: NodeJS.ProcessEnv): DoctorCheck {
+  const memPath = getPlayerMemoryPath(env.EXILE_MCP_MEMORY_PATH);
+  if (!existsSync(memPath)) {
+    return {
+      id: "player-memory",
+      label: "Player memory",
+      status: "warn",
+      detail: `No player memory file at ${memPath}`,
+      fix: "Optional: created automatically when you save profile/notes via player memory tools",
+    };
+  }
+  try {
+    const st = statSync(memPath);
+    const raw = readFileSync(memPath, "utf8");
+    JSON.parse(raw);
+    return {
+      id: "player-memory",
+      label: "Player memory",
+      status: "pass",
+      detail: `Valid JSON (${formatKb(st.size)}) at ${memPath}`,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      id: "player-memory",
+      label: "Player memory",
+      status: "fail",
+      detail: `Invalid player memory JSON at ${memPath} (${msg})`,
+      fix: "Repair or remove the corrupted memory.json file",
+    };
+  }
+}
+
+function getDefaultFilterDirs(opts: RunDoctorOptions, env: NodeJS.ProcessEnv): string[] {
+  const override = env.EXILE_MCP_FILTER_DIR?.trim();
+  if (override) return [resolve(override)];
+
+  const platform = opts.platform ?? process.platform;
+  const home = opts.homeDir?.trim() || env.HOME?.trim() || env.USERPROFILE?.trim() || homedir();
+  const sub = ["My Games", "Path of Exile 2"] as const;
+  const candidates: string[] = [];
+
+  if (platform === "win32") {
+    candidates.push(join(home, "Documents", ...sub));
+    candidates.push(join(home, "OneDrive", "Documents", ...sub));
+    const oneDriveEnv = env.OneDrive?.trim() || env.OneDriveConsumer?.trim();
+    if (oneDriveEnv) {
+      candidates.push(join(oneDriveEnv, "Documents", ...sub));
+    }
+  } else if (platform === "darwin") {
+    candidates.push(join(home, "Documents", ...sub));
+  } else {
+    candidates.push(join(home, "Documents", ...sub));
+    candidates.push(join(home, ".local", "share", "Path of Exile 2"));
+  }
+
+  return [...new Set(candidates.map((p) => resolve(p)))];
+}
+
+function checkFilterDir(opts: RunDoctorOptions, env: NodeJS.ProcessEnv): DoctorCheck {
+  const candidateDirs = getDefaultFilterDirs(opts, env);
+  const existingDirs = candidateDirs.filter((d) => {
+    try {
+      return existsSync(d) && statSync(d).isDirectory();
+    } catch {
+      return false;
+    }
+  });
+
+  if (existingDirs.length === 0) {
+    return {
+      id: "filter-dir",
+      label: "Filter directory",
+      status: "warn",
+      detail: `No PoE 2 filter folder found (checked ${candidateDirs.join(", ")})`,
+      fix: "Verify your PoE 2 My Games folder exists or set EXILE_MCP_FILTER_DIR",
+    };
+  }
+
+  let filterCount = 0;
+  for (const dir of existingDirs) {
+    try {
+      const entries = readdirSync(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (entry.isFile() && extname(entry.name).toLowerCase() === ".filter") {
+          filterCount++;
+        }
+      }
+    } catch {
+      // Ignore unreadable directory
+    }
+  }
+
+  return {
+    id: "filter-dir",
+    label: "Filter directory",
+    status: "pass",
+    detail: `${filterCount} .filter file(s) in ${existingDirs.join(", ")}`,
+  };
+}
+
+const MAX_BYTES_MIN = 1024;
+const MAX_BYTES_WARN_HIGH = 64 * 1024 * 1024;
+
+function checkMcpMaxBytes(env: NodeJS.ProcessEnv): DoctorCheck {
+  const raw = env.EXILE_MCP_MAX_BYTES?.trim();
+  if (!raw) {
+    return {
+      id: "mcp-max-bytes",
+      label: "EXILE_MCP_MAX_BYTES",
+      status: "pass",
+      detail: "Not set (using default response byte cap)",
+    };
+  }
+  if (!/^\d+$/.test(raw)) {
+    return {
+      id: "mcp-max-bytes",
+      label: "EXILE_MCP_MAX_BYTES",
+      status: "fail",
+      detail: `Invalid EXILE_MCP_MAX_BYTES value "${raw}" (must be an integer)`,
+      fix: `Set EXILE_MCP_MAX_BYTES to an integer >= ${MAX_BYTES_MIN} or unset it`,
+    };
+  }
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < MAX_BYTES_MIN) {
+    return {
+      id: "mcp-max-bytes",
+      label: "EXILE_MCP_MAX_BYTES",
+      status: "fail",
+      detail: `Invalid EXILE_MCP_MAX_BYTES=${raw} (must be >= ${MAX_BYTES_MIN} bytes)`,
+      fix: `Set EXILE_MCP_MAX_BYTES to an integer >= ${MAX_BYTES_MIN} or unset it`,
+    };
+  }
+  if (value > MAX_BYTES_WARN_HIGH) {
+    return {
+      id: "mcp-max-bytes",
+      label: "EXILE_MCP_MAX_BYTES",
+      status: "warn",
+      detail: `EXILE_MCP_MAX_BYTES=${value} (${(value / (1024 * 1024)).toFixed(1)} MB) is very high (> 64 MB)`,
+      fix: "Lower EXILE_MCP_MAX_BYTES to avoid excessive memory usage",
+    };
+  }
+  return {
+    id: "mcp-max-bytes",
+    label: "EXILE_MCP_MAX_BYTES",
+    status: "pass",
+    detail: `EXILE_MCP_MAX_BYTES=${value} (${formatKb(value)})`,
+  };
+}
+
 async function checkPoe2Scout(version: string, fetchImpl: typeof fetch): Promise<DoctorCheck> {
   const startMs = Date.now();
   try {
@@ -326,6 +508,10 @@ export async function runDoctor(opts: RunDoctorOptions = {}): Promise<DoctorRepo
     await checkPobEngine(dataDir, env, fetchImpl, platform),
     checkLocalPobBuilds(opts, env),
     checkTrade2Auth(env),
+    checkClientLog(opts, env),
+    checkPlayerMemory(env),
+    checkFilterDir(opts, env),
+    checkMcpMaxBytes(env),
   ];
 
   if (opts.checkNetwork) {

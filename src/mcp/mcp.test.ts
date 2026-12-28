@@ -10,7 +10,7 @@ import {
   getOpenAiTools,
   getOpenApiSpec,
 } from "../adapters/index.js";
-import { createExileMcpHttpServer, verifyBearerToken } from "./cli.js";
+import { createExileMcpHttpServer, runCli, verifyBearerToken } from "./cli.js";
 import { POE2_RULES_MD, runInit } from "./init.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { formatDataVintage, getDataVintage } from "../data/vintage.js";
@@ -37,6 +37,8 @@ afterEach(() => {
   delete process.env.EXILE_MCP_LATEST;
   delete process.env.EXILE_MCP_NO_UPDATE_CHECK;
   delete process.env.DO_NOT_TRACK;
+  delete process.env.EXILE_MCP_MEMORY_PATH;
+  delete process.env.EXILE_MCP_MAX_BYTES;
   while (tempDirs.length) {
     const dir = tempDirs.pop()!;
     rmSync(dir, { recursive: true, force: true });
@@ -131,12 +133,12 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     );
   });
 
-  it("lists and reads all 13 authoritative MCP resources (8 data + 5 MCP App UI cards)", async () => {
+  it("lists and reads all 14 authoritative MCP resources (9 data + 5 MCP App UI cards)", async () => {
     const handle = createExileMcpMcpHandler();
     const listRes = await handle({ jsonrpc: "2.0", id: 3, method: "resources/list" });
     const resources = (listRes?.result as { resources: Array<{ uri: string }> }).resources;
-    expect(resources).toHaveLength(13);
-    expect(EXILE_MCP_RESOURCES).toHaveLength(13);
+    expect(resources).toHaveLength(14);
+    expect(EXILE_MCP_RESOURCES).toHaveLength(14);
 
     const expectedUris = [
       "exile-mcp://mechanics/1.0",
@@ -146,6 +148,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
       "exile-mcp://mod-pools",
       "exile-mcp://builds/1.0",
       "exile-mcp://memory/profile",
+      "exile-mcp://memory/context",
       TOOL_GUIDE_RESOURCE_URI,
       "exile-mcp://ui/craft-card",
       "exile-mcp://ui/price-card",
@@ -161,6 +164,9 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
       expect(contents).toHaveLength(1);
       expect(contents[0]?.uri).toBe(uri);
       expect(contents[0]?.text.length).toBeGreaterThan(20);
+      if (uri === "exile-mcp://memory/context") {
+        expect(contents[0]?.mimeType).toBe("text/plain");
+      }
       if (uri.startsWith("exile-mcp://ui/")) {
         expect(contents[0]?.mimeType).toBe("text/html;profile=mcp-app");
         expect(contents[0]?.text).toContain("ui/notifications/tool-result");
@@ -2157,5 +2163,607 @@ describe("poe2_whatif export_code & save_as MCP security and telemetry invariant
     });
     expect((badSaveAs?.result as { isError?: boolean })?.isError).toBe(true);
     expect(JSON.stringify(badSaveAs?.result)).toContain("save_as must be a bare .xml filename string");
+  });
+
+  it("wires memory v2 actions, exile-mcp://memory/context, auto-hydration, and CLI memory subcommands", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-mem-wire-"));
+    tempDirs.push(dir);
+    const memoryPath = join(dir, "memory.json");
+    const dstMemoryPath = join(dir, "dst-memory.json");
+    const exportPath = join(dir, "backup.json");
+    const pobPath = join(dir, "build.xml");
+    const filterPath = join(dir, "strict.filter");
+
+    writeFileSync(
+      pobPath,
+      `<PathOfBuilding2><Build className="Ranger" ascendClassName="Deadeye" level="94"><PlayerStat stat="CombinedDPS" value="1200000"/><PlayerStat stat="TotalEHP" value="48000"/><PlayerStat stat="Life" value="2800"/><PlayerStat stat="FireResist" value="75"/><PlayerStat stat="ColdResist" value="75"/><PlayerStat stat="LightningResist" value="75"/></Build></PathOfBuilding2>`,
+      "utf8",
+    );
+    writeFileSync(filterPath, 'Show\n  BaseType == "Divine Orb"\n  SetFontSize 45\n', "utf8");
+    process.env.EXILE_MCP_MEMORY_PATH = memoryPath;
+
+    const memTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_memory");
+    const actionEnum = (memTool?.inputSchema.properties as { action?: { enum?: string[] } } | undefined)?.action?.enum;
+    expect(actionEnum).toEqual([
+      "get",
+      "set_profile",
+      "remember",
+      "forget",
+      "clear",
+      "switch_character",
+      "list_characters",
+      "record_craft",
+      "record_upgrade",
+      "export",
+      "import",
+    ]);
+
+    const handle = createExileMcpMcpHandler({ allowLocalFiles: true });
+
+    const sw = await handle({
+      jsonrpc: "2.0",
+      id: "mem-sw",
+      method: "tools/call",
+      params: {
+        name: "poe2_memory",
+        arguments: {
+          action: "switch_character",
+          character: "WireDeadeye",
+          profile: {
+            league: "HydratedTestLeague",
+            ascendancy: "Deadeye",
+            main_skill: "Lightning Arrow",
+            budget_div: 42,
+            pob_path: pobPath,
+            filter_path: filterPath,
+          },
+        },
+      },
+    });
+    expect((sw?.result as { structuredContent?: { active_character?: string } }).structuredContent?.active_character).toBe("WireDeadeye");
+
+    await handle({
+      jsonrpc: "2.0",
+      id: "mem-craft",
+      method: "tools/call",
+      params: {
+        name: "poe2_memory",
+        arguments: {
+          action: "record_craft",
+          base: "Dualstring Bow",
+          ilvl: 82,
+          target_mods: ["+2 Arrows"],
+          spent_div: 6,
+          bailout_div: 20,
+          notes: "Fracture ready",
+        },
+      },
+    });
+
+    await handle({
+      jsonrpc: "2.0",
+      id: "mem-upg",
+      method: "tools/call",
+      params: {
+        name: "poe2_memory",
+        arguments: {
+          action: "record_upgrade",
+          slot: "Quiver",
+          item_summary: "Feathered Quiver +2 proj",
+          price_div: 11,
+          dps_delta_pct: 9.5,
+          ehp_delta_pct: 2.0,
+          provenance: "pob_sync",
+        },
+      },
+    });
+
+    // Context resource renders text/plain summary
+    const ctxRes = await handle({
+      jsonrpc: "2.0",
+      id: "mem-ctx",
+      method: "resources/read",
+      params: { uri: "exile-mcp://memory/context" },
+    });
+    const ctxItem = (ctxRes?.result as { contents: Array<{ mimeType: string; text: string }> }).contents[0]!;
+    expect(ctxItem.mimeType).toBe("text/plain");
+    expect(ctxItem.text).toContain("WireDeadeye");
+    expect(ctxItem.text).toContain("HydratedTestLeague");
+    expect(ctxItem.text).toContain("Dualstring Bow");
+    expect(ctxItem.text).toContain("Quiver: Feathered Quiver +2 proj");
+
+    // Auto-hydration: poe2_trade_url uses hydrated league when omitted, respects explicit league when supplied
+    const tradeUrlAuto = await handle({
+      jsonrpc: "2.0",
+      id: "tu-auto",
+      method: "tools/call",
+      params: { name: "poe2_trade_url", arguments: { base_type: "Breach Ring" } },
+    });
+    expect((tradeUrlAuto?.result as { structuredContent?: { url?: string } }).structuredContent?.url).toContain(
+      "/trade2/search/poe2/HydratedTestLeague",
+    );
+    const tradeUrlExplicit = await handle({
+      jsonrpc: "2.0",
+      id: "tu-exp",
+      method: "tools/call",
+      params: { name: "poe2_trade_url", arguments: { base_type: "Breach Ring", league: "Standard" } },
+    });
+    expect((tradeUrlExplicit?.result as { structuredContent?: { url?: string } }).structuredContent?.url).toContain(
+      "/trade2/search/poe2/Standard",
+    );
+
+    // Auto-hydration: poe2_price_item falls back to hydrated league
+    const priceAuto = await handle({
+      jsonrpc: "2.0",
+      id: "pr-auto",
+      method: "tools/call",
+      params: {
+        name: "poe2_price_item",
+        arguments: {
+          item_text: "Item Class: Rings\nRarity: Rare\nStorm Coil\nRuby Ring\n--------\n+70 to maximum Life\n+35% to Fire Resistance",
+          live_comps: false,
+        },
+      },
+    });
+    const priceSc = (priceAuto?.result as { structuredContent?: Record<string, unknown> }).structuredContent;
+    expect(priceSc?.league ?? JSON.stringify(priceSc)).toContain("HydratedTestLeague");
+
+    // Auto-hydration: poe2_pob_audit uses hydrated pob_path when allowLocalFiles is true
+    const pobAuto = await handle({
+      jsonrpc: "2.0",
+      id: "pob-auto",
+      method: "tools/call",
+      params: { name: "poe2_pob_audit", arguments: {} },
+    });
+    expect((pobAuto?.result as { isError?: boolean }).isError).not.toBe(true);
+    expect(JSON.stringify((pobAuto?.result as { structuredContent?: unknown }).structuredContent)).toContain("Deadeye");
+
+    // Auto-hydration: poe2_filter_audit uses hydrated filter_path when allowLocalFiles is true
+    const filterAuto = await handle({
+      jsonrpc: "2.0",
+      id: "flt-auto",
+      method: "tools/call",
+      params: { name: "poe2_filter_audit", arguments: {} },
+    });
+    expect((filterAuto?.result as { isError?: boolean }).isError).not.toBe(true);
+
+    // Auto-hydration MUST NOT read local paths when allowLocalFiles is false
+    const lockedHandle = createExileMcpMcpHandler({ allowLocalFiles: false });
+    const pobLocked = await lockedHandle({
+      jsonrpc: "2.0",
+      id: "pob-locked",
+      method: "tools/call",
+      params: { name: "poe2_pob_audit", arguments: {} },
+    });
+    expect((pobLocked?.result as { isError?: boolean }).isError).toBe(true);
+    const filterLocked = await lockedHandle({
+      jsonrpc: "2.0",
+      id: "flt-locked",
+      method: "tools/call",
+      params: { name: "poe2_filter_audit", arguments: {} },
+    });
+    expect((filterLocked?.result as { structuredContent?: { summary?: { total_rules?: number } } }).structuredContent?.summary?.total_rules ?? 0).toBe(0);
+
+    // CLI memory export --strip-paths -> import into separate store
+    const chunks: string[] = [];
+    const origWrite = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((chunk: unknown) => {
+      chunks.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      expect(await runCli(["memory", "show", "--memory-path", memoryPath])).toBe(0);
+      expect(await runCli(["memory", "characters", "--memory-path", memoryPath])).toBe(0);
+      expect(await runCli(["memory", "export", "--strip-paths", "--out", exportPath, "--memory-path", memoryPath])).toBe(0);
+      expect(existsSync(exportPath)).toBe(true);
+      const exportedJson = JSON.parse(readFileSync(exportPath, "utf8")) as {
+        characters: Record<string, { pob_path?: string; filter_path?: string }>;
+      };
+      expect(exportedJson.characters.WireDeadeye?.pob_path).toBeUndefined();
+      expect(exportedJson.characters.WireDeadeye?.filter_path).toBeUndefined();
+
+      expect(await runCli(["memory", "import", exportPath, "--memory-path", dstMemoryPath])).toBe(0);
+      expect(existsSync(dstMemoryPath)).toBe(true);
+    } finally {
+      process.stdout.write = origWrite;
+    }
+
+    const output = chunks.join("");
+    expect(output).toContain("WireDeadeye");
+    expect(output).toContain("Saved Characters (1, active: WireDeadeye)");
+    expect(output).toContain("local paths stripped");
+    expect(output).toContain("Imported player memory snapshot");
+  });
+
+  it("renders inline and file-backed SVG tooltips for poe2_parse_item with allowLocalFiles and .svg guards", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-svg-"));
+    tempDirs.push(dir);
+    const outSvgPath = join(dir, "parsed-item.svg");
+    const blockedSvgPath = join(dir, "blocked-item.svg");
+    const badExtPath = join(dir, "parsed-item.txt");
+
+    const sampleItem = [
+      "Item Class: Amulets",
+      "Rarity: Rare",
+      "Empyrean Collar",
+      "Solar Amulet",
+      "--------",
+      "Quality: +20%",
+      "--------",
+      "Item Level: 82",
+      "--------",
+      "+15 to Spirit (implicit)",
+      "--------",
+      "+42 to Spirit (fractured)",
+      "+48 to maximum Energy Shield",
+      "14% increased Rarity of Items found",
+      "+27% to Cold Resistance (desecrated)",
+      "--------",
+      "Corrupted",
+    ].join("\n");
+
+    const handle = createExileMcpMcpHandler({ allowLocalFiles: true });
+    const inlineRes = await handle({
+      jsonrpc: "2.0",
+      id: "svg-parse-inline",
+      method: "tools/call",
+      params: { name: "poe2_parse_item", arguments: { text: sampleItem, render_svg: true } },
+    });
+    const inlineSc = (inlineRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(typeof inlineSc.svg).toBe("string");
+    expect(String(inlineSc.svg)).toContain("<svg");
+    expect(String(inlineSc.svg)).toContain("</svg>");
+    expect(String(inlineSc.svg)).toContain("EMPYREAN COLLAR");
+    expect(String(inlineSc.svg)).toContain("#a29162");
+    expect(String(inlineSc.svg)).toContain("#56d364");
+    expect(inlineSc.svg_path).toBeUndefined();
+
+    // Writes .svg when allowLocalFiles is true
+    const writeRes = await handle({
+      jsonrpc: "2.0",
+      id: "svg-parse-write",
+      method: "tools/call",
+      params: { name: "poe2_parse_item", arguments: { text: sampleItem, render_svg: true, svg_out_path: outSvgPath } },
+    });
+    const writeSc = (writeRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(writeSc.svg_path).toBe(outSvgPath);
+    expect(existsSync(outSvgPath)).toBe(true);
+    expect(readFileSync(outSvgPath, "utf8")).toContain("<svg");
+
+    // Skips write for non-.svg extension while still returning inline svg
+    const badExtRes = await handle({
+      jsonrpc: "2.0",
+      id: "svg-parse-badext",
+      method: "tools/call",
+      params: { name: "poe2_parse_item", arguments: { text: sampleItem, svg_out_path: badExtPath } },
+    });
+    const badExtSc = (badExtRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(String(badExtSc.svg)).toContain("<svg");
+    expect(badExtSc.svg_path).toBeUndefined();
+    expect(String(badExtSc.svg_write_skipped)).toContain(".svg");
+    expect(existsSync(badExtPath)).toBe(false);
+
+    // Blocks write when allowLocalFiles is false while still returning inline svg
+    const lockedHandle = createExileMcpMcpHandler({ allowLocalFiles: false });
+    const lockedRes = await lockedHandle({
+      jsonrpc: "2.0",
+      id: "svg-parse-locked",
+      method: "tools/call",
+      params: { name: "poe2_parse_item", arguments: { text: sampleItem, svg_out_path: blockedSvgPath } },
+    });
+    const lockedSc = (lockedRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(String(lockedSc.svg)).toContain("<svg");
+    expect(lockedSc.svg_path).toBeUndefined();
+    expect(String(lockedSc.svg_write_skipped)).toContain("allowLocalFiles");
+    expect(existsSync(blockedSvgPath)).toBe(false);
+  });
+
+  it("renders valid SVG tooltip markup for poe2_craft_coach with render_svg: true", async () => {
+    const handle = createExileMcpMcpHandler({ allowLocalFiles: false });
+    const ringText = [
+      "Item Class: Rings",
+      "Rarity: Rare",
+      "Grim Band",
+      "Ruby Ring",
+      "--------",
+      "Item Level: 82",
+      "--------",
+      "+22% to Fire Resistance (implicit)",
+      "--------",
+      "+80 to maximum Life",
+      "+40% to Cold Resistance",
+      "+10% to Lightning Resistance",
+    ].join("\n");
+
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: "svg-coach",
+      method: "tools/call",
+      params: {
+        name: "poe2_craft_coach",
+        arguments: {
+          item_text: ringText,
+          targets: ["maximum Life", "Cold Resistance", "Fire Resistance"],
+          render_svg: true,
+        },
+      },
+    });
+    const sc = (res?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(typeof sc.svg).toBe("string");
+    expect(String(sc.svg)).toContain("<svg");
+    expect(String(sc.svg)).toContain("</svg>");
+    expect(String(sc.svg)).toContain("GRIM BAND");
+    expect(String(sc.svg)).toContain("KEEP");
+  });
+
+  it("exposes Glama A SVG schema properties on poe2_pob_tree_next and renders cluster and overview SVGs", async () => {
+    const tool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_pob_tree_next");
+    expect(tool).toBeDefined();
+    const props = tool!.inputSchema.properties as Record<string, { type?: string; enum?: string[]; description?: string }>;
+    for (const key of ["render_svg", "svg_mode", "svg_out_path"]) {
+      expect(props[key]?.description?.trim().length, `${key} missing description`).toBeGreaterThan(0);
+      expect(checkPoe2Copy(props[key]!.description!)).toEqual({ ok: true, issues: [] });
+    }
+    expect(props.render_svg?.type).toBe("boolean");
+    expect(props.svg_mode?.enum).toEqual(["cluster", "overview"]);
+    expect(props.svg_out_path?.type).toBe("string");
+
+    const minimalPobXml = [
+      "<PathOfBuilding2>",
+      '  <Build className="Ranger" ascendClassName="Deadeye" level="40" mainSocketGroup="1">',
+      '    <PlayerStat stat="CombinedDPS" value="12000" />',
+      '    <PlayerStat stat="TotalEHP" value="8000" />',
+      "  </Build>",
+      '  <Tree activeSpec="1">',
+      '    <Spec treeVersion="1_0" classId="2" ascendClassId="1" nodes="50459,51741,57821"/>',
+      "  </Tree>",
+      "</PathOfBuilding2>",
+    ].join("\n");
+
+    const handle = createExileMcpMcpHandler({ allowLocalFiles: false });
+    const clusterRes = await handle({
+      jsonrpc: "2.0",
+      id: "svg-tree-cluster",
+      method: "tools/call",
+      params: { name: "poe2_pob_tree_next", arguments: { code_or_xml: minimalPobXml, render_svg: true } },
+    });
+    const clusterSc = (clusterRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(typeof clusterSc.svg).toBe("string");
+    expect(String(clusterSc.svg)).toContain("<svg");
+    expect(String(clusterSc.svg)).toContain("</svg>");
+
+    const overviewRes = await handle({
+      jsonrpc: "2.0",
+      id: "svg-tree-overview",
+      method: "tools/call",
+      params: { name: "poe2_pob_tree_next", arguments: { code_or_xml: minimalPobXml, render_svg: true, svg_mode: "overview" } },
+    });
+    const overviewSc = (overviewRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(typeof overviewSc.svg).toBe("string");
+    expect(String(overviewSc.svg)).toContain("<svg");
+    expect(String(overviewSc.svg)).toContain("WITCH / SORCERESS");
+  });
+
+  it("wires include_sources on poe2_parse_item", async () => {
+    const handle = createExileMcpMcpHandler({ allowLocalFiles: false });
+    const ringText = [
+      "Item Class: Rings",
+      "Rarity: Rare",
+      "Grim Band",
+      "Ruby Ring",
+      "--------",
+      "Item Level: 82",
+      "--------",
+      "+22% to Fire Resistance (implicit)",
+      "--------",
+      "+80 to maximum Life",
+      "+40% to Cold Resistance",
+    ].join("\n");
+
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: "parse-sources",
+      method: "tools/call",
+      params: {
+        name: "poe2_parse_item",
+        arguments: { text: ringText, include_sources: true },
+      },
+    });
+    const sc = (res?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    const sources = sc.mod_sources as { baseType: string; mods: Array<{ line: string; candidates: unknown[] }>; summary: { totalMods: number } };
+    expect(sources).toBeDefined();
+    expect(sources.baseType).toBe("Ruby Ring");
+    expect(sources.summary.totalMods).toBeGreaterThanOrEqual(2);
+    expect(sources.mods.some((m) => m.line.includes("maximum Life") && m.candidates.length > 0)).toBe(true);
+  });
+
+  it("wires simulate_items on poe2_filter_audit and fix_grammar on poe2_filter_restyle", async () => {
+    const handle = createExileMcpMcpHandler({ allowLocalFiles: false });
+    const filterText = [
+      "Show",
+      '    BaseType == "Divine Orb"',
+      "    SetFontSize 45",
+      "Hide",
+      "    Rarity == Normal",
+      '    Class == "Rings"',
+    ].join("\n");
+    const divText = [
+      "Item Class: Stackable Currency",
+      "Rarity: Currency",
+      "Divine Orb",
+      "--------",
+      "Stack Size: 1/10",
+    ].join("\n");
+    const ringText = [
+      "Item Class: Rings",
+      "Rarity: Normal",
+      "Iron Ring",
+      "--------",
+      "Item Level: 70",
+    ].join("\n");
+
+    const auditRes = await handle({
+      jsonrpc: "2.0",
+      id: "audit-sim",
+      method: "tools/call",
+      params: {
+        name: "poe2_filter_audit",
+        arguments: {
+          filter_text: filterText,
+          simulate_items: [divText, ringText],
+        },
+      },
+    });
+    const auditSc = (auditRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    const drops = auditSc.simulated_drops as Array<{ finalAction: string; matchedRuleLine: number | null; cascade_trace: unknown[] }>;
+    expect(drops).toHaveLength(2);
+    expect(drops[0]!.finalAction).toBe("Show");
+    expect(drops[0]!.cascade_trace.length).toBeGreaterThan(0);
+    expect(drops[1]!.finalAction).toBe("Hide");
+
+    const restyleRes = await handle({
+      jsonrpc: "2.0",
+      id: "restyle-grammar",
+      method: "tools/call",
+      params: {
+        name: "poe2_filter_restyle",
+        arguments: {
+          filter_text: "Show\n    SetFontSize 99\n    BaseType == \"Divine Orb\"",
+          heal_deprecated: false,
+          fix_grammar: true,
+        },
+      },
+    });
+    const restyleSc = (restyleRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(String(restyleSc.filterText)).toContain("SetFontSize 45");
+  });
+
+  it("wires diagnose_regex and test_items on poe2_regex without generating a compile UI card", async () => {
+    const handle = createExileMcpMcpHandler({ allowLocalFiles: false });
+    const waystone = [
+      "Item Class: Waystones",
+      "Rarity: Rare",
+      "Waystone (Tier 15)",
+      "--------",
+      "Monsters deal 25% extra damage as Chaos",
+    ].join("\n");
+
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: "regex-diag",
+      method: "tools/call",
+      params: {
+        name: "poe2_regex",
+        arguments: {
+          diagnose_regex: '"!chaos" !"fire"',
+          test_items: [waystone],
+        },
+      },
+    });
+    const sc = (res?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(sc.matched).toBe(false);
+    expect(sc.ui_card).toBeUndefined();
+    expect(Array.isArray(sc.clauses)).toBe(true);
+    const clauses = sc.clauses as Array<{ negated: boolean; negation_style: string; passed: boolean }>;
+    expect(clauses).toHaveLength(2);
+    expect(clauses[0]).toMatchObject({ negated: true, negation_style: "inside_quotes", passed: false });
+    expect(clauses[1]).toMatchObject({ negated: true, negation_style: "outside_quotes", passed: true });
+    expect((sc.warnings as string[]).some((w) => w.includes("Outside-quotes"))).toBe(true);
+  });
+
+  it("exposes dual_pass, max_req_level, exclude_bases, exclude_mods, and zero_dead_mods on poe2_trade_upgrade_search", async () => {
+    const tool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_trade_upgrade_search");
+    expect(tool).toBeDefined();
+    const props = tool!.inputSchema.properties as Record<string, { description?: string }>;
+    for (const key of ["dual_pass", "max_req_level", "exclude_bases", "exclude_mods", "zero_dead_mods"]) {
+      expect(props[key]?.description?.trim().length, `${key} missing description`).toBeGreaterThan(0);
+      expect(checkPoe2Copy(props[key]!.description!)).toEqual({ ok: true, issues: [] });
+    }
+
+    const handle = createExileMcpMcpHandler({ allowLocalFiles: false });
+    const res = await handle({
+      jsonrpc: "2.0",
+      id: "upgrade-prefs",
+      method: "tools/call",
+      params: {
+        name: "poe2_trade_upgrade_search",
+        arguments: {
+          slot: "ring",
+          budget_div: 5,
+          character: { level: 90, resists: { fire: 60, cold: 75, lightning: 75, chaos: 0 } },
+          dual_pass: true,
+          max_req_level: 75,
+          exclude_bases: ["Iron Ring"],
+          exclude_mods: ["+# to Accuracy Rating"],
+          zero_dead_mods: true,
+          preferences: { dry_run: true },
+        },
+      },
+    });
+    const sc = (res?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(sc.constraints).toMatchObject({ max_req_level: 75 });
+  });
+
+  it("applies EXILE_MCP_MAX_BYTES priority-preserving shedding only when valid >= 1024", async () => {
+    const handle = createExileMcpMcpHandler({ allowLocalFiles: false });
+    const minimalFilter = "Show\n    BaseType == \"Divine Orb\"\n";
+
+    // Disabled for values below 1024.
+    process.env.EXILE_MCP_MAX_BYTES = "512";
+    const disabledRes = await handle({
+      jsonrpc: "2.0",
+      id: "budget-disabled",
+      method: "tools/call",
+      params: { name: "poe2_filter_audit", arguments: { filter_text: minimalFilter } },
+    });
+    const disabledSc = (disabledRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(disabledSc.truncated).toBeUndefined();
+
+    // Fast-path when comfortably under limit.
+    process.env.EXILE_MCP_MAX_BYTES = "500000";
+    const fastRes = await handle({
+      jsonrpc: "2.0",
+      id: "budget-fast",
+      method: "tools/call",
+      params: { name: "poe2_filter_audit", arguments: { filter_text: minimalFilter } },
+    });
+    const fastSc = (fastRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(fastSc.truncated).toBeUndefined();
+
+    // Over-budget response sheds secondary fields/array tails while preserving valid JSON and protected keys.
+    const manyItems = Array.from({ length: 20 }, () =>
+      [
+        "Item Class: Rings",
+        "Rarity: Normal",
+        "Iron Ring",
+        "--------",
+        "Item Level: 70",
+      ].join("\n"),
+    );
+    process.env.EXILE_MCP_MAX_BYTES = "1024";
+    const shedRes = await handle({
+      jsonrpc: "2.0",
+      id: "budget-shed",
+      method: "tools/call",
+      params: {
+        name: "poe2_filter_audit",
+        arguments: {
+          filter_text: minimalFilter,
+          strictness: "uber_juiced",
+          simulate_items: manyItems,
+          include_ui_card: true,
+        },
+      },
+    });
+    const rawText = (shedRes?.result as { content: Array<{ text: string }>; structuredContent: Record<string, unknown> }).content[0]!.text;
+    const parsedText = JSON.parse(rawText) as Record<string, unknown>;
+    expect(Buffer.byteLength(rawText, "utf8")).toBeLessThanOrEqual(1024);
+    expect(parsedText.truncated).toBe(true);
+    expect(parsedText.max_bytes).toBe(1024);
+    expect(parsedText.ui_card).toBeUndefined();
+    expect(parsedText.verdict).toBeDefined();
+    expect(parsedText.provenance).toBeDefined();
+    const omittedKeys = Object.keys(parsedText).filter((k) => k.endsWith("_omitted"));
+    expect(omittedKeys.length).toBeGreaterThan(0);
   });
 });

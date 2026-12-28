@@ -38,6 +38,10 @@ describe("runDoctor and formatDoctorReport", () => {
       "pob-engine",
       "pob-local-builds",
       "trade2-auth",
+      "client-log",
+      "player-memory",
+      "filter-dir",
+      "mcp-max-bytes",
     ]);
 
     const entities = report.checks.find((c) => c.id === "entities-pack");
@@ -173,5 +177,72 @@ describe("runDoctor and formatDoctorReport", () => {
     const scoutCheck = netWarnReport.checks.find((c) => c.id === "poe2scout-network");
     expect(scoutCheck?.status).toBe("warn");
     expect(scoutCheck?.detail).toContain("ENOTFOUND");
+  });
+
+  it("checks client-log, player-memory (without leaking contents), filter-dir, and EXILE_MCP_MAX_BYTES", async () => {
+    const root = makeTempDir();
+    const dataDir = join(root, "data");
+    const filterDir = join(root, "filters");
+    const clientLog = join(root, "Client.txt");
+    const memoryPath = join(root, "memory.json");
+    mkdirSync(join(root, "dist", "mcp"), { recursive: true });
+    mkdirSync(dataDir, { recursive: true });
+    mkdirSync(filterDir, { recursive: true });
+
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "exile-mcp", version: "0.2.0-test" }), "utf8");
+    writeFileSync(join(root, "dist", "mcp", "cli.js"), "// stub", "utf8");
+    writeFileSync(join(dataDir, "entities-1.0.json.gz"), Buffer.from([0x1f, 0x8b, 0x08]));
+    writeFileSync(clientLog, "2026/12/28 00:00:00 [INFO Client 1] Ready\n", "utf8");
+    writeFileSync(join(filterDir, "Endgame.filter"), "Show\n", "utf8");
+    writeFileSync(join(filterDir, "Uber.filter"), "Hide\n", "utf8");
+    const privateNote = "super-private-memory-note-do-not-print-xyz123";
+    writeFileSync(memoryPath, JSON.stringify({ profile: { note: privateNote } }), "utf8");
+
+    const report = await runDoctor({
+      checkNetwork: false,
+      rootDir: root,
+      dataDir,
+      nodeVersion: "v24.19.0",
+      env: {
+        EXILE_MCP_POB_SRC: "__disabled__",
+        EXILE_MCP_POB_BUILDS_DIR: join(root, "missing-builds"),
+        EXILE_MCP_CLIENT_TXT: clientLog,
+        EXILE_MCP_MEMORY_PATH: memoryPath,
+        EXILE_MCP_FILTER_DIR: filterDir,
+        EXILE_MCP_MAX_BYTES: "1048576",
+      },
+    });
+
+    expect(report.ok).toBe(true);
+    expect(report.checks.find((c) => c.id === "client-log")?.status).toBe("pass");
+    expect(report.checks.find((c) => c.id === "player-memory")?.status).toBe("pass");
+    const filterCheck = report.checks.find((c) => c.id === "filter-dir");
+    expect(filterCheck?.status).toBe("pass");
+    expect(filterCheck?.detail).toContain("2 .filter file(s)");
+    expect(report.checks.find((c) => c.id === "mcp-max-bytes")?.status).toBe("pass");
+
+    const serialized = JSON.stringify(report) + "\n" + formatDoctorReport(report);
+    expect(serialized).not.toContain(privateNote);
+
+    // Corrupt memory JSON and invalid EXILE_MCP_MAX_BYTES trigger fail
+    writeFileSync(memoryPath, "{not valid json", "utf8");
+    const badReport = await runDoctor({
+      checkNetwork: false,
+      rootDir: root,
+      dataDir,
+      nodeVersion: "v24.19.0",
+      env: {
+        EXILE_MCP_POB_SRC: "__disabled__",
+        EXILE_MCP_POB_BUILDS_DIR: join(root, "missing-builds"),
+        EXILE_MCP_MEMORY_PATH: memoryPath,
+        EXILE_MCP_FILTER_DIR: join(root, "missing-filters"),
+        EXILE_MCP_MAX_BYTES: "abc",
+      },
+    });
+
+    expect(badReport.ok).toBe(false);
+    expect(badReport.checks.find((c) => c.id === "player-memory")?.status).toBe("fail");
+    expect(badReport.checks.find((c) => c.id === "filter-dir")?.status).toBe("warn");
+    expect(badReport.checks.find((c) => c.id === "mcp-max-bytes")?.status).toBe("fail");
   });
 });

@@ -3,7 +3,7 @@ import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { importBuild } from "../character/import.js";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -78,6 +78,15 @@ import { findCraftingBases, findCraftSnipes, findPobUpgrades } from "../trade/to
 import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
 import { formatDoctorReport, runDoctor } from "./doctor.js";
 import { runInit } from "./init.js";
+import {
+  handlePlayerMemory,
+  loadPlayerMemory,
+  renderPlayerMemoryContext,
+  type PlayerMemoryExportResult,
+  type PlayerMemoryGetResult,
+  type PlayerMemoryImportResult,
+  type PlayerMemoryListCharactersResult,
+} from "./memory.js";
 import {
   buildSampleTelemetryPreview,
   getNightlyTelemetryNotice,
@@ -184,6 +193,8 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "compact",
   "copy",
   "inject-build-bases",
+  "strip-paths",
+  "include-archived",
 ]);
 
 export function parseCliArgs(argv: readonly string[]): ParsedArgs {
@@ -202,7 +213,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       } else {
         const key = a.slice(2);
         const next = argv[i + 1];
-        if (next !== undefined && !next.startsWith("-") && !["mcp", "craft", "pob", "regex", "trade", "econ", "meta", "hype", "knowledge", "eval", "doctor", "init", "auth", "overlay", "filter", "map-clear", "telemetry", "report-sale", "upgrade", "update-data", "watch", "builds", "guides", "creators", "help"].includes(next)) {
+        if (next !== undefined && !next.startsWith("-") && !["mcp", "craft", "pob", "regex", "trade", "econ", "meta", "hype", "knowledge", "eval", "doctor", "init", "auth", "overlay", "filter", "map-clear", "telemetry", "report-sale", "upgrade", "update-data", "watch", "builds", "guides", "creators", "memory", "help"].includes(next)) {
           // Only consume value flags known to accept arguments if not boolean-only
           if (BOOLEAN_CLI_FLAGS.has(key)) {
             flags.set(key, true);
@@ -595,6 +606,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp filter restyle --filter <text|@file> [--theme ...] [--code <pob>] [--heal-deprecated] [--inject-build-bases] [--hide-below-ex <n>]
 
   exile-mcp auth login|logout|status
+  exile-mcp memory [show|characters|export|import <file>] [--strip-paths] [--out <file>] [--character <name>] [--all] [--json]
   exile-mcp overlay [--port 4320] [--host 127.0.0.1] [--client-log <path>] [--build <path>] [--league <name>]
 
   exile-mcp regex compile [--domain waystone|vendor|tablet|relic] [--preset cold_freeze] [--avoid-hazards] [--archetypes es_ci,crit] [--max-chars 50|250]
@@ -2198,6 +2210,91 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       process.off("SIGINT", onSig);
       process.off("SIGTERM", onSig);
     }
+  }
+
+  if (cmd === "memory") {
+    const action = (sub ?? "show").toLowerCase();
+    const memoryPath = strFlag(flags, "memory-path");
+    const opts = memoryPath ? { memoryPath } : undefined;
+
+    if (action === "show" || action === "get") {
+      const out = handlePlayerMemory(
+        {
+          action: "get",
+          character: strFlag(flags, "character", "char"),
+          category: strFlag(flags, "category") as Parameters<typeof handlePlayerMemory>[0]["category"],
+          query: strFlag(flags, "query"),
+          limit: numFlag(flags, "limit"),
+          include_archived: boolFlag(flags, "all", "include-archived"),
+        },
+        opts,
+      ) as PlayerMemoryGetResult;
+      const context = renderPlayerMemoryContext(loadPlayerMemory(opts));
+      printOutput(out, asJson, [context, `Path: ${out.path}`]);
+      return 0;
+    }
+
+    if (action === "characters" || action === "chars" || action === "list") {
+      const out = handlePlayerMemory({ action: "list_characters" }, opts) as PlayerMemoryListCharactersResult;
+      const lines =
+        out.characters.length === 0
+          ? [`No saved characters yet (${out.path}).`]
+          : [
+              `Saved Characters (${out.count}, active: ${out.active_character}):`,
+              ...out.characters.map((c) => {
+                const details = [
+                  c.league,
+                  c.mode,
+                  c.ascendancy,
+                  c.main_skill,
+                  c.budget_div !== undefined ? `${c.budget_div} div` : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(" | ");
+                return `  ${c.active ? "*" : "-"} ${c.name}${details ? ` (${details})` : ""}`;
+              }),
+            ];
+      printOutput(out, asJson, lines);
+      return 0;
+    }
+
+    if (action === "export") {
+      const stripPaths = boolFlag(flags, "strip-paths");
+      const out = handlePlayerMemory({ action: "export", strip_paths: stripPaths }, opts) as PlayerMemoryExportResult;
+      const outFile = strFlag(flags, "out", "output", "file") ?? positionals[2];
+      const serialized = `${JSON.stringify(out.snapshot, null, 2)}\n`;
+      if (outFile) {
+        writeFileSync(outFile, serialized, "utf8");
+        printOutput({ ...out, output_file: outFile }, asJson, [
+          `Exported player memory snapshot to ${outFile}${stripPaths ? " (local paths stripped)" : ""}`,
+          `  characters: ${out.counts.characters}, notes: ${out.counts.notes}, crafts: ${out.counts.crafts}, upgrades: ${out.counts.upgrades}`,
+        ]);
+      } else {
+        process.stdout.write(serialized);
+      }
+      return 0;
+    }
+
+    if (action === "import") {
+      const inFile = positionals[2] ?? strFlag(flags, "file", "in", "input");
+      if (!inFile) {
+        throw new Error("Usage: exile-mcp memory import <file>");
+      }
+      if (!existsSync(inFile)) {
+        throw new Error(`Memory snapshot file not found: ${inFile}`);
+      }
+      const raw = readFileSync(inFile, "utf8");
+      const out = handlePlayerMemory({ action: "import", snapshot: raw }, opts) as PlayerMemoryImportResult;
+      printOutput(out, asJson, [
+        `Imported player memory snapshot from ${inFile} into ${out.path}`,
+        `  active character: ${out.active_character}`,
+        `  imported: ${out.imported.characters} characters, ${out.imported.notes} notes, ${out.imported.crafts} crafts, ${out.imported.upgrades} upgrades (${out.skipped_duplicates} duplicates skipped)`,
+        `  totals: ${out.counts.characters} characters, ${out.counts.notes} notes, ${out.counts.crafts} crafts, ${out.counts.upgrades} upgrades`,
+      ]);
+      return 0;
+    }
+
+    throw new Error(`Unknown memory subcommand "${action}". Expected: show, characters, export, or import <file>.`);
   }
 
   if (cmd === "knowledge") {
