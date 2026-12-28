@@ -9,6 +9,8 @@ interface Props {
   description?: string;
   currentPath?: string;
   indexable?: boolean;
+  ogType?: string;
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
 }
 
 const {
@@ -16,11 +18,23 @@ const {
   description = 'MIT Path of Exile 2 (1.0.1) MCP server, CLI, deterministic crafting calculator, live Trade2 price checker, interactive tools, docs wiki, and juiced farming field manuals.',
   currentPath = Astro.url.pathname,
   indexable = true,
+  ogType = 'website',
+  jsonLd,
 } = Astro.props;
 
 const base = import.meta.env.BASE_URL;
 const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
 const fullTitle = title.includes('exile-mcp') ? title : `${title} — exile-mcp`;
+
+const siteOrigin = Astro.site ?? new URL('https://exilemcp.com');
+const rawPath = Astro.url.pathname || '/';
+const canonicalPath =
+  rawPath === '/' || /\.[a-z0-9]+$/i.test(rawPath) || rawPath.endsWith('/')
+    ? rawPath
+    : `${rawPath}/`;
+const canonicalUrl = new URL(canonicalPath, siteOrigin).toString();
+const ogImageUrl = new URL(href('og-card.png'), siteOrigin).toString();
+const jsonLdItems = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 ---
 
 <!doctype html>
@@ -30,15 +44,30 @@ const fullTitle = title.includes('exile-mcp') ? title : `${title} — exile-mcp`
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
+    {!indexable && <meta name="robots" content="noindex, nofollow" />}
+    {indexable && <link rel="canonical" href={canonicalUrl} />}
     <meta name="theme-color" content="#08080e" />
     <link rel="icon" href={href('mark.svg')} type="image/svg+xml" />
     <link rel="alternate" type="text/plain" title="llms.txt" href={href('llms.txt')} />
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={ogType} />
     <meta property="og:site_name" content="exile-mcp" />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content={new URL(href('og-card.png'), Astro.site).toString()} />
+    {indexable && <meta property="og:url" content={canonicalUrl} />}
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={fullTitle} />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+    {jsonLdItems.map((item) => (
+      <script
+        type="application/ld+json"
+        set:html={JSON.stringify(item).replace(/</g, '\\u003c')}
+      />
+    ))}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

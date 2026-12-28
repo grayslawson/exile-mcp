@@ -21,8 +21,9 @@
 - [Glama MCP Listing (Rated A)](https://glama.ai/mcp/servers/grayslawson/exile-mcp): Quality/security score and interactive tool inspection.
 - [Privacy Policy](https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md): Telemetry is strictly off by default (`DO_NOT_TRACK=1` honored).
 - [Server Manifest](https://github.com/grayslawson/exile-mcp/blob/main/server.json): Official MCP Registry metadata (`io.github.grayslawson/exile-mcp`).
-- [Website](https://grayslawson.github.io/exile-mcp/): Project site and interactive install configurator.
-- [Hosted llms.txt](https://grayslawson.github.io/exile-mcp/llms.txt) Â· [Hosted llms-full.txt](https://grayslawson.github.io/exile-mcp/llms-full.txt) Â· [Hosted llms-install.md](https://grayslawson.github.io/exile-mcp/llms-install.md)
+- [Website](https://exilemcp.com/): Project site, 7 free PoE 2 browser tools, 36 interactive Field Manuals, and install configurator.
+- [PoE 2 1.0.1 Conquerors of Wraeclast Guide](https://exilemcp.com/blog/conquerors-of-wraeclast-1-0-1-guide.html): Progression order, Gold vs Supplies split, enemy-power de-scaling, interactive scaling & recruitment calculator, Ezomyte/Karui/Maraketh troop comparison, Castle Hopping mapping strategy, and all 13 Forgemarks + 4 Bloodvials.
+- [Hosted llms.txt](https://exilemcp.com/llms.txt) · [Hosted llms-full.txt](https://exilemcp.com/llms-full.txt) · [Hosted llms-install.md](https://exilemcp.com/llms-install.md)
 
 ## Player Outcomes & Common Queries
 

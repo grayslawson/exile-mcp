@@ -1380,6 +1380,20 @@ function buildStaticUi() {
     const shareUrl = `${window.location.origin}${window.location.pathname}#${serializeState()}`;
     copyText(shareUrl, $("btn-copy-link"), "Copy Share Link");
   });
+  $("btn-copy-markdown")?.addEventListener("click", () => {
+    if (!lastCompiledRegex) return;
+    const shareUrl = `https://exilemcp.com/regex/#${serializeState()}`;
+    const len = lastCompiledRegex.length;
+    const domainLabel = state.domain.charAt(0).toUpperCase() + state.domain.slice(1);
+    const md = [
+      `**PoE 2 ${domainLabel} Regex** (${len} chars · 0-FP verified)`,
+      "```",
+      lastCompiledRegex,
+      "```",
+      `Edit or test on any Ctrl+C item: ${shareUrl}`,
+    ].join("\n");
+    copyText(md, $("btn-copy-markdown"), "Copy for Reddit / Discord");
+  });
   $("btn-save-preset").addEventListener("click", () => {
     const defaultName = `${state.domain.toUpperCase()} (${new Date().toLocaleDateString()})`;
     const name = window.prompt("Name this custom regex preset:", defaultName);

@@ -123,16 +123,16 @@
             </svg>
           </button>
           <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
             <a href="/regex/" role="menuitem">
-              <strong>Waystone Regex Compiler</strong>
+              <strong>Waystone Regex Studio</strong>
               <span>0-FP PoE 2 1.0 mod filter builder</span>
             </a>
-            <a href="/check/" role="menuitem">
-              <strong>1.0 Live Catalog Checker</strong>
-              <span>Verify live vs. removed currencies &amp; omens</span>
-            </a>
             <a href="/craft/" role="menuitem" class="active" aria-current="page">
-              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <strong>Mid-Craft EV Coach</strong>
               <span>Fracturing legality, Whittling &amp; EV</span>
             </a>
             <a href="/spirit/" role="menuitem">
@@ -142,6 +142,10 @@
             <a href="/filter/" role="menuitem">
               <strong>Loot Filter Healer</strong>
               <span>Fix legacy bases &amp; restyle 1.0 filters</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0.1 Item Legality Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
             </a>
             <a href="/bench/" role="menuitem">
               <strong>1.0.1 Benchmarks &amp; H2H</strong>
@@ -266,23 +270,26 @@
 
       <section class="panel panel-gold" style="margin-top:1.15rem;" aria-label="Craft vs bailout EV calculator">
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.6rem;">
-          <h2 style="margin:0;">Craft-vs-Bailout EV Calculator (Live 1.0 Levers Only)</h2>
-          <span class="badge safe" id="ev-verdict-badge">Live 1.0 Verified</span>
+          <h2 style="margin:0;">Craft-vs-Bailout EV Calculator (Live 1.0.1 Levers Only)</h2>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
+            <span class="badge safe" id="ev-verdict-badge">Live 1.0.1 Snapshot</span>
+            <button type="button" class="chip" id="btn-copy-craft-summary">Copy Craft Summary</button>
+          </div>
         </div>
         <div class="form-grid">
           <div class="field">
             <label for="ev-lever">Primary 1.0 Lever</label>
             <select id="ev-lever">
               <option value="exalt" data-cost="1">Exalted Orb (~1 ex)</option>
-              <option value="greater_exalt" data-cost="18">Greater Exalted Orb</option>
-              <option value="perfect_exalt" data-cost="120">Perfect Exalted Orb</option>
-              <option value="sinistral_exalt" data-cost="65">Omen of Sinistral Exaltation + Ex</option>
-              <option value="dextral_exalt" data-cost="65">Omen of Dextral Exaltation + Ex</option>
-              <option value="greater_omen_exalt" data-cost="180">Omen of Greater Exaltation + Ex</option>
-              <option value="whittling" data-cost="280">Omen of Whittling + Chaos Orb</option>
-              <option value="omen_light" data-cost="140">Omen of Light + Annul</option>
-              <option value="fracture" data-cost="320">Fracturing Orb (1-in-4)</option>
-              <option value="chaos" data-cost="12">Chaos Orb</option>
+              <option value="greater_exalt" data-cost="8">Greater Exalted Orb (~8 ex)</option>
+              <option value="perfect_exalt" data-cost="35">Perfect Exalted Orb (~35 ex)</option>
+              <option value="sinistral_exalt" data-cost="13">Omen of Sinistral Exaltation + Ex (~13 ex)</option>
+              <option value="dextral_exalt" data-cost="13">Omen of Dextral Exaltation + Ex (~13 ex)</option>
+              <option value="greater_omen_exalt" data-cost="26">Omen of Greater Exaltation + Ex (~26 ex)</option>
+              <option value="whittling" data-cost="254">Omen of Whittling + Chaos Orb (~254 ex)</option>
+              <option value="omen_light" data-cost="240">Omen of Light + Annul (~240 ex)</option>
+              <option value="fracture" data-cost="95">Fracturing Orb (1-in-4) (~95 ex)</option>
+              <option value="chaos" data-cost="14">Chaos Orb (~14 ex)</option>
             </select>
           </div>
           <div class="field">
@@ -325,16 +332,20 @@
       </div>
       <div class="footer-links">
         <a href="../">Home</a>
-        <a href="../regex/">Regex Compiler</a>
-        <a href="../check/">Item Checker</a>
+        <a href="../war/">War Map</a>
+        <a href="../regex/">Regex Studio</a>
         <a href="../craft/">Mid-Craft Coach</a>
         <a href="../spirit/">Spirit Solver</a>
         <a href="../filter/">Filter Healer</a>
+        <a href="../check/">Item Checker</a>
+        <a href="../bench/">1.0.1 Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
         <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
     </div>
   </footer>
 
+  <script src="/js/live-prices.js" defer></script>
   <script>
     (() => {
       const SAMPLES = {
@@ -664,14 +675,110 @@ Item Level: 83
         renderSweetspotChart($('sweetspot-class').value, parsed.ilvl);
       });
 
+      const LEVER_PRICE_MAP = {
+        exalt: { items: ['Exalted Orb'], label: 'Exalted Orb' },
+        greater_exalt: { items: ['Greater Exalted Orb'], label: 'Greater Exalted Orb' },
+        perfect_exalt: { items: ['Perfect Exalted Orb'], label: 'Perfect Exalted Orb' },
+        sinistral_exalt: { items: ['Omen of Sinistral Exaltation', 'Exalted Orb'], label: 'Omen of Sinistral Exaltation + Ex' },
+        dextral_exalt: { items: ['Omen of Dextral Exaltation', 'Exalted Orb'], label: 'Omen of Dextral Exaltation + Ex' },
+        greater_omen_exalt: { items: ['Omen of Greater Exaltation', 'Exalted Orb'], label: 'Omen of Greater Exaltation + Ex' },
+        whittling: { items: ['Omen of Whittling', 'Chaos Orb'], label: 'Omen of Whittling + Chaos Orb' },
+        omen_light: { items: ['Omen of Light', 'Orb of Annulment'], label: 'Omen of Light + Annul' },
+        fracture: { items: ['Fracturing Orb'], label: 'Fracturing Orb (1-in-4)' },
+        chaos: { items: ['Chaos Orb'], label: 'Chaos Orb' }
+      };
+
+      let liveExRateEdited = false;
+      let liveCostEdited = false;
+
+      function applyLivePrices(data) {
+        if (!data || typeof data !== 'object') return;
+        const exRate = Number(data.exPerDiv);
+        if (Number.isFinite(exRate) && exRate > 0 && !liveExRateEdited) {
+          $('ev-ex-per-div').value = String(Math.round(exRate * 100) / 100);
+        }
+        const prices = data.prices;
+        if (prices && typeof prices === 'object') {
+          const select = $('ev-lever');
+          for (const opt of select.options) {
+            const spec = LEVER_PRICE_MAP[opt.value];
+            if (!spec) continue;
+            let total = 0;
+            let ok = true;
+            for (const name of spec.items) {
+              const entry = prices[name];
+              const ex = entry && typeof entry === 'object' ? Number(entry.ex) : Number(entry);
+              if (!Number.isFinite(ex) || ex <= 0) { ok = false; break; }
+              total += ex;
+            }
+            if (ok && total > 0) {
+              const rounded = total >= 10 ? Math.round(total) : Math.round(total * 10) / 10;
+              opt.dataset.cost = String(rounded);
+              opt.textContent = `${spec.label} (~${rounded} ex)`;
+            }
+          }
+          if (!liveCostEdited && select.selectedOptions[0]?.dataset.cost) {
+            $('ev-cost-ex').value = select.selectedOptions[0].dataset.cost;
+          }
+        }
+        const badge = $('ev-verdict-badge');
+        if (badge) {
+          const rateTxt = Number.isFinite(exRate) && exRate > 0 ? ` · ${Math.round(exRate)} ex/div` : '';
+          const patchTxt = data.patch ? ` ${data.patch}` : ' 1.0.1';
+          badge.textContent = `Live${patchTxt}${rateTxt}`;
+        }
+        computeEV();
+      }
+
+      window.addEventListener('exile:live-prices', (ev) => applyLivePrices(ev.detail));
+      if (window.EXILE_LIVE_PRICES) {
+        applyLivePrices(window.EXILE_LIVE_PRICES);
+      } else if (typeof window.fetch === 'function') {
+        window.fetch('/data/live-prices.json', { headers: { Accept: 'application/json' } })
+          .then((res) => (res && res.ok ? res.json() : null))
+          .then((data) => { if (data) applyLivePrices(data); })
+          .catch(() => {});
+      }
+
       $('ev-lever').addEventListener('change', () => {
+        liveCostEdited = false;
         const opt = $('ev-lever').selectedOptions[0];
         if (opt && opt.dataset.cost) $('ev-cost-ex').value = opt.dataset.cost;
         if ($('ev-lever').value === 'fracture') $('ev-hit-pct').value = '25';
         computeEV();
       });
-      ['ev-cost-ex', 'ev-hit-pct', 'ev-ex-per-div', 'ev-target-div', 'ev-buy-div'].forEach(id => {
+      $('ev-ex-per-div').addEventListener('input', () => { liveExRateEdited = true; computeEV(); });
+      $('ev-cost-ex').addEventListener('input', () => { liveCostEdited = true; computeEV(); });
+      ['ev-hit-pct', 'ev-target-div', 'ev-buy-div'].forEach(id => {
         $(id).addEventListener('input', computeEV);
+      });
+
+      $('btn-copy-craft-summary')?.addEventListener('click', () => {
+        const title = $('parsed-title').textContent || 'PoE 2 Item';
+        const ilvl = $('kpi-ilvl').textContent || '—';
+        const eligible = $('kpi-eligible').textContent || '—';
+        const fracStatus = $('fracture-badge').textContent || '—';
+        const whittleStatus = $('whittle-badge').textContent || '—';
+        const leverLabel = $('ev-lever').selectedOptions[0]?.textContent || '—';
+        const hitPct = $('ev-hit-pct').value || '—';
+        const exPerDiv = $('ev-ex-per-div').value || '120';
+        const expCost = $('ev-cost-div').textContent || '—';
+        const netEv = $('ev-net').textContent || '—';
+        const bailout = $('ev-bailout').textContent || '—';
+        const md = [
+          `**PoE 2 Mid-Craft EV Check — ${title}** (ilvl ${ilvl})`,
+          `- Eligible explicit mods: \`${eligible}\` · Fracturing Orb: **${fracStatus}**`,
+          `- Omen of Whittling check: **${whittleStatus}**`,
+          `- Lever: ${leverLabel} at **${hitPct}%** hit (${exPerDiv} ex/div)`,
+          `- Expected cost: **${expCost}** · Net EV: **${netEv}** · Bailout stop: **${bailout}**`,
+          `Check your item: https://exilemcp.com/craft/`
+        ].join('\n');
+        const btn = $('btn-copy-craft-summary');
+        if (!navigator.clipboard?.writeText) return;
+        navigator.clipboard.writeText(md).then(() => {
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = 'Copy Craft Summary'; }, 1400);
+        }).catch(() => {});
       });
 
       // Boot with sample 1

@@ -6,11 +6,94 @@ const base = import.meta.env.BASE_URL;
 const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
 const featuredFarming = FARMING_GUIDES.slice(0, 3);
 const docEntries = Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].order);
+
+const homeJsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'exile-mcp',
+    url: 'https://exilemcp.com/',
+    description:
+      'MIT Path of Exile 2 (1.0.1) MCP server, CLI, deterministic crafting calculator, live Trade2 price checker, interactive tools, docs wiki, and juiced farming field manuals.',
+    publisher: {
+      '@type': 'Organization',
+      name: 'exile-mcp',
+      url: 'https://exilemcp.com/',
+      sameAs: ['https://github.com/grayslawson/exile-mcp', 'https://www.npmjs.com/package/exile-mcp'],
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'exile-mcp',
+    url: 'https://exilemcp.com/',
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Windows, macOS, Linux',
+    softwareVersion: '1.0.1',
+    license: 'https://opensource.org/licenses/MIT',
+    codeRepository: 'https://github.com/grayslawson/exile-mcp',
+    isAccessibleForFree: true,
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'USD',
+    },
+    description:
+      'Zero-runtime-dependency TypeScript MCP server and standalone CLI for Path of Exile 2 (1.0.1): 68 tools, exact Bellman SSP crafting odds, live Trade2 comp receipts, 0-FP regex compilation, and optional headless LuaJIT PoB2 audits.',
+    featureList: [
+      '68 MCP tools (10 core + progressive disclosure modules)',
+      'Exact Bellman SSP crafting MDP solver with restart-cycle elimination',
+      'Live Trade2 price checks and Currency Exchange ratios',
+      '0-false-positive Waystone, Tablet, Relic, and Vendor regex compiler',
+      'Optional headless LuaJIT Path of Building (PoE2) integration',
+      'Zero runtime npm dependencies on Node 24+',
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: [
+      {
+        '@type': 'Question',
+        name: 'Is exile-mcp safe under Grinding Gear Games Terms of Service?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Yes. exile-mcp performs zero game memory reads, zero DLL injection, and zero input automation. It only uses bundled Path of Exile 2 (1.0.1) data tables, optional rate-limited public web/Trade2 reads, clipboard text parsing, and an optional local headless Path of Building (PoE2) process.',
+        },
+      },
+      {
+        '@type': 'Question',
+        name: 'Which AI clients work with exile-mcp?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Run npx -y exile-mcp@latest init --all to configure Claude Code, Claude Desktop, Cursor, Codex, Cline, Roo Code, Gemini CLI, and Windsurf. You can also run it as a standalone offline CLI without any AI client, or use the zero-backend browser tools directly on exilemcp.com.',
+        },
+      },
+      {
+        '@type': 'Question',
+        name: 'How does exile-mcp prevent Path of Exile 1 and Early Access hallucinations?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Crafting plans are gated by a 1.0 live-catalog allowlist in src/crafting/validate.ts that blocks removed or legacy items like Orb of Alteration, Orb of Scouring, Crafting Bench, and Omen of Recombination. Unverified weights and unavailable live prices are explicitly flagged rather than fabricated.',
+        },
+      },
+      {
+        '@type': 'Question',
+        name: 'Does exile-mcp require any runtime npm dependencies or API keys?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'No. exile-mcp runs directly on Node 24+ built-ins with zero runtime npm dependencies and requires no API keys for offline crafting math, regex compilation, passive tree routing, or GameDB lookups.',
+        },
+      },
+    ],
+  },
+];
 ---
 
 <BaseLayout
   title="exile-mcp — PoE 2 MCP Server, Docs Wiki & Juiced Field Manuals"
   currentPath="/"
+  jsonLd={homeJsonLd}
 >
   <!-- Cinematic Field-Manual Hero -->
   <section class="hero">
@@ -74,6 +157,56 @@ const docEntries = Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].ord
           <div class="kpi-val">36 Interactive</div>
           <div class="kpi-note">15 Farming · 10 Crafting · 11 Builds (All 10 Classes)</div>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quick-Launch Bar: All 7 Free Browser Tools -->
+  <section class="quick-tools-sec" id="browser-tools" aria-label="Free PoE 2 1.0.1 Browser Tools">
+    <div class="container">
+      <div class="quick-tools-head">
+        <div>
+          <span class="sec-eyebrow" style="margin-bottom:0.2rem;">Free PoE 2 <code>1.0.1</code> Browser Tools</span>
+          <h2 class="quick-tools-title">Zero Login. Zero Ads. Instant Client-Side Math.</h2>
+        </div>
+        <span class="pill jade">All 7 Live · Works on Any Browser</span>
+      </div>
+      <div class="quick-tools-grid">
+        <a class="qt-card qt-teal" href={href('regex/')}>
+          <span class="qt-tag">0-FP Regex</span>
+          <strong>Waystone Regex Studio</strong>
+          <span>Waystones, Vendor, Tablets, Relics &amp; Stash</span>
+        </a>
+        <a class="qt-card qt-crimson" href={href('war/')}>
+          <span class="qt-tag">Real-Time CDN</span>
+          <strong>Live Conquerors War Map</strong>
+          <span>Maraketh, Ezomyte &amp; Karui castle control</span>
+        </a>
+        <a class="qt-card qt-gold" href={href('craft/')}>
+          <span class="qt-tag">EV &amp; ilvl</span>
+          <strong>Mid-Craft EV Coach</strong>
+          <span>Paste Ctrl+C items for dilution &amp; Fracturing</span>
+        </a>
+        <a class="qt-card qt-jade" href={href('spirit/')}>
+          <span class="qt-tag">0/1 DP Solver</span>
+          <strong>Spirit &amp; Rune Solver</strong>
+          <span>Persistent skills &amp; resist/attribute gaps</span>
+        </a>
+        <a class="qt-card qt-gold" href={href('filter/')}>
+          <span class="qt-tag">1.0 Fixer</span>
+          <strong>Loot Filter Healer</strong>
+          <span>Fix Expert bases, Liquid emotions &amp; sounds</span>
+        </a>
+        <a class="qt-card qt-crimson" href={href('check/')}>
+          <span class="qt-tag">Allowlist</span>
+          <strong>1.0.1 Item Legality Checker</strong>
+          <span>LIVE vs. REMOVED currencies &amp; omens</span>
+        </a>
+        <a class="qt-card qt-jade" href={href('bench/')}>
+          <span class="qt-tag">20/20 H2H</span>
+          <strong>1.0.1 Benchmarks &amp; H2H</strong>
+          <span>113/113 Universal · 65/65 Player · Tradeoffs</span>
+        </a>
       </div>
     </div>
   </section>
@@ -462,11 +595,71 @@ const docEntries = Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].ord
               <span class="pill teal">Browser ESM</span>
               <span class="mono" style="font-size:0.74rem;color:var(--teal);">0 False Positives</span>
             </div>
-            <h3>Waystone Regex Compiler</h3>
-            <p>Pick lethal map mods to dodge and lucrative mods to chase. Compiles shortest verified PoE 2 1.0 stash regexes under the 250-char cap.</p>
+            <h3>Waystone Regex Studio</h3>
+            <p>Pick lethal map mods to dodge and lucrative mods to chase across Waystones, Vendors, Precursor Tablets, Sekhemas Relics, and Stash — with live sandbox testing.</p>
             <div class="fm-chip-row">
-              <span class="fm-chip">Live Mod Table</span>
-              <span class="fm-chip">1-Click Copy</span>
+              <span class="fm-chip">50 / 250 Char Caps</span>
+              <span class="fm-chip">Reddit/Discord Share</span>
+            </div>
+          </div>
+        </a>
+
+        <a class="fm-card tool-card" href={href('war/')}>
+          <div class="fm-card-body">
+            <div class="fm-card-meta">
+              <span class="pill crimson">Live GGG CDN</span>
+              <span class="mono" style="font-size:0.74rem;color:var(--crimson-bright);">All 4 Leagues</span>
+            </div>
+            <h3>Live Conquerors War Map</h3>
+            <p>Track real-time Maraketh, Ezomyte, and Karui castle control, frontline vulnerabilities, deployed commanders, and recent captures across Trade, HC, SSF, and HC SSF.</p>
+            <div class="fm-chip-row">
+              <span class="fm-chip">Frontline Tracker</span>
+              <span class="fm-chip">Live Territory</span>
+            </div>
+          </div>
+        </a>
+
+        <a class="fm-card tool-card" href={href('craft/')}>
+          <div class="fm-card-body">
+            <div class="fm-card-meta">
+              <span class="pill">Live Prices</span>
+              <span class="mono" style="font-size:0.74rem;color:var(--gold-bright);">Ctrl+C Parser</span>
+            </div>
+            <h3>Mid-Craft EV Coach</h3>
+            <p>Paste any PoE 2 tooltip to inspect ilvl mod-pool dilution, Fracturing Orb 4-mod legality (excluding Desecrated), Omen of Whittling traps, and craft-vs-bailout EV.</p>
+            <div class="fm-chip-row">
+              <span class="fm-chip">Live Snapshot Rates</span>
+              <span class="fm-chip">Bailout Threshold</span>
+            </div>
+          </div>
+        </a>
+
+        <a class="fm-card tool-card" href={href('spirit/')}>
+          <div class="fm-card-body">
+            <div class="fm-card-meta">
+              <span class="pill jade">Exact DP</span>
+              <span class="mono" style="font-size:0.74rem;color:var(--jade);">Live Catalog</span>
+            </div>
+            <h3>Spirit &amp; Rune Solver</h3>
+            <p>Solve optimal persistent skill reservations with exact 0/1 knapsack dynamic programming, then close resistance and attribute deficits using verified 1.0 socketables.</p>
+            <div class="fm-chip-row">
+              <span class="fm-chip">Next Breakpoint</span>
+              <span class="fm-chip">Copy Loadout</span>
+            </div>
+          </div>
+        </a>
+
+        <a class="fm-card tool-card" href={href('filter/')}>
+          <div class="fm-card-body">
+            <div class="fm-card-meta">
+              <span class="pill">Drag &amp; Drop</span>
+              <span class="mono" style="font-size:0.74rem;color:var(--gold-bright);">1.0 Rescue</span>
+            </div>
+            <h3>Loot Filter Healer</h3>
+            <p>Fix legacy Early Access base prefixes, rename Distilled emotions to Liquid, strip removed PoE 1 items/classes, clamp PlayAlertSound IDs, and download clean 1.0 filters.</p>
+            <div class="fm-chip-row">
+              <span class="fm-chip">Line-by-Line Diff</span>
+              <span class="fm-chip">Obsidian/Gold Theme</span>
             </div>
           </div>
         </a>
@@ -474,14 +667,14 @@ const docEntries = Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].ord
         <a class="fm-card tool-card" href={href('check/')}>
           <div class="fm-card-body">
             <div class="fm-card-meta">
-              <span class="pill">1.0 Allowlist</span>
-              <span class="mono" style="font-size:0.74rem;color:var(--gold-bright);">Live Catalog</span>
+              <span class="pill crimson">1.0.1 Allowlist</span>
+              <span class="mono" style="font-size:0.74rem;color:var(--crimson-bright);">Live Catalog</span>
             </div>
-            <h3>1.0 Live Catalog &amp; Anti-Hallucination Check</h3>
-            <p>Verify whether any currency, omen, essence, or flux exists in PoE 2 1.0 or was removed from EA/PoE 1—with official patch-note citations.</p>
+            <h3>1.0.1 Item Legality Checker</h3>
+            <p>Verify whether any currency, omen, essence, or flux exists in PoE 2 1.0.1 or was removed from EA/PoE 1 — with official GGG patch-note citations and shareable verdicts.</p>
             <div class="fm-chip-row">
               <span class="fm-chip">LIVE vs REMOVED</span>
-              <span class="fm-chip">Patch Sources</span>
+              <span class="fm-chip">Copy Verdict</span>
             </div>
           </div>
         </a>
@@ -492,7 +685,7 @@ const docEntries = Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].ord
               <span class="pill jade">113/113 · 20/20 H2H</span>
               <span class="mono" style="font-size:0.74rem;color:var(--jade);">1.0.1 Telemetry</span>
             </div>
-            <h3>PoE 2 1.0.1 Benchmark Explorer</h3>
+            <h3>1.0.1 Benchmarks &amp; H2H</h3>
             <p>Inspect Universal 113/113, Player 65/65, Anonymized 7-Tool Live H2H tradeoffs, and the filterable 30-question offline honesty drilldown.</p>
             <div class="fm-chip-row">
               <span class="fm-chip">Live H2H Matrix</span>
@@ -663,6 +856,73 @@ const docEntries = Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].ord
     gap: 0.75rem;
     margin-bottom: 2.5rem;
   }
+
+  /* Quick-Launch Free Browser Tools Strip */
+  .quick-tools-sec {
+    padding: 2rem 0 2.2rem;
+    border-bottom: 1px solid var(--seam);
+    background: linear-gradient(180deg, rgba(16, 17, 26, 0.92) 0%, rgba(8, 8, 14, 0.98) 100%);
+  }
+  .quick-tools-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+    margin-bottom: 1.05rem;
+  }
+  .quick-tools-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.25rem, 2.3vw, 1.65rem);
+    margin: 0;
+    color: var(--parchment);
+  }
+  .quick-tools-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 0.7rem;
+  }
+  .qt-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.85rem 0.95rem;
+    border-radius: var(--radius);
+    background: rgba(14, 15, 24, 0.9);
+    border: 1px solid var(--hairline-strong);
+    transition: transform 0.16s var(--ease-spring), border-color 0.16s ease, background 0.16s ease;
+  }
+  .qt-card:hover {
+    transform: translateY(-2px);
+    background: var(--hull-raised);
+    border-color: var(--seam-bright);
+  }
+  .qt-tag {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--gold-bright);
+    font-weight: 700;
+  }
+  .qt-teal .qt-tag { color: var(--teal); }
+  .qt-crimson .qt-tag { color: var(--crimson-bright); }
+  .qt-jade .qt-tag { color: var(--jade); }
+  .qt-card strong {
+    font-family: var(--font-display);
+    font-size: 0.92rem;
+    color: var(--parchment);
+    line-height: 1.25;
+  }
+  .qt-card span:last-child {
+    font-size: 0.75rem;
+    color: var(--ash);
+    line-height: 1.38;
+  }
+  .qt-teal:hover { border-color: rgba(90, 210, 197, 0.55); }
+  .qt-crimson:hover { border-color: rgba(224, 79, 127, 0.55); }
+  .qt-jade:hover { border-color: rgba(88, 214, 163, 0.55); }
+  .qt-gold:hover { border-color: rgba(242, 201, 119, 0.55); }
 
   /* Multimedia Theater */
   .theater {

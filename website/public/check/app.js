@@ -61,11 +61,20 @@ function matchesQuery(item, q) {
   return q.split(/\s+/).every((tok) => hay.includes(tok));
 }
 
+function copyWithFeedback(text, btn, defaultLabel) {
+  if (!text || !navigator.clipboard || !navigator.clipboard.writeText) return;
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = "Copied!";
+    setTimeout(() => { btn.textContent = defaultLabel; }, 1400);
+  }).catch(() => {});
+}
+
 function renderVerdict(matches, q) {
   const slot = $("verdict-slot");
   slot.replaceChildren();
   if (!q) return;
 
+  const shareUrl = `${window.location.origin}${window.location.pathname}${window.location.search}`;
   const exact = matches.find((i) => i.name.toLowerCase() === q) || matches[0];
   if (!exact) {
     const bezel = el("div", "bezel verdict-card");
@@ -75,6 +84,22 @@ function renderVerdict(matches, q) {
     top.appendChild(el("span", "tag tag-blue", "NOT IN ALLOWLIST"));
     core.appendChild(top);
     core.appendChild(el("p", "verdict-answer", "Not found in the live poe2scout snapshot, VERIFIED_NON_EXCHANGE_1_0, or the explicit removed-item blocklist. Double-check spelling or ask exile-mcp to verify against the bundled game data."));
+    const actions = el("div", "");
+    actions.style.display = "flex";
+    actions.style.flexWrap = "wrap";
+    actions.style.gap = "0.5rem";
+    const copyLinkBtn = el("button", "small-btn", "Copy Share Link");
+    copyLinkBtn.type = "button";
+    copyLinkBtn.addEventListener("click", () => copyWithFeedback(shareUrl, copyLinkBtn, "Copy Share Link"));
+    const copyVerdictBtn = el("button", "small-btn", "Copy Verdict");
+    copyVerdictBtn.type = "button";
+    copyVerdictBtn.addEventListener("click", () => {
+      const md = `**${state.query.trim()}** — \`NOT IN ALLOWLIST\` (PoE 2 1.0.1)\nNot found in live catalog or explicit removed blocklist.\nCheck live: ${shareUrl}`;
+      copyWithFeedback(md, copyVerdictBtn, "Copy Verdict");
+    });
+    actions.appendChild(copyLinkBtn);
+    actions.appendChild(copyVerdictBtn);
+    core.appendChild(actions);
     bezel.appendChild(core);
     slot.appendChild(bezel);
     return;
@@ -97,14 +122,42 @@ function renderVerdict(matches, q) {
     core.appendChild(alt);
   }
   const safeUrl = safeHttps(exact.sourceUrl);
+  const actions = el("div", "");
+  actions.style.display = "flex";
+  actions.style.flexWrap = "wrap";
+  actions.style.gap = "0.5rem";
+  actions.style.alignItems = "center";
   if (safeUrl) {
     const a = el("a", "small-btn", "Official GGG Patch Source ↗");
     a.href = safeUrl;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
-    a.style.justifySelf = "start";
-    core.appendChild(a);
+    actions.appendChild(a);
   }
+  const copyLinkBtn = el("button", "small-btn", "Copy Share Link");
+  copyLinkBtn.type = "button";
+  copyLinkBtn.addEventListener("click", () => copyWithFeedback(shareUrl, copyLinkBtn, "Copy Share Link"));
+  const copyVerdictBtn = el("button", "small-btn", "Copy Verdict");
+  copyVerdictBtn.type = "button";
+  copyVerdictBtn.addEventListener("click", () => {
+    const badgeLabel = exact.status === "LIVE"
+      ? "LIVE"
+      : exact.status === "VERIFIED_NON_EXCHANGE_1_0"
+        ? "VERIFIED NON-EXCHANGE 1.0"
+        : "REMOVED / LEGACY";
+    const lines = [
+      `**${exact.name}** — \`${badgeLabel}\``,
+      statusAnswer(exact),
+    ];
+    if (exact.reason) lines.push(`> ${exact.reason}`);
+    if (exact.replacement) lines.push(`Use instead: **${exact.replacement}**`);
+    if (safeUrl) lines.push(`Source: ${safeUrl}`);
+    lines.push(`Verify live: ${shareUrl}`);
+    copyWithFeedback(lines.join("\n"), copyVerdictBtn, "Copy Verdict");
+  });
+  actions.appendChild(copyLinkBtn);
+  actions.appendChild(copyVerdictBtn);
+  core.appendChild(actions);
   bezel.appendChild(core);
   slot.appendChild(bezel);
 }

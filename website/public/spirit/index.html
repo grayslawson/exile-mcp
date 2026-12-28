@@ -120,16 +120,16 @@
             </svg>
           </button>
           <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
             <a href="/regex/" role="menuitem">
-              <strong>Waystone Regex Compiler</strong>
+              <strong>Waystone Regex Studio</strong>
               <span>0-FP PoE 2 1.0 mod filter builder</span>
             </a>
-            <a href="/check/" role="menuitem">
-              <strong>1.0 Live Catalog Checker</strong>
-              <span>Verify live vs. removed currencies &amp; omens</span>
-            </a>
             <a href="/craft/" role="menuitem">
-              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <strong>Mid-Craft EV Coach</strong>
               <span>Fracturing legality, Whittling &amp; EV</span>
             </a>
             <a href="/spirit/" role="menuitem" class="active" aria-current="page">
@@ -139,6 +139,10 @@
             <a href="/filter/" role="menuitem">
               <strong>Loot Filter Healer</strong>
               <span>Fix legacy bases &amp; restyle 1.0 filters</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0.1 Item Legality Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
             </a>
             <a href="/bench/" role="menuitem">
               <strong>1.0.1 Benchmarks &amp; H2H</strong>
@@ -206,7 +210,10 @@
                 <button type="button" class="chip" data-obj="dps">Max DPS</button>
                 <button type="button" class="chip" data-obj="ehp">Max EHP</button>
               </div>
-              <button type="button" class="primary-btn" id="btn-solve-spirit">Auto-Solve Optimal Loadout</button>
+              <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                <button type="button" class="primary-btn" id="btn-solve-spirit">Auto-Solve Optimal Loadout</button>
+                <button type="button" class="chip" id="btn-copy-loadout">Copy Loadout</button>
+              </div>
             </div>
 
             <div class="kpi-row">
@@ -280,11 +287,14 @@
       </div>
       <div class="footer-links">
         <a href="../">Home</a>
-        <a href="../regex/">Regex Compiler</a>
-        <a href="../check/">Item Checker</a>
+        <a href="../war/">War Map</a>
+        <a href="../regex/">Regex Studio</a>
         <a href="../craft/">Mid-Craft Coach</a>
         <a href="../spirit/">Spirit Solver</a>
         <a href="../filter/">Filter Healer</a>
+        <a href="../check/">Item Checker</a>
+        <a href="../bench/">1.0.1 Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
         <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
     </div>
@@ -458,6 +468,24 @@
         $(id).addEventListener('input', () => { updatePoolCount(); renderSkillGrid(); });
       });
       $('btn-solve-spirit').addEventListener('click', solveKnapsack);
+      $('btn-copy-loadout')?.addEventListener('click', () => {
+        const cap = $('sp-total').textContent || '0';
+        const used = $('sp-used').textContent || '0';
+        const free = $('sp-free').textContent || '0';
+        const eff = parseFloat($('sp-eff').value) || 0;
+        const pickedNames = [...pickedSet].map(i => `${SPIRIT_SKILLS[i].name} (${effCost(SPIRIT_SKILLS[i].cost)} sp)`);
+        const md = [
+          `**PoE 2 Spirit Loadout** — \`${used}/${cap} Spirit\` (${free} free${eff > 0 ? ` · ${eff}% eff.` : ''} · ${objective.toUpperCase()})`,
+          pickedNames.length ? `- ${pickedNames.join('\n- ')}` : '- None selected',
+          `Solve yours: https://exilemcp.com/spirit/`
+        ].join('\n');
+        const btn = $('btn-copy-loadout');
+        if (!navigator.clipboard?.writeText) return;
+        navigator.clipboard.writeText(md).then(() => {
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = 'Copy Loadout'; }, 1400);
+        }).catch(() => {});
+      });
 
       // Rune & Resist Gap Solver (verified live-catalog-1.0.json names)
       function solveRunes() {

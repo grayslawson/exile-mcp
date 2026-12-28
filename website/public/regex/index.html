@@ -592,25 +592,80 @@
 
   <header class="nav-dock" data-pagefind-ignore>
     <div class="nav-island">
-      <a class="brand" href="../">
-        <img src="../mark.svg" width="26" height="26" alt="exile-mcp mark">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
         <span class="nav-brand-text">EXILE-MCP</span>
       </a>
-      <nav class="nav-links" aria-label="Primary navigation">
-        <a href="../">Home</a>
-        <a href="../docs/">Docs</a>
-        <a href="../farming/">Farming</a>
-        <a href="../crafting/">Crafting</a>
-        <a href="../builds/">Builds</a>
-        <a href="../regex/" aria-current="page">Regex</a>
-        <a href="../check/">Check</a>
-        <a href="../bench/">Bench</a>
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/regex/" role="menuitem" class="active" aria-current="page">
+              <strong>Waystone Regex Studio</strong>
+              <span>0-FP PoE 2 1.0 mod filter builder</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft EV Coach</strong>
+              <span>Fracturing legality, Whittling &amp; EV</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit &amp; Rune Solver</strong>
+              <span>0/1 knapsack DP &amp; resist gaps</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>Loot Filter Healer</strong>
+              <span>Fix legacy bases &amp; restyle 1.0 filters</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0.1 Item Legality Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>113/113 Universal · 65/65 Player · 20/20 H2H</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
       </nav>
-      <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
-        <span>GitHub</span>
-      </a>
+      <div class="nav-actions">
+        <a class="nav-cta-unified" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          <span>GitHub</span>
+        </a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav">
+          Menu
+        </button>
+      </div>
     </div>
   </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        toggle.addEventListener('click', () => {
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+      }
+    })();
+  </script>
 
   <main id="main" class="tool-page">
     <div class="wrap">
@@ -869,6 +924,7 @@
               <div class="action-row">
                 <button type="button" class="small-btn primary" id="btn-copy-regex">Copy Regex</button>
                 <button type="button" class="small-btn" id="btn-copy-link">Copy Share Link</button>
+                <button type="button" class="small-btn" id="btn-copy-markdown">Copy for Reddit / Discord</button>
                 <button type="button" class="small-btn" id="btn-save-preset">Save Preset</button>
                 <button type="button" class="small-btn" id="btn-reset">Reset</button>
               </div>
@@ -942,13 +998,15 @@
       </div>
       <div class="footer-links">
         <a href="../">Home</a>
-        <a href="../docs/">Docs</a>
-        <a href="../farming/">Farming</a>
-        <a href="../crafting/">Crafting</a>
-        <a href="../builds/">Builds</a>
+        <a href="../war/">War Map</a>
         <a href="../regex/">Regex Studio</a>
+        <a href="../craft/">Mid-Craft Coach</a>
+        <a href="../spirit/">Spirit Solver</a>
+        <a href="../filter/">Filter Healer</a>
         <a href="../check/">Item Check</a>
         <a href="../bench/">1.0.1 Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
     </div>
   </footer>

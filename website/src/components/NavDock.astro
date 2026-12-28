@@ -75,6 +75,10 @@ const isActive = (prefix: string) => currentPath.startsWith(prefix);
         <kbd>Ctrl K</kbd>
       </button>
 
+      <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">
+        Discord
+      </a>
+
       <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
         GitHub
       </a>
@@ -85,6 +89,32 @@ const isActive = (prefix: string) => currentPath.startsWith(prefix);
     </div>
   </div>
 </header>
+
+<style>
+  .nav-discord {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.42rem 0.78rem;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--parchment);
+    background: rgba(88, 101, 242, 0.16);
+    border: 1px solid rgba(138, 149, 255, 0.36);
+    white-space: nowrap;
+    transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  }
+  .nav-discord:hover {
+    color: #fff;
+    background: rgba(88, 101, 242, 0.28);
+    border-color: rgba(138, 149, 255, 0.62);
+  }
+  @media (max-width: 960px) {
+    .nav-discord {
+      display: none;
+    }
+  }
+</style>
 
 <script is:inline>
   (() => {

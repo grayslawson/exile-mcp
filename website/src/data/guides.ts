@@ -500,7 +500,7 @@ export const VIDEO_DEMOS: VideoDemo[] = [
   },
   {
     id: 'upgrade-under-100div',
-    title: 'PoB2 Upgrade Under 100 Divines',
+    title: 'PoB2 Upgrade Under 100 div',
     kicker: 'LuaJIT PoB2 Math',
     tool: 'poe2_pob_audit',
     file: 'media/demo-upgrade-under-100div.mp4',
@@ -513,6 +513,40 @@ export const VIDEO_DEMOS: VideoDemo[] = [
     tool: 'exile-mcp overlay',
     file: 'media/demo-live-overlay.mp4',
     summary: 'Zero memory reading, zero DLL injection. Runs locally or inside Steam Overlay for GeForce NOW cloud gaming.',
+  },
+];
+
+export interface BlogGuide {
+  slug: string;
+  title: string;
+  subtitle: string;
+  pill: string;
+  accent: 'gold' | 'crimson' | 'teal' | 'amethyst' | 'jade';
+  tag: string;
+  updated: string;
+  cta: string;
+}
+
+export const BLOG_GUIDES: BlogGuide[] = [
+  {
+    slug: 'conquerors-of-wraeclast-1-0-1-guide.html',
+    title: 'PoE 2 1.0.1 Conquerors of Wraeclast Guide',
+    subtitle: 'Last Bastion to Sevira progression, Gold vs Supplies split, enemy de-scaling & the immortal army myth, interactive power calculator, faction troop table, Castle Hopping, and all 13 Forgemarks + 4 Bloodvials.',
+    pill: '1.0.1 Guide',
+    accent: 'jade',
+    tag: 'Conquerors',
+    updated: '2026-12-28',
+    cta: 'Read guide →',
+  },
+  {
+    slug: 'deterministic-poe2-mcp.html',
+    title: 'Building a Deterministic PoE 2 MCP Server',
+    subtitle: 'Why LLMs hallucinate removed PoE 1 crafting benches and fake prices—and how Bellman SSP MDP, live allowlists, and verified 1.0.1 benchmarks (113/113 Universal, 65/65 Player, 20/20 H2H) eliminate them.',
+    pill: 'Deep Dive',
+    accent: 'teal',
+    tag: 'Engineering',
+    updated: '2026-12-24',
+    cta: 'Read article →',
   },
 ];
 

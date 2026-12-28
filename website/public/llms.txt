@@ -24,6 +24,7 @@
 - [Website](https://exilemcp.com): Official site with `Ctrl+K` Pagefind search and interactive install configurator.
 - [Docs & Wiki](https://exilemcp.com/docs/): Full documentation, setup guides, and PoE 2 `1.0.1` reference.
 - [8 Interactive Juiced Farming Field Manuals](https://exilemcp.com/farming/): End-to-end juiced farming strategies and Atlas setups.
+- [PoE 2 1.0.1 Conquerors of Wraeclast Guide](https://exilemcp.com/blog/conquerors-of-wraeclast-1-0-1-guide.html): Progression order, Gold vs Supplies split, enemy-power de-scaling, interactive scaling & recruitment calculator, Ezomyte/Karui/Maraketh troop comparison, Castle Hopping mapping strategy, and all 13 Forgemarks + 4 Bloodvials.
 - [3 Crafting Field Manuals](https://exilemcp.com/crafting/): Step-by-step deterministic PoE 2 `1.0.1` crafting guides.
 - [3 PoE 2 1.0.1 Build Field Manuals](https://exilemcp.com/builds/): Current `1.0.1` build guides and progression notes.
 - [Interactive Tools](https://exilemcp.com/regex/): Waystone regex compiler (`/regex/`), checker (`/check/`), and benchmarks (`/bench/`).

@@ -1,0 +1,1284 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 1.0.1 Conquerors of Wraeclast Guide: Immortal Army, Best Troops &amp; Castle Hopping | exile-mcp</title>
+  <meta name="description" content="Complete Path of Exile 2 (1.0.1) Conquerors of Wraeclast guide: Last Bastion to Sevira progression, Gold vs Supplies split, enemy de-scaling and the immortal army myth, interactive power calculator, Ezomyte/Karui/Maraketh troop table, Castle Hopping strategy, and all 13 Forgemarks + 4 Bloodvials.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="canonical" href="https://exilemcp.com/blog/conquerors-of-wraeclast-1-0-1-guide.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/blog/conquerors-of-wraeclast-1-0-1-guide.html">
+  <meta property="og:title" content="PoE 2 1.0.1 Conquerors of Wraeclast Guide: Immortal Army, Best Troops &amp; Castle Hopping">
+  <meta property="og:description" content="Progression order, Gold vs Supplies split, enemy-power de-scaling, interactive scaling &amp; recruitment calculator, faction troop table, Castle Hopping mapping loop, and Castle Treasury Forgemark/Bloodvial cheat sheet.">
+  <meta property="og:image" content="https://exilemcp.com/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="article:published_time" content="2026-12-28T00:00:00Z">
+  <meta property="article:modified_time" content="2026-12-28T00:00:00Z">
+  <meta property="article:tag" content="Path of Exile 2">
+  <meta property="article:tag" content="Conquerors of Wraeclast">
+  <meta property="article:tag" content="1.0.1">
+  <meta property="article:tag" content="Castle Hopping">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PoE 2 1.0.1 Conquerors of Wraeclast Guide: Immortal Army, Best Troops &amp; Castle Hopping">
+  <meta name="twitter:description" content="Enemy de-scaling math, interactive scaling &amp; recruitment calculator, Ezomyte/Karui/Maraketh troop comparison, Castle Hopping strategy, and all 13 Forgemarks + 4 Bloodvials.">
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "headline": "PoE 2 1.0.1 Conquerors of Wraeclast Guide: Immortal Army, Best Troops & Castle Hopping",
+        "description": "Actionable Path of Exile 2 (1.0.1) Conquerors of Wraeclast guide covering progression order, Gold vs Supplies split, enemy-power de-scaling, interactive scaling and recruitment calculator, faction troop comparison, Castle Hopping mapping loop, and Castle Treasury reforging.",
+        "url": "https://exilemcp.com/blog/conquerors-of-wraeclast-1-0-1-guide.html",
+        "mainEntityOfPage": "https://exilemcp.com/blog/conquerors-of-wraeclast-1-0-1-guide.html",
+        "datePublished": "2026-12-28",
+        "dateModified": "2026-12-28",
+        "author": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com"
+        },
+        "image": "https://exilemcp.com/og-card.png",
+        "about": [
+          "Path of Exile 2",
+          "Conquerors of Wraeclast",
+          "Castle Hopping",
+          "Sevira, Sovereign of Silas",
+          "Castle Treasury Forgemarks",
+          "Bloodvials"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is there a literal immortal troop in PoE 2 Conquerors of Wraeclast?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. There is no single unkillable unit. What players call an immortal army is enemy-power de-scaling: normal tiles spawn enemy power near 50% of your deployed Army Power and fire tiles near 75%. Keeping power controlled instead of blindly inflating it to 50k–80k+ (the Castle Trap) and pairing frontline units like Ezomyte Champion (75% less Ranged Damage taken) or Seraph of Blind Devotion (40 Power, ~9,000 Life) with counter-matching and Warlord de-scaling items makes your army win consistently with minimal losses."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does the PoE 2 castle hopping strategy work?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Captured castles act as forward Atlas launchpads and apply a Rarity bonus to adjacent mapping. After defeating Sevira, Sovereign of Silas to unlock faction switching and the 100+ castle Faction War, players take Atlas map-discovery nodes, hop between castles while weaving Breachstones and special content, and rush T15/T16 bosses stacked with Waystone drop chance and 3–4 mod rare Tablets (6,000–7,000+ Map Power) while aiming for ~100% Increased Rarity on gear. Whether T1 vs T15 maps scale Castle Treasury drop tiers is currently unconfirmed."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which faction is best in Conquerors of Wraeclast?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "All three factions work, and defeating Sevira unlocks faction switching. Ezomyte (~233k total Supplies) is the cheapest to finish and excels at tanky frontlines with Ezomyte Champion (75% less Ranged Damage taken) and Seraph of Blind Devotion (40 Power, ~9,000 Life). Karui (~258k Supplies) leans on Spearfishers, Jade Spearwomen via Jade Quarry, and Ngamahu Devastator bursts. Maraketh (~257k Supplies) offers Faridun Javelineers, Daze serpents/Tormentors, Chained Chimera (31 Power, ~4,912 Life), and Trading Posts that grant +70% production speed for Commanders."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do stronghold buildings split Gold vs Supplies?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Supplies pay for stronghold buildings and drop at 1 cache per map (3 caches in Supply-marked maps). Gold pays for recruiting troops. Patch 1.0.0c halved endgame Gold recruitment costs and added the Map Owner Gold Cache, making early stronghold upgrades and Atlas Recruitment Outposts (Veteran +50% / Elite +100%) much easier to sustain. Claim Last Bastion first (~5 maps east of Ziggurat Refuge) so hourly production starts ticking right away."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    .article-shell {
+      padding-block: 7rem 4.75rem;
+      width: min(100% - 2.25rem, 56rem);
+      margin-inline: auto;
+    }
+    .article-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--stone);
+      text-decoration: none;
+      margin-bottom: 1.45rem;
+    }
+    .article-back:hover { color: var(--gold-bright); }
+    .article-head {
+      margin-bottom: 2.1rem;
+      padding-bottom: 1.7rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .article-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem 0.9rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--stone);
+      margin-bottom: 1.05rem;
+    }
+    .badge-jade {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.18rem 0.62rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #8eeac5;
+      background: rgba(88, 214, 163, 0.12);
+      border: 1px solid rgba(88, 214, 163, 0.34);
+    }
+    .article-head h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.85rem, 3.8vw, 2.75rem);
+      line-height: 1.16;
+      letter-spacing: 0.01em;
+      margin: 0 0 0.95rem;
+      color: var(--parchment);
+    }
+    .article-deck {
+      margin: 0;
+      font-size: 1.05rem;
+      line-height: 1.65;
+      color: var(--parchment-dim);
+      max-width: 68ch;
+    }
+    .tldr-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+      gap: 0.75rem;
+      margin: 0 0 2rem;
+    }
+    .tldr-card {
+      padding: 0.95rem 1.05rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+    }
+    .tldr-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--stone);
+      margin-bottom: 0.3rem;
+    }
+    .tldr-val {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+      margin-bottom: 0.2rem;
+    }
+    .tldr-sub {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--parchment-dim);
+      line-height: 1.4;
+    }
+    .toc-box {
+      margin: 0 0 2.3rem;
+      padding: 1.1rem 1.35rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline);
+    }
+    .toc-title {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--gold-bright);
+      margin-bottom: 0.55rem;
+    }
+    .toc-box ol {
+      margin: 0;
+      padding-left: 1.25rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+      gap: 0.3rem 1.25rem;
+      font-size: 0.9rem;
+    }
+    .toc-box a {
+      color: var(--parchment-dim);
+      text-decoration: none;
+    }
+    .toc-box a:hover { color: var(--gold-bright); }
+    .article-body {
+      font-size: 1rem;
+      line-height: 1.72;
+      color: var(--parchment-dim);
+    }
+    .article-body h2 {
+      margin: 2.85rem 0 0.9rem;
+      font-family: var(--font-display);
+      font-size: clamp(1.32rem, 2.5vw, 1.72rem);
+      line-height: 1.24;
+      color: var(--parchment);
+      padding-top: 0.45rem;
+      border-top: 1px solid var(--hairline);
+    }
+    .article-body h2:first-of-type { border-top: 0; padding-top: 0; }
+    .article-body h3 {
+      margin: 1.75rem 0 0.6rem;
+      font-size: 1.1rem;
+      color: var(--parchment);
+    }
+    .article-body p { margin: 0 0 1.1rem; }
+    .article-body ul,
+    .article-body ol {
+      margin: 0 0 1.25rem;
+      padding-left: 1.35rem;
+      display: grid;
+      gap: 0.42rem;
+    }
+    .article-body strong { color: var(--parchment); }
+    .article-body code {
+      font-size: 0.86em;
+      padding: 0.1em 0.35em;
+      border-radius: 0.3rem;
+      background: rgba(255, 248, 232, 0.06);
+      border: 1px solid var(--hairline);
+      color: var(--parchment);
+    }
+    .flow-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+      margin: 1.35rem 0 1.55rem;
+      padding: 1rem 1.1rem;
+      border-radius: var(--radius-md);
+      background: #0a0b11;
+      border: 1px solid var(--gold-line);
+    }
+    .flow-node {
+      padding: 0.42rem 0.72rem;
+      border-radius: 0.45rem;
+      background: rgba(214, 173, 96, 0.08);
+      border: 1px solid rgba(214, 173, 96, 0.25);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--parchment);
+      line-height: 1.35;
+    }
+    .flow-node.jade {
+      background: rgba(88, 214, 163, 0.1);
+      border-color: rgba(88, 214, 163, 0.35);
+      color: #a9f0d2;
+    }
+    .flow-node.boss {
+      background: rgba(224, 79, 127, 0.12);
+      border-color: rgba(224, 79, 127, 0.42);
+      color: #ffc1d6;
+    }
+    .flow-arrow {
+      font-family: var(--font-mono);
+      color: var(--gold-bright);
+      font-size: 0.85rem;
+    }
+    .callout {
+      margin: 1.45rem 0;
+      padding: 1.05rem 1.25rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--gold-line);
+      border-left: 3px solid var(--gold-bright);
+      font-size: 0.93rem;
+      line-height: 1.62;
+    }
+    .callout-jade {
+      border-color: rgba(88, 214, 163, 0.32);
+      border-left-color: #58d6a3;
+      background: rgba(88, 214, 163, 0.06);
+    }
+    .callout-danger {
+      border-color: var(--poe-danger-line);
+      border-left-color: var(--poe-danger);
+      background: var(--poe-danger-bg);
+      color: #ffdada;
+    }
+    .callout-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--gold-bright);
+      margin-bottom: 0.32rem;
+      font-weight: 700;
+    }
+    .callout-jade .callout-label { color: #6ee7b7; }
+    .callout-danger .callout-label { color: var(--poe-danger); }
+
+    /* Interactive Calculator */
+    .calc-panel {
+      margin: 1.5rem 0 1.8rem;
+      padding: 1.35rem 1.4rem;
+      border-radius: var(--radius-md);
+      background: linear-gradient(180deg, #11131d 0%, #0b0c13 100%);
+      border: 1px solid var(--gold-line-strong);
+      box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.85);
+    }
+    .calc-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem 1rem;
+      margin-bottom: 1.15rem;
+      padding-bottom: 0.8rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .calc-head h3 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.12rem;
+      color: var(--gold-bright);
+    }
+    .calc-tag {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: #8eeac5;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .calc-inputs {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+      gap: 1.15rem;
+      margin-bottom: 1.15rem;
+    }
+    .calc-field label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--parchment);
+      margin-bottom: 0.45rem;
+    }
+    .calc-num {
+      width: 6.4rem;
+      padding: 0.25rem 0.5rem;
+      border-radius: 0.38rem;
+      background: #07070c;
+      border: 1px solid var(--hairline-strong);
+      color: var(--gold-bright);
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      text-align: right;
+    }
+    .calc-slider {
+      width: 100%;
+      accent-color: #d6ad60;
+      cursor: pointer;
+    }
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.38rem;
+      margin-top: 0.5rem;
+    }
+    .preset-btn {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      padding: 0.22rem 0.52rem;
+      border-radius: 0.38rem;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(255, 248, 232, 0.04);
+      color: var(--parchment-dim);
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+    }
+    .preset-btn:hover,
+    .preset-btn.active {
+      border-color: var(--gold);
+      color: var(--gold-bright);
+      background: rgba(214, 173, 96, 0.12);
+    }
+    .calc-results {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+      gap: 0.7rem;
+      margin-bottom: 1rem;
+    }
+    .calc-stat {
+      padding: 0.78rem 0.9rem;
+      border-radius: 0.55rem;
+      background: #07080e;
+      border: 1px solid var(--hairline-strong);
+    }
+    .calc-stat-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--stone);
+      margin-bottom: 0.28rem;
+    }
+    .calc-stat-val {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 1.2rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--parchment);
+    }
+    .calc-stat-sub {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      color: var(--stone);
+      margin-top: 0.18rem;
+    }
+    .bar-group {
+      display: grid;
+      gap: 0.48rem;
+      margin-bottom: 0.95rem;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 7.5rem 1fr 4.4rem;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+    }
+    .bar-track {
+      height: 0.55rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.18s ease;
+    }
+    .bar-fill.gold { background: linear-gradient(90deg, #a7823a, #f2c977); }
+    .bar-fill.danger { background: linear-gradient(90deg, #b8424d, #ff7b7b); }
+    .bar-fill.jade { background: linear-gradient(90deg, #2d9c72, #6ee7b7); }
+    .calc-status {
+      padding: 0.8rem 1rem;
+      border-radius: 0.5rem;
+      font-size: 0.88rem;
+      line-height: 1.5;
+      border: 1px solid rgba(88, 214, 163, 0.35);
+      background: rgba(88, 214, 163, 0.09);
+      color: #c8f7e3;
+    }
+    .calc-status.warn {
+      border-color: var(--poe-warn-line);
+      background: var(--poe-warn-bg);
+      color: #f6dfab;
+    }
+    .calc-status.danger {
+      border-color: var(--poe-danger-line);
+      background: var(--poe-danger-bg);
+      color: #ffd5d5;
+    }
+
+    /* Tables */
+    .data-table-wrap {
+      margin: 1.25rem 0 1.65rem;
+      overflow-x: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline-strong);
+      background: var(--surface-core);
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    .data-table th,
+    .data-table td {
+      padding: 0.68rem 0.85rem;
+      border-bottom: 1px solid var(--hairline);
+      text-align: left;
+      vertical-align: top;
+      line-height: 1.48;
+    }
+    .data-table tr:last-child td { border-bottom: 0; }
+    .data-table th {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--stone);
+      background: rgba(255, 248, 232, 0.025);
+      white-space: nowrap;
+    }
+    .data-table td.mono,
+    .data-table th.mono {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .tier-chip {
+      display: inline-block;
+      padding: 0.1rem 0.42rem;
+      border-radius: 0.3rem;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+    }
+    .tier-upg { background: rgba(90, 210, 197, 0.12); color: #7be2d7; border: 1px solid rgba(90, 210, 197, 0.32); }
+    .tier-std { background: rgba(255, 248, 232, 0.08); color: #e2d9c8; border: 1px solid rgba(255, 248, 232, 0.2); }
+    .tier-gtr { background: rgba(214, 173, 96, 0.14); color: #f2c977; border: 1px solid rgba(214, 173, 96, 0.35); }
+    .tier-prf { background: rgba(224, 79, 127, 0.14); color: #ff9ec0; border: 1px solid rgba(224, 79, 127, 0.38); }
+
+    /* Two-column compact cards */
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+      gap: 0.9rem;
+      margin: 1.25rem 0 1.6rem;
+    }
+    .mini-card {
+      padding: 1rem 1.15rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+    }
+    .mini-card h4 {
+      margin: 0 0 0.42rem;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      color: var(--gold-bright);
+    }
+    .mini-card p {
+      margin: 0;
+      font-size: 0.88rem;
+      line-height: 1.55;
+      color: var(--parchment-dim);
+    }
+
+    /* FAQ */
+    .faq-list {
+      display: grid;
+      gap: 0.7rem;
+      margin: 1.1rem 0 1.8rem;
+    }
+    .faq-item {
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+      padding: 0.9rem 1.15rem;
+    }
+    .faq-item summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--parchment);
+      font-size: 0.96rem;
+      list-style: none;
+    }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::before {
+      content: "+ ";
+      font-family: var(--font-mono);
+      color: var(--gold-bright);
+    }
+    .faq-item[open] summary::before { content: "- "; }
+    .faq-item p {
+      margin: 0.65rem 0 0;
+      font-size: 0.91rem;
+      color: var(--parchment-dim);
+    }
+
+    /* CTA row */
+    .cta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+      gap: 0.8rem;
+      margin: 1.4rem 0 1.5rem;
+    }
+    .cta-card {
+      display: block;
+      padding: 1rem 1.1rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--gold-line);
+      text-decoration: none;
+      transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+    }
+    .cta-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--gold-bright);
+      background: #171a26;
+    }
+    .cta-card strong {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      color: var(--gold-bright);
+      margin-bottom: 0.25rem;
+    }
+    .cta-card span {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--parchment-dim);
+      line-height: 1.45;
+    }
+    .code-block {
+      margin: 1.1rem 0 0;
+      padding: 0.95rem 1.1rem;
+      border-radius: var(--radius-md);
+      background: #0a0b11;
+      border: 1px solid var(--gold-line);
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      line-height: 1.55;
+      color: #e9e2d3;
+    }
+    @media (max-width: 640px) {
+      .article-shell { padding-top: 5.75rem; }
+      .bar-row { grid-template-columns: 6.2rem 1fr 3.6rem; font-size: 0.68rem; }
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#article">Skip to guide</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/regex/" role="menuitem">
+              <strong>PoE 2 Regex Studio</strong>
+              <span>poe2.re parity+ Waystone/Vendor/Tablet/Relic</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Paste Ctrl+C items for dilution &amp; EV checks</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit Knapsack &amp; Runes</strong>
+              <span>0/1 Spirit solver &amp; resist/attribute gap fixer</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>1.0 Loot Filter Healer</strong>
+              <span>Fix legacy EA/PoE 1 filter breaks in-browser</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>113/113 Universal · 65/65 Player · 20/20 H2H</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/" class="active" aria-current="page">Blog</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-cta-unified" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav">
+          Menu
+        </button>
+      </div>
+    </div>
+  </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        toggle.addEventListener('click', () => {
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+      }
+    })();
+  </script>
+
+  <main id="article" class="article-shell" tabindex="-1">
+    <a class="article-back" href="./">← Back to Blog &amp; Guides</a>
+
+    <article>
+      <header class="article-head">
+        <div class="article-meta">
+          <span class="badge-jade">Patch 1.0.1 Guide</span>
+          <time datetime="2026-12-28">2026-12-28</time>
+          <span>Conquerors of Wraeclast</span>
+          <span>Live War &amp; Treasury Reference</span>
+        </div>
+        <h1>PoE 2 1.0.1 Conquerors of Wraeclast Guide: Immortal Army, Best Troops &amp; Castle Hopping</h1>
+        <p class="article-deck">Everything you need to run the 1.0.1 Faction War cleanly without falling into the Castle Trap: exact progression from Last Bastion to Sevira, Gold vs Supplies spending, how enemy-power de-scaling actually works, faction troop comparisons, Castle Hopping atlas routing, and the full 13 Forgemark + 4 Bloodvial reforging sheet.</p>
+      </header>
+
+      <div class="tldr-grid" aria-label="Quick summary">
+        <div class="tldr-card">
+          <span class="tldr-label">First Move</span>
+          <span class="tldr-val">Last Bastion (~5 maps E)</span>
+          <span class="tldr-sub">Claim immediately so hourly production ticks while you map.</span>
+        </div>
+        <div class="tldr-card">
+          <span class="tldr-label">Resource Split</span>
+          <span class="tldr-val">Supplies / Gold</span>
+          <span class="tldr-sub">Supplies build structures; Gold buys troops (endgame costs halved in 1.0.0c).</span>
+        </div>
+        <div class="tldr-card">
+          <span class="tldr-label">Enemy Scaling</span>
+          <span class="tldr-val">~50% / ~75%</span>
+          <span class="tldr-sub">Normal vs fire tiles scale off your Army Power. Avoid 50k–80k+ bloat.</span>
+        </div>
+        <div class="tldr-card">
+          <span class="tldr-label">Treasury Cap</span>
+          <span class="tldr-val">13 Marks + 4 Vials</span>
+          <span class="tldr-sub">Stack N marks + 1 Bloodvial before 1 Reforge at Varric's Bench.</span>
+        </div>
+      </div>
+
+      <nav class="toc-box" aria-label="Table of contents">
+        <span class="toc-title">On this page</span>
+        <ol>
+          <li><a href="#progression">1. Progression order &amp; Gold vs Supplies split</a></li>
+          <li><a href="#immortal-army">2. The &ldquo;Immortal Army&rdquo; &amp; de-scaling mechanic</a></li>
+          <li><a href="#calculator">3. Interactive scaling &amp; recruitment calculator</a></li>
+          <li><a href="#factions">4. Faction &amp; troop comparison + building priority</a></li>
+          <li><a href="#castle-hopping">5. Castle Hopping mapping strategy</a></li>
+          <li><a href="#reforging">6. Castle Treasury reforging cheat sheet</a></li>
+          <li><a href="#faq">7. FAQ &amp; interactive tools</a></li>
+        </ol>
+      </nav>
+
+      <div class="article-body">
+        <h2 id="progression">1. Progression Order &amp; Resource Split</h2>
+        <p>Start the league mechanic by claiming <strong>Last Bastion</strong>, located roughly <strong>5 maps east of Ziggurat Refuge</strong>. Do this before sinking hours into generic Atlas completion so your stronghold's hourly production starts ticking while you clear maps.</p>
+
+        <p>Stronghold progression splits cleanly across two currencies. Do not hoard one expecting it to cover the other:</p>
+        <ul>
+          <li><strong>Supplies &rarr; Buildings:</strong> Used to construct and upgrade stronghold infrastructure. You get <strong>1 Supply cache per map</strong>, or <strong>3 caches in Supply-marked maps</strong>. Prioritize Supply-marked nodes early when rushing upgrades.</li>
+          <li><strong>Gold &rarr; Troops:</strong> Used to recruit your army. Patch <code>1.0.0c</code> <strong>halved endgame Gold recruitment costs</strong> and added the <strong>Map Owner Gold Cache</strong>, cutting down the early bottleneck when fielding higher-tier squads.</li>
+        </ul>
+
+        <div class="flow-strip" aria-label="Conquerors of Wraeclast progression chain">
+          <span class="flow-node jade">Last Bastion<br><small>~5 maps E of Ziggurat</small></span>
+          <span class="flow-arrow">&rarr;</span>
+          <span class="flow-node">Besieged Village<br><small>Area lv 65</small></span>
+          <span class="flow-arrow">&rarr;</span>
+          <span class="flow-node">Rathmire (Eldra)<br>Lazarin (Rithva)<br>Morukoa (Laukoto)</span>
+          <span class="flow-arrow">&rarr;</span>
+          <span class="flow-node">Frozen Lake<br><small>Althea</small></span>
+          <span class="flow-arrow">&rarr;</span>
+          <span class="flow-node">3 Signets &rarr;<br>Sanguar Sanctuary</span>
+          <span class="flow-arrow">&rarr;</span>
+          <span class="flow-node boss">Sevira, Sovereign of Silas<br><small>lv 80 · Pale Sovereign's Demand</small></span>
+        </div>
+
+        <p><strong>Key progression checkpoints:</strong></p>
+        <ol>
+          <li>Clear <strong>Besieged Village (lv 65)</strong> right after securing Last Bastion to open the regional Warlord circuit.</li>
+          <li>Defeat the three Warlords in <strong>any order</strong>: <strong>Rathmire (Eldra)</strong>, <strong>Lazarin (Rithva)</strong>, and <strong>Morukoa (Laukoto)</strong>.</li>
+          <li>Proceed to <strong>Frozen Lake (Althea)</strong> to assemble the final leg of the unlock chain.</li>
+          <li>Collect the <strong>3 Signets</strong>, enter <strong>Sanguar Sanctuary</strong>, and defeat <strong>Sevira, Sovereign of Silas (lv 80)</strong> — drops <code>Pale Sovereign's Demand</code>.</li>
+          <li>Killing Sevira unlocks the <strong>100+ Castle Faction War</strong> and enables <strong>faction switching</strong>, so you are never locked permanently into your opening faction.</li>
+        </ol>
+
+        <h2 id="immortal-army">2. The &ldquo;Immortal Army&rdquo; &amp; De-Scaling Mechanic</h2>
+        <p>Players often ask which single troop in Conquerors of Wraeclast is &ldquo;immortal.&rdquo; <strong>There is no literal unkillable unit.</strong> What makes an army feel immortal is exploiting <strong>enemy-power de-scaling</strong> combined with tough frontline bodies and direct line counters.</p>
+
+        <div class="callout callout-danger">
+          <span class="callout-label">Avoid the Castle Trap (50k–80k+ Power bloat)</span>
+          Enemy encounters scale directly against your deployed Army Power: roughly <strong>50% on normal tiles</strong> and roughly <strong>75% on fire tiles</strong>. Blindly stacking filler units to <code>50,000–80,000+</code> Army Power spawns massively inflated enemy armies on fire tiles that chew through Gold reserves and reinforce slower than tight, efficient squads.
+        </div>
+
+        <p>Four pieces produce near-zero-loss clears:</p>
+        <ul>
+          <li><strong>Keep deployed Power lean:</strong> Bring only the frontline tanks and counters required for the tile instead of filling every slot with expensive mid-tier power padding.</li>
+          <li><strong>Anchor on high-mitigation tanks:</strong> <strong>Ezomyte Soldier &rarr; Ezomyte Champion</strong> takes <strong>75% less Ranged Damage</strong>, shutting down archer/caster volleys that wipe fragile formations. <strong>Seraph of Blind Devotion</strong> sits at <strong>40 Power with ~9,000 Life</strong> — huge effective HP per point of deployed power.</li>
+          <li><strong>Hard-counter enemy lines:</strong> Read the tile preview and slot ranged counters against slow melee clusters, or anti-ranged Champions into archer-heavy garrisons. Winning the matchup beats out-powering it by 20%.</li>
+          <li><strong>Warlord de-scaling items:</strong> Equipping Warlord de-scaling modifiers further trims enemy scaling pressure so your compact squad stays ahead of the tile curve without inflating recruitment upkeep.</li>
+        </ul>
+
+        <h2 id="calculator">3. Interactive Enemy-Power Scaling &amp; Recruitment Calculator</h2>
+        <p>Use this quick check before queuing a stronghold push or fire-tile defense. Normal tiles approximate <strong>50%</strong> of deployed Army Power; fire tiles approximate <strong>75%</strong>. Adjacent map recruitment cap follows <code>min(1000, floor(mapPower * 0.33))</code>.</p>
+
+        <section class="calc-panel" aria-label="Enemy power scaling and recruitment calculator">
+          <div class="calc-head">
+            <h3>Enemy-Power Scaling &amp; Recruitment Cap</h3>
+            <span class="calc-tag">Client-side · Zero deps</span>
+          </div>
+
+          <div class="calc-inputs">
+            <div class="calc-field">
+              <label for="armyPowerInput">
+                <span>Deployed Army Power</span>
+                <input class="calc-num" id="armyPowerInput" type="number" min="500" max="100000" step="250" value="12000">
+              </label>
+              <input class="calc-slider" id="armyPowerSlider" type="range" min="500" max="100000" step="250" value="12000" aria-label="Deployed Army Power slider">
+              <div class="preset-row">
+                <button type="button" class="preset-btn" data-army="6000">Lean 6k</button>
+                <button type="button" class="preset-btn active" data-army="12000">Mid 12k</button>
+                <button type="button" class="preset-btn" data-army="28000">Heavy 28k</button>
+                <button type="button" class="preset-btn" data-army="55000">Trap 55k</button>
+                <button type="button" class="preset-btn" data-army="80000">Bloat 80k</button>
+              </div>
+            </div>
+
+            <div class="calc-field">
+              <label for="mapPowerInput">
+                <span>Adjacent Map Power</span>
+                <input class="calc-num" id="mapPowerInput" type="number" min="300" max="10000" step="50" value="6200">
+              </label>
+              <input class="calc-slider" id="mapPowerSlider" type="range" min="300" max="10000" step="50" value="6200" aria-label="Adjacent Map Power slider">
+              <div class="preset-row" aria-label="Waystone tier presets">
+                <button type="button" class="preset-btn" data-map="900">T1 (~900)</button>
+                <button type="button" class="preset-btn" data-map="1800">T5 (~1.8k)</button>
+                <button type="button" class="preset-btn" data-map="2600">T10 (~2.6k)</button>
+                <button type="button" class="preset-btn" data-map="3100">Cap (3,031)</button>
+                <button type="button" class="preset-btn active" data-map="6200">T15 (6.2k)</button>
+                <button type="button" class="preset-btn" data-map="7200">T16 (7.2k)</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="calc-results">
+            <div class="calc-stat">
+              <span class="calc-stat-label">Normal Tile Enemy (~50%)</span>
+              <span class="calc-stat-val" id="outNormalEnemy">6,000</span>
+              <span class="calc-stat-sub">Standard stronghold fight</span>
+            </div>
+            <div class="calc-stat">
+              <span class="calc-stat-label">Fire Tile Enemy (~75%)</span>
+              <span class="calc-stat-val" id="outFireEnemy" style="color:var(--poe-warn);">9,000</span>
+              <span class="calc-stat-sub">High-pressure defense</span>
+            </div>
+            <div class="calc-stat">
+              <span class="calc-stat-label">Recruitment Cap</span>
+              <span class="calc-stat-val" id="outRecruitCap" style="color:#6ee7b7;">1,000</span>
+              <span class="calc-stat-sub" id="outRecruitFormula">min(1000, floor(6200 × 0.33))</span>
+            </div>
+          </div>
+
+          <div class="bar-group">
+            <div class="bar-row">
+              <span>Normal tile</span>
+              <div class="bar-track"><div class="bar-fill gold" id="barNormal" style="width:7.5%;"></div></div>
+              <span id="pctNormal" style="text-align:right;color:var(--gold-bright);">6,000</span>
+            </div>
+            <div class="bar-row">
+              <span>Fire tile</span>
+              <div class="bar-track"><div class="bar-fill danger" id="barFire" style="width:11.25%;"></div></div>
+              <span id="pctFire" style="text-align:right;color:var(--poe-danger);">9,000</span>
+            </div>
+            <div class="bar-row">
+              <span>Recruit cap</span>
+              <div class="bar-track"><div class="bar-fill jade" id="barCap" style="width:100%;"></div></div>
+              <span id="pctCap" style="text-align:right;color:#6ee7b7;">100%</span>
+            </div>
+          </div>
+
+          <div class="calc-status" id="calcStatus">
+            <strong>Controlled curve:</strong> Fire tiles stay manageable with Ezomyte Champions / Seraph tanks and line counters. Recruitment cap is maxed at 1,000.
+          </div>
+        </section>
+
+        <h2 id="factions">4. Faction &amp; Troop Comparison + Building Priority</h2>
+        <p>Total Supply cost to finish a stronghold stays close across all three factions, with <strong>Ezomyte</strong> slightly cheapest to cap out. Because defeating Sevira unlocks faction switching, pick for your immediate comfort first and pivot later once your Supply economy is rolling.</p>
+
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Faction</th>
+                <th class="mono">Total Supplies</th>
+                <th>Key Units &amp; Standout Stats</th>
+                <th>Unique Edge</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Ezomyte</strong></td>
+                <td class="mono">~233k</td>
+                <td>
+                  <strong>Ezomyte Soldier &rarr; Champion</strong> (<code>75% less Ranged Damage taken</code>)<br>
+                  <strong>Sharpshooters</strong> · <strong>Iron Thaumaturgists</strong><br>
+                  <strong>Seraph of Blind Devotion</strong> (<code>40 Power, ~9,000 Life</code>)
+                </td>
+                <td>Cheapest stronghold finish; cleanest frontline tanking against ranged/fire tiles.</td>
+              </tr>
+              <tr>
+                <td><strong>Karui</strong></td>
+                <td class="mono">~258k</td>
+                <td>
+                  <strong>Spearfishers</strong><br>
+                  <strong>Jade Spearwomen</strong> (unlocked via <code>Jade Quarry</code>)<br>
+                  <strong>Ngamahu Devastator</strong>
+                </td>
+                <td>High melee/skirmish pressure once Jade Quarry unlocks Spearwomen; heavier Supply sink.</td>
+              </tr>
+              <tr>
+                <td><strong>Maraketh</strong></td>
+                <td class="mono">~257k</td>
+                <td>
+                  <strong>Faridun Javelineer</strong><br>
+                  <strong>Daze serpents / Tormentors</strong><br>
+                  <strong>Chained Chimera</strong> (<code>31 Power / ~4,912 Life</code>)
+                </td>
+                <td><strong>Trading Posts grant +70% production speed for Commanders</strong>, accelerating alloy/tablet throughput.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>5-Step Stronghold Building Priority</h3>
+        <ol>
+          <li><strong>Resource &amp; hourly production core:</strong> Unlock base Supply/Gold output immediately after Last Bastion so passive income runs every hour you are logged off or mapping.</li>
+          <li><strong>Core barracks / troop unlock:</strong> Reach your faction's anchor frontline early (e.g., Ezomyte Champion, Jade Quarry for Spearwomen, or Faridun/Chimera line).</li>
+          <li><strong>Commander / Trading Post scaling:</strong> Prioritizing production speed (especially Maraketh Trading Posts at <strong>+70%</strong>) feeds <strong>Commanders</strong> converting <code>Expedition Tablets</code> into <code>Verisium Alloys</code>.</li>
+          <li><strong>Elite unit / high-EHP unlock:</strong> Bring Seraph of Blind Devotion, Ngamahu Devastator, or Chained Chimera online once halved <code>1.0.0c</code> Gold costs are comfortable.</li>
+          <li><strong>Defensive &amp; utility polish:</strong> Cap remaining stronghold slots only after Supply-marked maps stop bottlenecking your main army and Commander loops.</li>
+        </ol>
+
+        <div class="callout callout-jade">
+          <span class="callout-label">Patch 1.0.0c · Atlas Recruitment Outposts &amp; Commanders</span>
+          <strong>Atlas Recruitment Outposts</strong> let you recruit upgraded troops right from the Atlas: <strong>Veteran (+50%)</strong> and <strong>Elite (+100%)</strong> tiers cut down ramp time dramatically. Meanwhile, keep <strong>Commanders</strong> working on <strong>Expedition Tablets &rarr; Verisium Alloys</strong> so spare tablets turn directly into endgame crafting value instead of rotting in a tab.
+        </div>
+
+        <h2 id="castle-hopping">5. Castle Hopping / Castle Rushing Mapping Strategy</h2>
+        <p>Once Sevira is dead and the <strong>100+ Castle Faction War</strong> is open, treat captured castles as <strong>forward Atlas launchpads</strong> rather than a single static base.</p>
+
+        <ul>
+          <li><strong>Launchpads + Rarity bonus:</strong> Captured castles open fresh jump-off points across distant Atlas pockets while layering a Rarity bonus onto nearby mapping.</li>
+          <li><strong>Atlas map-discovery nodes:</strong> Path into discovery nodes so you uncover castles, Supply-marked nodes, and Warlord tiles in fewer maps instead of crawling blindly through fog.</li>
+          <li><strong>Faction switching post-Sevira:</strong> Swap between factions to pick up strong local bonuses (like Maraketh Trading Posts for Commander throughput) or reposition into active frontline clusters. Check live castle control on the <a href="/war/">Live Conquerors War Map</a>.</li>
+          <li><strong>Weave Breachstones &amp; special content:</strong> Slot Breachstones and side encounters between castle hops so your Commander timers, Supply caches, and hourly stronghold ticks stay rolling while you run high-value content.</li>
+          <li><strong>T15/T16 boss-rushing setup:</strong> Roll Waystones for <strong>Waystone drop chance</strong>, pair them with <strong>3–4 mod rare Tablets</strong> to hit <strong>6,000–7,000+ Map Power</strong> (well past the <code>3,031</code> Map Power needed to max the <code>1,000</code> recruitment cap), and target <strong>~100% Increased Rarity</strong> on your mapping gear.</li>
+        </ul>
+
+        <div class="callout">
+          <span class="callout-label">Honest caveat · T1 vs T15 Castle Treasury scaling</span>
+          Do <strong>not</strong> assume T15 maps strictly outperform T1 maps for Castle Treasury drop tiers yet. In PoE 2 <code>1.0.1</code>, <strong>T1 vs T15 Castle Treasury tier scaling is unconfirmed</strong>. Run T15/T16 for Map Power, Waystone sustain, XP, and core endgame drops — not because of an unverified Treasury multiplier claim.
+        </div>
+
+        <h2 id="reforging">6. Castle Treasury Reforging Cheat Sheet (Varric's Bench)</h2>
+        <p>Varric's Reforging Bench applies <strong>Forgemarks</strong> and <strong>Bloodvials</strong> with one strict rule: <strong>an item can only be Reforged once</strong> (<code>maxReforgesPerItem: 1</code>), and items that already have a Fractured modifier cannot be Forgemarked. However, <strong>before that single Reforge</strong>, you may stack <strong>N Forgemarks plus up to 1 Bloodvial</strong> onto distinct non-fractured, non-Desecrated modifiers and convert all marked mods simultaneously.</p>
+
+        <h3>All 13 Forgemarks (Patch 1.0.0c names)</h3>
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Tier</th>
+                <th>Weapons / Quivers</th>
+                <th>Armour / Belts</th>
+                <th>Amulets / Rings</th>
+                <th class="mono">Level Rule</th>
+                <th>Reforge Behavior</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="tier-chip tier-upg">Upgrading</span></td>
+                <td><strong>Sanguar Resin</strong><br><small style="color:var(--stone);">was Crimson Copper</small></td>
+                <td><strong>Sanguar Thread</strong><br><small style="color:var(--stone);">was Crimson Leather</small></td>
+                <td><strong>Sanguar Oil</strong><br><small style="color:var(--stone);">was Crimson Silver</small></td>
+                <td class="mono">max ilvl &le; 35</td>
+                <td>Renamed in <code>1.0.0c</code>. Upgrades one existing mod by <strong>+1 tier</strong>. Does <em>not</em> upgrade rarity, randomize, or fracture.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-std">Standard</span></td>
+                <td>Crimson Iron Forgemark</td>
+                <td>Scarlet Hide Forgemark</td>
+                <td>Vermilion Gold Forgemark</td>
+                <td class="mono">max ilvl &le; 64</td>
+                <td>Reforges Rare item; marked non-Desecrated mods roll into Fractured mods.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-gtr">Greater</span></td>
+                <td>Sanguine Iron Forgemark</td>
+                <td>Incurable Hide Forgemark</td>
+                <td>Auric Gold Forgemark</td>
+                <td class="mono">minModLevel &ge; 35</td>
+                <td>No max ilvl cap. Strips low-level junk tiers below mod level 35.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-prf">Perfect</span></td>
+                <td>Sovereign Iron Forgemark</td>
+                <td>Undying Hide Forgemark</td>
+                <td>Eternal Gold Forgemark</td>
+                <td class="mono">minModLevel &ge; 50</td>
+                <td>No max ilvl cap. Restricts reforged Fractured outcomes to mod level &ge; 50.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-gtr">Jewel (13th)</span></td>
+                <td colspan="3"><strong>Raw Bloodstone</strong> (Rare Jewels: Ruby, Emerald, Sapphire, Diamond)</td>
+                <td class="mono">drop lv 65</td>
+                <td>Reforges a chosen mod on a Rare Jewel into a Fractured modifier.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>All 4 Suffix-Only Bloodvials (<code>minModLevel 65</code>, max 1 per item)</h3>
+        <p>Bloodvials replace a chosen non-fractured, non-Desecrated <strong>suffix</strong> with a roll from the exclusive <strong>70-mod Bloodforged suffix pool</strong> (examples include <code>Grants Skill: Spellslinger</code>, <code>Grants Skill: Purity of Ice</code>, <code>+1 Charm Slot</code>, <code>Opening Blows Leech 30% of Physical Damage as Life</code>, and <code>Always Poison on Hit</code>).</p>
+
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Bloodvial</th>
+                <th class="mono">Side / Cap</th>
+                <th class="mono">minModLevel</th>
+                <th>Allowed Item Classes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Bloodvial of Komaki</strong></td>
+                <td class="mono">Suffix · max 1</td>
+                <td class="mono">65</td>
+                <td>Weapons &amp; Quivers (all 1H/2H melee, Bows, Crossbows, Wands, Staves, Sceptres, Traps, Flails, Talismans, Quivers)</td>
+              </tr>
+              <tr>
+                <td><strong>Bloodvial of Eldra</strong></td>
+                <td class="mono">Suffix · max 1</td>
+                <td class="mono">65</td>
+                <td>Helmets, Body Armours, Gloves, Boots, Shields (Tower/Crest/Targes/Bucklers), Foci <em>(not Belts)</em></td>
+              </tr>
+              <tr>
+                <td><strong>Bloodvial of Rithva</strong></td>
+                <td class="mono">Suffix · max 1</td>
+                <td class="mono">65</td>
+                <td>Amulets &amp; Rings</td>
+              </tr>
+              <tr>
+                <td><strong>Bloodvial of Sevira</strong></td>
+                <td class="mono">Suffix · max 1</td>
+                <td class="mono">65</td>
+                <td>Amulets &amp; Belts</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="split-grid">
+          <div class="mini-card">
+            <h4>Serle's Triumph</h4>
+            <p><strong>+1 Suffix Modifier allowed</strong> (raises suffix cap from 3 to 4). <strong>Socket-bound</strong>, limited to 1.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Astrid's Creativity</h4>
+            <p><strong>+1 Crafted Modifier allowed</strong> (raises crafted-mod cap from 1 to 2). <strong>Socket-bound</strong>, limited to 1. Cannot be overwritten while 2 crafted mods exist.</p>
+          </div>
+        </div>
+
+        <div class="callout">
+          <span class="callout-label">Watch out · Kalguuran Runeforging warning</span>
+          <code>Runeforged</code> bases (from Farrow's Verisium Anvil, adding Runic Ward above ilvl 55) can <strong>strip Fractured status</strong> and can break or strip <strong>Bloodforged <code>Grants Skill:</code> modifiers</strong>. Finish Runeforging <em>before</em> committing expensive Forgemarks or Bloodvials — never after.
+        </div>
+
+        <h2 id="faq">7. FAQ &amp; Interactive Tools</h2>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Is there a literal immortal troop in PoE 2 Conquerors of Wraeclast?</summary>
+            <p>No. Low-loss armies come from keeping deployed Army Power controlled (since enemies scale to ~50% on normal tiles and ~75% on fire tiles), pairing anchor units like Ezomyte Champion (75% less Ranged Damage taken) or Seraph of Blind Devotion (40 Power, ~9,000 Life) with line counters, and using Warlord de-scaling items.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Why is 50k–80k+ Army Power called the &ldquo;Castle Trap&rdquo;?</summary>
+            <p>Because tile enemies scale upward with your Army Power. Inflating power with filler squads spikes fire-tile enemies to ~37.5k–60k+, increasing casualties and draining Gold faster than lean, counter-matched formations.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Can I stack a Bloodvial and Forgemarks on the same item?</summary>
+            <p>Yes — <em>before</em> the item's single Reforge. You can stack N Forgemarks plus up to 1 Bloodvial onto distinct non-fractured, non-Desecrated modifiers, then Reforge once to convert all marked modifiers simultaneously.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Do T15 maps guarantee better Castle Treasury drops than T1 maps?</summary>
+            <p>That is currently unconfirmed in PoE 2 <code>1.0.1</code>. Farm T15/T16 with Waystone drop chance and 3–4 mod rare Tablets for 6,000–7,000+ Map Power, Waystone sustain, and ~100% Increased Rarity rewards — without relying on unconfirmed Treasury tier scaling.</p>
+          </details>
+        </div>
+
+        <div class="cta-grid" aria-label="Related exile-mcp tools">
+          <a class="cta-card" href="/regex/">
+            <strong>/regex/ · Waystone Regex Builder</strong>
+            <span>Build 0-false-positive Waystone &amp; Tablet regexes under PoE 2's character cap.</span>
+          </a>
+          <a class="cta-card" href="/craft/">
+            <strong>/craft/ · Crafting Odds &amp; Planner</strong>
+            <span>Paste any Ctrl+C item for ilvl dilution checks, Forgemark/Bloodvial checks, and exact EV math.</span>
+          </a>
+          <a class="cta-card" href="/check/">
+            <strong>/check/ · Live Catalog &amp; PoB2 Check</strong>
+            <span>Verify live 1.0.1 currencies vs removed PoE 1 items before burning div.</span>
+          </a>
+          <a class="cta-card" href="/war/">
+            <strong>/war/ · Live Conquerors War Map</strong>
+            <span>Track real-time GGG castle control and active frontline hops across Wraeclast.</span>
+          </a>
+        </div>
+
+        <div class="callout callout-jade">
+          <span class="callout-label">Run deterministic PoB2 audits &amp; crafting math in your AI client</span>
+          Attach the zero-dependency 68-tool MCP server directly to Claude Code, Cursor, Codex, Cline, Windsurf, or T3 Code:
+          <pre class="code-block"><code>npx -y exile-mcp@latest init --all &amp;&amp; npx -y exile-mcp@latest doctor</code></pre>
+        </div>
+
+        <p style="margin-top:1.5rem;font-size:0.9rem;">Also see the interactive <a href="/farming/conquerors-castle-hopping/">Conquerors: Castle Hopping &amp; Sevira Field Manual</a> for the persisted Warlord reset tracker and IIR sweep checklist.</p>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer" data-pagefind-ignore>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>Independent MIT open-source project. Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="../">Home</a>
+        <a href="./">Blog</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/regex/">Regex</a>
+        <a href="/craft/">Craft Coach</a>
+        <a href="/war/">War Map</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const armyNum = document.getElementById('armyPowerInput');
+      const armySlider = document.getElementById('armyPowerSlider');
+      const mapNum = document.getElementById('mapPowerInput');
+      const mapSlider = document.getElementById('mapPowerSlider');
+
+      const outNormal = document.getElementById('outNormalEnemy');
+      const outFire = document.getElementById('outFireEnemy');
+      const outCap = document.getElementById('outRecruitCap');
+      const outFormula = document.getElementById('outRecruitFormula');
+
+      const barNormal = document.getElementById('barNormal');
+      const barFire = document.getElementById('barFire');
+      const barCap = document.getElementById('barCap');
+      const pctNormal = document.getElementById('pctNormal');
+      const pctFire = document.getElementById('pctFire');
+      const pctCap = document.getElementById('pctCap');
+      const statusBox = document.getElementById('calcStatus');
+
+      const armyPresets = Array.from(document.querySelectorAll('[data-army]'));
+      const mapPresets = Array.from(document.querySelectorAll('[data-map]'));
+
+      const fmt = (n) => Math.round(n).toLocaleString('en-US');
+      const clamp = (v, min, max) => Math.min(max, Math.max(min, Number.isFinite(v) ? v : min));
+
+      function update(armyRaw, mapRaw) {
+        const army = clamp(Number(armyRaw), 500, 100000);
+        const map = clamp(Number(mapRaw), 300, 10000);
+
+        armyNum.value = String(army);
+        armySlider.value = String(army);
+        mapNum.value = String(map);
+        mapSlider.value = String(map);
+
+        const normalEnemy = Math.round(army * 0.5);
+        const fireEnemy = Math.round(army * 0.75);
+        const rawCap = Math.floor(map * 0.33);
+        const recruitCap = Math.min(1000, rawCap);
+
+        outNormal.textContent = fmt(normalEnemy);
+        outFire.textContent = fmt(fireEnemy);
+        outCap.textContent = fmt(recruitCap);
+        outFormula.textContent = `min(1000, floor(${fmt(map)} × 0.33)) = ${fmt(recruitCap)}`;
+
+        const maxScale = 75000;
+        barNormal.style.width = `${Math.min(100, (normalEnemy / maxScale) * 100).toFixed(1)}%`;
+        barFire.style.width = `${Math.min(100, (fireEnemy / maxScale) * 100).toFixed(1)}%`;
+        barCap.style.width = `${Math.min(100, (recruitCap / 1000) * 100).toFixed(1)}%`;
+
+        pctNormal.textContent = fmt(normalEnemy);
+        pctFire.textContent = fmt(fireEnemy);
+        pctCap.textContent = `${Math.round((recruitCap / 1000) * 100)}%`;
+
+        statusBox.className = 'calc-status';
+        const capNote = recruitCap >= 1000
+          ? 'Recruitment cap is maxed at 1,000.'
+          : `You are leaving ${fmt(1000 - recruitCap)} recruitment cap on the table (cap hits 1,000 at 3,031 Map Power).`;
+
+        if (army >= 50000) {
+          statusBox.classList.add('danger');
+          statusBox.innerHTML = `<strong>Castle Trap active (${fmt(army)} Power):</strong> Fire tiles spawn ~${fmt(fireEnemy)} enemy power. Trim filler units, lean on Ezomyte Champions / Seraph tanks + line counters, and stack Warlord de-scaling items. ${capNote}`;
+        } else if (army >= 25000) {
+          statusBox.classList.add('warn');
+          statusBox.innerHTML = `<strong>Elevated scaling (${fmt(army)} Power):</strong> Fire tiles jump to ~${fmt(fireEnemy)}. Double-check troop counters before pushing high-pressure tiles so Gold losses stay low. ${capNote}`;
+        } else {
+          statusBox.innerHTML = `<strong>Controlled curve (${fmt(army)} Power):</strong> Normal (~${fmt(normalEnemy)}) and fire (~${fmt(fireEnemy)}) tiles stay very manageable with counter-matched frontlines. ${capNote}`;
+        }
+
+        armyPresets.forEach((b) => b.classList.toggle('active', Number(b.dataset.army) === army));
+        mapPresets.forEach((b) => b.classList.toggle('active', Number(b.dataset.map) === map));
+      }
+
+      armySlider.addEventListener('input', () => update(armySlider.value, mapNum.value));
+      armyNum.addEventListener('input', () => update(armyNum.value, mapNum.value));
+      mapSlider.addEventListener('input', () => update(armyNum.value, mapSlider.value));
+      mapNum.addEventListener('input', () => update(armyNum.value, mapNum.value));
+
+      armyPresets.forEach((b) => b.addEventListener('click', () => update(b.dataset.army, mapNum.value)));
+      mapPresets.forEach((b) => b.addEventListener('click', () => update(armyNum.value, b.dataset.map)));
+
+      update(12000, 6200);
+    })();
+  </script>
+</body>
+</html>

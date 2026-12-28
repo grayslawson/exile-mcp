@@ -9,6 +9,10 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
+    if (url.hostname === 'www.exilemcp.com') {
+      return Response.redirect(`https://exilemcp.com${url.pathname}${url.search}`, 301);
+    }
+
     if (url.pathname === '/api/castles') {
       const league = url.searchParams.get('league') || 'Conquerors of Wraeclast';
       if (!ALLOWED_LEAGUES.has(league)) {
