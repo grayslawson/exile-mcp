@@ -14,6 +14,7 @@ export interface ExchangeRates {
 }
 
 const RATE_TTL_MS = 5 * 60_000;
+const PARTIAL_RATE_TTL_MS = 15_000;
 /** Extended TTL for stale exchange-rate fallback during upstream outages/429s (24 hours). */
 export const TRADE2_EXCHANGE_STALE_DISK_TTL_MS = 24 * 60 * 60 * 1000;
 const TRADE2_EXCHANGE_STALE_DISK_NAMESPACE = "exchange-stale";
@@ -214,7 +215,8 @@ export async function fetchExchangeRates(league: string, opts: Trade2SearchOptio
       noCache: opts.noCache,
     });
     if (diskHit) {
-      lruSet(rateCache, diskKey, { expiresAt: now + RATE_TTL_MS, rates: diskHit }, MAX_RATE_CACHE_ENTRIES);
+      const memTtlMs = diskHit.source === "partial" ? PARTIAL_RATE_TTL_MS : RATE_TTL_MS;
+      lruSet(rateCache, diskKey, { expiresAt: now + memTtlMs, rates: diskHit }, MAX_RATE_CACHE_ENTRIES);
       return diskHit;
     }
 
@@ -233,7 +235,7 @@ export async function fetchExchangeRates(league: string, opts: Trade2SearchOptio
     } catch {
       // rate limit / network: fall through with whatever we have
     }
-    const rates: ExchangeRates = {
+    let rates: ExchangeRates = {
       chaosPerDivine,
       chaosPerExalted,
       exaltedPerDivine: chaosPerDivine && chaosPerExalted ? chaosPerDivine / chaosPerExalted : null,
@@ -245,19 +247,37 @@ export async function fetchExchangeRates(league: string, opts: Trade2SearchOptio
             : "unavailable",
       fetchedAt: new Date(now).toISOString(),
     };
-    if (rates.source === "unavailable" && !opts.noCache) {
+    if ((rates.source === "unavailable" || rates.source === "partial") && !opts.noCache) {
       const stale = readTrade2DiskCache<ExchangeRates>(TRADE2_EXCHANGE_STALE_DISK_NAMESPACE, diskKey, {
         cacheDir: opts.cacheDir,
         nowImpl,
         noCache: false,
       });
-      if (stale && stale.source !== "unavailable") {
+      if (rates.source === "unavailable" && stale && stale.source !== "unavailable") {
         return stale;
+      }
+      if (rates.source === "partial" && stale && stale.source === "trade2_exchange") {
+        const mergedChaosPerDivine = rates.chaosPerDivine ?? stale.chaosPerDivine;
+        const mergedChaosPerExalted = rates.chaosPerExalted ?? stale.chaosPerExalted;
+        if (mergedChaosPerDivine && mergedChaosPerExalted) {
+          rates = {
+            chaosPerDivine: mergedChaosPerDivine,
+            chaosPerExalted: mergedChaosPerExalted,
+            exaltedPerDivine: mergedChaosPerDivine / mergedChaosPerExalted,
+            source: "partial",
+            fetchedAt: new Date(now).toISOString(),
+          };
+        } else {
+          return stale;
+        }
       }
     }
     if (!skipCacheWrite && rates.source !== "unavailable") {
-      lruSet(rateCache, diskKey, { expiresAt: now + RATE_TTL_MS, rates }, MAX_RATE_CACHE_ENTRIES);
-      const diskTtlMs = opts.cacheTtlMs ?? TRADE2_EXCHANGE_DISK_TTL_MS;
+      const isPartial = rates.source === "partial";
+      const memTtlMs = isPartial ? PARTIAL_RATE_TTL_MS : RATE_TTL_MS;
+      lruSet(rateCache, diskKey, { expiresAt: now + memTtlMs, rates }, MAX_RATE_CACHE_ENTRIES);
+      const baseDiskTtlMs = opts.cacheTtlMs ?? TRADE2_EXCHANGE_DISK_TTL_MS;
+      const diskTtlMs = isPartial ? Math.min(baseDiskTtlMs, PARTIAL_RATE_TTL_MS) : baseDiskTtlMs;
       if (diskTtlMs > 0) {
         writeTrade2DiskCache("exchange", diskKey, rates, diskTtlMs, {
           cacheDir: opts.cacheDir,

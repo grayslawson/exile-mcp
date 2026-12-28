@@ -445,3 +445,72 @@ describe("compPricing upgrades for Waystones, Tablets & typed errors", () => {
     expect(tabOut.comps.levels[0]?.stats[0]).toBe("Ritual Tablet");
   });
 });
+
+describe("Day 1-3 price anchor monotonicity", () => {
+  it("keeps estimated prices monotonically non-decreasing across synergy scores when divine_in_exalted is 20", () => {
+    const makeRing = (mods: string[]) => [
+      "Item Class: Rings",
+      "Rarity: Rare",
+      "Test Band",
+      "Prismatic Ring",
+      "--------",
+      "Item Level: 84",
+      "--------",
+      ...mods,
+    ].join("\n");
+
+    // Progressively stronger rings targeting the good band spanning raw anchors [54, 4.25] -> [78, 3.2] at divRate=20.
+    const candidates = [
+      makeRing([
+        "+105 to maximum Life",
+        "+42% to Fire Resistance",
+        "+42% to Cold Resistance",
+        "+25% to Lightning Resistance",
+      ]),
+      makeRing([
+        "+115 to maximum Life",
+        "+44% to Fire Resistance",
+        "+44% to Cold Resistance",
+        "+44% to Lightning Resistance",
+      ]),
+      makeRing([
+        "+115 to maximum Life",
+        "+44% to Fire Resistance",
+        "+44% to Cold Resistance",
+        "+44% to Lightning Resistance",
+        "+25% to Chaos Resistance",
+      ]),
+      makeRing([
+        "+115 to maximum Life",
+        "+44% to Fire Resistance",
+        "+44% to Cold Resistance",
+        "+44% to Lightning Resistance",
+        "+26% to Chaos Resistance",
+        "+48 to maximum Energy Shield",
+      ]),
+    ];
+
+    const results = candidates
+      .map((item_text) =>
+        pricePoe2Item({
+          item_text,
+          league_stage: "day1_3",
+          divine_in_exalted: 20,
+        }),
+      )
+      .sort((a, b) => a.synergyScore - b.synergyScore);
+
+    // Ensure at least one sample falls in the [54, 78] anchor window where the unfixed curve dipped.
+    expect(results.some((r) => r.synergyScore >= 50 && r.synergyScore <= 80)).toBe(true);
+
+    for (let i = 1; i < results.length; i++) {
+      const prev = results[i - 1]!;
+      const cur = results[i]!;
+      // Only compare pairs inside the same tierBand to isolate the anchor curve monotonicity (avoiding day1_3 band multiplier).
+      if (prev.tierBand === cur.tierBand) {
+        expect(cur.estimatedMinDiv).toBeGreaterThanOrEqual(prev.estimatedMinDiv - 1e-6);
+        expect(cur.estimatedMaxDiv).toBeGreaterThanOrEqual(prev.estimatedMaxDiv - 1e-6);
+      }
+    }
+  });
+});

@@ -828,3 +828,117 @@ describe("Desecrated weightKnown estimation", () => {
     expect(res.warnings?.some((w) => /Desecrated mod weights are estimated/i.test(w))).toBeFalsy();
   });
 });
+
+describe("Cycle 3A SSP safety guards", () => {
+  it("never emits omen_of_light_annul from a state that already holds a Desecrated-only target", () => {
+    const pool: ModPoolSpec = {
+      itemClass: "Rings",
+      maxPrefixes: 3,
+      maxSuffixes: 3,
+      tiers: [
+        { id: "life_t1", group: "life", name: "Virile", text: "+# to maximum Life", side: "prefix", ilvl: 68, weight: 250, tier: 1 },
+        { id: "mana_junk", group: "mana", name: "Sapphire", text: "+# to maximum Mana", side: "prefix", ilvl: 62, weight: 4000, tier: 1 },
+        { id: "eva_junk", group: "eva", name: "Blurred", text: "+# to Evasion Rating", side: "prefix", ilvl: 72, weight: 4000, tier: 1 },
+        { id: "fire_t1", group: "fire_res", name: "of the Volcano", text: "+#% to Fire Resistance", side: "suffix", ilvl: 60, weight: 300, tier: 1 },
+        { id: "cold_junk", group: "cold_res", name: "of the Glacier", text: "+#% to Cold Resistance", side: "suffix", ilvl: 64, weight: 4000, tier: 1 },
+        { id: "light_junk", group: "light_res", name: "of the Tempest", text: "+#% to Lightning Resistance", side: "suffix", ilvl: 74, weight: 4000, tier: 1 },
+        {
+          id: "des_target",
+          group: "des_minion",
+          name: "Abyssal",
+          text: "Minions deal #% increased Damage",
+          side: "prefix",
+          ilvl: 1,
+          weight: 500,
+          tier: 1,
+          desecratedOnly: true,
+          weightKnown: true,
+          source: "desecrated",
+        },
+        {
+          id: "des_junk",
+          group: "des_pacified",
+          name: "Abyssal Junk",
+          text: "Enemies Pinned by you are Pacified",
+          side: "prefix",
+          ilvl: 1,
+          weight: 500,
+          tier: 1,
+          desecratedOnly: true,
+          weightKnown: true,
+          source: "desecrated",
+        },
+      ],
+    };
+
+    const res = solveCraftSspMdp({
+      pool,
+      ilvl: 82,
+      targets: ["Minions deal #% increased Damage", "+# to maximum Life"],
+      includeDesecrate: true,
+      budgetOnly: false,
+      prices: {
+        ...DEFAULT_CRAFT_PRICES,
+        omenOfLightEx: 0.01,
+        annulEx: 0.01,
+        chaosEx: 500,
+        greaterChaosEx: 500,
+        perfectChaosEx: 500,
+        whittlingEx: 500,
+      },
+    });
+    expect(res).not.toBeNull();
+    const desBit = 1 << res!.targetGroups.indexOf("des_minion");
+    expect(desBit).toBeGreaterThan(0);
+
+    for (const [key, entry] of Object.entries(res!.policy)) {
+      const m = /^(\d+):(\d+):(\d+)(?::ess2?)?(:ref)?(:des)?/.exec(key);
+      if (!m) continue;
+      const hitMask = Number(m[1]);
+      const hasDes = Boolean(m[5]);
+      if ((hitMask & desBit) !== 0 && hasDes) {
+        expect(entry.actionId).not.toBe("omen_of_light_annul");
+      }
+      if (entry.actionId === "omen_of_light_annul") {
+        // Any state legitimately emitting Omen of Light must NOT already hold the Desecrated-only target.
+        expect(hitMask & desBit).toBe(0);
+      }
+    }
+  });
+
+  it("disables rare-replace Essences/Alloys and Reforge actions if CORE_STATE_CAP drops dimensions on a 6-target craft", () => {
+    const ringPool = resolveBundledModPool("Rings");
+    expect(ringPool).not.toBeNull();
+
+    const targets = [
+      "+# to maximum Life",
+      "Adds # to # Physical Damage to Attacks",
+      "+# to maximum Mana",
+      "+#% to Fire Resistance",
+      "+#% to Cold Resistance",
+      "+#% to Lightning Resistance",
+    ];
+    const res = solveCraftSspMdp({
+      pool: ringPool!,
+      ilvl: 82,
+      targets,
+      astridCreativityEnabled: true,
+      includeEssences: true,
+      includeForgemarks: true,
+    });
+    expect(res).not.toBeNull();
+    expect(res!.budgetGuardHit).toBe(true);
+
+    const forbiddenAfterCap = new Set([
+      "essence_perfect",
+      "alloy_rare_replace",
+      "transcendent_alloy",
+      "forgemark_reforge",
+      "bloodvial_reforge",
+    ]);
+    for (const entry of Object.values(res!.policy)) {
+      expect(forbiddenAfterCap.has(entry.actionId)).toBe(false);
+    }
+    expect(res!.mechanicsUsed.includes("sanguar_upgrade")).toBe(false);
+  });
+});

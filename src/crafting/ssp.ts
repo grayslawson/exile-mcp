@@ -2926,7 +2926,7 @@ export function solveCraftSspMdp(
     const curFracLocked: 0 | 1 = st.fracturedLocked === 1 ? 1 : 0;
     const curBhw: 0 | 1 = st.blockedHighWeight === 1 ? 1 : 0;
     const bhwBlockedNow = curBhw === 1;
-    const canSanguarNow = allowSanguarDraw && curReforged === 0;
+    const canSanguarNow = enableRefDim && allowSanguarDraw && curReforged === 0;
     const { hitP, hitS } = hitCountsForMask(hitMask);
     const openP = availP - hitP - junkP;
     const openS = availS - hitS - junkS;
@@ -2955,6 +2955,7 @@ export function solveCraftSspMdp(
     const actions: ActionSpec[] = [];
 
     const allowBloodforgedPad =
+      enableRefDim &&
       includeForgemarks &&
       curReforged === 0 &&
       chosenBloodvial != null &&
@@ -2975,7 +2976,8 @@ export function solveCraftSspMdp(
       const needPrefixPad = hasUnmetPrefixRareEssence && junkP === 0 && (!omen || omen === "sinistral_exaltation");
       const needSuffixPad = hasUnmetSuffixRareEssence && junkS === 0 && (!omen || omen === "dextral_exaltation");
       const allowJunkPad =
-        (curUsedEss < maxCraftedMods &&
+        (enableEssDim &&
+          curUsedEss < maxCraftedMods &&
           hasUnmetRareEssence &&
           lever === "exalt" &&
           !catalyst &&
@@ -3208,6 +3210,7 @@ export function solveCraftSspMdp(
     for (let k = 0; k < n; k++) {
       if ((hitMask & (1 << k)) !== 0) hitBits.push(k);
     }
+    const desInHit = curHasDes === 1 && hitBits.some((b) => isDesecratedOnlyTarget[b]);
     const totalMods = hitBits.length + totalJunk;
 
     const lockedKeeperBit =
@@ -3257,7 +3260,6 @@ export function solveCraftSspMdp(
               ]
           : [{ bhw: curBhw, prob: 1 }];
 
-      const desInHit = curHasDes === 1 && hitBits.some((b) => isDesecratedOnlyTarget[b]);
       const desClearProb = curHasDes === 1 && !desInHit && totalJunk > 0 ? 1 / totalJunk : 0;
       const hdSplits: Array<{ hd: 0 | 1; prob: number }> =
         desClearProb > 0
@@ -3647,7 +3649,7 @@ export function solveCraftSspMdp(
       }
 
       // Omen of Light + Orb of Annulment (`omen_of_light_annul`): guarantees removing the unwanted Desecrated modifier safely (`hasDesecrated: 1 -> 0`)
-      if (enableDesDim && curHasDes === 1 && !budgetOnly) {
+      if (enableDesDim && curHasDes === 1 && !desInHit && !budgetOnly) {
         const lightMap = new Map<string, TransitionAcc>();
         const wP = junkP / totalJunk;
         const wS = junkS / totalJunk;
@@ -3847,7 +3849,7 @@ export function solveCraftSspMdp(
             transitions: toTransitionArray(essMap),
           });
         }
-      } else if (totalMods > 0 && removableTotalMods > 0) {
+      } else if (enableEssDim && totalMods > 0 && removableTotalMods > 0) {
         const nextUsedEssOnJunk = Math.min(maxCraftedMods, curUsedEss + 1) as 0 | 1 | 2;
         const nextUsedEssOnKeeper = (b: number): 0 | 1 | 2 =>
           (isCraftedOnlyTarget[b] && curUsedEss > 0 ? curUsedEss : nextUsedEssOnJunk) as 0 | 1 | 2;
@@ -4016,7 +4018,7 @@ export function solveCraftSspMdp(
     }
 
     // Conquerors 1.0 Varric's Reforging Bench: 1-time Reforge (reforged: 0 -> 1)
-    if (hitMask !== goalMask && includeForgemarks && curReforged === 0 && totalJunk > 0) {
+    if (enableRefDim && hitMask !== goalMask && includeForgemarks && curReforged === 0 && totalJunk > 0) {
       const canBloodvial = input.ilvl >= 65 && junkS > 0 && Boolean(chosenBloodvial || input.ilvl >= 65);
 
       const pushDist = (
@@ -4266,10 +4268,12 @@ export function solveCraftSspMdp(
       const stState = states[i]!;
       const stUsedEss = stState.usedEssence ?? 0;
       const canPadForCrafted =
+        enableEssDim &&
         includeEssences &&
         stUsedEss < maxCraftedMods &&
         activeTargets.some((_, k) => (stState.hitMask & (1 << k)) === 0 && (rareEssenceByTarget[k] != null || rareAlloyByTarget[k] != null));
       const canPadForBloodforged =
+        enableRefDim &&
         includeForgemarks &&
         chosenBloodvial != null &&
         (hasBloodforgedPoolTiers || targetGroups.some((g, k) => (stState.hitMask & (1 << k)) === 0 && g.startsWith("bloodforged:"))) &&

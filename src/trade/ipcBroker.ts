@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, statSync, unlinkSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
@@ -134,6 +134,56 @@ function safeUnlinkSocket(socketPath: string): void {
   }
 }
 
+function probeUnixSocket(
+  socketPath: string,
+  timeoutMs = DEFAULT_IPC_CONNECT_TIMEOUT_MS,
+): Promise<"live" | "stale" | "unknown"> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (state: "live" | "stale" | "unknown") => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        socket.destroy();
+      } catch {
+        // ignore
+      }
+      resolve(state);
+    };
+
+    const socket = createConnection(socketPath);
+    const timer = setTimeout(() => finish("unknown"), timeoutMs);
+    socket.once("connect", () => finish("live"));
+    socket.once("error", (err: NodeJS.ErrnoException) => {
+      if (err.code === "ECONNREFUSED" || err.code === "ENOENT") {
+        finish("stale");
+      } else {
+        finish("unknown");
+      }
+    });
+  });
+}
+
+function tryListenOnSocket(
+  server: Server,
+  socketPath: string,
+): Promise<{ ok: true } | { ok: false; code?: string }> {
+  return new Promise((resolve) => {
+    const onError = (err: NodeJS.ErrnoException) => {
+      server.removeListener("listening", onListening);
+      resolve({ ok: false, code: err.code });
+    };
+    const onListening = () => {
+      server.removeListener("error", onError);
+      resolve({ ok: true });
+    };
+    server.once("error", onError);
+    server.once("listening", onListening);
+    server.listen(socketPath);
+  });
+}
+
 function handleBrokerMessage(
   raw: IpcRequestMessage,
   nowImpl: () => number,
@@ -266,64 +316,70 @@ export async function startTrade2IpcBroker(opts: {
       } catch {
         // ignore chmod failures on non-POSIX filesystems
       }
-      safeUnlinkSocket(socketPath);
     } catch {
       return null;
     }
   }
 
-  const server = createServer((socket: Socket) => {
-    let buffer = "";
-    socket.on("data", (chunk: Buffer) => {
-      buffer += chunk.toString("utf8");
-      if (Buffer.byteLength(buffer, "utf8") > MAX_IPC_LINE_BYTES) {
-        socket.destroy();
-        return;
-      }
-      let nlIdx = buffer.indexOf("\n");
-      while (nlIdx >= 0) {
-        const line = buffer.slice(0, nlIdx).trim();
-        buffer = buffer.slice(nlIdx + 1);
-        if (line) {
-          try {
-            const parsed = JSON.parse(line) as IpcRequestMessage;
-            const reply = handleBrokerMessage(parsed, nowImpl, statePath);
-            socket.write(`${JSON.stringify(reply)}\n`);
-          } catch {
-            socket.write(`${JSON.stringify({ id: 0, ok: false })}\n`);
+  const createBrokerServer = (): Server =>
+    createServer((socket: Socket) => {
+      let buffer = "";
+      socket.on("data", (chunk: Buffer) => {
+        buffer += chunk.toString("utf8");
+        if (Buffer.byteLength(buffer, "utf8") > MAX_IPC_LINE_BYTES) {
+          socket.destroy();
+          return;
+        }
+        let nlIdx = buffer.indexOf("\n");
+        while (nlIdx >= 0) {
+          const line = buffer.slice(0, nlIdx).trim();
+          buffer = buffer.slice(nlIdx + 1);
+          if (line) {
+            try {
+              const parsed = JSON.parse(line) as IpcRequestMessage;
+              const reply = handleBrokerMessage(parsed, nowImpl, statePath);
+              socket.write(`${JSON.stringify(reply)}\n`);
+            } catch {
+              socket.write(`${JSON.stringify({ id: 0, ok: false })}\n`);
+            }
           }
+          nlIdx = buffer.indexOf("\n");
         }
-        nlIdx = buffer.indexOf("\n");
-      }
+      });
+      socket.on("error", () => {
+        // Ignore client disconnects
+      });
     });
-    socket.on("error", () => {
-      // Ignore client disconnects
-    });
-  });
 
-  const started = await new Promise<boolean>((resolve) => {
-    const onError = () => {
-      server.removeListener("listening", onListening);
-      resolve(false);
-    };
-    const onListening = () => {
-      server.removeListener("error", onError);
-      if (isUnixSocketPath(socketPath)) {
-        try {
-          chmodSync(socketPath, 0o600);
-        } catch {
-          // ignore
-        }
-      }
-      resolve(true);
-    };
-    server.once("error", onError);
-    server.once("listening", onListening);
-    server.listen(socketPath);
-  });
+  let server = createBrokerServer();
+  let listenResult = await tryListenOnSocket(server, socketPath);
+  if (!listenResult.ok && isUnixSocketPath(socketPath) && listenResult.code === "EADDRINUSE") {
+    const probe = await probeUnixSocket(socketPath);
+    if (probe !== "stale") {
+      return null;
+    }
+    safeUnlinkSocket(socketPath);
+    server = createBrokerServer();
+    listenResult = await tryListenOnSocket(server, socketPath);
+  }
 
-  if (!started) {
+  if (!listenResult.ok) {
     return null;
+  }
+
+  let socketIdentity: { dev: number; ino: number } | null = null;
+  if (isUnixSocketPath(socketPath)) {
+    try {
+      chmodSync(socketPath, 0o600);
+    } catch {
+      // ignore
+    }
+    try {
+      const st = statSync(socketPath);
+      socketIdentity = { dev: st.dev, ino: st.ino };
+    } catch {
+      socketIdentity = null;
+    }
   }
 
   const handle: IpcBrokerHandle = {
@@ -333,7 +389,16 @@ export async function startTrade2IpcBroker(opts: {
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
       });
-      safeUnlinkSocket(socketPath);
+      if (isUnixSocketPath(socketPath) && socketIdentity) {
+        try {
+          const st = statSync(socketPath);
+          if (st.dev === socketIdentity.dev && st.ino === socketIdentity.ino) {
+            safeUnlinkSocket(socketPath);
+          }
+        } catch {
+          // Already removed or inaccessible; do not unlink another broker's socket.
+        }
+      }
       if (activeBroker === handle) activeBroker = null;
     },
   };

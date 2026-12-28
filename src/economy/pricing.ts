@@ -1166,7 +1166,7 @@ export function pricePoe2Item(input: {
     else if (score < 130) tierBand = "great";
     else tierBand = "gg_premium";
 
-    const anchors: ReadonlyArray<readonly [number, number]> = [
+    const rawAnchors: ReadonlyArray<readonly [number, number]> = [
       [12, 4 / divRate],
       [24, 18 / divRate],
       [36, 48 / divRate],
@@ -1177,6 +1177,12 @@ export function pricePoe2Item(input: {
       [135, 46],
       [165, 74],
     ];
+    // Enforce monotonically non-decreasing anchor prices at low Day 1-3 divine rates (divRate < 26.56)
+    const anchors: Array<readonly [number, number]> = [];
+    for (const [x, y] of rawAnchors) {
+      const prevY = anchors.length > 0 ? anchors[anchors.length - 1]![1] : 0;
+      anchors.push([x, Math.max(prevY, y)]);
+    }
     let midDiv = interpolateLogLinear(score, anchors);
 
     // Day 1-3 liquidity compression: mid-to-top gear trades closer to early-league div budgets
