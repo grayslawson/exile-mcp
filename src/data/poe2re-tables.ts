@@ -11,7 +11,7 @@ export interface Poe2ReRelicMod extends Poe2ReSimpleMod {
 export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   {
     "text": "Map has (15-20)% increased Monster Rarity",
-    "token": "rity$"
+    "token": "d monster r"
   },
   {
     "text": "Expeditions contain (1-2) Vaal Relics in Map",
@@ -35,11 +35,11 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Breaches in Map have (5-15)% increased Pack Size",
-    "token": "^breache"
+    "token": "aches.*k s"
   },
   {
     "text": "Unique Monsters have 1 additional Rare Modifier",
-    "token": "^uniq"
+    "token": "e mod"
   },
   {
     "text": "Map contains an additional Abyss",
@@ -71,7 +71,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Verisium Remnants have +(25-35)% chance to add an additional Runic Modifier in Map",
-    "token": "^ve"
+    "token": "d an"
   },
   {
     "text": "(8-12)% increased Rarity of Items found in Map",
@@ -107,7 +107,8 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Monsters have (10-15)% increased Effectiveness",
-    "token": "^monsters h"
+    // NOTE: full text is a literal substring of "Abyssal Monsters have (8-12)% increased Effectiveness for each closed Pit, up to 100%"; anchor-free regex cannot distinguish those two without ^/$/lookarounds.
+    "token": "monsters have \\d+% increased eff"
   },
   {
     "text": "(30-40)% increased Quantity of Waystones found in Map",
@@ -127,7 +128,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "The first (1-2) unearthed Runic Monsters will be Rare Monsters in Map",
-    "token": "^th"
+    "token": "rth"
   },
   {
     "text": "Expeditions contain (1-2) buried Strongboxes in Map",
@@ -151,7 +152,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Wombgifts have (10-30)% chance to drop one Level higher in Map",
-    "token": "^w"
+    "token": "ig"
   },
   {
     "text": "(20-30)% increased chance for Abyssal monsters in Map to have Abyssal Modifiers",
@@ -171,7 +172,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Map contains an additional Shrine",
-    "token": "ne$"
+    "token": "n additional sh"
   },
   {
     "text": "Unstable Breaches in Map have (20-50)% increased chance to contain Vruun, Marshal of Xesht",
@@ -207,7 +208,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Map contains an additional Essence",
-    "token": "l essence$"
+    "token": "n additional e"
   },
   {
     "text": "Delirium Encounters in Map are (15-30)% more likely to spawn Unique Bosses",
@@ -259,7 +260,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Map contains 1 additional Azmeri Spirit",
-    "token": "irit$"
+    "token": "irit\\b"
   },
   {
     "text": "Map contains (1-2) additional Shrines",
@@ -287,7 +288,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Rerolling Favours at Ritual Altars in Map costs (30-20)% reduced Tribute",
-    "token": "^rer"
+    "token": "ling favours a"
   },
   {
     "text": "Map contains (2-3) additional Rare Chests",
@@ -311,7 +312,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Map contains an additional Strongbox",
-    "token": "ox$"
+    "token": "n additional st"
   },
   {
     "text": "(30-60)% increased Quantity of Wombgifts found in Map",
@@ -339,7 +340,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Expeditions have +(30-40)% Surpassing chance to contain an additional Verisium Remnant",
-    "token": "ant$"
+    "token": "tain an"
   },
   {
     "text": "(15-25)% increased Quantity of Expedition Logbooks dropped by Runic Monsters in Map",
@@ -363,7 +364,7 @@ export const POE2_RELIC_MODS: readonly Poe2ReRelicMod[] = [
   },
   {
     "text": "#% increased maximum Honour",
-    "token": "m honour$",
+    "token": "d maximum h",
     "affix": "PREFIX"
   },
   {
@@ -373,7 +374,7 @@ export const POE2_RELIC_MODS: readonly Poe2ReRelicMod[] = [
   },
   {
     "text": "Gain # Sacred Water at the start of the Trial",
-    "token": "ial$",
+    "token": "art of",
     "affix": "PREFIX"
   },
   {
@@ -398,7 +399,7 @@ export const POE2_RELIC_MODS: readonly Poe2ReRelicMod[] = [
   },
   {
     "text": "Fountains have #% chance to grant double Sacred Water",
-    "token": "^fou",
+    "token": "un",
     "affix": "SUFFIX"
   },
   {
@@ -468,12 +469,13 @@ export const POE2_RELIC_MODS: readonly Poe2ReRelicMod[] = [
   },
   {
     "text": "Monsters take #% increased Damage",
-    "token": "^monsters t",
+    // NOTE: full text is a literal substring of "Rare Monsters take #% increased Damage"; anchor-free regex cannot distinguish those two without ^/$/lookarounds.
+    "token": "monsters t",
     "affix": "PREFIX"
   },
   {
     "text": "When you gain a Key #% chance to gain another",
-    "token": "^w",
+    "token": "u g",
     "affix": "PREFIX"
   },
   {

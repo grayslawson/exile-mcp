@@ -379,7 +379,7 @@ export const WAYSTONE_MODS: readonly WaystoneMod[] = [
   {
     id: "monster_damage",
     poe2reId: 1082183842,
-    token: "mage$",
+    token: "d monster d",
     affixName: "Painful",
     text: "20% increased Monster Damage",
     rawText: "(5-24)% increased Monster Damage",
@@ -390,7 +390,7 @@ export const WAYSTONE_MODS: readonly WaystoneMod[] = [
   {
     id: "monster_life",
     poe2reId: 1760181301,
-    token: "fe$",
+    token: "r li",
     affixName: "Tough",
     text: "25% more Monster Life",
     rawText: "(10-30)% more Monster Life",

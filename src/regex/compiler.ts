@@ -224,8 +224,13 @@ function minimalExcludeTokens(targets: readonly string[], forbidden: readonly st
 /**
  * Exact port of `poe2.re`'s `generateNumberRegex` (`shared/core/regex/GenerateNumberRegex.ts`).
  * Generates a compact PoE2 search regex matching integers >= `minVal` (supports `round10`).
+ * When `includeFourPlusDigits` is true (default), 10..999 also match 4+-digit rolls (e.g. `1000%+`).
  */
-export function generatePoe2NumberRegex(minVal: number | string, round10 = false): string {
+export function generatePoe2NumberRegex(
+  minVal: number | string,
+  round10 = false,
+  includeFourPlusDigits = true,
+): string {
   const raw = String(minVal);
   const digits = raw.match(/\d/g);
   if (!digits) return "";
@@ -246,15 +251,20 @@ export function generatePoe2NumberRegex(minVal: number | string, round10 = false
     return joinAlternation(branches);
   }
   if (quant >= 100) {
-    return threeDigitMin(quant);
+    const core = threeDigitMin(quant);
+    if (!includeFourPlusDigits) return core;
+    return core.startsWith("(") && core.endsWith(")")
+      ? `${core.slice(0, -1)}|\\d{4,})`
+      : `(${core}|\\d{4,})`;
   }
   if (quant > 9) {
     const str = quant.toString();
     const d0 = str[0]!;
     const d1 = str[1]!;
-    if (d1 === "0") return `([${d0}-9].|\\d..)`;
-    if (d0 === "9") return `(${d0}[${d1}-9]|\\d..)`;
-    return `(${d0}[${d1}-9]|[${Number(d0) + 1}-9].|\\d..)`;
+    const tail = includeFourPlusDigits ? "\\d{3,}" : "\\d..";
+    if (d1 === "0") return `([${d0}-9].|${tail})`;
+    if (d0 === "9") return `(${d0}[${d1}-9]|${tail})`;
+    return `(${d0}[${d1}-9]|[${Number(d0) + 1}-9].|${tail})`;
   }
   return `([${quant}-9]|\\d..?)`;
 }
@@ -314,10 +324,12 @@ function generateWaystoneTierRegex(minTier?: number, maxTier?: number): string |
       ? `${over10Nums.join("")}`
       : `1[${over10Nums.map((e) => e.toString()[1]).join("")}]`;
 
-  const under10 = regexUnder10 === "" ? "" : `r ${regexUnder10}\\)`;
-  const over10 = regexOver10 === "" ? "" : `${regexOver10}\\)`;
-  const result = [under10, over10].filter(Boolean).join("|");
-  return result === "" ? null : `"er ${result}"`;
+  const under10 = regexUnder10 === "" ? "" : `${regexUnder10}`;
+  const over10 = regexOver10 === "" ? "" : `${regexOver10}`;
+  const branches = [under10, over10].filter(Boolean);
+  if (branches.length === 0) return null;
+  const inner = branches.length === 1 ? branches[0]! : `(${branches.join("|")})`;
+  return `"er ${inner}\\)"`;
 }
 
 /** Exact port of `poe2.re`'s `generateReviveRegex` (`WaystoneResult.ts`). */
@@ -526,7 +538,7 @@ const SAFE_WAYSTONE_TOKEN_OVERRIDES: Readonly<Record<string, string>> = {
   stun_buildup: "ldu",
   ailment_threshold: "hre",
   ignited_ground: "nited",
-  monster_damage: "r damage$",
+  monster_damage: "d monster d",
   monster_life: "r li",
   extra_lightning: "a li",
 };
@@ -1286,11 +1298,14 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
       { val: input.min_monster_effectiveness, fullPrefix: "r ef.*", compactPrefix: "r ef.*", label: "Monster Effectiveness" },
     ];
 
-    const buildQuantifierClauses = (compact: boolean): Array<{ formatted: string; clause: RegexClauseResult }> => {
+    const buildQuantifierClauses = (
+      compact: boolean,
+      includeFourPlusDigits = true,
+    ): Array<{ formatted: string; clause: RegexClauseResult }> => {
       const out: Array<{ formatted: string; clause: RegexClauseResult }> = [];
       for (const q of quantifierSpecs) {
         if (q.val && q.val > 0) {
-          const numRe = generatePoe2NumberRegex(q.val, round10);
+          const numRe = generatePoe2NumberRegex(q.val, round10, includeFourPlusDigits);
           if (numRe) {
             const prefix = compact ? q.compactPrefix : q.fullPrefix;
             const pat = `${prefix}${numRe}%`;
@@ -1312,8 +1327,9 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
       return out;
     };
 
-    const fullQuantClauses = buildQuantifierClauses(false);
-    const compactQuantClauses = buildQuantifierClauses(true);
+    const fullQuantClauses = buildQuantifierClauses(false, true);
+    const compactQuantClauses = buildQuantifierClauses(true, true);
+    const ultraCompactQuantClauses = buildQuantifierClauses(true, false);
     const tierClause = generateWaystoneTierRegex(input.min_tier, input.max_tier);
 
     const countFitting = (items: ReadonlyArray<{ formatted: string }>): { count: number; totalLen: number } => {
@@ -1338,11 +1354,19 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
 
     const fullFit = countFitting(fullQuantClauses);
     const compactFit = countFitting(compactQuantClauses);
+    const ultraCompactFit = countFitting(ultraCompactQuantClauses);
     const totalPriority1 = fullQuantClauses.length + (tierClause ? 1 : 0);
-    const useCompactQuant =
+    let chosenQuantClauses = fullQuantClauses;
+    if (
       compactFit.count > fullFit.count ||
-      (totalPriority1 > 0 && fullFit.count < totalPriority1 && compactFit.totalLen < fullFit.totalLen);
-    const chosenQuantClauses = useCompactQuant ? compactQuantClauses : fullQuantClauses;
+      (totalPriority1 > 0 && fullFit.count < totalPriority1 && compactFit.totalLen < fullFit.totalLen)
+    ) {
+      chosenQuantClauses = compactQuantClauses;
+    }
+    const chosenFit = countFitting(chosenQuantClauses);
+    if (ultraCompactFit.count > chosenFit.count) {
+      chosenQuantClauses = ultraCompactQuantClauses;
+    }
 
     for (const q of chosenQuantClauses) {
       tryAdd(q.formatted, q.clause);
@@ -1668,9 +1692,14 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
       const f = tabletTypes.length === 1 ? `"${tabletTypes[0]}"` : `"(${tabletTypes.join("|")})"`;
       tryAdd(f, { kind: "include", label: "Tablet Type", pattern: tabletTypes.join("|"), formatted: f, negated: false, matched_mods: [] });
     }
-    if (input.min_uses !== undefined && input.min_uses >= 1 && input.min_uses <= 18) {
+    if (input.min_uses !== undefined && input.min_uses >= 1 && input.min_uses <= 20) {
       const n = Math.floor(input.min_uses);
-      const numRe = n < 10 ? `(${n === 9 ? "9" : `[${n}-9]`}|1[0-8])` : `(1[${n % 10}-8])`;
+      const numRe =
+        n < 10
+          ? `(${n === 9 ? "9" : `[${n}-9]`}|1\\d|20)`
+          : n === 20
+            ? "20"
+            : `(${n === 19 ? "19" : `1[${n % 10}-9]`}|20)`;
       const f = `"${numRe} us"`;
       tryAdd(f, { kind: "numeric", label: `Min Uses >= ${n}`, pattern: `${numRe} us`, formatted: f, negated: false, matched_mods: [] });
     }
@@ -1840,6 +1869,11 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
     }
 
     const regex = parts.join(" ");
+    if (regex.length > POE2_DEFAULT_COMPACT_LIMIT) {
+      warnings.push(
+        `Regex is ${regex.length} chars (>${POE2_DEFAULT_COMPACT_LIMIT}): PoE 2's ${POE2_DEFAULT_COMPACT_LIMIT}-char search boxes (e.g. Controller UI / vendor) truncate past ${POE2_DEFAULT_COMPACT_LIMIT} chars; pass max_chars: ${POE2_DEFAULT_COMPACT_LIMIT} for a compact filter.`,
+      );
+    }
     return {
       patch: "1.0.0",
       domain,
@@ -1944,6 +1978,11 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
   }
 
   const regex = parts.join(" ");
+  if (regex.length > POE2_DEFAULT_COMPACT_LIMIT) {
+    warnings.push(
+      `Regex is ${regex.length} chars (>${POE2_DEFAULT_COMPACT_LIMIT}): PoE 2's ${POE2_DEFAULT_COMPACT_LIMIT}-char search boxes (e.g. Controller UI / vendor) truncate past ${POE2_DEFAULT_COMPACT_LIMIT} chars; pass max_chars: ${POE2_DEFAULT_COMPACT_LIMIT} for a compact filter.`,
+    );
+  }
   return {
     patch: "1.0.0",
     domain,

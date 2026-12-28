@@ -799,7 +799,7 @@
         <div class="step-card crimson">
           <div class="step-num">Step 5 · High-End Finish</div>
           <h4>Vaal Orb Risk/Reward</h4>
-          <p><code>Vaal Orb</code> can hit an extra mod, extra uses (up to <code>18</code>), or brick/re-roll mods. <strong>Sell high-synergy uncorrupted hits raw</strong> unless you can afford total loss on double-chase rolls.</p>
+          <p><code>Vaal Orb</code> can hit an extra mod, extra uses (up to <code>20</code> when corrupted with <code>Ancient Infuser</code>), or brick/re-roll mods. <strong>Sell high-synergy uncorrupted hits raw</strong> unless you can afford total loss on double-chase rolls.</p>
         </div>
       </div>
 
@@ -850,7 +850,7 @@
             <li><strong>Removed currencies:</strong> <code>Orb of Alteration</code>, <code>Orb of Scouring</code>, <code>Orb of Regret</code>, <code>Chromatic Orb</code>, <code>Blessed Orb</code>.</li>
             <li><strong>Removed crafting systems &amp; omens:</strong> <code>Crafting Bench</code>, <code>Omen of Recombination</code>, <code>Expedition Recombinator</code>, <code>Omen of Corruption</code>.</li>
             <li><strong>Magic 2-mod misconception:</strong> Do not price a 2-mod Magic tablet as an "equipment crafting base"—it is valued strictly on its rolled farming modifiers and remaining uses.</li>
-            <li><strong>Uses regex trap:</strong> In PoE 2 tooltips, uses display as <code>10 uses remaining</code> (or <code>1 use remaining</code>). Never use unanchored <code>[1-7]</code>, which accidentally matches <code>10</code>, or unanchored <code>[1-5] uses? rem</code>, which matches corrupted <code>11–15</code>! Always use <code>([8-9]|1[0-8]) us</code> or <code>!"\b[1-5] uses? rem"</code>.</li>
+            <li><strong>Uses regex trap:</strong> In PoE 2 tooltips, uses display as <code>10 uses remaining</code> (up to <code>20 uses remaining</code> with <code>Ancient Infuser</code>, or <code>1 use remaining</code>). Never use unanchored <code>[1-7]</code> (matches <code>10</code>) or <code>[1-5] uses? rem</code> (matches <code>11–15</code>), never put <code>!</code> outside quotes (<code>!"..."</code> is invalid — PoE 2 requires <code>"!..."</code>), and avoid <code>\b</code> / <code>$</code> anchors. Use positive <code>"([8-9]|1\d|20) us"</code> (8–20 uses) or <code>"([6-9]|1\d|20) us"</code> (6–20 uses, excluding spent 1–5 safely on both Mouse+Keyboard and Controller UI).</li>
           </ul>
         </div>
       </div>
@@ -900,9 +900,9 @@
               </select>
             </div>
             <div class="field">
-              <label for="prUses">Uses Remaining (0–18)</label>
-              <input id="prUses" type="number" min="0" max="18" value="10" oninput="calcTabletPrice()" />
-              <div class="hint">Fresh = 10 · Corrupted max = 18</div>
+              <label for="prUses">Uses Remaining (0–20)</label>
+              <input id="prUses" type="number" min="0" max="20" value="10" oninput="calcTabletPrice()" />
+              <div class="hint">Fresh = 10 · Corrupted max = 20</div>
             </div>
             <div class="field">
               <label for="prExPerDiv">Live Rate (ex per div)</label>
@@ -1026,10 +1026,12 @@
       <div class="panel panel-teal" style="margin-top:1rem;padding:0.9rem 1.1rem;">
         <strong style="color:var(--teal-bright);font-size:0.86rem;">Quick Uses-Remaining Filter Tip (PoE 2 Tooltip Format)</strong>
         <p class="small" style="margin:0.3rem 0 0;color:#d6d1e3;">
-          PoE 2 displays tablet charges as <code>10 uses remaining</code> (or <code>1 use remaining</code>).
-          Append <code>"([8-9]|1[0-8]) us"</code> to keep only 8–18 use tablets, OR append <code>!"\b[1-5] uses? rem"</code>
-          to hide spent 1–5 use tablets without accidentally filtering out <code>10</code> or corrupted <code>11–15</code>! (If using parsed/older tooltip text
-          formatted <code>Uses Remaining: 10</code>, use <code>!"remaining: [1-5]\b"</code> instead.)
+          PoE 2 displays tablet charges as <code>10 uses remaining</code> (up to <code>20 uses remaining</code> when corrupted with <code>Ancient Infuser</code>).
+          Append <code>"([8-9]|1\d|20) us"</code> for 8–20 uses or <code>"([6-9]|1\d|20) us"</code> for 6–20 uses (excludes spent 1–5 uses without matching <code>11–15</code>).
+          When negating any term in PoE 2, always place <code>!</code> <em>inside</em> quotes (<code>"!term"</code>), never outside (<code>!"term"</code>), and skip <code>\b</code> / <code>$</code> anchors.
+        </p>
+        <p class="small" style="margin:0.45rem 0 0;color:#b9e8e2;">
+          <strong>Compact / Controller tip:</strong> PoE 2's compact/controller search box caps at <strong>50 characters</strong> (use single-clause filters there), and Controller UI mode (<code>gamepad</code>) has a known client bug with <code>!</code> negation — which is why our fresh-uses filters use positive <code>"([6-9]|1\d|20) us"</code> matching.
         </p>
       </div>
     </section>
@@ -1085,8 +1087,9 @@
             <label for="cbUsesMode">Remaining Uses Filter</label>
             <select id="cbUsesMode" onchange="updateBuilder()">
               <option value="none">Any uses</option>
-              <option value="fresh8" selected>Fresh only (≥8 uses)</option>
-              <option value="no_spent">Exclude spent (≤5 uses)</option>
+              <option value="fresh8" selected>Fresh only (8–20 uses)</option>
+              <option value="fresh6">6+ uses (6–20 uses)</option>
+              <option value="no_spent">Exclude spent ≤5 (positive 6–20 match)</option>
             </select>
           </div>
         </div>
@@ -1199,13 +1202,13 @@
       { key: 'univ_pack_size',             text: '#% increased Pack Size in Map',              range: [5, 7],   weight: 5.0, bucket: 'universal_juice',   rx: 'pack size in map' },
       { key: 'univ_rare_monsters',         text: 'Map has #% increased number of Rare Monsters', range: [25, 35], weight: 4.4, bucket: 'universal_juice', rx: 'number of rare' },
       { key: 'univ_monster_rarity',        text: 'Map has #% increased Monster Rarity',        range: [15, 20], weight: 4.5, bucket: 'universal_juice',   rx: 'has \\d+% increased monster rarity' },
-      { key: 'univ_monster_effectiveness', text: 'Monsters have #% increased Effectiveness',   range: [10, 15], weight: 4.2, bucket: 'universal_juice',   rx: 'monsters have \\d+% increased effectiveness$' },
+      { key: 'univ_monster_effectiveness', text: 'Monsters have #% increased Effectiveness',   range: [10, 15], weight: 4.2, bucket: 'universal_juice',   rx: 'monsters have \\d+% increased effectiveness' },
       { key: 'univ_rogue_exile',           text: 'Map is inhabited by # additional Rogue Exile', range: [1, 1], weight: 6.5, bucket: 'universal_chase',   rx: 'additional rogue exile' },
       { key: 'univ_azmeri_spirit',         text: 'Map contains # additional Azmeri Spirit',    range: [1, 1],   weight: 5.0, bucket: 'universal_chase',   rx: 'additional azmeri' },
       { key: 'univ_magic_monsters',        text: 'Map has #% increased Magic Monsters',        range: [30, 40], weight: 2.5, bucket: 'universal_juice',   rx: 'magic monsters' },
       { key: 'univ_experience',            text: '#% increased Experience gain in Map',        range: [12, 18], weight: 2.4, bucket: 'universal_utility', rx: 'experience gain' },
       { key: 'univ_rare_chests',           text: 'Map contains # additional Rare Chests',      range: [2, 3],   weight: 2.6, bucket: 'universal_utility', rx: 'rare chests' },
-      { key: 'univ_additional_essence',    text: 'Map contains an additional Essence',         range: [1, 1],   weight: 3.0, bucket: 'universal_utility', rx: 'additional essence\\b' },
+      { key: 'univ_additional_essence',    text: 'Map contains an additional Essence',         range: [1, 1],   weight: 3.0, bucket: 'universal_utility', rx: 'contains an additional essence' },
       { key: 'univ_summoning_circle',      text: 'Map contains an additional Summoning Circle', range: [1, 1],  weight: 3.2, bucket: 'universal_utility', rx: 'additional summoning' },
       { key: 'univ_gold',                  text: '#% increased Gold found in Map',             range: [25, 35], weight: 1.4, bucket: 'utility',           rx: 'gold found' }
     ];
@@ -1214,8 +1217,8 @@
       { key: 'univ_additional_modifier', text: 'Map has # additional random Modifier',                   range: [1, 1],    weight: 6.8, bucket: 'universal_chase',   rx: 'additional random' },
       { key: 'univ_unique_rare_mod',     text: 'Unique Monsters have # additional Rare Modifier',        range: [1, 1],    weight: 5.5, bucket: 'universal_chase',   rx: 'additional rare modifier' },
       { key: 'univ_waystone_qty',        text: '#% increased Quantity of Waystones found in Map',        range: [30, 40],  weight: 2.8, bucket: 'universal_utility', rx: 'waystones found' },
-      { key: 'univ_additional_strongbox',text: 'Map contains an additional Strongbox',                   range: [1, 1],    weight: 2.8, bucket: 'universal_utility', rx: 'additional strongbox\\b' },
-      { key: 'univ_additional_shrine',   text: 'Map contains an additional Shrine',                      range: [1, 1],    weight: 1.8, bucket: 'utility',           rx: 'additional shrine\\b' },
+      { key: 'univ_additional_strongbox',text: 'Map contains an additional Strongbox',                   range: [1, 1],    weight: 2.8, bucket: 'universal_utility', rx: 'contains an additional strongbox' },
+      { key: 'univ_additional_shrine',   text: 'Map contains an additional Shrine',                      range: [1, 1],    weight: 1.8, bucket: 'utility',           rx: 'contains an additional shrine' },
       { key: 'univ_chance_shrine',       text: 'Map has #% increased chance to contain Shrines',         range: [70, 100], weight: 1.1, bucket: 'utility',           rx: 'contain shrines' },
       { key: 'univ_chance_strongbox',    text: 'Map has #% increased chance to contain Strongboxes',     range: [70, 100], weight: 1.1, bucket: 'utility',           rx: 'contain strongboxes' },
       { key: 'univ_chance_essence',      text: 'Map has #% increased chance to contain Essences',        range: [70, 100], weight: 1.1, bucket: 'utility',           rx: 'contain essences' },
@@ -1239,7 +1242,7 @@
       abyss: [
         { key: 'abyss_four_additional',     text: 'Map has #% chance to contain four additional Abysses',                 range: [20, 40], weight: 9.0, bucket: 'abyss_chase',   rx: 'four additional' },
         { key: 'abyss_depths_chance',       text: 'Abysses in Map have #% increased chance to lead to an Abyssal Depths', range: [10, 20], weight: 8.2, bucket: 'abyss_chase',   rx: 'abyssal depths' },
-        { key: 'abyss_additional',          text: 'Map contains an additional Abyss',                                     range: [1, 1],   weight: 7.2, bucket: 'abyss_chase',   rx: 'an additional abyss\\b' },
+        { key: 'abyss_additional',          text: 'Map contains an additional Abyss',                                     range: [1, 1],   weight: 7.2, bucket: 'abyss_chase',   rx: 'an additional abyss' },
         { key: 'abyss_desecrated_currency', text: '#% increased chance for Desecrated Currency from Abysses in Map',      range: [20, 30], weight: 7.0, bucket: 'abyss_chase',   rx: 'desecrated currency' },
         { key: 'abyss_twice_rewards',       text: 'Abyss Pits in Map are twice as likely to have Rewards',                range: null,     weight: 6.5, bucket: 'abyss_chase',   rx: 'twice as likely' },
         { key: 'abyss_rare_monsters',       text: '# additional Rare Monsters are spawned from Abysses in Map',           range: [2, 3],   weight: 5.0, bucket: 'abyss_utility', rx: 'spawned from abysses' },
@@ -1265,11 +1268,11 @@
         { key: 'expedition_runic_markers',    text: 'Map contains #% increased number of Runic Monster Markers',                  range: [15, 25], weight: 4.2, bucket: 'expedition_utility', rx: 'runic monster markers' },
         { key: 'expedition_monster_rarity',   text: '#% increased Expedition Monster Rarity in Map',                              range: [15, 25], weight: 3.8, bucket: 'expedition_utility', rx: 'expedition monster rarity' },
         { key: 'expedition_frozen_boss',      text: 'Expeditions contain 1 Additional Boss encased in ice',                       range: [1, 2],   weight: 4.5, bucket: 'expedition_utility', rx: 'encased in ice' },
-        { key: 'expedition_verisium_sentry',  text: 'Expeditions contain 1 Additional Verisium Sentry',                           range: [1, 2],   weight: 4.2, bucket: 'expedition_utility', rx: 'verisium sentry' },
+        { key: 'expedition_verisium_sentry',  text: 'Expeditions contain 1 Additional Verisium Sentry',                           range: [1, 2],   weight: 4.2, bucket: 'expedition_utility', rx: 'verisium sentr' },
         { key: 'expedition_vaal_relic',       text: 'Expeditions contain 1 Vaal Relic',                                           range: [1, 2],   weight: 4.0, bucket: 'expedition_utility', rx: 'vaal relic' },
         { key: 'expedition_buried_strongbox', text: 'Expeditions contain 1 buried Strongbox',                                     range: [1, 2],   weight: 3.5, bucket: 'expedition_utility', rx: 'buried strongbox' },
         { key: 'expedition_aoe',              text: '#% increased Expedition Explosive Area of Effect',                           range: [5, 10],  weight: 1.8, bucket: 'utility',            rx: 'explosive area' },
-        { key: 'expedition_first_rare',       text: 'The first unearthed Runic Monster will be a Rare Monster',                   range: null,     weight: 1.5, bucket: 'utility',            rx: 'first unearthed' }
+        { key: 'expedition_first_rare',       text: 'The first unearthed Runic Monster will be a Rare Monster',                   range: null,     weight: 1.5, bucket: 'utility',            rx: 'unearthed runic' }
       ],
       delirium: [
         { key: 'delirium_mirror_shards',      text: 'Delirium Fog in Map spawns #% increased Mirror Shards',                     range: [12, 26], weight: 8.0, bucket: 'delirium_chase',   rx: 'mirror shards' },
@@ -1491,7 +1494,7 @@
       const type = document.getElementById('prType').value;
       const stage = document.getElementById('prStage').value;
       const stageFactor = stage === 'day1_3' ? 0.72 : stage === 'mid_late' ? 1.1 : 1.0;
-      const uses = Math.max(0, Math.min(18, Number(document.getElementById('prUses').value) || 0));
+      const uses = Math.max(0, Math.min(20, Number(document.getElementById('prUses').value) || 0));
       const divRate = Math.max(1, Number(document.getElementById('prExPerDiv').value) || 315);
       const chaosRate = Math.max(0, Number(document.getElementById('prChaosPerDiv').value) || 0);
       const baseFloorDiv = TABLET_META[type].floor;
@@ -1628,51 +1631,51 @@
         { label: 'Jackpot: Omen + Extra Reroll', tier: 'AND · Jackpot', rx: '"to be omens" "allow rerolling"', note: 'Core 1.85×–2.20× Ritual synergy pair.' },
         { label: 'Jackpot: Omen + Free Reroll', tier: 'AND · Jackpot', rx: '"to be omens" "cost no tribute"', note: 'Secondary 1.85× jackpot Ritual pair.' },
         { label: 'Chase Suffix + Universal Juice Prefix', tier: 'AND · Chase + Juice', rx: '"to be omens|allow rerolling|cost no tribute" "rarity of items found|pack size in map|number of rare|has \\d+% increased monster rarity"', note: 'Ready-to-sell 3–4 mod juiced Ritual tablets.' },
-        { label: 'High-Roll Omen (55–70%) + Fresh Uses', tier: 'High-Roll + Fresh', rx: '"(5[5-9]|6\\d|70)%.*to be omens" "([8-9]|1[0-8]) us"', note: 'Matches strictly 55–70% Omen chance and 8–18 uses remaining.' }
+        { label: 'High-Roll Omen (55–70%) + Fresh Uses', tier: 'High-Roll + Fresh', rx: '"(5[5-9]|6\\d|70)%.*to be omens" "([8-9]|1\\d|20) us"', note: 'Matches strictly 55–70% Omen chance and 8–20 uses remaining.' }
       ],
       abyss: [
-        { label: 'Any High-Value Chase Mod', tier: 'OR · Keeper Scan', rx: '"four additional|abyssal depths|an additional abyss\\b|desecrated currency|twice as likely"', note: 'Fast dump-tab scan for all 5 Abyss chase suffixes.' },
-        { label: 'Jackpot: Depths + Extra Abysses', tier: 'AND · Jackpot', rx: '"abyssal depths" "four additional|an additional abyss\\b"', note: 'Top Abyss mega-synergy base (1.85× with payoff/juice).' },
+        { label: 'Any High-Value Chase Mod', tier: 'OR · Keeper Scan', rx: '"four additional|abyssal depths|an additional abyss|desecrated currency|twice as likely"', note: 'Fast dump-tab scan for all 5 Abyss chase suffixes.' },
+        { label: 'Jackpot: Depths + Extra Abysses', tier: 'AND · Jackpot', rx: '"abyssal depths" "four additional|an additional abyss"', note: 'Top Abyss mega-synergy base (1.85× with payoff/juice).' },
         { label: 'Jackpot: Depths + Currency/Rewards', tier: 'AND · Jackpot', rx: '"abyssal depths" "desecrated currency|twice as likely"', note: 'High-liquidity Abyss payoff pair.' },
-        { label: 'Chase Suffix + Universal Juice Prefix', tier: 'AND · Chase + Juice', rx: '"four additional|abyssal depths|an additional abyss\\b|desecrated currency" "rarity of items found|pack size in map|number of rare|has \\d+% increased monster rarity"', note: 'Avoids Abyss Pit Effectiveness overlap.' },
-        { label: 'High-Roll 4 Abysses (30–40%) + Fresh', tier: 'High-Roll + Fresh', rx: '"(3[0-9]|40)% chance to contain four additional" "([8-9]|1[0-8]) us"', note: 'Matches strictly 30–40% four additional Abysses and 8–18 uses.' }
+        { label: 'Chase Suffix + Universal Juice Prefix', tier: 'AND · Chase + Juice', rx: '"four additional|abyssal depths|an additional abyss|desecrated currency" "rarity of items found|pack size in map|number of rare|has \\d+% increased monster rarity"', note: 'Avoids Abyss Pit Effectiveness overlap.' },
+        { label: 'High-Roll 4 Abysses (30–40%) + Fresh', tier: 'High-Roll + Fresh', rx: '"(3[0-9]|40)% chance to contain four additional" "([8-9]|1\\d|20) us"', note: 'Matches strictly 30–40% four additional Abysses and 8–20 uses.' }
       ],
       breach: [
         { label: 'Any High-Value Chase Mod', tier: 'OR · Keeper Scan', rx: '"breaches.*pack size|vruun|when stabilised|rare breach|one level higher"', note: 'Catches all Breach chase suffixes plus Wombgift +1 Level.' },
         { label: 'Jackpot: Pack Size + Vruun / Rares', tier: 'AND · Jackpot', rx: '"breaches.*pack size" "vruun|when stabilised"', note: 'Core 1.60×–1.85× Breach synergy filter.' },
         { label: 'Chase Suffix + Universal Juice Prefix', tier: 'AND · Chase + Juice', rx: '"breaches.*pack size|vruun|when stabilised" "rarity of items found|pack size in map|number of rare|has \\d+% increased monster rarity"', note: 'Ready-to-sell juiced Breach tablets.' },
-        { label: 'High-Roll Pack Size (11–15%) + Fresh', tier: 'High-Roll + Fresh', rx: '"breaches in map have (1[1-5])% increased pack size" "([8-9]|1[0-8]) us"', note: 'Matches strictly 11–15% Breach Pack Size and 8–18 uses.' }
+        { label: 'High-Roll Pack Size (11–15%) + Fresh', tier: 'High-Roll + Fresh', rx: '"breaches in map have (1[1-5])% increased pack size" "([8-9]|1\\d|20) us"', note: 'Matches strictly 11–15% Breach Pack Size and 8–20 uses.' }
       ],
       expedition: [
         { label: 'Any High-Value Chase Mod', tier: 'OR · Keeper Scan', rx: '"duplicate runic|additional verisium remnant|additional runic modifier|logbooks dropped|increased verisium"', note: 'Catches all 5 primary Expedition chase/logbook mods.' },
         { label: 'Jackpot: Duplicate Runic + Verisium/Logbook', tier: 'AND · Jackpot', rx: '"duplicate runic" "additional verisium remnant|logbooks dropped"', note: 'Exact 1.75× Expedition synergy pair.' },
         { label: 'Jackpot: Verisium Remnant + Runic Mod', tier: 'AND · Jackpot', rx: '"additional verisium remnant" "additional runic modifier"', note: 'Exact 1.50× Verisium remnant stacking pair.' },
         { label: 'Chase Suffix + Universal Juice Prefix', tier: 'AND · Chase + Juice', rx: '"duplicate runic|additional verisium remnant|logbooks dropped" "rarity of items found|pack size in map|number of rare|has \\d+% increased monster rarity"', note: 'Anchored monster rarity token avoids Expedition Monster Rarity FP.' },
-        { label: 'High-Roll Duplicate (35–40%) + Fresh', tier: 'High-Roll + Fresh', rx: '"(3[5-9]|40)% surpassing chance to duplicate runic" "([8-9]|1[0-8]) us"', note: 'Matches strictly 35–40% Duplicate Runic and 8–18 uses.' }
+        { label: 'High-Roll Duplicate (35–40%) + Fresh', tier: 'High-Roll + Fresh', rx: '"(3[5-9]|40)% surpassing chance to duplicate runic" "([8-9]|1\\d|20) us"', note: 'Matches strictly 35–40% Duplicate Runic and 8–20 uses.' }
       ],
       delirium: [
         { label: 'Any High-Value Chase Mod', tier: 'OR · Keeper Scan', rx: '"mirror shards|fracturing mirrors|pauses the delirium|delirium monsters.*pack|simulacrum splinters"', note: 'Pulls every Mirror, Pause, Pack Size, and Splinter keeper.' },
         { label: 'Jackpot: Mirror Shards + Fracturing/Pause', tier: 'AND · Jackpot', rx: '"mirror shards" "fracturing mirrors|pauses the delirium"', note: 'Core 1.65×–1.85× Delirium synergy filter.' },
         { label: 'Chase Suffix + Universal Juice Prefix', tier: 'AND · Chase + Juice', rx: '"mirror shards|fracturing mirrors|pauses the delirium" "rarity of items found|pack size in map|number of rare|has \\d+% increased monster rarity"', note: 'Ready-to-sell juiced Delirium tablets.' },
-        { label: 'High-Roll Shards (20–26%) + Fresh', tier: 'High-Roll + Fresh', rx: '"(2[0-6])% increased mirror shards" "([8-9]|1[0-8]) us"', note: 'Matches strictly 20–26% Mirror Shards and 8–18 uses.' }
+        { label: 'High-Roll Shards (20–26%) + Fresh', tier: 'High-Roll + Fresh', rx: '"(2[0-6])% increased mirror shards" "([8-9]|1\\d|20) us"', note: 'Matches strictly 20–26% Mirror Shards and 8–20 uses.' }
       ],
       overseer: [
         { label: 'Any High-Value Chase Mod', tier: 'OR · Keeper Scan', rx: '"quantity of items.*bosses|rarity of items.*bosses|waystones dropped by"', note: 'Distinguishes Boss Waystones from universal Waystones found.' },
         { label: 'Jackpot: Boss Qty + Boss Rarity', tier: 'AND · Jackpot', rx: '"quantity of items.*bosses" "rarity of items.*bosses"', note: '1.75× base synergy (jumps to 1.90× with Azmeri or juice prefix).' },
         { label: 'Chase Suffix + Universal Juice Prefix', tier: 'AND · Chase + Juice', rx: '"quantity of items.*bosses|rarity of items.*bosses" "rarity of items found|pack size in map|number of rare|has \\d+% increased monster rarity"', note: 'Juiced boss-rushing Overseer tablets.' },
-        { label: 'High-Roll Boss Qty (16–20%) + Fresh', tier: 'High-Roll + Fresh', rx: '"(1[6-9]|20)% increased quantity of items.*bosses" "([8-9]|1[0-8]) us"', note: 'Matches strictly 16–20% Boss Item Quantity and 8–18 uses.' }
+        { label: 'High-Roll Boss Qty (16–20%) + Fresh', tier: 'High-Roll + Fresh', rx: '"(1[6-9]|20)% increased quantity of items.*bosses" "([8-9]|1\\d|20) us"', note: 'Matches strictly 16–20% Boss Item Quantity and 8–20 uses.' }
       ],
       temple: [
         { label: 'Any High-Value Chase Mod', tier: 'OR · Keeper Scan', rx: '"additional crystal|unique monster to the map|pack size.*vaal beacons|extra pack of"', note: 'Catches all 4 top Vaal Beacon mods.' },
         { label: 'Jackpot: Crystal + Pack Size / Unique', tier: 'AND · Jackpot', rx: '"additional crystal" "pack size.*vaal beacons|unique monster to the map"', note: 'Exact 1.65× Temple synergy pair.' },
         { label: 'Chase Suffix + Universal Juice Prefix', tier: 'AND · Chase + Juice', rx: '"additional crystal|pack size.*vaal beacons|unique monster to the map" "rarity of items found|pack size in map|number of rare|has \\d+% increased monster rarity"', note: 'Ready-to-sell juiced Temple tablets.' },
-        { label: 'High-Roll Crystal (8–10%) + Fresh', tier: 'High-Roll + Fresh', rx: '"([89]|10)% chance to gain an additional crystal" "([8-9]|1[0-8]) us"', note: 'Matches strictly 8–10% Additional Crystal and 8–18 uses.' }
+        { label: 'High-Roll Crystal (8–10%) + Fresh', tier: 'High-Roll + Fresh', rx: '"([89]|10)% chance to gain an additional crystal" "([8-9]|1\\d|20) us"', note: 'Matches strictly 8–10% Additional Crystal and 8–20 uses.' }
       ],
       irradiated: [
         { label: 'Any High-Value Chase Mod', tier: 'OR · Keeper Scan', rx: '"additional random|additional rogue exile|additional rare modifier|waystones found|additional azmeri"', note: 'Pulls all Irradiated stat-stick & sustain keepers.' },
         { label: 'Jackpot: Rogue Exile + Extra Modifier', tier: 'AND · Jackpot', rx: '"additional rogue exile" "additional random"', note: '1.55× synergy (1.75× when paired with a universal juice prefix).' },
         { label: 'Chase Mod + Universal Juice Prefix', tier: 'AND · Chase + Juice', rx: '"additional random|additional rogue exile" "rarity of items found|pack size in map|number of rare|has \\d+% increased monster rarity"', note: 'High-value 3–4 mod Irradiated stat-sticks.' },
-        { label: 'High-Roll Waystones (35–40%) + Fresh', tier: 'High-Roll + Fresh', rx: '"(3[5-9]|40)% increased quantity of waystones found" "([8-9]|1[0-8]) us"', note: 'Matches strictly 35–40% Waystones found and 8–18 uses.' }
+        { label: 'High-Roll Waystones (35–40%) + Fresh', tier: 'High-Roll + Fresh', rx: '"(3[5-9]|40)% increased quantity of waystones found" "([8-9]|1\\d|20) us"', note: 'Matches strictly 35–40% Waystones found and 8–20 uses.' }
       ]
     };
 
@@ -1793,8 +1796,8 @@
         [...selSfx, ...selPfx].forEach(m => clauses.push(`"${m.rx}"`));
       }
 
-      if (usesMode === 'fresh8') clauses.push('"([8-9]|1[0-8]) us"');
-      else if (usesMode === 'no_spent') clauses.push('!"\\b[1-5] uses? rem"');
+      if (usesMode === 'fresh8') clauses.push('"([8-9]|1\\d|20) us"');
+      else if (usesMode === 'fresh6' || usesMode === 'no_spent') clauses.push('"([6-9]|1\\d|20) us"');
 
       const out = clauses.join(' ');
       document.getElementById('cbOutput').textContent = out || 'Select at least one modifier below…';

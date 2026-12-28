@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { POE2_RELIC_MODS, POE2_TABLET_MODS } from "../data/poe2re-tables.js";
 import {
   WAYSTONE_HEADER_AND_PROPERTY_LINES,
   WAYSTONE_MODS,
@@ -168,9 +169,9 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
   });
 
   it("matches poe2.re Waystone tier, revives, rarity, state, and numeric quantifier formats", () => {
-    expect(generatePoe2NumberRegex(25, false)).toBe("(2[5-9]|[3-9].|\\d..)");
-    expect(generatePoe2NumberRegex(25, true)).toBe("([2-9].|\\d..)");
-    expect(generatePoe2NumberRegex(150, false)).toBe("(1[5-9].|[2-9]..)");
+    expect(generatePoe2NumberRegex(25, false)).toBe("(2[5-9]|[3-9].|\\d{3,})");
+    expect(generatePoe2NumberRegex(25, true)).toBe("([2-9].|\\d{3,})");
+    expect(generatePoe2NumberRegex(150, false)).toBe("(1[5-9].|[2-9]..|\\d{4,})");
 
     const re1000 = new RegExp(generatePoe2NumberRegex(1000));
     expect(re1000.test("1000")).toBe(true);
@@ -207,9 +208,10 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
     expect(juice.regex).toContain('"le: 0"');
     expect(juice.regex).toContain("delir");
     expect(juice.regex).toContain("!corr");
-    expect(juice.regex).toContain('"m rar.*([6-9].|\\d..)%"');
-    expect(juice.regex).toContain('"k s.*([2-9].|\\d..)%"');
+    expect(juice.regex).toContain('"m rar.*([6-9].|\\d{3,})%"');
+    expect(juice.regex).toContain('"k s.*([2-9].|\\d{3,})%"');
     expect(juice.within_client_limit).toBe(true);
+    expect(juice.warnings.some((w) => w.includes("(>50)") && w.includes("max_chars: 50"))).toBe(true);
   });
 
   it("compiles poe2.re-compatible Vendor, Tablet, and Relic regexes", () => {
@@ -238,7 +240,7 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
       max_chars: 250,
     });
     expect(tablet.regex).toContain('"eac"');
-    expect(tablet.regex).toContain('"([5-9]|1[0-8]) us"');
+    expect(tablet.regex).toContain('"([5-9]|1\\d|20) us"');
 
     const relic = compilePoe2Regex({
       domain: "relic",
@@ -664,6 +666,84 @@ describe("gear / item domain backed by bundled mod pools", () => {
         expect(compiled.test("a+b("), `domain=${domain} should match literal a+b(`).toBe(true);
       }
       expect(res.false_positives, `domain=${domain}`).toBe(0);
+    }
+  });
+});
+
+describe("regression fixes (tiers, tablet uses, 1000%+ rolls, anchor-free tokens)", () => {
+  it("formats single-digit and mixed waystone tier ranges without doubled 'er r ' prefix", () => {
+    const low = compilePoe2Regex({ domain: "waystone", min_tier: 1, max_tier: 5 });
+    expect(low.regex).toBe('"er [1-5]\\)"');
+    expect(low.regex).not.toContain("er r ");
+    const lowRe = new RegExp(low.regex.slice(1, -1), "i");
+    expect(lowRe.test("Waystone (Tier 1)")).toBe(true);
+    expect(lowRe.test("Waystone (Tier 5)")).toBe(true);
+    expect(lowRe.test("Waystone (Tier 6)")).toBe(false);
+    expect(lowRe.test("Waystone (Tier 15)")).toBe(false);
+
+    const mixed = compilePoe2Regex({ domain: "waystone", min_tier: 8, max_tier: 12 });
+    expect(mixed.regex).toBe('"er ([89]|1[012])\\)"');
+    const mixedRe = new RegExp(mixed.regex.slice(1, -1), "i");
+    expect(mixedRe.test("Waystone (Tier 8)")).toBe(true);
+    expect(mixedRe.test("Waystone (Tier 9)")).toBe(true);
+    expect(mixedRe.test("Waystone (Tier 10)")).toBe(true);
+    expect(mixedRe.test("Waystone (Tier 12)")).toBe(true);
+    expect(mixedRe.test("Waystone (Tier 7)")).toBe(false);
+    expect(mixedRe.test("Waystone (Tier 13)")).toBe(false);
+    // Must not falsely match non-tier parenthesized numbers because `er ` wraps both branches
+    expect(mixedRe.test("Item (12)")).toBe(false);
+  });
+
+  it("supports tablet min_uses up to 20 (Ancient Infuser corrupted tablets)", () => {
+    const u6 = compilePoe2Regex({ domain: "tablet", min_uses: 6 });
+    expect(u6.regex).toBe('"([6-9]|1\\d|20) us"');
+    const u6Re = new RegExp(u6.regex.slice(1, -1), "i");
+    expect(u6Re.test("6 uses remaining")).toBe(true);
+    expect(u6Re.test("10 uses remaining")).toBe(true);
+    expect(u6Re.test("19 uses remaining")).toBe(true);
+    expect(u6Re.test("20 uses remaining")).toBe(true);
+    expect(u6Re.test("5 uses remaining")).toBe(false);
+
+    const u19 = compilePoe2Regex({ domain: "tablet", min_uses: 19 });
+    const u19Re = new RegExp(u19.regex.slice(1, -1), "i");
+    expect(u19Re.test("19 uses remaining")).toBe(true);
+    expect(u19Re.test("20 uses remaining")).toBe(true);
+    expect(u19Re.test("18 uses remaining")).toBe(false);
+
+    const u20 = compilePoe2Regex({ domain: "tablet", min_uses: 20 });
+    expect(u20.regex).toBe('"20 us"');
+    const u20Re = new RegExp(u20.regex.slice(1, -1), "i");
+    expect(u20Re.test("20 uses remaining")).toBe(true);
+    expect(u20Re.test("19 uses remaining")).toBe(false);
+  });
+
+  it("matches +150%, +250%, and +1000% for min_waystone_drop: 150", () => {
+    const res = compilePoe2Regex({ domain: "waystone", min_waystone_drop: 150 });
+    expect(res.char_length).toBeLessThanOrEqual(50);
+    expect(res.warnings).toEqual([]);
+    const re = new RegExp(res.regex.slice(1, -1), "i");
+    expect(re.test("Waystone Drop Chance: +150% (augmented)")).toBe(true);
+    expect(re.test("Waystone Drop Chance: +250% (augmented)")).toBe(true);
+    expect(re.test("Waystone Drop Chance: +1000% (augmented)")).toBe(true);
+    expect(re.test("Waystone Drop Chance: +149% (augmented)")).toBe(false);
+  });
+
+  it("has zero ^ or $ anchors in POE2_TABLET_MODS, POE2_RELIC_MODS, and WAYSTONE_MODS", () => {
+    const pools: Array<[string, readonly { text: string; token?: string }[]]> = [
+      ["POE2_TABLET_MODS", POE2_TABLET_MODS],
+      ["POE2_RELIC_MODS", POE2_RELIC_MODS],
+      ["WAYSTONE_MODS", WAYSTONE_MODS],
+    ];
+    for (const [name, pool] of pools) {
+      for (const mod of pool) {
+        const tok = mod.token ?? "";
+        expect(tok, `${name}: "${mod.text}" token="${tok}"`).not.toMatch(/[\^$]/);
+        const re = new RegExp(tok, "i");
+        const sample = mod.text
+          .replace(/\((\d+)-(\d+)\)/g, "$1")
+          .replace(/#/g, "10");
+        expect(re.test(sample), `${name}: token="${tok}" failed to match "${sample}"`).toBe(true);
+      }
     }
   });
 });
