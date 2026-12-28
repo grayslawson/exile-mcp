@@ -529,6 +529,16 @@ export interface BlogGuide {
 
 export const BLOG_GUIDES: BlogGuide[] = [
   {
+    slug: 'forgemarks-bloodvials-1-0-1-cheat-sheet.html',
+    title: 'PoE 2 1.0.1 Forgemarks & Bloodvials Cheat Sheet',
+    subtitle: 'All 13 Forgemarks (with 1.0.0c Sanguar renames), 4 suffix-only Bloodvials, Varric\'s Reforging Bench stacking rules, Fractured blocking behavior, Runeforging warnings, and interactive slot picker.',
+    pill: '1.0.1 Cheat Sheet',
+    accent: 'gold',
+    tag: 'Crafting',
+    updated: '2026-12-28',
+    cta: 'Open cheat sheet →',
+  },
+  {
     slug: 'conquerors-of-wraeclast-1-0-1-guide.html',
     title: 'PoE 2 1.0.1 Conquerors of Wraeclast Guide',
     subtitle: 'Last Bastion to Sevira progression, Gold vs Supplies split, enemy de-scaling & the immortal army myth, interactive power calculator, faction troop table, Castle Hopping, and all 13 Forgemarks + 4 Bloodvials.',

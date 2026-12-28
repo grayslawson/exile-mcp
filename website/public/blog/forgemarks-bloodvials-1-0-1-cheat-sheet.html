@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 1.0.1 Forgemarks &amp; Bloodvials Cheat Sheet (Sanguar Renames &amp; Rules) | exile-mcp</title>
+  <meta name="description" content="Complete Path of Exile 2 (1.0.1) Conquerors of Wraeclast Forgemarks &amp; Bloodvials cheat sheet: all 13 Forgemarks (including 1.0.0c Sanguar renames), 4 suffix-only Bloodvials, Castle Treasury Reforging stacking rules, Fractured blocking behavior, and interactive slot checker.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="canonical" href="https://exilemcp.com/blog/forgemarks-bloodvials-1-0-1-cheat-sheet.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/blog/forgemarks-bloodvials-1-0-1-cheat-sheet.html">
+  <meta property="og:title" content="PoE 2 1.0.1 Forgemarks &amp; Bloodvials Cheat Sheet (Sanguar Renames &amp; Rules)">
+  <meta property="og:description" content="All 13 Forgemarks, 4 suffix-only Bloodvials, exclusive Bloodforged mods, Varric's Reforging Bench stacking rules, Fractured blocking behavior, and Kalguuran Runeforging warning.">
+  <meta property="og:image" content="https://exilemcp.com/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="article:published_time" content="2026-12-28T00:00:00Z">
+  <meta property="article:modified_time" content="2026-12-28T00:00:00Z">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PoE 2 1.0.1 Forgemarks &amp; Bloodvials Cheat Sheet">
+  <meta name="twitter:description" content="All 13 Forgemarks, 4 suffix-only Bloodvials, Varric's Bench rules, and Fractured blocking behavior for PoE 2 Conquerors of Wraeclast 1.0.1.">
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "headline": "PoE 2 1.0.1 Forgemarks & Bloodvials Cheat Sheet: All 13 Forgemarks, 4 Bloodvials & Varric's Bench Rules",
+        "description": "Verified Path of Exile 2 (1.0.1) Conquerors of Wraeclast reference for all 13 Forgemarks (with 1.0.0c Sanguar renames), 4 suffix-only Bloodvials, Castle Treasury Reforging rules, and Fractured blocking behavior.",
+        "url": "https://exilemcp.com/blog/forgemarks-bloodvials-1-0-1-cheat-sheet.html",
+        "mainEntityOfPage": "https://exilemcp.com/blog/forgemarks-bloodvials-1-0-1-cheat-sheet.html",
+        "datePublished": "2026-12-28",
+        "dateModified": "2026-12-28",
+        "author": { "@type": "Organization", "name": "exile-mcp", "url": "https://exilemcp.com" },
+        "publisher": { "@type": "Organization", "name": "exile-mcp", "url": "https://exilemcp.com" },
+        "image": "https://exilemcp.com/og-card.png"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What were Crimson Copper, Crimson Leather, and Crimson Silver renamed to in PoE 2 1.0.0c?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Patch 1.0.0c renamed the three upgrading-tier Forgemarks (max ilvl 35): Crimson Copper became Sanguar Resin (Weapons & Quivers), Crimson Leather became Sanguar Thread (Armour & Belts), and Crimson Silver became Sanguar Oil (Amulets & Rings). They upgrade a chosen existing modifier by +1 tier without upgrading rarity, randomizing, or fracturing."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can you stack multiple Forgemarks and a Bloodvial on the same item?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes, before the item's single Reforge. An item can only be Reforged once at Varric's Reforging Bench (maxReforgesPerItem: 1), and already-fractured items cannot be Forgemarked. Prior to that single Reforge, you may stack N Forgemarks plus up to 1 suffix-only Bloodvial (minModLevel 65) onto distinct non-fractured, non-Desecrated modifiers and convert all marked mods simultaneously."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does the old 1-in-3 unrevealed Desecrate Fracturing Orb trick work in PoE 2 1.0.1?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. In PoE 2 1.0.0+, Fracturing Orbs require a Rare item with at least 4 fracturable (non-Desecrated) modifiers. Desecrated modifiers (revealed or unrevealed) cannot be fractured and do not count toward the 4-mod minimum, so standard Fracturing Orb odds start at 1-in-4 (25%)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Bloodvial of Eldra work on Belts?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Bloodvial of Eldra applies to Helmets, Body Armours, Gloves, Boots, Shields (Tower, Crest, Targes, Bucklers), and Foci only. For Belts, use Bloodvial of Sevira (Amulets & Belts)."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    .article-shell {
+      padding-block: 6.75rem 4.75rem;
+      width: min(100% - 2.25rem, 60rem);
+      margin-inline: auto;
+    }
+    .article-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--stone);
+      text-decoration: none;
+      margin-bottom: 1.35rem;
+    }
+    .article-back:hover { color: var(--gold-bright); }
+    .article-head {
+      margin-bottom: 2rem;
+      padding-bottom: 1.55rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .article-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem 0.9rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--stone);
+      margin-bottom: 0.95rem;
+    }
+    .badge-gold {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.18rem 0.62rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #f6d893;
+      background: rgba(214, 173, 96, 0.12);
+      border: 1px solid rgba(214, 173, 96, 0.38);
+    }
+    .article-head h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.85rem, 3.8vw, 2.7rem);
+      line-height: 1.15;
+      margin: 0 0 0.85rem;
+      color: var(--parchment);
+    }
+    .article-deck {
+      margin: 0;
+      font-size: 1.03rem;
+      line-height: 1.62;
+      color: var(--parchment-dim);
+      max-width: 70ch;
+    }
+    .tldr-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+      gap: 0.75rem;
+      margin: 0 0 1.8rem;
+    }
+    .tldr-card {
+      padding: 0.9rem 1.05rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+    }
+    .tldr-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--stone);
+      margin-bottom: 0.25rem;
+    }
+    .tldr-val {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+      margin-bottom: 0.18rem;
+    }
+    .tldr-sub {
+      display: block;
+      font-size: 0.79rem;
+      color: var(--parchment-dim);
+      line-height: 1.4;
+    }
+    .article-body {
+      font-size: 0.98rem;
+      line-height: 1.7;
+      color: var(--parchment-dim);
+    }
+    .article-body h2 {
+      margin: 2.5rem 0 0.85rem;
+      font-family: var(--font-display);
+      font-size: clamp(1.3rem, 2.4vw, 1.68rem);
+      color: var(--parchment);
+      padding-top: 0.45rem;
+      border-top: 1px solid var(--hairline);
+    }
+    .article-body h2:first-of-type { border-top: 0; padding-top: 0; }
+    .article-body h3 {
+      margin: 1.6rem 0 0.55rem;
+      font-size: 1.06rem;
+      color: var(--parchment);
+    }
+    .article-body p { margin: 0 0 1rem; }
+    .article-body a { color: var(--gold-bright); text-decoration: none; border-bottom: 1px solid rgba(214, 173, 96, 0.35); }
+    .article-body a:hover { border-bottom-color: var(--gold-bright); }
+    .article-body ul, .article-body ol { margin: 0 0 1.1rem; padding-left: 1.35rem; }
+    .article-body li { margin-bottom: 0.42rem; }
+    .data-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline-strong);
+      background: var(--surface-core);
+      margin: 1rem 0 1.4rem;
+      -webkit-overflow-scrolling: touch;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.87rem;
+      min-width: 40rem;
+    }
+    .data-table thead th {
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--stone);
+      background: #0d0f18;
+      padding: 0.65rem 0.8rem;
+      border-bottom: 1px solid var(--hairline-strong);
+      white-space: nowrap;
+    }
+    .data-table tbody td {
+      padding: 0.62rem 0.8rem;
+      border-bottom: 1px solid var(--hairline);
+      color: var(--parchment-dim);
+      vertical-align: top;
+      line-height: 1.45;
+    }
+    .data-table tbody tr:last-child td { border-bottom: 0; }
+    .tier-chip {
+      display: inline-block;
+      padding: 0.14rem 0.5rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .tier-upg { color: #d8e2f8; background: rgba(138, 180, 248, 0.14); border: 1px solid rgba(138, 180, 248, 0.35); }
+    .tier-std { color: #e2dac9; background: rgba(207, 197, 176, 0.12); border: 1px solid rgba(207, 197, 176, 0.32); }
+    .tier-gtr { color: #8eeac5; background: rgba(88, 214, 163, 0.12); border: 1px solid rgba(88, 214, 163, 0.34); }
+    .tier-prf { color: #f6d893; background: rgba(214, 173, 96, 0.15); border: 1px solid rgba(214, 173, 96, 0.42); }
+    .tier-jwl { color: #d9b8ff; background: rgba(197, 155, 255, 0.14); border: 1px solid rgba(197, 155, 255, 0.36); }
+    .callout {
+      margin: 1.25rem 0;
+      padding: 1rem 1.2rem;
+      border-radius: var(--radius-md);
+      background: rgba(214, 173, 96, 0.08);
+      border: 1px solid var(--gold-line);
+      font-size: 0.92rem;
+      line-height: 1.58;
+    }
+    .callout-danger {
+      background: rgba(224, 79, 127, 0.09);
+      border-color: rgba(224, 79, 127, 0.38);
+    }
+    .callout-jade {
+      background: rgba(88, 214, 163, 0.08);
+      border-color: rgba(88, 214, 163, 0.34);
+    }
+    .callout-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold-bright);
+      margin-bottom: 0.3rem;
+    }
+    .callout-danger .callout-label { color: #f68fb0; }
+    .callout-jade .callout-label { color: #8eeac5; }
+    .picker-panel {
+      padding: 1.15rem 1.25rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--gold-line);
+      margin: 1.2rem 0 1.6rem;
+    }
+    .picker-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin: 0.75rem 0 0.95rem;
+    }
+    .picker-btn {
+      padding: 0.36rem 0.72rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: #0d0f18;
+      color: var(--parchment-dim);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    .picker-btn:hover { border-color: var(--gold-line); color: var(--parchment); }
+    .picker-btn.active {
+      background: rgba(214, 173, 96, 0.16);
+      border-color: var(--gold-bright);
+      color: var(--gold-bright);
+    }
+    .picker-out {
+      padding: 0.85rem 1rem;
+      border-radius: var(--radius-md);
+      background: #090a11;
+      border: 1px solid var(--hairline);
+      font-size: 0.88rem;
+      line-height: 1.55;
+    }
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+      gap: 0.85rem;
+      margin: 1.1rem 0 1.4rem;
+    }
+    .mini-card {
+      padding: 1rem 1.1rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+    }
+    .mini-card h4 {
+      margin: 0 0 0.35rem;
+      font-family: var(--font-display);
+      font-size: 1rem;
+      color: var(--gold-bright);
+    }
+    .mini-card p { margin: 0; font-size: 0.87rem; line-height: 1.52; }
+    .faq-list { display: grid; gap: 0.65rem; margin: 1rem 0 1.6rem; }
+    .faq-item {
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+      padding: 0.85rem 1.1rem;
+    }
+    .faq-item summary { cursor: pointer; font-weight: 600; color: var(--parchment); font-size: 0.95rem; list-style: none; }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::before { content: "+ "; font-family: var(--font-mono); color: var(--gold-bright); }
+    .faq-item[open] summary::before { content: "- "; }
+    .faq-item p { margin: 0.6rem 0 0; font-size: 0.89rem; color: var(--parchment-dim); }
+    .cta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+      gap: 0.8rem;
+      margin: 1.4rem 0 1.4rem;
+    }
+    .cta-card {
+      display: block;
+      padding: 0.95rem 1.1rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--gold-line);
+      text-decoration: none;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .cta-card:hover { transform: translateY(-2px); border-color: var(--gold-bright); }
+    .cta-card strong {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--gold-bright);
+      margin-bottom: 0.22rem;
+    }
+    .cta-card span { display: block; font-size: 0.81rem; color: var(--parchment-dim); line-height: 1.45; }
+    .mono { font-family: var(--font-mono); }
+    @media (max-width: 640px) {
+      .article-shell { width: min(100% - 1.5rem, 60rem); padding-top: 5.25rem; }
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#article">Skip to cheat sheet</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem"><strong>Live Conquerors War Map</strong><span>Real-time GGG castle control &amp; frontlines</span></a>
+            <a href="/regex/" role="menuitem"><strong>PoE 2 Regex Studio</strong><span>poe2.re parity+ Waystone/Vendor/Tablet/Relic</span></a>
+            <a href="/craft/" role="menuitem"><strong>Mid-Craft Coach &amp; ilvl</strong><span>Paste Ctrl+C items for dilution &amp; EV checks</span></a>
+            <a href="/spirit/" role="menuitem"><strong>Spirit Knapsack &amp; Runes</strong><span>0/1 Spirit solver &amp; resist/attribute gap fixer</span></a>
+            <a href="/anoint/" role="menuitem"><strong>Anoint Recipe Finder</strong><span>959 Liquid Emotion recipes &amp; live cost ranker</span></a>
+            <a href="/spectres/" role="menuitem"><strong>Bind Spectre Database</strong><span>642 Spectres &amp; Spirit pool count calculator</span></a>
+            <a href="/armour/" role="menuitem"><strong>Armour DR Calculator</strong><span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span></a>
+            <a href="/filter/" role="menuitem"><strong>1.0 Loot Filter Healer</strong><span>Fix legacy EA/PoE 1 filter breaks in-browser</span></a>
+            <a href="/check/" role="menuitem"><strong>1.0 Live Catalog Checker</strong><span>Verify live vs. removed currencies &amp; omens</span></a>
+            <a href="/bench/" role="menuitem"><strong>1.0.1 Benchmarks &amp; H2H</strong><span>112/113 Universal · 65/65 Player · 20/20 H2H</span></a>
+          </div>
+        </div>
+
+        <a href="/blog/" class="active" aria-current="page">Blog</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">Discord</a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <article class="article-shell" id="article">
+      <a class="article-back" href="./">&larr; Back to Blog &amp; Field Guides</a>
+
+      <header class="article-head">
+        <div class="article-meta">
+          <span class="badge-gold">1.0.1 Cheat Sheet</span>
+          <span>Conquerors of Wraeclast</span>
+          <span>Updated 2026-12-28</span>
+          <span>Varric's Reforging Bench</span>
+        </div>
+        <h1>PoE 2 1.0.1 Forgemarks &amp; Bloodvials Cheat Sheet</h1>
+        <p class="article-deck">
+          Every verified <strong>Forgemark</strong> (including the <code>1.0.0c</code> Sanguar renames), all <strong>4 suffix-only Bloodvials</strong>, <strong>Castle Treasury Reforging</strong> stacking limits, <strong>Fractured &amp; Desecrated</strong> blocking rules, and the Kalguuran Runeforging trap to avoid.
+        </p>
+      </header>
+
+      <div class="tldr-grid">
+        <div class="tldr-card">
+          <span class="tldr-label">Forgemarks</span>
+          <span class="tldr-val">13 live</span>
+          <span class="tldr-sub">3 Sanguar (+1 tier), 3 Standard, 3 Greater, 3 Perfect, 1 Jewel (Raw Bloodstone)</span>
+        </div>
+        <div class="tldr-card">
+          <span class="tldr-label">Bloodvials</span>
+          <span class="tldr-val">4 suffix-only</span>
+          <span class="tldr-sub">Komaki, Eldra, Rithva, Sevira · <code>minModLevel 65</code> · max 1 per item</span>
+        </div>
+        <div class="tldr-card">
+          <span class="tldr-label">Reforge Limit</span>
+          <span class="tldr-val">1 per item</span>
+          <span class="tldr-sub">Stack N Forgemarks + 1 Bloodvial <em>before</em> the single Reforge</span>
+        </div>
+        <div class="tldr-card">
+          <span class="tldr-label">Bloodforged Pool</span>
+          <span class="tldr-val">70 suffixes</span>
+          <span class="tldr-sub">Exclusive pool rolled by Bloodvials (not normal base suffixes)</span>
+        </div>
+      </div>
+
+      <div class="article-body">
+        <section class="picker-panel" aria-label="Interactive slot compatibility checker">
+          <span class="callout-label" style="margin-bottom:0.2rem;">Quick Slot Compatibility Lookup</span>
+          <span style="font-size:0.86rem;color:var(--parchment-dim);">Pick an item slot to see which Forgemarks and Bloodvial(s) legally apply at Varric's Reforging Bench:</span>
+          <div class="picker-btns" id="slotPickerBtns">
+            <button type="button" class="picker-btn active" data-slot="weapons">Weapons &amp; Quivers</button>
+            <button type="button" class="picker-btn" data-slot="armour">Armour, Shields &amp; Foci</button>
+            <button type="button" class="picker-btn" data-slot="belts">Belts</button>
+            <button type="button" class="picker-btn" data-slot="rings">Rings</button>
+            <button type="button" class="picker-btn" data-slot="amulets">Amulets</button>
+            <button type="button" class="picker-btn" data-slot="jewels">Rare Jewels</button>
+          </div>
+          <div class="picker-out" id="slotPickerOut"></div>
+        </section>
+
+        <h2>1. All 13 Forgemarks (Patch 1.0.0c Names)</h2>
+        <p>Forgemarks are uncovered inside <strong>Castle Treasury</strong> rooms across Wraeclast and applied at <strong>Varric's Reforging Bench</strong>. Note that <strong>Standard</strong>, <strong>Greater</strong>, <strong>Perfect</strong>, and <strong>Raw Bloodstone</strong> reforge selected non-fractured, non-Desecrated modifiers into locked <strong>Fractured</strong> modifiers — while the three <code>1.0.0c</code> <strong>Sanguar</strong> upgrading Forgemarks only bump an existing mod's tier by <strong>+1</strong>.</p>
+
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Tier</th>
+                <th>Forgemark Name</th>
+                <th>Allowed Item Classes</th>
+                <th class="mono">Level Gate</th>
+                <th>Effect at Varric's Bench</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="tier-chip tier-upg">Upgrading</span></td>
+                <td><strong>Sanguar Resin</strong><br><small style="color:var(--stone);">was Crimson Copper</small></td>
+                <td>Weapons &amp; Quivers</td>
+                <td class="mono">max ilvl &le; 35</td>
+                <td>Upgrades 1 chosen existing mod by <strong>+1 tier</strong>. Does <em>not</em> upgrade rarity, randomize, or fracture.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-upg">Upgrading</span></td>
+                <td><strong>Sanguar Thread</strong><br><small style="color:var(--stone);">was Crimson Leather</small></td>
+                <td>Helmets, Body Armours, Gloves, Boots, Shields, Foci, Belts</td>
+                <td class="mono">max ilvl &le; 35</td>
+                <td>Upgrades 1 chosen existing mod by <strong>+1 tier</strong>. Does <em>not</em> upgrade rarity, randomize, or fracture.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-upg">Upgrading</span></td>
+                <td><strong>Sanguar Oil</strong><br><small style="color:var(--stone);">was Crimson Silver</small></td>
+                <td>Amulets &amp; Rings</td>
+                <td class="mono">max ilvl &le; 35</td>
+                <td>Upgrades 1 chosen existing mod by <strong>+1 tier</strong>. Does <em>not</em> upgrade rarity, randomize, or fracture.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-std">Standard</span></td>
+                <td><strong>Crimson Iron Forgemark</strong></td>
+                <td>Weapons &amp; Quivers</td>
+                <td class="mono">max ilvl &le; 64<br>minModLv 0</td>
+                <td>Reforges marked non-Desecrated mod on a Rare item into a locked Fractured mod.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-std">Standard</span></td>
+                <td><strong>Scarlet Hide Forgemark</strong></td>
+                <td>Armour, Shields, Foci, Belts</td>
+                <td class="mono">max ilvl &le; 64<br>minModLv 0</td>
+                <td>Reforges marked non-Desecrated mod on a Rare item into a locked Fractured mod.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-std">Standard</span></td>
+                <td><strong>Vermilion Gold Forgemark</strong></td>
+                <td>Amulets &amp; Rings</td>
+                <td class="mono">max ilvl &le; 64<br>minModLv 0</td>
+                <td>Reforges marked non-Desecrated mod on a Rare item into a locked Fractured mod.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-gtr">Greater</span></td>
+                <td><strong>Sanguine Iron Forgemark</strong></td>
+                <td>Weapons &amp; Quivers</td>
+                <td class="mono">no ilvl cap<br>minModLv &ge; 35</td>
+                <td>Strips junk low-level tiers below mod level 35; reforged mod becomes Fractured.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-gtr">Greater</span></td>
+                <td><strong>Incurable Hide Forgemark</strong></td>
+                <td>Armour, Shields, Foci, Belts</td>
+                <td class="mono">no ilvl cap<br>minModLv &ge; 35</td>
+                <td>Strips junk low-level tiers below mod level 35; reforged mod becomes Fractured.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-gtr">Greater</span></td>
+                <td><strong>Auric Gold Forgemark</strong></td>
+                <td>Amulets &amp; Rings</td>
+                <td class="mono">no ilvl cap<br>minModLv &ge; 35</td>
+                <td>Strips junk low-level tiers below mod level 35; reforged mod becomes Fractured.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-prf">Perfect</span></td>
+                <td><strong>Sovereign Iron Forgemark</strong></td>
+                <td>Weapons &amp; Quivers</td>
+                <td class="mono">no ilvl cap<br>minModLv &ge; 50</td>
+                <td>Endgame weapon/quiver Forgemark: restricts Fractured outcome to mod level &ge; 50.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-prf">Perfect</span></td>
+                <td><strong>Undying Hide Forgemark</strong></td>
+                <td>Armour, Shields, Foci, Belts</td>
+                <td class="mono">no ilvl cap<br>minModLv &ge; 50</td>
+                <td>Endgame armour/belt Forgemark: restricts Fractured outcome to mod level &ge; 50.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-prf">Perfect</span></td>
+                <td><strong>Eternal Gold Forgemark</strong></td>
+                <td>Amulets &amp; Rings</td>
+                <td class="mono">no ilvl cap<br>minModLv &ge; 50</td>
+                <td>Endgame ring/amulet Forgemark: restricts Fractured outcome to mod level &ge; 50.</td>
+              </tr>
+              <tr>
+                <td><span class="tier-chip tier-jwl">Jewel (13th)</span></td>
+                <td><strong>Raw Bloodstone</strong></td>
+                <td>Rare Jewels (Ruby, Emerald, Sapphire, Diamond, Time-Lost variants)</td>
+                <td class="mono">drop lv 65<br>no ilvl cap</td>
+                <td>Replaces a chosen mod on a Rare Jewel with a Forgemark to reforge it into a Fractured modifier.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p style="font-size:0.86rem;color:var(--stone);">Full Weapons &amp; Quivers list: One Hand/Two Hand Swords, Axes, Maces, Spears, Bows, Crossbows, Quarterstaves, Daggers, Claws, Flails, Talismans, Traps, Wands, Staves, Sceptres, and Quivers.</p>
+
+        <h2>2. All 4 Suffix-Only Bloodvials</h2>
+        <p>Bloodvials replace a chosen non-fractured, non-Desecrated <strong>suffix</strong> (<code>max 1 per item</code>, <code>minModLevel 65</code>) with a roll from the exclusive <strong>70-modifier Bloodforged suffix pool</strong> rather than normal base-item suffixes.</p>
+
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Bloodvial</th>
+                <th class="mono">Side / Cap</th>
+                <th class="mono">minModLevel</th>
+                <th>Allowed Item Classes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Bloodvial of Komaki</strong></td>
+                <td class="mono">Suffix · max 1</td>
+                <td class="mono">65</td>
+                <td>Weapons &amp; Quivers (all 1H/2H melee, Bows, Crossbows, Wands, Staves, Sceptres, Traps, Flails, Talismans, Quivers)</td>
+              </tr>
+              <tr>
+                <td><strong>Bloodvial of Eldra</strong></td>
+                <td class="mono">Suffix · max 1</td>
+                <td class="mono">65</td>
+                <td>Helmets, Body Armours, Gloves, Boots, Shields (Tower/Crest/Targes/Bucklers), Foci <em>(excludes Belts)</em></td>
+              </tr>
+              <tr>
+                <td><strong>Bloodvial of Rithva</strong></td>
+                <td class="mono">Suffix · max 1</td>
+                <td class="mono">65</td>
+                <td>Amulets &amp; Rings</td>
+              </tr>
+              <tr>
+                <td><strong>Bloodvial of Sevira</strong></td>
+                <td class="mono">Suffix · max 1</td>
+                <td class="mono">65</td>
+                <td>Amulets &amp; Belts</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Confirmed Bloodforged Suffix Examples (from the 70-mod pool)</h3>
+        <ul>
+          <li><code>Grants Skill: Spellslinger</code></li>
+          <li><code>Grants Skill: Purity of Ice</code></li>
+          <li><code>+1 Charm Slot</code></li>
+          <li><code>Opening Blows Leech 30% of Physical Attack Damage as Life</code> <em>(buffed from 1% to 30% in patch 1.0.0c; Divine-updateable)</em></li>
+          <li><code>Always Poison on Hit</code></li>
+        </ul>
+        <p style="font-size:0.86rem;color:var(--stone);">Remaining modifiers in the 70-mod Bloodforged pool are still being confirmed; we never invent unverified mod strings.</p>
+
+        <h2>3. Castle Treasury &amp; Varric's Reforging Bench Rules</h2>
+        <ul>
+          <li><strong>One Reforge per item (<code>maxReforgesPerItem: 1</code>):</strong> Once an item finishes a Reforge at Varric's Bench, it cannot be Reforged again.</li>
+          <li><strong>Stack <em>before</em> clicking Reforge:</strong> You may place <strong>N Forgemarks plus up to 1 Bloodvial</strong> onto <strong>distinct</strong> non-fractured, non-Desecrated modifiers <em>before</em> hitting Reforge, converting every marked modifier simultaneously in that single Reforge.</li>
+          <li><strong>Already-fractured items are locked out:</strong> If an item already has <em>any</em> Fractured modifier, it cannot receive Forgemarks.</li>
+          <li><strong>Always check the item class split:</strong> <code>Bloodvial of Eldra</code> skips Belts; use <code>Bloodvial of Sevira</code> for Belts or Amulets, and <code>Bloodvial of Rithva</code> for Rings or Amulets.</li>
+          <li><strong>Check T1 unlock ilvls first:</strong> Before locking a mod with a Perfect Forgemark (<code>minModLevel 50</code>), verify the slot's exact T1 pool on our <a href="/crafting/mod-pools/">29-Slot Mod Pools &amp; ilvl Sweetspot Index</a>.</li>
+        </ul>
+
+        <h2>4. Fractured &amp; Desecrated Blocking Behavior (1.0.1)</h2>
+        <div class="callout callout-danger">
+          <span class="callout-label">Pre-1.0 Trick Removed · No 1-in-3 Desecrate Fracturing</span>
+          In PoE 2 <code>1.0.0+</code>, a <strong>Fracturing Orb</strong> requires a Rare item with at least <strong>4 fracturable (non-Desecrated) modifiers</strong>. Desecrated modifiers (revealed or unrevealed) explicitly <strong>cannot be Fractured</strong> and do <strong>not</strong> count toward the 4-mod minimum — so the old Early Access 1-in-3 (33.3%) unrevealed-Desecrate trick is gone. Standard Fracturing Orb lock odds start at <strong>1-in-4 (25%)</strong>.
+        </div>
+        <ul>
+          <li><strong>Protected from rerolls &amp; annuls:</strong> Fractured modifiers are permanently locked and skipped by <code>Chaos Orb</code>, <code>Orb of Annulment</code>, <code>Omen of Whittling</code>, <code>Omen of Sinistral/Dextral Annulment</code>, and <code>Omen of Sinistral/Dextral Erasure</code>.</li>
+          <li><strong>Safe Desecrate cleanup:</strong> Use <code>Omen of Light</code> + <code>Orb of Annulment</code> to remove <em>only</em> the Desecrated modifier with 0% collateral risk to prefixes or suffixes.</li>
+          <li><strong>Erasure vs Annulment pairing rule:</strong> <code>Sinistral/Dextral Annulment</code> pairs with <code>Orb of Annulment</code>; <code>Sinistral/Dextral Erasure</code> pairs with <code>Chaos Orb</code>. Never pair Erasure with Annulment.</li>
+          <li><strong>Whittling lowest-ilvl warning:</strong> <code>Omen of Whittling</code> always hits the lowest required-ilvl <em>non-fractured</em> modifier — verify the highlighted mod in-game before clicking!</li>
+        </ul>
+
+        <h2>5. Conquerors Socket-Bound Runes &amp; Runeforging Trap</h2>
+        <div class="split-grid">
+          <div class="mini-card">
+            <h4>Serle's Triumph</h4>
+            <p><strong>+1 Suffix Modifier allowed</strong> (raises suffix cap from 3 to 4). Socket-bound, Limited to 1. Grants 0% direct Physical Damage (uses 1 socket).</p>
+          </div>
+          <div class="mini-card">
+            <h4>Astrid's Creativity</h4>
+            <p><strong>Can have 1 additional Crafted Modifier</strong> (raises cap from 1 to 2). Socket-bound, Limited to 1. Grants 0% direct Physical Damage, locks 1 Iron Rune slot on weapons, and cannot be overwritten while 2 crafted mods exist.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-danger">
+          <span class="callout-label">Critical Warning · Kalguuran Runeforging (Farrow's Verisium Anvil)</span>
+          <code>Runeforged</code> bases (adding Runic Ward above ilvl 55 in exchange for native Armour/Evasion/ES) can <strong>strip Fractured status</strong> and can strip or break <strong>Bloodforged <code>Grants Skill:</code> modifiers</strong>. Always finish Runeforging <strong>before</strong> committing expensive Forgemarks or Bloodvials — never after.
+        </div>
+
+        <div class="callout">
+          <span class="callout-label">Honest Caveat · Treasury Drop Scaling &amp; Pricing</span>
+          Official <code>1.0.0/1.0.0c</code> patch notes do <strong>not</strong> confirm that T15 Waystones yield higher Castle Treasury Forgemark/Bloodvial tiers than T1 Waystones (scaling is currently unconfirmed). Market prices for Forgemarks and Bloodvials also fluctuate and are not yet indexed inside live currency exchange feeds — verify live Trade2 comps before paying up.
+        </div>
+
+        <h2>6. FAQ</h2>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>What were Crimson Copper, Crimson Leather, and Crimson Silver renamed to?</summary>
+            <p>In patch <code>1.0.0c</code>, Crimson Copper became <strong>Sanguar Resin</strong>, Crimson Leather became <strong>Sanguar Thread</strong>, and Crimson Silver became <strong>Sanguar Oil</strong>. All three are capped at <code>max ilvl &le; 35</code> and upgrade one existing mod by +1 tier without fracturing or randomizing.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Can I combine Forgemarks and a Bloodvial in a single Reforge?</summary>
+            <p>Yes — stack N Forgemarks plus up to 1 Bloodvial onto distinct non-fractured, non-Desecrated modifiers <em>before</em> the item's single Reforge at Varric's Reforging Bench.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Can a Desecrated mod be Forgemarked or fractured?</summary>
+            <p>No. Desecrated modifiers cannot be Forgemarked, Bloodvialed, or fractured with a Fracturing Orb, and do not count toward the 4 fracturable modifiers required for a Fracturing Orb.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Which Bloodvial works on Belts?</summary>
+            <p><strong>Bloodvial of Sevira</strong> (Amulets &amp; Belts). <code>Bloodvial of Eldra</code> covers Helmets, Body Armours, Gloves, Boots, Shields, and Foci — it excludes Belts.</p>
+          </details>
+        </div>
+
+        <div class="cta-grid" aria-label="Related exile-mcp guides and tools">
+          <a class="cta-card" href="/craft/">
+            <strong>/craft/ · Mid-Craft Coach &amp; ilvl</strong>
+            <span>Paste any Ctrl+C item for dilution checks, Whittling traps, and Forgemark/Bloodvial validation.</span>
+          </a>
+          <a class="cta-card" href="/war/">
+            <strong>/war/ · Live Conquerors War Map</strong>
+            <span>Track real-time castle control and active frontline sieges across Wraeclast.</span>
+          </a>
+          <a class="cta-card" href="/crafting/mod-pools/">
+            <strong>29-Slot Mod Pools &amp; ilvl Hubs</strong>
+            <span>Full static T1 unlock ilvls, weight shares, and Forgemark compatibility per slot.</span>
+          </a>
+          <a class="cta-card" href="/blog/conquerors-of-wraeclast-1-0-1-guide.html">
+            <strong>Full Conquerors 1.0.1 Guide →</strong>
+            <span>Progression order, enemy de-scaling math, interactive power calc, and Castle Hopping.</span>
+          </a>
+        </div>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer" data-pagefind-ignore>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>Independent MIT open-source project. Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="../">Home</a>
+        <a href="./">Blog</a>
+        <a href="/crafting/mod-pools/">Mod Pools</a>
+        <a href="/craft/">Craft Coach</a>
+        <a href="/war/">War Map</a>
+        <a href="/check/">Live Catalog</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const DATA = {
+        weapons: {
+          title: 'Weapons & Quivers',
+          forgemarks: 'Sanguar Resin (ilvl ≤ 35, +1 tier) · Crimson Iron Forgemark (ilvl ≤ 64) · Sanguine Iron Forgemark (mod lv ≥ 35) · Sovereign Iron Forgemark (mod lv ≥ 50)',
+          bloodvial: 'Bloodvial of Komaki (suffix-only, minModLevel 65, max 1)',
+          note: 'Covers all 1H/2H Swords, Axes, Maces, Spears, Bows, Crossbows, Quarterstaves, Daggers, Claws, Flails, Talismans, Traps, Wands, Staves, Sceptres, and Quivers.'
+        },
+        armour: {
+          title: 'Armour, Shields & Foci',
+          forgemarks: 'Sanguar Thread (ilvl ≤ 35, +1 tier) · Scarlet Hide Forgemark (ilvl ≤ 64) · Incurable Hide Forgemark (mod lv ≥ 35) · Undying Hide Forgemark (mod lv ≥ 50)',
+          bloodvial: 'Bloodvial of Eldra (suffix-only, minModLevel 65, max 1)',
+          note: 'Covers Helmets, Body Armours, Gloves, Boots, Tower/Crest Shields, Targes, Bucklers, and Foci. Does NOT include Belts.'
+        },
+        belts: {
+          title: 'Belts',
+          forgemarks: 'Sanguar Thread (ilvl ≤ 35, +1 tier) · Scarlet Hide Forgemark (ilvl ≤ 64) · Incurable Hide Forgemark (mod lv ≥ 35) · Undying Hide Forgemark (mod lv ≥ 50)',
+          bloodvial: 'Bloodvial of Sevira (suffix-only, minModLevel 65, max 1)',
+          note: 'Note the split: Belts share Hide/Thread Forgemarks with Armour, but use Bloodvial of Sevira (NOT Eldra).'
+        },
+        rings: {
+          title: 'Rings',
+          forgemarks: 'Sanguar Oil (ilvl ≤ 35, +1 tier) · Vermilion Gold Forgemark (ilvl ≤ 64) · Auric Gold Forgemark (mod lv ≥ 35) · Eternal Gold Forgemark (mod lv ≥ 50)',
+          bloodvial: 'Bloodvial of Rithva (suffix-only, minModLevel 65, max 1)',
+          note: 'Applies to standard and Breach Rings. Reminder: Kalandra\'s Touch reflects the opposite ring\'s reforged mods twice.'
+        },
+        amulets: {
+          title: 'Amulets',
+          forgemarks: 'Sanguar Oil (ilvl ≤ 35, +1 tier) · Vermilion Gold Forgemark (ilvl ≤ 64) · Auric Gold Forgemark (mod lv ≥ 35) · Eternal Gold Forgemark (mod lv ≥ 50)',
+          bloodvial: 'Bloodvial of Rithva OR Bloodvial of Sevira (suffix-only, minModLevel 65, max 1 total per item)',
+          note: 'Amulets are the only slot eligible for two different Bloodvials, though still capped at max 1 Bloodvial per item.'
+        },
+        jewels: {
+          title: 'Rare Jewels',
+          forgemarks: 'Raw Bloodstone (drop lv 65 — reforges chosen mod on Rare Ruby, Emerald, Sapphire, Diamond & Time-Lost Jewels into a Fractured mod)',
+          bloodvial: 'None — Bloodvials cannot be applied to Jewels.',
+          note: 'Tip: Ancient Liquid Contempt / Ancient Potent Liquid Contempt also apply Fractured +1 Prefix / +1 Suffix modifiers on Time-Lost Jewels.'
+        }
+      };
+
+      const btns = Array.from(document.querySelectorAll('#slotPickerBtns .picker-btn'));
+      const out = document.getElementById('slotPickerOut');
+      const render = (key) => {
+        const d = DATA[key];
+        if (!d || !out) return;
+        out.innerHTML = `<strong style="color:var(--gold-bright);">${d.title}</strong><br>` +
+          `<strong>Forgemarks:</strong> ${d.forgemarks}<br>` +
+          `<strong>Bloodvial:</strong> ${d.bloodvial}<br>` +
+          `<span style="font-size:0.81rem;color:var(--stone);">${d.note}</span>`;
+        btns.forEach((b) => b.classList.toggle('active', b.dataset.slot === key));
+      };
+      btns.forEach((b) => b.addEventListener('click', () => render(b.dataset.slot)));
+      render('weapons');
+
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => { nav.classList.remove('open'); toggle.setAttribute('aria-expanded', 'false'); };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) closeNav();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) { closeNav(); toggle.focus(); }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -38,6 +38,45 @@ const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
           </a>
         ))}
       </div>
+
+      <div style="margin-top:3rem;">
+        <div class="sec-eyebrow">Reference Hubs</div>
+        <div class="card-grid" style="margin-top:0.9rem;">
+          <a class="fm-card" href={href('crafting/mod-pools/')}>
+            <div class="fm-card-body">
+              <div class="fm-card-meta">
+                <span class="pill gold">29 Slots</span>
+                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Mod Pools · 1.0.1</span>
+              </div>
+              <h3>Per-Slot Crafting Mod Pools &amp; ilvl Sweetspots</h3>
+              <p>Static Prefix &amp; Suffix weight tables, T1 unlock item levels, Forgemark compatibility, and Omen of Whittling hazard checks.</p>
+              <span class="mono" style="font-size:0.76rem;color:var(--gold-bright);">Browse mod pools →</span>
+            </div>
+          </a>
+          <a class="fm-card" href={href('anoint/emotion/')}>
+            <div class="fm-card-body">
+              <div class="fm-card-meta">
+                <span class="pill teal">13 + 13</span>
+                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Liquid Emotions · 1.0.1</span>
+              </div>
+              <h3>Liquid Emotion Anoint Recipe Hubs</h3>
+              <p>All 959 passive notable anoint recipes grouped by Liquid Emotion and sorted by estimated cost, plus all 13 Ancient variants.</p>
+              <span class="mono" style="font-size:0.76rem;color:var(--gold-bright);">Browse anoint hubs →</span>
+            </div>
+          </a>
+          <a class="fm-card" href={href('spectres/spirit/')}>
+            <div class="fm-card-body">
+              <div class="fm-card-meta">
+                <span class="pill amethyst">642 Spectres</span>
+                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Spirit Brackets · 1.0.1</span>
+              </div>
+              <h3>Bind Spectre Spirit-Bracket Tables</h3>
+              <p>Full static HTML tables of all 642 Spectres split across 16–40, 41–60, 61–80, and 81+ Spirit with max counts at 200 Spirit.</p>
+              <span class="mono" style="font-size:0.76rem;color:var(--gold-bright);">Browse spectre hubs →</span>
+            </div>
+          </a>
+        </div>
+      </div>
     </div>
   </section>
 </BaseLayout>
