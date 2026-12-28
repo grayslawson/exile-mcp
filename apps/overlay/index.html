@@ -6,22 +6,42 @@
   <title>exile-mcp Overlay</title>
   <style>
     :root {
-      --bg: rgba(11, 13, 19, 0.94);
-      --panel: rgba(19, 23, 33, 0.96);
-      --panel-soft: rgba(27, 32, 46, 0.85);
-      --border: rgba(200, 155, 60, 0.28);
-      --border-soft: rgba(255, 255, 255, 0.08);
+      --bg: #0b0d13;
+      --panel: #131721;
+      --panel-soft: #1b202e;
+      --topbar: #141824;
+      --charbar: #0d1018;
+      --input-bg: #0d1018;
+      --mod-row: #171c28;
+      --border: #5c4824;
+      --border-soft: #23293a;
       --text: #e6e8ef;
       --muted: #939bb0;
       --gold: #d9a441;
+      --gold-hover: #e5b352;
+      --gold-bg: #261f12;
+      --gold-border: #6b5224;
       --normal: #c8c8c8;
       --magic: #7f9dff;
       --rare: #f6dc74;
       --unique: #df7738;
       --green: #4fd18b;
+      --green-bg: #11261c;
+      --green-border: #266345;
       --red: #f16c6c;
+      --red-bg: #2b1517;
+      --red-border: #6e2d31;
       --cyan: #59c8e8;
+      --cyan-bg: #11242c;
+      --cyan-border: #245a6b;
       --amber: #f5b942;
+      --amber-bg: #292010;
+      --amber-border: #6b5120;
+      --gfn: #76e04a;
+      --gfn-bg: #162812;
+      --gfn-border: #336324;
+      --btn-bg: #202636;
+      --btn-hover: #2c344a;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
       --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
     }
@@ -31,6 +51,9 @@
     html, body {
       margin: 0;
       padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
       background: transparent;
       color: var(--text);
       font-family: var(--sans);
@@ -41,36 +64,45 @@
 
     .hud {
       width: 100%;
-      max-width: 440px;
-      margin: 0 auto;
+      max-width: none;
+      max-height: 100vh;
+      display: flex;
+      flex-direction: column;
       background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      border-radius: 8px;
       overflow: hidden;
-      backdrop-filter: blur(8px);
     }
 
     .topbar {
+      flex: 0 0 auto;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 7px 10px;
-      background: linear-gradient(180deg, rgba(28, 33, 47, 0.98), rgba(17, 21, 31, 0.98));
+      gap: 6px;
+      padding: 6px 9px;
+      background: var(--topbar);
       border-bottom: 1px solid var(--border-soft);
-      -webkit-app-region: drag;
       user-select: none;
       cursor: grab;
     }
 
-    .topbar button, .topbar select, .topbar input, .no-drag {
-      -webkit-app-region: no-drag;
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1 1 auto;
     }
 
-    .brand { display: flex; align-items: center; gap: 7px; min-width: 0; }
-    .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--muted); flex-shrink: 0; }
-    .dot.live { background: var(--green); box-shadow: 0 0 8px rgba(79, 209, 139, 0.65); }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+    .dot.live { background: var(--green); }
     .dot.err { background: var(--red); }
 
     .zone-pill {
@@ -79,46 +111,57 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 180px;
+      min-width: 0;
     }
 
     .sub-pill {
       font-family: var(--mono);
-      font-size: 11px;
+      font-size: 10.5px;
       color: var(--gold);
-      background: rgba(217, 164, 65, 0.12);
-      border: 1px solid rgba(217, 164, 65, 0.25);
+      background: var(--gold-bg);
+      border: 1px solid var(--gold-border);
       border-radius: 4px;
       padding: 1px 5px;
       white-space: nowrap;
+      flex-shrink: 0;
     }
 
-    .top-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+      cursor: default;
+    }
 
     .icon-btn {
       appearance: none;
-      background: rgba(255, 255, 255, 0.06);
+      background: var(--btn-bg);
       color: var(--text);
       border: 1px solid var(--border-soft);
-      border-radius: 5px;
-      padding: 2px 7px;
-      font-size: 11px;
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 10.5px;
+      line-height: 1.3;
       cursor: pointer;
     }
-
-    .icon-btn:hover { background: rgba(217, 164, 65, 0.18); border-color: var(--border); }
-    .icon-btn.ai-btn { color: var(--cyan); border-color: rgba(89, 200, 232, 0.35); }
+    .icon-btn:hover { background: var(--btn-hover); border-color: var(--border); }
+    .icon-btn.ai-btn { color: var(--cyan); border-color: var(--cyan-border); }
+    .icon-btn.active { color: var(--gold); border-color: var(--gold-border); background: var(--gold-bg); }
+    .icon-btn.close-btn { color: var(--muted); padding: 2px 6px; font-weight: 700; }
+    .icon-btn.close-btn:hover { color: var(--red); background: var(--red-bg); border-color: var(--red-border); }
 
     .charbar {
+      flex: 0 0 auto;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      padding: 5px 10px;
+      padding: 4px 9px;
       font-size: 11px;
       color: var(--muted);
-      background: rgba(13, 16, 24, 0.85);
+      background: var(--charbar);
       border-bottom: 1px solid var(--border-soft);
     }
 
@@ -126,29 +169,72 @@
     .death-badge { color: var(--red); font-family: var(--mono); }
     .session-metrics { display: flex; gap: 8px; align-items: center; font-family: var(--mono); font-size: 10.5px; }
 
-    .body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-    .hud.collapsed .body, .hud.collapsed .charbar { display: none; }
+    .body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      contain: layout style;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      scrollbar-width: thin;
+      scrollbar-color: #2b3246 #0b0d13;
+    }
+
+    .body::-webkit-scrollbar { width: 6px; }
+    .body::-webkit-scrollbar-track { background: #0b0d13; }
+    .body::-webkit-scrollbar-thumb { background: #2b3246; border-radius: 3px; }
+    .body::-webkit-scrollbar-thumb:hover { background: #3b455e; }
+
+    .hud.collapsed .body,
+    .hud.collapsed .charbar { display: none; }
+
+    .hud.compact .charbar,
+    .hud.compact #telemetryBanner,
+    .hud.compact #stashCard,
+    .hud.compact #tradeCard,
+    .hud.compact #controlsCard,
+    .hud.compact .footer-hint {
+      display: none !important;
+    }
 
     .card {
       background: var(--panel);
       border: 1px solid var(--border-soft);
-      border-radius: 8px;
-      padding: 9px 10px;
+      border-radius: 6px;
+      padding: 8px 9px;
     }
 
     .telemetry-banner {
-      background: rgba(89, 200, 232, 0.08);
-      border: 1px solid rgba(89, 200, 232, 0.28);
-      border-radius: 8px;
-      padding: 8px 10px;
-      font-size: 11px;
+      background: var(--cyan-bg);
+      border: 1px solid var(--cyan-border);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 10.5px;
       color: var(--text);
     }
+    .telemetry-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .telemetry-text {
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .telemetry-text strong { color: var(--text); }
+    .telemetry-actions { display: flex; gap: 4px; flex-shrink: 0; }
     .telemetry-preview {
-      margin-top: 6px;
-      padding: 6px 8px;
-      border-radius: 5px;
-      background: rgba(0, 0, 0, 0.35);
+      margin: 5px 0 0;
+      padding: 5px 7px;
+      border-radius: 4px;
+      background: #0d1018;
+      border: 1px solid var(--border-soft);
       font-family: var(--mono);
       font-size: 10px;
       color: var(--muted);
@@ -156,15 +242,25 @@
       overflow-x: auto;
     }
 
-    .empty-state { text-align: center; padding: 14px 10px; color: var(--muted); }
+    .empty-state { text-align: center; padding: 12px 8px; color: var(--muted); }
+    .pending-state {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 4px;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
     .empty-state kbd {
       display: inline-block;
       padding: 1px 5px;
       font-family: var(--mono);
-      font-size: 11px;
+      font-size: 10.5px;
       color: var(--gold);
-      background: rgba(217, 164, 65, 0.12);
-      border: 1px solid rgba(217, 164, 65, 0.28);
+      background: var(--gold-bg);
+      border: 1px solid var(--gold-border);
       border-radius: 4px;
     }
 
@@ -174,42 +270,51 @@
     .rarity-magic { color: var(--magic); }
     .rarity-rare { color: var(--rare); }
     .rarity-unique { color: var(--unique); }
-    .item-base { color: var(--muted); font-size: 11.5px; margin-top: 1px; }
+    .item-base { color: var(--muted); font-size: 11px; margin-top: 1px; }
 
     .badges { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
     .badge {
       font-family: var(--mono);
       font-size: 10.5px;
-      padding: 1px 6px;
+      padding: 1px 5px;
       border-radius: 4px;
       background: var(--panel-soft);
       border: 1px solid var(--border-soft);
       color: var(--text);
       white-space: nowrap;
     }
-    .badge.warn { color: var(--red); border-color: rgba(241, 108, 108, 0.35); background: rgba(241, 108, 108, 0.1); }
-    .badge.good { color: var(--green); border-color: rgba(79, 209, 139, 0.35); background: rgba(79, 209, 139, 0.1); }
-    .badge.gold { color: var(--gold); border-color: rgba(217, 164, 65, 0.35); background: rgba(217, 164, 65, 0.12); }
-    .badge.ocr { color: var(--amber); border-color: rgba(245, 185, 66, 0.45); background: rgba(245, 185, 66, 0.14); }
-    .badge.cyan { color: var(--cyan); border-color: rgba(89, 200, 232, 0.35); background: rgba(89, 200, 232, 0.12); }
+    .badge.warn { color: var(--red); border-color: var(--red-border); background: var(--red-bg); }
+    .badge.good { color: var(--green); border-color: var(--green-border); background: var(--green-bg); }
+    .badge.gold { color: var(--gold); border-color: var(--gold-border); background: var(--gold-bg); }
+    .badge.ocr { color: var(--amber); border-color: var(--amber-border); background: var(--amber-bg); }
+    .badge.cyan { color: var(--cyan); border-color: var(--cyan-border); background: var(--cyan-bg); }
+    .badge.pending { color: var(--muted); border-color: var(--border-soft); background: var(--charbar); }
 
     .verdict-row {
       display: grid;
       grid-template-columns: 1fr auto;
       align-items: center;
       gap: 8px;
-      margin-top: 8px;
-      padding-top: 8px;
+      margin-top: 7px;
+      padding-top: 7px;
       border-top: 1px solid var(--border-soft);
     }
 
     .price-main { font-family: var(--mono); font-weight: 700; font-size: 13px; color: var(--gold); }
     .price-chaos { font-family: var(--mono); font-size: 11px; color: var(--cyan); }
-    .price-sub { font-size: 11px; color: var(--muted); }
+    .price-sub {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      margin-top: 1px;
+    }
 
-    .slot-pills { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+    .slot-pills { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
 
-    .mod-list { list-style: none; margin: 7px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+    .mod-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
     .mod-list li {
       display: flex;
       justify-content: space-between;
@@ -218,7 +323,7 @@
       font-size: 11.5px;
       padding: 2px 5px;
       border-radius: 4px;
-      background: rgba(255, 255, 255, 0.025);
+      background: var(--mod-row);
     }
     .mod-tag { font-family: var(--mono); font-size: 10.5px; color: var(--cyan); flex-shrink: 0; }
     .mod-tag.keeper { color: var(--green); }
@@ -226,12 +331,13 @@
     .section-label {
       font-size: 10.5px;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.05em;
       color: var(--muted);
       margin-bottom: 4px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
     }
 
     .ai-pill {
@@ -242,101 +348,116 @@
       border-radius: 999px;
       display: inline-block;
     }
-    .ai-KEEP, .ai-RUN { color: var(--green); background: rgba(79, 209, 139, 0.14); border: 1px solid rgba(79, 209, 139, 0.4); }
-    .ai-SELL { color: var(--gold); background: rgba(217, 164, 65, 0.14); border: 1px solid rgba(217, 164, 65, 0.4); }
-    .ai-CRAFT { color: var(--cyan); background: rgba(89, 200, 232, 0.14); border: 1px solid rgba(89, 200, 232, 0.4); }
-    .ai-REROLL, .ai-VAAL { color: var(--amber); background: rgba(245, 185, 66, 0.14); border: 1px solid rgba(245, 185, 66, 0.4); }
-    .ai-VENDOR { color: var(--red); background: rgba(241, 108, 108, 0.14); border: 1px solid rgba(241, 108, 108, 0.4); }
+    .ai-KEEP, .ai-RUN { color: var(--green); background: var(--green-bg); border: 1px solid var(--green-border); }
+    .ai-SELL { color: var(--gold); background: var(--gold-bg); border: 1px solid var(--gold-border); }
+    .ai-CRAFT { color: var(--cyan); background: var(--cyan-bg); border: 1px solid var(--cyan-border); }
+    .ai-REROLL, .ai-VAAL { color: var(--amber); background: var(--amber-bg); border: 1px solid var(--amber-border); }
+    .ai-VENDOR { color: var(--red); background: var(--red-bg); border: 1px solid var(--red-border); }
 
     .craft-action { font-size: 12px; font-weight: 600; color: var(--green); }
-    .craft-meta { margin-top: 4px; font-size: 11px; color: var(--muted); }
+    .craft-meta { margin-top: 3px; font-size: 11px; color: var(--muted); }
 
-    .micro-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; align-items: center; }
+    .micro-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; align-items: center; }
     .micro-btn {
       appearance: none;
-      background: rgba(255, 255, 255, 0.05);
+      background: var(--btn-bg);
       color: var(--text);
       border: 1px solid var(--border-soft);
-      border-radius: 5px;
+      border-radius: 4px;
       padding: 2px 7px;
       font-size: 10.5px;
       cursor: pointer;
     }
-    .micro-btn:hover { border-color: var(--border); background: rgba(217, 164, 65, 0.14); }
-    .micro-btn.hit { color: var(--green); border-color: rgba(79, 209, 139, 0.35); }
-    .micro-btn.miss { color: var(--red); border-color: rgba(241, 108, 108, 0.35); }
+    .micro-btn:hover { border-color: var(--border); background: var(--btn-hover); }
+    .micro-btn.hit { color: var(--green); border-color: var(--green-border); background: var(--green-bg); }
+    .micro-btn.miss { color: var(--red); border-color: var(--red-border); background: var(--red-bg); }
+
+    .inline-sale-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 5px;
+    }
+    .inline-sale-row input[type="text"] {
+      flex: 1 1 auto;
+      padding: 3px 6px;
+      font-size: 11px;
+    }
 
     .controls { display: flex; flex-direction: column; gap: 6px; }
     input[type="text"], textarea, select {
       width: 100%;
-      background: rgba(10, 12, 18, 0.9);
+      background: var(--input-bg);
       color: var(--text);
       border: 1px solid var(--border-soft);
-      border-radius: 6px;
-      padding: 6px 8px;
+      border-radius: 5px;
+      padding: 5px 7px;
       font-family: var(--sans);
       font-size: 11.5px;
       outline: none;
     }
-    input[type="text"]:focus, textarea:focus, select:focus { border-color: var(--border); }
-    textarea { font-family: var(--mono); font-size: 11px; min-height: 76px; resize: vertical; }
+    input[type="text"]:focus, textarea:focus, select:focus { border-color: var(--gold-border); }
+    textarea { font-family: var(--mono); font-size: 11px; min-height: 74px; resize: vertical; }
 
     .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .btn-primary {
       appearance: none;
-      background: linear-gradient(180deg, #d9a441, #b38025);
+      background: var(--gold);
       color: #101218;
       border: 0;
-      border-radius: 6px;
+      border-radius: 5px;
       padding: 5px 11px;
       font-weight: 700;
       font-size: 11.5px;
       cursor: pointer;
     }
-    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-primary:hover { background: var(--gold-hover); }
 
     .checkbox-label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); cursor: pointer; user-select: none; }
-    a.trade-link { color: var(--cyan); text-decoration: none; font-size: 11px; font-weight: 600; }
+    a.trade-link { color: var(--cyan); text-decoration: none; font-size: 11px; font-weight: 600; white-space: nowrap; }
     a.trade-link:hover { text-decoration: underline; }
 
     .error-banner {
       color: var(--red);
-      background: rgba(241, 108, 108, 0.1);
-      border: 1px solid rgba(241, 108, 108, 0.3);
-      border-radius: 6px;
-      padding: 6px 8px;
+      background: var(--red-bg);
+      border: 1px solid var(--red-border);
+      border-radius: 5px;
+      padding: 5px 8px;
       font-size: 11.5px;
     }
 
     .gfn-pill {
       font-family: var(--mono);
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
-      color: #76e04a;
-      background: rgba(118, 224, 74, 0.12);
-      border: 1px solid rgba(118, 224, 74, 0.35);
+      color: var(--gfn);
+      background: var(--gfn-bg);
+      border: 1px solid var(--gfn-border);
       border-radius: 999px;
-      padding: 1px 8px;
+      padding: 1px 7px;
       white-space: nowrap;
+      flex-shrink: 0;
     }
     .gfn-hint { font-size: 10.5px; color: var(--muted); text-align: center; }
 
-    .footer-hint { font-size: 10.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+    .footer-hint { font-size: 10px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
   </style>
 </head>
 <body>
   <div id="hud" class="hud">
-    <div class="topbar pywebview-drag-region">
-      <div class="brand">
-        <span id="connDot" class="dot" title="SSE connection"></span>
-        <span id="zoneLabel" class="zone-pill">Waiting for Client.txt…</span>
-        <span id="areaLevelBadge" class="sub-pill" style="display:none;">Lv --</span>
-        <span id="gfnBadge" class="gfn-pill" style="display:none;">GFN · Steam Overlay</span>
+    <div class="topbar pywebview-drag-region" data-tauri-drag-region>
+      <div class="brand" data-tauri-drag-region>
+        <span id="connDot" class="dot" title="SSE connection" data-tauri-drag-region></span>
+        <span id="zoneLabel" class="zone-pill" data-tauri-drag-region>Waiting for Client.txt…</span>
+        <span id="areaLevelBadge" class="sub-pill" style="display:none;" data-tauri-drag-region>Lv --</span>
+        <span id="gfnBadge" class="gfn-pill" style="display:none;" data-tauri-drag-region>GFN</span>
       </div>
-      <div class="top-actions">
+      <div class="top-actions no-drag">
         <button id="askAiBtn" class="icon-btn ai-btn" type="button" title="Ask AI sidecar (Ctrl+Shift+A)">AI</button>
         <button id="togglePasteBtn" class="icon-btn" type="button" title="Toggle manual paste &amp; settings">Paste</button>
+        <button id="compactBtn" class="icon-btn" type="button" title="Switch to compact price-check mode" aria-pressed="false">Mini</button>
         <button id="collapseBtn" class="icon-btn" type="button" title="Collapse / Expand (`)">—</button>
+        <button id="closeBtn" class="icon-btn close-btn" type="button" title="Hide overlay (Esc)" aria-label="Hide overlay">×</button>
       </div>
     </div>
 
@@ -351,15 +472,17 @@
 
     <div class="body">
       <div id="telemetryBanner" class="telemetry-banner" style="display:none;">
-        <div class="row">
-          <span><strong>Optional anonymous calibration</strong> (OFF by default)</span>
-          <div style="display:flex;gap:4px;">
-            <button id="telemetryPreviewBtn" class="micro-btn" type="button">Preview JSON</button>
-            <button id="telemetryDismissBtn" class="micro-btn" type="button">Dismiss</button>
+        <div class="telemetry-line">
+          <span class="telemetry-text">Anon calibration: <strong>OFF</strong> (no names/XML/tokens)</span>
+          <div class="telemetry-actions">
+            <button id="telemetryPreviewBtn" class="micro-btn" type="button">Preview</button>
+            <button id="telemetryDismissBtn" class="micro-btn" type="button" title="Dismiss">×</button>
           </div>
         </div>
-        <div class="craft-meta">Never sends names, PoB XML, tokens, or chat logs. Only item class/base band &amp; price ratios if you opt in.</div>
-        <pre id="telemetryPreview" class="telemetry-preview" style="display:none;"></pre>
+        <div id="telemetryDetails" style="display:none;">
+          <div class="craft-meta">Never sends names, PoB XML, tokens, or chat logs. Only item class/base band &amp; price ratios if you opt in.</div>
+          <pre id="telemetryPreview" class="telemetry-preview"></pre>
+        </div>
       </div>
 
       <div id="errorBox" class="error-banner" style="display:none;"></div>
@@ -408,7 +531,7 @@
       </div>
 
       <div class="footer-hint">
-        <span><kbd style="font-family:var(--mono)">Ctrl+C</kbd> inspect · <kbd style="font-family:var(--mono)">Ctrl+Shift+A</kbd> AI · <kbd style="font-family:var(--mono)">Ctrl+Shift+O</kbd> toggle</span>
+        <span><kbd style="font-family:var(--mono)">Ctrl+C</kbd> inspect · <kbd style="font-family:var(--mono)">Ctrl+Shift+A</kbd> AI · <kbd style="font-family:var(--mono)">Esc</kbd> hide</span>
         <span>127.0.0.1 local-only</span>
       </div>
     </div>
@@ -436,7 +559,9 @@
       const controlsCard = document.getElementById("controlsCard");
       const togglePasteBtn = document.getElementById("togglePasteBtn");
       const askAiBtn = document.getElementById("askAiBtn");
+      const compactBtn = document.getElementById("compactBtn");
       const collapseBtn = document.getElementById("collapseBtn");
+      const closeBtn = document.getElementById("closeBtn");
       const targetsInput = document.getElementById("targetsInput");
       const buildSelect = document.getElementById("buildSelect");
       const rawInput = document.getElementById("rawInput");
@@ -448,11 +573,37 @@
       const telemetryBanner = document.getElementById("telemetryBanner");
       const telemetryPreviewBtn = document.getElementById("telemetryPreviewBtn");
       const telemetryDismissBtn = document.getElementById("telemetryDismissBtn");
+      const telemetryDetails = document.getElementById("telemetryDetails");
       const telemetryPreview = document.getElementById("telemetryPreview");
 
       const authToken = new URLSearchParams(location.search).get("token");
       let gfnMode = false;
-      let lastInspectedData = null;
+      let currentInspectionId = null;
+      let lastRenderedInspection = null;
+      let activeRequestSeq = 0;
+      let hasReceivedSseState = false;
+      let eventSource = null;
+      let pasteTimer = null;
+      let rafId = 0;
+      let pendingStatePayload = null;
+      let pendingLogPayload = null;
+
+      // Render-skip string caches
+      let lastCharbarKey = "";
+      let lastZoneKey = "";
+      let lastTradeKey = "";
+      let lastStashKey = "";
+      let lastAiKey = "";
+      let lastBuildsKey = "";
+
+      function safeParse(raw) {
+        if (typeof raw !== "string") return null;
+        try {
+          return JSON.parse(raw);
+        } catch {
+          return null;
+        }
+      }
 
       function apiFetch(url, init) {
         const opts = { ...(init || {}) };
@@ -472,12 +623,44 @@
 
       function showError(msg) {
         if (!msg) {
-          errorBox.style.display = "none";
-          errorBox.textContent = "";
+          if (errorBox.style.display !== "none") errorBox.style.display = "none";
+          if (errorBox.textContent) errorBox.textContent = "";
           return;
         }
         errorBox.textContent = msg;
         errorBox.style.display = "block";
+      }
+
+      function hideOverlay() {
+        try {
+          const core = window.__TAURI__ && window.__TAURI__.core;
+          if (core && typeof core.invoke === "function") {
+            const p = core.invoke("hide_overlay");
+            if (p && typeof p.catch === "function") p.catch(() => {});
+            return;
+          }
+          const internals = window.__TAURI_INTERNALS__;
+          if (internals && typeof internals.invoke === "function") {
+            const p = internals.invoke("plugin:window|hide");
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          }
+        } catch {}
+      }
+
+      function setCompactMode(compact) {
+        const next = Boolean(compact);
+        hud.classList.toggle("compact", next);
+        compactBtn.textContent = next ? "Full" : "Mini";
+        compactBtn.title = next ? "Switch to full overlay mode" : "Switch to compact price-check mode";
+        compactBtn.setAttribute("aria-pressed", next ? "true" : "false");
+        compactBtn.classList.toggle("active", next);
+        try {
+          const core = window.__TAURI__ && window.__TAURI__.core;
+          if (core && typeof core.invoke === "function") {
+            const p = core.invoke("set_compact_mode", { compact: next });
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          }
+        } catch {}
       }
 
       function applyGfnMode() {
@@ -487,10 +670,39 @@
         gfnHint.style.display = "block";
         controlsCard.style.display = "flex";
         zoneLabel.textContent = "GeForce NOW";
+        lastZoneKey = "";
         rawInput.focus();
       }
 
-      // First-run dismissible opt-in telemetry banner
+      function hasPending(pending, kind) {
+        if (!Array.isArray(pending) || !pending.length) return false;
+        if (kind === "liveComps") {
+          return pending.some((p) => p === "liveComps" || p === "live_comps" || p === "comps" || p === "price");
+        }
+        if (kind === "pob") {
+          return pending.some((p) => p === "pob" || p === "pobCompare" || p === "pob_compare");
+        }
+        if (kind === "mapClear") {
+          return pending.some((p) => p === "mapClear" || p === "map_clear" || p === "pob" || p === "pobCompare" || p === "pob_compare");
+        }
+        return false;
+      }
+
+      function isPendingResolved(key, patch) {
+        if (!patch || typeof patch !== "object") return false;
+        if ((key === "liveComps" || key === "live_comps" || key === "comps" || key === "price") && ("liveComps" in patch || "price" in patch)) {
+          return true;
+        }
+        if ((key === "pob" || key === "pobCompare" || key === "pob_compare") && "pobCompare" in patch) {
+          return true;
+        }
+        if ((key === "mapClear" || key === "map_clear") && "mapClear" in patch) {
+          return true;
+        }
+        return false;
+      }
+
+      // First-run dismissible opt-in telemetry banner (slim 1-line collapsed by default)
       try {
         if (localStorage.getItem("exileMcpTelemetryDismissed") !== "1") {
           telemetryBanner.style.display = "block";
@@ -513,22 +725,24 @@
         try { localStorage.setItem("exileMcpTelemetryDismissed", "1"); } catch {}
       });
       telemetryPreviewBtn.addEventListener("click", () => {
-        const open = telemetryPreview.style.display !== "none";
+        const open = telemetryDetails.style.display !== "none";
         if (open) {
-          telemetryPreview.style.display = "none";
+          telemetryDetails.style.display = "none";
+          telemetryPreviewBtn.textContent = "Preview";
           return;
         }
         const sample = {
-          bucketKey: lastInspectedData?.item?.baseType
-            ? `${lastInspectedData.item.baseType.toLowerCase()}::ilvl80_plus`
+          bucketKey: lastRenderedInspection?.item?.baseType
+            ? `${lastRenderedInspection.item.baseType.toLowerCase()}::ilvl80_plus`
             : "sekhema sandals::ilvl80_plus",
-          itemClass: lastInspectedData?.item?.itemClass || "Boots",
+          itemClass: lastRenderedInspection?.item?.itemClass || "Boots",
           ilvlBand: "ilvl80_plus",
           calibrationRatio: 1.0,
           personalDataIncluded: false,
         };
         telemetryPreview.textContent = JSON.stringify(sample, null, 2);
-        telemetryPreview.style.display = "block";
+        telemetryDetails.style.display = "block";
+        telemetryPreviewBtn.textContent = "Hide";
       });
 
       function formatDuration(sec) {
@@ -540,37 +754,43 @@
 
       function renderTracker(tracker, clientLogPath) {
         if (!tracker) return;
-        zoneLabel.textContent = tracker.currentZone || (clientLogPath ? "In PoE 2 (awaiting zone)" : (gfnMode ? "GeForce NOW" : "Client.txt not found"));
-        if (typeof tracker.areaLevel === "number") {
-          areaLevelBadge.textContent = `Area ${tracker.areaLevel}`;
-          areaLevelBadge.style.display = "inline-block";
-        } else {
-          areaLevelBadge.style.display = "none";
+        const zoneText = tracker.currentZone || (clientLogPath ? "In PoE 2 (awaiting zone)" : (gfnMode ? "GeForce NOW" : "Client.txt not found"));
+        const areaVal = typeof tracker.areaLevel === "number" ? tracker.areaLevel : "";
+        const logText = clientLogPath ? "Client.txt active" : (gfnMode ? "" : "No Client.txt");
+        const zoneKey = `${zoneText}|${areaVal}|${logText}`;
+        if (zoneKey !== lastZoneKey) {
+          lastZoneKey = zoneKey;
+          zoneLabel.textContent = zoneText;
+          if (areaVal !== "") {
+            areaLevelBadge.textContent = `Area ${areaVal}`;
+            areaLevelBadge.style.display = "inline-block";
+          } else {
+            areaLevelBadge.style.display = "none";
+          }
+          if (logStatusText) logStatusText.textContent = logText;
         }
 
-        if (tracker.character) {
-          const asc = tracker.ascendancy ? ` (${escapeHtml(tracker.ascendancy)})` : "";
-          const lvl = typeof tracker.level === "number" ? ` Lv ${tracker.level}` : "";
-          charInfo.innerHTML = `<strong>${escapeHtml(tracker.character)}</strong>${asc}${lvl}`;
-        }
-
-        if (typeof tracker.mapTimerSec === "number") {
-          const dpm = typeof tracker.deathsPerMap === "number" ? ` · ${tracker.deathsPerMap}/map` : "";
-          mapTimerBadge.textContent = `⏱ ${formatDuration(tracker.mapTimerSec)}${dpm}`;
-          mapTimerBadge.style.display = "inline";
-        } else {
-          mapTimerBadge.style.display = "none";
-        }
-
-        if (tracker.deaths > 0) {
-          deathInfo.textContent = `Deaths: ${tracker.deaths}`;
-          deathInfo.style.display = "inline";
-        } else {
-          deathInfo.style.display = "none";
-        }
-
-        if (logStatusText) {
-          logStatusText.textContent = clientLogPath ? "Client.txt active" : (gfnMode ? "" : "No Client.txt");
+        const charKey = `${tracker.character || ""}|${tracker.ascendancy || ""}|${tracker.level ?? ""}|${tracker.mapTimerSec ?? ""}|${tracker.deathsPerMap ?? ""}|${tracker.deaths ?? 0}`;
+        if (charKey !== lastCharbarKey) {
+          lastCharbarKey = charKey;
+          if (tracker.character) {
+            const asc = tracker.ascendancy ? ` (${escapeHtml(tracker.ascendancy)})` : "";
+            const lvl = typeof tracker.level === "number" ? ` Lv ${tracker.level}` : "";
+            charInfo.innerHTML = `<strong>${escapeHtml(tracker.character)}</strong>${asc}${lvl}`;
+          }
+          if (typeof tracker.mapTimerSec === "number") {
+            const dpm = typeof tracker.deathsPerMap === "number" ? ` · ${tracker.deathsPerMap}/map` : "";
+            mapTimerBadge.textContent = `⏱ ${formatDuration(tracker.mapTimerSec)}${dpm}`;
+            mapTimerBadge.style.display = "inline";
+          } else {
+            mapTimerBadge.style.display = "none";
+          }
+          if (tracker.deaths > 0) {
+            deathInfo.textContent = `Deaths: ${tracker.deaths}`;
+            deathInfo.style.display = "inline";
+          } else {
+            deathInfo.style.display = "none";
+          }
         }
 
         renderTradeQueue(tracker.tradeQueue || [], tracker.tradesCompleted || 0);
@@ -578,6 +798,10 @@
 
       function renderTradeQueue(queue, completed) {
         const open = (queue || []).filter((q) => q.status === "open").slice(0, 3);
+        const key = `${completed}|${open.map((q) => `${q.direction}:${q.player}:${q.itemName || q.message}:${q.priceNote || ""}`).join(";")}`;
+        if (key === lastTradeKey) return;
+        lastTradeKey = key;
+
         if (!open.length) {
           tradeCard.style.display = "none";
           return;
@@ -589,7 +813,7 @@
           </li>
         `).join("");
         tradeCard.innerHTML = `
-          <div class="section-label"><span>Trade Queue (${open.length} open)</span><span>${completed} done</span></div>
+          <div class="section-label"><span>Trade Queue (${open.length} open)</span><span>${escapeHtml(completed)} done</span></div>
           <ul class="mod-list">${rows}</ul>
         `;
         tradeCard.style.display = "block";
@@ -598,6 +822,11 @@
       function renderStash(stash) {
         if (!stash) return;
         const lw = stash.liquidWealth || {};
+        const hlList = (stash.dumpHighlights || []).slice(0, 3);
+        const key = `${stash.configured ? 1 : 0}|${lw.totalLiquidDiv ?? ""}|${stash.divPerHour ?? ""}|${stash.addedCount ?? 0}|${lw.divine ?? 0}|${lw.chaos ?? 0}|${lw.exalted ?? 0}|${stash.lastError || ""}|${hlList.map((h) => `${h.name || h.baseType}:${h.estimatedMinDiv}-${h.estimatedMaxDiv}`).join(";")}`;
+        if (key === lastStashKey) return;
+        lastStashKey = key;
+
         if (stash.configured || lw.totalLiquidDiv > 0 || stash.divPerHour != null) {
           const dph = stash.divPerHour != null ? ` · ${stash.divPerHour} div/hr` : "";
           wealthBadge.textContent = `${lw.totalLiquidDiv ?? 0} div${dph}`;
@@ -606,11 +835,11 @@
           wealthBadge.style.display = "none";
         }
 
-        if (!stash.configured && !(stash.dumpHighlights || []).length) {
+        if (!stash.configured && !hlList.length) {
           stashCard.style.display = "none";
           return;
         }
-        const hl = (stash.dumpHighlights || []).slice(0, 3).map((h) => `
+        const hl = hlList.map((h) => `
           <li>
             <span>${escapeHtml(h.name || h.baseType)}</span>
             <span class="mod-tag">${escapeHtml(h.estimatedMinDiv)}–${escapeHtml(h.estimatedMaxDiv)} div</span>
@@ -627,6 +856,12 @@
       }
 
       function renderAiVerdict(verdict) {
+        const key = verdict
+          ? `${verdict.provider || ""}|${verdict.cached ? 1 : 0}|${verdict.confidence || ""}|${verdict.action || ""}|${verdict.headline || ""}|${verdict.reasoning || ""}|${verdict.nextStep || ""}`
+          : "";
+        if (key === lastAiKey) return;
+        lastAiKey = key;
+
         if (!verdict) {
           aiCard.style.display = "none";
           return;
@@ -654,38 +889,14 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
           });
-          if (!res.ok) return false;
-          return true;
+          return res.ok;
         } catch {
           return false;
         }
       }
 
-      function renderInspection(data) {
-        showError("");
-        if (!data || !data.item) return;
-        lastInspectedData = data;
-
-        const item = data.item;
+      function buildPriceSectionHtml(data) {
         const price = data.price || {};
-        const slots = data.slots || {};
-        const rarity = (item.rarity || "normal").toLowerCase();
-        const title = item.name && item.baseType && item.name.toLowerCase() !== item.baseType.toLowerCase()
-          ? `${item.name}`
-          : (item.baseType || item.name || "Unknown Item");
-        const sub = item.name && item.baseType && item.name.toLowerCase() !== item.baseType.toLowerCase()
-          ? item.baseType
-          : (item.itemClass || "");
-
-        const badges = [];
-        if (data.source === "ocr") {
-          badges.push(`<span class="badge ocr">OCR — press Ctrl+C to confirm</span>`);
-        }
-        badges.push(`<span class="badge">ilvl ${escapeHtml(item.ilvl)}</span>`);
-        if (item.quality > 0) badges.push(`<span class="badge">+${escapeHtml(item.quality)}% Q</span>`);
-        if (item.fractured) badges.push(`<span class="badge gold">Fractured</span>`);
-        if (item.corrupted) badges.push(`<span class="badge warn">${item.sanctified ? "Sanctified" : "Corrupted"}</span>`);
-
         const activePrice = data.liveComps || price;
         const currencyStr = activePrice.estimatedMinDiv >= 1
           ? `${activePrice.estimatedMinDiv}–${activePrice.estimatedMaxDiv} div`
@@ -696,130 +907,132 @@
         const methodTag = data.liveComps && data.liveComps.pricingMethod === "live_comps"
           ? `Live comps (${data.liveComps.comps?.count ?? 0})`
           : "Offline estimate";
+        const pendingComps = !data.liveComps && hasPending(data.pending, "liveComps");
+        const startPrice = activePrice.recommendedStartPrice ? ` · ${escapeHtml(activePrice.recommendedStartPrice)}` : "";
+        return `
+          <div>
+            <div class="price-main">${escapeHtml(currencyStr)}</div>
+            ${chaosStr ? `<div class="price-chaos">${escapeHtml(chaosStr)}</div>` : ""}
+            <div class="price-sub">
+              <span>${escapeHtml(methodTag)}${startPrice}</span>
+              ${pendingComps ? `<span class="badge pending">Pricing live comps…</span>` : ""}
+            </div>
+          </div>
+          ${activePrice.tradeSearchUrl ? `<a class="trade-link" href="${escapeHtml(activePrice.tradeSearchUrl)}" target="_blank" rel="noopener noreferrer">Trade2 ↗</a>` : ""}
+        `;
+      }
 
-        const modRows = (slots.classifiedMods || []).map((m) => {
-          const tags = [];
-          if (m.side) tags.push(m.side === "prefix" ? "P" : "S");
-          if (m.tier != null) tags.push(`T${m.tier}`);
-          if (m.fractured) tags.push("FRAC");
-          if (m.desecrated) tags.push("DES");
-          const cls = m.is_keeper ? "mod-tag keeper" : "mod-tag";
-          return `<li><span>${escapeHtml(m.line)}</span><span class="${cls}">${escapeHtml(tags.join(" · "))}</span></li>`;
-        }).join("");
-
+      function renderPendingInspection() {
+        showError("");
+        verdictCard.setAttribute("aria-busy", "true");
         verdictCard.innerHTML = `
-          <div class="item-header">
-            <div>
-              <div class="item-title rarity-${escapeHtml(rarity)}">${escapeHtml(title)}</div>
-              <div class="item-base">${escapeHtml(sub)}${data.resolvedPool ? ` · ${escapeHtml(data.resolvedPool)}` : ""}</div>
-            </div>
-            <div class="badges">${badges.join("")}</div>
-          </div>
-          <div class="slot-pills">
-            <span class="badge ${slots.openPrefixes > 0 ? "good" : ""}">Open P: ${slots.openPrefixes ?? 0}/${slots.maxPrefixes ?? (data.isTablet ? 2 : 3)}</span>
-            <span class="badge ${slots.openSuffixes > 0 ? "good" : ""}">Open S: ${slots.openSuffixes ?? 0}/${slots.maxSuffixes ?? (data.isTablet ? 2 : 3)}</span>
-            ${rarity === "magic" && !data.isTablet ? `<span class="badge">Rare cap: ${slots.rareOpenPrefixes ?? 0}P / ${slots.rareOpenSuffixes ?? 0}S</span>` : ""}
-            ${price.tierBand ? `<span class="badge gold">${escapeHtml(String(price.tierBand).replace(/_/g, " "))}</span>` : ""}
-          </div>
-          <div class="verdict-row">
-            <div>
-              <div class="price-main">${escapeHtml(currencyStr)}</div>
-              ${chaosStr ? `<div class="price-chaos">${escapeHtml(chaosStr)}</div>` : ""}
-              <div class="price-sub">${escapeHtml(methodTag)} · ${escapeHtml(activePrice.recommendedStartPrice || "")}</div>
-            </div>
-            ${activePrice.tradeSearchUrl ? `<a class="trade-link" href="${escapeHtml(activePrice.tradeSearchUrl)}" target="_blank" rel="noopener noreferrer">Trade2 ↗</a>` : ""}
-          </div>
-          ${modRows ? `<ul class="mod-list">${modRows}</ul>` : ""}
-          <div class="micro-actions">
-            <button id="soldQuickBtn" class="micro-btn" type="button">Sold for…</button>
-            <button id="craftHitBtn" class="micro-btn hit" type="button">Hit</button>
-            <button id="craftMissBtn" class="micro-btn miss" type="button">Missed</button>
-            <span id="reportAck" class="craft-meta" style="margin:0;"></span>
+          <div class="pending-state">
+            <span>Inspecting…</span>
+            <span class="badge pending">Reading item</span>
           </div>
         `;
+        tabletCard.style.display = "none";
+        waystoneCard.style.display = "none";
+        craftCard.style.display = "none";
+        pobCard.style.display = "none";
+      }
 
-        const reportAck = document.getElementById("reportAck");
-        document.getElementById("soldQuickBtn")?.addEventListener("click", async () => {
-          const val = window.prompt("Sold for (e.g. 2 div, 45 chaos, 120 ex):");
-          if (!val || !val.trim()) return;
-          const m = val.trim().match(/^(\d+(?:\.\d+)?)\s*(div|divine|ex|exalted|c|chaos)?$/i);
-          const num = m ? Number(m[1]) : null;
-          const unit = (m?.[2] || "ex").toLowerCase();
-          const ok = await reportOutcome({
-            type: "sale",
-            soldForText: val.trim(),
-            soldDiv: unit.startsWith("div") ? num : null,
-            soldEx: unit.startsWith("ex") ? num : null,
-            soldChaos: unit.startsWith("c") ? num : null,
-          });
-          if (reportAck) reportAck.textContent = ok ? "Logged sale" : "Failed";
-        });
-        document.getElementById("craftHitBtn")?.addEventListener("click", async () => {
-          const ok = await reportOutcome({ type: "craft", outcome: "hit" });
-          if (reportAck) reportAck.textContent = ok ? "Logged hit" : "Failed";
-        });
-        document.getElementById("craftMissBtn")?.addEventListener("click", async () => {
-          const ok = await reportOutcome({ type: "craft", outcome: "missed" });
-          if (reportAck) reportAck.textContent = ok ? "Logged miss" : "Failed";
-        });
-
-        // Dedicated Precursor Tablet card
-        if (data.isTablet) {
-          const tm = item.tabletMeta || {};
-          tabletCard.innerHTML = `
-            <div class="section-label"><span>Precursor Tablet</span><span>2P / 2S cap</span></div>
-            <div class="slot-pills">
-              ${tm.tabletType ? `<span class="badge gold">${escapeHtml(tm.tabletType)}</span>` : ""}
-              ${tm.usesRemaining != null ? `<span class="badge cyan">Uses: ${escapeHtml(tm.usesRemaining)}</span>` : ""}
-              <span class="badge">${slots.openPrefixes ?? 0}P / ${slots.openSuffixes ?? 0}S open</span>
-            </div>
-          `;
-          tabletCard.style.display = "block";
-        } else {
+      function renderTabletCard(data) {
+        if (!data || !data.isTablet) {
           tabletCard.style.display = "none";
+          return;
         }
+        const tm = data.item?.tabletMeta || {};
+        const slots = data.slots || {};
+        tabletCard.innerHTML = `
+          <div class="section-label"><span>Precursor Tablet</span><span>2P / 2S cap</span></div>
+          <div class="slot-pills">
+            ${tm.tabletType ? `<span class="badge gold">${escapeHtml(tm.tabletType)}</span>` : ""}
+            ${tm.usesRemaining != null ? `<span class="badge cyan">Uses: ${escapeHtml(tm.usesRemaining)}</span>` : ""}
+            ${tm.radius ? `<span class="badge">Radius: ${escapeHtml(tm.radius)}</span>` : ""}
+            <span class="badge">${escapeHtml(slots.openPrefixes ?? 0)}P / ${escapeHtml(slots.openSuffixes ?? 0)}S open</span>
+          </div>
+        `;
+        tabletCard.style.display = "block";
+      }
 
-        // Dedicated Waystone card
-        if (data.isWaystone) {
-          const wm = item.waystoneMeta || {};
-          const mc = data.mapClear;
-          const verdictCls = mc?.verdict === "brick" ? "warn" : mc?.verdict === "dangerous" ? "ocr" : "good";
-          const dangersHtml = (mc?.dangers || []).slice(0, 3).map((d) =>
-            `<li><span>${escapeHtml(d.mod)}</span><span class="mod-tag">${escapeHtml(d.severity)}</span></li>`
-          ).join("");
-          waystoneCard.innerHTML = `
-            <div class="section-label">
-              <span>Waystone${wm.tier ? ` T${escapeHtml(wm.tier)}` : ""}</span>
-              <span>${mc ? `Revives: ${escapeHtml(mc.revives_available)}` : (wm.revives != null ? `Revives: ${escapeHtml(wm.revives)}` : "")}</span>
-            </div>
-            ${mc ? `
-              <div class="slot-pills">
-                <span class="badge ${verdictCls}">Clear: ${escapeHtml(mc.verdict)}</span>
-                ${mc.estimated_ttk_sec?.rare != null ? `<span class="badge">Rare TTK: ${escapeHtml(mc.estimated_ttk_sec.rare)}s</span>` : ""}
-                ${mc.estimated_ttk_sec?.unique_boss != null ? `<span class="badge">Boss TTK: ${escapeHtml(mc.estimated_ttk_sec.unique_boss)}s</span>` : ""}
-              </div>
-              ${dangersHtml ? `<ul class="mod-list">${dangersHtml}</ul>` : ""}
-            ` : `<div class="craft-meta">Load a PoB2 build to run map-clear danger checks.</div>`}
-          `;
-          waystoneCard.style.display = "block";
-        } else {
+      function renderWaystoneCard(data) {
+        if (!data || !data.isWaystone) {
           waystoneCard.style.display = "none";
+          return;
+        }
+        const wm = data.item?.waystoneMeta || {};
+        const mc = data.mapClear;
+        const revivesVal = mc?.revives_available ?? wm.revivesAvailable ?? wm.revives;
+        const verdictCls = mc?.verdict === "brick" ? "warn" : mc?.verdict === "dangerous" ? "ocr" : "good";
+        const dangersHtml = (mc?.dangers || []).slice(0, 3).map((d) =>
+          `<li><span>${escapeHtml(d.mod)}</span><span class="mod-tag">${escapeHtml(d.severity)}</span></li>`
+        ).join("");
+
+        const juicePills = [];
+        const fmtPct = (label, val, signed = true) => {
+          if (typeof val !== "number" || !Number.isFinite(val) || val === 0) return;
+          const sign = signed && val > 0 ? "+" : "";
+          juicePills.push(`<span class="badge cyan">${escapeHtml(label)} ${sign}${escapeHtml(val)}%</span>`);
+        };
+        fmtPct("Pack", wm.packSizePct);
+        fmtPct("Rarity", wm.itemRarityPct);
+        fmtPct("Mob Rarity", wm.monsterRarityPct);
+        fmtPct("WS Drop", wm.waystoneDropPct);
+        fmtPct("XP", wm.experiencePct);
+        if (typeof wm.deliriousPct === "number" && Number.isFinite(wm.deliriousPct) && wm.deliriousPct > 0) {
+          juicePills.push(`<span class="badge gold">Delirious ${escapeHtml(wm.deliriousPct)}%</span>`);
         }
 
-        if (data.midcraft) {
-          const mc = data.midcraft;
-          const pct = typeof mc.next_step_hit_prob === "number" ? `${(mc.next_step_hit_prob * 100).toFixed(1)}% hit` : "";
-          const ev = typeof mc.expected_remaining_exalted === "number" ? `${mc.expected_remaining_exalted} ex EV` : "";
-          craftCard.innerHTML = `
-            <div class="section-label"><span>Next Craft Step</span><span>${escapeHtml([pct, ev].filter(Boolean).join(" · "))}</span></div>
-            <div class="craft-action">${escapeHtml(mc.recommended_action)}</div>
-            <div class="craft-meta">Risk: ${escapeHtml(mc.collateral_risk || "None")}</div>
+        const checkingPob = !mc && hasPending(data.pending, "mapClear");
+        let mcHtml = "";
+        if (mc) {
+          mcHtml = `
+            <div class="slot-pills">
+              <span class="badge ${verdictCls}">Clear: ${escapeHtml(mc.verdict)}</span>
+              ${mc.estimated_ttk_sec?.rare != null ? `<span class="badge">Rare TTK: ${escapeHtml(mc.estimated_ttk_sec.rare)}s</span>` : ""}
+              ${mc.estimated_ttk_sec?.unique_boss != null ? `<span class="badge">Boss TTK: ${escapeHtml(mc.estimated_ttk_sec.unique_boss)}s</span>` : ""}
+            </div>
+            ${dangersHtml ? `<ul class="mod-list">${dangersHtml}</ul>` : ""}
           `;
-          craftCard.style.display = "block";
+        } else if (checkingPob) {
+          mcHtml = `<div class="slot-pills"><span class="badge pending">Checking PoB2…</span></div>`;
         } else {
-          craftCard.style.display = "none";
+          mcHtml = `<div class="craft-meta">Load a PoB2 build to run map-clear danger checks.</div>`;
         }
 
+        waystoneCard.innerHTML = `
+          <div class="section-label">
+            <span>Waystone${wm.tier ? ` T${escapeHtml(wm.tier)}` : ""}</span>
+            <span>${revivesVal != null ? `Revives: ${escapeHtml(revivesVal)}` : ""}</span>
+          </div>
+          ${juicePills.length ? `<div class="slot-pills">${juicePills.join("")}</div>` : ""}
+          ${mcHtml}
+        `;
+        waystoneCard.style.display = "block";
+      }
+
+      function renderCraftCard(data) {
+        if (!data || !data.midcraft) {
+          craftCard.style.display = "none";
+          return;
+        }
+        const mc = data.midcraft;
+        const pct = typeof mc.next_step_hit_prob === "number" ? `${(mc.next_step_hit_prob * 100).toFixed(1)}% hit` : "";
+        const ev = typeof mc.expected_remaining_exalted === "number" ? `${mc.expected_remaining_exalted} ex EV` : "";
+        craftCard.innerHTML = `
+          <div class="section-label"><span>Next Craft Step</span><span>${escapeHtml([pct, ev].filter(Boolean).join(" · "))}</span></div>
+          <div class="craft-action">${escapeHtml(mc.recommended_action)}</div>
+          <div class="craft-meta">Risk: ${escapeHtml(mc.collateral_risk || "None")}</div>
+        `;
+        craftCard.style.display = "block";
+      }
+
+      function renderPobCard(data) {
+        if (!data) {
+          pobCard.style.display = "none";
+          return;
+        }
         if (data.pobCompare) {
           const pc = data.pobCompare;
           const rc = pc.ringComparison;
@@ -844,13 +1057,219 @@
             `;
           }
           pobCard.style.display = "block";
+        } else if (!data.isTablet && !data.isWaystone && hasPending(data.pending, "pob")) {
+          pobCard.innerHTML = `
+            <div class="section-label"><span>PoB2 Swap</span><span class="badge pending">Checking PoB2…</span></div>
+          `;
+          pobCard.style.display = "block";
         } else {
           pobCard.style.display = "none";
         }
       }
 
+      function renderInspection(data) {
+        showError("");
+        verdictCard.removeAttribute("aria-busy");
+        if (!data || !data.item) return;
+
+        // Avoid downgrading an already-complete inspection if a delayed local response arrives
+        if (
+          data.inspectionId &&
+          data.inspectionId === currentInspectionId &&
+          lastRenderedInspection &&
+          lastRenderedInspection.stage === "complete" &&
+          data.stage === "local"
+        ) {
+          return;
+        }
+
+        if (data.inspectionId) currentInspectionId = data.inspectionId;
+        lastRenderedInspection = data;
+
+        const item = data.item;
+        const price = data.price || {};
+        const slots = data.slots || {};
+        const rarity = (item.rarity || "normal").toLowerCase();
+        const title = item.name && item.baseType && item.name.toLowerCase() !== item.baseType.toLowerCase()
+          ? `${item.name}`
+          : (item.baseType || item.name || "Unknown Item");
+        const sub = item.name && item.baseType && item.name.toLowerCase() !== item.baseType.toLowerCase()
+          ? item.baseType
+          : (item.itemClass || "");
+
+        const badges = [];
+        if (data.source === "ocr") {
+          badges.push(`<span class="badge ocr">OCR — press Ctrl+C to confirm</span>`);
+        }
+        badges.push(`<span class="badge">ilvl ${escapeHtml(item.ilvl)}</span>`);
+        if (item.quality > 0) badges.push(`<span class="badge">+${escapeHtml(item.quality)}% Q</span>`);
+        if (item.fractured) badges.push(`<span class="badge gold">Fractured</span>`);
+        if (item.corrupted) badges.push(`<span class="badge warn">${item.sanctified ? "Sanctified" : "Corrupted"}</span>`);
+
+        const modRows = (slots.classifiedMods || []).map((m) => {
+          const tags = [];
+          if (m.side) tags.push(m.side === "prefix" ? "P" : "S");
+          if (m.tier != null) tags.push(`T${m.tier}`);
+          if (m.fractured) tags.push("FRAC");
+          if (m.desecrated) tags.push("DES");
+          const cls = m.is_keeper ? "mod-tag keeper" : "mod-tag";
+          return `<li><span>${escapeHtml(m.line)}</span><span class="${cls}">${escapeHtml(tags.join(" · "))}</span></li>`;
+        }).join("");
+
+        verdictCard.innerHTML = `
+          <div class="item-header">
+            <div>
+              <div class="item-title rarity-${escapeHtml(rarity)}">${escapeHtml(title)}</div>
+              <div class="item-base">${escapeHtml(sub)}${data.resolvedPool ? ` · ${escapeHtml(data.resolvedPool)}` : ""}</div>
+            </div>
+            <div class="badges">${badges.join("")}</div>
+          </div>
+          <div class="slot-pills">
+            <span class="badge ${slots.openPrefixes > 0 ? "good" : ""}">Open P: ${escapeHtml(slots.openPrefixes ?? 0)}/${escapeHtml(slots.maxPrefixes ?? (data.isTablet ? 2 : 3))}</span>
+            <span class="badge ${slots.openSuffixes > 0 ? "good" : ""}">Open S: ${escapeHtml(slots.openSuffixes ?? 0)}/${escapeHtml(slots.maxSuffixes ?? (data.isTablet ? 2 : 3))}</span>
+            ${rarity === "magic" && !data.isTablet ? `<span class="badge">Rare cap: ${escapeHtml(slots.rareOpenPrefixes ?? 0)}P / ${escapeHtml(slots.rareOpenSuffixes ?? 0)}S</span>` : ""}
+            <span id="verdictTierBand" class="badge gold" style="${price.tierBand ? "" : "display:none;"}">${price.tierBand ? escapeHtml(String(price.tierBand).replace(/_/g, " ")) : ""}</span>
+          </div>
+          <div id="verdictPriceSection" class="verdict-row">
+            ${buildPriceSectionHtml(data)}
+          </div>
+          ${modRows ? `<ul class="mod-list">${modRows}</ul>` : ""}
+          <div class="micro-actions">
+            <button class="micro-btn" type="button" data-action="sold-open">Sold for…</button>
+            <button class="micro-btn hit" type="button" data-action="craft-hit">Hit</button>
+            <button class="micro-btn miss" type="button" data-action="craft-miss">Missed</button>
+            <span id="reportAck" class="craft-meta" style="margin:0;"></span>
+          </div>
+          <div id="inlineSaleRow" class="inline-sale-row" style="display:none;">
+            <input id="inlineSaleInput" type="text" placeholder="e.g. 2 div, 45 chaos, 120 ex" />
+            <button class="micro-btn hit" type="button" data-action="sold-save">Save</button>
+            <button class="micro-btn" type="button" data-action="sold-cancel">Cancel</button>
+          </div>
+        `;
+
+        renderTabletCard(data);
+        renderWaystoneCard(data);
+        renderCraftCard(data);
+        renderPobCard(data);
+      }
+
+      function applyInspectionPatch(payload) {
+        if (!payload || !payload.inspectionId || payload.inspectionId !== currentInspectionId) return;
+        if (!lastRenderedInspection) return;
+        const patch = payload.patch && typeof payload.patch === "object" ? payload.patch : {};
+        const nextPending = Array.isArray(payload.pending)
+          ? payload.pending
+          : Array.isArray(lastRenderedInspection.pending)
+            ? lastRenderedInspection.pending.filter((k) => !isPendingResolved(k, patch))
+            : [];
+
+        lastRenderedInspection = {
+          ...lastRenderedInspection,
+          ...patch,
+          pending: nextPending,
+          stage: payload.stage || (nextPending.length ? "local" : "complete"),
+        };
+
+        // Incremental DOM updates only for affected cards
+        if ("liveComps" in patch || "price" in patch || "pending" in payload) {
+          const priceEl = document.getElementById("verdictPriceSection");
+          if (priceEl) priceEl.innerHTML = buildPriceSectionHtml(lastRenderedInspection);
+          if ("price" in patch) {
+            const tbEl = document.getElementById("verdictTierBand");
+            const band = lastRenderedInspection.price?.tierBand;
+            if (tbEl) {
+              tbEl.textContent = band ? String(band).replace(/_/g, " ") : "";
+              tbEl.style.display = band ? "" : "none";
+            }
+          }
+        }
+        if ("pobCompare" in patch || (!lastRenderedInspection.isTablet && !lastRenderedInspection.isWaystone && "pending" in payload)) {
+          renderPobCard(lastRenderedInspection);
+        }
+        if ("mapClear" in patch || (lastRenderedInspection.isWaystone && "pending" in payload)) {
+          renderWaystoneCard(lastRenderedInspection);
+        }
+        if ("midcraft" in patch) {
+          renderCraftCard(lastRenderedInspection);
+        }
+      }
+
+      // Single delegated event listener on verdictCard (zero re-binding per render)
+      function isInlineSaleOpen() {
+        const row = document.getElementById("inlineSaleRow");
+        return Boolean(row && row.style.display !== "none");
+      }
+
+      function closeInlineSale() {
+        const row = document.getElementById("inlineSaleRow");
+        if (row) row.style.display = "none";
+      }
+
+      async function submitInlineSale() {
+        const input = document.getElementById("inlineSaleInput");
+        const reportAck = document.getElementById("reportAck");
+        const val = input ? input.value.trim() : "";
+        if (!val) {
+          closeInlineSale();
+          return;
+        }
+        const m = val.match(/^(\d+(?:\.\d+)?)\s*(div|divine|ex|exalted|c|chaos)?$/i);
+        const num = m ? Number(m[1]) : null;
+        const unit = (m?.[2] || "ex").toLowerCase();
+        const ok = await reportOutcome({
+          type: "sale",
+          soldForText: val,
+          soldDiv: unit.startsWith("div") ? num : null,
+          soldEx: unit.startsWith("ex") ? num : null,
+          soldChaos: unit.startsWith("c") ? num : null,
+        });
+        if (input) input.value = "";
+        closeInlineSale();
+        if (reportAck) reportAck.textContent = ok ? "Logged sale" : "Failed";
+      }
+
+      verdictCard.addEventListener("click", async (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
+        if (!btn) return;
+        const action = btn.getAttribute("data-action");
+        const reportAck = document.getElementById("reportAck");
+        if (action === "sold-open") {
+          const row = document.getElementById("inlineSaleRow");
+          const input = document.getElementById("inlineSaleInput");
+          if (!row) return;
+          const opening = row.style.display === "none";
+          row.style.display = opening ? "flex" : "none";
+          if (opening && input) input.focus();
+        } else if (action === "sold-cancel") {
+          closeInlineSale();
+        } else if (action === "sold-save") {
+          await submitInlineSale();
+        } else if (action === "craft-hit") {
+          const ok = await reportOutcome({ type: "craft", outcome: "hit" });
+          if (reportAck) reportAck.textContent = ok ? "Logged hit" : "Failed";
+        } else if (action === "craft-miss") {
+          const ok = await reportOutcome({ type: "craft", outcome: "missed" });
+          if (reportAck) reportAck.textContent = ok ? "Logged miss" : "Failed";
+        }
+      });
+
+      verdictCard.addEventListener("keydown", (ev) => {
+        if (!ev.target || ev.target.id !== "inlineSaleInput") return;
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          submitInlineSale();
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          ev.stopPropagation();
+          closeInlineSale();
+        }
+      });
+
       async function inspectRawText(rawText) {
         if (!rawText || !rawText.trim()) return;
+        const seq = ++activeRequestSeq;
+        renderPendingInspection();
+
         const targets = targetsInput.value
           .split(",")
           .map((s) => s.trim())
@@ -864,17 +1283,22 @@
               rawText,
               targets,
               liveComps: Boolean(liveCompsCheck.checked),
+              progressive: true,
               broadcast: false,
               source: "manual",
             }),
           });
           const data = await res.json();
+          if (seq !== activeRequestSeq) return;
           if (!res.ok) {
+            verdictCard.removeAttribute("aria-busy");
             showError(data.error || `HTTP ${res.status}`);
             return;
           }
           renderInspection(data);
         } catch (err) {
+          if (seq !== activeRequestSeq) return;
+          verdictCard.removeAttribute("aria-busy");
           showError(err instanceof Error ? err.message : String(err));
         }
       }
@@ -902,8 +1326,13 @@
       }
 
       function populateBuildSelect(builds, currentPath) {
+        const list = builds || [];
+        const key = `${currentPath || ""}|${list.map((b) => `${b.path}=${b.name}`).join(";")}`;
+        if (key === lastBuildsKey) return;
+        lastBuildsKey = key;
+
         buildSelect.innerHTML = '<option value="">None (price &amp; craft only)</option>';
-        for (const b of builds || []) {
+        for (const b of list) {
           const opt = document.createElement("option");
           opt.value = b.path;
           opt.textContent = b.name;
@@ -921,12 +1350,45 @@
             return;
           }
           if (st.mode === "gfn") applyGfnMode();
+          populateBuildSelect(st.build?.availableLocalBuilds || [], st.build?.path || "");
+          // Avoid double initial render if SSE `state` already hydrated the HUD
+          if (hasReceivedSseState) return;
           renderTracker(st.tracker, st.clientLog?.path);
           renderStash(st.stash);
           if (st.lastAiAdvice) renderAiVerdict(st.lastAiAdvice);
-          populateBuildSelect(st.build?.availableLocalBuilds || [], st.build?.path || "");
           if (st.lastInspection) renderInspection(st.lastInspection);
         } catch {}
+      }
+
+      function flushQueuedSseUpdates() {
+        rafId = 0;
+        if (pendingStatePayload) {
+          const payload = pendingStatePayload;
+          pendingStatePayload = null;
+          pendingLogPayload = null;
+          renderTracker(payload.tracker, payload.clientLogPath);
+          renderStash(payload.stash);
+          if (payload.lastAiAdvice) renderAiVerdict(payload.lastAiAdvice);
+          if (payload.lastInspection) {
+            const incomingId = payload.lastInspection.inspectionId;
+            const sameRaw = !incomingId && lastRenderedInspection &&
+              payload.lastInspection.item?.raw &&
+              payload.lastInspection.item.raw === lastRenderedInspection.item?.raw;
+            if (!sameRaw && (!incomingId || incomingId !== currentInspectionId || !lastRenderedInspection)) {
+              renderInspection(payload.lastInspection);
+            }
+          }
+        } else if (pendingLogPayload) {
+          const payload = pendingLogPayload;
+          pendingLogPayload = null;
+          renderTracker(payload.tracker, true);
+        }
+      }
+
+      function scheduleSseFlush() {
+        if (!rafId) {
+          rafId = requestAnimationFrame(flushQueuedSseUpdates);
+        }
       }
 
       buildSelect.addEventListener("change", async () => {
@@ -947,6 +1409,10 @@
         const open = controlsCard.style.display !== "none";
         controlsCard.style.display = open ? "none" : "flex";
       });
+      compactBtn.addEventListener("click", () => {
+        setCompactMode(!hud.classList.contains("compact"));
+      });
+      closeBtn.addEventListener("click", hideOverlay);
 
       const toggleCollapse = () => {
         hud.classList.toggle("collapsed");
@@ -955,19 +1421,18 @@
       collapseBtn.addEventListener("click", toggleCollapse);
       inspectBtn.addEventListener("click", () => inspectRawText(rawInput.value));
 
-      let pasteTimer = null;
       function scheduleAutoInspect(text) {
         if (pasteTimer) clearTimeout(pasteTimer);
         pasteTimer = setTimeout(() => {
           pasteTimer = null;
           inspectRawText(text);
-        }, 50);
+        }, 40);
       }
 
       document.addEventListener("paste", (ev) => {
         const text = ev.clipboardData?.getData("text/plain");
         if (!text || !(/^\s*[^:：]{1,48}[:：]/i.test(text) && /[-]{5,}/i.test(text))) return;
-        if (document.activeElement !== targetsInput) {
+        if (document.activeElement !== targetsInput && document.activeElement?.id !== "inlineSaleInput") {
           ev.preventDefault();
           rawInput.value = text;
           scheduleAutoInspect(text);
@@ -975,7 +1440,8 @@
       });
 
       function focusRawInGfn() {
-        if (gfnMode && document.activeElement !== targetsInput && document.activeElement !== rawInput) {
+        const active = document.activeElement;
+        if (gfnMode && active !== targetsInput && active !== rawInput && active?.id !== "inlineSaleInput") {
           rawInput.focus();
         }
       }
@@ -984,6 +1450,17 @@
         focusRawInGfn();
       });
       document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+          ev.preventDefault();
+          if (!hud.classList.contains("collapsed") && isInlineSaleOpen()) {
+            closeInlineSale();
+          } else if (!hud.classList.contains("collapsed") && !hud.classList.contains("compact") && controlsCard.style.display !== "none") {
+            controlsCard.style.display = "none";
+          } else {
+            hideOverlay();
+          }
+          return;
+        }
         if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "v") focusRawInGfn();
         if (ev.key === "`" && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "TEXTAREA") {
           ev.preventDefault();
@@ -992,45 +1469,73 @@
       });
 
       function connectSse() {
-        const es = new EventSource(authToken ? `/events?token=${encodeURIComponent(authToken)}` : "/events");
-        es.addEventListener("open", () => { connDot.className = "dot live"; });
-        es.addEventListener("state", (ev) => {
+        eventSource = new EventSource(authToken ? `/events?token=${encodeURIComponent(authToken)}` : "/events");
+        eventSource.addEventListener("open", () => { connDot.className = "dot live"; });
+        eventSource.addEventListener("state", (ev) => {
           connDot.className = "dot live";
-          const payload = JSON.parse(ev.data);
-          renderTracker(payload.tracker, payload.clientLogPath);
-          renderStash(payload.stash);
-          if (payload.lastAiAdvice) renderAiVerdict(payload.lastAiAdvice);
-          if (payload.lastInspection) renderInspection(payload.lastInspection);
+          const payload = safeParse(ev.data);
+          if (!payload) return;
+          hasReceivedSseState = true;
+          pendingStatePayload = payload;
+          scheduleSseFlush();
         });
-        es.addEventListener("log", (ev) => {
-          const payload = JSON.parse(ev.data);
-          renderTracker(payload.tracker, true);
+        eventSource.addEventListener("log", (ev) => {
+          const payload = safeParse(ev.data);
+          if (!payload) return;
+          pendingLogPayload = payload;
+          scheduleSseFlush();
         });
-        es.addEventListener("inspect", (ev) => {
-          const payload = JSON.parse(ev.data);
-          if (payload?.item?.raw) rawInput.value = payload.item.raw;
+        eventSource.addEventListener("inspect", (ev) => {
+          const payload = safeParse(ev.data);
+          if (!payload) return;
+          activeRequestSeq++;
+          if (payload.item?.raw) rawInput.value = payload.item.raw;
           renderInspection(payload);
         });
-        es.addEventListener("build", (ev) => {
-          const payload = JSON.parse(ev.data);
-          if (payload?.path) {
-            for (const opt of buildSelect.options) {
-              opt.selected = opt.value === payload.path;
-            }
+        eventSource.addEventListener("inspect_patch", (ev) => {
+          const payload = safeParse(ev.data);
+          if (!payload) return;
+          applyInspectionPatch(payload);
+        });
+        eventSource.addEventListener("build", (ev) => {
+          const payload = safeParse(ev.data);
+          if (!payload?.path) return;
+          for (const opt of buildSelect.options) {
+            opt.selected = opt.value === payload.path;
           }
         });
-        es.addEventListener("ai_advice", (ev) => {
-          renderAiVerdict(JSON.parse(ev.data));
+        eventSource.addEventListener("ai_advice", (ev) => {
+          const payload = safeParse(ev.data);
+          if (!payload) return;
+          renderAiVerdict(payload);
         });
-        es.addEventListener("trade_queue", (ev) => {
-          const payload = JSON.parse(ev.data);
+        eventSource.addEventListener("trade_queue", (ev) => {
+          const payload = safeParse(ev.data);
+          if (!payload) return;
           renderTradeQueue(payload.tradeQueue || [], payload.tradesCompleted || 0);
         });
-        es.addEventListener("stash", (ev) => {
-          renderStash(JSON.parse(ev.data));
+        eventSource.addEventListener("stash", (ev) => {
+          const payload = safeParse(ev.data);
+          if (!payload) return;
+          renderStash(payload);
         });
-        es.addEventListener("error", () => { connDot.className = "dot err"; });
+        eventSource.addEventListener("error", () => { connDot.className = "dot err"; });
       }
+
+      window.addEventListener("pagehide", () => {
+        if (eventSource) {
+          eventSource.close();
+          eventSource = null;
+        }
+        if (pasteTimer) {
+          clearTimeout(pasteTimer);
+          pasteTimer = null;
+        }
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      });
 
       refreshStatus();
       connectSse();

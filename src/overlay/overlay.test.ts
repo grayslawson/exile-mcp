@@ -734,4 +734,178 @@ Item Level: 80
     expect(buildOutsideXml.status).toBe(400);
     expect(await buildOutsideXml.text()).toMatch(/Builds directory/i);
   });
+
+  it("serves zero-I/O GET /api/health and enforces gfn token auth", async () => {
+    const localSrv = await startOverlayServer({ port: 0, clientLogPath: null });
+    activeServers.push(localSrv);
+
+    const res = await fetch(`${localSrv.url}/api/health`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, service: "exile-mcp-overlay", mode: "local" });
+
+    const gfnSrv = await startOverlayServer({ port: 0, clientLogPath: null, mode: "gfn" });
+    activeServers.push(gfnSrv);
+    expect((await fetch(`${gfnSrv.url}/api/health`)).status).toBe(401);
+    const okGfn = await fetch(`${gfnSrv.url}/api/health`, {
+      headers: { Authorization: `Bearer ${gfnSrv.authToken!}` },
+    });
+    expect(okGfn.status).toBe(200);
+    expect(await okGfn.json()).toEqual({ ok: true, service: "exile-mcp-overlay", mode: "gfn" });
+  });
+
+  it("handles two-phase progressive POST /api/inspect in <100ms, patches pobCompare via SSE, and negative-caches unavailable rates", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-overlay-prog-"));
+    tempDirs.push(dir);
+    const buildPath = join(dir, "ProgBuild.xml");
+    writeFileSync(
+      buildPath,
+      `<PathOfBuilding>
+  <Build level="90" className="Witch" ascendClassName="Stormweaver" />
+  <Items>
+    <Item id="1">Rarity: RARE\nOld Boots\nSekhema Sandals\n--------\n+20% to Fire Resistance</Item>
+    <ItemSet id="1"><Slot name="Boots" itemId="1" /></ItemSet>
+  </Items>
+</PathOfBuilding>`,
+      "utf8",
+    );
+
+    let rateCalls = 0;
+    const srv = await startOverlayServer({
+      port: 0,
+      clientLogPath: null,
+      buildPath,
+      fetchExchangeRatesFn: async () => {
+        rateCalls++;
+        await new Promise((r) => setTimeout(r, 250));
+        return {
+          chaosPerDivine: null,
+          chaosPerExalted: null,
+          exaltedPerDivine: null,
+          source: "unavailable",
+          fetchedAt: new Date().toISOString(),
+        };
+      },
+    });
+    activeServers.push(srv);
+
+    const sseRes = await fetch(`${srv.url}/events`);
+    const reader = sseRes.body!.getReader();
+    const decoder = new TextDecoder();
+    await reader.read(); // initial state
+
+    const t0 = performance.now();
+    const res1 = await fetch(`${srv.url}/api/inspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        rawText: MAGIC_SEKHEMA_SANDALS,
+        progressive: true,
+      }),
+    });
+    const elapsedMs = performance.now() - t0;
+
+    expect(res1.status).toBe(200);
+    expect(elapsedMs).toBeLessThan(100);
+    const json1 = (await res1.json()) as {
+      ok: boolean;
+      inspectionId: string;
+      stage: string;
+      pending: { pob: boolean; liveComps: boolean; ai: boolean };
+      item: { baseType: string };
+    };
+    expect(json1.ok).toBe(true);
+    expect(json1.inspectionId).toBe("1");
+    expect(json1.stage).toBe("local");
+    expect(json1.pending.pob).toBe(true);
+    expect(json1.item.baseType).toBe("Sekhema Sandals");
+
+    let sawPatch = false;
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline && !sawPatch) {
+      const next = await Promise.race([
+        reader.read(),
+        new Promise<{ done: true; value: undefined }>((resolve) =>
+          setTimeout(() => resolve({ done: true, value: undefined }), 400),
+        ),
+      ]);
+      if (next.value) {
+        const chunk = decoder.decode(next.value);
+        if (chunk.includes("event: inspect_patch") && chunk.includes(`"inspectionId":"1"`)) {
+          sawPatch = true;
+        }
+      }
+      if (next.done) break;
+    }
+    await reader.cancel();
+    expect(sawPatch).toBe(true);
+
+    // Confirm monotonic inspectionId and negative-caching of unavailable exchange rates (no hammer within 45s)
+    await new Promise((r) => setTimeout(r, 320));
+    const callsAfterFirst = rateCalls;
+    expect(callsAfterFirst).toBe(1);
+
+    const res2 = await fetch(`${srv.url}/api/inspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        rawText: MAGIC_SEKHEMA_SANDALS,
+        progressive: false,
+      }),
+    });
+    expect(res2.status).toBe(200);
+    expect(rateCalls).toBe(callsAfterFirst);
+  });
+
+  it("aborts in-flight AI advisor requests immediately when AbortSignal fires", async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("Aborted", "AbortError"));
+        });
+      });
+    });
+
+    const advisor = new AiAdvisor({
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      config: {
+        enabled: true,
+        preferredProvider: "ollama",
+        ollamaUrl: "http://127.0.0.1:11434/api/chat",
+        openAiUrl: "https://openai.example/v1/chat/completions",
+        openAiApiKey: "sk-test",
+      },
+    });
+
+    const controller = new AbortController();
+    const promise = advisor.advise(
+      {
+        item: {
+          name: "Test",
+          baseType: "Sekhema Sandals",
+          itemClass: "Boots",
+          rarity: "rare",
+          ilvl: 82,
+          quality: 20,
+          sockets: 1,
+          explicits: ["35% increased Movement Speed"],
+        },
+        price: {
+          estimatedMinEx: 100,
+          estimatedMaxEx: 200,
+          estimatedMinDiv: 1,
+          estimatedMaxDiv: 2,
+          tierBand: "great",
+          pricingMethod: "heuristic_fallback",
+        },
+      },
+      null,
+      { signal: controller.signal },
+    );
+
+    setTimeout(() => controller.abort(), 15);
+    const res = await promise;
+    expect(res.ok).toBe(false);
+    // Must not fall through to OpenAI after abort.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
@@ -13,6 +13,7 @@ import { priceItemWithComps, type CompPriceResult } from "../economy/compPricing
 import { isTabletItem, isWaystoneItem } from "../economy/endgamePricing.js";
 import { pricePoe2Item, type LeaguePricingStage, type PricingCalibrationProfile, type ZeroCompPriceEstimate } from "../economy/pricing.js";
 import { EXILE_MCP_VERSION } from "../version.js";
+import { lruGet, lruSet } from "../net/httpLimits.js";
 import { engineStatus } from "../pob/engine.js";
 import { listLocalPobBuilds, readLocalPobBuild, type LocalPobBuildEntry } from "../pob/localDiscovery.js";
 import { simulateMapClear, type MapClearResult } from "../pob/mapClear.js";
@@ -38,6 +39,9 @@ export const MAX_OVERLAY_BODY_BYTES = 64 * 1024; // 64 KiB cap
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 const EXCHANGE_RATE_CACHE_TTL_MS = 5 * 60_000;
+const NEGATIVE_RATE_CACHE_TTL_MS = 45_000;
+const LOCAL_BUILDS_CACHE_TTL_MS = 30_000;
+const MAX_POB_COMPARE_CACHE_ENTRIES = 64;
 const MAX_SESSION_REPORTS = 200;
 const MARK_EQUIPPED_TTL_MS = 15 * 60_000;
 
@@ -245,12 +249,22 @@ export interface OverlayInspectRequest {
   buildPath?: string;
   broadcast?: boolean;
   source?: OverlayInspectSource;
+  progressive?: boolean;
+}
+
+export interface OverlayInspectPendingFlags {
+  pob: boolean;
+  liveComps: boolean;
+  ai: boolean;
 }
 
 export interface OverlayInspectResponse {
   ok: true;
   inspectedAt: string;
   source: OverlayInspectSource;
+  inspectionId?: string;
+  stage?: "local" | "enriched";
+  pending?: OverlayInspectPendingFlags;
   item: ParsedPoe2ItemWithCatalyst;
   isTablet: boolean;
   isWaystone: boolean;
@@ -750,16 +764,27 @@ async function computePobComparison(
   return computeSingleSlotComparison(rawText, build, targetSlot, status.mode);
 }
 
-export async function inspectOverlayItem(
+interface LocalInspectContext {
+  defaultLeague?: string;
+  defaultLeagueStage?: LeaguePricingStage;
+  loadedBuild?: LoadedOverlayBuild | null;
+  exchangeRates?: ExchangeRates | null;
+  calibration?: PricingCalibrationProfile;
+}
+
+interface LocalInspectOutput {
+  response: OverlayInspectResponse;
+  tablet: boolean;
+  waystone: boolean;
+  activeBuild: LoadedOverlayBuild | null;
+  league: string | undefined;
+  leagueStage: LeaguePricingStage | undefined;
+}
+
+function inspectOverlayItemLocal(
   reqBody: OverlayInspectRequest,
-  context: {
-    defaultLeague?: string;
-    defaultLeagueStage?: LeaguePricingStage;
-    loadedBuild?: LoadedOverlayBuild | null;
-    exchangeRates?: ExchangeRates | null;
-    calibration?: PricingCalibrationProfile;
-  } = {},
-): Promise<OverlayInspectResponse> {
+  context: LocalInspectContext = {},
+): LocalInspectOutput {
   const rawText = reqBody.rawText;
   const source: OverlayInspectSource =
     reqBody.source === "ocr" || reqBody.source === "manual" ? reqBody.source : "clipboard";
@@ -789,22 +814,6 @@ export async function inspectOverlayItem(
     chaos_per_divine: rates?.chaosPerDivine ?? undefined,
     calibration,
   });
-
-  let liveComps: CompPriceResult | null = null;
-  if (reqBody.liveComps) {
-    try {
-      liveComps = await priceItemWithComps({
-        item_text: rawText,
-        league,
-        league_stage: leagueStage,
-        divine_in_exalted: rates?.exaltedPerDivine ?? undefined,
-        chaos_per_divine: rates?.chaosPerDivine ?? undefined,
-        liveComps: true,
-      });
-    } catch (err) {
-      warnings.push(`Live comps unavailable: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
 
   let slots: OverlaySlotsSummary;
   let midcraft: MidCraftResultWithClassifiedMods | null = null;
@@ -846,10 +855,6 @@ export async function inspectOverlayItem(
     }
   }
 
-  const pobCompare = activeBuild && !tablet && !waystone
-    ? await computePobComparison(item, rawText, activeBuild, reqBody.slot)
-    : null;
-
   let mapClear: MapClearResult | null = null;
   if (waystone && activeBuild) {
     try {
@@ -860,29 +865,72 @@ export async function inspectOverlayItem(
   }
 
   return {
-    ok: true,
-    inspectedAt: new Date().toISOString(),
-    source,
-    item,
-    isTablet: tablet,
-    isWaystone: waystone,
-    resolvedPool: pool?.itemClass ?? null,
-    slots,
-    price,
+    response: {
+      ok: true,
+      inspectedAt: new Date().toISOString(),
+      source,
+      item,
+      isTablet: tablet,
+      isWaystone: waystone,
+      resolvedPool: pool?.itemClass ?? null,
+      slots,
+      price,
+      midcraft,
+      pobCompare: null,
+      mapClear,
+      ...(rates
+        ? {
+            exchangeRates: {
+              chaosPerDivine: rates.chaosPerDivine,
+              chaosPerExalted: rates.chaosPerExalted,
+              exaltedPerDivine: rates.exaltedPerDivine,
+              source: rates.source,
+            },
+          }
+        : {}),
+      warnings,
+    },
+    tablet,
+    waystone,
+    activeBuild,
+    league,
+    leagueStage,
+  };
+}
+
+export async function inspectOverlayItem(
+  reqBody: OverlayInspectRequest,
+  context: LocalInspectContext = {},
+): Promise<OverlayInspectResponse> {
+  const local = inspectOverlayItemLocal(reqBody, context);
+  const rawText = reqBody.rawText;
+  const rates = context.exchangeRates ?? null;
+  const warnings = [...local.response.warnings];
+
+  let liveComps: CompPriceResult | null = null;
+  if (reqBody.liveComps) {
+    try {
+      liveComps = await priceItemWithComps({
+        item_text: rawText,
+        league: local.league,
+        league_stage: local.leagueStage,
+        divine_in_exalted: rates?.exaltedPerDivine ?? undefined,
+        chaos_per_divine: rates?.chaosPerDivine ?? undefined,
+        liveComps: true,
+      });
+    } catch (err) {
+      warnings.push(`Live comps unavailable: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  const pobCompare = local.activeBuild && !local.tablet && !local.waystone
+    ? await computePobComparison(local.response.item, rawText, local.activeBuild, reqBody.slot)
+    : null;
+
+  return {
+    ...local.response,
     ...(reqBody.liveComps ? { liveComps } : {}),
-    midcraft,
     pobCompare,
-    mapClear,
-    ...(rates
-      ? {
-          exchangeRates: {
-            chaosPerDivine: rates.chaosPerDivine,
-            chaosPerExalted: rates.chaosPerExalted,
-            exaltedPerDivine: rates.exaltedPerDivine,
-            source: rates.source,
-          },
-        }
-      : {}),
     warnings,
   };
 }
@@ -923,33 +971,109 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
   let loadedBuild: LoadedOverlayBuild | null = null;
   let buildLockedByUser = Boolean(opts.buildPath?.trim());
   let buildError: string | null = null;
+  let inspectSeq = 0;
+  let currentInspectionId: string | null = null;
+  let activeEnrichAbort: AbortController | null = null;
+  const pobCompareCache = new Map<string, OverlayPobCompareResult>();
 
-  let cachedRates: { fetchedAtMs: number; rates: ExchangeRates } | null = null;
+  const computePobCompareCached = async (
+    item: ParsedPoe2ItemWithCatalyst,
+    rawText: string,
+    build: LoadedOverlayBuild,
+    explicitSlot?: string,
+  ): Promise<OverlayPobCompareResult> => {
+    const buildKey = `${build.path}|${build.xml.length}|${createHash("sha1").update(build.xml).digest("hex").slice(0, 12)}`;
+    const itemHash = createHash("sha1").update(rawText).digest("hex").slice(0, 16);
+    const cacheKey = `${buildKey}|${explicitSlot?.trim() ?? ""}|${itemHash}`;
+    const hit = lruGet(pobCompareCache, cacheKey);
+    if (hit) return hit;
+    const result = await computePobComparison(item, rawText, build, explicitSlot);
+    lruSet(pobCompareCache, cacheKey, result, MAX_POB_COMPARE_CACHE_ENTRIES);
+    return result;
+  };
+
+  let cachedLocalBuilds: { fetchedAtMs: number; builds: LocalPobBuildEntry[] } | null = null;
+  const getCachedLocalBuilds = (): LocalPobBuildEntry[] => {
+    const now = Date.now();
+    if (cachedLocalBuilds && now - cachedLocalBuilds.fetchedAtMs < LOCAL_BUILDS_CACHE_TTL_MS) {
+      return cachedLocalBuilds.builds;
+    }
+    let builds: LocalPobBuildEntry[] = [];
+    try {
+      builds = listLocalPobBuilds().slice(0, 20);
+    } catch {
+      builds = [];
+    }
+    cachedLocalBuilds = { fetchedAtMs: now, builds };
+    return builds;
+  };
+
+  const ratesCache = new Map<
+    string,
+    { fetchedAtMs: number; ttlMs: number; rates: ExchangeRates | null; inFlight?: Promise<ExchangeRates | null> }
+  >();
   const resolveRates = async (league?: string): Promise<ExchangeRates | null> => {
     const targetLeague = league?.trim() || opts.league?.trim() || "Standard";
+    const key = targetLeague.toLowerCase();
     const now = Date.now();
-    if (cachedRates && now - cachedRates.fetchedAtMs < EXCHANGE_RATE_CACHE_TTL_MS) {
-      return cachedRates.rates;
+    const entry = ratesCache.get(key);
+    if (entry && now - entry.fetchedAtMs < entry.ttlMs) {
+      return entry.rates;
+    }
+    if (entry?.inFlight) {
+      return entry.inFlight;
     }
     if (!opts.fetchExchangeRatesFn && process.env.VITEST) {
       return null;
     }
-    try {
-      const rates = opts.fetchExchangeRatesFn
-        ? await opts.fetchExchangeRatesFn(targetLeague)
-        : await fetchExchangeRates(targetLeague);
-      if (rates && (rates.exaltedPerDivine || rates.chaosPerDivine)) {
-        cachedRates = { fetchedAtMs: now, rates };
-        stashWatcher.setExchangeRates({
-          exaltedPerDivine: rates.exaltedPerDivine,
-          chaosPerDivine: rates.chaosPerDivine,
-        });
-        return rates;
+    const fetchPromise = (async (): Promise<ExchangeRates | null> => {
+      try {
+        const rates = opts.fetchExchangeRatesFn
+          ? await opts.fetchExchangeRatesFn(targetLeague)
+          : await fetchExchangeRates(targetLeague);
+        const fetchedAtMs = Date.now();
+        if (rates && rates.source !== "unavailable" && (rates.exaltedPerDivine || rates.chaosPerDivine)) {
+          ratesCache.set(key, { fetchedAtMs, ttlMs: EXCHANGE_RATE_CACHE_TTL_MS, rates });
+          stashWatcher.setExchangeRates({
+            exaltedPerDivine: rates.exaltedPerDivine,
+            chaosPerDivine: rates.chaosPerDivine,
+          });
+          return rates;
+        }
+        // Negative-cache unavailable/empty results for 45s so outages don't hammer Trade2.
+        ratesCache.set(key, { fetchedAtMs, ttlMs: NEGATIVE_RATE_CACHE_TTL_MS, rates: null });
+        return null;
+      } catch {
+        ratesCache.set(key, { fetchedAtMs: Date.now(), ttlMs: NEGATIVE_RATE_CACHE_TTL_MS, rates: null });
+        return null;
       }
-      return rates;
-    } catch {
-      return null;
+    })();
+
+    if (ratesCache.size > 32 && !ratesCache.has(key)) {
+      const oldestKey = ratesCache.keys().next().value;
+      if (oldestKey !== undefined) ratesCache.delete(oldestKey);
     }
+    ratesCache.set(key, {
+      fetchedAtMs: entry?.fetchedAtMs ?? 0,
+      ttlMs: entry?.ttlMs ?? 0,
+      rates: entry?.rates ?? null,
+      inFlight: fetchPromise,
+    });
+    return fetchPromise;
+  };
+
+  const getCachedRatesOrRefresh = (league?: string): ExchangeRates | null => {
+    const targetLeague = league?.trim() || opts.league?.trim() || "Standard";
+    const key = targetLeague.toLowerCase();
+    const now = Date.now();
+    const entry = ratesCache.get(key);
+    if (entry && now - entry.fetchedAtMs < entry.ttlMs) {
+      return entry.rates;
+    }
+    if (!entry?.inFlight && (opts.fetchExchangeRatesFn || !process.env.VITEST)) {
+      void resolveRates(targetLeague);
+    }
+    return entry?.rates ?? null;
   };
 
   if (opts.buildPath?.trim()) {
@@ -1091,6 +1215,8 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
   const cleanup = () => {
     if (cleanedUp) return;
     cleanedUp = true;
+    activeEnrichAbort?.abort();
+    activeEnrichAbort = null;
     clearInterval(heartbeatTimer);
     if (tailer) {
       tailer.stop();
@@ -1122,12 +1248,7 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
 
   const buildStatusPayload = async (serverRef: http.Server) => {
     const bound = getBoundAddressInfo(serverRef);
-    let availableLocalBuilds: LocalPobBuildEntry[] = [];
-    try {
-      availableLocalBuilds = listLocalPobBuilds().slice(0, 20);
-    } catch {
-      availableLocalBuilds = [];
-    }
+    const availableLocalBuilds = getCachedLocalBuilds();
     let pobEngineMode = "none";
     try {
       pobEngineMode = (await engineStatus()).mode;
@@ -1213,6 +1334,11 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
           "Content-Length": Buffer.byteLength(html, "utf8"),
         });
         res.end(html);
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/health") {
+        sendJson(req, res, 200, { ok: true, service: "exile-mcp-overlay", mode });
         return;
       }
 
@@ -1631,22 +1757,214 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
         }
 
         const league = typeof record.league === "string" ? record.league : undefined;
+        const leagueStage =
+          record.leagueStage === "day1_3" ||
+          record.leagueStage === "week1_2" ||
+          record.leagueStage === "mid_late"
+            ? record.leagueStage
+            : undefined;
+        const explicitInspectSlot =
+          typeof record.slot === "string" && record.slot.trim() ? record.slot.trim() : null;
+        const shouldBroadcast = record.broadcast !== false;
+        const source: OverlayInspectSource =
+          record.source === "ocr" || record.source === "manual" ? record.source : "clipboard";
+        const progressive = record.progressive === true;
+
+        if (progressive) {
+          activeEnrichAbort?.abort();
+          const controller = new AbortController();
+          activeEnrichAbort = controller;
+          const { signal } = controller;
+          const inspectionId = String(++inspectSeq);
+          currentInspectionId = inspectionId;
+
+          const rates = getCachedRatesOrRefresh(league);
+          const local = inspectOverlayItemLocal(
+            {
+              rawText: rawTextCandidate,
+              targets,
+              slot: explicitInspectSlot ?? undefined,
+              liveComps: record.liveComps === true,
+              league,
+              leagueStage,
+              broadcast: shouldBroadcast,
+              source,
+              progressive: true,
+            },
+            {
+              defaultLeague: opts.league,
+              defaultLeagueStage: opts.leagueStage,
+              loadedBuild: inspectLoadedBuild,
+              exchangeRates: rates,
+            },
+          );
+
+          const pendingPob = Boolean(local.activeBuild && !local.tablet && !local.waystone);
+          const pendingLiveComps = record.liveComps === true;
+          const pendingAi = source !== "ocr" && aiAdvisor.shouldAutoAdvise(local.response);
+          const pending: OverlayInspectPendingFlags = {
+            pob: pendingPob,
+            liveComps: pendingLiveComps,
+            ai: pendingAi,
+          };
+
+          const phase1Result: OverlayInspectResponse = {
+            ...local.response,
+            inspectionId,
+            stage: pendingPob || pendingLiveComps || pendingAi ? "local" : "enriched",
+            pending: { ...pending },
+          };
+
+          lastInspection = phase1Result;
+          lastInspectionMeta = {
+            inspectedAtMs: Date.now(),
+            buildPath: explicitInspectBuildPath ?? loadedBuild?.path ?? null,
+            slot: explicitInspectSlot,
+            applied: false,
+          };
+          if (shouldBroadcast) {
+            broadcastSse("inspect", phase1Result);
+          }
+          sendJson(req, res, 200, phase1Result);
+
+          const isCurrent = () => !cleanedUp && !signal.aborted && currentInspectionId === inspectionId;
+          const emitPatch = (patch: Partial<OverlayInspectResponse>) => {
+            if (!isCurrent()) return;
+            const stillPending = pending.pob || pending.liveComps || pending.ai;
+            if (lastInspection && lastInspection.inspectionId === inspectionId) {
+              lastInspection = {
+                ...lastInspection,
+                ...patch,
+                stage: stillPending ? "local" : "enriched",
+                pending: { ...pending },
+              };
+            }
+            if (shouldBroadcast) {
+              broadcastSse("inspect_patch", {
+                inspectionId,
+                patch,
+                pending: { ...pending },
+              });
+            }
+          };
+
+          const enrichTasks: Promise<void>[] = [];
+
+          if (pendingPob && local.activeBuild) {
+            const buildForTask = local.activeBuild;
+            enrichTasks.push(
+              (async () => {
+                if (!isCurrent()) return;
+                try {
+                  const pobCompare = await computePobCompareCached(
+                    local.response.item,
+                    rawTextCandidate,
+                    buildForTask,
+                    explicitInspectSlot ?? undefined,
+                  );
+                  if (!isCurrent()) return;
+                  pending.pob = false;
+                  emitPatch({ pobCompare });
+                } catch (err) {
+                  if (!isCurrent()) return;
+                  pending.pob = false;
+                  const warnings = [
+                    ...(lastInspection?.inspectionId === inspectionId
+                      ? lastInspection.warnings
+                      : local.response.warnings),
+                    `PoB comparison skipped: ${err instanceof Error ? err.message : String(err)}`,
+                  ];
+                  emitPatch({ pobCompare: null, warnings });
+                }
+              })(),
+            );
+          }
+
+          if (pendingLiveComps) {
+            enrichTasks.push(
+              (async () => {
+                if (!isCurrent()) return;
+                let liveComps: CompPriceResult | null = null;
+                let warningMsg: string | null = null;
+                try {
+                  const liveRates = rates ?? (await resolveRates(league));
+                  if (!isCurrent()) return;
+                  liveComps = await priceItemWithComps({
+                    item_text: rawTextCandidate,
+                    league: local.league,
+                    league_stage: local.leagueStage,
+                    divine_in_exalted: liveRates?.exaltedPerDivine ?? undefined,
+                    chaos_per_divine: liveRates?.chaosPerDivine ?? undefined,
+                    liveComps: true,
+                  });
+                } catch (err) {
+                  warningMsg = `Live comps unavailable: ${err instanceof Error ? err.message : String(err)}`;
+                }
+                if (!isCurrent()) return;
+                pending.liveComps = false;
+                if (warningMsg) {
+                  const warnings = [
+                    ...(lastInspection?.inspectionId === inspectionId
+                      ? lastInspection.warnings
+                      : local.response.warnings),
+                    warningMsg,
+                  ];
+                  emitPatch({ liveComps, warnings });
+                } else {
+                  emitPatch({ liveComps });
+                }
+              })(),
+            );
+          }
+
+          if (pendingAi) {
+            void Promise.allSettled(enrichTasks).then(() => {
+              if (!isCurrent()) return;
+              const target = lastInspection?.inspectionId === inspectionId ? lastInspection : phase1Result;
+              if (!aiAdvisor.shouldAutoAdvise(target)) {
+                pending.ai = false;
+                emitPatch({});
+                return;
+              }
+              void aiAdvisor
+                .advise(target, buildSessionContext(), { signal })
+                .then((aiRes) => {
+                  if (!isCurrent()) return;
+                  pending.ai = false;
+                  if (aiRes.ok) {
+                    lastAiAdvice = aiRes.verdict;
+                    broadcastSse("ai_advice", aiRes.verdict);
+                    emitPatch({ aiAdvice: aiRes.verdict });
+                  } else {
+                    emitPatch({});
+                  }
+                })
+                .catch(() => {
+                  if (!isCurrent()) return;
+                  pending.ai = false;
+                  emitPatch({});
+                });
+            });
+          }
+          return;
+        }
+
+        // Cancel any previous progressive enrichment so a stale patch never overwrites this inspect.
+        activeEnrichAbort?.abort();
+        activeEnrichAbort = null;
+        currentInspectionId = null;
+
         const rates = await resolveRates(league);
         const result = await inspectOverlayItem(
           {
             rawText: rawTextCandidate,
             targets,
-            slot: typeof record.slot === "string" ? record.slot : undefined,
+            slot: explicitInspectSlot ?? undefined,
             liveComps: record.liveComps === true,
             league,
-            leagueStage:
-              record.leagueStage === "day1_3" ||
-              record.leagueStage === "week1_2" ||
-              record.leagueStage === "mid_late"
-                ? record.leagueStage
-                : undefined,
-            broadcast: record.broadcast !== false,
-            source: record.source === "ocr" || record.source === "manual" ? record.source : "clipboard",
+            leagueStage,
+            broadcast: shouldBroadcast,
+            source,
           },
           {
             defaultLeague: opts.league,
@@ -1656,8 +1974,6 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
           },
         );
 
-        const explicitInspectSlot =
-          typeof record.slot === "string" && record.slot.trim() ? record.slot.trim() : null;
         lastInspection = result;
         lastInspectionMeta = {
           inspectedAtMs: Date.now(),
@@ -1665,7 +1981,7 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
           slot: explicitInspectSlot,
           applied: false,
         };
-        if (record.broadcast !== false) {
+        if (shouldBroadcast) {
           broadcastSse("inspect", result);
         }
         triggerAutoAiIfEligible(result);
@@ -1685,6 +2001,8 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
           loadedBuild = null;
           buildLockedByUser = true;
           buildError = null;
+          cachedLocalBuilds = null;
+          pobCompareCache.clear();
           broadcastSse("build", { loaded: false });
           sendJson(req, res, 200, { ok: true, build: { loaded: false } });
           return;
@@ -1700,6 +2018,8 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
         }
         buildLockedByUser = true;
         buildError = null;
+        cachedLocalBuilds = null;
+        pobCompareCache.clear();
         const summary = getBuildSummary();
         broadcastSse("build", summary);
         sendJson(req, res, 200, { ok: true, build: summary });

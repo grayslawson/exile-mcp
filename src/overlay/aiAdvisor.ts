@@ -558,14 +558,22 @@ export class AiAdvisor {
     return `auto:${this.config.ollamaModel}:${this.config.openAiModel}:${this.config.anthropicModel}`;
   }
 
+  private buildRequestSignal(externalSignal?: AbortSignal): AbortSignal {
+    const timeoutSignal = AbortSignal.timeout(this.config.timeoutMs);
+    return externalSignal ? AbortSignal.any([externalSignal, timeoutSignal]) : timeoutSignal;
+  }
+
   async advise(
     inspection: AiAdvisorInspectLike,
     session?: AiAdvisorSessionLike | null,
-    opts?: { forceRefresh?: boolean },
+    opts?: { forceRefresh?: boolean; signal?: AbortSignal },
   ): Promise<{ ok: true; verdict: AiVerdict; packet: AiContextPacket } | { ok: false; error: string; packet: AiContextPacket; attempts: string[] }> {
     const packet = buildAiContextPacket(inspection, session);
     if (!this.config.enabled) {
       return { ok: false, error: "AI advisor is disabled", packet, attempts: [] };
+    }
+    if (opts?.signal?.aborted) {
+      return { ok: false, error: "AI advisor request aborted", packet, attempts: ["aborted"] };
     }
 
     const now = this.nowImpl();
@@ -586,7 +594,15 @@ export class AiAdvisor {
     const attempts: string[] = [];
 
     for (const provider of this.getProviderOrder()) {
-      const raw = await this.callProvider(provider, userMessage, attempts);
+      if (opts?.signal?.aborted) {
+        attempts.push("aborted");
+        break;
+      }
+      const raw = await this.callProvider(provider, userMessage, attempts, opts?.signal);
+      if (opts?.signal?.aborted) {
+        attempts.push("aborted");
+        break;
+      }
       if (!raw) continue;
       const model =
         provider === "ollama"
@@ -621,9 +637,10 @@ export class AiAdvisor {
     provider: AiProviderName,
     userMessage: string,
     attempts: string[],
+    externalSignal?: AbortSignal,
   ): Promise<string | null> {
     if (provider === "sampling") {
-      if (!this.samplingBridge) return null;
+      if (!this.samplingBridge || externalSignal?.aborted) return null;
       try {
         const result = await this.samplingBridge({
           systemPrompt: AI_ADVISOR_SYSTEM_PROMPT,
@@ -656,7 +673,7 @@ export class AiAdvisor {
             ],
             options: { temperature: 0.2, num_predict: 240 },
           }),
-          signal: AbortSignal.timeout(this.config.timeoutMs),
+          signal: this.buildRequestSignal(externalSignal),
         });
         if (!res.ok) {
           attempts.push(`ollama: HTTP ${res.status}`);
@@ -692,7 +709,7 @@ export class AiAdvisor {
               { role: "user", content: userMessage },
             ],
           }),
-          signal: AbortSignal.timeout(this.config.timeoutMs),
+          signal: this.buildRequestSignal(externalSignal),
         });
         if (!res.ok) {
           attempts.push(`openai: HTTP ${res.status}`);
@@ -724,7 +741,7 @@ export class AiAdvisor {
             system: AI_ADVISOR_SYSTEM_PROMPT,
             messages: [{ role: "user", content: userMessage }],
           }),
-          signal: AbortSignal.timeout(this.config.timeoutMs),
+          signal: this.buildRequestSignal(externalSignal),
         });
         if (!res.ok) {
           attempts.push(`anthropic: HTTP ${res.status}`);

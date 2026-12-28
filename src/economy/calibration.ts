@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -594,6 +594,7 @@ export function recordLiveCalibrationObservation(
     const tmp = `${p}.tmp.${process.pid}.${nowMs}`;
     writeFileSync(tmp, JSON.stringify({ version: 1, observations: next }));
     renameSync(tmp, p);
+    LIVE_CALIBRATION_PROFILE_CACHE.delete(p);
     return true;
   } catch {
     return false;
@@ -650,8 +651,32 @@ export function buildLiveCalibrationProfile(
   };
 }
 
-/** Loads persisted live observations and returns the feedback profile, or undefined when no bucket qualifies. */
+const LIVE_CALIBRATION_PROFILE_CACHE = new Map<
+  string,
+  { mtimeMs: number; size: number; profile: PricingCalibrationProfile | undefined }
+>();
+
+/** Loads persisted live observations and returns the feedback profile, or undefined when no bucket qualifies. Cached by (filePath, mtimeMs, size). */
 export function loadLiveCalibrationProfile(filePath?: string): PricingCalibrationProfile | undefined {
-  const report = buildLiveCalibrationProfile(loadLiveCalibrationObservations(filePath));
-  return report.appliedBucketCount > 0 ? report.profile : undefined;
+  const p = resolveLiveCalibrationFilePath(filePath);
+  if (!p) return undefined;
+  let st;
+  try {
+    st = statSync(p, { throwIfNoEntry: false });
+  } catch {
+    return undefined;
+  }
+  if (!st || !st.isFile()) {
+    LIVE_CALIBRATION_PROFILE_CACHE.delete(p);
+    return undefined;
+  }
+  const cached = LIVE_CALIBRATION_PROFILE_CACHE.get(p);
+  if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+    return cached.profile;
+  }
+  const report = buildLiveCalibrationProfile(loadLiveCalibrationObservations(p));
+  const profile = report.appliedBucketCount > 0 ? report.profile : undefined;
+  if (LIVE_CALIBRATION_PROFILE_CACHE.size >= 32) LIVE_CALIBRATION_PROFILE_CACHE.clear();
+  LIVE_CALIBRATION_PROFILE_CACHE.set(p, { mtimeMs: st.mtimeMs, size: st.size, profile });
+  return profile;
 }

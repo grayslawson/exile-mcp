@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -8,8 +8,13 @@ use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
 
 const MAX_ITEM_BYTES: usize = 64 * 1024;
-const POLL_INTERVAL: Duration = Duration::from_millis(350);
-const HTTP_TIMEOUT: Duration = Duration::from_secs(12);
+#[cfg(windows)]
+const POLL_INTERVAL: Duration = Duration::from_millis(60);
+#[cfg(not(windows))]
+const POLL_INTERVAL: Duration = Duration::from_millis(200);
+const HTTP_TIMEOUT: Duration = Duration::from_secs(6);
+#[cfg(windows)]
+const MAX_LOCK_RETRIES: u8 = 5;
 
 const LOCALIZED_ITEM_CLASS_LABELS: &[&str] = &[
     "item class",
@@ -117,43 +122,171 @@ pub fn post_json(
     }
 }
 
-/// Starts a strictly passive, GGG ToS-safe background clipboard watcher thread.
-/// Never injects keys, never hooks PoE 2, and never reads game memory.
+/// Shows the overlay window on the main thread without stealing focus from PoE 2.
+pub fn show_overlay_no_activate(app: &AppHandle) {
+    let app_handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(window) = app_handle.get_webview_window("main") else {
+            return;
+        };
+        #[cfg(windows)]
+        {
+            if let Ok(hwnd) = window.hwnd() {
+                unsafe {
+                    windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(
+                        hwnd.0 as windows_sys::Win32::Foundation::HWND,
+                        windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE,
+                    );
+                }
+                return;
+            }
+        }
+        let _ = window.show();
+    });
+}
+
+#[cfg(windows)]
+#[inline]
+fn clipboard_sequence_number() -> u32 {
+    unsafe { windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber() }
+}
+
+/// Starts a strictly passive, GGG ToS-safe background clipboard watcher thread
+/// plus a decoupled latest-wins HTTP worker thread so rapid Ctrl+C never stalls.
+/// Returns the wake handle for the worker slot so shutdown can wake it immediately.
 pub fn start_clipboard_watcher(
     app: AppHandle,
     stop_flag: Arc<AtomicBool>,
     base_url: String,
     auth_token: Option<String>,
-) {
+) -> Arc<(Mutex<Option<String>>, Condvar)> {
+    let slot: Arc<(Mutex<Option<String>>, Condvar)> = Arc::new((Mutex::new(None), Condvar::new()));
+
+    // Dedicated HTTP dispatch worker (latest-wins).
+    let worker_slot = Arc::clone(&slot);
+    let worker_stop = Arc::clone(&stop_flag);
     thread::Builder::new()
-        .name("exile-mcp-clipboard".to_string())
+        .name("exile-mcp-inspect-worker".to_string())
         .spawn(move || {
             let agent = ureq::AgentBuilder::new().timeout(HTTP_TIMEOUT).build();
             let inspect_url = format!("{}/api/inspect", base_url.trim_end_matches('/'));
-            let mut clipboard = arboard::Clipboard::new().ok();
+            let (lock, cvar) = &*worker_slot;
+
+            loop {
+                let next_text = {
+                    let mut guard = match lock.lock() {
+                        Ok(g) => g,
+                        Err(e) => e.into_inner(),
+                    };
+                    while guard.is_none() && !worker_stop.load(Ordering::Relaxed) {
+                        let (g, _) = match cvar.wait_timeout(guard, Duration::from_millis(250)) {
+                            Ok(res) => res,
+                            Err(e) => e.into_inner(),
+                        };
+                        guard = g;
+                    }
+                    if worker_stop.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    guard.take()
+                };
+
+                if let Some(raw_text) = next_text {
+                    let payload = serde_json::json!({
+                        "rawText": raw_text,
+                        "broadcast": true,
+                        "source": "clipboard",
+                        "progressive": true
+                    });
+                    let _ = post_json(&agent, &inspect_url, auth_token.as_deref(), payload);
+                }
+            }
+        })
+        .expect("failed to spawn inspect worker thread");
+
+    // Fast clipboard watcher thread.
+    let watcher_slot = Arc::clone(&slot);
+    thread::Builder::new()
+        .name("exile-mcp-clipboard".to_string())
+        .spawn(move || {
+            let mut clipboard: Option<arboard::Clipboard> = None;
             let mut last_hash: Option<String> = None;
+            #[cfg(windows)]
+            let mut last_seq: Option<u32> = None;
+            #[cfg(windows)]
+            let mut pending_seq: Option<(u32, u8)> = None;
 
             while !stop_flag.load(Ordering::Relaxed) {
+                #[cfg(windows)]
+                let current_seq = {
+                    let seq = clipboard_sequence_number();
+                    if seq == 0 || last_seq == Some(seq) {
+                        thread::sleep(POLL_INTERVAL);
+                        continue;
+                    }
+                    seq
+                };
+
                 if clipboard.is_none() {
                     clipboard = arboard::Clipboard::new().ok();
                 }
 
-                if let Some(cb) = clipboard.as_mut() {
-                    if let Ok(text) = cb.get_text() {
+                let read_result = match clipboard.as_mut() {
+                    Some(cb) => cb.get_text(),
+                    None => {
+                        thread::sleep(POLL_INTERVAL);
+                        continue;
+                    }
+                };
+
+                match read_result {
+                    Ok(text) => {
+                        #[cfg(windows)]
+                        {
+                            last_seq = Some(current_seq);
+                            pending_seq = None;
+                        }
                         if looks_like_poe2_item(&text) {
                             let digest = sha256_hex(&text);
                             if last_hash.as_deref() != Some(digest.as_str()) {
-                                let payload = serde_json::json!({
-                                    "rawText": text,
-                                    "broadcast": true,
-                                    "source": "clipboard"
-                                });
-                                if post_json(&agent, &inspect_url, auth_token.as_deref(), payload) {
-                                    last_hash = Some(digest);
-                                    if let Some(window) = app.get_webview_window("main") {
-                                        let _ = window.show();
-                                    }
+                                // Commit hash BEFORE HTTP dispatch to prevent retry storms.
+                                last_hash = Some(digest);
+
+                                // Show overlay immediately without stealing focus from PoE 2.
+                                show_overlay_no_activate(&app);
+
+                                // Overwrite any stale pending item (latest-wins).
+                                let (lock, cvar) = &*watcher_slot;
+                                if let Ok(mut guard) = lock.lock() {
+                                    *guard = Some(text);
+                                    cvar.notify_one();
                                 }
+                            }
+                        }
+                    }
+                    Err(arboard::Error::ContentNotAvailable)
+                    | Err(arboard::Error::ConversionFailure) => {
+                        // Non-text clipboard contents (e.g., screenshot); stop retrying this seq.
+                        #[cfg(windows)]
+                        {
+                            last_seq = Some(current_seq);
+                            pending_seq = None;
+                        }
+                    }
+                    Err(_) => {
+                        // Transient clipboard contention (e.g., PoE 2 finishing Ctrl+C).
+                        // Retry briefly, then commit sequence number to avoid lock spinning.
+                        #[cfg(windows)]
+                        {
+                            let retries = match pending_seq {
+                                Some((seq, count)) if seq == current_seq => count + 1,
+                                _ => 1,
+                            };
+                            if retries >= MAX_LOCK_RETRIES {
+                                last_seq = Some(current_seq);
+                                pending_seq = None;
+                            } else {
+                                pending_seq = Some((current_seq, retries));
                             }
                         }
                     }
@@ -163,6 +296,8 @@ pub fn start_clipboard_watcher(
             }
         })
         .expect("failed to spawn clipboard watcher thread");
+
+    slot
 }
 
 #[cfg(test)]

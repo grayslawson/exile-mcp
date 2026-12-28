@@ -404,27 +404,71 @@ function candidateLabel(target: string, resolved: string): string {
   return target === "luajit" ? `luajit (${resolved})` : resolved;
 }
 
+const LUAJIT_SEARCH_CACHE_TTL_MS = 60_000;
+const luajitSearchCache = new Map<string, { atMs: number; result: LuajitSearch }>();
+
+function luajitSearchCacheKey(env: Env): string {
+  return [
+    env === process.env ? "proc" : "custom",
+    env.LUAJIT ?? "",
+    env.PATH ?? env.Path ?? "",
+    env.PATHEXT ?? "",
+    env.EXILE_MCP_NO_SYSTEM_PROBE ?? "",
+    env.USERPROFILE ?? "",
+    env.LOCALAPPDATA ?? "",
+    env.HOME ?? "",
+    env.ProgramFiles ?? "",
+    env.ChocolateyInstall ?? "",
+  ].join("\0");
+}
+
+function cloneLuajitSearch(s: LuajitSearch): LuajitSearch {
+  return {
+    ...s,
+    probeFailures: s.probeFailures.map((f) => ({ ...f })),
+  };
+}
+
 /**
  * Finds a LuaJIT command. An explicit `LUAJIT` is trusted as-is (file path or PATH command) with no
  * `-v` probe, because PoB2 0.27 wrapper hosts around PoB's own lua51.dll often lack `-v`. Auto-detected
  * candidates (luajit on PATH, Windows installs) must answer `-v`; existing ones that fail are reported
  * with their probe reason instead of being skipped silently.
+ * Cached for 60s, invalidated whenever `LUAJIT`, `PATH`, or fallback env vars change.
  */
 export function searchLuajit(env: Env = process.env): LuajitSearch {
+  const key = luajitSearchCacheKey(env);
+  const now = Date.now();
+  const cached = luajitSearchCache.get(key);
+  if (cached && now - cached.atMs < LUAJIT_SEARCH_CACHE_TTL_MS) {
+    return cloneLuajitSearch(cached.result);
+  }
+
   const probeFailures: LuajitProbeFailure[] = [];
   const explicit = env.LUAJIT?.trim();
+  let result: LuajitSearch | null = null;
   if (explicit) {
     const resolved = resolveCommand(explicit, env);
-    if (resolved) return { luajit: resolved, probeFailures };
+    if (resolved) result = { luajit: resolved, probeFailures };
   }
-  for (const target of luajitCandidates(env)) {
-    const resolved = resolveCommand(target, env);
-    if (!resolved) continue;
-    const probe = probeLuajit(resolved, env);
-    if (probe.ok) return { luajit: resolved, probeFailures };
-    if (probe.found) probeFailures.push({ candidate: candidateLabel(target, resolved), reason: probe.reason });
+  if (!result) {
+    for (const target of luajitCandidates(env)) {
+      const resolved = resolveCommand(target, env);
+      if (!resolved) continue;
+      const probe = probeLuajit(resolved, env);
+      if (probe.ok) {
+        result = { luajit: resolved, probeFailures };
+        break;
+      }
+      if (probe.found) probeFailures.push({ candidate: candidateLabel(target, resolved), reason: probe.reason });
+    }
   }
-  return { luajit: null, ...(explicit ? { explicitMissing: explicit } : {}), probeFailures };
+  if (!result) {
+    result = { luajit: null, ...(explicit ? { explicitMissing: explicit } : {}), probeFailures };
+  }
+  if (luajitSearchCache.size >= 32) luajitSearchCache.clear();
+  luajitSearchCache.set(key, { atMs: now, result });
+  return cloneLuajitSearch(result);
 }
 
 /** LUAJIT env (trusted), then luajit on PATH, then the usual Windows installs (scoop, winget, Program Files, chocolatey). */
@@ -484,6 +528,25 @@ interface ProbeOutcome {
 const PROBE_TIMEOUT_MS = 60_000;
 const luajitVersionCache = new Map<string, LuajitVersion | null>();
 const localProbeCache = new Map<string, ProbeOutcome>();
+const gameVersionsTreesCache = new Map<string, { mtimeMs: number; trees: string[] }>();
+
+function readGameVersionsTrees(src: string): string[] {
+  const gvPath = join(src, "GameVersions.lua");
+  let mtimeMs = 0;
+  try {
+    mtimeMs = statSync(gvPath, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  } catch {
+    // ignore missing/unreadable file
+  }
+  const cached = gameVersionsTreesCache.get(src);
+  if (cached && cached.mtimeMs === mtimeMs) return [...cached.trees];
+  const gv = (() => { try { return readFileSync(gvPath, "utf8"); } catch { return ""; } })();
+  const list = /treeVersionList\s*=\s*\{([^}]*)\}/.exec(gv);
+  const trees = list ? [...list[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!) : [];
+  if (gameVersionsTreesCache.size >= 32) gameVersionsTreesCache.clear();
+  gameVersionsTreesCache.set(src, { mtimeMs, trees });
+  return [...trees];
+}
 
 function fileStamp(path: string): string {
   try {
@@ -570,9 +633,7 @@ export async function engineStatus(
       return { available: true, mode: "http", detail: `${cfg.url} (version endpoint not reachable)` };
     }
   }
-  const gv = (() => { try { return readFileSync(join(cfg.src, "GameVersions.lua"), "utf8"); } catch { return ""; } })();
-  const list = /treeVersionList\s*=\s*\{([^}]*)\}/.exec(gv);
-  const trees = list ? [...list[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!) : [];
+  const trees = readGameVersionsTrees(cfg.src);
   const pob = { trees, ref: null as string | null };
   const treeHint = trees.includes("1_0")
     ? undefined

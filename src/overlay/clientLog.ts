@@ -177,6 +177,24 @@ export function extractTradeWhisperMeta(message: string): {
   return { isTradeWhisper: Boolean(itemName), itemName, priceNote };
 }
 
+function mightBeTrackedClientLogLine(line: string): boolean {
+  const lower = line.toLowerCase();
+  return (
+    lower.includes("you have entered") ||
+    lower.includes("[loading screen]") ||
+    lower.includes("generating level") ||
+    lower.includes("is now level") ||
+    lower.includes("has been slain") ||
+    lower.includes("@from") ||
+    lower.includes("@to") ||
+    lower.includes("trade accepted") ||
+    lower.includes("trade cancelled") ||
+    lower.includes("passive skill id:") ||
+    lower.includes("log file opening") ||
+    (lower.includes("async") && lower.includes("connecting"))
+  );
+}
+
 /**
  * Parses a single PoE 2 `Client.txt` line into a structured event, or returns `null`
  * if the line is empty or not one of the tracked event types.
@@ -187,6 +205,8 @@ export function parseClientLogLine(line: string): ClientLogEvent | null {
   const raw = line.replace(/\r?\n$/, "");
   const trimmed = raw.trim();
   if (!trimmed) return null;
+  // Cheap pre-filter so noisy shader/audio/graphics lines skip all 13 regexes.
+  if (!mightBeTrackedClientLogLine(trimmed)) return null;
 
   let timestamp = "";
   let body = trimmed;
@@ -351,11 +371,40 @@ export function parseClientLogLine(line: string): ClientLogEvent | null {
   return null;
 }
 
+const PATH_DISCOVERY_CACHE_TTL_MS = 5 * 60_000;
+const steamLibraryRootsCache = new Map<string, { atMs: number; roots: string[] }>();
+const defaultClientLogPathsCache = new Map<string, { atMs: number; paths: string[] }>();
+
+function pathDiscoveryCacheKey(opts: ClientLogPathOptions): string {
+  const env = opts.env ?? process.env;
+  const platform = opts.platform ?? process.platform;
+  const home =
+    opts.homeDir?.trim() ||
+    (platform === "win32"
+      ? env.USERPROFILE?.trim() || env.HOME?.trim()
+      : env.HOME?.trim() || env.USERPROFILE?.trim()) ||
+    homedir();
+  return [
+    platform,
+    home,
+    env["ProgramFiles(x86)"] ?? "",
+    env.ProgramFiles ?? "",
+    env.EXILE_MCP_CLIENT_TXT ?? "",
+  ].join("\0");
+}
+
 /**
  * Parses Steam `libraryfolders.vdf` across Windows, Linux, and Flatpak Steam installs
- * to discover custom Steam library root directories.
+ * to discover custom Steam library root directories. Cached for 5 minutes per env signature.
  */
 export function discoverSteamLibraryRoots(opts: ClientLogPathOptions = {}): string[] {
+  const cacheKey = pathDiscoveryCacheKey(opts);
+  const now = Date.now();
+  const cached = steamLibraryRootsCache.get(cacheKey);
+  if (cached && now - cached.atMs < PATH_DISCOVERY_CACHE_TTL_MS) {
+    return [...cached.roots];
+  }
+
   const env = opts.env ?? process.env;
   const platform = opts.platform ?? process.platform;
   const pathLib = platform === "win32" ? win32Path : posixPath;
@@ -433,7 +482,9 @@ export function discoverSteamLibraryRoots(opts: ClientLogPathOptions = {}): stri
     }
   }
 
-  return roots;
+  if (steamLibraryRootsCache.size >= 32) steamLibraryRootsCache.clear();
+  steamLibraryRootsCache.set(cacheKey, { atMs: now, roots });
+  return [...roots];
 }
 
 /**
@@ -471,6 +522,13 @@ export function validateClientLogOverridePath(
  * Grinding Gear Games install locations.
  */
 export function getDefaultClientLogPaths(opts: ClientLogPathOptions = {}): string[] {
+  const cacheKey = pathDiscoveryCacheKey(opts);
+  const now = Date.now();
+  const cached = defaultClientLogPathsCache.get(cacheKey);
+  if (cached && now - cached.atMs < PATH_DISCOVERY_CACHE_TTL_MS) {
+    return [...cached.paths];
+  }
+
   const env = opts.env ?? process.env;
   const platform = opts.platform ?? process.platform;
   const pathLib = platform === "win32" ? win32Path : posixPath;
@@ -559,7 +617,9 @@ export function getDefaultClientLogPaths(opts: ClientLogPathOptions = {}): strin
     seen.add(key);
     deduped.push(normalized);
   }
-  return deduped;
+  if (defaultClientLogPathsCache.size >= 32) defaultClientLogPathsCache.clear();
+  defaultClientLogPathsCache.set(cacheKey, { atMs: now, paths: deduped });
+  return [...deduped];
 }
 
 /**
@@ -929,12 +989,23 @@ export function createClientLogTailer(
     pollNow();
   }
 
+  let watchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleWatchPoll = () => {
+    if (stopped) return;
+    if (watchDebounceTimer) clearTimeout(watchDebounceTimer);
+    watchDebounceTimer = setTimeout(() => {
+      watchDebounceTimer = null;
+      if (!stopped) pollNow();
+    }, 80);
+    watchDebounceTimer.unref?.();
+  };
+
   const attachWatcher = () => {
     if (stopped || watcher) return;
     try {
       if (existsSync(resolvedPath)) {
         watcher = watch(resolvedPath, { persistent: false }, () => {
-          pollNow();
+          scheduleWatchPoll();
         });
         watcher.on("error", () => {
           try {
@@ -964,6 +1035,10 @@ export function createClientLogTailer(
       if (stopped) return;
       stopped = true;
       clearInterval(timer);
+      if (watchDebounceTimer) {
+        clearTimeout(watchDebounceTimer);
+        watchDebounceTimer = null;
+      }
       if (watcher) {
         try {
           watcher.close();
