@@ -1046,3 +1046,67 @@ Implicits: 0</Item>
     expect(maelstrom?.detail).toMatch(/unblockable Chaos/i);
   });
 });
+
+describe("Bonded Shaman-only guard, Sand of the Dunes tag note, and stale XML phrasing", () => {
+  it("flags Bonded: rune lines INACTIVE on non-Shaman ascendancies and allows them on Shaman", () => {
+    const mkXml = (className: string, ascendancy: string) => `<PathOfBuilding2>
+      <Build className="${className}" ascendClassName="${ascendancy}" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true"><Gem nameSpec="Cyclone" level="20" quality="20" enabled="true"/></Skill>
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Rune Blade
+Vaal Greatsword
+Implicits: 0
+{enchant}{rune}Bonded: 20% increased Armour Break</Item>
+        <ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="400000"/>
+      <PlayerStat stat="TotalEHP" value="25000"/>
+      <PlayerStat stat="Life" value="3000"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const nonShaman = auditPobBuild(parsePobBuild(mkXml("Duelist", "Master at Arms")));
+    expect(nonShaman.gear_summary.notable_interactions.some((n) => /INACTIVE Bonded:.*CanUseBonded = false/i.test(n))).toBe(true);
+    expect(nonShaman.inflation_flags.some((f) => f.flag === "inactive_bonded_rune")).toBe(true);
+
+    const shaman = auditPobBuild(parsePobBuild(mkXml("Druid", "Shaman")));
+    expect(shaman.gear_summary.notable_interactions.some((n) => /INACTIVE Bonded:/i.test(n))).toBe(false);
+    expect(shaman.inflation_flags.some((f) => f.flag === "inactive_bonded_rune")).toBe(false);
+  });
+
+  it("notes Sand of the Dunes lacks Melee tag/quality and phrases SpiritUnreserved < 0 and set1/set2 overlap as verify in-game", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true" source="Tree:30726" set1="true" set2="true">
+          <Gem nameSpec="Sand of the Dunes" level="20" quality="0" enabled="true"/>
+        </Skill>
+      </Skills>
+      <PlayerStat stat="CombinedDPS" value="500000"/>
+      <PlayerStat stat="TotalEHP" value="30000"/>
+      <PlayerStat stat="Life" value="3000"/>
+      <PlayerStat stat="Spirit" value="100"/>
+      <PlayerStat stat="SpiritUnreserved" value="-12"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const parsed = parsePobBuild(xml);
+    expect(parsed.skillGroups[0]?.weaponSets).toEqual([1, 2]);
+    expect(parsed.skillGroups[0]?.staleSetFlagOverlap).toBe(true);
+
+    const audit = auditPobBuild(parsed);
+    expect(audit.gear_summary.notable_interactions.some((n) => /Sand of the Dunes.*Gemcutter's Prisms.*Attack Skills.*NOT.*Melee/i.test(n))).toBe(true);
+    expect(audit.gear_summary.notable_interactions.some((n) => /set1="true" set2="true".*verify weapon-set bindings? in-game \(PoB2 XML imports can be stale\)/i.test(n))).toBe(true);
+    expect(audit.bottlenecks.some((b) => /Negative unreserved Spirit \(-12 Spirit over-reserved\).*verify in-game \(PoB2 XML imports can be stale\)/i.test(b.issue))).toBe(true);
+    expect(audit.bottlenecks.some((b) => /0% quality.*Sand of the Dunes/i.test(b.issue))).toBe(false);
+  });
+});

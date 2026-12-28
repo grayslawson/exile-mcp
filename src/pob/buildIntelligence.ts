@@ -1,6 +1,7 @@
 import { isBurstOrNonAsScalingSkill } from "./jewels.js";
 import {
   extractBuildDps,
+  isUnsetRing,
   pickPositiveStat,
   pickStat,
   type ParsedPobBuild,
@@ -69,6 +70,12 @@ export interface SlotReplacementFloors {
   spirit: number;
 }
 
+export interface SlotAttributeFloors {
+  str: number;
+  dex: number;
+  int: number;
+}
+
 export interface SlotConstraint {
   slot: string;
   item_name: string;
@@ -76,6 +83,10 @@ export interface SlotConstraint {
   lock_status: SlotLockStatus;
   contributed: SlotStatContribution;
   replacement_floors: SlotReplacementFloors;
+  /** Minimum Str/Dex/Int a replacement must provide to keep attribute requirements met. */
+  attribute_floors?: SlotAttributeFloors;
+  /** Functional base lock reason when the base itself grants a critical slot (e.g. Unset Ring +1 Skill Slot). */
+  functional_base_lock?: string;
   warnings: string[];
 }
 
@@ -90,6 +101,17 @@ export interface SlotConstraintLedger {
     dex: number;
     int: number;
   };
+  /** Str/Dex/Int headroom (`current - required`) and active requirements. */
+  attribute_headroom?: {
+    str: number;
+    dex: number;
+    int: number;
+    req_str: number;
+    req_dex: number;
+    req_int: number;
+  };
+  /** Warning when Intelligence headroom is tight and swapping to high-Int ES bases risks bricking gear. */
+  es_int_risk_warning?: string;
   by_slot: Record<string, SlotConstraint>;
 }
 
@@ -247,12 +269,48 @@ function parseNumericToken(raw: string): number {
   return numMatch ? Number(numMatch[1]) : 0;
 }
 
-function cleanModForParsing(line: string): string {
-  return line
+/** Only Shaman characters (`CanUseBonded = true`) activate `Bonded:` rune modifiers in PoE 2 1.0.1. */
+export function canUseBondedRunes(build: Pick<ParsedPobBuild, "ascendancy">): boolean {
+  return /\bshaman\b/i.test(build.ascendancy ?? "");
+}
+
+/** Extracts deduplicated tag-stripped `Bonded:` rune modifier lines from an item. */
+export function extractBondedModLines(item: PobItemSlot): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const raw = item.raw ?? "";
+  const candidates: string[] = [...(item.implicits ?? []), ...(item.explicits ?? [])];
+  if (raw) {
+    const impMatch = raw.match(/^Implicits:\s*\d+\s*\r?\n([\s\S]*)$/im);
+    if (impMatch?.[1]) candidates.push(...impMatch[1].split(/\r?\n/));
+  }
+  for (const line of candidates) {
+    const stripped = line
+      .replace(/<ModRange\b[^>]*\/?>/gi, "")
+      .replace(/\{[^}]*\}/g, "")
+      .trim();
+    if (!/^\s*Bonded:\s*/i.test(stripped)) continue;
+    const key = stripped.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(stripped);
+  }
+  return out;
+}
+
+const TIGHT_INT_HEADROOM_THRESHOLD = 25;
+const ARMOUR_OR_ES_SLOT_RE = /^(?:Body Armour|Helmet|Gloves|Boots|Weapon 2)$/i;
+
+function cleanModForParsing(line: string, allowBonded = true): string | null {
+  const stripped = line
     .replace(/<ModRange\b[^>]*\/?>/gi, "")
     .replace(/\{[^}]*\}/g, "")
-    .replace(/^\s*Bonded:\s*/i, "")
     .trim();
+  if (/^\s*Bonded:\s*/i.test(stripped)) {
+    if (!allowBonded) return null;
+    return stripped.replace(/^\s*Bonded:\s*/i, "").trim();
+  }
+  return stripped;
 }
 
 const SIGNED_VALUE_PATTERN = "([+-]?(?:\\(\\s*-?\\d+(?:\\.\\d+)?\\s*(?:-|to|–)\\s*-?\\d+(?:\\.\\d+)?\\s*\\)|\\d+(?:\\.\\d+)?))";
@@ -261,8 +319,9 @@ function parseSingleModContribution(
   rawLine: string,
   item: PobItemSlot,
   out: SlotStatContribution,
+  allowBonded = true,
 ): void {
-  const line = cleanModForParsing(rawLine);
+  const line = cleanModForParsing(rawLine, allowBonded);
   if (!line) return;
 
   // Ignore enemy/minion/conditional-offense lines that do not grant player defensive stats or attributes
@@ -413,7 +472,7 @@ function roundContribution(c: SlotStatContribution): SlotStatContribution {
   };
 }
 
-function parseItemContribution(item: PobItemSlot): SlotStatContribution {
+function parseItemContribution(item: PobItemSlot, allowBonded = true): SlotStatContribution {
   const out = zeroContribution();
   const raw = item.raw ?? "";
 
@@ -435,7 +494,7 @@ function parseItemContribution(item: PobItemSlot): SlotStatContribution {
   }
 
   for (const line of modLines) {
-    parseSingleModContribution(line, item, out);
+    parseSingleModContribution(line, item, out, allowBonded);
   }
 
   // If raw does NOT already contain {rune} expanded lines, supplement known socketed rune bonuses
@@ -1041,6 +1100,18 @@ export function detectBuildInteractions(
     );
   }
 
+  // 15. Unset Ring functional base lock (+1 additional Skill Slot)
+  for (const item of build.items) {
+    if (isFlaskOrCharmSlot(item.slot) || isInactiveSwapSlot(item.slot, item, build)) continue;
+    if (!isUnsetRing(item)) continue;
+    setSlotLock(
+      slot_locks,
+      item.slot,
+      "build_defining",
+      `Unset Ring (${item.base}) grants 1 additional Skill Slot — do not swap to a non-Unset base without freeing a skill slot.`,
+    );
+  }
+
   // Populate default locks for all non-flask/non-charm active main gear slots
   for (const item of build.items) {
     if (isFlaskOrCharmSlot(item.slot)) continue;
@@ -1164,9 +1235,23 @@ export function computeSlotConstraints(
   const currentStr = Math.round(structured?.str ?? pickStat(rawStats, "Str"));
   const currentDex = Math.round(structured?.dex ?? pickStat(rawStats, "Dex"));
   const currentInt = Math.round(structured?.int ?? pickStat(rawStats, "Int"));
+  const allowBonded = canUseBondedRunes(build);
   const reqStr = Math.round(pickStat(rawStats, "ReqStr"));
   const reqDex = Math.round(pickStat(rawStats, "ReqDex"));
   const reqInt = Math.round(pickStat(rawStats, "ReqInt"));
+
+  const attribute_headroom: NonNullable<SlotConstraintLedger["attribute_headroom"]> = {
+    str: currentStr - reqStr,
+    dex: currentDex - reqDex,
+    int: currentInt - reqInt,
+    req_str: reqStr,
+    req_dex: reqDex,
+    req_int: reqInt,
+  };
+  const intHeadroomTight = reqInt > 0 && attribute_headroom.int <= TIGHT_INT_HEADROOM_THRESHOLD;
+  const es_int_risk_warning = intHeadroomTight
+    ? `Tight Intelligence headroom (${attribute_headroom.int >= 0 ? `+${attribute_headroom.int}` : attribute_headroom.int} above ${reqInt} Int req) — avoid swapping to high-Int pure Energy Shield bases without adding Intelligence.`
+    : undefined;
 
   const current_caps: SlotConstraintLedger["current_caps"] = {
     fire_overcap: Math.round(fireUncapped - RES_CAP_TARGET),
@@ -1194,14 +1279,14 @@ export function computeSlotConstraints(
     if (isFlaskOrCharmSlot(item.slot)) continue;
     if (isInactiveSwapSlot(item.slot, item, build)) continue;
 
-    let contributed = parseItemContribution(item);
+    let contributed = parseItemContribution(item, allowBonded);
     const warnings: string[] = [];
 
     // Kalandra's Touch mirrors the opposite ring
     if (kalandraSlot && item.slot === kalandraSlot) {
       const mirroredRing = item.slot === "Ring 1" ? ring2 : ring1;
       if (mirroredRing) {
-        contributed = parseItemContribution(mirroredRing);
+        contributed = parseItemContribution(mirroredRing, allowBonded);
         warnings.push(
           `Kalandra's Touch mirrors ${mirroredRing.slot} (${mirroredRing.name}) — unequipping loses a full mirrored copy of ${mirroredRing.slot}'s stats.`,
         );
@@ -1210,6 +1295,23 @@ export function computeSlotConstraints(
       warnings.push(
         `Mirrored by Kalandra's Touch in ${kalandraSlot} — every resistance/attribute/life change on ${item.slot} counts 2x.`,
       );
+    }
+
+    // Bonded: rune modifiers are strictly Shaman-only (CanUseBonded = false for all other ascendancies)
+    if (!allowBonded) {
+      const bondedLines = extractBondedModLines(item);
+      if (bondedLines.length > 0) {
+        warnings.push(
+          `INACTIVE Bonded: ${bondedLines[0]} (CanUseBonded = false on ${build.ascendancy || "None"}).`,
+        );
+      }
+    }
+
+    const functional_base_lock = isUnsetRing(item)
+      ? `Functional base lock: ${item.base} grants 1 additional Skill Slot — do not swap to a non-Unset ring base without freeing a skill slot.`
+      : undefined;
+    if (functional_base_lock) {
+      warnings.push(functional_base_lock);
     }
 
     const afterFire = Math.round(fireUncapped - contributed.fire_res);
@@ -1226,6 +1328,12 @@ export function computeSlotConstraints(
         unreservedSpirit !== null
           ? Math.max(0, -(unreservedSpirit - contributed.spirit))
           : 0,
+    };
+
+    const attribute_floors: SlotAttributeFloors = {
+      str: reqStr > 0 ? Math.max(0, reqStr - (currentStr - contributed.str)) : 0,
+      dex: reqDex > 0 ? Math.max(0, reqDex - (currentDex - contributed.dex)) : 0,
+      int: reqInt > 0 ? Math.max(0, reqInt - (currentInt - contributed.int)) : 0,
     };
 
     const resDrops: string[] = [];
@@ -1273,9 +1381,15 @@ export function computeSlotConstraints(
       );
     }
 
+    if (intHeadroomTight && ARMOUR_OR_ES_SLOT_RE.test(item.slot)) {
+      warnings.push(
+        `Tight Int headroom (${attribute_headroom.int >= 0 ? `+${attribute_headroom.int}` : attribute_headroom.int} vs ${reqInt} req) — avoid high-Int ES bases.`,
+      );
+    }
+
     const lock = resolvedInteractions.slot_locks[item.slot];
     const lock_status: SlotLockStatus = lock?.status ?? "replaceable";
-    if (lock_status === "build_defining" && lock) {
+    if (lock_status === "build_defining" && lock && !functional_base_lock) {
       warnings.push(`Locked slot (${item.name}): ${lock.reason}`);
     }
 
@@ -1286,9 +1400,16 @@ export function computeSlotConstraints(
       lock_status,
       contributed,
       replacement_floors,
+      attribute_floors,
+      ...(functional_base_lock ? { functional_base_lock } : {}),
       warnings,
     };
   }
 
-  return { current_caps, by_slot };
+  return {
+    current_caps,
+    attribute_headroom,
+    ...(es_int_risk_warning ? { es_int_risk_warning } : {}),
+    by_slot,
+  };
 }

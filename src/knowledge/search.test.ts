@@ -495,6 +495,50 @@ describe("knowledge search & explainMechanic", () => {
       expect(searchKnowledge("map res penalty 135%").results[0]?.id).toBe("endgame-map-resistance-penalty");
     });
 
+    it("routes verified 1.0.1 rune, ascendancy skill, weapon set, tag, jewel cap & stun buildup queries accurately", () => {
+      const bonded = explainMechanic("Bonded rune modifiers Master at Arms Shaman");
+      expect(bonded.matched?.id).toBe("bonded-rune-modifiers-shaman-only-1-0-1");
+      expect(bonded.matched?.rules.join(" ")).toMatch(/CanUseBonded = false/);
+      expect(bonded.matched?.rules.join(" ")).toMatch(/Shaman-only/i);
+
+      const sand = explainMechanic("Sand of the Dunes Slumborn Cunning Melee Skills");
+      expect(sand.matched?.id).toBe("sand-of-the-dunes-slumborn-cunning-1-0-1");
+      const sandText = [sand.matched?.summary ?? "", ...(sand.matched?.rules ?? [])].join(" ");
+      expect(sandText).toMatch(/Tree:30726/);
+      expect(sandText).toMatch(/cannot be qualitied/i);
+      expect(sandText).toMatch(/\+Level of all Attack Skills/);
+      expect(sandText).toMatch(/\+Level of all Melee Skills.*does \*\*NOT\*\*/i);
+
+      const rigwald = explainMechanic("Rigwald's Ferocity Manifold Master Weapon Set II");
+      expect(rigwald.matched?.id).toBe("rigwalds-ferocity-manifold-master-weapon-sets-1-0-1");
+      const rigwaldText = [rigwald.matched?.summary ?? "", ...(rigwald.matched?.rules ?? [])].join(" ");
+      expect(rigwaldText).toMatch(/100 Dex/);
+      expect(rigwaldText).toMatch(/\+30% more Attack Speed \/ -15% less Damage/);
+      expect(rigwaldText).toMatch(/\+30% more Damage/);
+      expect(rigwaldText).toMatch(/31.*node IDs/);
+
+      const pursuit = explainMechanic("Pursuit III Shock and Awe Flesh Chunks");
+      expect(pursuit.matched?.id).toBe("pursuit-iii-shock-and-awe-flesh-chunks-1-0-1");
+      const pursuitText = [pursuit.matched?.summary ?? "", ...(pursuit.matched?.rules ?? [])].join(" ");
+      expect(pursuitText).toMatch(/Charged Bolts/);
+      expect(pursuitText).toMatch(/Attack.*Projectile/);
+
+      // Ensure bare "Flesh Chunks" continues to route to the skill-slot guardrail entry
+      expect(searchKnowledge("Flesh Chunks").results[0]?.id).toBe("item-ascendancy-granted-skills-slots-1-0");
+
+      const jewelCap = explainMechanic("rare jewel affix cap 2 prefixes 2 suffixes");
+      expect(jewelCap.matched?.id).toBe("jewel-affix-cap-1-0-1");
+      expect(jewelCap.matched?.rules.join(" ")).toMatch(/\+1 Prefix Modifier allowed/);
+
+      const stun = explainMechanic("Stun Buildup scaling Greater Stone Rune");
+      expect(stun.matched?.id).toBe("stun-buildup-scaling-1-0-1");
+      const stunText = [stun.matched?.summary ?? "", ...(stun.matched?.rules ?? [])].join(" ");
+      expect(stunText).toMatch(/\+50%.*more.*Physical/i);
+      expect(stunText).toMatch(/\+50%.*more.*Melee/i);
+      expect(stunText).toMatch(/\+40%.*per weapon/i);
+      expect(stunText).toMatch(/\+80%.*dual-wielded/i);
+    });
+
     it("rejects empty and whitespace-only queries with a validation error", () => {
       for (const q of ["", "   ", "\t\n"]) {
         expect(() => searchKnowledge(q)).toThrow(KnowledgeQueryError);

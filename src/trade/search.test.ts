@@ -17,6 +17,7 @@ import {
   normalizeTrade2Item,
   parseRateLimitHeaders,
   relaxTrade2QueryStatRanges,
+  relaxTrade2QueryStatRangesSoft,
   resetTrade2RateLimitState,
   resetTradeRateLimitState,
   sanitizeDirectAccountForUrl,
@@ -2104,8 +2105,8 @@ describe("trade2 search resilience: stats failure, raw IDs, candidates, wait cap
         if (sent.length === 1) {
           return new Response(JSON.stringify({ id: "EMPTY1", total: 0, result: [] }), { status: 200 });
         }
-        // Step 1 (stat_ranges) returns listings.
-        expect(hasMin).toBe(false);
+        // Step 1 (stat_ranges_soft) scales min: 10 down by ~20% to min: 8 before stripping mins.
+        expect(body.query.stats?.[0]?.filters[0]?.value?.min).toBe(8);
         return new Response(JSON.stringify({ id: "RLX1", total: 2, result: ["r1", "r2"] }), { status: 200 });
       }
       return new Response(
@@ -2126,15 +2127,17 @@ describe("trade2 search resilience: stats failure, raw IDs, candidates, wait cap
     expect(sent).toHaveLength(2);
     expect(res.total).toBe(2);
     expect(res.items).toHaveLength(2);
-    expect(res.recovery?.applied).toBe("stat_ranges");
-    expect(res.recovery?.attempts).toEqual([{ step: "stat_ranges", total: 2 }]);
+    expect(res.recovery?.applied).toBe("stat_ranges_soft");
+    expect(res.recovery?.attempts).toEqual([{ step: "stat_ranges_soft", total: 2 }]);
     expect(res.recovery?.relaxed_total).toBe(2);
     expect(res.recovery?.relaxed_query).toBeDefined();
-    expect(JSON.stringify(res.recovery?.relaxed_query)).not.toContain("\"min\"");
+    expect(
+      (res.recovery?.relaxed_query as { query: { stats: Array<{ filters: Array<{ value?: { min?: number } }> }> } }).query.stats[0]?.filters[0]?.value?.min,
+    ).toBe(8);
     expect(res.recovery?.relaxed_trade_url).toContain("pathofexile.com/trade2/search/poe2/");
     expect(res.relaxed_query).toEqual(res.recovery?.relaxed_query);
     expect(res.relaxed_total).toBe(2);
-    expect(res.warnings.some((w) => /relaxed it at step "stat_ranges"/i.test(w))).toBe(true);
+    expect(res.warnings.some((w) => /relaxed it at step "stat_ranges_soft"/i.test(w))).toBe(true);
 
     // zero_result_recovery: false skips the ladder entirely.
     clearTrade2SearchCache();
@@ -2169,7 +2172,15 @@ describe("trade2 search resilience: stats failure, raw IDs, candidates, wait cap
       }
       if (url.includes("/api/trade2/search/")) {
         posts++;
-        return new Response(JSON.stringify({ id: `E${posts}`, total: 0, result: [] }), { status: 200 });
+        return new Response(JSON.stringify({ id: `E${posts}`, total: 0, result: [] }), {
+          status: 200,
+          headers: {
+            "x-rate-limit-policy": "trade-search-request-limit",
+            "x-rate-limit-rules": "Ip",
+            "x-rate-limit-ip": "10:10:60",
+            "x-rate-limit-ip-state": `${posts}:10:0`,
+          },
+        });
       }
       return new Response(JSON.stringify({ result: [] }), { status: 200 });
     };
@@ -2177,10 +2188,15 @@ describe("trade2 search resilience: stats failure, raw IDs, candidates, wait cap
       { base_type: "Breach Ring", stats: [{ text: "#% increased Attack Speed", min: 10 }] },
       { fetchImpl: mockFetch, bypassCache: true, noCache: true, zeroResultRecovery: true, sleepImpl: async () => {} },
     );
-    expect(posts).toBe(4); // original + stat_ranges + stat_set + base_type
+    expect(posts).toBe(5); // original + stat_ranges_soft + stat_ranges + stat_set + base_type
     expect(res.total).toBe(0);
     expect(res.recovery?.applied).toBeUndefined();
-    expect(res.recovery?.attempts.map((a) => a.step)).toEqual(["stat_ranges", "stat_set", "base_type"]);
+    expect(res.recovery?.attempts.map((a) => a.step)).toEqual([
+      "stat_ranges_soft",
+      "stat_ranges",
+      "stat_set",
+      "base_type",
+    ]);
     expect(res.recovery?.attempts.every((a) => a.total === 0)).toBe(true);
     expect(res.recovery?.closest_base_types?.length).toBeGreaterThan(0);
     expect(res.recovery?.closest_base_types).not.toContain("Breach Ring");
@@ -2953,5 +2969,233 @@ describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
     } as Parameters<typeof scoreItemLocally>[0];
     const scored = scoreItemLocally(item, [{ id: "pseudo.pseudo_total_elemental_resistance", weight: 1 }]);
     expect(scored.weighted_score).toBe(30);
+  });
+
+  it("relaxTrade2QueryStatRangesSoft scales numeric min bounds down ~20% floored (min >= 1) and preserves max, weight, trade_filters, and small integers", () => {
+    const payload = {
+      query: {
+        stats: [
+          {
+            type: "and",
+            filters: [
+              { id: "explicit.stat_124131830", value: { min: 4 } }, // small integer floor (< 10) preserved
+              { id: "explicit.stat_681332047", value: { min: 15, max: 25 } }, // 15 * 0.8 = 12, max kept
+              { id: "explicit.stat_731781020", value: { min: 1.5 } }, // floor(1.2) = 1
+              { id: "explicit.stat_2923486259", value: { min: 23, weight: 2 } }, // floor(18.4) = 18, weight kept
+              { id: "explicit.stat_3299347043", value: { max: 100 } }, // max-only untouched
+            ],
+          },
+        ],
+        filters: {
+          equipment_filters: {
+            filters: {
+              ar: { min: 1 },
+              dps: { min: 450, max: 600 },
+            },
+          },
+          trade_filters: {
+            filters: {
+              price: { min: 10, max: 50 },
+            },
+          },
+        },
+      },
+    };
+
+    const soft = relaxTrade2QueryStatRangesSoft(payload) as {
+      query: {
+        stats: Array<{ filters: Array<{ id: string; value?: Record<string, number> }> }>;
+        filters: {
+          equipment_filters: { filters: Record<string, Record<string, number>> };
+          trade_filters: { filters: Record<string, Record<string, number>> };
+        };
+      };
+    };
+    const statFilters = soft.query.stats[0]!.filters;
+    expect(statFilters[0]).toEqual({ id: "explicit.stat_124131830", value: { min: 4 } });
+    expect(statFilters[1]).toEqual({ id: "explicit.stat_681332047", value: { min: 12, max: 25 } });
+    expect(statFilters[2]).toEqual({ id: "explicit.stat_731781020", value: { min: 1 } });
+    expect(statFilters[3]).toEqual({ id: "explicit.stat_2923486259", value: { min: 18, weight: 2 } });
+    expect(statFilters[4]).toEqual({ id: "explicit.stat_3299347043", value: { max: 100 } });
+    expect(soft.query.filters.equipment_filters.filters.ar).toEqual({ min: 1 });
+    expect(soft.query.filters.equipment_filters.filters.dps).toEqual({ min: 360, max: 600 });
+    expect(soft.query.filters.trade_filters.filters.price).toEqual({ min: 10, max: 50 });
+  });
+
+  it("falls through from stat_ranges_soft to stat_ranges when softened bounds still return 0 listings", async () => {
+    clearTrade2StatsCache();
+    const sent: Array<{ query: { stats?: Array<{ filters: Array<{ value?: { min?: number } }> }> } }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = urlOf(input);
+      if (url.includes("/api/trade2/search/")) {
+        const body = JSON.parse(String(init?.body));
+        sent.push(body);
+        if (sent.length <= 2) {
+          return new Response(JSON.stringify({ id: `E${sent.length}`, total: 0, result: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ id: "RLX2", total: 1, result: ["r1"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [{ id: "r1", listing: { price: { amount: 5, currency: "exalted" } }, item: { baseType: "Gold Ring" } }],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await searchTrade2(
+      { base_type: "Gold Ring", stats: [{ text: "#% increased Attack Speed", min: 20 }] },
+      { fetchImpl: mockFetch, bypassCache: true, noCache: true, zeroResultRecovery: true, sleepImpl: async () => {} },
+    );
+    expect(sent).toHaveLength(3);
+    expect(sent[0]?.query.stats?.[0]?.filters[0]?.value?.min).toBe(20);
+    expect(sent[1]?.query.stats?.[0]?.filters[0]?.value?.min).toBe(16);
+    expect(sent[2]?.query.stats?.[0]?.filters[0]?.value?.min).toBeUndefined();
+    expect(res.recovery?.applied).toBe("stat_ranges");
+    expect(res.recovery?.attempts).toEqual([
+      { step: "stat_ranges_soft", total: 0 },
+      { step: "stat_ranges", total: 1 },
+    ]);
+  });
+
+  it("emits broad-search precision warnings above 500 listings and at the 10,000 cap", async () => {
+    const makeFetch = (total: number): typeof fetch => async (input) => {
+      const url = urlOf(input);
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: `B${total}`, total, result: ["id1"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [{ id: "id1", listing: { price: { amount: 1, currency: "exalted" } }, item: { baseType: "Gold Ring" } }],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const ok = await searchTrade2(
+      { category: "accessory.ring", limit: 1 },
+      { fetchImpl: makeFetch(500), bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(ok.warnings.some((w) => /broad search/i.test(w))).toBe(false);
+
+    const broad = await searchTrade2(
+      { category: "accessory.ring", limit: 1 },
+      { fetchImpl: makeFetch(1234), bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(broad.warnings.some((w) => /broad search returned 1,234 listings \(>500\)/i.test(w))).toBe(true);
+    for (const w of broad.warnings) expect(checkPoe2Copy(w).ok).toBe(true);
+
+    const capped = await searchTrade2(
+      { category: "accessory.ring", limit: 1 },
+      { fetchImpl: makeFetch(10_000), bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(capped.warnings.some((w) => /hit the 10,000\+ Trade2 listing cap/i.test(w))).toBe(true);
+    for (const w of capped.warnings) expect(checkPoe2Copy(w).ok).toBe(true);
+  });
+
+  it("warns on rare Ruby/Sapphire/Emerald jewel searches requiring >=3 prefixes when <=2 results return", async () => {
+    const makeJewelFetch = (total: number, baseType: string, recoverTo?: number): typeof fetch => {
+      let calls = 0;
+      return async (input) => {
+        const url = urlOf(input);
+        if (url.includes("/api/trade2/search/")) {
+          calls++;
+          if (calls === 1) {
+            return new Response(
+              JSON.stringify({ id: "JW1", total, result: total > 0 ? ["j1"] : [] }),
+              { status: 200 },
+            );
+          }
+          const nextTotal = recoverTo ?? 0;
+          return new Response(
+            JSON.stringify({ id: "JW2", total: nextTotal, result: nextTotal > 0 ? ["j1"] : [] }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            result: [{ id: "j1", listing: { price: { amount: 2, currency: "divine" } }, item: { baseType } }],
+          }),
+          { status: 200 },
+        );
+      };
+    };
+
+    const ruby3Pre = await searchTrade2(
+      {
+        base_type: "Ruby",
+        rarity: "rare",
+        stats: [
+          { text: "#% increased Fire Damage" },
+          { text: "#% increased Area of Effect" },
+          { text: "#% increased Armour" },
+        ],
+        limit: 1,
+      },
+      { fetchImpl: makeJewelFetch(1, "Ruby"), bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(
+      ruby3Pre.warnings.some((w) => /rare Ruby jewels only roll 2 Prefixes \+ 2 Suffixes.*3 prefix modifiers.*\+1 Prefix Modifier allowed/i.test(w)),
+    ).toBe(true);
+    for (const w of ruby3Pre.warnings) expect(checkPoe2Copy(w).ok).toBe(true);
+
+    // Still warns even when zero_result_recovery relaxes the 0-hit original query to many listings.
+    resetTrade2RateLimitState();
+    const sapphireRecovered = await searchTrade2(
+      {
+        base_type: "Sapphire",
+        rarity: "rare",
+        stats: [
+          { text: "#% increased Cold Damage" },
+          { text: "#% increased maximum Energy Shield" },
+          { text: "#% increased Chaos Damage" },
+        ],
+        limit: 1,
+      },
+      {
+        fetchImpl: makeJewelFetch(0, "Sapphire", 45),
+        bypassCache: true,
+        noCache: true,
+        zeroResultRecovery: true,
+        sleepImpl: async () => {},
+      },
+    );
+    expect(
+      sapphireRecovered.warnings.some((w) => /rare Sapphire jewels only roll 2 Prefixes \+ 2 Suffixes/i.test(w)),
+    ).toBe(true);
+
+    // Does NOT warn on 2 prefixes + 1 suffix (legal rare Emerald jewel).
+    resetTrade2RateLimitState();
+    const emeraldLegal = await searchTrade2(
+      {
+        base_type: "Emerald",
+        rarity: "rare",
+        stats: [
+          { text: "#% increased Attack Damage" },
+          { text: "#% increased Lightning Damage" },
+          { text: "#% increased Attack Speed" },
+        ],
+        limit: 1,
+      },
+      { fetchImpl: makeJewelFetch(0, "Emerald"), bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(emeraldLegal.warnings.some((w) => /only roll 2 Prefixes \+ 2 Suffixes/i.test(w))).toBe(false);
+
+    // Does NOT warn on unique jewels.
+    resetTrade2RateLimitState();
+    const uniqueRuby = await searchTrade2(
+      {
+        base_type: "Ruby",
+        rarity: "unique",
+        stats: [
+          { text: "#% increased Fire Damage" },
+          { text: "#% increased Area of Effect" },
+          { text: "#% increased Armour" },
+        ],
+        limit: 1,
+      },
+      { fetchImpl: makeJewelFetch(1, "Ruby"), bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(uniqueRuby.warnings.some((w) => /only roll 2 Prefixes \+ 2 Suffixes/i.test(w))).toBe(false);
   });
 });

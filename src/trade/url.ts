@@ -1448,7 +1448,7 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
   {
     id: "explicit.stat_9187492",
     text: "# to Level of all Melee Skills",
-    aliases: ["level of all melee skills", "melee skills", "melee skill levels"],
+    aliases: ["level of all melee skills", "to level of all melee skills", "melee skills", "melee skill levels"],
   },
   {
     id: "explicit.stat_2162097452",
@@ -1463,7 +1463,7 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
   {
     id: "explicit.stat_3035140377",
     text: "# to Level of all Attack Skills",
-    aliases: ["level of all attack skills", "attack skills", "attack skill levels"],
+    aliases: ["level of all attack skills", "to level of all attack skills", "attack skills", "attack skill levels"],
   },
   {
     id: "explicit.stat_4283407333",
@@ -1840,6 +1840,20 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     id: "explicit.stat_239367161",
     text: "#% increased Stun Buildup",
     aliases: ["stun buildup"],
+  },
+  {
+    id: "explicit.stat_791928121",
+    text: "Causes #% increased Stun Buildup",
+    aliases: ["causes increased stun buildup"],
+  },
+  {
+    id: "explicit.stat_1876670776",
+    text: "Sand Disks have #% increased Area of Effect",
+    aliases: [
+      "sand disks area of effect",
+      "sand disk area of effect",
+      "sand disks increased area of effect",
+    ],
   },
   {
     id: "explicit.stat_473429811",

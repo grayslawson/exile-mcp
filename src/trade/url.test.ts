@@ -1626,4 +1626,36 @@ describe("extractStatValueFromTemplate, twin stat IDs, loose-match guards, and s
     const relicIds = relicQuery.query.stats[0]?.filters.map((f) => f.id) ?? [];
     expect(relicIds).toContain("sanctum.stat_1416455556");
   });
+
+  it("resolves verified PoE 2 1.0.1 stat phrases cleanly without over-matching", () => {
+    const lifeOnKill = resolveTrade2StatId("Recover #% of maximum Life on Kill");
+    expect(lifeOnKill?.id).toBe("explicit.stat_2023107756");
+    expect(lifeOnKill?.matchType).toBe("exact");
+
+    const causesStun = resolveTrade2StatId("Causes #% increased Stun Buildup");
+    expect(causesStun?.id).toBe("explicit.stat_791928121");
+    expect(causesStun?.matchType).toBe("exact");
+    // Distinct from generic #% increased Stun Buildup
+    expect(resolveTrade2StatId("#% increased Stun Buildup")?.id).toBe("explicit.stat_239367161");
+
+    const sandDisks = resolveTrade2StatId("Sand Disks have #% increased Area of Effect");
+    expect(sandDisks?.id).toBe("explicit.stat_1876670776");
+    expect(sandDisks?.matchType).toBe("exact");
+    expect(resolveTrade2StatId("sand disk area of effect")?.id).toBe("explicit.stat_1876670776");
+
+    const rageOnHit = resolveTrade2StatId("Gain # Rage on Melee Hit");
+    expect(rageOnHit?.id).toBe("explicit.stat_2709367754");
+    expect(rageOnHit?.matchType).toBe("exact");
+
+    const attackLevels = resolveTrade2StatId("to Level of all Attack Skills");
+    expect(attackLevels?.id).toBe("explicit.stat_3035140377");
+    expect(attackLevels?.matchType).toBe("alias");
+
+    const meleeLevels = resolveTrade2StatId("to Level of all Melee Skills");
+    expect(meleeLevels?.id).toBe("explicit.stat_9187492");
+    expect(meleeLevels?.matchType).toBe("alias");
+
+    // Passive-tree-only stat not present in Trade2 /api/trade2/data/stats must fail closed.
+    expect(resolveTrade2StatId("increased Damage with Two Handed Weapons")).toBeNull();
+  });
 });

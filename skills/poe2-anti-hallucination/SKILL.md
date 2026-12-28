@@ -58,6 +58,12 @@ Before stating any PoE2 mechanic, crafting rule, or glossary term from memory, v
 - **Barrage DPS**: PoB2 `Barrage` DPS ignores cooldown and repeats every shot — treat it as an upper bound, not sustained DPS.
 - **Uncalculated Mods & Supports**: Mods/supports marked `not_calculated` or `condition_off` must NEVER be called weak or zero-effect from their PoB2 delta alone; state the missing calculation or inactive condition.
 - **Trade2 URLs**: Copy `pathofexile.com/trade2` URLs verbatim from tool output — NEVER retype, shorten, decode, or edit `?q=`.
+- **`Bonded:` Rune Modifiers**: **Shaman-only** (`CanUseBonded = false` on all other ascendancies such as Master at Arms) — never count `Bonded:` effects as active on non-Shaman characters.
+- **`Sand of the Dunes` (`Slumborn Cunning` / `Tree:30726`)**: Cannot be qualitied; carries the **`Attack`** tag (NOT `Melee`), so `+Level of all Melee Skills` does NOT scale it while `+Level of all Attack Skills` DOES.
+- **`Rigwald's Ferocity` & `Manifold Master`**: `Rigwald's Ferocity` (Lineage support, `100 Dex` req) gives **`+30% more Attack Speed / -15% less Damage`** in Weapon Set I and **`+30% more Damage`** in Weapon Set II (Dual Greatswords go on Weapon Set II for damage skills like `Sand of the Dunes`). `Manifold Master` gives an extra Weapon Set, `6` Weapon Set passive points (`30` total), and `1` free Weapon Mastery per Weapon Set (`31` node IDs per `WeaponSet` XML tag — NOT over-allocated).
+- **`Pursuit III` + `Shock and Awe` / `Flesh Chunks`**: Valid synergy — `Shock and Awe` (Charged Bolts) and `Flesh Chunks` carry `Attack, Projectile` tags.
+- **Jewel Affix Cap**: Normal rare jewels (`Ruby`, `Sapphire`, `Emerald`) cap at **2 Prefixes + 2 Suffixes**; 3 prefixes require fractured `+1 Prefix Modifier allowed`.
+- **Stun Buildup (`1.0.1`)**: Scales directly with Physical hit damage (`+50%` more Physical, `+50%` more Melee); `Greater Stone Rune` grants `+40%` increased Stun Buildup per weapon (`+80%` dual-wielded).
 
 ## Player-Natural Glossary Rules
 

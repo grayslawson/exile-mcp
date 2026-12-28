@@ -8,6 +8,8 @@ export interface PobSkillGroup {
   source?: string;
   /** Weapon sets (1, 2, 3) this skill group is enabled for when explicitly specified in PoB2 XML. */
   weaponSets?: Array<1 | 2 | 3>;
+  /** True when PoB2 XML explicitly declares overlapping set flags (e.g. set1="true" set2="true"). */
+  staleSetFlagOverlap?: boolean;
   gems: Array<{ name: string; level: number; quality: number; enabled: boolean; isSupport: boolean }>;
 }
 
@@ -604,7 +606,7 @@ function parseConfigEntries(source: string, tagName: "Input" | "Placeholder"): R
   return out;
 }
 
-function parseSkillWeaponSets(attrs: string): Array<1 | 2 | 3> | undefined {
+function parseSkillWeaponSets(attrs: string): { weaponSets?: Array<1 | 2 | 3>; staleSetFlagOverlap?: boolean } {
   const sets = new Set<1 | 2 | 3>();
   const wsAttr = xmlAttr(attrs, "weaponSet");
   if (wsAttr) {
@@ -613,8 +615,16 @@ function parseSkillWeaponSets(attrs: string): Array<1 | 2 | 3> | undefined {
       if (n === 1 || n === 2 || n === 3) sets.add(n);
     }
   }
+  const explicitSet1True = xmlAttr(attrs, "set1") === "true";
+  const explicitSet2True = xmlAttr(attrs, "set2") === "true";
+  const explicitWeaponSet1True = xmlAttr(attrs, "weaponSet1") === "true";
+  const explicitWeaponSet2True = xmlAttr(attrs, "weaponSet2") === "true";
+  const staleSetFlagOverlap =
+    (explicitSet1True && explicitSet2True) ||
+    (explicitWeaponSet1True && explicitWeaponSet2True);
   for (const n of [1, 2, 3] as const) {
     if (
+      xmlAttr(attrs, `set${n}`) === "true" ||
       xmlAttr(attrs, `weaponSet${n}`) === "true" ||
       xmlAttr(attrs, `useWeaponSet${n}`) === "true" ||
       xmlAttr(attrs, `enableSet${n}`) === "true" ||
@@ -627,6 +637,7 @@ function parseSkillWeaponSets(attrs: string): Array<1 | 2 | 3> | undefined {
   if (sets.size === 0) {
     const falseFlags = ([1, 2, 3] as const).filter(
       (n) =>
+        xmlAttr(attrs, `set${n}`) === "false" ||
         xmlAttr(attrs, `weaponSet${n}`) === "false" ||
         xmlAttr(attrs, `useWeaponSet${n}`) === "false" ||
         xmlAttr(attrs, `enableSet${n}`) === "false" ||
@@ -638,8 +649,11 @@ function parseSkillWeaponSets(attrs: string): Array<1 | 2 | 3> | undefined {
       }
     }
   }
-  if (sets.size === 0) return undefined;
-  return [...sets].sort((a, b) => a - b);
+  if (sets.size === 0) return staleSetFlagOverlap ? { staleSetFlagOverlap: true } : {};
+  return {
+    weaponSets: [...sets].sort((a, b) => a - b),
+    ...(staleSetFlagOverlap ? { staleSetFlagOverlap: true } : {}),
+  };
 }
 
 /**
@@ -721,7 +735,7 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
     const label = xmlAttr(attrs, "label") ?? "";
     const slot = xmlAttr(attrs, "slot") ?? undefined;
     const source = xmlAttr(attrs, "source") ?? undefined;
-    const weaponSets = parseSkillWeaponSets(attrs);
+    const { weaponSets, staleSetFlagOverlap } = parseSkillWeaponSets(attrs);
     const mainActiveSkillIdx = Math.max(0, Number(xmlAttr(attrs, "mainActiveSkill") ?? 0) || 0);
     const gems: PobSkillGroup["gems"] = [];
     for (const gm of body.matchAll(/<Gem\b([^>]*)\/?>/gi)) {
@@ -744,6 +758,7 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
         ...(slot ? { slot } : {}),
         ...(source ? { source } : {}),
         ...(weaponSets ? { weaponSets } : {}),
+        ...(staleSetFlagOverlap ? { staleSetFlagOverlap: true } : {}),
         gems,
       });
       const activeGems = gems.filter((g) => g.enabled && !g.isSupport);

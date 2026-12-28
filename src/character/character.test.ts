@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
-import { importBuild, importCharacter, NinjaCharacterUrlError } from "./import.js";
+import { CloudflareBlockedError, importBuild, importCharacter, NinjaCharacterUrlError } from "./import.js";
 import { modsFromItemText } from "./model.js";
 import { ninjaJsonToXml, resolveNinjaClassIds } from "./ninja.js";
 import { toEngineChanges, whatIfGearChangeWarnings, whatIfWarnings, runWhatIf, computeCharacter, type WhatIfChange } from "./whatif.js";
@@ -898,4 +898,44 @@ describe.skipIf(resolveEngine().mode !== "local")("real local engine", () => {
     expect(out.character.computed?.stats.CombinedDPS).toBeGreaterThan(10_000);
     expect(out.character.computed?.stats.Life).toBeGreaterThan(500);
   }, 180_000);
+});
+
+describe("poe.ninja pob-export JSON unwrapping and Cloudflare 403 guidance", () => {
+  it("unwraps {\"pob\":\"...\"} and {\"code\":\"...\"} payloads into full PoB2 XML", async () => {
+    const rawXml = `<PathOfBuilding2><Build level="90" className="Druid" ascendClassName="Shaman"/></PathOfBuilding2>`;
+    const code = deflateSync(Buffer.from(rawXml, "utf8")).toString("base64url");
+
+    const fromPob = await importBuild(JSON.stringify({ pob: code }));
+    expect(fromPob.generated).toBe(false);
+    expect(fromPob.source.kind).toBe("poe.ninja-pob");
+    expect(fromPob.xml).toContain('ascendClassName="Shaman"');
+
+    const fromCode = await importBuild(JSON.stringify({ code }));
+    expect(fromCode.generated).toBe(false);
+    expect(fromCode.source.kind).toBe("poe.ninja-pob");
+    expect(fromCode.xml).toContain('className="Druid"');
+
+    const fromXml = await importBuild(JSON.stringify({ data: { pob: rawXml } }));
+    expect(fromXml.generated).toBe(false);
+    expect(fromXml.xml).toContain('level="90"');
+  });
+
+  it("rejects short non-PoB {\"code\":\"ERR_...\"} JSON wrappers cleanly", async () => {
+    await expect(importBuild(JSON.stringify({ code: "ERR_FORBIDDEN" }))).rejects.toThrow(/pob-export JSON/i);
+  });
+
+  it("returns actionable CloudflareBlockedError instructions on HTTP 403 share URL fetches", async () => {
+    const fetch403: typeof fetch = async () => new Response("Cloudflare challenge", { status: 403 });
+    const tmpCache = mkdtempSync(join(tmpdir(), "exile-cf403-"));
+    try {
+      await expect(
+        importBuild("https://poe.ninja/poe2/pob/abc123", { fetchImpl: fetch403, cacheDir: tmpCache }),
+      ).rejects.toThrow(CloudflareBlockedError);
+      await expect(
+        importBuild("https://poe.ninja/poe2/pob/abc123", { fetchImpl: fetch403, cacheDir: tmpCache }),
+      ).rejects.toThrow(/Export to PoB|Copy PoB code/i);
+    } finally {
+      rmSync(tmpCache, { recursive: true, force: true });
+    }
+  });
 });

@@ -22,6 +22,7 @@ import {
 } from "./diskCache.js";
 import { loadEntitiesPack10 } from "../data/entities.js";
 import { loadBasesPack10 } from "../data/gamedata.js";
+import { loadBundledModPools } from "../data/pools.js";
 import { reportIpcHeaders, requestIpcSlot } from "./ipcBroker.js";
 import { buildDirectItemTradeUrl } from "./itemUrl.js";
 import {
@@ -316,7 +317,7 @@ export class Trade2SoftTimeoutError extends Error {
   }
 }
 
-export type Trade2ZeroResultStep = "stat_ranges" | "stat_set" | "base_type";
+export type Trade2ZeroResultStep = "stat_ranges_soft" | "stat_ranges" | "stat_set" | "base_type";
 
 export interface Trade2ZeroResultRecovery {
   applied?: Trade2ZeroResultStep;
@@ -3035,8 +3036,59 @@ function shouldRelaxRangeBound(bound: unknown): boolean {
   return !Number.isInteger(bound) || Math.abs(bound) >= 10;
 }
 
+function softenMinBound(bound: unknown): number | undefined {
+  if (typeof bound !== "number" || !Number.isFinite(bound) || bound <= 1) return undefined;
+  if (!shouldRelaxRangeBound(bound)) return undefined;
+  const scaled = Math.max(1, Math.floor(bound * 0.8));
+  return scaled < bound ? scaled : undefined;
+}
+
 /**
- * Zero-result ladder step 1 (`stat_ranges`): strip numeric min/max bounds from stat filter values
+ * Zero-result ladder step 1 (`stat_ranges_soft`): scale numeric `min` bounds down by ~20%
+ * (floored, keeping `min >= 1`) on stat filter values (weights and `max` kept) and on type/equipment
+ * numeric filters, while preserving small integer floors (`< 10`, e.g. `+4` to Level of Skills).
+ * Price/trade filters are never relaxed.
+ */
+export function relaxTrade2QueryStatRangesSoft(payload: Record<string, unknown>): Record<string, unknown> {
+  const next = cloneTrade2Payload(payload);
+  const q = trade2PayloadQuery(next);
+  if (!q) return next;
+  if (Array.isArray(q.stats)) {
+    for (const group of q.stats) {
+      if (!group || typeof group !== "object") continue;
+      const filters = (group as Record<string, unknown>).filters;
+      if (!Array.isArray(filters)) continue;
+      for (const f of filters) {
+        if (!f || typeof f !== "object") continue;
+        const obj = f as Record<string, unknown>;
+        const value = obj.value;
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+          const v = value as Record<string, unknown>;
+          const softened = softenMinBound(v.min);
+          if (softened !== undefined) v.min = softened;
+        }
+      }
+    }
+  }
+  const filters = q.filters;
+  if (filters && typeof filters === "object" && !Array.isArray(filters)) {
+    for (const bucket of RELAXABLE_FILTER_BUCKETS) {
+      const b = (filters as Record<string, unknown>)[bucket];
+      const inner = b && typeof b === "object" ? (b as Record<string, unknown>).filters : undefined;
+      if (!inner || typeof inner !== "object" || Array.isArray(inner)) continue;
+      for (const v of Object.values(inner as Record<string, unknown>)) {
+        if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+        const obj = v as Record<string, unknown>;
+        const softened = softenMinBound(obj.min);
+        if (softened !== undefined) obj.min = softened;
+      }
+    }
+  }
+  return next;
+}
+
+/**
+ * Zero-result ladder step 2 (`stat_ranges`): strip numeric min/max bounds from stat filter values
  * (weights kept so weighted groups stay weighted) and from type/equipment numeric filters (ilvl, quality,
  * dps, armour, ...), while keeping small integer bounds (`< 10`, e.g. `+4` to Level of Skills).
  * Price/trade filters are never relaxed: a budget cap is the user's, not a mistake.
@@ -3082,7 +3134,98 @@ export function relaxTrade2QueryStatRanges(payload: Record<string, unknown>): Re
   return next;
 }
 
-/** Zero-result ladder step 2 (`stat_set`): drop every stat group (AND/COUNT/NOT/weight), keeping base/type/trade filters. */
+const RARE_JEWEL_BASE_MAP: Record<string, "Ruby" | "Sapphire" | "Emerald"> = {
+  ruby: "Ruby",
+  sapphire: "Sapphire",
+  emerald: "Emerald",
+};
+
+function foldJewelModText(raw: string): string {
+  return raw
+    .replace(/\[([^\]|]+)\|([^\]]+)\]/g, "$2")
+    .replace(/\[([^\]]+)\]/g, "$1")
+    .replace(/\((?:local|global)\)/gi, "")
+    .replace(/\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?/g, "#")
+    .replace(/#+/g, "#")
+    .replace(/\+\s*(?=#)/g, "")
+    .replace(/[.,;:]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function detectRareJewelPrefixOverflow(
+  baseType: string | undefined,
+  rarity: Trade2SearchParams["rarity"],
+  fullPayload: Record<string, unknown>,
+  resolvedStats: readonly ResolvedTrade2Stat[],
+  dataPath?: string,
+): { jewelBase: "Ruby" | "Sapphire" | "Emerald"; prefixCount: number; prefixNames: string[] } | null {
+  if (!baseType) return null;
+  if (rarity === "magic" || rarity === "normal" || rarity === "unique") return null;
+  const jewelBase = RARE_JEWEL_BASE_MAP[baseType.trim().toLowerCase()];
+  if (!jewelBase) return null;
+  const q = trade2PayloadQuery(fullPayload);
+  if (!q || !Array.isArray(q.stats)) return null;
+
+  let spec;
+  try {
+    spec = loadBundledModPools(dataPath).classes?.[jewelBase];
+  } catch {
+    return null;
+  }
+  if (!spec || !Array.isArray(spec.tiers)) return null;
+
+  const prefixTexts = new Set<string>();
+  const suffixTexts = new Set<string>();
+  for (const tier of spec.tiers) {
+    for (const r of tier.ranges ?? []) {
+      if (typeof r.text !== "string") continue;
+      const folded = foldJewelModText(r.text);
+      if (!folded) continue;
+      if (tier.side === "prefix") prefixTexts.add(folded);
+      else if (tier.side === "suffix") suffixTexts.add(folded);
+    }
+  }
+  if (prefixTexts.size === 0) return null;
+
+  const textById = new Map<string, string>();
+  for (const r of resolvedStats) {
+    if (r.id && r.text) {
+      if (/prefix modifier allowed/i.test(r.text)) return null;
+      textById.set(r.id, r.text);
+    }
+    for (const tid of r.ids ?? []) {
+      if (tid && r.text) textById.set(tid, r.text);
+    }
+  }
+
+  const matchedIds = new Set<string>();
+  const matchedNames: string[] = [];
+  for (const group of q.stats) {
+    if (!group || typeof group !== "object") continue;
+    const g = group as Record<string, unknown>;
+    if (g.type !== "and") continue;
+    if (!Array.isArray(g.filters)) continue;
+    for (const f of g.filters) {
+      if (!f || typeof f !== "object") continue;
+      const id = (f as Record<string, unknown>).id;
+      if (typeof id !== "string" || matchedIds.has(id)) continue;
+      const text = textById.get(id) ?? resolveTrade2StatId(id)?.text;
+      if (!text) continue;
+      const folded = foldJewelModText(text);
+      if (prefixTexts.has(folded) && !suffixTexts.has(folded)) {
+        matchedIds.add(id);
+        matchedNames.push(text);
+      }
+    }
+  }
+
+  if (matchedIds.size < 3) return null;
+  return { jewelBase, prefixCount: matchedIds.size, prefixNames: matchedNames };
+}
+
+/** Zero-result ladder step 3 (`stat_set`): drop every stat group (AND/COUNT/NOT/weight), keeping base/type/trade filters. */
 export function relaxTrade2QueryStatSet(payload: Record<string, unknown>): Record<string, unknown> {
   const next = cloneTrade2Payload(payload);
   const q = trade2PayloadQuery(next);
@@ -3110,7 +3253,7 @@ function payloadHasStatOrRangeConstraint(payload: Record<string, unknown>): bool
   return false;
 }
 
-/** Zero-result ladder step 3 (`base_type`): drop the base type / unique name constraint (query.type, query.name). */
+/** Zero-result ladder step 4 (`base_type`): drop the base type / unique name constraint (query.type, query.name). */
 export function relaxTrade2QueryBaseType(payload: Record<string, unknown>): Record<string, unknown> {
   const next = cloneTrade2Payload(payload);
   const q = trade2PayloadQuery(next);
@@ -3596,14 +3739,16 @@ export async function searchTrade2(
   }
 
   let queryId = typeof searchJson.id === "string" ? searchJson.id : "";
-  let total = typeof searchJson.total === "number" && Number.isFinite(searchJson.total) ? searchJson.total : 0;
+  const originalTotal = typeof searchJson.total === "number" && Number.isFinite(searchJson.total) ? searchJson.total : 0;
+  let total = originalTotal;
   let allIds = Array.isArray(searchJson.result)
     ? searchJson.result.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
     : [];
 
   // Zero-result recovery ladder (opt out with zero_result_recovery: false). Each step is a separate follow-up
-  // search and never rewrites the caller's query silently: relax stat ranges -> drop the stat set -> drop the
-  // base type; the first step with listings wins and the relaxed payload is returned under `recovery`.
+  // search and never rewrites the caller's query silently: soften min bounds (~20% down) -> strip stat ranges ->
+  // drop the stat set -> drop the base type; the first step with listings wins and the relaxed payload is
+  // returned under `recovery`.
   const recoveryAttempts: Array<{ step: Trade2ZeroResultStep; total: number }> = [];
   let recoveryApplied: Trade2ZeroResultStep | null = null;
   let recoveryPayload: Record<string, unknown> | null = null;
@@ -3611,8 +3756,12 @@ export async function searchTrade2(
   if (recoverZeroResults && (total === 0 || allIds.length === 0)) {
     const sentPayload = (usedFallback?.fallbackPayload ?? fullPayload) as Record<string, unknown>;
     const ladder: Array<{ step: Trade2ZeroResultStep; payload: Record<string, unknown> }> = [];
+    const softRangesPayload = relaxTrade2QueryStatRangesSoft(sentPayload);
+    if (JSON.stringify(softRangesPayload) !== JSON.stringify(sentPayload)) {
+      ladder.push({ step: "stat_ranges_soft", payload: softRangesPayload });
+    }
     const rangesPayload = relaxTrade2QueryStatRanges(sentPayload);
-    if (JSON.stringify(rangesPayload) !== JSON.stringify(sentPayload)) {
+    if (JSON.stringify(rangesPayload) !== JSON.stringify(softRangesPayload)) {
       ladder.push({ step: "stat_ranges", payload: rangesPayload });
     }
     const statSetPayload = relaxTrade2QueryStatSet(rangesPayload);
@@ -3770,6 +3919,32 @@ export async function searchTrade2(
       const vb = usePdps ? (b.clean_q20_pdps ?? b.q20_pdps ?? b.pdps ?? 0) : (b.clean_q20_dps ?? b.q20_dps ?? b.dps ?? 0);
       return vb - va;
     });
+  }
+
+  if (total >= 10_000) {
+    warnings.push(
+      `Broad search hit the ${total.toLocaleString("en-US")}+ Trade2 listing cap; add tighter stat minimums, a specific base_type, or a max_price cap before sharing this link.`,
+    );
+  } else if (total > 500) {
+    warnings.push(
+      `Broad search returned ${total.toLocaleString("en-US")} listings (>500); add tighter stat minimums, a specific base_type, or a max_price cap for more actionable results.`,
+    );
+  }
+
+  if (originalTotal <= 2 || total <= 2) {
+    const overflow = detectRareJewelPrefixOverflow(
+      effectiveParams.base_type ?? params.base_type,
+      params.rarity,
+      fullPayload,
+      resolvedStats,
+      opts.dataPath,
+    );
+    if (overflow) {
+      const shownCount = originalTotal <= 2 ? originalTotal : total;
+      warnings.push(
+        `PoE 2 rare ${overflow.jewelBase} jewels only roll 2 Prefixes + 2 Suffixes, and this query requires ${overflow.prefixCount} prefix modifiers (${overflow.prefixNames.slice(0, 4).join(", ")}) while returning ${shownCount} listing(s). A 3rd prefix requires a fractured "+1 Prefix Modifier allowed" roll — drop one prefix or move it to any_stats (min_any_match: 2).`,
+      );
+    }
   }
 
   let q20Highlights = 0;

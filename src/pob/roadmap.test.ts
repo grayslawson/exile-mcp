@@ -470,4 +470,45 @@ Implicits: 0
     expect(bestBundle?.constraintVerdict).toBe("SAFE");
     expect(bestBundle?.runeCompensation).toBeUndefined();
   });
+
+  it("locks Unset Ring base on Kalandra mirrored slot and warns about tight Int headroom on CI ES upgrades", () => {
+    const build = parsePobBuild(`<PathOfBuilding2>
+      <Build className="Witch" ascendClassName="Lich" level="92" mainSocketGroup="1"/>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: UNIQUE
+Kalandra's Touch
+Ring
+Implicits: 0</Item>
+        <Item id="2">Rarity: RARE
+Socket Ring
+Unset Ring
+Item Level: 82
+Implicits: 1
+Grants 1 additional Skill Slot
++50 to maximum Energy Shield</Item>
+        <ItemSet id="1">
+          <Slot name="Ring 1" itemId="1"/>
+          <Slot name="Ring 2" itemId="2"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="400000"/>
+      <PlayerStat stat="TotalEHP" value="25000"/>
+      <PlayerStat stat="Life" value="1"/>
+      <PlayerStat stat="EnergyShield" value="3500"/>
+      <PlayerStat stat="Int" value="110"/>
+      <PlayerStat stat="ReqInt" value="100"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="100"/>
+    </PathOfBuilding2>`);
+
+    const roadmap = planBuildRoadmap(build, { budgetDiv: 5 });
+    const ringCands = roadmap.candidates.filter((c) => c.slot === "Ring 2");
+    expect(ringCands.length).toBeGreaterThan(0);
+    expect(ringCands.every((c) => /Unset Ring/i.test(`${c.label} ${c.notes ?? ""}`))).toBe(true);
+
+    const esBody = roadmap.candidates.find((c) => c.id === "ci-es-body-early");
+    expect(esBody?.notes).toMatch(/Tight Int headroom.*Int/i);
+  });
 });

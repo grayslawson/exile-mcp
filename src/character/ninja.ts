@@ -84,6 +84,29 @@ export function isNinjaCharacterJson(v: unknown): boolean {
   return Boolean(c && str(c!.name) && (Array.isArray(c!.equipment) || Array.isArray(c!.items) || obj(c!.passives) || Array.isArray(c!.passiveSelection)));
 }
 
+/**
+ * Unwraps a raw poe.ninja `pob-export` JSON payload (`{"pob":"..."}` or `{"code":"..."}`)
+ * into the contained PoB2 export code or XML string. Returns null if the JSON is not a wrapper.
+ */
+export function extractNinjaPobExportCode(v: unknown): string | null {
+  const root = obj(v);
+  if (!root) return null;
+  const nested = obj(root.data);
+  const candidates = [root.pob, root.code, nested?.pob, nested?.code];
+  for (const cand of candidates) {
+    if (typeof cand !== "string") continue;
+    const trimmed = cand.trim();
+    if (!trimmed) continue;
+    // Accept raw <PathOfBuilding XML or base64-like PoB export codes (avoid unwrapping short error codes).
+    if (/^<PathOfBuilding2?\b/i.test(trimmed)) return trimmed;
+    const compact = trimmed.replace(/\s+/g, "");
+    if (/^(?:eN|eJ)[A-Za-z0-9+/_-]{24,}={0,2}$/.test(compact) || /^[A-Za-z0-9+/_=-]{64,}$/.test(compact)) {
+      return compact;
+    }
+  }
+  return null;
+}
+
 const SOCKETABLE_AUGMENT_RE = /\b(?:Rune|Soul Core|Talisman|Idol)\b/i;
 
 /**

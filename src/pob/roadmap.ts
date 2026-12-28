@@ -19,7 +19,7 @@ import {
   type SwapConstraintVerdict,
 } from "./constraints.js";
 import { pobSetupCommand } from "./engine.js";
-import { extractBuildDps, pickPositiveStat, pickStat, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
+import { extractBuildDps, isUnsetRing, pickPositiveStat, pickStat, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
 import { isAutoScaledGrantedSkill } from "./supports.js";
 
 export interface BuildBaseline {
@@ -1372,6 +1372,8 @@ export function synthesizeBuildUpgradeCandidates(
   if (kalandraMirrored) {
     const rSlot = kalandraMirrored.slot;
     const rLabel = `${kalandraMirrored.name} (${kalandraMirrored.base})`;
+    const lockedUnset = isUnsetRing(kalandraMirrored);
+    const unsetNote = lockedUnset ? " Unset Ring base locked (+1 Skill Slot) — keep Unset Ring base." : "";
     const chaosNeedPerRing = !isCI && baseline.chaosRes < 75 ? Math.ceil((75 - baseline.chaosRes) / 2) : 0;
     const chaosNote = chaosNeedPerRing > 0 ? ` +${chaosNeedPerRing}% Chaos Res on ring = +${chaosNeedPerRing * 2}% total (caps 75%)` : "";
     const defAffix = isCI ? "Energy Shield" : "Life";
@@ -1382,7 +1384,7 @@ export function synthesizeBuildUpgradeCandidates(
       ? ["T1 maximum Energy Shield", "T1 Attack Speed", "T1 Fire Resistance"]
       : ["T1 maximum Life", "T1 Attack Speed", "T1 Chaos Resistance"];
     const kalandraPinnacle = buildCraftAndFinishCandidates(rSlot, kalandraMirrored, pinnacleCraftTargets, {
-      baseName: kalandraMirrored.base || "Prismatic Ring",
+      baseName: lockedUnset ? "Unset Ring" : (kalandraMirrored.base || "Prismatic Ring"),
       ilvl: 82,
       exPerDiv,
       prices: opts.craftPrices,
@@ -1391,10 +1393,10 @@ export function synthesizeBuildUpgradeCandidates(
       baseline,
       deltaChaosRes: isCI ? 0 : chaosNeedPerRing > 0 ? Math.max(12, chaosNeedPerRing * 2 + 4) : 10,
       craftCandidateId: "kalandra-ring-pinnacle",
-      craftLabel: `Craft Pinnacle ${rSlot} (2x via Kalandra's Touch): ${pinnacleCraftTargets.join(" + ")}`,
+      craftLabel: `Craft Pinnacle ${rSlot}${lockedUnset ? " (Unset Ring base locked)" : ""} (2x via Kalandra's Touch): ${pinnacleCraftTargets.join(" + ")}`,
     });
     const kalandraEndgame = buildCraftAndFinishCandidates(rSlot, null, endgameCraftTargets, {
-      baseName: kalandraMirrored.base || "Breach Ring",
+      baseName: lockedUnset ? "Unset Ring" : (kalandraMirrored.base || "Breach Ring"),
       ilvl: 82,
       exPerDiv,
       prices: opts.craftPrices,
@@ -1403,48 +1405,59 @@ export function synthesizeBuildUpgradeCandidates(
       baseline,
       deltaChaosRes: isCI ? 0 : 16,
       craftCandidateId: "kalandra-ring-endgame",
-      craftLabel: `Craft Endgame ${rSlot} (2x via Kalandra's Touch): ${endgameCraftTargets.join(" + ")}`,
+      craftLabel: `Craft Endgame ${rSlot}${lockedUnset ? " (Unset Ring base locked)" : ""} (2x via Kalandra's Touch): ${endgameCraftTargets.join(" + ")}`,
     });
     out.push(
       {
         id: "kalandra-ring-early",
         slot: rSlot,
-        label: `Upgrade mirrored ${rSlot} (2x via Kalandra's Touch): ${isCI ? "Energy Shield + flat Phys + Attack Speed" : "higher Chaos Res + flat Phys + Life"}`,
+        label: `Upgrade mirrored ${rSlot}${lockedUnset ? " (keep Unset Ring base)" : ""} (2x via Kalandra's Touch): ${isCI ? "Energy Shield + flat Phys + Attack Speed" : "higher Chaos Res + flat Phys + Life"}`,
         source: "trade",
         costDiv: 2,
         deltaDpsPct: 4.5,
         deltaEhpPct: 7,
         deltaChaosRes: isCI ? 0 : chaosNeedPerRing > 0 ? chaosNeedPerRing * 2 + 2 : 6,
         estimationMethod: est,
-        notes: `Heuristic estimate (not PoB-simulated): Kalandra's Touch doubles every mod on ${rLabel}.${chaosNote}`,
+        notes: `Heuristic estimate (not PoB-simulated): Kalandra's Touch doubles every mod on ${rLabel}.${chaosNote}${unsetNote}`,
       },
       kalandraPinnacle.craft_from_scratch?.candidate ?? {
         id: "kalandra-ring-pinnacle",
         slot: rSlot,
-        label: `Pinnacle ${rSlot} (2x via Kalandra's Touch): T1 flat Phys + Attack Speed + ${defAffix}${isCI ? "" : " + T1 Chaos Res"}`,
+        label: `Pinnacle ${rSlot}${lockedUnset ? " (keep Unset Ring base)" : ""} (2x via Kalandra's Touch): T1 flat Phys + Attack Speed + ${defAffix}${isCI ? "" : " + T1 Chaos Res"}`,
         source: "craft",
         costDiv: 10,
         deltaDpsPct: 12,
         deltaEhpPct: 12,
         deltaChaosRes: isCI ? 0 : chaosNeedPerRing > 0 ? Math.max(12, chaosNeedPerRing * 2 + 4) : 10,
         estimationMethod: est,
-        notes: `Heuristic estimate (not PoB-simulated): replaces ${rLabel} with clean 6-mod ring doubled by Kalandra's Touch; verify exact Bleed/Hit scaling in PoB.`,
+        notes: `Heuristic estimate (not PoB-simulated): replaces ${rLabel} with clean 6-mod ${lockedUnset ? "Unset Ring" : "ring"} doubled by Kalandra's Touch; verify exact Bleed/Hit scaling in PoB.${unsetNote}`,
       },
       kalandraEndgame.craft_from_scratch?.candidate ?? {
         id: "kalandra-ring-endgame",
         slot: rSlot,
-        label: `Chase Endgame ${rSlot} (2x via Kalandra's Touch): T1 flat Phys + T1 Attack Speed + T1 ${defAffix}${isCI ? "" : " + T1 Chaos Res"} + Catalyst`,
+        label: `Chase Endgame ${rSlot}${lockedUnset ? " (keep Unset Ring base)" : ""} (2x via Kalandra's Touch): T1 flat Phys + T1 Attack Speed + T1 ${defAffix}${isCI ? "" : " + T1 Chaos Res"} + Catalyst`,
         source: "craft",
         costDiv: 65,
         deltaDpsPct: 24,
         deltaEhpPct: 18,
         deltaChaosRes: isCI ? 0 : 16,
         estimationMethod: est,
-        notes: `Heuristic estimate (not PoB-simulated): highest-leverage 50+ div upgrade because Kalandra's Touch mirrors all mods onto Ring 1.`,
+        notes: `Heuristic estimate (not PoB-simulated): highest-leverage 50+ div upgrade because Kalandra's Touch mirrors all mods onto Ring 1.${unsetNote}`,
       },
     );
     if (kalandraPinnacle.finish_current) {
-      out.push(kalandraPinnacle.finish_current.candidate);
+      const fin = kalandraPinnacle.finish_current.candidate;
+      out.push(
+        lockedUnset
+          ? {
+              ...fin,
+              label: /unset\s+ring/i.test(fin.label)
+                ? fin.label
+                : `[Keep Unset Ring base] ${fin.label}`,
+              notes: fin.notes ? `${unsetNote.trim()} ${fin.notes}` : unsetNote.trim(),
+            }
+          : fin,
+      );
     }
   }
 
@@ -1741,6 +1754,12 @@ export function synthesizeBuildUpgradeCandidates(
   }
 
   // 11. CI Energy Shield base scaling vs Non-CI Body Armour T1 Life (+225-250)
+  const reqInt = pickStat(build.stats, "ReqInt");
+  const haveInt = pickStat(build.stats, "Int");
+  const tightIntEsNote =
+    reqInt > 0 && haveInt - reqInt <= 25
+      ? `Tight Int headroom (${Math.round(haveInt - reqInt)} vs ${Math.round(reqInt)} req): check Int before higher-Int ES base. `
+      : "";
   if (isCI && build.level >= 80) {
     out.push(
       {
@@ -1752,7 +1771,7 @@ export function synthesizeBuildUpgradeCandidates(
         deltaDpsPct: 0,
         deltaEhpPct: 16,
         estimationMethod: est,
-        notes: "Heuristic estimate (not PoB-simulated): CI builds scale total EHP directly through high flat Energy Shield and Armour/Block.",
+        notes: `Heuristic estimate (not PoB-simulated): ${tightIntEsNote}CI builds scale total EHP directly through high flat Energy Shield and Armour/Block.`,
       },
       {
         id: "ci-es-helmet-pinnacle",
@@ -1763,7 +1782,7 @@ export function synthesizeBuildUpgradeCandidates(
         deltaDpsPct: 2,
         deltaEhpPct: 20,
         estimationMethod: est,
-        notes: "Heuristic estimate (not PoB-simulated): upgrades Energy Shield base and suffix defenses for CI Pinnacle encounters.",
+        notes: `Heuristic estimate (not PoB-simulated): ${tightIntEsNote}upgrades Energy Shield base and suffix defenses for CI Pinnacle encounters.`,
       },
     );
   } else if (!isCI && build.level >= 70) {

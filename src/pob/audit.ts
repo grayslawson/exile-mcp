@@ -17,9 +17,11 @@ import {
 } from "./parser.js";
 import { isBurstOrNonAsScalingSkill } from "./jewels.js";
 import {
+  canUseBondedRunes,
   classifyDamageCadence,
   computeSlotConstraints,
   detectBuildInteractions,
+  extractBondedModLines,
   type BuildInteractionSummary,
   type BuildScalingProfile,
   type SlotConstraintLedger,
@@ -1551,15 +1553,55 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     );
   }
 
+  // Bonded: rune modifiers are strictly Shaman-only (CanUseBonded = false on all other ascendancies)
+  const allowBonded = canUseBondedRunes(build);
+  if (!allowBonded) {
+    const bondedSlots: string[] = [];
+    const activeBondedSlots: string[] = [];
+    for (const item of build.items) {
+      const bondedLines = extractBondedModLines(item);
+      if (bondedLines.length === 0) continue;
+      const swapTag = isSwapItem(item) ? " (swap)" : "";
+      const label = `${item.slot}${swapTag} (${item.name}: ${bondedLines[0]})`;
+      bondedSlots.push(label);
+      if (!isSwapItem(item)) activeBondedSlots.push(label);
+    }
+    if (bondedSlots.length > 0) {
+      notable_interactions.push(
+        `INACTIVE Bonded: rune modifier(s) on ${bondedSlots.join("; ")} — ascendancy is ${build.ascendancy || "None"} (not Shaman; CanUseBonded = false). Exclude from DPS/stat calculations.`,
+      );
+    }
+    if (activeBondedSlots.length > 0) {
+      inflation_flags.push({
+        flag: "inactive_bonded_rune",
+        severity: "medium",
+        reason: `INACTIVE Bonded: rune modifier(s) on ${activeBondedSlots.join("; ")} require Shaman ascendancy (CanUseBonded = false on ${build.ascendancy || "None"}).`,
+        dps_discount_pct: null,
+      });
+    }
+  }
+
+  const staleOverlapSkills: string[] = [];
   for (const g of build.skillGroups) {
     if (!g.enabled) continue;
     const activeGem = g.gems.find((gm) => gm.enabled && !gm.isSupport);
     const activeName = activeGem?.name ?? g.label;
     if (isAutoScaledGrantedSkill(g, activeName)) {
+      const sandTagNote = /^sand\s+of\s+the\s+dunes$/i.test(activeName.trim())
+        ? " Carries Attack tag (NOT Melee): +Level of all Attack Skills scales it, NOT +Level of all Melee Skills."
+        : "";
       notable_interactions.push(
-        `${activeName} is an Ascendancy- or item-granted skill (${g.source ?? "granted"}): its support sockets scale automatically with character level and cannot take Jeweller's Orbs.`,
+        `${activeName} is an Ascendancy- or item-granted skill (${g.source ?? "granted"}): sockets auto-scale with level and cannot take Jeweller's Orbs or Gemcutter's Prisms (never suggest gem quality).${sandTagNote}`,
       );
     }
+    if (g.staleSetFlagOverlap) {
+      staleOverlapSkills.push(activeName);
+    }
+  }
+  if (staleOverlapSkills.length > 0) {
+    notable_interactions.push(
+      `Skill(s) with overlapping PoB2 XML weapon-set flags (set1="true" set2="true"): ${staleOverlapSkills.join(", ")} — verify weapon-set bindings in-game (PoB2 XML imports can be stale).`,
+    );
   }
 
   const hoiGroup = build.skillGroups.find(
@@ -1653,9 +1695,9 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
   if (spiritUnreserved !== undefined && spiritUnreserved < 0) {
     pushBottleneck(
       "utility",
-      `Negative unreserved Spirit (${spiritUnreserved} Spirit over-reserved)`,
-      `Add +${Math.abs(spiritUnreserved)} Spirit on Amulet/Body Armour/Sceptre or disable/trim a persistent aura/buff.`,
-      "One or more reserved Spirit skills/auras will be disabled in game.",
+      `Negative unreserved Spirit (${spiritUnreserved} Spirit over-reserved) — verify in-game (PoB2 XML imports can be stale)`,
+      `Verify reserved Spirit skills/auras in-game first (PoB2 XML imports can be stale). If genuinely over-reserved, add +${Math.abs(spiritUnreserved)} Spirit on Amulet/Body Armour/Sceptre or disable/trim a persistent aura/buff.`,
+      "If confirmed in-game, one or more reserved Spirit skills/auras may be disabled.",
     );
   }
 
@@ -2228,6 +2270,9 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     },
     build_interactions,
   );
+  if (slot_constraints.es_int_risk_warning) {
+    notable_interactions.push(slot_constraints.es_int_risk_warning);
+  }
 
   return {
     build: {

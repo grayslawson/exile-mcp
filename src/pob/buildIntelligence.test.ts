@@ -453,9 +453,9 @@ Implicits: 0</Item>
     expect(ledger.by_slot["Ring 2"]?.warnings.some((w) => /counts 2x/i.test(w))).toBe(true);
   });
 
-  it("parses Bonded mods, combo resists, Spirit headers, range syntax, and ignores non-player/max-res lines", () => {
+  it("parses Bonded mods on Shaman, combo resists, Spirit headers, range syntax, and ignores non-player/max-res lines", () => {
     const build = parsePobBuild(`<PathOfBuilding2>
-      <Build className="Sorceress" ascendClassName="Stormweaver" level="90"/>
+      <Build className="Druid" ascendClassName="Shaman" level="90"/>
       <Items activeItemSet="1">
         <Item id="1">Rarity: RARE
 Test Sceptre
@@ -494,5 +494,90 @@ Grants Skill: Level 18 Purity of Fire</Item>
     expect(w2.replacement_floors.fire_res).toBe(12);
     expect(w2.replacement_floors.cold_res).toBe(12);
     expect(w2.replacement_floors.spirit).toBe(42);
+  });
+
+  it("ignores Bonded mods on non-Shaman ascendancies and flags them INACTIVE", () => {
+    const build = parsePobBuild(`<PathOfBuilding2>
+      <Build className="Sorceress" ascendClassName="Stormweaver" level="90"/>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Test Sceptre
+Shrine Sceptre
+Spirit: 40
+Implicits: 1
+{enchant}{rune}Bonded: +12% to Fire and Cold Resistances
++50 to maximum Life</Item>
+        <ItemSet id="1">
+          <Slot name="Weapon 2" itemId="1"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="Spirit" value="140"/>
+      <PlayerStat stat="SpiritUnreserved" value="10"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`);
+
+    const ledger = computeSlotConstraints(build, build.stats);
+    const w2 = ledger.by_slot["Weapon 2"]!;
+    expect(w2.contributed.fire_res).toBe(0);
+    expect(w2.contributed.cold_res).toBe(0);
+    expect(w2.warnings.some((w) => /INACTIVE Bonded:.*CanUseBonded = false/i.test(w))).toBe(true);
+  });
+
+  it("tracks Str/Dex/Int headroom, per-slot attribute floors, Unset Ring base lock, and tight-Int ES warning", () => {
+    const build = parsePobBuild(`<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="90"/>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Slot Ring
+Unset Ring
+Implicits: 1
+Grants 1 additional Skill Slot
++30 to Intelligence
++25% to Fire Resistance</Item>
+        <Item id="2">Rarity: RARE
+Silk Vest
+Vile Robe
+Energy Shield: 450
+Implicits: 0
++20 to Strength</Item>
+        <ItemSet id="1">
+          <Slot name="Ring 1" itemId="1"/>
+          <Slot name="Body Armour" itemId="2"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="Str" value="150"/>
+      <PlayerStat stat="Dex" value="130"/>
+      <PlayerStat stat="Int" value="110"/>
+      <PlayerStat stat="ReqStr" value="140"/>
+      <PlayerStat stat="ReqDex" value="100"/>
+      <PlayerStat stat="ReqInt" value="100"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`);
+
+    const ledger = computeSlotConstraints(build, build.stats);
+    expect(ledger.attribute_headroom).toEqual({
+      str: 10,
+      dex: 30,
+      int: 10,
+      req_str: 140,
+      req_dex: 100,
+      req_int: 100,
+    });
+    expect(ledger.es_int_risk_warning).toMatch(/Tight Intelligence headroom.*ES/i);
+
+    const ring1 = ledger.by_slot["Ring 1"]!;
+    expect(ring1.lock_status).toBe("build_defining");
+    expect(ring1.functional_base_lock).toMatch(/Unset Ring.*additional Skill Slot/i);
+    expect(ring1.attribute_floors).toEqual({ str: 0, dex: 0, int: 20 });
+
+    const body = ledger.by_slot["Body Armour"]!;
+    expect(body.attribute_floors).toEqual({ str: 10, dex: 0, int: 0 });
+    expect(body.warnings.some((w) => /Tight Int headroom.*high-Int ES bases/i.test(w))).toBe(true);
   });
 });

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fetchPobImportCode } from "../meta/fetchers.js";
 import { decodePobCodeToXml } from "../pob/parser.js";
 import { characterFromXml, type Character, type CharacterSource } from "./model.js";
-import { isNinjaCharacterJson, ninjaJsonToXml } from "./ninja.js";
+import { extractNinjaPobExportCode, isNinjaCharacterJson, ninjaJsonToXml } from "./ninja.js";
 
 const CACHE_TTL_MS = 6 * 3600_000;
 const MAX_LOCAL_BUILD_FILE_BYTES = 10 * 1024 * 1024; // 10 MiB
@@ -26,10 +26,23 @@ export interface ImportOptions { fetchImpl?: typeof fetch; cacheDir?: string }
 export class NinjaCharacterUrlError extends Error {
   constructor(url: string) {
     super(
-      `poe.ninja character/profile pages (${url}) load their data from a Cloudflare-protected, internal endpoint that exile-mcp does not call or bypass. ` +
-      `Pass either the PoB export code (poe.ninja character page -> "Export to PoB"), or the raw character JSON fetched in your own browser (GET /poe2/api/... profile "model" response) as the input.`,
+      `poe.ninja character/profile pages (${url}) are Cloudflare-protected and cannot be fetched directly (exile-mcp does not bypass Cloudflare). ` +
+      `Export instead: open the character in your browser -> click "Export to PoB" (copy the PoB code), ` +
+      `or pass the pob-export JSON ({"pob":"..."}) / raw character JSON from your browser.`,
     );
     this.name = "NinjaCharacterUrlError";
+  }
+}
+
+export class CloudflareBlockedError extends Error {
+  constructor(url: string, detail?: string) {
+    super(
+      `Blocked by Cloudflare/HTTP 403 fetching ${url}${detail ? ` (${detail})` : ""}. ` +
+      `exile-mcp does not bypass Cloudflare. Export instead: open the page in your browser -> ` +
+      `click "Export to PoB" / "Copy PoB code" (or copy the pob-export JSON {"pob":"..."} response), ` +
+      `and pass the copied code, XML, or JSON directly.`,
+    );
+    this.name = "CloudflareBlockedError";
   }
 }
 
@@ -46,6 +59,7 @@ const MARKDOWN_LINK_URL = /\[[^\]]*\]\((https?:\/\/[^\s)]+)\)/i;
 
 const SUPPORTED_INPUT_HINT =
   'Pass a PoB2 export code (base64 starting with "eN..."), raw <PathOfBuilding2> XML, ' +
+  'poe.ninja pob-export JSON ({"pob":"..."} or {"code":"..."}), ' +
   "a supported share URL (pobb.in, pob.codes, poe.ninja/poe2/pob/<id>, maxroll.gg/poe2/pob/<id>), " +
   "a local .pob/.xml file path, or raw poe.ninja character JSON.";
 
@@ -176,7 +190,15 @@ function fromText(text: string, source: CharacterSource): ImportedBuild {
   if (t.startsWith("{") || t.startsWith("[")) {
     let json: unknown;
     try { json = JSON.parse(t); } catch { throw new Error("Input looks like JSON but does not parse."); }
-    if (!isNinjaCharacterJson(json)) throw new Error("JSON input is not a poe.ninja/GGG character (expected name plus equipment/items/passives).");
+    const exportedCode = extractNinjaPobExportCode(json);
+    if (exportedCode !== null) {
+      let xml: string;
+      try { xml = decodePobCodeToXml(exportedCode); } catch { throw new Error(formatInvalidInputError(exportedCode)); }
+      if (!/<PathOfBuilding2?\b/i.test(xml)) throw new Error(`Decoded input is not a Path of Building build. ${SUPPORTED_INPUT_HINT}`);
+      const unwrappedSource: CharacterSource = source.kind === "file" ? source : { kind: "poe.ninja-pob" };
+      return { xml, source: unwrappedSource, generated: false, calculable: true, cached: false };
+    }
+    if (!isNinjaCharacterJson(json)) throw new Error('JSON input is not a poe.ninja/GGG character or pob-export JSON (expected name plus equipment/items/passives, or {"pob":"..."} / {"code":"..."}).');
     const xml = ninjaJsonToXml(json);
     return { xml, source: { kind: "poe.ninja-json" }, generated: true, calculable: /<Spec\b[^>]*\bclassId="\d+"/i.test(xml), cached: false };
   }
@@ -244,7 +266,16 @@ async function fromUrl(url: string, opts: ImportOptions): Promise<ImportedBuild>
         : !generated || /<Spec\b[^>]*\bclassId="\d+"/i.test(hit.xml);
     return { xml: hit.xml, source: hit.source, generated, calculable, cached: true };
   }
-  const res = await fetchPobImportCode(url, { fetchImpl: opts.fetchImpl });
+  let res: Awaited<ReturnType<typeof fetchPobImportCode>>;
+  try {
+    res = await fetchPobImportCode(url, { fetchImpl: opts.fetchImpl });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/\bHTTP\s+403\b|\bcloudflare\b|\b403\s+forbidden\b/i.test(msg)) {
+      throw new CloudflareBlockedError(url, msg);
+    }
+    throw err;
+  }
   const out = fromText(res.code, { kind: kindOfUrl(url), ref: res.url });
   const tmpFile = `${file}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
   try {
