@@ -166,6 +166,9 @@
       .calc-grid {
         grid-template-columns: 1fr;
       }
+      .calc-grid > * {
+        min-width: 0;
+      }
     }
 
     .pool-control-row {
@@ -207,12 +210,17 @@
 
     .pool-slider {
       flex: 1 1 200px;
-      min-width: 160px;
+      min-width: 140px;
       height: 6px;
       border-radius: 999px;
       accent-color: var(--brass);
       background: #1b1d2b;
       cursor: pointer;
+    }
+    @media (max-width: 640px) {
+      .tool-page { padding-block: 5.5rem 3.25rem; }
+      .pool-slider { min-width: 0; width: 100%; flex-basis: 100%; }
+      .panel { padding: 1rem; }
     }
 
     .pool-ticks {

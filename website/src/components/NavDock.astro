@@ -75,6 +75,15 @@ const isActive = (prefix: string) => currentPath.startsWith(prefix);
       </div>
 
       <a href={href('blog/')} class={isActive('/blog') ? 'active' : ''}>Blog</a>
+
+      <div class="nav-drawer-actions">
+        <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">
+          Discord
+        </a>
+        <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+      </div>
     </nav>
 
     <div class="nav-actions">
@@ -95,7 +104,7 @@ const isActive = (prefix: string) => currentPath.startsWith(prefix);
         GitHub
       </a>
 
-      <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav">
+      <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">
         Menu
       </button>
     </div>
@@ -121,6 +130,9 @@ const isActive = (prefix: string) => currentPath.startsWith(prefix);
     background: rgba(88, 101, 242, 0.28);
     border-color: rgba(138, 149, 255, 0.62);
   }
+  .nav-drawer-actions {
+    display: none;
+  }
   @media (max-width: 960px) {
     .nav-discord {
       display: none;
@@ -133,9 +145,25 @@ const isActive = (prefix: string) => currentPath.startsWith(prefix);
     const toggle = document.getElementById('mobile-nav-toggle');
     const nav = document.getElementById('primary-nav');
     if (toggle && nav) {
-      toggle.addEventListener('click', () => {
+      const closeNav = () => {
+        nav.classList.remove('open');
+        toggle.setAttribute('aria-expanded', 'false');
+      };
+      toggle.addEventListener('click', (e) => {
+        e.stopPropagation();
         const open = nav.classList.toggle('open');
         toggle.setAttribute('aria-expanded', String(open));
+      });
+      document.addEventListener('click', (e) => {
+        if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) {
+          closeNav();
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && nav.classList.contains('open')) {
+          closeNav();
+          toggle.focus();
+        }
       });
     }
   })();

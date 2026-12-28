@@ -661,8 +661,10 @@
       color: #e9e2d3;
     }
     @media (max-width: 640px) {
-      .article-shell { padding-top: 5.75rem; }
+      .article-shell { width: min(100% - 1.5rem, 56rem); padding-top: 5.25rem; }
       .bar-row { grid-template-columns: 6.2rem 1fr 3.6rem; font-size: 0.68rem; }
+      .calc-panel { padding: 1rem; }
+      .data-table-wrap { -webkit-overflow-scrolling: touch; }
     }
   </style>
 </head>

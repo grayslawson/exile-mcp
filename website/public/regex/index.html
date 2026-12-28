@@ -578,11 +578,14 @@
 
     @media (max-width: 1020px) {
       .tool-grid, .sandbox-grid { grid-template-columns: 1fr; }
+      .tool-grid > *, .sandbox-grid > * { min-width: 0; }
       .sticky-out { position: static; }
-      .nav-links { overflow-x: auto; max-width: 60vw; }
+    }
+    @media (max-width: 820px) {
+      .nav-links.open { max-width: none; overflow-y: auto; }
     }
     @media (max-width: 680px) {
-      .tool-page { padding-block: 5.8rem 3.5rem; }
+      .tool-page { padding-block: 5.5rem 3.5rem; }
       .tab-btn { font-size: 0.78rem; padding: 0.5rem 0.68rem; }
     }
   </style>

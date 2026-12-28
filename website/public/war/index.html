@@ -535,6 +535,118 @@
       .map-workspace { grid-template-columns: 1fr; }
       .map-stage-card { min-height: 460px; }
     }
+    .nav-actions-war {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-shrink: 0;
+    }
+    .nav-mobile-toggle {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 999px;
+      padding: 0.38rem 0.78rem;
+      color: var(--parchment);
+      font-size: 0.8rem;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .nav-drawer-cta {
+      display: none;
+    }
+    @media (max-width: 1120px) {
+      .nav-dock {
+        padding-inline: 0.75rem;
+      }
+      .nav-island {
+        position: relative;
+        gap: 0.5rem;
+        padding: 0.44rem 0.55rem 0.44rem 0.9rem;
+      }
+      .nav-links {
+        display: none;
+        position: absolute;
+        top: calc(100% + 0.5rem);
+        left: 0;
+        right: 0;
+        max-height: calc(100dvh - 5rem);
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.15rem;
+        padding: 0.75rem;
+        border-radius: 14px;
+        background: rgba(12, 13, 21, 0.98);
+        backdrop-filter: blur(20px);
+        border: 1px solid var(--seam-bright);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.88);
+        z-index: 90;
+      }
+      .nav-links.open {
+        display: flex;
+      }
+      .nav-links.open a {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        padding: 0.55rem 0.85rem;
+        border-radius: 8px;
+        font-size: 0.92rem;
+        color: var(--parchment);
+      }
+      .nav-links.open .nav-drawer-cta {
+        display: flex;
+        justify-content: center;
+        margin-top: 0.4rem;
+        color: #0b0a08;
+        font-weight: 700;
+        background: linear-gradient(180deg, #e2ba6e 0%, #bd9143 100%);
+        border: 1px solid #f7d996;
+      }
+      .nav-mobile-toggle {
+        display: inline-flex;
+        min-height: 36px;
+      }
+    }
+    @media (max-width: 640px) {
+      .nav-cta {
+        display: none;
+      }
+      .container {
+        width: min(100% - 1.5rem, var(--max-w));
+        padding: 1.15rem 0 3rem;
+      }
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.6rem;
+      }
+      .kpi-card {
+        padding: 0.7rem 0.8rem;
+      }
+      .kpi-card:last-child {
+        grid-column: 1 / -1;
+      }
+      .kpi-val {
+        font-size: 1.15rem;
+      }
+      .map-stage-card {
+        min-height: 360px;
+      }
+      .table-head {
+        padding: 0.85rem 0.9rem;
+      }
+      .table-scroll {
+        -webkit-overflow-scrolling: touch;
+      }
+    }
+    html, body {
+      overflow-x: clip;
+    }
   </style>
 </head>
 <body data-pagefind-body>
@@ -544,7 +656,7 @@
         <img src="/mark.svg" width="24" height="24" alt="exile-mcp" />
         <span>EXILE-MCP</span>
       </a>
-      <nav class="nav-links" aria-label="Primary navigation">
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
         <a href="/docs/">Docs &amp; Wiki</a>
         <a href="/farming/">Farming</a>
         <a href="/crafting/">Crafting</a>
@@ -553,13 +665,49 @@
         <a href="/regex/">Regex</a>
         <a href="/craft/">Craft</a>
         <a href="/spirit/">Spirit</a>
+        <a href="/anoint/">Anoint</a>
+        <a href="/spectres/">Spectres</a>
+        <a href="/armour/">Armour</a>
         <a href="/filter/">Filter</a>
         <a href="/check/">Check</a>
         <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+        <a class="nav-drawer-cta" href="/farming/conquerors-castle-hopping/">Castle Hopping Guide →</a>
       </nav>
-      <a class="nav-cta" href="/farming/conquerors-castle-hopping/">Castle Hopping Guide →</a>
+      <div class="nav-actions-war">
+        <a class="nav-cta" href="/farming/conquerors-castle-hopping/">Castle Hopping Guide →</a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">
+          Menu
+        </button>
+      </div>
     </div>
   </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => {
+          nav.classList.remove('open');
+          toggle.setAttribute('aria-expanded', 'false');
+        };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) closeNav();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) {
+            closeNav();
+            toggle.focus();
+          }
+        });
+      }
+    })();
+  </script>
 
   <main class="container">
     <div class="war-header">

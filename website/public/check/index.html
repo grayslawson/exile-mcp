@@ -31,6 +31,12 @@
     .verdict-answer { font-size: 0.98rem; color: var(--parchment-dim); margin: 0; }
     .verdict-alt { padding: 0.72rem 0.9rem; border-radius: var(--radius-sm); background: rgba(7, 7, 11, 0.55); border: 1px solid var(--hairline); font-size: 0.88rem; color: var(--parchment); }
     .results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0.8rem; }
+    @media (max-width: 640px) {
+      .tool-page { padding-block: 5.5rem 3.25rem; }
+      .results-grid { grid-template-columns: 1fr; }
+      .cta-cmd { max-width: 100%; overflow-x: auto; }
+      .cta-cmd code { white-space: nowrap; }
+    }
     .item-card { padding: 1rem 1.1rem; border-radius: var(--radius-md); border: 1px solid var(--hairline); background: var(--surface-core); display: grid; gap: 0.45rem; align-content: start; }
     .item-card.is-live { border-color: rgba(94, 230, 142, 0.22); }
     .item-card.is-verified { border-color: var(--gold-line); }

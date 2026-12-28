@@ -76,6 +76,12 @@
     .badge.warn { color: var(--brass-bright); border-color: rgba(242,201,119,0.45); background: rgba(214,173,96,0.12); }
     .badge.desecrated { color: var(--desecrated); border-color: rgba(90,210,197,0.45); background: rgba(90,210,197,0.1); }
     .diag-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1rem; margin-top: 1.15rem; }
+    @media (max-width: 640px) {
+      .tool-page { padding-block: 5.5rem 3.25rem; }
+      .diag-grid { grid-template-columns: 1fr; }
+      .grid-2 > *, .diag-grid > * { min-width: 0; }
+      .panel { padding: 1rem; }
+    }
     .callout {
       padding: 0.72rem 0.88rem; border-radius: var(--radius-sm); font-size: 0.84rem; line-height: 1.5;
       border: 1px solid var(--hairline); background: #070810; color: var(--parchment-dim); margin-top: 0.65rem;
