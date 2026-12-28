@@ -515,7 +515,11 @@ export function extractRoadmapBaseline(build: ParsedPobBuild): BuildBaseline {
   const coldResOvercap = resolveOvercap(coldRes, "ColdResistOverCap", "ColdResistTotal");
   const lightningResOvercap = resolveOvercap(lightningRes, "LightningResistOverCap", "LightningResistTotal");
   const rarityStat = Math.round(pickStat(s, "ItemRarity", "Rarity"));
-  const moveSpeedStat = Math.round(pickStat(s, "EffectiveMovementSpeedMod", "MovementSpeed"));
+  const rawMoveSpeed = pickStat(s, "EffectiveMovementSpeedMod");
+  const moveSpeedStat =
+    rawMoveSpeed > 0
+      ? Math.round(rawMoveSpeed < 10 ? rawMoveSpeed * 100 : rawMoveSpeed)
+      : Math.round(pickStat(s, "MovementSpeed"));
 
   return {
     fireRes,

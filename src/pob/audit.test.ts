@@ -829,6 +829,44 @@ describe("poe2_pob_audit Barrage inflation and ignored_resists", () => {
       clearAuditEngineCache();
     }
   });
+
+  it("falls back to CombinedDPS when live engine returns FullDPS=0", async () => {
+    clearAuditEngineCache();
+    const server = http.createServer((req, res) => {
+      req.resume();
+      req.on("end", () => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            ok: true,
+            result: {
+              before: { stats: { FullDPS: 0, CombinedDPS: 120000, TotalEHP: 25000 } },
+              after: { stats: { FullDPS: 0, CombinedDPS: 95000, TotalEHP: 25000 } },
+            },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const addr = server.address() as { port: number };
+    try {
+      const xml = `<PathOfBuilding2>
+        <Build className="Ranger" ascendClassName="Deadeye" level="90"/>
+        <PlayerStat stat="FullDPS" value="0"/>
+        <PlayerStat stat="CombinedDPS" value="120000"/>
+        <PlayerStat stat="TotalEHP" value="20000"/>
+      </PathOfBuilding2>`;
+      const result = await auditPobBuildWithEngine(xml, {
+        env: { POB_ENGINE_URL: `http://127.0.0.1:${addr.port}` },
+      });
+      expect(result.stats.estimation_method).toBe("pob_engine");
+      expect(result.stats.dewatered_dps).toBe(95000);
+      expect(result.stats.ehp).toBe(25000);
+    } finally {
+      server.close();
+      clearAuditEngineCache();
+    }
+  });
 });
 
 describe("Wave 2A: XML resilience, anti-synergy, Darkness-vs-Rage, conditional padding & patch drift", () => {

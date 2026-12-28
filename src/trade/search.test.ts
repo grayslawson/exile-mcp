@@ -2935,4 +2935,23 @@ describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
       delete process.env.EXILE_MCP_POESESSID;
     }
   });
+
+  it("scores dual-element resistance mods for both elements in local pseudo scoring", () => {
+    const item = {
+      name: "Dual Res Band",
+      baseType: "Gold Ring",
+      rarity: "Rare",
+      price: { amount: 1, currency: "exalted" },
+      implicits: [],
+      fracturedMods: [],
+      explicitMods: ["+15% to Fire and Cold Resistances"],
+      desecratedMods: [],
+      runeMods: [],
+      ilvl: 82,
+      corrupted: false,
+      verified: true,
+    } as Parameters<typeof scoreItemLocally>[0];
+    const scored = scoreItemLocally(item, [{ id: "pseudo.pseudo_total_elemental_resistance", weight: 1 }]);
+    expect(scored.weighted_score).toBe(30);
+  });
 });

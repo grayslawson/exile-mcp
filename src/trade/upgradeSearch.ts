@@ -471,10 +471,11 @@ export function candidateStats(item: Trade2SearchItem): ItemStats {
   return s;
 }
 
-/** Effective resist the build actually has (poe.ninja exports omit campaign bonuses). */
+/** Effective resist the build actually has (includes overcap; poe.ninja exports omit campaign bonuses). */
 function effectiveRes(c: UpgradeCharacter, el: Element | "chaos"): number {
   const base = num(c.resists?.[el]);
-  return el !== "chaos" && c.poe_ninja_source ? base + POE_NINJA_CAMPAIGN_RES : base;
+  const overcap = Math.max(0, num(c.resist_overcap?.[el]));
+  return base + overcap + (el !== "chaos" && c.poe_ninja_source ? POE_NINJA_CAMPAIGN_RES : 0);
 }
 
 function buildLedgerFromCharacter(
@@ -502,13 +503,13 @@ function buildLedgerFromCharacter(
     isCi,
     ignoredResists: [...ignoredSet],
     resistHeadroom: {
-      fire: effectiveRes(character, "fire") + Math.max(0, num(character.resist_overcap?.fire)) - RES_CAP,
-      cold: effectiveRes(character, "cold") + Math.max(0, num(character.resist_overcap?.cold)) - RES_CAP,
-      lightning: effectiveRes(character, "lightning") + Math.max(0, num(character.resist_overcap?.lightning)) - RES_CAP,
+      fire: effectiveRes(character, "fire") - RES_CAP,
+      cold: effectiveRes(character, "cold") - RES_CAP,
+      lightning: effectiveRes(character, "lightning") - RES_CAP,
       chaos:
         chaosTarget !== undefined
-          ? effectiveRes(character, "chaos") + Math.max(0, num(character.resist_overcap?.chaos)) - chaosTarget
-          : effectiveRes(character, "chaos") + Math.max(0, num(character.resist_overcap?.chaos)) - RES_CAP,
+          ? effectiveRes(character, "chaos") - chaosTarget
+          : effectiveRes(character, "chaos") - RES_CAP,
     },
     attributeHeadroom: {
       str:
@@ -814,9 +815,9 @@ const RUNE_RECOVERY_RULES: ReadonlyArray<{
   suggestion: string;
 }> = [
   { stat: "chaos_res", maxDeficit: 13, suggestion: "1x Soul Core of Tacati (+13% Chaos Res)" },
-  { stat: "fire_res", maxDeficit: 12, suggestion: "1x Desert Rune (+12% Fire Res)" },
-  { stat: "cold_res", maxDeficit: 12, suggestion: "1x Glacial Rune (+12% Cold Res)" },
-  { stat: "light_res", maxDeficit: 12, suggestion: "1x Storm Rune (+12% Lightning Res)" },
+  { stat: "fire_res", maxDeficit: 14, suggestion: "1x Desert Rune (+14% Fire Res)" },
+  { stat: "cold_res", maxDeficit: 14, suggestion: "1x Glacial Rune (+14% Cold Res)" },
+  { stat: "light_res", maxDeficit: 14, suggestion: "1x Storm Rune (+14% Lightning Res)" },
 ];
 
 const FLOOR_STATS: ReadonlyArray<keyof SlotConstraintFloors> = [
@@ -1172,7 +1173,8 @@ export async function searchUpgrades(
     });
     const rawSwapReasons = verifySwap(character, current, stats, constraints, item.levelReq);
     const swapReasons =
-      allowRuneFixable && constraintCheck?.verdict === "FIXABLE_WITH_RUNES"
+      constraintCheck?.verdict === "SAFE" ||
+      (allowRuneFixable && constraintCheck?.verdict === "FIXABLE_WITH_RUNES")
         ? rawSwapReasons.filter((r) => !CONSTRAINT_COVERED_REASON_RE.test(r))
         : rawSwapReasons;
     const reasons = [...baseReasons, ...swapReasons];

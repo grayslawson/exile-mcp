@@ -1230,7 +1230,7 @@ export function extractSlotItemMetrics(item: PobItemSlot | undefined): SlotItemM
     "glacial rune": "+14% to Cold Resistance",
     "storm rune": "+14% to Lightning Resistance",
     "soul core of tacati": "+13% to Chaos Resistance",
-    "soul core of citaqualotl": "+10% to all Elemental Resistances",
+    "soul core of citaqualotl": "+6% to all Elemental Resistances",
     "robust rune": "+15 to Strength",
     "adept rune": "+15 to Dexterity",
     "resolve rune": "+15 to Intelligence",

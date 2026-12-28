@@ -120,7 +120,10 @@ export function whatIfGearChangeWarnings(character: Character, changes: WhatIfCh
     (s) => s.enabled && s.gems.some((g) => g.enabled && !g.support && /\bherald of thunder\b/i.test(g.name)),
   );
   const usedNonGrantedSkills = character.skills.filter(
-    (s) => s.enabled && s.gems.some((g) => g.enabled && !g.support),
+    (s) =>
+      s.enabled &&
+      !/^(?:Tree:|Item:|Default Attack$)/i.test((s.source ?? "").trim()) &&
+      s.gems.some((g) => g.enabled && !g.support),
   ).length;
   const ringItems = new Map(
     character.items.filter((i) => /^Ring\s+[12]$/i.test(i.slot)).map((i) => [i.slot, i]),

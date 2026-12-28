@@ -573,6 +573,21 @@ Implicits: 0
     expect(helmetWithRunes?.fireRes).toBe(14);
     expect(helmetWithRunes?.chaosRes).toBe(13);
 
+    const citaqualotlHelm = extractSlotItemMetrics({
+      slot: "Helmet",
+      name: "Core Crown",
+      base: "Kamasan Tiara",
+      rarity: "RARE",
+      runes: ["Soul Core of Citaqualotl", "Soul Core of Citaqualotl"],
+      implicits: [],
+      explicits: [],
+      isSwap: false,
+      raw: "Rarity: RARE\nCore Crown\nKamasan Tiara",
+    });
+    expect(citaqualotlHelm?.fireRes).toBe(12);
+    expect(citaqualotlHelm?.coldRes).toBe(12);
+    expect(citaqualotlHelm?.lightningRes).toBe(12);
+
     // unresolved_stats surfaced as warning
     const unresolvedBases = await findCraftingBases({
       base_type: "Breach Ring",

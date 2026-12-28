@@ -53,6 +53,17 @@ describe("computeSlotConstraints", () => {
     expect(p.min_res.chaos).toBe(10);
     expect(p.min_attributes.dex).toBe(50);
   });
+  it("accounts for resist_overcap in computeSlotConstraints and verifySwap", () => {
+    const overcappedChar: UpgradeCharacter = {
+      level: 90,
+      resists: { fire: 75, cold: 75, lightning: 75 },
+      resist_overcap: { fire: 30 },
+    };
+    const curr = { fire_res: 30 };
+    const overcappedConstraints = computeSlotConstraints(overcappedChar, curr, "ring");
+    expect(overcappedConstraints.min_res.fire).toBe(0);
+    expect(verifySwap(overcappedChar, curr, { fire_res: 0 }, overcappedConstraints, 80)).toEqual([]);
+  });
 });
 
 describe("verifySwap", () => {
@@ -787,11 +798,16 @@ describe("evaluateCandidateConstraints and slot_constraints ranking", () => {
       { stat: "chaos_res", required: 23, actual: 10, deficit: 13 },
     ]);
     expect(check.rune_recovery_suggestions).toEqual([
-      "1x Desert Rune (+12% Fire Res)",
-      "1x Glacial Rune (+12% Cold Res)",
-      "1x Storm Rune (+12% Lightning Res)",
+      "1x Desert Rune (+14% Fire Res)",
+      "1x Glacial Rune (+14% Cold Res)",
+      "1x Storm Rune (+14% Lightning Res)",
       "1x Soul Core of Tacati (+13% Chaos Res)",
     ]);
+
+    const fire14 = evaluateCandidateConstraints({ fire_res: 16 }, { fire_res: 30 });
+    expect(fire14.passes_all_caps).toBe(false);
+    expect(fire14.rune_recoverable).toBe(true);
+    expect(fire14.rune_recovery_suggestions).toEqual(["1x Desert Rune (+14% Fire Res)"]);
   });
 
   it("flags unrecoverable deficits when gaps exceed single-rune caps or miss attributes/spirit", () => {

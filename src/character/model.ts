@@ -9,7 +9,7 @@ export interface CharacterItem {
   corrupted: boolean; runes: string[]; mods: ItemMods;
 }
 export interface CharacterGem { name: string; level: number; quality: number; enabled: boolean; support: boolean }
-export interface CharacterSkill { label: string; slot?: string; enabled: boolean; main: boolean; weaponSets?: Array<1 | 2 | 3>; gems: CharacterGem[] }
+export interface CharacterSkill { label: string; slot?: string; source?: string; enabled: boolean; main: boolean; weaponSets?: Array<1 | 2 | 3>; gems: CharacterGem[] }
 export interface CharacterPassives {
   treeVersion?: string; nodeIds: number[];
   weaponSet1NodeIds: number[]; weaponSet2NodeIds: number[];
@@ -97,7 +97,11 @@ export function characterFromParsed(b: ParsedPobBuild, source: CharacterSource, 
     schema: 1, source, className: b.className, ascendancy: b.ascendancy, level: b.level, mainSkill: b.mainSkill,
     items: b.items.map((i) => itemFromText(i.slot, i.raw, i)),
     skills: b.skillGroups.map((g, idx) => ({
-      label: g.label, ...(g.slot ? { slot: g.slot } : {}), enabled: g.enabled, main: idx === b.mainSkillGroup,
+      label: g.label,
+      ...(g.slot ? { slot: g.slot } : {}),
+      ...(g.source ? { source: g.source } : {}),
+      enabled: g.enabled,
+      main: idx === b.mainSkillGroup,
       ...(g.weaponSets ? { weaponSets: g.weaponSets } : {}),
       gems: g.gems.map((x) => ({ name: x.name, level: x.level, quality: x.quality, enabled: x.enabled, support: x.isSupport })),
     })),

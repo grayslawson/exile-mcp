@@ -1,4 +1,6 @@
 import { loadQuestsPack10 } from "../data/gamedata.js";
+import { hasGiantsBloodKeystone } from "./audit.js";
+import { extractSlotStatFootprint } from "./constraints.js";
 import { extractBuildDps, pickPositiveStat, pickStat, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
 
 export type CalcBreakdownKind =
@@ -313,11 +315,13 @@ function explainLife(
       note: "Sets Maximum Life to 1 in exchange for Chaos and Bleeding immunity.",
     });
   } else {
+    const giantsBlood = hasGiantsBloodKeystone(build);
+    const lifePerStr = giantsBlood ? 1 : 2;
     breakdown.push({
       label: "Character Level & Strength",
       value: `Lv${build.level} / ${Math.round(str)} Str`,
       kind: "base",
-      note: `Strength grants +2 Life per point (${Math.round(str * 2)} flat Life before % scaling).`,
+      note: `Strength grants +${lifePerStr} Life per point (${Math.round(str * lifePerStr)} flat Life before % scaling${giantsBlood ? "; Giant's Blood halves Life gained from Strength" : ""}).`,
     });
     if (gearFlat.total > 0) {
       breakdown.push({
@@ -610,14 +614,45 @@ function explainResistance(
   const maxHit = Math.round(pickStat(stats, elemMap.maxHit));
 
   const specificResistRe = new RegExp(`\\+(\\d+)%\\s+to\\s+${elemMap.label}\\s+Resistance`, "i");
-  const specificGear = sumGearRegex(build, specificResistRe, true);
-  const allEleGear =
-    statKey !== "chaos_res"
-      ? sumGearRegex(build, /\+(\d+)%\s+to\s+all\s+Elemental\s+Resistances/i, true)
-      : { total: 0, contributors: [] as string[] };
+  const specificGear = { total: 0, contributors: [] as string[] };
+  const allEleGear = { total: 0, contributors: [] as string[] };
+  const activeItems = getActiveItems(build);
+  const pickElemSpecific = (fp: ReturnType<typeof extractSlotStatFootprint>): number => {
+    if (statKey === "fire_res") return fp.fireRes - fp.allEleRes;
+    if (statKey === "cold_res") return fp.coldRes - fp.allEleRes;
+    if (statKey === "lightning_res") return fp.lightningRes - fp.allEleRes;
+    return fp.chaosRes;
+  };
+  for (const item of activeItems) {
+    const fp = extractSlotStatFootprint(getEffectiveItemMods(item, activeItems));
+    const spec = pickElemSpecific(fp);
+    if (spec !== 0) {
+      specificGear.total += spec;
+      specificGear.contributors.push(`${item.slot} (${item.name}): ${spec > 0 ? "+" : ""}${spec}`);
+    }
+    if (statKey !== "chaos_res" && fp.allEleRes !== 0) {
+      allEleGear.total += fp.allEleRes;
+      allEleGear.contributors.push(`${item.slot} (${item.name}): ${fp.allEleRes > 0 ? "+" : ""}${fp.allEleRes}`);
+    }
+  }
+  for (const j of build.jewels ?? []) {
+    const fp = extractSlotStatFootprint([...j.implicits, ...j.explicits]);
+    const spec = pickElemSpecific(fp);
+    if (spec !== 0) {
+      specificGear.total += spec;
+      specificGear.contributors.push(`Jewel #${j.nodeId} (${j.name}): ${spec > 0 ? "+" : ""}${spec}`);
+    }
+    if (statKey !== "chaos_res" && fp.allEleRes !== 0) {
+      allEleGear.total += fp.allEleRes;
+      allEleGear.contributors.push(`Jewel #${j.nodeId} (${j.name}): ${fp.allEleRes > 0 ? "+" : ""}${fp.allEleRes}`);
+    }
+  }
 
   let questBonus = 0;
   const questNotes: string[] = [];
+  const questsAssumedCompleted = Boolean(
+    build.questRewardNote && /assumed completed/i.test(build.questRewardNote),
+  );
   if (statKey !== "chaos_res") {
     const questsPack = loadQuestsPack10();
     for (const q of questsPack.quests) {
@@ -626,7 +661,7 @@ function explainResistance(
       if (m) {
         const val = Number(m[1]);
         const cfgVal = build.questConfig?.[q.configKey];
-        if (cfgVal !== false || build.level >= 65) {
+        if (cfgVal !== false || questsAssumedCompleted) {
           questBonus += val;
           questNotes.push(`${q.description} (+${val}%)`);
         }
@@ -635,19 +670,19 @@ function explainResistance(
   }
 
   const breakdown: CalcBreakdownStep[] = [];
-  if (specificGear.total > 0) {
+  if (specificGear.total !== 0) {
     breakdown.push({
-      label: `Gear & Jewel +${elemMap.label} Resistance`,
-      value: `+${specificGear.total}%`,
-      kind: "flat",
+      label: `Gear & Jewel ${specificGear.total > 0 ? "+" : ""}${elemMap.label} Resistance`,
+      value: `${specificGear.total > 0 ? "+" : ""}${specificGear.total}%`,
+      kind: specificGear.total < 0 ? "penalty" : "flat",
       note: specificGear.contributors.join("; "),
     });
   }
-  if (allEleGear.total > 0) {
+  if (allEleGear.total !== 0) {
     breakdown.push({
       label: "Gear & Jewel +All Elemental Resistances",
-      value: `+${allEleGear.total}%`,
-      kind: "flat",
+      value: `${allEleGear.total > 0 ? "+" : ""}${allEleGear.total}%`,
+      kind: allEleGear.total < 0 ? "penalty" : "flat",
       note: allEleGear.contributors.join("; "),
     });
   }
@@ -700,7 +735,7 @@ function explainResistance(
     resolved_value: capped,
     unit: "%",
     breakdown,
-    formula_summary: `${elemMap.label} Resistance = ${capped}% (uncapped ${uncapped}%, gear specific +${specificGear.total}%${allEleGear.total ? `, all-ele +${allEleGear.total}%` : ""}${questBonus ? `, quests +${questBonus}%` : ""}).`,
+    formula_summary: `${elemMap.label} Resistance = ${capped}% (uncapped ${uncapped}%, gear specific ${specificGear.total >= 0 ? "+" : ""}${specificGear.total}%${allEleGear.total ? `, all-ele ${allEleGear.total >= 0 ? "+" : ""}${allEleGear.total}%` : ""}${questBonus ? `, quests +${questBonus}%` : ""}).`,
   };
 }
 
@@ -717,10 +752,13 @@ function explainSpirit(
   const gearSpirit = sumGearRegex(build, /\+(\d+)\s+to\s+Spirit/i, true);
 
   let questSpirit = 0;
+  const questsAssumedCompleted = Boolean(
+    build.questRewardNote && /assumed completed/i.test(build.questRewardNote),
+  );
   for (const q of loadQuestsPack10().quests) {
     if (!q.configKey || !q.stat) continue;
     const m = q.stat.match(/\+(\d+)\s+to\s+Spirit/i);
-    if (m && (build.questConfig?.[q.configKey] !== false || build.level >= 65)) {
+    if (m && (build.questConfig?.[q.configKey] !== false || questsAssumedCompleted)) {
       questSpirit += Number(m[1]);
     }
   }

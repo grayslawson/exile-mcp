@@ -2561,11 +2561,15 @@ export async function auditPobBuildWithEngine(
     changes.push(...chargeKeys.map((key) => ({ kind: "config", key, value: false })));
   }
 
-    const dpsOf = (side: EngineBossWhatIf["before"]) => {
-      const s = side?.stats;
-      const pick = (k: string) => (typeof s?.[k] === "number" && Number.isFinite(s[k]) ? (s[k] as number) : undefined);
-      return pick("FullDPS") ?? pick("CombinedDPS") ?? pick("TotalDPS") ?? 0;
-    };
+  const dpsOf = (side: EngineBossWhatIf["before"]) => {
+    const s = side?.stats;
+    if (!s) return 0;
+    for (const k of ["FullDPS", "CombinedDPS", "TotalDPS"] as const) {
+      const v = s[k];
+      if (typeof v === "number" && Number.isFinite(v) && v > 0) return v;
+    }
+    return 0;
+  };
   const pctDrop = (from: number, to: number) =>
     from > 0 ? Math.max(0, Math.round(((from - to) / from) * 1000) / 10) : 0;
   const fmt = (n: number) => Math.round(n).toLocaleString();

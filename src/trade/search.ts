@@ -1842,11 +1842,18 @@ function computePseudoStatValue(pseudoId: string, item: Trade2SearchItem): numbe
 
   for (const mod of allMods) {
     const val = extractModMagnitude(mod);
-    if (/to all Elemental Resistances/i.test(mod)) allEle += val;
-    else if (/to Fire Resistance/i.test(mod)) fire += val;
-    else if (/to Cold Resistance/i.test(mod)) cold += val;
-    else if (/to Lightning Resistance/i.test(mod)) lightning += val;
-    else if (/to Chaos Resistance/i.test(mod)) chaos += val;
+    if (/to all Elemental Resistances/i.test(mod)) {
+      allEle += val;
+    } else {
+      const resMatch = mod.match(/to (.+?) Resistances?\b/i);
+      if (resMatch) {
+        const what = resMatch[1]!.toLowerCase();
+        if (/\bfire\b/.test(what)) fire += val;
+        if (/\bcold\b/.test(what)) cold += val;
+        if (/\blightning\b/.test(what)) lightning += val;
+        if (/\bchaos\b/.test(what)) chaos += val;
+      }
+    }
 
     if (/to maximum Life/i.test(mod)) life += val;
     if (/to maximum Energy Shield/i.test(mod)) es += val;

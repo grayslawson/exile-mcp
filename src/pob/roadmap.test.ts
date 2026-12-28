@@ -161,6 +161,12 @@ describe("roadmap attribute/rarity constraints and Flux resistance swaps", () =>
     expect(baseline.fireResOvercap).toBe(28);
     expect(baseline.coldResOvercap).toBe(14);
     expect(baseline.lightningResOvercap).toBeUndefined();
+
+    const msBuild = parsePobBuild(`<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92"/>
+      <PlayerStat stat="EffectiveMovementSpeedMod" value="1.406"/>
+    </PathOfBuilding2>`);
+    expect(extractRoadmapBaseline(msBuild).moveSpeed).toBe(141);
   });
 
   it("ranks bundles using mf_rarity and mapping goal presets when provided while staying backwards-compatible", () => {
