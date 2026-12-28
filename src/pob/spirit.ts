@@ -452,12 +452,14 @@ export function solveSpiritKnapsack(input: {
 
   // Compute exact next breakpoint: positive-value unselected skill needing the fewest additional Spirit points
   const chosenNames = new Set(selected.map((s) => s.name));
+  const actualUsed = rawReserved + recommendedCost;
+  const deficit = spirit_deficit ?? 0;
   const unselected = pool
     .filter((s) => !chosenNames.has(s.name) && scoreOf(s, objective) > 0)
     .map((s) => ({
       skill: s.name,
-      spirit_needed_total: used_spirit + s.cost,
-      additional_spirit_needed: Math.max(1, s.cost - free_spirit),
+      spirit_needed_total: actualUsed + s.cost,
+      additional_spirit_needed: Math.max(1, s.cost + deficit - free_spirit),
       value_gain: Math.round(scoreOf(s, objective) * 10) / 10,
     }))
     .sort((a, b) => a.additional_spirit_needed - b.additional_spirit_needed || b.value_gain - a.value_gain);

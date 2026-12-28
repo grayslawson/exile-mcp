@@ -136,7 +136,7 @@ function tokenizeCode(code: string): string[] {
       i++;
       let val = "";
       while (i < n && code[i] !== '"') {
-        if (code[i] === "\\" && i + 1 < n) {
+        if (code[i] === "\\" && i + 1 < n && (code[i + 1] === '"' || code[i + 1] === "\\")) {
           val += code[i + 1];
           i += 2;
         } else {
@@ -398,27 +398,35 @@ function healBlock(
         }
       }
 
-      if (opts.fixGrammar && SOUND_VOLUME_KEYWORDS.has(firstLower) && tokens.length >= 3) {
-        const vol = parseStrictIntToken(tokens[2]!);
-        if (vol !== null && (vol < 0 || vol > 300)) {
-          const clamped = clampInt(vol, 0, 300);
-          changes.push({
-            type: "grammar",
-            detail: `Clamped ${first} volume ${vol} -> ${clamped}`,
-            line: entry.lineNum,
-          });
-          const isCustom = firstLower === "customalertsound" || firstLower === "customalertsoundoptional";
-          const soundArg = isCustom ? `"${tokens[1]!.replace(/"/g, '\\"')}"` : formatTokenIfNeeded(tokens[1]!);
-          const trailing = tokens.slice(3).map(formatTokenIfNeeded);
-          const rebuilt = [first, soundArg, String(clamped), ...trailing].join(" ");
-          updatedLines.push({
-            lineNum: entry.lineNum,
-            text: `${indent}${rebuilt}${commentSuffix}`,
-          });
-          if (firstLower === "customalertsoundoptional" && optionalSoundInsertIdx === null) {
-            optionalSoundInsertIdx = updatedLines.length;
+      if (opts.fixGrammar && SOUND_VOLUME_KEYWORDS.has(firstLower)) {
+        const isCustom = firstLower === "customalertsound" || firstLower === "customalertsoundoptional";
+        const hasPositional = isCustom && tokens[1]?.toLowerCase() === "positional";
+        const fileIdx = hasPositional ? 2 : 1;
+        const volIdx = fileIdx + 1;
+        if (tokens.length > volIdx) {
+          const vol = parseStrictIntToken(tokens[volIdx]!);
+          if (vol !== null && (vol < 0 || vol > 300)) {
+            const clamped = clampInt(vol, 0, 300);
+            changes.push({
+              type: "grammar",
+              detail: `Clamped ${first} volume ${vol} -> ${clamped}`,
+              line: entry.lineNum,
+            });
+            const posArg = hasPositional ? [tokens[1]!] : [];
+            const soundArg = isCustom
+              ? `"${tokens[fileIdx]!.replace(/"/g, '\\"')}"`
+              : formatTokenIfNeeded(tokens[fileIdx]!);
+            const trailing = tokens.slice(volIdx + 1).map(formatTokenIfNeeded);
+            const rebuilt = [first, ...posArg, soundArg, String(clamped), ...trailing].join(" ");
+            updatedLines.push({
+              lineNum: entry.lineNum,
+              text: `${indent}${rebuilt}${commentSuffix}`,
+            });
+            if (firstLower === "customalertsoundoptional" && optionalSoundInsertIdx === null) {
+              optionalSoundInsertIdx = updatedLines.length;
+            }
+            continue;
           }
-          continue;
         }
       }
 
@@ -625,6 +633,7 @@ function restyleShowBlock(
   let hasBackgroundColor = false;
   let blockIndent = "    ";
   let lastNonEmptyIdx = 0;
+  let continueIdx = -1;
 
   for (let i = 0; i < block.lines.length; i++) {
     const entry = block.lines[i]!;
@@ -634,6 +643,7 @@ function restyleShowBlock(
     if (i > 0 && indent.length > 0) blockIndent = indent;
     const tokens = tokenizeCode(code);
     const kw = tokens[0]?.toLowerCase();
+    if (kw === "continue" && continueIdx === -1) continueIdx = i;
     const commentSuffix = comment ? ` ${comment}` : "";
 
     if (kw === "settextcolor") {
@@ -683,7 +693,7 @@ function restyleShowBlock(
     additions.push({ lineNum: 0, text: `${blockIndent}SetBackgroundColor ${spec.backgroundColor}` });
   }
   if (additions.length > 0) {
-    block.lines.splice(lastNonEmptyIdx + 1, 0, ...additions);
+    block.lines.splice(continueIdx >= 0 ? continueIdx : lastNonEmptyIdx + 1, 0, ...additions);
     changes.push({
       type: "restyle",
       detail: `Applied ${theme}/${tier} color palette to Show block`,

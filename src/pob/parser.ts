@@ -646,7 +646,9 @@ function parseSkillWeaponSets(attrs: string): Array<1 | 2 | 3> | undefined {
  * Parses a Path of Building 2 export code (base64+zlib) or raw XML into a structured build object.
  */
 export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: boolean } = {}): ParsedPobBuild {
-  const xml = escapeQuotedGtInXmlTags(decodePobCodeToXml(codeOrXml));
+  const xml = escapeQuotedGtInXmlTags(decodePobCodeToXml(codeOrXml))
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<Notes\b(?![^>]*\/>)[^>]*>[\s\S]*?<\/Notes>/gi, "");
   const buildTag = xml.match(/<Build\b[^>]*>/i)?.[0] ?? "";
   const className = xmlAttr(buildTag, "className") ?? "Unknown";
   const ascendancy = xmlAttr(buildTag, "ascendClassName") ?? "None";
@@ -764,17 +766,17 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
   }
 
   // Parse items + slot assignments (respecting activeItemSet when present)
+  const itemsBlockMatch = xml.match(/<Items\b([^>]*)>([\s\S]*?)<\/Items>/i);
+  const itemsAttrs = itemsBlockMatch?.[1] ?? "";
+  const activeItemSet = itemsBlockMatch ? xmlAttr(itemsAttrs, "activeItemSet") : null;
+  const itemsSection = itemsBlockMatch?.[2] ?? xml;
   const itemById = new Map<string, string>();
-  for (const im of xml.matchAll(/<Item\b([^>]*)>([\s\S]*?)<\/Item>/gi)) {
+  for (const im of itemsSection.matchAll(/<Item\b([^>]*)>([\s\S]*?)<\/Item>/gi)) {
     const id = xmlAttr(im[1] ?? "", "id");
     if (id) {
       itemById.set(id, im[2]!.trim());
     }
   }
-  const itemsBlockMatch = xml.match(/<Items\b([^>]*)>([\s\S]*?)<\/Items>/i);
-  const itemsAttrs = itemsBlockMatch?.[1] ?? "";
-  const activeItemSet = itemsBlockMatch ? xmlAttr(itemsAttrs, "activeItemSet") : null;
-  const itemsSection = itemsBlockMatch?.[2] ?? xml;
   const itemSets = [...itemsSection.matchAll(/<ItemSet\b([^>]*)>([\s\S]*?)<\/ItemSet>/gi)];
   const chosenItemSet = itemSets.length
     ? (itemSets.find((m) => activeItemSet && xmlAttr(m[1] ?? "", "id") === activeItemSet) ?? itemSets[0]!)
