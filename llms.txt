@@ -2,12 +2,14 @@
 
 > Standalone, MIT-licensed Path of Exile 2 (1.0.1, Conquerors of Wraeclast) MCP server (`v1.0.0`), CLI, and SDK adapter kit with 68 MCP tools (10 core + `poe2_module` progressive disclosure), 13 resources (8 data + 5 MCP App UI cards), 6 prompts, and zero runtime npm dependencies (`Node >=24`).
 
-`exile-mcp` handles PoE2 `1.0.1` crafting plans (`4t ssp_mdp + 5th-mod Desecrate`), `Ctrl+C` mid-craft coaching (`poe2_craft_coach` / `poe2_craft_next`), headless Path of Building 2 audits, stat weights, and Buy-vs-Craft upgrade roadmaps, clean `poe2.re` regexes (0 false positives), `1.0.1` and GeForce NOW loot filter generation and healing, Trade2 URL building and rate-limit-safe comp pricing, live `poe.ninja` / `poe2scout` meta and currency prices, and 52+ YouTube creator RSS feeds.
+`exile-mcp` handles PoE2 `1.0.1` crafting plans (`4t ssp_mdp + 5th-mod Desecrate`), `Ctrl+C` mid-craft coaching (`poe2_craft_coach` / `poe2_craft_next`), headless Path of Building 2 audits, stat weights, and Buy-vs-Craft upgrade roadmaps, clean `poe2.re` regexes (0 false positives), `1.0.1` and GeForce NOW loot filter generation and healing, Trade2 URL building and rate-limit-safe comp pricing, live `poe.ninja` / `poe2scout` meta and currency prices, and 72 YouTube creator RSS feeds.
 
 ## Zero-Install Browser Tools
 
-- [Waystone & Stash Regex Compiler](https://grayslawson.github.io/exile-mcp/regex/): Compile `poe2.re`-compatible regexes under PoE 2's character cap with 0 false positives. No account or CLI required.
-- [Is It in PoE 2?](https://grayslawson.github.io/exile-mcp/check/): Quickly check whether a currency, omen, essence, or bench still exists in PoE 2 `1.0.1` or was removed from PoE 1 / Early Access.
+- [Waystone & Stash Regex Compiler](https://exilemcp.com/regex/): Compile `poe2.re`-compatible regexes under PoE 2's character cap with 0 false positives. No account or CLI required.
+- [Is It in PoE 2?](https://exilemcp.com/check/): Quickly check whether a currency, omen, essence, or bench still exists in PoE 2 `1.0.1` or was removed from PoE 1 / Early Access.
+- [Craft Planner](https://exilemcp.com/craft/): Deterministic PoE 2 `1.0.1` crafting paths, modifier tiers, and bailout math in your browser.
+- [Conquerors War Calculator](https://exilemcp.com/war/): Interactive Conquerors of Wraeclast map and NPC Commander ROI planner.
 
 ## Quickstart
 
@@ -28,10 +30,10 @@
 - [Server Manifest](https://github.com/grayslawson/exile-mcp/blob/main/server.json): Official MCP Registry metadata (`io.github.grayslawson/exile-mcp`).
 - [Website](https://exilemcp.com): Official site with `Ctrl+K` Pagefind search and interactive install configurator.
 - [Docs & Wiki](https://exilemcp.com/docs/): Full documentation, setup guides, and PoE 2 `1.0.1` reference.
-- [8 Interactive Juiced Farming Field Manuals](https://exilemcp.com/farming/): End-to-end juiced farming strategies and Atlas setups.
-- [3 Crafting Field Manuals](https://exilemcp.com/crafting/): Step-by-step deterministic PoE 2 `1.0.1` crafting guides.
-- [3 PoE 2 1.0.1 Build Field Manuals](https://exilemcp.com/builds/): Current `1.0.1` build guides and progression notes.
-- [Interactive Tools](https://exilemcp.com/regex/): Waystone regex compiler (`/regex/`), checker (`/check/`), and benchmarks (`/bench/`).
+- [15 Interactive Juiced Farming Field Manuals](https://exilemcp.com/farming/): End-to-end juiced farming strategies and Atlas setups.
+- [10 Crafting Field Manuals](https://exilemcp.com/crafting/): Step-by-step deterministic PoE 2 `1.0.1` crafting guides.
+- [11 PoE 2 1.0.1 Build Field Manuals](https://exilemcp.com/builds/): Current `1.0.1` build guides and progression notes.
+- [10 Interactive Browser Tools](https://exilemcp.com/regex/): [`/anoint/`](https://exilemcp.com/anoint/) · [`/armour/`](https://exilemcp.com/armour/) · [`/bench/`](https://exilemcp.com/bench/) · [`/check/`](https://exilemcp.com/check/) · [`/craft/`](https://exilemcp.com/craft/) · [`/filter/`](https://exilemcp.com/filter/) · [`/regex/`](https://exilemcp.com/regex/) · [`/spectres/`](https://exilemcp.com/spectres/) · [`/spirit/`](https://exilemcp.com/spirit/) · [`/war/`](https://exilemcp.com/war/)
 - [Hosted llms.txt](https://exilemcp.com/llms.txt) · [Hosted llms-full.txt](https://exilemcp.com/llms-full.txt) · [Hosted llms-install.md](https://exilemcp.com/llms-install.md)
 
 ## Player Outcomes & Common Queries

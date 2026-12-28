@@ -2,7 +2,24 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.grayslawson/exile-mcp",
   "title": "exile-mcp — Path of Exile 2 (1.0.1)",
-  "description": "Path of Exile 2 (1.0.1) MCP server: crafting calc, Trade2 price check, PoB2 math & waystone regex.",
+  "description": "Path of Exile 2 (1.0.1 Conquerors of Wraeclast): crafting, Trade2 prices, PoB2 & waystone regex.",
+  "websiteUrl": "https://exilemcp.com",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/grayslawson/exile-mcp/main/assets/logo-400.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "400x400"
+      ]
+    },
+    {
+      "src": "https://exilemcp.com/mark.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": [
+        "any"
+      ]
+    }
+  ],
   "repository": {
     "url": "https://github.com/grayslawson/exile-mcp",
     "source": "github"

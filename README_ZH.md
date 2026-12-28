@@ -4,6 +4,12 @@
 
 [English](README.md) · [官方网站](https://exilemcp.com) · [文档与百科](https://exilemcp.com/docs/) · [玩家指南](docs/PLAYERS.md) · [AI 安装指南](llms-install.md) · [Discord 社区](https://discord.gg/s6dYqsBjGB) · [客户端安装](docs/MCP-CLIENTS.md) · [工具参考](docs/REFERENCE.md) · [基准测试](BENCHMARKS.md)
 
+[![Install in Cursor](https://img.shields.io/badge/Install_in-Cursor-000000?style=for-the-badge&logo=cursor&logoColor=white)](cursor://anysphere.cursor-deeplink/mcp/install?name=exile-mcp&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImV4aWxlLW1jcEBsYXRlc3QiXX0=)
+[![Install in VS Code](https://img.shields.io/badge/Install_in-VS_Code-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white)](vscode:mcp/install?%7B%22name%22%3A%22exile-mcp%22%2C%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22exile-mcp%40latest%22%5D%7D)
+[![Download Claude Desktop .mcpb](https://img.shields.io/badge/Claude_Desktop-Download_.mcpb-d97757?style=for-the-badge&logo=anthropic&logoColor=white)](https://github.com/grayslawson/exile-mcp/releases/latest/download/exile-mcp-latest.mcpb)
+
+**[正则编译 `/regex/`](https://exilemcp.com/regex/)** · **[1.0 目录查询 `/check/`](https://exilemcp.com/check/)** · **[工艺规划 `/craft/`](https://exilemcp.com/craft/)** · **[征服者战争 `/war/`](https://exilemcp.com/war/)**
+
 **`exile-mcp`** 是一个独立开源（**MIT 协议**）的 **《流放之路 2》（Path of Exile 2 `1.0.1` — *Conquerors of Wraeclast / 瓦尔克拉斯征服者*）** AI 智能引擎，基于 **TypeScript + Node.js >=24** 构建，**0 运行时 npm 依赖**，原生支持 MCP `2026-07-28`（`structuredContent`、无状态 Streamable HTTP、交互式 MCP Apps HTML 卡片与表单引导）。
 
 > **运行方式：** `exile-mcp` **绝不**读取游戏内存、**绝不**注入游戏覆盖层，也**绝不**自动化任何按键或鼠标操作。所有能力均严格基于离线数学求解、你手动 `Ctrl+C` 复制粘贴的装备文本、本地无头 PoB2 计算，以及只读的公开接口（Trade2 / `poe.ninja` / `poe2scout` / YouTube RSS / Reddit）。
@@ -52,7 +58,7 @@ npx -y exile-mcp@latest eval
 ### Claude Desktop 一键 `.mcpb` 扩展包
 
 支持 **Anthropic Desktop Extensions (`.mcpb`)** 格式，无需手动编辑 JSON：
-- 从 GitHub Releases 下载预构建的 `exile-mcp.mcpb`，双击即可导入 Claude Desktop；或在本仓库中自行构建：
+- 从 GitHub Releases 下载预构建的 [`exile-mcp-latest.mcpb`](https://github.com/grayslawson/exile-mcp/releases/latest/download/exile-mcp-latest.mcpb)，双击即可导入 Claude Desktop；或在本仓库中自行构建：
 
 ```bash
 npm run build && npm run build:mcpb
@@ -83,20 +89,21 @@ npm run build && npm run build:mcpb
 
 ## 基准测试
 
-2026-12-23 UTC 的夹具模式运行：ExileMCP `v1.0.0`（完整 profile，68 个工具；JSON 记录版本 `0.2.0-alpha.12`，提交 `d2ad8a8`），Node `v24.19.0`，PoE 2 补丁 `1.0.0c`，数据版本 `2026-12-21`（目录快照 `2026-12-21`）。源 JSON：[`benchmarks/results/2026-12-23-player-bench.json`](benchmarks/results/2026-12-23-player-bench.json)。方法、图注与简短的维护者附录见 [BENCHMARKS.md](BENCHMARKS.md)。
+运行日期 `2026-12-28` UTC · Node `v24.19.0` · PoE 2 补丁 `1.0.1`（*Conquerors of Wraeclast / 瓦尔克拉斯征服者*）。完整矩阵、对比与原始数据见 [BENCHMARKS.md](BENCHMARKS.md)。
 
-| 玩家问题 | 30 题语料库的结果 | 图表 |
+| 套件 | 结果 | 说明 |
 | --- | --- | --- |
-| 答案正确吗？ | **30/30** 答对（**100.0%**）；全部 6 个类别均为 5/5（0 个已知缺口） | [正确性](charts/player-bench-correctness.png) |
-| 工艺成本估算与真实价格相符吗？ | 暂无可比行（`estimate_vs_live: []`） | [估算对实价](charts/player-bench-estimate-vs-live.png) |
-| 价格有多新？ | 快照年龄中位数 **0.1 分钟**；p90 与最大值 **14,886.3 分钟** | [新鲜度](charts/player-bench-freshness.png) |
-| 一次回答要多少成本？ | 中位 **82.5 ms** 墙钟时间，约 **1,669 est. tokens**/回答 | [单次回答成本](charts/player-bench-cost-per-answer.png) |
-| 工具会承认不确定性吗？ | **13/13** 诚实性检查通过（**100.0%**）：13 个带警示、5 个临时、4 个拒绝 | [诚实性](charts/player-bench-honesty.png) |
+| 通用 4 维度基准（`npm run bench:universal`） | **113/113 (100.0%)** · Perf Grade A **7/7** | 知识 `35/35`、系统 `25/25`、合成与蜕变 `53/53`、`0` OOS；热态 `p50/p95` **`1.28 / 4.61 ms`**、10 并发 stdio **`1,177 RPS`**、冷启动 **`157 ms`** (`core`) / **`127 ms`** (`full`)、`100%` Glama A（68 工具） |
+| 65 题玩家真实问题基准（`fixture` 模式） | **65/65 (100.0%)** | 核心 `50/50`、前沿 `15/15`、`0` 已知缺口；`answer 42/42`、`caveat 11/11`、`provisional 4/4`、`refuse 8/8`；**`~864`** est. tok/回答（**-45.8%**），RSS **`53.58 MB`**（[快照](benchmarks/results/2026-12-28-player-bench.json)） |
+| 匿名 7 工具实测对比（20 题，PoE 2 `1.0.1`） | **`exile-mcp` 20/20 (100.0%)** | **`5 ms`** 热态中位 · **`1.7k core / 11.0k full`** est. tok · **`132 ms`** 冷启动（`full`）· `0` 运行时 npm 依赖 · MIT |
+| 离线定价回测（16 样本） | **100%** 区间重叠 · Spearman **0.979** · **14.6%** MdAPE | 确定性离线回测（[`offline-evals.json`](benchmarks/results/offline-evals.json)，非实盘市场可得性） |
 
-六张图表中也包括一张逐题矩阵。夹具模式会 stub 网络，并为每道题启动全新的 Node 进程，因此这些是确定性的工具行为测量，不是实盘市场可得性。复现命令：
+复现命令：
 
 ```sh
-node benchmarks/run-player-bench.mjs --mode fixture --out benchmarks/results/2026-12-23-player-bench.json
+npm run bench:universal
+node benchmarks/run-player-bench.mjs --mode fixture --cold-start-probe --out benchmarks/results/2026-12-28-player-bench.json
+npx -y exile-mcp@latest eval --pricing
 ```
 
 ## 常用 CLI 命令速查
@@ -133,10 +140,10 @@ exile-mcp --http --port=8091 --token=your-secret-token
 访问 **[exilemcp.com](https://exilemcp.com)**（支持 **`Ctrl+K` Pagefind 全站检索**）：
 
 - **文档与百科：** [`exilemcp.com/docs/`](https://exilemcp.com/docs/)
-- **8 套交互式打宝实战手册：** [`exilemcp.com/farming/`](https://exilemcp.com/farming/)
-- **3 套工艺实战手册：** [`exilemcp.com/crafting/`](https://exilemcp.com/crafting/)
-- **3 套 PoE 2 `1.0.1` 流派实战手册：** [`exilemcp.com/builds/`](https://exilemcp.com/builds/)
-- **交互式在线工具：** [`/regex/`](https://exilemcp.com/regex/) · [`/check/`](https://exilemcp.com/check/) · [`/bench/`](https://exilemcp.com/bench/)
+- **15 套交互式打宝实战手册：** [`exilemcp.com/farming/`](https://exilemcp.com/farming/)
+- **10 套工艺实战手册：** [`exilemcp.com/crafting/`](https://exilemcp.com/crafting/)
+- **11 套 PoE 2 `1.0.1` 流派实战手册：** [`exilemcp.com/builds/`](https://exilemcp.com/builds/)
+- **10 个交互式在线工具：** [`/anoint/`](https://exilemcp.com/anoint/) · [`/armour/`](https://exilemcp.com/armour/) · [`/bench/`](https://exilemcp.com/bench/) · [`/check/`](https://exilemcp.com/check/) · [`/craft/`](https://exilemcp.com/craft/) · [`/filter/`](https://exilemcp.com/filter/) · [`/regex/`](https://exilemcp.com/regex/) · [`/spectres/`](https://exilemcp.com/spectres/) · [`/spirit/`](https://exilemcp.com/spirit/) · [`/war/`](https://exilemcp.com/war/)
 
 ## 多语言实体词库与相关文档
 

@@ -6,3 +6,6 @@ contact_links:
   - name: Benchmarks & Proofs
     url: https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md
     about: Offline reproducible proofs for crafting EV, Reddit mid-crafts, and pricing backtest accuracy.
+  - name: GitHub Discussions (Showcase & Feature Voting)
+    url: https://github.com/grayslawson/exile-mcp/discussions
+    about: Share build audits, saved crafts, farming setups, and vote on upcoming exile-mcp features.

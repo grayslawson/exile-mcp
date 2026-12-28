@@ -4,6 +4,8 @@
 
 Use **Node.js 24 or later** for local installs. Find your client below and run its setup from the workspace where you want the integration. Restart the host or open a new session, then verify the installation.
 
+**One-click install:** [Install in Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=exile-mcp&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImV4aWxlLW1jcEBsYXRlc3QiXX0=) · [Install in VS Code](vscode:mcp/install?%7B%22name%22%3A%22exile-mcp%22%2C%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22exile-mcp%40latest%22%5D%7D) · [Download Claude Desktop `.mcpb`](https://github.com/grayslawson/exile-mcp/releases/latest/download/exile-mcp-latest.mcpb)
+
 ```sh
 npx -y exile-mcp@latest doctor
 npx -y exile-mcp@latest eval
@@ -53,7 +55,9 @@ claude --plugin-dir .
 
 ## 2. Claude Desktop
 
-Generate a ready-to-merge config snippet:
+**One-click `.mcpb` extension (recommended):** Download [`exile-mcp-latest.mcpb`](https://github.com/grayslawson/exile-mcp/releases/latest/download/exile-mcp-latest.mcpb) and double-click to install in Claude Desktop with zero JSON editing.
+
+Or generate a ready-to-merge config snippet:
 
 ```bash
 npx -y exile-mcp init --claude-desktop
@@ -78,7 +82,9 @@ Add `exile-mcp` to your `claude_desktop_config.json` (`~/Library/Application Sup
 
 ## 3. Cursor
 
-Auto-install `.cursor/mcp.json`, `.cursor/skills/`, and `.cursor/rules/poe2-exile-mcp.mdc` (`alwaysApply: true`):
+**One-click install:** [Install `exile-mcp` in Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=exile-mcp&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImV4aWxlLW1jcEBsYXRlc3QiXX0=)
+
+Or auto-install `.cursor/mcp.json`, `.cursor/skills/`, and `.cursor/rules/poe2-exile-mcp.mdc` (`alwaysApply: true`):
 
 ```bash
 npx -y exile-mcp init --cursor
@@ -103,7 +109,9 @@ The generated `.cursor/rules/poe2-exile-mcp.mdc` rule keeps Cursor anchored to P
 
 ## 4. VS Code Copilot
 
-Auto-merge `.vscode/mcp.json` for VS Code Copilot Agent Mode (MCP `2026-07-28`):
+**One-click install:** [Install `exile-mcp` in VS Code](vscode:mcp/install?%7B%22name%22%3A%22exile-mcp%22%2C%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22exile-mcp%40latest%22%5D%7D)
+
+Or auto-merge `.vscode/mcp.json` for VS Code Copilot Agent Mode (MCP `2026-07-28`):
 
 ```bash
 npx -y exile-mcp init --vscode
@@ -464,7 +472,7 @@ Example `.mcp.json` / `.cursor/mcp.json` with optional `env` overrides:
 
 ### Privacy-First Opt-In Telemetry & `report-sale`
 
-Anonymous telemetry is **strictly OFF by default** (`DO_NOT_TRACK=1` and `EXILE_MCP_TELEMETRY=0` kill-switch are always honored). Only allow-listed bucketed signals with a monthly rotating anonymous ID salt and a `k >= 5` + `n >= 50` empirical craft weight gate are ever aggregated; no IP addresses are written to datasets, and no PoB codes, `EXILE_MCP_POESESSID` cookies, account names, or local file paths are ever collected. See `PRIVACY.md`. Opting in or reporting actual rare sales directly improves PoE2 `1.0.0c` pricing and crafting calibration:
+Anonymous telemetry is **strictly OFF by default** (`DO_NOT_TRACK=1` and `EXILE_MCP_TELEMETRY=0` kill-switch are always honored). Only allow-listed bucketed signals with a monthly rotating anonymous ID salt and a `k >= 5` + `n >= 50` empirical craft weight gate are ever aggregated; no IP addresses are written to datasets, and no PoB codes, `EXILE_MCP_POESESSID` cookies, account names, or local file paths are ever collected. See `PRIVACY.md`. Opting in or reporting actual rare sales directly improves PoE 2 `1.0.1` pricing and crafting calibration:
 
 ```bash
 npx -y exile-mcp telemetry preview

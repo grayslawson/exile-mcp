@@ -14,15 +14,26 @@ An open-source Path of Exile 2 (`1.0.1`) MCP server and CLI with a deterministic
 [![Discord](https://img.shields.io/badge/Discord-Join_Server-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/s6dYqsBjGB)
 [![Glama MCP server score](https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg)](https://glama.ai/mcp/servers/grayslawson/exile-mcp)
 
-**[Try Regex in Browser](https://exilemcp.com/regex/)** · **[Is It in PoE 2?](https://exilemcp.com/check/)** · **[Quick Start](#quick-start)** · **[Discord](https://discord.gg/s6dYqsBjGB)** · [Site](https://exilemcp.com/) · [Player guide](docs/PLAYERS.md) · [简体中文](README_ZH.md)
+[![Install in Cursor](https://img.shields.io/badge/Install_in-Cursor-000000?style=for-the-badge&logo=cursor&logoColor=white)](cursor://anysphere.cursor-deeplink/mcp/install?name=exile-mcp&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImV4aWxlLW1jcEBsYXRlc3QiXX0=)
+[![Install in VS Code](https://img.shields.io/badge/Install_in-VS_Code-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white)](vscode:mcp/install?%7B%22name%22%3A%22exile-mcp%22%2C%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22exile-mcp%40latest%22%5D%7D)
+[![Download Claude Desktop .mcpb](https://img.shields.io/badge/Claude_Desktop-Download_.mcpb-d97757?style=for-the-badge&logo=anthropic&logoColor=white)](https://github.com/grayslawson/exile-mcp/releases/latest/download/exile-mcp-latest.mcpb)
+
+**[Try Regex](https://exilemcp.com/regex/)** · **[Is It in PoE 2?](https://exilemcp.com/check/)** · **[Craft Planner](https://exilemcp.com/craft/)** · **[Conquerors War](https://exilemcp.com/war/)** · **[Quick Start](#quick-start)** · **[Discord](https://discord.gg/s6dYqsBjGB)** · [Site](https://exilemcp.com/) · [Player guide](docs/PLAYERS.md) · [简体中文](README_ZH.md)
 
 [exilemcp.com](https://exilemcp.com) · [Docs & Wiki](https://exilemcp.com/docs/) · [Crafting & Pricing](docs/CRAFTING-AND-PRICING.md) · [PoB2 Setup](docs/POB2-SETUP.md) · [Benchmarks](BENCHMARKS.md) · [Experimental Overlay](docs/OVERLAY-AND-GFN.md)
 
 > Zero-install browser tools above run right in your browser with no account or CLI required.
 
+<p align="center">
+  <a href="assets/demo-midcraft-save.mp4"><img src="assets/demo-midcraft-save.gif" alt="Omen of Whittling warning vs safe Omen of Sinistral Annulment on an 85 div Solar Amulet" width="100%"></a><br>
+  <em>Mid-craft save (<a href="assets/demo-midcraft-save.mp4">MP4</a>): catches <code>24% Cast Speed</code> (mod lvl 66) below <code>+185 Mana</code> (lvl 82) before <code>Omen of Whittling</code> bricks an 85 div Solar Amulet, routing to <code>Omen of Sinistral Annulment</code>.</em>
+</p>
+
 ---
 
 ## Quick start
+
+> Saved a craft from bricking? Star the repo so other exiles find it.
 
 All local installs require **Node.js 24+**. Exact PoB2 DPS/EHP math is optional and requires **PathOfBuilding-PoE2 v0.27.0+** plus **LuaJIT 2.1 (`2.1.1784535649+`)**.
 
@@ -117,9 +128,9 @@ Every answer below runs against bundled PoE 2 `1.0.1` mod pools, live Trade2 lis
       1.0.1 strategy data (Fortress Siege, Ritual Omen, Breach + Delirium), waystone regex, and Commander ROI.
     </td>
     <td width="50%" valign="top">
-      <a href="assets/demo-midcraft-save.mp4"><img src="assets/demo-midcraft-save.gif" alt="Omen of Whittling warning vs safe Omen of Sinistral Annulment on an 85 div Solar Amulet" width="100%"></a><br>
-      <strong>4. "Can I whittle T1 mana off this Solar Amulet?"</strong> (<a href="assets/demo-midcraft-save.mp4">MP4</a>)<br>
-      Catches <code>24% Cast Speed</code> (mod lvl 66) below <code>+185 Mana</code> (lvl 82) and routes to <code>Omen of Sinistral Annulment</code>.
+      <a href="assets/demo-live-overlay.mp4"><img src="assets/demo-live-overlay.gif" alt="Passive read-only overlay and GeForce NOW Steam Overlay mode" width="100%"></a><br>
+      <strong>4. Passive Overlay &amp; GeForce NOW Mode</strong> (<a href="assets/demo-live-overlay.mp4">MP4</a>)<br>
+      Zero memory reading, zero DLL injection. Runs locally or inside Steam Overlay (<code>Shift+Tab</code>) for GeForce NOW.
     </td>
   </tr>
 </table>

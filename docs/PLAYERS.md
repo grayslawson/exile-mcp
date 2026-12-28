@@ -5,8 +5,10 @@
 `exile-mcp` helps you avoid expensive crafting mistakes, price drops and dump tabs faster, roll safer Waystones, heal outdated loot filters, and find real PoB2 upgrades. It never reads PoE 2 game memory, injects DLLs, or sends automated inputs.
 
 If you just want a quick check with nothing to install, try the browser tools:
-- [Waystone & Stash Regex Compiler](https://grayslawson.github.io/exile-mcp/regex/) (`poe2.re`-compatible, 0 false positives)
-- [Is It in PoE 2?](https://grayslawson.github.io/exile-mcp/check/) (check whether an item or currency is in PoE 2 `1.0.1`)
+- [Waystone & Stash Regex Compiler](https://exilemcp.com/regex/) (`poe2.re`-compatible, 0 false positives)
+- [Is It in PoE 2?](https://exilemcp.com/check/) (check whether an item or currency is in PoE 2 `1.0.1`)
+- [Craft Planner](https://exilemcp.com/craft/) (deterministic `1.0.1` crafting paths, modifier tiers & bailout math)
+- [Conquerors War Calculator](https://exilemcp.com/war/) (interactive Conquerors of Wraeclast map & Commander ROI planner)
 
 ## Pick your play style
 
@@ -15,7 +17,7 @@ If you just want a quick check with nothing to install, try the browser tools:
 | A live HUD while mapping or crafting | [In-Game Overlay](OVERLAY-AND-GFN.md) | Node.js 24+ (Python + `pywebview` optional for frameless Windows window) |
 | To play on a cloud VM | [GeForce NOW mode](OVERLAY-AND-GFN.md#geforce-now-steam-overlay-browser) | Node.js 24+ on any home PC/server + tunnel (`cloudflared` or Tailscale Funnel) |
 | Natural-language build & craft coaching | [AI Client (MCP)](MCP-CLIENTS.md) | Node.js 24+ + Claude Code, Claude Desktop, Cursor, Codex, or T3 Code |
-| Fast commands with no AI subscription | [Terminal CLI](../README.md#3-offline-terminal-cli-no-ai-needed) | Node.js 24+ only |
+| Fast commands with no AI subscription | [Terminal CLI](../README.md#3-offline-cli-no-ai-needed) | Node.js 24+ only |
 
 > **Optional exact PoB2 math:** Build audits, rune gap fixes, and Waystone regexes work out of the box. If you want exact headless Path of Building DPS and EHP deltas (e.g. comparing 100 candidate rings or ranking passive nodes), add the optional [PoB2 + LuaJIT engine](POB2-SETUP.md).
 
@@ -81,16 +83,16 @@ Your league, builds, notes, crafts, and upgrades stay in `~/.exile-mcp/memory.js
 Browse **[exilemcp.com](https://exilemcp.com)** with instant **`Ctrl+K` Pagefind search**:
 
 - **[Docs & Wiki](https://exilemcp.com/docs/)** — setup guides, CLI docs, and PoE 2 `1.0.1` reference
-- **[8 Interactive Juiced Farming Field Manuals](https://exilemcp.com/farming/)** — endgame farming strategies and Atlas setups
-- **[3 Crafting Field Manuals](https://exilemcp.com/crafting/)** — deterministic PoE 2 `1.0.1` crafting walkthroughs
-- **[3 PoE 2 `1.0.1` Build Field Manuals](https://exilemcp.com/builds/)** — current `1.0.1` build guides
-- **Interactive Tools:** [`/regex/`](https://exilemcp.com/regex/) · [`/check/`](https://exilemcp.com/check/) · [`/bench/`](https://exilemcp.com/bench/)
+- **[15 Interactive Juiced Farming Field Manuals](https://exilemcp.com/farming/)** — endgame farming strategies and Atlas setups
+- **[10 Crafting Field Manuals](https://exilemcp.com/crafting/)** — deterministic PoE 2 `1.0.1` crafting walkthroughs
+- **[11 PoE 2 `1.0.1` Build Field Manuals](https://exilemcp.com/builds/)** — current `1.0.1` build guides
+- **10 Interactive Tools:** [`/anoint/`](https://exilemcp.com/anoint/) · [`/armour/`](https://exilemcp.com/armour/) · [`/bench/`](https://exilemcp.com/bench/) · [`/check/`](https://exilemcp.com/check/) · [`/craft/`](https://exilemcp.com/craft/) · [`/filter/`](https://exilemcp.com/filter/) · [`/regex/`](https://exilemcp.com/regex/) · [`/spectres/`](https://exilemcp.com/spectres/) · [`/spirit/`](https://exilemcp.com/spirit/) · [`/war/`](https://exilemcp.com/war/)
 
 ## Where to go next
 
 - [Overlay & GeForce NOW Setup](OVERLAY-AND-GFN.md) — local HUD, `pywebview` desktop window, `Client.txt`, Steam Overlay browser, and GFN filters
 - [Crafting & Pricing Guide](CRAFTING-AND-PRICING.md) — avoiding `Omen of Whittling` bricks, dump-tab batching, and honest backtest limits
 - [Optional PoB2 + LuaJIT Setup](POB2-SETUP.md) — Windows, macOS, and Linux setup plus exact fallback behaviors
-- [Benchmarks](../BENCHMARKS.md) — reproducible `30/30` player-bench results (`13/13` honesty checks) and offline pricing backtest notes
+- [Benchmarks](../BENCHMARKS.md) — reproducible `113/113` universal benchmark, `65/65` player-bench results, and offline pricing backtest notes
 - [Complete Tool & CLI Reference](REFERENCE.md) — all 68 tools, 10 core tools, and 13 resources
 - [Discord Community](https://discord.gg/s6dYqsBjGB) — setup help, crafting & PoB2 chat, bug reports, and release announcements

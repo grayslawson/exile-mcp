@@ -222,10 +222,12 @@ jobs:
         run: |
           set -euo pipefail
           MCPB_FILE="dist-mcpb/exile-mcp-${RELEASE_VERSION}.mcpb"
+          MCPB_LATEST="dist-mcpb/exile-mcp-latest.mcpb"
           test -f "$MCPB_FILE"
+          cp "$MCPB_FILE" "$MCPB_LATEST"
           EVAL_LINE=$(node dist/mcp/cli.js eval | head -n 1)
           PRICE_LINES=$(node dist/mcp/cli.js eval --pricing | sed 's/^/- /')
-          sha256sum data/mod-pools-1.0.json.gz data/creators-1.0.json data/builds-1.0.json BENCHMARKS.md "$MCPB_FILE" > SHA256SUMS.txt
+          sha256sum data/mod-pools-1.0.json.gz data/creators-1.0.json data/builds-1.0.json BENCHMARKS.md "$MCPB_FILE" "$MCPB_LATEST" > SHA256SUMS.txt
           cp CHANGELOG_SECTION.md RELEASE_BODY.md
           cat >> RELEASE_BODY.md <<EOF
           ### Verified Release Checks (\`exile-mcp ${{ needs.verify.outputs.tag }}\`)
@@ -244,12 +246,14 @@ jobs:
         run: |
           set -euo pipefail
           MCPB_FILE="dist-mcpb/exile-mcp-${RELEASE_VERSION}.mcpb"
+          MCPB_LATEST="dist-mcpb/exile-mcp-latest.mcpb"
           assets=(
             data/mod-pools-1.0.json.gz
             data/creators-1.0.json
             data/builds-1.0.json
             BENCHMARKS.md
             "$MCPB_FILE"
+            "$MCPB_LATEST"
             SHA256SUMS.txt
           )
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -591,7 +595,7 @@ jobs:
                     `MIT Path of Exile 2 (1.0.1) MCP server & CLI — **${version}** is now published on npm, GitHub Releases, and the official MCP Registry.`,
                     "",
                     `**Install / Update:** \`npx -y exile-mcp@latest init --all\``,
-                    `[Release Notes](https://github.com/${repo}/releases/tag/${tag}) · [Project Site](https://grayslawson.github.io/exile-mcp/) · [Benchmarks](https://github.com/${repo}/blob/main/BENCHMARKS.md) · [Discord](https://discord.gg/s6dYqsBjGB)`
+                    `[Release Notes](https://github.com/${repo}/releases/tag/${tag}) · [Project Site](https://exilemcp.com/) · [Benchmarks](https://github.com/${repo}/blob/main/BENCHMARKS.md) · [Discord](https://discord.gg/s6dYqsBjGB)`
                   ].join("\n"),
                   color: 0xd6ad60,
                   footer: { text: `io.github.grayslawson/exile-mcp • ${tag}` },
