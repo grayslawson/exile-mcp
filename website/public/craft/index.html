@@ -320,6 +320,7 @@
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
             <span class="badge safe" id="ev-verdict-badge">Live 1.0.1 Snapshot</span>
             <button type="button" class="chip" id="btn-copy-craft-summary">Copy Craft Summary</button>
+            <button type="button" class="chip" id="btn-copy-share-link">Copy Share Link</button>
           </div>
         </div>
         <div class="form-grid">
@@ -715,12 +716,33 @@ Item Level: 83
         }
       }
 
+      let activeSample = 'sword';
+      let urlReady = false;
+
+      function buildShareUrl() {
+        const qs = new URLSearchParams();
+        if (activeSample) qs.set('sample', activeSample);
+        const cls = $('sweetspot-class')?.value;
+        if (cls) qs.set('base', cls);
+        const qstr = qs.toString();
+        return `${location.origin}${location.pathname}${qstr ? '?' + qstr : ''}`;
+      }
+
+      function syncUrlState() {
+        if (!urlReady) return;
+        try {
+          history.replaceState(null, '', buildShareUrl());
+        } catch {}
+      }
+
       document.querySelectorAll('#sample-buttons .chip').forEach(btn => {
         btn.addEventListener('click', () => {
           document.querySelectorAll('#sample-buttons .chip').forEach(b => b.classList.remove('is-active'));
           btn.classList.add('is-active');
+          activeSample = btn.dataset.sample;
           $('item-tooltip').value = SAMPLES[btn.dataset.sample];
           analyze();
+          syncUrlState();
         });
       });
 
@@ -728,6 +750,7 @@ Item Level: 83
       $('sweetspot-class').addEventListener('change', () => {
         const parsed = parseTooltip($('item-tooltip').value);
         renderSweetspotChart($('sweetspot-class').value, parsed.ilvl);
+        syncUrlState();
       });
 
       const LEVER_PRICE_MAP = {
@@ -821,7 +844,7 @@ Item Level: 83
           `- Omen of Whittling check: **${whittleStatus}**`,
           `- Lever: ${leverLabel} at **${hitPct}%** hit (${exPerDiv} ex/div)`,
           `- Expected cost: **${expCost}** · Net EV: **${netEv}** · Bailout stop: **${bailout}**`,
-          `Check your item: https://exilemcp.com/craft/`
+          `Check your item: ${buildShareUrl()}`
         ].join('\n');
         const btn = $('btn-copy-craft-summary');
         if (!navigator.clipboard?.writeText) return;
@@ -831,10 +854,51 @@ Item Level: 83
         }).catch(() => {});
       });
 
-      // Boot with sample 1
-      $('item-tooltip').value = SAMPLES.sword;
-      analyze();
+      $('btn-copy-share-link')?.addEventListener('click', async () => {
+        const url = buildShareUrl();
+        const btn = $('btn-copy-share-link');
+        try {
+          await navigator.clipboard.writeText(url);
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        if (btn) {
+          btn.textContent = 'Link Copied!';
+          setTimeout(() => { btn.textContent = 'Copy Share Link'; }, 1400);
+        }
+      });
+
+      // Boot from URLSearchParams (?sample= / ?base=) or default sample
+      try {
+        const qs = new URLSearchParams(location.search);
+        const sParam = (qs.get('sample') || '').trim().toLowerCase();
+        const bParam = (qs.get('base') || '').trim().toLowerCase();
+        if (sParam && SAMPLES[sParam]) {
+          activeSample = sParam;
+        } else if (bParam && SAMPLES[bParam]) {
+          activeSample = bParam;
+        }
+        document.querySelectorAll('#sample-buttons .chip').forEach(b => {
+          b.classList.toggle('is-active', b.dataset.sample === activeSample);
+        });
+        $('item-tooltip').value = SAMPLES[activeSample];
+        analyze();
+        if (bParam && SWEETSPOT_PROFILES[bParam]) {
+          $('sweetspot-class').value = bParam;
+          const parsed = parseTooltip($('item-tooltip').value);
+          renderSweetspotChart(bParam, parsed.ilvl);
+        }
+      } catch {
+        $('item-tooltip').value = SAMPLES.sword;
+        analyze();
+      }
       computeEV();
+      urlReady = true;
     })();
   </script>
 </body>

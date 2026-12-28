@@ -258,6 +258,7 @@
               <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
                 <button type="button" class="primary-btn" id="btn-solve-spirit">Auto-Solve Optimal Loadout</button>
                 <button type="button" class="chip" id="btn-copy-loadout">Copy Loadout</button>
+                <button type="button" class="chip" id="btn-copy-share-link">Copy Share Link</button>
               </div>
             </div>
 
@@ -400,6 +401,65 @@
 
       let objective = 'balanced';
       let pickedSet = new Set();
+      let urlReady = false;
+
+      function skillSlug(s) {
+        return s.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      }
+
+      function buildShareUrl() {
+        const qs = new URLSearchParams();
+        qs.set('pool', String(getTotalSpirit()));
+        const enabledSlugs = SPIRIT_SKILLS.filter(s => s.on).map(skillSlug);
+        if (enabledSlugs.length) qs.set('skills', enabledSlugs.join(','));
+        return `${location.origin}${location.pathname}?${qs.toString()}`;
+      }
+
+      function syncUrlState() {
+        if (!urlReady) return;
+        try {
+          history.replaceState(null, '', buildShareUrl());
+        } catch {}
+      }
+
+      function applyUrlParams() {
+        try {
+          const qs = new URLSearchParams(location.search);
+          const poolRaw = qs.get('pool');
+          if (poolRaw !== null && /^\d+$/.test(poolRaw.trim())) {
+            const pool = Math.min(2000, Math.max(0, parseInt(poolRaw.trim(), 10)));
+            if (pool >= 100) {
+              $('sp-campaign').value = '100';
+              $('sp-amulet').value = '0';
+              $('sp-body').value = '0';
+              $('sp-sceptre').value = '0';
+              $('sp-other').value = String(pool - 100);
+            } else {
+              $('sp-campaign').value = String(pool);
+              $('sp-amulet').value = '0';
+              $('sp-body').value = '0';
+              $('sp-sceptre').value = '0';
+              $('sp-other').value = '0';
+            }
+          }
+          const skillsRaw = qs.get('skills');
+          if (skillsRaw !== null && skillsRaw.trim()) {
+            const wanted = new Set(
+              skillsRaw.split(',').map(x => x.trim().toLowerCase()).filter(Boolean)
+            );
+            let matchedAny = false;
+            SPIRIT_SKILLS.forEach(s => {
+              const hit = wanted.has(skillSlug(s)) || wanted.has(s.name.toLowerCase());
+              if (hit) matchedAny = true;
+            });
+            if (matchedAny) {
+              SPIRIT_SKILLS.forEach(s => {
+                s.on = wanted.has(skillSlug(s)) || wanted.has(s.name.toLowerCase());
+              });
+            }
+          }
+        } catch {}
+      }
 
       function effCost(baseCost) {
         const eff = Math.max(0, parseFloat($('sp-eff').value) || 0);
@@ -499,6 +559,7 @@
         }
 
         renderSkillGrid();
+        syncUrlState();
       }
 
       document.querySelectorAll('#sp-obj-row .chip').forEach(btn => {
@@ -523,7 +584,7 @@
         const md = [
           `**PoE 2 Spirit Loadout** — \`${used}/${cap} Spirit\` (${free} free${eff > 0 ? ` · ${eff}% eff.` : ''} · ${objective.toUpperCase()})`,
           pickedNames.length ? `- ${pickedNames.join('\n- ')}` : '- None selected',
-          `Solve yours: https://exilemcp.com/spirit/`
+          `Solve yours: ${buildShareUrl()}`
         ].join('\n');
         const btn = $('btn-copy-loadout');
         if (!navigator.clipboard?.writeText) return;
@@ -531,6 +592,25 @@
           btn.textContent = 'Copied!';
           setTimeout(() => { btn.textContent = 'Copy Loadout'; }, 1400);
         }).catch(() => {});
+      });
+
+      $('btn-copy-share-link')?.addEventListener('click', async () => {
+        const url = buildShareUrl();
+        const btn = $('btn-copy-share-link');
+        try {
+          await navigator.clipboard.writeText(url);
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        if (btn) {
+          btn.textContent = 'Link Copied!';
+          setTimeout(() => { btn.textContent = 'Copy Share Link'; }, 1400);
+        }
       });
 
       // Rune & Resist Gap Solver (verified live-catalog-1.0.json names)
@@ -649,9 +729,11 @@
       ['rn-penalty', 'rn-fire', 'rn-cold', 'rn-light', 'rn-chaos', 'rn-str', 'rn-dex', 'rn-int', 'rn-arm-sock', 'rn-wep-sock']
         .forEach(id => $(id).addEventListener('input', solveRunes));
 
-      // Initial render
+      // Initial render (hydrate from URLSearchParams first)
+      applyUrlParams();
       solveKnapsack();
       solveRunes();
+      urlReady = true;
     })();
   </script>
 </body>

@@ -10,6 +10,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    try {
+      if (new URLSearchParams(location.search).get('embed') === '1') {
+        document.documentElement.classList.add('is-embed');
+      }
+    } catch {}
+  </script>
   <style>
     :root {
       color-scheme: dark;
@@ -906,6 +913,36 @@
         height: 24px;
       }
     }
+
+    /* Compact iframe embed mode (?embed=1) */
+    html.is-embed .nav-dock,
+    html.is-embed .table-card,
+    html.is-embed .kpi-grid,
+    html.is-embed .exile-crosslinks {
+      display: none !important;
+    }
+    html.is-embed .container {
+      width: 100%;
+      max-width: 100%;
+      padding: 0.7rem 0.75rem 0.9rem;
+    }
+    html.is-embed .war-header {
+      margin-bottom: 0.7rem;
+      gap: 0.55rem;
+    }
+    html.is-embed .war-header .sub {
+      display: none;
+    }
+    html.is-embed h1 {
+      font-size: clamp(1.2rem, 2.5vw, 1.65rem);
+    }
+    html.is-embed .territory-card {
+      padding: 0.7rem 0.9rem;
+      margin-bottom: 0.75rem;
+    }
+    html.is-embed .map-workspace {
+      margin-bottom: 0;
+    }
   </style>
 </head>
 <body data-pagefind-body>
@@ -1111,6 +1148,7 @@
               <option value="Karui">Karui</option>
             </select>
             <input type="search" id="castle-search" class="search-box" placeholder="Search #id or account..." />
+            <button type="button" class="ctrl-btn" id="share-link-btn" style="padding:0.32rem 0.65rem;white-space:nowrap;">Copy Share Link</button>
           </div>
         </div>
 
@@ -1389,6 +1427,65 @@
       let searchQuery = '';
       let activeSort = 'recent';
       let selectedId = null;
+      let pendingCastleId = null;
+      const isEmbed = document.documentElement.classList.contains('is-embed');
+
+      const LEAGUE_ALIASES = {
+        'trade': 'Conquerors of Wraeclast',
+        'conquerors of wraeclast': 'Conquerors of Wraeclast',
+        'hc': 'HC Conquerors of Wraeclast',
+        'hc conquerors of wraeclast': 'HC Conquerors of Wraeclast',
+        'ssf': 'SSF Conquerors of Wraeclast',
+        'ssf conquerors of wraeclast': 'SSF Conquerors of Wraeclast',
+        'hcssf': 'HC SSF Conquerors of Wraeclast',
+        'hc-ssf': 'HC SSF Conquerors of Wraeclast',
+        'hc ssf': 'HC SSF Conquerors of Wraeclast',
+        'hc ssf conquerors of wraeclast': 'HC SSF Conquerors of Wraeclast',
+      };
+      const LEAGUE_SHORT = {
+        'Conquerors of Wraeclast': 'trade',
+        'HC Conquerors of Wraeclast': 'hc',
+        'SSF Conquerors of Wraeclast': 'ssf',
+        'HC SSF Conquerors of Wraeclast': 'hcssf',
+      };
+      const VALID_FILTERS = new Set(['all', 'frontline', 'weak', 'destroyed']);
+      const FACTION_MAP = { all: 'ALL', maraketh: 'Maraketh', ezomyte: 'Ezomyte', karui: 'Karui' };
+
+      function readUrlParams() {
+        try {
+          const qs = new URLSearchParams(location.search);
+          const lq = (qs.get('league') || '').trim().toLowerCase();
+          if (lq && LEAGUE_ALIASES[lq]) currentLeague = LEAGUE_ALIASES[lq];
+          const fq = (qs.get('filter') || '').trim().toLowerCase();
+          if (VALID_FILTERS.has(fq)) activeFilter = fq;
+          const fac = (qs.get('faction') || '').trim().toLowerCase();
+          if (FACTION_MAP[fac]) activeFaction = FACTION_MAP[fac];
+          const cid = qs.get('castle');
+          if (cid !== null && /^\d+$/.test(cid.trim())) pendingCastleId = Number(cid.trim());
+        } catch {}
+      }
+
+      function buildShareUrl(includeEmbed = false) {
+        const qs = new URLSearchParams();
+        if (currentLeague !== 'Conquerors of Wraeclast') {
+          qs.set('league', LEAGUE_SHORT[currentLeague] || currentLeague);
+        }
+        if (selectedId !== null) qs.set('castle', String(selectedId));
+        if (activeFilter !== 'all') qs.set('filter', activeFilter);
+        if (activeFaction !== 'ALL') qs.set('faction', activeFaction);
+        if (includeEmbed && isEmbed) qs.set('embed', '1');
+        const qstr = qs.toString();
+        return `${location.origin}${location.pathname}${qstr ? '?' + qstr : ''}`;
+      }
+
+      function syncUrlState() {
+        try {
+          const next = buildShareUrl(true);
+          history.replaceState(null, '', next);
+        } catch {}
+      }
+
+      readUrlParams();
 
       // Saved coordinate projection metrics for accurate grid rendering
       let gridMeta = { minX: -22, maxX: 21, minY: 0, maxY: 21, cx: -0.5, cy: 10.5, factor: 21.86 };
@@ -1950,6 +2047,7 @@
         }
         renderGraph();
         renderTable();
+        syncUrlState();
 
         const titleEl = document.getElementById('ins-title');
         const facEl = document.getElementById('ins-faction');
@@ -2075,10 +2173,23 @@
         renderGraph();
         renderTable();
 
-        if (selectedId === null && latestCastleId !== null) {
+        if (pendingCastleId !== null && castleMap.has(pendingCastleId)) {
+          const targetId = pendingCastleId;
+          pendingCastleId = null;
+          selectCastle(targetId, true);
+        } else if (selectedId === null && latestCastleId !== null) {
           selectCastle(latestCastleId, false);
         }
       }
+
+      // Sync initial UI state from URLSearchParams
+      document.querySelectorAll('.league-btn').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-league') === currentLeague);
+      });
+      document.querySelectorAll('[data-filter]').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-filter') === activeFilter);
+      });
+      document.getElementById('faction-select').value = activeFaction;
 
       // Wire controls
       document.querySelectorAll('.league-btn').forEach((btn) => {
@@ -2086,6 +2197,8 @@
           document.querySelectorAll('.league-btn').forEach((b) => b.classList.remove('active'));
           btn.classList.add('active');
           selectedId = null;
+          pendingCastleId = null;
+          syncUrlState();
           loadLeague(btn.getAttribute('data-league'));
         });
       });
@@ -2099,6 +2212,7 @@
           activeFilter = btn.getAttribute('data-filter');
           renderGraph();
           renderTable();
+          syncUrlState();
         });
       });
 
@@ -2115,12 +2229,32 @@
         activeFaction = e.target.value;
         renderGraph();
         renderTable();
+        syncUrlState();
       });
 
       document.getElementById('castle-search').addEventListener('input', (e) => {
         searchQuery = e.target.value.trim();
         renderGraph();
         renderTable();
+      });
+
+      document.getElementById('share-link-btn')?.addEventListener('click', async () => {
+        const shareUrl = buildShareUrl(false);
+        const btn = document.getElementById('share-link-btn');
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = shareUrl;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        if (btn) {
+          btn.textContent = 'Link Copied!';
+          setTimeout(() => { btn.textContent = 'Copy Share Link'; }, 1400);
+        }
       });
 
       // Zoom helper (zooms around center or given SVG point)

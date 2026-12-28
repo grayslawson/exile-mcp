@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PoE 2 1.0 Loot Filter Healer &amp; Restyler — exile-mcp</title>
-  <meta name="description" content="Zero-backend Path of Exile 2 (1.0) loot filter healer. Fix legacy Expert base prefixes, Distilled to Liquid emotion renames, removed PoE 1 items, invalid PlayAlertSound IDs, and restyle in Obsidian/Gold.">
+  <title>PoE 2 1.0.1 Loot Filter Failed to Load Fix — Legacy Distilled to Liquid &amp; Expert Bases | exile-mcp</title>
+  <meta name="description" content="Fix PoE 2 1.0.1 Loot Filter Failed to Load errors in seconds. Automatically renames legacy Distilled to Liquid emotions, strips removed Expert base prefixes &amp; PoE 1 items, and clamps PlayAlertSound IDs.">
   <meta name="theme-color" content="#08080e">
   <link rel="icon" href="../mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -74,6 +74,13 @@
     .diff-old { color: var(--danger); text-decoration: line-through; opacity: 0.88; }
     .diff-new { color: var(--safe); }
     .diff-meta { color: var(--brass-bright); font-size: 0.69rem; margin-bottom: 0.18rem; display: flex; justify-content: space-between; }
+    .faq-list { display: grid; gap: 0.55rem; margin-top: 0.5rem; }
+    .faq-item { border: 1px solid var(--hairline); border-radius: var(--radius-sm); background: #070810; padding: 0.7rem 0.9rem; }
+    .faq-item summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--parchment); list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::after { content: '+'; font-family: var(--font-mono); color: var(--brass-bright); font-size: 1rem; }
+    .faq-item[open] summary::after { content: '−'; }
+    .faq-item p { margin: 0.5rem 0 0; font-size: 0.85rem; line-height: 1.55; color: var(--parchment-dim); }
   </style>
 </head>
 <body data-pagefind-body>
@@ -201,9 +208,9 @@
   <main id="main" class="tool-page">
     <div class="wrap">
       <div class="tool-head">
-        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0 · Zero-Backend Filter Tool</p>
-        <h1>PoE 2 1.0 Loot Filter <span class="accent-gold">Healer &amp; Restyler</span></h1>
-        <p class="tool-sub">Drop or paste any <code>.filter</code> file to automatically fix legacy <strong>"Expert …"</strong> base prefixes, renamed <strong>"Distilled …" → "Liquid …"</strong> emotions, removed PoE 1 / EA items, and invalid <code>PlayAlertSound</code> IDs.</p>
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0.1 · Zero-Backend Filter Fixer</p>
+        <h1>PoE 2 1.0.1 Loot Filter <span class="accent-gold">Failed to Load Fix</span></h1>
+        <p class="tool-sub">Drop or paste any broken <code>.filter</code> file to fix legacy <strong>"Expert …"</strong> / <strong>"Advanced …"</strong> base prefixes, renamed <strong>"Distilled …" → "Liquid …"</strong> emotions, removed PoE 1 / EA items, and invalid <code>PlayAlertSound</code> IDs.</p>
       </div>
 
       <div class="kpi-row">
@@ -238,6 +245,7 @@
             <button type="button" class="primary-btn" id="btn-heal">Heal Filter</button>
             <button type="button" class="chip" id="btn-copy">1-Click Copy</button>
             <button type="button" class="chip" id="btn-download">Download .filter</button>
+            <button type="button" class="chip" id="btn-share-link">Copy Share Link</button>
           </div>
         </div>
       </div>
@@ -265,6 +273,28 @@
         <ul class="diff-list" id="diff-list">
           <li class="diff-item" style="color:var(--stone);">Load a sample or drop a filter file to inspect changes.</li>
         </ul>
+      </section>
+
+      <section class="panel" style="margin-top:1.1rem;" aria-label="Loot filter troubleshooting FAQ" data-freshness-allow>
+        <h2>PoE 2 1.0.1 Loot Filter FAQ — Failed to Load Fixes</h2>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Why does PoE 2 1.0.1 show "Failed to load Item Filter"?</summary>
+            <p>Path of Exile 2 validates every <code>BaseType</code>, <code>Class</code>, and <code>PlayAlertSound</code> argument on load. Filters exported during Early Access or adapted from PoE 1 fail when they still reference renamed Liquid Emotions (formerly Distilled), removed Expert/Advanced base prefixes, deleted currencies, or out-of-range sound IDs.</p>
+          </details>
+          <details class="faq-item">
+            <summary>What were Distilled Emotions renamed to in 1.0.1?</summary>
+            <p>Every legacy Distilled emotion was renamed to its 1.0 Liquid counterpart: Diluted Liquid (Greed, Guilt, Ire), Liquid (Paranoia, Envy, Disgust, Despair), Concentrated Liquid (Fear, Suffering, Isolation), and Potent Liquid (Contempt, Ferocity, Melancholy). This healer rewrites all 13 automatically.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Why do Expert and Advanced base names break filters?</summary>
+            <p>Early Access used tier prefixes like "Expert" and "Advanced" in base item names, which were removed in 1.0. Leaving those prefixes inside a <code>BaseType</code> rule prevents the game from matching drops or triggers strict filter errors.</p>
+          </details>
+          <details class="faq-item">
+            <summary>What PlayAlertSound IDs and volumes are valid in PoE 2 1.0.1?</summary>
+            <p>Built-in alert sound IDs must be integers from <code>1</code> to <code>16</code> and volumes from <code>0</code> to <code>300</code>. Values outside those ranges are automatically clamped to valid defaults above.</p>
+          </details>
+        </div>
       </section>
     </div>
   </main>
@@ -530,10 +560,62 @@ Show
         if (file) file.text().then(txt => { $('filter-input').value = txt; healFilter(); });
       });
 
+      let urlReady = false;
+
+      function buildShareUrl() {
+        const qs = new URLSearchParams();
+        const strictness = $('opt-strict').value;
+        const theme = $('opt-theme').value;
+        if (strictness && strictness !== 'safe') qs.set('strictness', strictness);
+        if (theme && theme !== 'none') qs.set('theme', theme);
+        const qstr = qs.toString();
+        return `${location.origin}${location.pathname}${qstr ? '?' + qstr : ''}`;
+      }
+
+      function syncUrlState() {
+        if (!urlReady) return;
+        try {
+          history.replaceState(null, '', buildShareUrl());
+        } catch {}
+      }
+
+      function applyUrlParams() {
+        try {
+          const qs = new URLSearchParams(location.search);
+          const strictVal = (qs.get('strictness') || qs.get('strict') || '').trim().toLowerCase();
+          if (['safe', 'uber', 'none'].includes(strictVal)) {
+            $('opt-strict').value = strictVal;
+          }
+          const themeVal = (qs.get('theme') || '').trim().toLowerCase();
+          if (['none', 'obsidian', 'contrast'].includes(themeVal)) {
+            $('opt-theme').value = themeVal;
+          }
+        } catch {}
+      }
+
       $('btn-sample').addEventListener('click', () => { $('filter-input').value = SAMPLE_BROKEN; healFilter(); });
       $('btn-heal').addEventListener('click', healFilter);
-      $('opt-theme').addEventListener('change', healFilter);
-      $('opt-strict').addEventListener('change', healFilter);
+      $('opt-theme').addEventListener('change', () => { healFilter(); syncUrlState(); });
+      $('opt-strict').addEventListener('change', () => { healFilter(); syncUrlState(); });
+
+      $('btn-share-link')?.addEventListener('click', async () => {
+        const url = buildShareUrl();
+        const btn = $('btn-share-link');
+        try {
+          await navigator.clipboard.writeText(url);
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        if (btn) {
+          btn.textContent = 'Link Copied!';
+          setTimeout(() => { btn.textContent = 'Copy Share Link'; }, 1400);
+        }
+      });
 
       $('btn-copy').addEventListener('click', async () => {
         const txt = $('filter-output').value;
@@ -561,9 +643,11 @@ Show
         URL.revokeObjectURL(url);
       });
 
-      // Preload sample for immediate showcase
+      // Hydrate URLSearchParams (?strictness= & ?theme=) and preload sample
+      applyUrlParams();
       $('filter-input').value = SAMPLE_BROKEN;
       healFilter();
+      urlReady = true;
     })();
   </script>
 </body>

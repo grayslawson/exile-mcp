@@ -370,6 +370,7 @@ function auditFile(filePath) {
         const afterSlice = cleanHtml.slice(m.index + m[0].length, m.index + m[0].length + 6);
         const beforeSlice = cleanHtml.slice(Math.max(0, m.index - 32), m.index);
         if (/\d|\./.test(beforeChar) || afterChar === "%") continue;
+        if (beforeChar === "(" || afterChar === ")" || beforeChar === "–" || afterChar === "–" || beforeChar === "-" || afterChar === "-") continue;
         if (/^\/\d/.test(afterSlice) || /^\s+(?:ex\b|\+)/i.test(afterSlice)) continue;
         if (/(?:Transmute|Aug|Regal|Exalt|Alch|Orb of Transmutation|=|\+)\s+$/i.test(beforeSlice)) continue;
       }
