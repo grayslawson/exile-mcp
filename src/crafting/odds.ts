@@ -86,6 +86,12 @@ export const LEVER_MIN_LEVEL: Record<string, number> = {
   desecrate: 0,
   preserved_bone: 0,
   ancient_bone: 40,
+  preserved_rib: 0,
+  ancient_rib: 40,
+  preserved_jawbone: 0,
+  ancient_jawbone: 40,
+  preserved_collarbone: 0,
+  ancient_collarbone: 40,
   forgemark_upgrading: 0,
   sanguar_resin: 0,
   sanguar_resin_forgemark: 0,
@@ -454,7 +460,11 @@ export function parseAbyssalLineageOmen(omens: readonly string[]): AbyssalLineag
 
 export function resolveLeverMinLevel(rawLever?: string): { lever: string; minModLevel: number; isDesecrate: boolean } {
   const lever = normalizeToken(rawLever || "exalt") || "exalt";
-  const isDesecrate = lever.includes("desecrat") || lever.includes("bone");
+  const isDesecrate =
+    lever.includes("desecrat") ||
+    lever.includes("bone") ||
+    /(?:^|_)ribs?(?:$|_)/.test(lever) ||
+    (rawLever ? /\brib\b/i.test(rawLever) : false);
 
   if (lever in LEVER_MIN_LEVEL) {
     return { lever, minModLevel: LEVER_MIN_LEVEL[lever]!, isDesecrate };
@@ -503,11 +513,19 @@ export interface ComputeOddsInput {
   existingFamilies?: string[];
   openPrefixes?: number;
   openSuffixes?: number;
+  removablePrefixes?: number;
+  removableSuffixes?: number;
+  usedPrefixes?: number;
+  usedSuffixes?: number;
+  maxPrefixes?: number;
+  maxSuffixes?: number;
   minTier?: number; // e.g. 1 means T1 only; 2 means T1 or T2
   provenance?: string;
   /** Internal solver optimization: skip constructing PoE2 1.0 warning strings when caller ignores `.warnings`. */
   skipWarnings?: boolean;
 }
+
+export type CraftOddsInput = ComputeOddsInput;
 
 export type CraftOddsWeightSource = WeightSource | "incomplete_base_pool";
 
@@ -518,6 +536,8 @@ export interface CraftOddsResultWithDetails extends CraftOddsResult {
   catalystMultiplier?: number;
   warnings?: string[];
   desecratedWeightsEstimated?: boolean;
+  partialWeights?: boolean;
+  incompletePool?: boolean;
   exclusivePool?: string;
   hitProbabilityRange?: OddsRange;
   expectedAttemptsRange?: AttemptsRange | null;
@@ -934,8 +954,14 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       .filter((f) => EXCLUSIVE_MOD_FAMILIES.has(f)),
   );
 
-  const openP = input.openPrefixes ?? (input.pool.maxPrefixes ?? 3);
-  const openS = input.openSuffixes ?? (input.pool.maxSuffixes ?? 3);
+  const maxP = input.maxPrefixes ?? input.pool.maxPrefixes ?? 3;
+  const maxS = input.maxSuffixes ?? input.pool.maxSuffixes ?? 3;
+  const openP = input.openPrefixes ?? maxP;
+  const openS = input.openSuffixes ?? maxS;
+  const usedP = input.usedPrefixes ?? Math.max(0, maxP - openP);
+  const usedS = input.usedSuffixes ?? Math.max(0, maxS - openS);
+  const remP = Math.max(0, input.removablePrefixes ?? 0);
+  const remS = Math.max(0, input.removableSuffixes ?? 0);
 
   const hasSinistral = omens.some((o) => o.includes("sinistral"));
   const hasDextral = omens.some((o) => o.includes("dextral"));
@@ -944,8 +970,32 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   const hasAbyssalEchoes = omens.some((o) => o.includes("abyssal_echo"));
   const lineageOmen = isDesecrate ? parseAbyssalLineageOmen(omens) : null;
 
+  const isChaosLever = /(?:^|_)chaos(?:_|$)/.test(lever) && !lever.includes("chaotic");
+  const useTwoStepChaos = isChaosLever && remP + remS > 0 && !hasSinistral && !hasDextral;
+
+  const chaosBranches: Array<{ removed: AffixSide; prob: number; openSides: Set<AffixSide> }> = [];
+  if (useTwoStepChaos) {
+    const totalRem = remP + remS;
+    if (remP > 0) {
+      const openSides = new Set<AffixSide>();
+      if (usedP - 1 < maxP) openSides.add("prefix");
+      if (usedS < maxS) openSides.add("suffix");
+      chaosBranches.push({ removed: "prefix", prob: remP / totalRem, openSides });
+    }
+    if (remS > 0) {
+      const openSides = new Set<AffixSide>();
+      if (usedP < maxP) openSides.add("prefix");
+      if (usedS - 1 < maxS) openSides.add("suffix");
+      chaosBranches.push({ removed: "suffix", prob: remS / totalRem, openSides });
+    }
+  }
+
   const allowedSides = new Set<AffixSide>();
-  if (hasSinistral && !hasDextral) {
+  if (useTwoStepChaos) {
+    for (const b of chaosBranches) {
+      for (const s of b.openSides) allowedSides.add(s);
+    }
+  } else if (hasSinistral && !hasDextral) {
     if (openP > 0) allowedSides.add("prefix");
   } else if (hasDextral && !hasSinistral) {
     if (openS > 0) allowedSides.add("suffix");
@@ -1257,18 +1307,18 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       "deterministic",
     );
   }
-  let eligible = input.pool.tiers.filter((t) =>
+  const preWeightEligible = input.pool.tiers.filter((t) =>
     allowedSides.has(t.side) &&
     (isBloodvialLever
       ? t.influence?.toLowerCase() === "bloodforged"
       : lineageOmen
         ? t.influence === "Desecrated" && resolveTierAbyssalLineage(t) === lineageOmen.lineage
         : !t.influence || t.influence === wantInfluence) &&
-    t.weight > 0 &&
     t.ilvl <= input.ilvl &&
     t.ilvl >= minModLevel &&
     !blocked.has(t.group.toLowerCase()),
   );
+  let eligible = preWeightEligible.filter((t) => Number.isFinite(t.weight) && t.weight > 0);
   const rawCatalyst = input.catalyst ?? embeddedCatalystHint ?? null;
   const catalystSpec = resolveCatalystSpec(rawCatalyst);
   let catalystQuality: number | undefined;
@@ -1361,8 +1411,20 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   }
 
   const tierWeight = (t: ModTierSpec): number => (desecratedWeightsEstimated ? 1 : effectiveWeight(t));
-  const totalPoolWeight = eligible.reduce((s, t) => s + tierWeight(t), 0);
-  const targetWeight = matched.reduce((s, t) => s + tierWeight(t), 0);
+  let totalPoolWeight = eligible.reduce((s, t) => s + tierWeight(t), 0);
+  let targetWeight = matched.reduce((s, t) => s + tierWeight(t), 0);
+
+  const hasUnknownWeight = (t: ModTierSpec): boolean =>
+    t.weightKnown === false || !Number.isFinite(t.weight) || t.weight <= 0;
+  const unknownWeightPoolCount = preWeightEligible.filter(hasUnknownWeight).length;
+  const unknownWeightTargetCount = preWeightEligible.filter(
+    (t) =>
+      !isFamilyBlocked(t) &&
+      matchesTargetMod(t, input.target) &&
+      (input.minTier == null || t.tier <= input.minTier) &&
+      hasUnknownWeight(t),
+  ).length;
+  const partialWeights = unknownWeightPoolCount > 0 || unknownWeightTargetCount > 0;
 
   if (hasCatalysing && catalystSpec && catalystTagSet && catalystMultiplier > 1 && matched.length > 0) {
     const anyTargetBoosted = matched.some((t) => (t.tags ?? []).some((tag) => catalystTagSet.has(tag.toLowerCase())));
@@ -1374,6 +1436,31 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
   }
 
   let hitProb = totalPoolWeight > 0 ? targetWeight / totalPoolWeight : 0;
+
+  if (useTwoStepChaos && chaosBranches.length > 0) {
+    const matchedIds = new Set(matched.map((t) => t.id));
+    let twoStepProb = 0;
+    let weightedPool = 0;
+    let weightedTarget = 0;
+    for (const branch of chaosBranches) {
+      let bTotal = 0;
+      let bTarget = 0;
+      for (const t of eligible) {
+        if (!branch.openSides.has(t.side)) continue;
+        const w = tierWeight(t);
+        bTotal += w;
+        if (matchedIds.has(t.id)) bTarget += w;
+      }
+      weightedPool += branch.prob * bTotal;
+      weightedTarget += branch.prob * bTarget;
+      if (bTotal > 0 && bTarget > 0) {
+        twoStepProb += branch.prob * (bTarget / bTotal);
+      }
+    }
+    hitProb = Math.max(0, Math.min(1, twoStepProb));
+    totalPoolWeight = Math.round(weightedPool * 100) / 100;
+    targetWeight = Math.round(weightedTarget * 100) / 100;
+  }
 
   // Well of Souls unveiling presents 3 distinct mod-group choices without replacement (1 - Π(1 - p_i)).
   // Omen of Abyssal Echoes rerolls all 3 choices once on miss: 1 - (1 - p_3)^2.
@@ -1481,9 +1568,11 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
         : hasAbyssalEchoes
           ? `exile-mcp Well of Souls 3-choice unveil without replacement${lineageSuffix} + Omen of Abyssal Echoes reroll (community-estimate weights)`
           : `exile-mcp Well of Souls 3-choice unveil without replacement${lineageSuffix} (community-estimate weights)`
-      : hasCatalysing && catalystSpec?.isRealCatalyst && catalystMultiplier > 1
-        ? `exile-mcp exact mod-pool odds (community-estimate weights & ${catalystMultiplier.toFixed(1)}x Catalysing Exaltation multiplier at ${catalystQuality}% ${catalystSpec.name} quality)`
-        : "exile-mcp exact mod-pool odds (community-estimate weights)";
+      : useTwoStepChaos
+        ? `exile-mcp two-step Chaos Orb removal+roll (${remP}P/${remS}S removable, community-estimate weights)`
+        : hasCatalysing && catalystSpec?.isRealCatalyst && catalystMultiplier > 1
+          ? `exile-mcp exact mod-pool odds (community-estimate weights & ${catalystMultiplier.toFixed(1)}x Catalysing Exaltation multiplier at ${catalystQuality}% ${catalystSpec.name} quality)`
+          : "exile-mcp exact mod-pool odds (community-estimate weights)";
 
   if (!input.skipWarnings) {
     for (const w of collectPoe2100CraftWarnings({
@@ -1512,6 +1601,14 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       `Incomplete generic base pool (${input.pool.itemClass}): 0 Desecrated modifiers and only ${eligibleDistinctGroupCount} eligible modifier group(s) on the target side. Do NOT treat these odds as deterministic — pick a concrete subtype such as "${bareClass} (INT)", "${bareClass} (STR)", or "${bareClass} (DEX)" for accurate Desecrate odds.`,
     );
   }
+  const incompletePool =
+    incompleteBasePool ||
+    (partialWeights && (eligible.length === 0 || (matched.length === 0 && unknownWeightTargetCount > 0)));
+  if (partialWeights && !desecratedWeightsEstimated && !input.skipWarnings) {
+    warnings.push(
+      `Partial weight data: ${unknownWeightPoolCount} eligible tier(s)${unknownWeightTargetCount > 0 ? ` (${unknownWeightTargetCount} matching target)` : ""} lack known positive weights; reported odds reflect known-weighted tiers only.`,
+    );
+  }
   if (isDesecrate && hasAbyssalEchoes && hitProb >= 1) {
     warnings.push(
       "Omen of Abyssal Echoes has no effect when hit probability is already 100% — omit Abyssal Echoes on this step.",
@@ -1528,6 +1625,8 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       ...(omens.length > 0 ? { omens } : {}),
       ...(catalystSpec ? { catalyst: catalystSpec.name, catalystQuality, catalystMultiplier } : {}),
       ...(desecratedWeightsEstimated ? { desecratedWeightsEstimated: true } : {}),
+      ...(partialWeights ? { partialWeights: true } : {}),
+      ...(incompletePool ? { incompletePool: true } : {}),
       ...(isBloodvialLever ? { exclusivePool: "bloodforged" } : {}),
       ...(warnings.length > 0 ? { warnings } : {}),
       hitProbability: hitProb,
@@ -1546,7 +1645,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       })),
       provenance: input.provenance ?? defaultProvenance,
     },
-    incompleteBasePool ? "incomplete_base_pool" : hitProb <= 0 || hitProb >= 1 ? "deterministic" : "community_estimate",
+    incompletePool ? "incomplete_base_pool" : hitProb <= 0 || hitProb >= 1 ? "deterministic" : "community_estimate",
   );
 }
 

@@ -39,7 +39,10 @@ export type Trade2SortOption =
   | "weight_desc"
   | "indexed_desc"
   | "spirit_desc"
-  | "block_desc";
+  | "block_desc"
+  | "crit_desc"
+  | "aps_desc"
+  | (`stat.explicit.stat_${string}` & {});
 
 export interface Trade2SearchParams {
   league?: string;
@@ -134,12 +137,15 @@ export interface Trade2SearchParams {
 export interface ResolvedTrade2Stat {
   input: string;
   id: string;
+  /** All equivalent twin IDs when Trade2 lists exact duplicate `(domain, text)` entries. */
+  ids?: string[];
   text: string;
   matchType: "id" | "exact" | "alias" | "fuzzy";
   scope?: "local" | "global";
   min?: number;
   max?: number;
   weight?: number;
+  negateBounds?: boolean;
 }
 
 export interface Trade2LinkResult {
@@ -151,6 +157,7 @@ export interface Trade2LinkResult {
   query: Record<string, unknown>;
   resolved_stats?: ResolvedTrade2Stat[];
   unresolved_stats?: string[];
+  stat_candidates?: Record<string, Trade2StatCandidate[]>;
   warnings?: string[];
 }
 
@@ -1706,7 +1713,11 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     // Trade2 text omits the "+" that in-game Ctrl+C text shows (e.g. "+29%"); foldStatText strips it.
     id: "explicit.stat_2463230181",
     text: "Bow Attacks have #% Surpassing chance to fire an additional Projectile",
-    aliases: ["surpassing chance to fire an additional projectile", "surpassing chance additional projectile"],
+    aliases: [
+      "bow attacks have # surpassing chance to fire an additional projectile",
+      "surpassing chance to fire an additional projectile",
+      "surpassing chance additional projectile",
+    ],
   },
   {
     id: "explicit.stat_3885405204",
@@ -1925,6 +1936,7 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     id: "explicit.stat_2590797182",
     text: "#% increased Movement Speed Penalty from using Skills while moving",
     aliases: [
+      "#% reduced movement speed penalty from using skills while moving",
       "reduced movement speed penalty from using skills while moving",
       "movement speed penalty from using skills while moving",
       "increased movement speed penalty",
@@ -2241,24 +2253,30 @@ export function clearTrade2DynamicStatsRegistry(): void {
   DYNAMIC_STATS_BY_ID.clear();
 }
 
-function pickDynamicStatEntry(
+function pickDynamicStatEntries(
   candidates: readonly DynamicTrade2StatEntry[],
   domain?: Trade2StatDomainOverride,
   ctx?: StatResolveContext,
-): DynamicTrade2StatEntry {
+): DynamicTrade2StatEntry[] {
+  let group: DynamicTrade2StatEntry[];
   if (domain) {
-    const exactDomain = candidates.find((c) => c.domain === domain);
-    if (exactDomain) return exactDomain;
+    const exactDomain = candidates.filter((c) => c.domain === domain);
+    if (exactDomain.length > 0) group = exactDomain;
+    else if (isSanctumRelicScope(ctx) && candidates.some((c) => c.domain === "sanctum")) {
+      group = candidates.filter((c) => c.domain === "sanctum");
+    } else {
+      const pref = DYNAMIC_DOMAIN_PRIORITY.find((p) => candidates.some((c) => c.domain === p));
+      group = pref ? candidates.filter((c) => c.domain === pref) : candidates.filter((c) => c.domain === candidates[0]!.domain);
+    }
+  } else if (isSanctumRelicScope(ctx) && candidates.some((c) => c.domain === "sanctum")) {
+    group = candidates.filter((c) => c.domain === "sanctum");
+  } else {
+    const pref = DYNAMIC_DOMAIN_PRIORITY.find((p) => candidates.some((c) => c.domain === p));
+    group = pref ? candidates.filter((c) => c.domain === pref) : candidates.filter((c) => c.domain === candidates[0]!.domain);
   }
-  if (isSanctumRelicScope(ctx)) {
-    const sanctumHit = candidates.find((c) => c.domain === "sanctum");
-    if (sanctumHit) return sanctumHit;
-  }
-  for (const pref of DYNAMIC_DOMAIN_PRIORITY) {
-    const hit = candidates.find((c) => c.domain === pref);
-    if (hit) return hit;
-  }
-  return candidates[0]!;
+  const primary = group[0]!;
+  // Keep twin IDs that share the exact same (domain, text) so queries match either ID via count >= 1.
+  return group.filter((c) => c.domain === primary.domain && c.text === primary.text);
 }
 
 /**
@@ -2407,11 +2425,249 @@ function pickEntryId(entry: Trade2StatDictionaryEntry, rawText: string, ctx?: St
   return entry.id;
 }
 
+export interface StatDisambiguationContext {
+  category?: string;
+  itemClass?: string;
+  baseType?: string;
+  uniqueName?: string;
+  domain?: Trade2StatDomainOverride | string;
+}
+
+interface NormalizedDisambiguationContext {
+  category: string;
+  itemClass: string;
+  baseType: string;
+  uniqueName: string;
+  domain: string;
+  isWaystone: boolean;
+  isTablet: boolean;
+  isWaystoneOrTablet: boolean;
+  isOverseerTablet: boolean;
+  isOtherTablet: boolean;
+  isFlask: boolean;
+  isCharm: boolean;
+  isJewel: boolean;
+  isBelt: boolean;
+  isSanctumRelic: boolean;
+  localScopes: Set<NonNullable<Trade2StatDictionaryEntry["localScope"]>>;
+}
+
+export interface ContextStatDisambiguationRule {
+  id: string;
+  /** Verified PoE2 stat ID (exact match or regex). */
+  match: string | RegExp;
+  when: (ctx: NormalizedDisambiguationContext) => boolean;
+  rewrite: string | ((statId: string) => string);
+  reason: string;
+}
+
+const KNOWN_JEWEL_BASES = new Set([
+  "ruby",
+  "emerald",
+  "sapphire",
+  "diamond",
+  "time-lost ruby",
+  "time-lost emerald",
+  "time-lost sapphire",
+  "time-lost diamond",
+]);
+
+function normalizeDisambiguationContext(ctx?: StatDisambiguationContext): NormalizedDisambiguationContext {
+  const category = (ctx?.category ?? "").trim().toLowerCase();
+  const itemClass = (ctx?.itemClass ?? "").trim().toLowerCase();
+  const baseType = (ctx?.baseType ?? "").trim().toLowerCase();
+  const uniqueName = (ctx?.uniqueName ?? "").trim().toLowerCase();
+  const domain = (ctx?.domain ?? "").trim().toLowerCase();
+  const isWaystone =
+    category === "map.waystone" || /\bwaystone\b/.test(itemClass) || /\bwaystone\b/.test(baseType);
+  const isTablet =
+    category === "map.tablet" || /\btablet\b/.test(itemClass) || /\btablet\b/.test(baseType);
+  const isWaystoneOrTablet = isWaystone || isTablet;
+  const isOverseerTablet = isTablet && (/\boverseer\b/.test(baseType) || /\boverseer\b/.test(uniqueName));
+  const isOtherTablet = isTablet && !isOverseerTablet;
+  const isBelt = isBeltScope({ category, base_type: baseType });
+  const isFlask =
+    category.includes("flask") || /\bflask\b/.test(itemClass) || /\bflask\b/.test(baseType);
+  const isCharm =
+    !isBelt &&
+    (category.includes("charm") || /\bcharm\b/.test(itemClass) || /\bcharm\b/.test(baseType));
+  const isJewel =
+    category.startsWith("jewel") ||
+    /\bjewel\b/.test(itemClass) ||
+    KNOWN_JEWEL_BASES.has(baseType);
+  const isSanctumRelic = isSanctumRelicScope({ category, base_type: baseType });
+  const localScopes =
+    isWaystoneOrTablet || isFlask || isCharm || isJewel
+      ? new Set<NonNullable<Trade2StatDictionaryEntry["localScope"]>>()
+      : inferLocalScope({ category: category || (itemClass ? resolveTrade2Category(itemClass) : undefined), base_type: baseType });
+  return {
+    category,
+    itemClass,
+    baseType,
+    uniqueName,
+    domain,
+    isWaystone,
+    isTablet,
+    isWaystoneOrTablet,
+    isOverseerTablet,
+    isOtherTablet,
+    isFlask,
+    isCharm,
+    isJewel,
+    isBelt,
+    isSanctumRelic,
+    localScopes,
+  };
+}
+
+function hasExplicitContext(ctx: NormalizedDisambiguationContext): boolean {
+  return Boolean(ctx.category || ctx.itemClass || ctx.baseType || ctx.uniqueName);
+}
+
+function rewriteStatIdPreservingDomain(statId: string, targetBaseStat: string): string {
+  const dotIdx = statId.indexOf(".");
+  if (dotIdx <= 0) return targetBaseStat;
+  const prefix = statId.slice(0, dotIdx);
+  return `${prefix}.${targetBaseStat}`;
+}
+
+/**
+ * Declarative context-sensitive Trade2 stat ID disambiguation table.
+ * Every stat ID referenced here is verified in `POE2_TRADE2_STAT_ENTRIES` above.
+ * Context helpers also classify Overseer Tablet vs other Tablets and Flasks vs Charms
+ * so non-equipment items never inherit weapon/armour-local stat IDs.
+ */
+export const CONTEXT_STAT_DISAMBIGUATION_RULES: readonly ContextStatDisambiguationRule[] = [
+  // --- Jewels vs non-Jewels ---
+  {
+    id: "allocates-jewel-explicit",
+    match: /^enchant\.stat_2954116742\|\d+$/i,
+    when: (ctx) => ctx.isJewel,
+    rewrite: (statId) => statId.replace(/^enchant\./i, "explicit."),
+    reason: "Allocates <Notable> uses explicit domain on Jewels",
+  },
+  {
+    id: "allocates-equipment-enchant",
+    match: /^explicit\.stat_2954116742\|\d+$/i,
+    when: (ctx) => hasExplicitContext(ctx) && !ctx.isJewel && !ctx.isWaystoneOrTablet && !ctx.isFlask && !ctx.isCharm,
+    rewrite: (statId) => statId.replace(/^explicit\./i, "enchant."),
+    reason: "Allocates <Notable> uses enchant domain on non-Jewel equipment",
+  },
+  // --- Sanctum Relics vs equipment / Waystones / Tablets / Jewels ---
+  {
+    id: "movement-speed-sanctum-relic",
+    match: "explicit.stat_2250533757",
+    when: (ctx) => ctx.isSanctumRelic,
+    rewrite: "sanctum.stat_1416455556",
+    reason: "Movement Speed uses sanctum domain on Sanctum Relics",
+  },
+  {
+    id: "movement-speed-non-sanctum",
+    match: "sanctum.stat_1416455556",
+    when: (ctx) => hasExplicitContext(ctx) && !ctx.isSanctumRelic,
+    rewrite: "explicit.stat_2250533757",
+    reason: "Movement Speed uses explicit domain outside Sanctum Relics",
+  },
+  // --- Belts vs non-Belts (Flasks, Charms, Jewels, Waystones/Tablets, equipment) ---
+  {
+    id: "charm-slot-belt-implicit",
+    match: "explicit.stat_2582079000",
+    when: (ctx) => ctx.isBelt,
+    rewrite: "implicit.stat_1416292992",
+    reason: "Has # Charm Slot uses implicit domain on Belts",
+  },
+  {
+    id: "charm-slot-non-belt-explicit",
+    match: "implicit.stat_1416292992",
+    when: (ctx) => hasExplicitContext(ctx) && !ctx.isBelt,
+    rewrite: "explicit.stat_2582079000",
+    reason: "Has # Charm Slot uses explicit domain outside Belts",
+  },
+  // --- Local vs global pairs (Waystones/Tablets/Overseer vs other Tablets, Flasks vs Charms, Jewels vs equipment) ---
+  ...(
+    [
+      { local: "stat_1509134228", global: "stat_1310194496", scope: "weapon", label: "% Physical Damage" },
+      { local: "stat_210067635", global: "stat_681332047", scope: "weapon", label: "% Attack Speed" },
+      { local: "stat_2375316951", global: "stat_587431675", scope: "weapon", label: "% Critical Hit Chance" },
+      { local: "stat_691932474", global: "stat_803737631", scope: "weapon", label: "Accuracy Rating" },
+      { local: "stat_4052037485", global: "stat_3489782002", scope: "armour", label: "flat Energy Shield" },
+      { local: "stat_4015621042", global: "stat_2482852589", scope: "armour", label: "% Energy Shield" },
+      { local: "stat_3484657501", global: "stat_809229260", scope: "armour", label: "flat Armour" },
+      { local: "stat_1062208444", global: "stat_2866361420", scope: "armour", label: "% Armour" },
+      { local: "stat_53045048", global: "stat_2144192055", scope: "armour", label: "flat Evasion Rating" },
+      { local: "stat_124859000", global: "stat_2106365538", scope: "armour", label: "% Evasion Rating" },
+      { local: "stat_2481353198", global: "stat_4147897060", scope: "shield", label: "% Block chance" },
+      { local: "stat_3984865854", global: "stat_1416406066", scope: "sceptre", label: "% Spirit" },
+    ] as const
+  ).flatMap(({ local, global, scope, label }): ContextStatDisambiguationRule[] => [
+    {
+      id: `${local}-to-global`,
+      match: new RegExp(`^(?:explicit|implicit|fractured|desecrated|crafted|rune|enchant)\\.${local}$`, "i"),
+      when: (ctx) =>
+        ctx.isWaystoneOrTablet ||
+        ctx.isOverseerTablet ||
+        ctx.isOtherTablet ||
+        ctx.isFlask ||
+        ctx.isCharm ||
+        ctx.isJewel ||
+        (hasExplicitContext(ctx) && !ctx.localScopes.has(scope)),
+      rewrite: (statId) => rewriteStatIdPreservingDomain(statId, global),
+      reason: `${label} uses global stat ID outside ${scope} bases (including Waystones, Tablets, Flasks, Charms, Jewels)`,
+    },
+    {
+      id: `${global}-to-local-${scope}`,
+      match: new RegExp(`^(?:explicit|implicit|fractured|desecrated|crafted|rune|enchant)\\.${global}$`, "i"),
+      when: (ctx) => ctx.localScopes.has(scope),
+      rewrite: (statId) => rewriteStatIdPreservingDomain(statId, local),
+      reason: `${label} uses local stat ID on ${scope} bases`,
+    },
+  ]),
+];
+
+/**
+ * Applies declarative context-sensitive Trade2 stat ID disambiguation rules to a resolved stat ID.
+ * Returns the original `statId` unchanged when no rule matches or when `ctx` is empty.
+ */
+export function applyContextStatDisambiguation(statId: string, ctx?: StatDisambiguationContext): string {
+  if (!statId || !ctx) return statId;
+  const norm = normalizeDisambiguationContext(ctx);
+  if (!hasExplicitContext(norm)) return statId;
+  for (const rule of CONTEXT_STAT_DISAMBIGUATION_RULES) {
+    const matched =
+      typeof rule.match === "string"
+        ? rule.match.toLowerCase() === statId.toLowerCase()
+        : rule.match.test(statId);
+    if (matched && rule.when(norm)) {
+      return typeof rule.rewrite === "string" ? rule.rewrite : rule.rewrite(statId);
+    }
+  }
+  return statId;
+}
+
 export interface StatResolutionResult {
   id: string;
+  /** All equivalent twin IDs when Trade2 lists exact duplicate `(domain, text)` entries. */
+  ids?: string[];
   text: string;
   matchType: "id" | "exact" | "alias" | "fuzzy";
   scope?: "local" | "global";
+  /** True when matched via negative-polarity rewrite (reduced->increased, less->more, slower->faster). */
+  negateBounds?: boolean;
+}
+
+const NEGATIVE_POLARITY_REWRITE_RE = /\b(reduced|less|slower)\b/gi;
+const OFFICIAL_NEGATIVE_POLARITY_RE = /\b(?:reduced|less)\b/i;
+
+function rewriteNegativePolarity(text: string): string | null {
+  let changed = false;
+  const rewritten = text.replace(NEGATIVE_POLARITY_REWRITE_RE, (m) => {
+    changed = true;
+    const lower = m.toLowerCase();
+    if (lower === "reduced") return m[0] === "R" ? "Increased" : "increased";
+    if (lower === "less") return m[0] === "L" ? "More" : "more";
+    return m[0] === "S" ? "Faster" : "faster";
+  });
+  return changed && rewritten !== text ? rewritten : null;
 }
 
 /**
@@ -2420,6 +2676,14 @@ export interface StatResolutionResult {
  * Returns `null` when no verified stat matches with high confidence.
  */
 export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): StatResolutionResult | null {
+  return resolveTrade2StatIdInner(raw, ctx, true);
+}
+
+function resolveTrade2StatIdInner(
+  raw: string,
+  ctx: StatResolveContext | undefined,
+  allowPolarityFallback: boolean,
+): StatResolutionResult | null {
   const { cleaned: trimmed, domain: tagDomain } = stripStatDomainTag(raw.trim());
   if (!trimmed) return null;
   const domain = ctx?.domain ?? tagDomain;
@@ -2434,9 +2698,11 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
       (e) =>
         e.id === rewrittenId ||
         e.localId === rewrittenId ||
+        e.beltImplicitId === rewrittenId ||
         e.sanctumId === rewrittenId ||
         e.id === trimmed ||
         e.localId === trimmed ||
+        e.beltImplicitId === trimmed ||
         e.sanctumId === trimmed ||
         e.id === domainCanonical(rewrittenId) ||
         e.localId === domainCanonical(rewrittenId) ||
@@ -2497,6 +2763,18 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
     const baseId = pickEntryId(exact, trimmed, ctx);
     const id = applyStatDomainOverride(baseId, domain);
     const scope = resolveCritScope(exact, baseId, trimmed, ctx);
+    const dynBucket = DYNAMIC_STATS_MAP.get(folded);
+    if (dynBucket && dynBucket.length > 1) {
+      const dotIdx = id.indexOf(".");
+      const exactDomain = (dotIdx > 0 ? id.slice(0, dotIdx).toLowerCase() : "explicit") as Trade2StatDomainOverride;
+      const twinEntries = pickDynamicStatEntries(dynBucket, exactDomain, ctx);
+      const twinIds = [
+        ...new Set(twinEntries.map((t) => (domain && t.domain !== domain ? applyStatDomainOverride(t.id, domain) : t.id))),
+      ];
+      if (twinIds.length > 1 && twinIds.includes(id)) {
+        return { id: twinIds[0]!, ids: twinIds, text: exact.text, matchType: "exact", ...(scope ? { scope } : {}) };
+      }
+    }
     return { id, text: exact.text, matchType: "exact", ...(scope ? { scope } : {}) };
   }
 
@@ -2510,24 +2788,44 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
 
   const dynamicHits = DYNAMIC_STATS_MAP.get(folded);
   if (dynamicHits && dynamicHits.length > 0) {
-    const picked = pickDynamicStatEntry(dynamicHits, domain, ctx);
-    const id = domain && picked.domain !== domain ? applyStatDomainOverride(picked.id, domain) : picked.id;
-    return { id, text: picked.text, matchType: "exact" };
+    const pickedEntries = pickDynamicStatEntries(dynamicHits, domain, ctx);
+    const primary = pickedEntries[0]!;
+    const ids = [
+      ...new Set(pickedEntries.map((p) => (domain && p.domain !== domain ? applyStatDomainOverride(p.id, domain) : p.id))),
+    ];
+    return {
+      id: ids[0]!,
+      ...(ids.length > 1 ? { ids } : {}),
+      text: primary.text,
+      matchType: "exact",
+    };
   }
 
   // Controlled high-precision token similarity fallback (never guesses across unrelated mods)
   const qTokens = tokenizeStat(folded);
   if (qTokens.length === 0) return null;
   const qSet = new Set(qTokens);
+  const qHasPct = folded.includes("%");
+  const qHasNum = folded.includes("#");
+  const qHasCapWord = qSet.has("resistance") || qSet.has("block");
 
   let best: { entry: Trade2StatDictionaryEntry; score: number } | null = null;
   let secondBestScore = 0;
 
   for (const cand of STAT_TOKENS) {
     if (cand.tokens.size === 0) continue;
-    // Never cross-match across critical qualifiers like "spell" or "more"
+    // Never cross-match across critical qualifiers like "spell", "more", "less", or direction words.
     if (cand.tokens.has("spell") !== qSet.has("spell")) continue;
     if (cand.tokens.has("more") !== qSet.has("more")) continue;
+    if (cand.tokens.has("less") !== qSet.has("less")) continue;
+    if (cand.tokens.has("reduced") !== qSet.has("reduced")) continue;
+    if (qSet.has("increased") && !cand.tokens.has("increased")) continue;
+    // Enforce % presence parity when query includes a value or %.
+    const candHasPct = cand.folded.includes("%");
+    if ((qHasPct || qHasNum) && candHasPct !== qHasPct) continue;
+    // Keep "maximum" meaningful on resistance/block cap stats.
+    const candHasCapWord = cand.tokens.has("resistance") || cand.tokens.has("block");
+    if ((qHasCapWord || candHasCapWord) && cand.tokens.has("maximum") !== qSet.has("maximum")) continue;
     let inter = 0;
     for (const t of qSet) {
       if (cand.tokens.has(t)) inter++;
@@ -2554,6 +2852,16 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
     const id = applyStatDomainOverride(baseId, domain);
     const scope = resolveCritScope(best.entry, baseId, trimmed, ctx);
     return { id, text: best.entry.text, matchType: "fuzzy", ...(scope ? { scope } : {}) };
+  }
+
+  if (allowPolarityFallback) {
+    const rewritten = rewriteNegativePolarity(trimmed);
+    if (rewritten) {
+      const flipped = resolveTrade2StatIdInner(rewritten, { ...ctx, domain }, false);
+      if (flipped && flipped.matchType !== "id" && !OFFICIAL_NEGATIVE_POLARITY_RE.test(flipped.text)) {
+        return { ...flipped, negateBounds: true };
+      }
+    }
   }
 
   return null;
@@ -2611,11 +2919,73 @@ export function getTrade2StatCandidates(raw: string, limit = 3): Trade2StatCandi
   return scored.slice(0, Math.max(0, limit));
 }
 
+const STAT_PLAIN_ROLLED_RANGE_RE = /(?<=\d)\([+-]?\d+(?:\.\d+)?(?:\s*[-–]\s*[+-]?\d+(?:\.\d+)?)?\)/g;
+const STAT_PLAIN_BARE_RANGE_RE = /\(([+-]?\d+(?:\.\d+)?)\s*[-–]\s*[+-]?\d+(?:\.\d+)?\)/g;
+const STAT_NUMBER_SPAN_RE = /(?<![\w.])[+-]?\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?/g;
+const STAT_SPAN_START_NUM_RE = /^[+-]?\d+(?:\.\d+)?/;
+const STAT_SLOT_RE = /#|(?<![\w.])[+-]?\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?/g;
+
+/**
+ * Extracts the numeric roll value from a mod line by aligning numbers in `raw` against `#` holes
+ * vs literal numbers in the resolved Trade2 stat `template` (e.g. `"Every 3 seconds, Recover 20% of maximum Life"`
+ * against `"Every 3 seconds, Recover #% of maximum Life"` returns `20`, not `3`), and averaging `# to #`
+ * damage ranges (e.g. `"Adds 10 to 20 Fire Damage"` returns `15`).
+ */
+export function extractStatValueFromTemplate(raw: string, template?: string): number | undefined {
+  const plain = raw
+    .replace(/\[([^\]|]+)\|([^\]]+)\]/g, "$2")
+    .replace(/\[([^\]]+)\]/g, "$1")
+    .replace(STAT_PLAIN_ROLLED_RANGE_RE, "")
+    .replace(STAT_PLAIN_BARE_RANGE_RE, "$1");
+  const values: number[] = [];
+  for (const m of plain.matchAll(STAT_NUMBER_SPAN_RE)) {
+    const startNum = m[0].match(STAT_SPAN_START_NUM_RE);
+    if (startNum) {
+      const n = Number(startNum[0]);
+      if (Number.isFinite(n)) values.push(n);
+    }
+  }
+  let picked: number[];
+  let average: boolean;
+  if (template === undefined) {
+    picked = values;
+    average = foldStatText(plain).includes("# to #");
+  } else {
+    const slots = [...template.matchAll(STAT_SLOT_RE)].map((m) => m[0]);
+    const holes: number[] = [];
+    const literals: string[] = [];
+    for (let i = 0; i < slots.length; i++) {
+      if (slots[i] === "#") holes.push(i);
+      else literals.push(slots[i]!);
+    }
+    if (holes.length === 0) return undefined;
+    if (values.length === slots.length) {
+      picked = holes.map((i) => values[i]!);
+    } else if (literals.length === 0) {
+      picked = values;
+    } else {
+      picked = [...values];
+      for (const literal of literals) {
+        const litNum = Number(literal.match(STAT_SPAN_START_NUM_RE)?.[0] ?? NaN);
+        if (Number.isFinite(litNum)) {
+          const idx = picked.indexOf(litNum);
+          if (idx !== -1) picked.splice(idx, 1);
+        }
+      }
+    }
+    average = foldStatText(template).includes("# to #");
+  }
+  if (picked.length === 0) return undefined;
+  const rawValue = picked.length >= 2 && average ? (picked[0]! + picked[1]!) / 2 : picked[0]!;
+  if (!Number.isFinite(rawValue)) return undefined;
+  const rounded = Math.round(rawValue * 100) / 100;
+  return Number.isInteger(rounded) ? Math.trunc(rounded) : rounded;
+}
+
 /** A number typed into an option stat's `#` slot ("+2 to Level of all Ice Shot Skills") is its min roll. Raw IDs never carry one. */
 function optionStatMinFromText(resolved: StatResolutionResult, raw: string): number | undefined {
   if (resolved.matchType === "id" || !resolved.id.includes("|") || !resolved.text.includes("#")) return undefined;
-  const m = raw.match(/\d+(?:\.\d+)?/);
-  return m ? Number(m[0]) : undefined;
+  return extractStatValueFromTemplate(raw, resolved.text);
 }
 
 function parseFiniteNum(v: unknown): number | undefined {
@@ -2629,8 +2999,20 @@ function parseFiniteNum(v: unknown): number | undefined {
 
 interface StatFilterConversion {
   filter: Record<string, unknown> | null;
+  twinFilters?: Array<Record<string, unknown>>;
   resolved?: ResolvedTrade2Stat;
   unresolved?: string;
+}
+
+function negateZeroSafe(n: number): number {
+  return n === 0 ? 0 : -n;
+}
+
+function flipBoundsForNegativePolarity(min: number | undefined, max: number | undefined): { min?: number; max?: number } {
+  return {
+    min: max !== undefined ? negateZeroSafe(max) : undefined,
+    max: min !== undefined ? negateZeroSafe(min) : undefined,
+  };
 }
 
 function toStatFilter(
@@ -2642,17 +3024,36 @@ function toStatFilter(
     if (!raw) return { filter: null };
     const resolved = resolveTrade2StatId(raw, ctx);
     if (!resolved) return { filter: null, unresolved: raw };
-    const min = optionStatMinFromText(resolved, raw);
+    const rawMin = optionStatMinFromText(resolved, raw);
+    const bounds = resolved.negateBounds
+      ? flipBoundsForNegativePolarity(rawMin, undefined)
+      : { min: rawMin, max: undefined };
+    const value: Record<string, number> = {};
+    if (bounds.min !== undefined) value.min = bounds.min;
+    if (bounds.max !== undefined) value.max = bounds.max;
+    const hasValue = Object.keys(value).length > 0;
+    const hasTwins = Boolean(resolved.ids && resolved.ids.length > 1);
+    const resolvedMeta: ResolvedTrade2Stat = {
+      input: raw,
+      id: resolved.id,
+      ...(hasTwins ? { ids: resolved.ids } : {}),
+      text: resolved.text,
+      matchType: resolved.matchType,
+      ...(resolved.scope ? { scope: resolved.scope } : {}),
+      ...(bounds.min !== undefined ? { min: bounds.min } : {}),
+      ...(bounds.max !== undefined ? { max: bounds.max } : {}),
+      ...(resolved.negateBounds ? { negateBounds: true } : {}),
+    };
+    if (hasTwins) {
+      return {
+        filter: null,
+        twinFilters: resolved.ids!.map((id) => (hasValue ? { id, value: { ...value } } : { id })),
+        resolved: resolvedMeta,
+      };
+    }
     return {
-      filter: min !== undefined ? { id: resolved.id, value: { min } } : { id: resolved.id },
-      resolved: {
-        input: raw,
-        id: resolved.id,
-        text: resolved.text,
-        matchType: resolved.matchType,
-        ...(resolved.scope ? { scope: resolved.scope } : {}),
-        ...(min !== undefined ? { min } : {}),
-      },
+      filter: hasValue ? { id: resolved.id, value } : { id: resolved.id },
+      resolved: resolvedMeta,
     };
   }
   if (!entry || typeof entry !== "object") {
@@ -2696,8 +3097,13 @@ function toStatFilter(
   }
 
   const nestedVal = e.value && typeof e.value === "object" ? (e.value as Record<string, unknown>) : undefined;
-  const min = parseFiniteNum(e.min ?? nestedVal?.min) ?? optionStatMinFromText(resolved, rawIdentifier);
-  const max = parseFiniteNum(e.max ?? nestedVal?.max);
+  const rawMin = parseFiniteNum(e.min ?? nestedVal?.min) ?? optionStatMinFromText(resolved, rawIdentifier);
+  const rawMax = parseFiniteNum(e.max ?? nestedVal?.max);
+  const bounds = resolved.negateBounds
+    ? flipBoundsForNegativePolarity(rawMin, rawMax)
+    : { min: rawMin, max: rawMax };
+  const min = bounds.min;
+  const max = bounds.max;
   const weight = parseFiniteNum(e.weight ?? nestedVal?.weight);
 
   const value: Record<string, number> = {};
@@ -2705,23 +3111,35 @@ function toStatFilter(
   if (max !== undefined) value.max = max;
   if (weight !== undefined) value.weight = weight;
 
+  const hasTwins = Boolean(resolved.ids && resolved.ids.length > 1);
+  const resolvedMeta: ResolvedTrade2Stat = {
+    input: rawIdentifier,
+    id: resolved.id,
+    ...(hasTwins ? { ids: resolved.ids } : {}),
+    text: resolved.text,
+    matchType: resolved.matchType,
+    ...(resolved.scope ? { scope: resolved.scope } : {}),
+    ...(min !== undefined ? { min } : {}),
+    ...(max !== undefined ? { max } : {}),
+    ...(weight !== undefined ? { weight } : {}),
+    ...(resolved.negateBounds ? { negateBounds: true } : {}),
+  };
+  if (hasTwins) {
+    return {
+      filter: null,
+      twinFilters: resolved.ids!.map((id) => (Object.keys(value).length ? { id, value: { ...value } } : { id })),
+      resolved: resolvedMeta,
+    };
+  }
   return {
     filter: Object.keys(value).length ? { id: resolved.id, value } : { id: resolved.id },
-    resolved: {
-      input: rawIdentifier,
-      id: resolved.id,
-      text: resolved.text,
-      matchType: resolved.matchType,
-      ...(resolved.scope ? { scope: resolved.scope } : {}),
-      ...(min !== undefined ? { min } : {}),
-      ...(max !== undefined ? { max } : {}),
-      ...(weight !== undefined ? { weight } : {}),
-    },
+    resolved: resolvedMeta,
   };
 }
 
 interface NormalizedStatListResult {
   filters: Array<Record<string, unknown>>;
+  twinGroups: Array<Array<Record<string, unknown>>>;
   resolved: ResolvedTrade2Stat[];
   unresolved: string[];
 }
@@ -2730,15 +3148,21 @@ function normalizeStatList(
   raw: Trade2SearchParams["stats"] | Trade2SearchParams["weighted_stats"],
   ctx?: StatResolveContext,
   isWeighted = false,
+  splitTwins = false,
 ): NormalizedStatListResult {
   const filters: Array<Record<string, unknown>> = [];
+  const twinGroups: Array<Array<Record<string, unknown>>> = [];
   const resolved: ResolvedTrade2Stat[] = [];
   const unresolved: string[] = [];
 
-  if (!raw) return { filters, resolved, unresolved };
+  if (!raw) return { filters, twinGroups, resolved, unresolved };
 
   const push = (conv: StatFilterConversion) => {
     if (conv.filter) filters.push(conv.filter);
+    if (conv.twinFilters && conv.twinFilters.length > 0) {
+      if (splitTwins) twinGroups.push(conv.twinFilters);
+      else filters.push(...conv.twinFilters);
+    }
     if (conv.resolved) resolved.push(conv.resolved);
     if (conv.unresolved) unresolved.push(conv.unresolved);
   };
@@ -2747,13 +3171,13 @@ function normalizeStatList(
     for (const part of raw.split(",").map((s) => s.trim()).filter(Boolean)) {
       push(toStatFilter(part, ctx));
     }
-    return { filters, resolved, unresolved };
+    return { filters, twinGroups, resolved, unresolved };
   }
   if (Array.isArray(raw)) {
     for (const item of raw) {
       push(toStatFilter(item, ctx));
     }
-    return { filters, resolved, unresolved };
+    return { filters, twinGroups, resolved, unresolved };
   }
   if (typeof raw === "object") {
     for (const [key, v] of Object.entries(raw)) {
@@ -2767,9 +3191,9 @@ function normalizeStatList(
         push(toStatFilter(key, ctx));
       }
     }
-    return { filters, resolved, unresolved };
+    return { filters, twinGroups, resolved, unresolved };
   }
-  return { filters, resolved, unresolved };
+  return { filters, twinGroups, resolved, unresolved };
 }
 
 export function parseMaxPrice(input?: string | { amount: number; currency: string }): { max: number; option: string } | null {
@@ -2842,6 +3266,12 @@ const TRADE2_SORT_ALIASES: Record<string, { option: Trade2SortOption; sortObj: R
   block_desc: { option: "block_desc", sortObj: { block: "desc" } },
   "block:desc": { option: "block_desc", sortObj: { block: "desc" } },
   block: { option: "block_desc", sortObj: { block: "desc" } },
+  crit_desc: { option: "crit_desc", sortObj: { crit: "desc" } },
+  "crit:desc": { option: "crit_desc", sortObj: { crit: "desc" } },
+  crit: { option: "crit_desc", sortObj: { crit: "desc" } },
+  aps_desc: { option: "aps_desc", sortObj: { aps: "desc" } },
+  "aps:desc": { option: "aps_desc", sortObj: { aps: "desc" } },
+  aps: { option: "aps_desc", sortObj: { aps: "desc" } },
 };
 
 const WEIGHT_SORT_KEYS = new Set([
@@ -2883,6 +3313,12 @@ export function resolveTrade2Sort(
     const dir = (statGroupMatch[2] as "asc" | "desc" | undefined) ?? "desc";
     return { option: "weight_desc", sortObj: { [`statgroup.${idx}`]: dir } };
   }
+  const explicitStatSortMatch = key.match(/^(stat\.explicit\.stat_\d+)(?::(asc|desc))?$/);
+  if (explicitStatSortMatch) {
+    const statKey = explicitStatSortMatch[1]!;
+    const dir = (explicitStatSortMatch[2] as "asc" | "desc" | undefined) ?? "desc";
+    return { option: statKey as Trade2SortOption, sortObj: { [statKey]: dir } };
+  }
   const matched = TRADE2_SORT_ALIASES[key];
   if (matched) {
     return { option: matched.option, sortObj: { ...matched.sortObj } };
@@ -2890,7 +3326,7 @@ export function resolveTrade2Sort(
   return {
     option: "price_asc",
     sortObj: { price: "asc" },
-    warning: `Unrecognized sort "${raw}"; defaulted to "price_asc". Supported: price_asc, price_desc, dps_desc, pdps_desc, edps_desc, es_desc, evasion_desc, armour_desc, weight_desc, indexed_desc, spirit_desc, block_desc.`,
+    warning: `Unrecognized sort "${raw}"; defaulted to "price_asc". Supported: price_asc, price_desc, dps_desc, pdps_desc, edps_desc, es_desc, evasion_desc, armour_desc, weight_desc, indexed_desc, spirit_desc, block_desc, crit_desc, aps_desc, stat.explicit.stat_<id>[:asc|desc].`,
   };
 }
 
@@ -2977,6 +3413,229 @@ export function canonicalizeTrade2BaseType(raw?: string): { baseType?: string; w
   return { baseType: trimmed };
 }
 
+function statFilterOverlapSignature(f: Record<string, unknown>): string {
+  const val = f.value && typeof f.value === "object" && !Array.isArray(f.value)
+    ? (f.value as Record<string, unknown>)
+    : undefined;
+  return JSON.stringify([
+    val?.min ?? null,
+    val?.max ?? null,
+    val?.weight ?? null,
+    val?.option ?? null,
+    Boolean(f.disabled),
+  ]);
+}
+
+/**
+ * Inside `type: "count"` stat groups, drops `fractured.stat_X` entries when an
+ * `explicit.stat_X` entry exists with identical `min`/`max`/`weight`/`option`/`disabled`.
+ * Preserves entries with distinct thresholds or options.
+ */
+export function deduplicateCountFracturedOverlaps(
+  filters: ReadonlyArray<Record<string, unknown>>,
+): Array<Record<string, unknown>> {
+  const explicitSigs = new Map<string, Set<string>>();
+  for (const f of filters) {
+    const id = typeof f.id === "string" ? f.id : "";
+    const m = id.match(/^explicit\.(.+)$/i);
+    if (!m) continue;
+    const suffix = m[1]!.toLowerCase();
+    let set = explicitSigs.get(suffix);
+    if (!set) {
+      set = new Set();
+      explicitSigs.set(suffix, set);
+    }
+    set.add(statFilterOverlapSignature(f));
+  }
+  if (explicitSigs.size === 0) return [...filters];
+  return filters.filter((f) => {
+    const id = typeof f.id === "string" ? f.id : "";
+    const m = id.match(/^fractured\.(.+)$/i);
+    if (!m) return true;
+    const sigs = explicitSigs.get(m[1]!.toLowerCase());
+    if (!sigs) return true;
+    return !sigs.has(statFilterOverlapSignature(f));
+  });
+}
+
+export interface Trade2QueryComplexityEstimate {
+  score: number;
+  groupCount: number;
+  filterCount: number;
+  weightedFilterCount: number;
+  hasWeightGroup: boolean;
+  exceedsSoftBudget: boolean;
+}
+
+const TRADE2_COMPLEXITY_SOFT_BUDGET = 12;
+
+/** Estimates the server-side complexity of a Trade2 search payload before sending it to GGG. */
+export function estimateTrade2QueryComplexity(payload: Record<string, unknown>): Trade2QueryComplexityEstimate {
+  const q =
+    payload.query && typeof payload.query === "object" && !Array.isArray(payload.query)
+      ? (payload.query as Record<string, unknown>)
+      : payload;
+  const stats = Array.isArray(q.stats) ? q.stats : [];
+  let groupCount = 0;
+  let filterCount = 0;
+  let weightedFilterCount = 0;
+  let hasWeightGroup = false;
+  let score = 0;
+
+  for (const rawGroup of stats) {
+    if (!rawGroup || typeof rawGroup !== "object" || Array.isArray(rawGroup)) continue;
+    const group = rawGroup as Record<string, unknown>;
+    const type = typeof group.type === "string" ? group.type : "and";
+    const filters = Array.isArray(group.filters) ? group.filters : [];
+    const activeFilters = filters.filter(
+      (f) => f && typeof f === "object" && !Array.isArray(f) && !(f as Record<string, unknown>).disabled,
+    );
+    if (activeFilters.length === 0 && !group.value) continue;
+    groupCount++;
+    filterCount += activeFilters.length;
+    if (type === "weight" || type === "weight2") {
+      hasWeightGroup = true;
+      weightedFilterCount += activeFilters.length;
+      score += 2 + activeFilters.length * 2;
+    } else if (type === "count") {
+      score += 1 + activeFilters.length * 1.5;
+    } else if (type === "not") {
+      score += 1 + activeFilters.length;
+    } else {
+      score += activeFilters.length;
+    }
+  }
+
+  return {
+    score: Math.round(score * 100) / 100,
+    groupCount,
+    filterCount,
+    weightedFilterCount,
+    hasWeightGroup,
+    exceedsSoftBudget: score > TRADE2_COMPLEXITY_SOFT_BUDGET,
+  };
+}
+
+const INDIVIDUAL_ELE_RES_IDS = new Set([
+  "explicit.stat_3372524247", // Fire Resistance
+  "explicit.stat_4220027924", // Cold Resistance
+  "explicit.stat_1671376347", // Lightning Resistance
+  "pseudo.pseudo_total_fire_resistance",
+  "pseudo.pseudo_total_cold_resistance",
+  "pseudo.pseudo_total_lightning_resistance",
+]);
+
+const INDIVIDUAL_ATTR_IDS = new Set([
+  "explicit.stat_4080418644", // Strength
+  "explicit.stat_3261801346", // Dexterity
+  "explicit.stat_328541901", // Intelligence
+  "pseudo.pseudo_total_strength",
+  "pseudo.pseudo_total_dexterity",
+  "pseudo.pseudo_total_intelligence",
+]);
+
+function isUnboundedStatFilter(f: Record<string, unknown>): boolean {
+  if (f.disabled) return false;
+  const val = f.value && typeof f.value === "object" && !Array.isArray(f.value)
+    ? (f.value as Record<string, unknown>)
+    : undefined;
+  if (!val) return true;
+  return val.min === undefined && val.max === undefined && val.option === undefined;
+}
+
+function foldBucketFilters(
+  filters: Array<Record<string, unknown>>,
+  idSet: ReadonlySet<string>,
+  targetPseudoId: string,
+  isWeightGroup: boolean,
+): Array<Record<string, unknown>> {
+  const matchIndices: number[] = [];
+  for (let i = 0; i < filters.length; i++) {
+    const f = filters[i]!;
+    const id = typeof f.id === "string" ? f.id.toLowerCase() : "";
+    if (idSet.has(id) && isUnboundedStatFilter(f)) {
+      matchIndices.push(i);
+    }
+  }
+  if (matchIndices.length < 2) return filters;
+
+  const matchSet = new Set(matchIndices);
+  const existingPseudoIdx = filters.findIndex(
+    (f, idx) => !matchSet.has(idx) && typeof f.id === "string" && f.id.toLowerCase() === targetPseudoId,
+  );
+  const weights = matchIndices.map((idx) => {
+    const val = filters[idx]!.value as Record<string, unknown> | undefined;
+    return typeof val?.weight === "number" && Number.isFinite(val.weight) ? val.weight : 1;
+  });
+  const avgWeight = Math.round((weights.reduce((a, b) => a + b, 0) / weights.length) * 100) / 100;
+  const firstIdx = matchIndices[0]!;
+  const out: Array<Record<string, unknown>> = [];
+  for (let i = 0; i < filters.length; i++) {
+    if (matchSet.has(i)) {
+      if (i === firstIdx && existingPseudoIdx === -1) {
+        out.push(isWeightGroup ? { id: targetPseudoId, value: { weight: avgWeight } } : { id: targetPseudoId });
+      }
+      continue;
+    }
+    out.push(filters[i]!);
+  }
+  return out;
+}
+
+/**
+ * Non-destructively consolidates `weight`/`weight2`/`count` stat groups in a Trade2 payload:
+ * - Deduplicates overlapping `fractured.stat_X` entries inside `count` groups.
+ * - Folds 2+ unbounded individual elemental resistance filters into `pseudo.pseudo_total_elemental_resistance`.
+ * - Folds 2+ unbounded individual attribute filters into `pseudo.pseudo_total_attributes`.
+ */
+export function consolidateTrade2StatBuckets(payload: Record<string, unknown>): Record<string, unknown> {
+  const cloned = JSON.parse(JSON.stringify(payload)) as Record<string, unknown>;
+  const q =
+    cloned.query && typeof cloned.query === "object" && !Array.isArray(cloned.query)
+      ? (cloned.query as Record<string, unknown>)
+      : cloned;
+  if (!Array.isArray(q.stats)) return cloned;
+
+  q.stats = q.stats.map((rawGroup) => {
+    if (!rawGroup || typeof rawGroup !== "object" || Array.isArray(rawGroup)) return rawGroup;
+    const group = rawGroup as Record<string, unknown>;
+    const type = typeof group.type === "string" ? group.type : "and";
+    if (!Array.isArray(group.filters)) return group;
+
+    let filters = group.filters.filter(
+      (f): f is Record<string, unknown> => Boolean(f && typeof f === "object" && !Array.isArray(f)),
+    );
+    const isWeightGroup = type === "weight" || type === "weight2";
+    const isCountGroup = type === "count";
+    if (isCountGroup) {
+      filters = deduplicateCountFracturedOverlaps(filters);
+    }
+    if (isWeightGroup || isCountGroup) {
+      const val = group.value && typeof group.value === "object" && !Array.isArray(group.value)
+        ? (group.value as Record<string, unknown>)
+        : undefined;
+      const countMin = typeof val?.min === "number" && Number.isFinite(val.min) ? val.min : 1;
+      if (isWeightGroup || countMin <= 1) {
+        filters = foldBucketFilters(
+          filters,
+          INDIVIDUAL_ELE_RES_IDS,
+          "pseudo.pseudo_total_elemental_resistance",
+          isWeightGroup,
+        );
+        filters = foldBucketFilters(
+          filters,
+          INDIVIDUAL_ATTR_IDS,
+          "pseudo.pseudo_total_attributes",
+          isWeightGroup,
+        );
+      }
+    }
+    return { ...group, filters };
+  });
+
+  return cloned;
+}
+
 export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?: string): Trade2LinkResult {
   const league = resolveTradeLeague(params.league, defaultLeague);
   const statGroups: Array<Record<string, unknown>> = [];
@@ -3007,23 +3666,29 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
 
   const clampStatGroupFilters = (norm: NormalizedStatListResult) => {
     if (!resolvedCategory) return;
-    for (let i = 0; i < norm.filters.length; i++) {
-      const f = norm.filters[i]!;
-      const id = typeof f.id === "string" ? f.id : "";
-      const val = f.value && typeof f.value === "object" ? (f.value as Record<string, unknown>) : undefined;
-      if (!id || !val || typeof val.min !== "number") continue;
-      const cap = getTrade2SkillLevelCap(resolvedCategory, id);
-      if (cap !== undefined && val.min > cap) {
-        const origMin = val.min;
-        val.min = cap;
-        const matchedResolved = norm.resolved.find((r) => r.id === id && r.min === origMin);
-        if (matchedResolved) matchedResolved.min = cap;
-        const statText = matchedResolved?.text ?? id;
-        warnings.push(
-          `Clamped ${statText} minimum from ${origMin} to ${cap} (${resolvedCategory} caps at +${cap} in PoE2 1.0.0).`,
-        );
+    const clampArray = (arr: Array<Record<string, unknown>>) => {
+      for (let i = 0; i < arr.length; i++) {
+        const f = arr[i]!;
+        const id = typeof f.id === "string" ? f.id : "";
+        const val = f.value && typeof f.value === "object" ? (f.value as Record<string, unknown>) : undefined;
+        if (!id || !val || typeof val.min !== "number") continue;
+        const cap = getTrade2SkillLevelCap(resolvedCategory, id);
+        if (cap !== undefined && val.min > cap) {
+          const origMin = val.min;
+          val.min = cap;
+          const matchedResolved = norm.resolved.find(
+            (r) => (r.id === id || r.ids?.includes(id)) && r.min === origMin,
+          );
+          if (matchedResolved) matchedResolved.min = cap;
+          const statText = matchedResolved?.text ?? id;
+          warnings.push(
+            `Clamped ${statText} minimum from ${origMin} to ${cap} (${resolvedCategory} caps at +${cap} in PoE2 1.0.0).`,
+          );
+        }
       }
-    }
+    };
+    clampArray(norm.filters);
+    for (const twinGroup of norm.twinGroups) clampArray(twinGroup);
   };
 
   // Always place the weight / weight2 group at query.stats[0] so statgroup.0 is invariant.
@@ -3041,7 +3706,7 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     summary.push(`${weightedStats.filters.length} weighted stat(s)`);
   }
 
-  const andStats = normalizeStatList(params.stats, statCtx);
+  const andStats = normalizeStatList(params.stats, statCtx, false, true);
   clampStatGroupFilters(andStats);
   allResolved.push(...andStats.resolved);
   allUnresolved.push(...andStats.unresolved);
@@ -3097,8 +3762,12 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   const combinedAndFilters = [...andStats.filters, ...extraAndFilters];
   if (combinedAndFilters.length) {
     statGroups.push({ type: "and", filters: combinedAndFilters });
-    if (andStats.filters.length) summary.push(`${andStats.filters.length} stat(s)`);
   }
+  for (const twinFilters of andStats.twinGroups) {
+    statGroups.push({ type: "count", value: { min: 1 }, filters: deduplicateCountFracturedOverlaps(twinFilters) });
+  }
+  const andStatCount = andStats.filters.length + andStats.twinGroups.length;
+  if (andStatCount > 0) summary.push(`${andStatCount} stat(s)`);
 
   const anyStats = normalizeStatList(params.any_stats, statCtx);
   clampStatGroupFilters(anyStats);
@@ -3108,7 +3777,7 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     statGroups.push({
       type: "count",
       value: { min: params.min_any_match ?? 1 },
-      filters: anyStats.filters,
+      filters: deduplicateCountFracturedOverlaps(anyStats.filters),
     });
     summary.push(`any ${params.min_any_match ?? 1}/${anyStats.filters.length} stat(s)`);
   }
@@ -3149,7 +3818,10 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     statGroups.push({ type: "and", filters: [] });
   }
 
+  const statCandidates: Record<string, Trade2StatCandidate[]> = {};
   for (const bad of allUnresolved) {
+    const cands = getTrade2StatCandidates(bad, 3);
+    if (cands.length > 0) statCandidates[bad] = cands;
     const provisionalNote = describeProvisional100Trade2Stat(bad);
     if (provisionalNote) {
       warnings.push(
@@ -3485,6 +4157,7 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     query: payload,
     ...(allResolved.length > 0 ? { resolved_stats: allResolved } : {}),
     ...(allUnresolved.length > 0 ? { unresolved_stats: allUnresolved } : {}),
+    ...(Object.keys(statCandidates).length > 0 ? { stat_candidates: statCandidates } : {}),
     ...(uniqueWarnings.length > 0 ? { warnings: uniqueWarnings } : {}),
   };
 }

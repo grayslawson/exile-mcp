@@ -1,13 +1,17 @@
 import {
   DEFAULT_POE2_LEAGUE,
   type Trade2SearchParams,
+  applyContextStatDisambiguation,
   buildTrade2SearchUrl,
+  extractStatValueFromTemplate,
+  resolveTrade2Category,
   resolveTrade2StatId,
 } from "./url.js";
 
 export interface DirectLinkItem {
   name?: string;
   baseType: string;
+  itemClass?: string;
   account: string | null;
   explicitMods: string[];
   implicits: string[];
@@ -59,8 +63,15 @@ function baseStatId(id: string): string {
 export function buildDirectItemTradeUrl(
   item: DirectLinkItem,
   league: string = DEFAULT_POE2_LEAGUE,
-  status: NonNullable<Trade2SearchParams["status"]> = "available",
+  status: NonNullable<Trade2SearchParams["status"]> = "securable",
 ): string {
+  const trimmedName = item.name?.trim() ?? "";
+  const trimmedBase = item.baseType.trim();
+  const rarityLower = item.rarity?.toLowerCase();
+  const includeUniqueName =
+    Boolean(trimmedName && trimmedName !== trimmedBase) &&
+    (rarityLower === undefined || rarityLower === "unique");
+  const resolvedCategory = item.itemClass ? resolveTrade2Category(item.itemClass) : undefined;
   const discriminators: Array<{ id: string; min: number }> = [];
   const candidates: Array<{ line: string; domain?: "implicit" | "fractured" | "desecrated" }> = [
     ...(item.fracturedMods ?? []).map((line) => ({ line, domain: "fractured" as const })),
@@ -69,25 +80,27 @@ export function buildDirectItemTradeUrl(
     ...item.implicits.map((line) => ({ line, domain: "implicit" as const })),
   ];
   for (const { line, domain } of candidates) {
-    const value = Number(line.match(/-?\d+(?:\.\d+)?/)?.[0] ?? NaN);
-    if (!Number.isFinite(value)) continue;
     const hit = resolveTrade2StatId(line, {
       base_type: item.baseType,
+      ...(resolvedCategory ? { category: resolvedCategory } : {}),
       ...(domain ? { domain } : {}),
     });
     if (!hit || hit.matchType === "fuzzy" || hit.scope !== undefined) continue;
-    if (RISKY_LOCAL_GLOBAL_STAT_IDS.has(baseStatId(hit.id))) continue;
-    if (!discriminators.some((d) => d.id === hit.id)) {
-      discriminators.push({ id: hit.id, min: value });
+    const disambiguatedId = applyContextStatDisambiguation(hit.id, {
+      ...(resolvedCategory ? { category: resolvedCategory } : {}),
+      ...(item.itemClass ? { itemClass: item.itemClass } : {}),
+      baseType: item.baseType,
+      ...(includeUniqueName ? { uniqueName: trimmedName } : {}),
+      ...(domain ? { domain } : {}),
+    });
+    if (RISKY_LOCAL_GLOBAL_STAT_IDS.has(baseStatId(disambiguatedId))) continue;
+    const value = extractStatValueFromTemplate(line, hit.text);
+    if (value === undefined || !Number.isFinite(value)) continue;
+    if (!discriminators.some((d) => d.id === disambiguatedId)) {
+      discriminators.push({ id: disambiguatedId, min: value });
     }
     if (discriminators.length === 2) break;
   }
-  const trimmedName = item.name?.trim() ?? "";
-  const trimmedBase = item.baseType.trim();
-  const rarityLower = item.rarity?.toLowerCase();
-  const includeUniqueName =
-    Boolean(trimmedName && trimmedName !== trimmedBase) &&
-    (rarityLower === undefined || rarityLower === "unique");
 
   return buildTrade2SearchUrl(
     {

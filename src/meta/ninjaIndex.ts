@@ -946,10 +946,30 @@ export interface NinjaBuildSearchFilter {
   limit?: number;
 }
 
+export interface NinjaFacetSummary {
+  name: string;
+  count: number;
+  lv90Count: number;
+  lv90ToAllRatio: number;
+  share: number;
+}
+
+export interface NinjaBuildFacetBreakdown {
+  total: number;
+  lv90Count: number;
+  lv90ToAllRatio: number;
+  ascendancies: NinjaFacetSummary[];
+  skills: NinjaFacetSummary[];
+}
+
 export interface NinjaBuildStoreStats {
   count: number;
   leagues: string[];
   leagueCounts: Record<string, number>;
+  lv90Count: number;
+  lv90ToAllRatio: number;
+  ascendancyFacets: NinjaFacetSummary[];
+  skillFacets: NinjaFacetSummary[];
   updatedAt: string | null;
   dbPath: string;
 }
@@ -1396,21 +1416,116 @@ export class NinjaBuildStore {
     return matched;
   }
 
+  private queryFacetBreakdown(
+    db: DatabaseSync,
+    whereClause: string,
+    params: readonly (string | number)[],
+    limit: number,
+  ): NinjaBuildFacetBreakdown {
+    const round4 = (n: number) => Math.round(n * 10000) / 10000;
+    const totalRow = db
+      .prepare(
+        `SELECT COUNT(*) AS cnt,
+                SUM(CASE WHEN level >= 90 THEN 1 ELSE 0 END) AS lv90_cnt
+         FROM builds ${whereClause}`,
+      )
+      .get(...params) as { cnt?: number; lv90_cnt?: number | null } | undefined;
+
+    const total = Number(totalRow?.cnt ?? 0);
+    const lv90Count = Number(totalRow?.lv90_cnt ?? 0);
+    const lv90ToAllRatio = total > 0 ? round4(lv90Count / total) : 0;
+
+    const runFacet = (column: "ascendancy" | "main_skill"): NinjaFacetSummary[] => {
+      const facetWhere = whereClause
+        ? `${whereClause} AND TRIM(${column}) != ''`
+        : `WHERE TRIM(${column}) != ''`;
+      const rows = db
+        .prepare(
+          `SELECT ${column} AS name,
+                  COUNT(*) AS cnt,
+                  SUM(CASE WHEN level >= 90 THEN 1 ELSE 0 END) AS lv90_cnt
+           FROM builds ${facetWhere}
+           GROUP BY ${column}
+           ORDER BY cnt DESC, name ASC
+           LIMIT ?`,
+        )
+        .all(...params, limit) as Array<{ name: string; cnt: number; lv90_cnt: number | null }>;
+
+      return rows.map((r) => {
+        const cnt = Number(r.cnt);
+        const lv90 = Number(r.lv90_cnt ?? 0);
+        return {
+          name: String(r.name),
+          count: cnt,
+          lv90Count: lv90,
+          lv90ToAllRatio: cnt > 0 ? round4(lv90 / cnt) : 0,
+          share: total > 0 ? round4(cnt / total) : 0,
+        };
+      });
+    };
+
+    return {
+      total,
+      lv90Count,
+      lv90ToAllRatio,
+      ascendancies: total > 0 ? runFacet("ascendancy") : [],
+      skills: total > 0 ? runFacet("main_skill") : [],
+    };
+  }
+
+  getFacetSummary(opts: { league?: string; limit?: number } = {}): NinjaBuildFacetBreakdown {
+    if (!this.db && !existsSync(this.dbPath)) {
+      return { total: 0, lv90Count: 0, lv90ToAllRatio: 0, ascendancies: [], skills: [] };
+    }
+    const db = this.ensureDb();
+    const limit = Math.max(1, Math.min(200, Math.trunc(opts.limit ?? 50)));
+    const leagueQuery = opts.league?.trim().toLowerCase();
+    if (!leagueQuery) {
+      return this.queryFacetBreakdown(db, "", [], limit);
+    }
+
+    const targetSlug = normalizeLeagueKey(leagueQuery);
+    const leagueRows = db.prepare("SELECT DISTINCT league FROM builds").all() as Array<{
+      league: string;
+    }>;
+    const matchedLeagues = leagueRows
+      .map((r) => String(r.league))
+      .filter(
+        (name) =>
+          name.toLowerCase() === leagueQuery ||
+          (targetSlug.length > 0 && normalizeLeagueKey(name) === targetSlug),
+      );
+    if (matchedLeagues.length === 0) {
+      return { total: 0, lv90Count: 0, lv90ToAllRatio: 0, ascendancies: [], skills: [] };
+    }
+    if (matchedLeagues.length === 1) {
+      return this.queryFacetBreakdown(db, "WHERE league = ?", [matchedLeagues[0]!], limit);
+    }
+    return this.queryFacetBreakdown(
+      db,
+      `WHERE league IN (${matchedLeagues.map(() => "?").join(", ")})`,
+      matchedLeagues,
+      limit,
+    );
+  }
+
   getStats(): NinjaBuildStoreStats {
     if (!this.db && !existsSync(this.dbPath)) {
       return {
         count: 0,
         leagues: [],
         leagueCounts: {},
+        lv90Count: 0,
+        lv90ToAllRatio: 0,
+        ascendancyFacets: [],
+        skillFacets: [],
         updatedAt: null,
         dbPath: this.dbPath,
       };
     }
 
     const db = this.ensureDb();
-    const totalRow = db.prepare("SELECT COUNT(*) AS cnt FROM builds").get() as
-      | { cnt?: number }
-      | undefined;
+    const facets = this.queryFacetBreakdown(db, "", [], 50);
     const leagueRows = db
       .prepare("SELECT league, COUNT(*) AS cnt FROM builds GROUP BY league ORDER BY league ASC")
       .all() as Array<{ league: string; cnt: number }>;
@@ -1424,9 +1539,13 @@ export class NinjaBuildStore {
     }
 
     return {
-      count: Number(totalRow?.cnt ?? 0),
+      count: facets.total,
       leagues,
       leagueCounts,
+      lv90Count: facets.lv90Count,
+      lv90ToAllRatio: facets.lv90ToAllRatio,
+      ascendancyFacets: facets.ascendancies,
+      skillFacets: facets.skills,
       updatedAt: this.getMeta("updatedAt"),
       dbPath: this.dbPath,
     };

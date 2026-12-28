@@ -561,4 +561,59 @@ Item Level: 82
     expect(res.savingsEx).toBe(0);
     expect(res.savingsPct).toBe(0);
   });
+
+  it("reports explicit jointCart statuses and prevents duplicate listing IDs across Ring 1 and Ring 2", () => {
+    const build = makeMockBuild({
+      FireResist: 75,
+      ColdResist: 75,
+      LightningResist: 75,
+      ChaosResist: 20,
+      Life: 2400,
+      Str: 120,
+      Dex: 120,
+      Int: 120,
+      Spirit: 100,
+      SpiritUnreserved: 20,
+    });
+
+    expect(evaluateJointCart({ build, candidatesBySlot: {}, budgetDiv: 5 }).status).toBe("empty");
+    expect(
+      evaluateJointCart({
+        build,
+        candidatesBySlot: {
+          "Ring 1": [{ id: "u1", label: "Unpriced", slot: "Ring 1", priceDiv: null }],
+        },
+        budgetDiv: 5,
+      }).status,
+    ).toBe("unmeasured");
+    expect(
+      evaluateJointCart({
+        build,
+        candidatesBySlot: {
+          "Ring 1": [{ id: "e1", label: "Expensive", slot: "Ring 1", priceDiv: 99 }],
+        },
+        budgetDiv: 5,
+      }).status,
+    ).toBe("not_found");
+
+    const dupRes = evaluateJointCart({
+      build,
+      budgetDiv: 10,
+      candidatesBySlot: {
+        "Ring 1": [{ id: "listing-dup", label: "Shared Listing", slot: "Ring 1", priceDiv: 2, deltaDpsPct: 10 }],
+        "Ring 2": [
+          { id: "listing-dup", label: "Shared Listing", slot: "Ring 2", priceDiv: 2, deltaDpsPct: 10 },
+          { id: "listing-unique", label: "Other Ring", slot: "Ring 2", priceDiv: 3, deltaDpsPct: 8 },
+        ],
+      },
+    });
+    expect(dupRes.status).toBe("feasible");
+    expect(dupRes.warnings.some((w) => /duplicate listing ID/i.test(w))).toBe(true);
+    for (const cart of dupRes.carts) {
+      const ids = cart.items.map((i) => i.id);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+    const twoItemCart = dupRes.carts.find((c) => c.items.length === 2);
+    expect(twoItemCart?.items.map((i) => i.id).sort()).toEqual(["listing-dup", "listing-unique"]);
+  });
 });

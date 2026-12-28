@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAX_ITEM_TEXT_BYTES } from "../crafting/parser.js";
+import { matchModLineToTier, MAX_ITEM_TEXT_BYTES } from "../crafting/parser.js";
 import { loadRunesPack10 } from "../data/gamedata.js";
+import { resolveBundledModPool } from "../data/pools.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { isRemovedRune } from "../pob/runes.js";
 import {
@@ -18,7 +19,9 @@ import { fetchDirectExPerDivine, fetchExchangeRates, type ExchangeRates } from "
 import type { Trade2LiveSearchParams } from "../trade/search.js";
 import {
   buildTrade2SearchUrl,
+  getTrade2SkillLevelCap,
   hasTrade2DynamicStats,
+  resolveTrade2Category,
   resolveTrade2StatId,
   resolveTradeLeague,
 } from "../trade/url.js";
@@ -35,6 +38,7 @@ import {
   assessCleanCraftingBase,
   extractItemHeaderMetrics,
   isExceptionalSocketsForClass,
+  normalizeValueAt20Quality,
   pricePoe2Item,
   summarizeResistances,
   type CleanCraftingBaseAssessment,
@@ -106,6 +110,8 @@ function recordCompLevelError(report: CompLevelReport, err: unknown): void {
   }
 }
 
+export type CompDoubtFlag = "few_listings" | "scattered" | "below_looser" | "above_level_cap";
+
 export type CompPriceResult = Omit<
   ZeroCompPriceEstimate,
   | "pricingMethod"
@@ -135,6 +141,8 @@ export type CompPriceResult = Omit<
   emptyReason?: CompEmptyReason;
   /** Bare single-fractured base floor anchor in Divine Orbs (for clean 2-mod fractured bases when combo comps are thin). */
   fractured_floor_div?: number;
+  /** Additive quality/sanity flags for live comp pricing (few listings, high spread, below looser level, or above skill-level cap). */
+  doubtFlags?: CompDoubtFlag[];
   /** Zero-comp heuristic numbers, kept for reference when comps were used or allowHeuristicGuess is true. */
   heuristicEstimate?: { minEx: number; maxEx: number; minDiv: number; maxDiv: number; tierBand: ZeroCompPriceEstimate["tierBand"] };
   comps: {
@@ -235,6 +243,7 @@ interface CompLevelCacheItem {
   sockets: number;
   corrupted: boolean;
   fractured: boolean;
+  fracturedMods?: string[];
   keyRolls: string[];
   indexed: string | null;
   account: string | null;
@@ -339,6 +348,7 @@ async function searchCompLevel(
       sockets: it.sockets ?? 0,
       corrupted: Boolean(it.corrupted),
       fractured: Boolean((it.fracturedMods?.length ?? 0) > 0),
+      ...(it.fracturedMods?.length ? { fracturedMods: [...it.fracturedMods] } : {}),
       keyRolls,
       indexed: it.indexed ?? null,
       account: it.account ?? null,
@@ -661,29 +671,204 @@ function sumLines(lines: string[], re: RegExp): number {
   return t;
 }
 
-/** Meaningful stats in priority order: pseudo totals first (resists, attributes, life/ES), then top-weighted mods. */
+const COMBINE_ROLL_RANGE_RE = /\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g;
+const COMBINE_NUM_RE = /[+-]?\d+(?:\.\d+)?/g;
+
+function formatCombinedNumber(n: number): string {
+  const rounded = Math.round(n * 100) / 100;
+  return Number.isInteger(rounded) ? String(Math.trunc(rounded)) : String(rounded);
+}
+
+/**
+ * Non-destructively combines mod lines that share an identical numeric template
+ * (e.g. two `+10% increased Fire Damage` / `+15% increased Fire Damage` lines -> `+25% increased Fire Damage`),
+ * preserving domain suffixes like `(implicit)`/`(enchant)` and keeping singletons verbatim.
+ */
+export function combineDuplicateModLines(lines: readonly string[]): string[] {
+  interface Group {
+    firstLine: string;
+    templateKey: string;
+    nums: number[];
+    count: number;
+    firstIndex: number;
+    parts: string[];
+    leadingPluses: boolean[];
+  }
+  const byKey = new Map<string, Group>();
+  const order: Group[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i]!;
+    const stripped = raw.replace(COMBINE_ROLL_RANGE_RE, "").replace(/\s+/g, " ").trim();
+    if (!stripped) continue;
+
+    const nums: number[] = [];
+    const parts: string[] = [];
+    const leadingPluses: boolean[] = [];
+    let lastEnd = 0;
+    for (const m of stripped.matchAll(COMBINE_NUM_RE)) {
+      const idx = m.index ?? 0;
+      const token = m[0];
+      parts.push(stripped.slice(lastEnd, idx));
+      leadingPluses.push(token.startsWith("+"));
+      nums.push(Number(token));
+      lastEnd = idx + token.length;
+    }
+    parts.push(stripped.slice(lastEnd));
+
+    if (nums.length === 0 || !nums.every(Number.isFinite)) {
+      const key = `text::${stripped.toLowerCase()}`;
+      if (!byKey.has(key)) {
+        const grp: Group = {
+          firstLine: raw,
+          templateKey: key,
+          nums: [],
+          count: 1,
+          firstIndex: i,
+          parts: [stripped],
+          leadingPluses: [],
+        };
+        byKey.set(key, grp);
+        order.push(grp);
+      }
+      continue;
+    }
+
+    const templateKey = parts.join("\0").toLowerCase();
+    const existing = byKey.get(templateKey);
+    if (existing && existing.nums.length === nums.length) {
+      for (let j = 0; j < nums.length; j++) {
+        existing.nums[j] = existing.nums[j]! + nums[j]!;
+      }
+      existing.count++;
+    } else {
+      const grp: Group = {
+        firstLine: raw,
+        templateKey,
+        nums,
+        count: 1,
+        firstIndex: i,
+        parts,
+        leadingPluses,
+      };
+      byKey.set(templateKey, grp);
+      order.push(grp);
+    }
+  }
+
+  return order.map((g) => {
+    if (g.count === 1 || g.nums.length === 0) return g.firstLine;
+    let out = g.parts[0]!;
+    for (let j = 0; j < g.nums.length; j++) {
+      const val = g.nums[j]!;
+      const sign = g.leadingPluses[j] && val >= 0 ? "+" : "";
+      out += `${sign}${formatCombinedNumber(val)}${g.parts[j + 1]!}`;
+    }
+    return out;
+  });
+}
+
+function summarizeAttributes(lines: readonly string[]): { str: number; dex: number; int: number; total: number } {
+  let str = 0;
+  let dex = 0;
+  let int = 0;
+  for (const raw of lines) {
+    const clean = raw.replace(COMBINE_ROLL_RANGE_RE, "");
+    const allM = clean.match(/\+(\d+)\s+to\s+all\s+Attributes\b/i);
+    if (allM) {
+      const v = Number(allM[1]);
+      str += v;
+      dex += v;
+      int += v;
+      continue;
+    }
+    const dualM = clean.match(/\+(\d+)\s+to\s+(Strength|Dexterity|Intelligence)\s+and\s+(Strength|Dexterity|Intelligence)\b/i);
+    if (dualM) {
+      const v = Number(dualM[1]);
+      const a = dualM[2]!.toLowerCase();
+      const b = dualM[3]!.toLowerCase();
+      if (a === "strength" || b === "strength") str += v;
+      if (a === "dexterity" || b === "dexterity") dex += v;
+      if (a === "intelligence" || b === "intelligence") int += v;
+      continue;
+    }
+    const singleM = clean.match(/\+(\d+)\s+to\s+(Strength|Dexterity|Intelligence)\b/i);
+    if (singleM) {
+      const v = Number(singleM[1]);
+      const a = singleM[2]!.toLowerCase();
+      if (a === "strength") str += v;
+      else if (a === "dexterity") dex += v;
+      else if (a === "intelligence") int += v;
+    }
+  }
+  return { str, dex, int, total: str + dex + int };
+}
+
+/** Meaningful stats in priority order: pseudo totals first (resists, attributes, life/ES/mana), then top-weighted mods. */
 export function buildCompStats(
   lines: string[],
   weights: Map<string, number>,
   resolveCtx?: { category?: string; base_type?: string },
   domainHints?: { fracturedKeys?: ReadonlySet<string>; desecratedKeys?: ReadonlySet<string> },
 ): { pseudo: CompStat[]; mods: CompStat[]; omitted: CompKeyMod[] } {
-  const uniqueLines = [...new Set(lines)];
+  const uniqueLines = combineDuplicateModLines([...new Set(lines)]);
   const pseudo: CompStat[] = [];
   const omitted: CompKeyMod[] = [];
   const res = summarizeResistances(uniqueLines);
-  if (res.elemental >= 20) pseudo.push({ id: "pseudo.pseudo_total_elemental_resistance", base: res.elemental, label: `${res.elemental}% total elemental resistance` });
-  if (res.chaos >= 10) pseudo.push({ id: "pseudo.pseudo_total_chaos_resistance", base: res.chaos, label: `${res.chaos}% chaos resistance` });
-  const attrs =
-    sumLines(uniqueLines, /\+(\d+) to (?:Strength|Dexterity|Intelligence)\b/i) +
-    3 * sumLines(uniqueLines, /\+(\d+) to all Attributes/i);
-  if (attrs >= 20) pseudo.push({ id: "pseudo.pseudo_total_attributes", base: attrs, label: `${attrs} total attributes` });
-  const life = sumLines(uniqueLines, /\+(\d+) to maximum Life/i);
-  if (life >= 20) pseudo.push({ id: "pseudo.pseudo_total_life", base: life, label: `${life} life` });
-  const es = sumLines(uniqueLines, /\+(\d+) to maximum Energy Shield/i);
-  if (es >= 20) pseudo.push({ id: "pseudo.pseudo_total_energy_shield", base: es, label: `${es} energy shield` });
+  const attrTotals = summarizeAttributes(uniqueLines);
+  const life = sumLines(uniqueLines, /\+(\d+) to maximum Life\b/i) + Math.floor(attrTotals.str * 2);
+  const mana = sumLines(uniqueLines, /\+(\d+) to maximum Mana\b/i) + Math.floor(attrTotals.int * 2);
+  const es = sumLines(uniqueLines, /\+(\d+) to maximum Energy Shield\b/i);
 
-  const covered = /Resistances?\b|to (?:Strength|Dexterity|Intelligence|all Attributes)\b|to maximum (?:Life|Energy Shield)\b/i;
+  const hasEleResPseudo = res.elemental >= 20;
+  const hasChaosResPseudo = res.chaos >= 10;
+  const hasAttrsPseudo = attrTotals.total >= 20;
+  const hasLifePseudo = life >= 20;
+  const hasEsPseudo = es >= 20;
+  const hasManaPseudo = mana >= 20;
+  const hasStrPseudo = attrTotals.str >= 20;
+  const hasDexPseudo = attrTotals.dex >= 20;
+  const hasIntPseudo = attrTotals.int >= 20;
+
+  if (hasEleResPseudo) pseudo.push({ id: "pseudo.pseudo_total_elemental_resistance", base: res.elemental, label: `${res.elemental}% total elemental resistance` });
+  if (hasChaosResPseudo) pseudo.push({ id: "pseudo.pseudo_total_chaos_resistance", base: res.chaos, label: `${res.chaos}% chaos resistance` });
+  if (hasAttrsPseudo) pseudo.push({ id: "pseudo.pseudo_total_attributes", base: attrTotals.total, label: `${attrTotals.total} total attributes` });
+  if (hasLifePseudo) pseudo.push({ id: "pseudo.pseudo_total_life", base: life, label: `${life} life` });
+  if (hasEsPseudo) pseudo.push({ id: "pseudo.pseudo_total_energy_shield", base: es, label: `${es} energy shield` });
+  if (hasManaPseudo) pseudo.push({ id: "pseudo.pseudo_total_mana", base: mana, label: `${mana} mana` });
+  if (hasStrPseudo) pseudo.push({ id: "pseudo.pseudo_total_strength", base: attrTotals.str, label: `${attrTotals.str} strength` });
+  if (hasDexPseudo) pseudo.push({ id: "pseudo.pseudo_total_dexterity", base: attrTotals.dex, label: `${attrTotals.dex} dexterity` });
+  if (hasIntPseudo) pseudo.push({ id: "pseudo.pseudo_total_intelligence", base: attrTotals.int, label: `${attrTotals.int} intelligence` });
+
+  const isCoveredByEmittedPseudo = (l: string): boolean => {
+    const clean = l.replace(COMBINE_ROLL_RANGE_RE, "");
+    if (/\bResistances?\b/i.test(clean)) {
+      const hasEle = /\b(?:all elemental|fire|cold|lightning)\b/i.test(clean);
+      const hasChaos = /\bchaos\b/i.test(clean);
+      if (hasEle && hasChaos) return hasEleResPseudo && hasChaosResPseudo;
+      if (hasEle) return hasEleResPseudo;
+      if (hasChaos) return hasChaosResPseudo;
+      return false;
+    }
+    if (/to all Attributes\b/i.test(clean)) {
+      return hasAttrsPseudo || (hasStrPseudo && hasDexPseudo && hasIntPseudo);
+    }
+    const dualM = clean.match(/to (Strength|Dexterity|Intelligence) and (Strength|Dexterity|Intelligence)\b/i);
+    if (dualM) {
+      const a = dualM[1]!.toLowerCase();
+      const b = dualM[2]!.toLowerCase();
+      const coversA = a === "strength" ? hasStrPseudo : a === "dexterity" ? hasDexPseudo : hasIntPseudo;
+      const coversB = b === "strength" ? hasStrPseudo : b === "dexterity" ? hasDexPseudo : hasIntPseudo;
+      return hasAttrsPseudo || (coversA && coversB);
+    }
+    if (/to Strength\b/i.test(clean)) return hasAttrsPseudo || hasStrPseudo;
+    if (/to Dexterity\b/i.test(clean)) return hasAttrsPseudo || hasDexPseudo;
+    if (/to Intelligence\b/i.test(clean)) return hasAttrsPseudo || hasIntPseudo;
+    if (/to maximum Life\b/i.test(clean)) return hasLifePseudo;
+    if (/to maximum Mana\b/i.test(clean)) return hasManaPseudo;
+    if (/to maximum Energy Shield\b/i.test(clean)) return hasEsPseudo;
+    return false;
+  };
   const modScore = (l: string) => {
     const clean = l.replace(/\s*\((?:implicit|enchant)\)\s*$/i, "");
     const baseWeight = weights.get(l) ?? weights.get(clean) ?? 0;
@@ -695,7 +880,7 @@ export function buildCompStats(
       const key = normalizeModKey(l);
       const isFractured = Boolean(domainHints?.fracturedKeys?.has(key));
       const isDesecrated = Boolean(domainHints?.desecratedKeys?.has(key));
-      if (covered.test(l)) {
+      if (isCoveredByEmittedPseudo(l)) {
         omitted.push({ label: l, included: false, omittedReason: "covered_by_pseudo", ...(isFractured ? { fractured: true } : {}), ...(isDesecrated ? { desecrated: true } : {}) });
         return false;
       }
@@ -779,10 +964,11 @@ function levelParams(
     baseType: string;
     ilvl?: number;
     corrupted?: boolean;
+    twiceCorrupted?: boolean;
     fractured?: boolean;
     sockets?: number;
     quality?: number;
-    defences?: { armour?: number; evasion?: number; energyShield?: number };
+    defences?: { armour?: number; evasion?: number; energyShield?: number; ward?: number };
   },
   headerMetrics: ParsedItemHeaderMetrics,
   league?: string,
@@ -791,19 +977,22 @@ function levelParams(
   const minCharmSlots = headerMetrics.charmSlots != null && headerMetrics.charmSlots >= 2 ? headerMetrics.charmSlots : undefined;
   const defenceGear = isDefenceGearClass(item.itemClass);
   const def = item.defences;
-  const minEs = defenceGear && def?.energyShield ? Math.floor(def.energyShield * lvl.defFactor) : undefined;
-  const minEv = defenceGear && def?.evasion ? Math.floor(def.evasion * lvl.defFactor) : undefined;
-  const minAr = defenceGear && def?.armour ? Math.floor(def.armour * lvl.defFactor) : undefined;
+  const quality = item.quality ?? 0;
+  const minEs = defenceGear && def?.energyShield ? Math.floor(normalizeValueAt20Quality(def.energyShield, quality) * lvl.defFactor) : undefined;
+  const minEv = defenceGear && def?.evasion ? Math.floor(normalizeValueAt20Quality(def.evasion, quality) * lvl.defFactor) : undefined;
+  const minAr = defenceGear && def?.armour ? Math.floor(normalizeValueAt20Quality(def.armour, quality) * lvl.defFactor) : undefined;
+  const minWard = defenceGear && def?.ward ? Math.floor(normalizeValueAt20Quality(def.ward, quality) * lvl.defFactor) : undefined;
 
+  const q20Pdps = headerMetrics.pdps != null ? normalizeValueAt20Quality(headerMetrics.pdps, quality) : null;
   const minDps =
     headerMetrics.dps != null && headerMetrics.dps >= 40
       ? Math.floor(headerMetrics.dps * lvl.defFactor)
       : undefined;
   const minPdps =
-    headerMetrics.pdps != null &&
-    headerMetrics.pdps >= 40 &&
-    headerMetrics.pdps >= (headerMetrics.dps ?? 0) * 0.35
-      ? Math.floor(headerMetrics.pdps * lvl.defFactor)
+    q20Pdps != null &&
+    q20Pdps >= 40 &&
+    q20Pdps >= (headerMetrics.dps ?? 0) * 0.35
+      ? Math.floor(q20Pdps * lvl.defFactor)
       : undefined;
   const minEdps =
     headerMetrics.edps != null &&
@@ -855,6 +1044,7 @@ function levelParams(
       ...(minEs != null ? { min_es: minEs } : {}),
       ...(minEv != null ? { min_evasion: minEv } : {}),
       ...(minAr != null ? { min_armour: minAr } : {}),
+      ...(minWard != null ? { min_ward: minWard } : {}),
       ...(minDps != null ? { min_dps: minDps } : {}),
       ...(minPdps != null ? { min_pdps: minPdps } : {}),
       ...(minEdps != null ? { min_edps: minEdps } : {}),
@@ -863,6 +1053,7 @@ function levelParams(
       ...(minSpirit != null ? { min_spirit: minSpirit } : {}),
       ...(minCharmSlots != null ? { min_charm_slots: minCharmSlots } : {}),
       corrupted: Boolean(item.corrupted),
+      ...(item.twiceCorrupted ? { twice_corrupted: true } : {}),
       fractured: Boolean(item.fractured),
       stats: chosen.map((c) => ({
         ...(c.id ? { id: c.id } : { text: c.text }),
@@ -876,6 +1067,96 @@ function levelParams(
   };
 }
 
+interface ResolvedFracturedTierFloor {
+  modLine: string;
+  tier: import("../types.js").ModTierSpec;
+  minRoll: number;
+  isRange: boolean;
+}
+
+function extractListingModRollValue(line: string): { value: number; isRange: boolean } | null {
+  const cleaned = line
+    .replace(/\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g, "")
+    .replace(/\s*\((?:fractured|desecrated|implicit|crafted|enchant|rune|unscalable|augmented|local)\)/gi, "")
+    .trim();
+  const rangeMatch = cleaned.match(/\bAdds\s+(\d+(?:\.\d+)?)\s+to\s+(\d+(?:\.\d+)?)\b/i);
+  if (rangeMatch) {
+    const a = Number(rangeMatch[1]);
+    const b = Number(rangeMatch[2]);
+    if (Number.isFinite(a) && Number.isFinite(b)) {
+      return { value: (a + b) / 2, isRange: true };
+    }
+  }
+  const nums = [...cleaned.matchAll(/\d+(?:\.\d+)?/g)];
+  if (nums.length === 1) {
+    const v = Number(nums[0]![0]);
+    if (Number.isFinite(v)) return { value: v, isRange: false };
+  }
+  return null;
+}
+
+function resolveFracturedTierFloor(
+  baseType: string,
+  itemClass: string | null,
+  fracturedModLines: readonly string[],
+  dataPath?: string,
+): ResolvedFracturedTierFloor | null {
+  if (!fracturedModLines.length) return null;
+  const pool =
+    (baseType ? resolveBundledModPool(baseType, dataPath) : null) ??
+    (itemClass ? resolveBundledModPool(itemClass, dataPath) : null);
+  if (!pool || !pool.tiers.length) return null;
+
+  for (const modLine of fracturedModLines) {
+    const tier = matchModLineToTier(modLine, pool.tiers);
+    if (!tier || !tier.ranges?.length) continue;
+
+    const isRange =
+      tier.ranges.length >= 2 &&
+      (/\bAdds\s+#\s+to\s+#\b/i.test(tier.text) || /\bAdds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\b/i.test(modLine));
+
+    if (isRange) {
+      const r0 = tier.ranges[0]!;
+      const r1 = tier.ranges[1]!;
+      const lo0 = r0.min ?? r0.max;
+      const lo1 = r1.min ?? r1.max;
+      if (typeof lo0 === "number" && typeof lo1 === "number" && Number.isFinite(lo0) && Number.isFinite(lo1)) {
+        const minRoll = (lo0 + lo1) / 2;
+        if (minRoll > 0) return { modLine, tier, minRoll, isRange: true };
+      }
+      continue;
+    }
+
+    const r0 = tier.ranges[0]!;
+    if (typeof r0.min === "number" && Number.isFinite(r0.min)) {
+      const minRoll = typeof r0.max === "number" && Number.isFinite(r0.max) ? Math.min(r0.min, r0.max) : r0.min;
+      if (minRoll > 0) return { modLine, tier, minRoll, isRange: false };
+    }
+  }
+  return null;
+}
+
+function listingMeetsFracturedTierFloor(
+  item: CompLevelCacheItem,
+  floor: ResolvedFracturedTierFloor,
+): boolean {
+  const candidates =
+    item.fracturedMods && item.fracturedMods.length > 0
+      ? item.fracturedMods
+      : item.fractured
+        ? item.keyRolls
+        : [];
+  for (const line of candidates) {
+    const matched = matchModLineToTier(line, [floor.tier]);
+    if (!matched) continue;
+    const roll = extractListingModRollValue(line);
+    if (roll !== null && roll.value < floor.minRoll) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function buildCleanCraftingBaseCandidates(
   stats: { pseudo: CompStat[]; mods: CompStat[] },
   item: {
@@ -884,15 +1165,16 @@ function buildCleanCraftingBaseCandidates(
     baseType: string;
     ilvl?: number;
     corrupted?: boolean;
+    twiceCorrupted?: boolean;
     fractured?: boolean;
     sockets?: number;
     quality?: number;
-    defences?: { armour?: number; evasion?: number; energyShield?: number };
+    defences?: { armour?: number; evasion?: number; energyShield?: number; ward?: number };
   },
   headerMetrics: ParsedItemHeaderMetrics,
   cleanBase: CleanCraftingBaseAssessment,
   league?: string,
-  opts?: { isTwoModFracturedBase?: boolean },
+  opts?: { isTwoModFracturedBase?: boolean; fracturedTierFloor?: ResolvedFracturedTierFloor | null },
 ): { candidates: CompLevelCandidate[]; fracturedFloorCandidate: CompLevelCandidate | null } {
   const minCharmSlots = headerMetrics.charmSlots != null && headerMetrics.charmSlots >= 2 ? headerMetrics.charmSlots : undefined;
   const filteredMods =
@@ -902,15 +1184,18 @@ function buildCleanCraftingBaseCandidates(
 
   const defenceGear = isDefenceGearClass(item.itemClass);
   const def = item.defences;
-  const minEs = defenceGear && def?.energyShield ? Math.floor(def.energyShield * 0.9) : undefined;
-  const minEv = defenceGear && def?.evasion ? Math.floor(def.evasion * 0.9) : undefined;
-  const minAr = defenceGear && def?.armour ? Math.floor(def.armour * 0.9) : undefined;
+  const quality = item.quality ?? 0;
+  const minEs = defenceGear && def?.energyShield ? Math.floor(normalizeValueAt20Quality(def.energyShield, quality) * 0.9) : undefined;
+  const minEv = defenceGear && def?.evasion ? Math.floor(normalizeValueAt20Quality(def.evasion, quality) * 0.9) : undefined;
+  const minAr = defenceGear && def?.armour ? Math.floor(normalizeValueAt20Quality(def.armour, quality) * 0.9) : undefined;
+  const minWard = defenceGear && def?.ward ? Math.floor(normalizeValueAt20Quality(def.ward, quality) * 0.9) : undefined;
+  const q20Pdps = headerMetrics.pdps != null ? normalizeValueAt20Quality(headerMetrics.pdps, quality) : null;
   const minDps = headerMetrics.dps != null && headerMetrics.dps >= 40 ? Math.floor(headerMetrics.dps * 0.9) : undefined;
   const minPdps =
-    headerMetrics.pdps != null &&
-    headerMetrics.pdps >= 40 &&
-    headerMetrics.pdps >= (headerMetrics.dps ?? 0) * 0.35
-      ? Math.floor(headerMetrics.pdps * 0.9)
+    q20Pdps != null &&
+    q20Pdps >= 40 &&
+    q20Pdps >= (headerMetrics.dps ?? 0) * 0.35
+      ? Math.floor(q20Pdps * 0.9)
       : undefined;
   const minEdps =
     headerMetrics.edps != null &&
@@ -926,11 +1211,18 @@ function buildCleanCraftingBaseCandidates(
   const minSpirit = headerMetrics.spirit != null && headerMetrics.spirit > 0 ? Math.floor(headerMetrics.spirit * 0.9) : undefined;
 
   const makeStats = (slice: CompStat[], factor: number, rangeFactor: number, statOpts?: { markFractured?: boolean }) =>
-    slice.map((c) => ({
-      ...(c.id ? { id: c.id } : { text: c.text }),
-      ...(c.base ? { min: Math.floor(c.base * (c.isRange ? rangeFactor : factor)) } : {}),
-      ...(statOpts?.markFractured && c.fractured && !c.id ? { fractured: true } : {}),
-    }));
+    slice.map((c) => {
+      let min = c.base ? Math.floor(c.base * (c.isRange ? rangeFactor : factor)) : undefined;
+      if (opts?.fracturedTierFloor && c.fractured && Number.isFinite(opts.fracturedTierFloor.minRoll)) {
+        const floorMin = opts.fracturedTierFloor.minRoll;
+        min = min != null ? Math.max(min, floorMin) : floorMin;
+      }
+      return {
+        ...(c.id ? { id: c.id } : { text: c.text }),
+        ...(min != null ? { min } : {}),
+        ...(statOpts?.markFractured && c.fractured && !c.id ? { fractured: true } : {}),
+      };
+    });
 
   const commonBase = {
     league,
@@ -950,6 +1242,7 @@ function buildCleanCraftingBaseCandidates(
     ...(minEs != null ? { min_es: minEs } : {}),
     ...(minEv != null ? { min_evasion: minEv } : {}),
     ...(minAr != null ? { min_armour: minAr } : {}),
+    ...(minWard != null ? { min_ward: minWard } : {}),
     ...(minDps != null ? { min_dps: minDps } : {}),
     ...(minPdps != null ? { min_pdps: minPdps } : {}),
     ...(minEdps != null ? { min_edps: minEdps } : {}),
@@ -1202,6 +1495,30 @@ function quantile(sorted: number[], q: number): number {
   const pos = (sorted.length - 1) * q;
   const lo = Math.floor(pos);
   return sorted[lo]! + (sorted[Math.min(lo + 1, sorted.length - 1)]! - sorted[lo]!) * (pos - lo);
+}
+
+/**
+ * Robust comp floor against price-fixer bait listings:
+ * drops entries below `0.35 * median` (capped at `Math.floor(len / 2)` removals),
+ * then returns the 3rd-cheapest remaining listing (or highest available if < 3 remain).
+ */
+export function robustCompFloor(prices: readonly number[]): number | null {
+  const valid = prices.filter((p) => Number.isFinite(p) && p > 0).sort((a, b) => a - b);
+  if (valid.length === 0) return null;
+  const median = quantile(valid, 0.5);
+  const threshold = 0.35 * median;
+  const maxDrop = Math.floor(valid.length / 2);
+  let dropped = 0;
+  const kept: number[] = [];
+  for (const p of valid) {
+    if (p < threshold && dropped < maxDrop) {
+      dropped++;
+      continue;
+    }
+    kept.push(p);
+  }
+  if (kept.length === 0) return null;
+  return kept[Math.min(2, kept.length - 1)]!;
 }
 
 /** Quartiles of the cheapest comps after Tukey-fence outlier removal (needs >= 4 points to fence). */
@@ -1870,9 +2187,17 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     fracturedModLines.length === 1 &&
     (hasNonFracturedHighTier || hasKnownChaseSuffix);
 
+  const fracturedTierFloor =
+    !isUnique && item.fractured && fracturedModLines.length > 0
+      ? resolveFracturedTierFloor(item.baseType, item.itemClass, fracturedModLines, input.dataPath)
+      : null;
+
   const cleanBasePlan =
     !isUnique && cleanBase.isCleanCraftingBase
-      ? buildCleanCraftingBaseCandidates(stats, item, headerMetrics, cleanBase, league, { isTwoModFracturedBase })
+      ? buildCleanCraftingBaseCandidates(stats, item, headerMetrics, cleanBase, league, {
+          isTwoModFracturedBase,
+          fracturedTierFloor,
+        })
       : null;
 
   const levelCandidates: CompLevelCandidate[] = isUnique
@@ -1924,6 +2249,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   let best: BestComp | null = null;
   const currentBest = (): BestComp | null => best;
   let dilutedFallbackRejected = false;
+  const levelMedians = new Map<number, number>();
 
   // Dedupe identical level queries (e.g. unique/crafting-base ladders can repeat params).
   // Reports are recorded in candidate order so `levels` stays deterministic under parallel waves.
@@ -1939,13 +2265,14 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
 
   const dedupeAndSummarize = (
     entry: CompLevelCacheEntry,
+    candidateTag?: CompCandidateTag,
   ): {
     pricedCount: number;
     chaos: number[];
     keptEntries: PricedEntry[];
     summary: ReturnType<typeof summarizeCompPrices> | null;
   } => {
-    const sourceItems: CompLevelCacheItem[] =
+    const rawSourceItems: CompLevelCacheItem[] =
       Array.isArray(entry.items) && entry.items.length > 0
         ? entry.items
         : entry.prices.map((p) => ({
@@ -1962,6 +2289,13 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
             account: null,
             directUrl: null,
           }));
+
+    const applyFracturedTierFilter =
+      fracturedTierFloor !== null &&
+      (candidateTag === "clean_fractured_base" || candidateTag === "clean_fractured_floor");
+    const sourceItems = applyFracturedTierFilter
+      ? rawSourceItems.filter((it) => listingMeetsFracturedTierFloor(it, fracturedTierFloor!))
+      : rawSourceItems;
 
     const pricedEntries: PricedEntry[] = [];
     for (const it of sourceItems) {
@@ -2033,9 +2367,9 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     }));
   };
 
-  const hydrateReport = (report: CompLevelReport, entry: CompLevelCacheEntry) => {
+  const hydrateReport = (report: CompLevelReport, entry: CompLevelCacheEntry, candidateTag?: CompCandidateTag) => {
     report.total = entry.total;
-    const { pricedCount, chaos, keptEntries, summary } = dedupeAndSummarize(entry);
+    const { pricedCount, chaos, keptEntries, summary } = dedupeAndSummarize(entry, candidateTag);
     report.priced = pricedCount;
     report.usable = summary?.kept ?? 0;
     return { chaos, keptEntries, summary };
@@ -2069,7 +2403,10 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       return { stop: false };
     }
     if (entry.tradeUrl && !lastAttemptedUrl) lastAttemptedUrl = entry.tradeUrl;
-    const { chaos, keptEntries, summary } = hydrateReport(report, entry);
+    const { chaos, keptEntries, summary } = hydrateReport(report, entry, candidate.tag);
+    if (summary && summary.kept >= MIN_USABLE) {
+      levelMedians.set(i, summary.median);
+    }
     if (recordOnly) return { stop: false };
     const cur = currentBest();
     // Never let looser levels overwrite a tighter level that already meets MIN_USABLE.
@@ -2202,7 +2539,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     try {
       const entry = await searchCompLevel(fc.params, league, input.trade);
       if (entry.tradeUrl && !lastAttemptedUrl) lastAttemptedUrl = entry.tradeUrl;
-      const { chaos, keptEntries, summary } = hydrateReport(report, entry);
+      const { chaos, keptEntries, summary } = hydrateReport(report, entry, fc.tag);
       if (summary && summary.kept >= 1) {
         fracturedFloorChaos = chaos;
         fracturedFloorEntries = keptEntries;
@@ -2428,6 +2765,28 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     });
   }
 
+  const doubtFlags: CompDoubtFlag[] = [];
+  if (sum.kept < minComps) doubtFlags.push("few_listings");
+  if (sum.q1 > 0 && sum.q3 / sum.q1 >= 3) doubtFlags.push("scattered");
+  for (const [lvlIdx, lvlMedian] of levelMedians.entries()) {
+    if (lvlIdx > best.level && lvlMedian > sum.median) {
+      doubtFlags.push("below_looser");
+      break;
+    }
+  }
+  const resolvedCat = resolveTrade2Category(item.itemClass ?? undefined);
+  if (resolvedCat) {
+    for (const st of stats.mods) {
+      if (st.base == null || !st.label) continue;
+      const resolved = resolveTrade2StatId(st.label, statResolveCtx);
+      const cap = resolved ? getTrade2SkillLevelCap(resolvedCat, resolved.id) : undefined;
+      if (cap !== undefined && st.base > cap) {
+        doubtFlags.push("above_level_cap");
+        break;
+      }
+    }
+  }
+
   const finalResult: CompPriceResult = {
     ...heuristic,
     tierBand,
@@ -2452,6 +2811,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     tradeSearchUrl: best.url,
     compSearchUrl: best.url,
     ...(fracturedFloor ? { fractured_floor_div: fracturedFloor.div } : {}),
+    ...(doubtFlags.length > 0 ? { doubtFlags } : {}),
     caveat,
     comps: {
       levels,

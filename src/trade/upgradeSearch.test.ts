@@ -129,13 +129,13 @@ describe("simulateDps", () => {
 });
 
 describe("direct URL and dry_run query", () => {
-  it("builds a one-item URL with available status, base type, seller and safe stat discriminators", () => {
+  it("builds a one-item URL with securable (Instant Buyout) default status, base type, seller and safe stat discriminators", () => {
     const url = buildDirectItemTradeUrl(
       { baseType: "Sekhema Sandals", account: "Seller#1234", explicitMods: ["+27% to Fire Resistance", "+80 to maximum Life"], implicits: [] },
       "Conquerors of Wraeclast",
     );
     const q = JSON.parse(decodeURIComponent(url.split("?q=")[1]!)) as { query: Record<string, any> };
-    expect(q.query.status).toEqual({ option: "available" });
+    expect(q.query.status).toEqual({ option: "securable" });
     expect(q.query.type).toBe("Sekhema Sandals");
     expect(q.query.filters.trade_filters.filters.account).toEqual({ input: "Seller#1234" });
     expect(q.query.stats[0].filters).toHaveLength(2);
@@ -145,10 +145,10 @@ describe("direct URL and dry_run query", () => {
     const url = buildDirectItemTradeUrl(
       { baseType: "Sekhema Sandals", account: "Seller#1234", explicitMods: ["+27% to Fire Resistance"], implicits: [] },
       "Conquerors of Wraeclast",
-      "securable",
+      "available",
     );
     const q = JSON.parse(decodeURIComponent(url.split("?q=")[1]!)) as { query: Record<string, any> };
-    expect(q.query.status).toEqual({ option: "securable" });
+    expect(q.query.status).toEqual({ option: "available" });
   });
   it("does not emit broken global % increased Energy Shield or local defence discriminators on helmets/gloves", () => {
     const helmetUrl = buildDirectItemTradeUrl(
@@ -161,7 +161,7 @@ describe("direct URL and dry_run query", () => {
       "Conquerors of Wraeclast",
     );
     const helmetQuery = JSON.parse(decodeURIComponent(helmetUrl.split("?q=")[1]!)) as { query: Record<string, any> };
-    expect(helmetQuery.query.status).toEqual({ option: "available" });
+    expect(helmetQuery.query.status).toEqual({ option: "securable" });
     const helmetStatIds = (helmetQuery.query.stats?.[0]?.filters ?? []).map((f: { id: string }) => f.id);
     expect(helmetStatIds).not.toContain("explicit.stat_2482852589");
     expect(helmetStatIds).not.toContain("explicit.stat_3489782002");
@@ -177,7 +177,7 @@ describe("direct URL and dry_run query", () => {
       "Conquerors of Wraeclast",
     );
     const glovesQuery = JSON.parse(decodeURIComponent(glovesUrl.split("?q=")[1]!)) as { query: Record<string, any> };
-    expect(glovesQuery.query.status).toEqual({ option: "available" });
+    expect(glovesQuery.query.status).toEqual({ option: "securable" });
     expect(glovesQuery.query.stats).toEqual([{ type: "and", filters: [] }]);
   });
   it("dry_run returns the exact Trade2 query without network", async () => {
@@ -417,5 +417,339 @@ Implicits: 0
     const eq = (dry.query as { query: { filters: { equipment_filters: { filters: Record<string, unknown> } } } })
       .query.filters.equipment_filters.filters;
     expect(eq).toMatchObject({ ar: { min: 1 }, ev: { min: 1 }, es: { max: 0 } });
+  });
+
+  it("skips non-player/conditional prefixes and uses signed resist matching in sumModLines", () => {
+    const s = sumModLines([
+      "Bonded: +40 to maximum Life",
+      "Minions have +25% to all Elemental Resistances",
+      "Allies in your Presence have +20% to Fire Resistance",
+      "Companions deal 30% increased Cold Damage",
+      "Totems have +30% to Lightning Resistance",
+      "Raised Zombies have +15% to Chaos Resistance",
+      "Enemies Frozen by you have -8% to Cold Resistance",
+      "Your Hits inflict -12% to Fire Resistance",
+      "You and Allies in your Presence have +15% to all Elemental Resistances",
+      "-10% to Fire Resistance",
+      "+22% to Cold Resistance",
+    ]);
+    expect(s.life).toBe(0);
+    expect(s.fire_res).toBe(5); // +15 (You and Allies) - 10 (player penalty)
+    expect(s.cold_res).toBe(37); // +15 (You and Allies) + 22
+    expect(s.light_res).toBe(15); // +15 (You and Allies)
+    expect(s.chaos_res).toBe(0);
+    expect(s.inc_cold_pct).toBe(0);
+  });
+
+  it("averages # to # damage ranges and aligns # holes in buildDirectItemTradeUrl", () => {
+    const url = buildDirectItemTradeUrl(
+      {
+        baseType: "Ruby Ring",
+        account: "Seller#1234",
+        explicitMods: ["Adds 10 to 20 Physical Damage to Attacks"],
+        implicits: [],
+      },
+      "Conquerors of Wraeclast",
+    );
+    const q = JSON.parse(decodeURIComponent(url.split("?q=")[1]!)) as {
+      query: { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> };
+    };
+    expect(q.query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_3032590688", value: { min: 15 } },
+    ]);
+  });
+
+  it("attaches constraint_check, surfaces rune-fixable warnings, and rejects BREAKS_CONSTRAINTS under strict_constraints", async () => {
+    const makeFetch = (listings: Array<Record<string, unknown>>) => {
+      return (async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes("/search/")) {
+          return new Response(
+            JSON.stringify({ id: "q1", result: listings.map((l) => l.id), total: listings.length }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ result: listings }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }) as typeof fetch;
+    };
+
+    const mkListing = (id: string, name: string, explicitMods: string[]) => ({
+      id,
+      listing: {
+        indexed: "2026-12-20T00:00:00Z",
+        account: { name: "Seller#1234" },
+        price: { amount: 1, currency: "divine", type: "~b/o" },
+      },
+      item: {
+        name,
+        baseType: "Ruby Ring",
+        ilvl: 82,
+        corrupted: false,
+        properties: [{ name: "Requires Level", values: [["70", 0]] }],
+        implicitMods: [],
+        explicitMods,
+        fracturedMods: [],
+      },
+    });
+
+    const tightChar: UpgradeCharacter = {
+      level: 90,
+      resists: { fire: 75, cold: 75, lightning: 75, chaos: 0 },
+      resist_overcap: { fire: 10, cold: 6, lightning: 10 },
+      swappable_rune_sockets: 2,
+      attributes: { str: 80, dex: 120, int: 80 },
+      min_attributes: { str: 80, dex: 120, int: 80 },
+    };
+    const oldRing = { cold_res: 25 };
+
+    // Ring A is safe (keeps cold cap); Ring B drops cold -19% (fixable with 2x Glacial Rune); Ring C bricks fire & cold
+    const res = await searchUpgrades(
+      {
+        slot: "ring",
+        budget_div: 2,
+        character: tightChar,
+        current_item: oldRing,
+      },
+      {
+        fetchImpl: makeFetch([
+          mkListing("safe", "Safe Band", ["+25% to Cold Resistance", "Enemies Frozen by you have -8% to Cold Resistance"]),
+          mkListing("fixable", "Tight Band", ["+60 to maximum Life"]),
+          mkListing("brick", "Brick Band", ["-30% to Fire Resistance", "-25% to Cold Resistance"]),
+        ]),
+      },
+    );
+
+    expect(res.candidates.map((c) => c.name)).toEqual(["Safe Band", "Tight Band"]);
+    expect(res.candidates[0]!.constraint_check?.verdict).toBe("SAFE");
+    expect(res.candidates[1]!.constraint_check?.verdict).toBe("FIXABLE_WITH_RUNES");
+    expect(res.candidates[1]!.constraint_check?.warning).toBe("BREAKS Cold Res (-19% below cap); fixable with 2x Glacial Rune");
+    expect(res.warnings).toContain("BREAKS Cold Res (-19% below cap); fixable with 2x Glacial Rune");
+    expect(res.rejected.map((r) => r.name)).toContain("Brick Band");
+
+    // Under strict_constraints: true, unfixable brick is explicitly rejected with BREAKS reason
+    const strictRes = await searchUpgrades(
+      {
+        slot: "ring",
+        budget_div: 2,
+        character: tightChar,
+        current_item: oldRing,
+        preferences: { strict_constraints: true },
+      },
+      {
+        fetchImpl: makeFetch([
+          mkListing("safe", "Safe Band", ["+25% to Cold Resistance"]),
+          mkListing("fixable", "Tight Band", ["+60 to maximum Life"]),
+          mkListing("brick", "Brick Band", ["-30% to Fire Resistance", "-25% to Cold Resistance"]),
+        ]),
+      },
+    );
+    expect(strictRes.candidates.map((c) => c.name)).toEqual(["Safe Band"]);
+    const brickReject = strictRes.rejected.find((r) => r.name === "Brick Band");
+    expect(brickReject?.reasons.some((r) => /BREAKS .*Fire Res|fire resist/i.test(r))).toBe(true);
+  });
+
+  it("supports max_req_level, exclude_bases, exclude_mods (# wildcard), dead_mods, and zero_dead_mods", async () => {
+    const mkListing = (id: string, name: string, baseType: string, levelReq: number, explicitMods: string[]) => ({
+      id,
+      listing: {
+        indexed: "2026-12-20T00:00:00Z",
+        account: { name: "Seller#1234" },
+        price: { amount: 1, currency: "divine", type: "~b/o" },
+      },
+      item: {
+        name,
+        baseType,
+        ilvl: 82,
+        corrupted: false,
+        properties: [{ name: "Requires Level", values: [[String(levelReq), 0]] }],
+        requirements: [{ name: "Level", type: 62, values: [[String(levelReq), 0]] }],
+        implicitMods: [],
+        explicitMods,
+        fracturedMods: [],
+      },
+    });
+    const listings = [
+      mkListing("clean", "Clean Loop", "Ruby Ring", 65, ["+30% to Cold Resistance"]),
+      mkListing("dead", "Spell Loop", "Ruby Ring", 65, ["+30% to Cold Resistance", "+85 to maximum Life", "22% increased Spell Damage"]),
+      mkListing("exclBase", "Bad Base", "Topaz Ring", 65, ["+30% to Cold Resistance"]),
+      mkListing("exclMod", "Thorns Band", "Ruby Ring", 65, ["+30% to Cold Resistance", "18% increased Stun Threshold"]),
+      mkListing("tooHigh", "High Level", "Ruby Ring", 78, ["+30% to Cold Resistance"]),
+    ];
+    const mockFetch = (async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("/search/")) {
+        return new Response(
+          JSON.stringify({ id: "q-guards", result: listings.map((l) => l.id), total: listings.length }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ result: listings }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const ciChar: UpgradeCharacter = {
+      level: 92,
+      resists: { fire: 75, cold: 75, lightning: 75, chaos: 100 },
+      is_ci: true,
+      defence_profile: "es",
+      damage_profile: { base_phys: 100, inc_as_pct: 20 },
+    };
+
+    const annotated = await searchUpgrades(
+      {
+        slot: "ring",
+        budget_div: 5,
+        character: ciChar,
+        preferences: {
+          max_req_level: 70,
+          exclude_bases: ["topaz ring"],
+          exclude_mods: ["#% increased Stun Threshold"],
+        },
+      },
+      { fetchImpl: mockFetch, bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(annotated.constraints.max_req_level).toBe(70);
+    expect(annotated.passes_executed).toBe(1);
+    expect(annotated.candidates.map((c) => c.name)).toEqual(["Clean Loop", "Spell Loop"]);
+    expect(annotated.candidates[0]!.dead_mods).toEqual([]);
+    expect(annotated.candidates[0]!.found_by_pass).toBe("price_asc");
+    expect(annotated.candidates[1]!.dead_mods).toEqual(["+85 to maximum Life", "22% increased Spell Damage"]);
+    expect(annotated.rejected.find((r) => r.name === "Bad Base")?.reasons.join("|")).toMatch(/excluded base type/i);
+    expect(annotated.rejected.find((r) => r.name === "Thorns Band")?.reasons.join("|")).toMatch(/excluded mod matching/i);
+    expect(annotated.rejected.find((r) => r.name === "High Level")?.reasons.join("|")).toMatch(/level 78/i);
+
+    const strictZeroDead = await searchUpgrades(
+      {
+        slot: "ring",
+        budget_div: 5,
+        character: ciChar,
+        preferences: {
+          max_req_level: 70,
+          exclude_bases: ["topaz ring"],
+          exclude_mods: ["#% increased Stun Threshold"],
+          zero_dead_mods: true,
+        },
+      },
+      { fetchImpl: mockFetch, bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(strictZeroDead.candidates.map((c) => c.name)).toEqual(["Clean Loop"]);
+    expect(strictZeroDead.rejected.find((r) => r.name === "Spell Loop")?.reasons.join("|")).toMatch(/dead mod/i);
+  });
+
+  it("supports dual_pass union/dedupe with slot-appropriate power sort and graceful 429 fallback", async () => {
+    const mkBow = (id: string, name: string, priceDiv: number) => ({
+      id,
+      listing: {
+        indexed: "2026-12-20T00:00:00Z",
+        account: { name: "Seller#1234" },
+        price: { amount: priceDiv, currency: "divine", type: "~b/o" },
+      },
+      item: {
+        name,
+        baseType: "Warmonger Bow",
+        ilvl: 82,
+        corrupted: false,
+        properties: [{ name: "Requires Level", values: [["70", 0]] }],
+        implicitMods: [],
+        explicitMods: ["140% increased Physical Damage"],
+        fracturedMods: [],
+      },
+    });
+    const bowA = mkBow("b1", "Cheap Bow", 1);
+    const bowB = mkBow("b2", "Overlap Bow", 2);
+    const bowC = mkBow("b3", "Power Bow", 4);
+
+    const sortsSeen: Array<Record<string, string>> = [];
+    const dualFetch = (async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/search/")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { sort: Record<string, string> };
+        sortsSeen.push(body.sort);
+        if (body.sort.pdps === "desc") {
+          return new Response(JSON.stringify({ id: "q-power", result: ["b2", "b3"], total: 2 }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ id: "q-price", result: ["b1", "b2"], total: 2 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      const ids = url.split("/fetch/")[1]?.split("?")[0]?.split(",") ?? [];
+      const map: Record<string, ReturnType<typeof mkBow>> = { b1: bowA, b2: bowB, b3: bowC };
+      return new Response(JSON.stringify({ result: ids.map((id) => map[id]).filter(Boolean) }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const dualNow = Date.now() + 30_000;
+    const dualRes = await searchUpgrades(
+      {
+        slot: "bow",
+        budget_div: 5,
+        character: {
+          level: 90,
+          resists: { fire: 75, cold: 75, lightning: 75, chaos: 20 },
+          attributes: { str: 50, dex: 200, int: 80 },
+        },
+        preferences: { dual_pass: true },
+      },
+      { fetchImpl: dualFetch, bypassCache: true, noCache: true, sleepImpl: async () => {}, nowImpl: () => dualNow },
+    );
+    expect(sortsSeen).toEqual([{ price: "asc" }, { pdps: "desc" }]);
+    expect(dualRes.passes_executed).toBe(2);
+    const byName = new Map(dualRes.candidates.map((c) => [c.name, c.found_by_pass]));
+    expect(byName.get("Cheap Bow")).toBe("price_asc");
+    expect(byName.get("Overlap Bow")).toBe("both");
+    expect(byName.get("Power Bow")).toBe("power_desc");
+
+    // Pass 2 HTTP 429 preserves Pass 1 results with a warning
+    const fallbackFetch = (async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/search/")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { sort: Record<string, string> };
+        if (body.sort.pdps === "desc") {
+          return new Response("rate limited", {
+            status: 429,
+            headers: { "retry-after": "30" },
+          });
+        }
+        return new Response(JSON.stringify({ id: "q-p1", result: ["b1"], total: 1 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ result: [bowA] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const futureNow = Date.now() + 90_000;
+    const fallbackRes = await searchUpgrades(
+      {
+        slot: "bow",
+        budget_div: 5,
+        character: {
+          level: 90,
+          resists: { fire: 75, cold: 75, lightning: 75, chaos: 20 },
+          attributes: { str: 50, dex: 200, int: 80 },
+        },
+        max_wait_ms: 0,
+        preferences: { dual_pass: true },
+      },
+      { fetchImpl: fallbackFetch, bypassCache: true, noCache: true, sleepImpl: async () => {}, nowImpl: () => futureNow },
+    );
+    expect(fallbackRes.passes_executed).toBe(1);
+    expect(fallbackRes.candidates.map((c) => c.name)).toEqual(["Cheap Bow"]);
+    expect(fallbackRes.candidates[0]!.found_by_pass).toBe("price_asc");
+    expect(fallbackRes.warnings.some((w) => /Dual-pass Pass 2 \(pdps_desc\) skipped/i.test(w))).toBe(true);
   });
 });

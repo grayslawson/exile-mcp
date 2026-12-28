@@ -365,3 +365,220 @@ export function diffCharacters(a: LadderChar, b: LadderChar) {
     passiveNodesRemoved: [...nodesA].filter((n) => !nodesB.has(n)).length,
   };
 }
+
+export type EntityKind = "unique" | "skill" | "support" | "keystone";
+
+export interface EntityRef {
+  kind: EntityKind;
+  name: string;
+}
+
+export interface EntityCooccurrenceAnomalyOptions {
+  minLevel?: number;
+  ascendancy?: string;
+  minCount?: number;
+  maxShare?: number;
+  minLift?: number;
+  limit?: number;
+  previousChars?: readonly LadderChar[];
+  crossKindOnly?: boolean;
+}
+
+export interface EntityCooccurrenceAnomaly {
+  entityA: EntityRef;
+  entityB: EntityRef;
+  count: number;
+  countA: number;
+  countB: number;
+  share: number;
+  shareA: number;
+  shareB: number;
+  lift: number;
+  pmi: number;
+  shareChangePct: number | null;
+}
+
+export interface EntityCooccurrenceAnomalyResult {
+  sampledCharacters: number;
+  matchedPanelCharacters: number | null;
+  minLevel: number;
+  ascendancy: string | null;
+  anomalies: EntityCooccurrenceAnomaly[];
+}
+
+function charIdentityKey(c: LadderChar): string {
+  return `${c.account.trim().toLowerCase()}\0${c.name.trim().toLowerCase()}`;
+}
+
+function extractCharacterEntityKeys(c: LadderChar, displayByKey: Map<string, EntityRef>): string[] {
+  const seen = new Set<string>();
+  const add = (kind: EntityKind, raw: string | null | undefined) => {
+    const name = raw?.trim();
+    if (!name) return;
+    const key = `${kind}\0${name.toLowerCase()}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (!displayByKey.has(key)) {
+      displayByKey.set(key, { kind, name });
+    }
+  };
+
+  add("skill", c.mainSkill);
+  for (const u of c.uniques) add("unique", u);
+  for (const s of c.supports) add("support", s);
+  for (const k of c.keystones) add("keystone", k);
+
+  return [...seen].sort();
+}
+
+function countEntityPairs(
+  chars: readonly LadderChar[],
+  displayByKey: Map<string, EntityRef>,
+  crossKindOnly: boolean,
+): {
+  total: number;
+  singleCounts: Map<string, number>;
+  pairCounts: Map<string, { keyA: string; keyB: string; count: number }>;
+} {
+  const singleCounts = new Map<string, number>();
+  const pairCounts = new Map<string, { keyA: string; keyB: string; count: number }>();
+
+  for (const c of chars) {
+    const keys = extractCharacterEntityKeys(c, displayByKey);
+    for (const k of keys) {
+      singleCounts.set(k, (singleCounts.get(k) ?? 0) + 1);
+    }
+    for (let i = 0; i < keys.length; i++) {
+      const keyA = keys[i]!;
+      const kindA = displayByKey.get(keyA)?.kind;
+      for (let j = i + 1; j < keys.length; j++) {
+        const keyB = keys[j]!;
+        if (crossKindOnly && kindA === displayByKey.get(keyB)?.kind) continue;
+        const pairKey = `${keyA}\x01${keyB}`;
+        const existing = pairCounts.get(pairKey);
+        if (existing) existing.count++;
+        else pairCounts.set(pairKey, { keyA, keyB, count: 1 });
+      }
+    }
+  }
+
+  return { total: chars.length, singleCounts, pairCounts };
+}
+
+/**
+ * Cross-entity co-occurrence anomaly radar using PMI and lift across
+ * (`unique`, `skill`, `support`, `keystone`) entities per character.
+ * Supports optional matched-panel `previousChars` intersected on account+character identity.
+ */
+export function computeEntityCooccurrenceAnomalies(
+  chars: readonly LadderChar[],
+  opts: EntityCooccurrenceAnomalyOptions = {},
+): EntityCooccurrenceAnomalyResult {
+  const minLevel = opts.minLevel ?? 88;
+  const minCount = opts.minCount ?? 3;
+  const maxShare = opts.maxShare ?? 0.35;
+  const minLift = opts.minLift ?? 1.5;
+  const limit = opts.limit ?? 25;
+  const crossKindOnly = opts.crossKindOnly ?? false;
+  const ascendancy = opts.ascendancy?.trim() || null;
+
+  const filtered = filterCharacters(chars, {
+    minLevel,
+    ...(ascendancy ? { ascendancy } : {}),
+  });
+
+  if (filtered.length === 0) {
+    return {
+      sampledCharacters: 0,
+      matchedPanelCharacters: opts.previousChars ? 0 : null,
+      minLevel,
+      ascendancy,
+      anomalies: [],
+    };
+  }
+
+  const displayByKey = new Map<string, EntityRef>();
+  const current = countEntityPairs(filtered, displayByKey, crossKindOnly);
+
+  let matchedPanelCharacters: number | null = null;
+  let panelCurrPairs: Map<string, { keyA: string; keyB: string; count: number }> | null = null;
+  let panelPrevPairs: Map<string, { keyA: string; keyB: string; count: number }> | null = null;
+
+  if (opts.previousChars) {
+    const prevById = new Map<string, LadderChar>();
+    for (const pc of opts.previousChars) {
+      prevById.set(charIdentityKey(pc), pc);
+    }
+
+    const panelCurrChars: LadderChar[] = [];
+    const panelPrevChars: LadderChar[] = [];
+    const seenIds = new Set<string>();
+    for (const cc of filtered) {
+      const id = charIdentityKey(cc);
+      if (seenIds.has(id)) continue;
+      const matchedPrev = prevById.get(id);
+      if (!matchedPrev) continue;
+      seenIds.add(id);
+      panelCurrChars.push(cc);
+      panelPrevChars.push(matchedPrev);
+    }
+
+    matchedPanelCharacters = panelCurrChars.length;
+    if (matchedPanelCharacters > 0) {
+      panelCurrPairs = countEntityPairs(panelCurrChars, displayByKey, crossKindOnly).pairCounts;
+      panelPrevPairs = countEntityPairs(panelPrevChars, displayByKey, crossKindOnly).pairCounts;
+    }
+  }
+
+  const total = current.total;
+  const anomalies: EntityCooccurrenceAnomaly[] = [];
+
+  for (const [pairKey, pair] of current.pairCounts.entries()) {
+    if (pair.count < minCount) continue;
+    const countA = current.singleCounts.get(pair.keyA) ?? 0;
+    const countB = current.singleCounts.get(pair.keyB) ?? 0;
+    if (countA === 0 || countB === 0) continue;
+
+    const pA = countA / total;
+    const pB = countB / total;
+    const pAB = pair.count / total;
+    if (pAB > maxShare) continue;
+
+    const rawLift = pAB / (pA * pB);
+    if (!Number.isFinite(rawLift) || rawLift < minLift) continue;
+
+    const rawPmi = Math.log2(rawLift);
+    let shareChangePct: number | null = null;
+    if (matchedPanelCharacters !== null && matchedPanelCharacters > 0 && panelCurrPairs && panelPrevPairs) {
+      const currPanelCount = panelCurrPairs.get(pairKey)?.count ?? 0;
+      const prevPanelCount = panelPrevPairs.get(pairKey)?.count ?? 0;
+      const currPanelShare = currPanelCount / matchedPanelCharacters;
+      const prevPanelShare = prevPanelCount / matchedPanelCharacters;
+      shareChangePct = Math.round((currPanelShare - prevPanelShare) * 10000) / 100;
+    }
+
+    anomalies.push({
+      entityA: displayByKey.get(pair.keyA)!,
+      entityB: displayByKey.get(pair.keyB)!,
+      count: pair.count,
+      countA,
+      countB,
+      share: Math.round(pAB * 10000) / 10000,
+      shareA: Math.round(pA * 10000) / 10000,
+      shareB: Math.round(pB * 10000) / 10000,
+      lift: Math.round(rawLift * 10000) / 10000,
+      pmi: Math.round(rawPmi * 10000) / 10000,
+      shareChangePct,
+    });
+  }
+
+  anomalies.sort((a, b) => b.pmi - a.pmi || b.count - a.count);
+
+  return {
+    sampledCharacters: total,
+    matchedPanelCharacters,
+    minLevel,
+    ascendancy,
+    anomalies: anomalies.slice(0, Math.max(1, limit)),
+  };
+}

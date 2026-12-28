@@ -21,6 +21,7 @@ import { LastGoodStore } from "./sourcing.js";
 
 export const NINJA_INDEX_TTL_MS = 15 * 60_000;
 export const NINJA_CHARACTER_TTL_MS = 24 * 3_600_000;
+export const NINJA_EXCHANGE_TIMEOUT_MS = 4_000;
 export const DEFAULT_NINJA_TIMEOUT_MS = 15_000;
 export const DEFAULT_NINJA_RATE_LIMIT_PER_SEC = 2;
 export const MAX_NINJA_CACHE_ENTRIES = 200;
@@ -52,6 +53,99 @@ export interface CharacterOverviewPayload {
     mainSkill?: string;
     skills?: string[];
   }>;
+}
+
+export interface NinjaExchangeLine {
+  id?: string;
+  primaryValue?: number;
+  volumePrimaryValue?: number;
+  maxVolumeCurrency?: string;
+  maxVolumeRate?: number;
+  [key: string]: unknown;
+}
+
+export interface NinjaExchangeOverviewPayload {
+  core?: {
+    items?: Array<{ id?: string; name?: string; [key: string]: unknown }>;
+    rates?: Record<string, number>;
+    primary?: string;
+    secondary?: string;
+  };
+  lines?: NinjaExchangeLine[];
+  items?: Array<{
+    id?: string;
+    name?: string;
+    image?: string;
+    category?: string;
+    detailsId?: string;
+    [key: string]: unknown;
+  }>;
+  [key: string]: unknown;
+}
+
+export interface NinjaExchangePair {
+  id?: string;
+  rate?: number;
+  volumePrimaryValue?: number;
+  currency?: string;
+  [key: string]: unknown;
+}
+
+export interface NinjaExchangeDetailsPayload {
+  item?: { id?: string; name?: string; detailsId?: string; [key: string]: unknown };
+  pairs?: NinjaExchangePair[];
+  core?: {
+    rates?: Record<string, number>;
+    primary?: string;
+    secondary?: string;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+export type NinjaPriceBasis = "exalted_pair" | "divine_ratio";
+
+export interface ExaltedPairResolution {
+  priceEx: number;
+  priceBasis: NinjaPriceBasis;
+  unitsPerHour?: number;
+}
+
+/**
+ * Resolves whether to use a direct Exalted-pair rate (when `unitsPerHour >= 1.0`)
+ * or fall back to the Divine-ratio converted price.
+ */
+export function resolveExaltedPairPrice(input: {
+  directExRate?: number | null;
+  unitsPerHour?: number | null;
+  divineRatioEx?: number | null;
+}): ExaltedPairResolution | null {
+  const { directExRate, unitsPerHour, divineRatioEx } = input;
+  const hasValidVolume = typeof unitsPerHour === "number" && Number.isFinite(unitsPerHour);
+  if (
+    hasValidVolume &&
+    unitsPerHour >= 1.0 &&
+    typeof directExRate === "number" &&
+    Number.isFinite(directExRate) &&
+    directExRate > 0
+  ) {
+    return { priceEx: directExRate, priceBasis: "exalted_pair", unitsPerHour };
+  }
+  if (typeof divineRatioEx === "number" && Number.isFinite(divineRatioEx) && divineRatioEx > 0) {
+    return {
+      priceEx: divineRatioEx,
+      priceBasis: "divine_ratio",
+      ...(hasValidVolume ? { unitsPerHour } : {}),
+    };
+  }
+  if (typeof directExRate === "number" && Number.isFinite(directExRate) && directExRate > 0) {
+    return {
+      priceEx: directExRate,
+      priceBasis: "divine_ratio",
+      ...(hasValidVolume ? { unitsPerHour } : {}),
+    };
+  }
+  return null;
 }
 
 export class NinjaHttpError extends Error {
@@ -461,6 +555,72 @@ export class NinjaClient {
       label: "poe.ninja getcharacteroverview",
       isUsable: isUsableCharacterOverview,
       ...opts,
+    });
+  }
+
+  async fetchEconomyExchangeOverviewWithMeta(
+    league: string,
+    category: string,
+    opts: NinjaRequestOptions = {},
+  ): Promise<NinjaMetaResult<NinjaExchangeOverviewPayload>> {
+    const url = `https://poe.ninja/poe2/api/economy/exchange/current/overview?league=${encodeURIComponent(league)}&type=${encodeURIComponent(category)}`;
+    const timeoutMs = Math.min(opts.timeoutMs ?? NINJA_EXCHANGE_TIMEOUT_MS, NINJA_EXCHANGE_TIMEOUT_MS);
+    return this.getJsonWithMeta<NinjaExchangeOverviewPayload>(url, {
+      ttlMs: NINJA_INDEX_TTL_MS,
+      label: "poe.ninja economy exchange overview",
+      isUsable: (d) => Boolean(d && typeof d === "object" && Array.isArray((d as NinjaExchangeOverviewPayload).lines)),
+      ...opts,
+      timeoutMs,
+    });
+  }
+
+  async fetchEconomyExchangeOverview(
+    league: string,
+    category: string,
+    opts: NinjaRequestOptions = {},
+  ): Promise<NinjaExchangeOverviewPayload> {
+    const url = `https://poe.ninja/poe2/api/economy/exchange/current/overview?league=${encodeURIComponent(league)}&type=${encodeURIComponent(category)}`;
+    const timeoutMs = Math.min(opts.timeoutMs ?? NINJA_EXCHANGE_TIMEOUT_MS, NINJA_EXCHANGE_TIMEOUT_MS);
+    return this.getJson<NinjaExchangeOverviewPayload>(url, {
+      ttlMs: NINJA_INDEX_TTL_MS,
+      label: "poe.ninja economy exchange overview",
+      isUsable: (d) => Boolean(d && typeof d === "object" && Array.isArray((d as NinjaExchangeOverviewPayload).lines)),
+      ...opts,
+      timeoutMs,
+    });
+  }
+
+  async fetchEconomyExchangeDetailsWithMeta(
+    league: string,
+    category: string,
+    detailsId: string,
+    opts: NinjaRequestOptions = {},
+  ): Promise<NinjaMetaResult<NinjaExchangeDetailsPayload>> {
+    const url = `https://poe.ninja/poe2/api/economy/exchange/current/details?league=${encodeURIComponent(league)}&type=${encodeURIComponent(category)}&id=${encodeURIComponent(detailsId)}`;
+    const timeoutMs = Math.min(opts.timeoutMs ?? NINJA_EXCHANGE_TIMEOUT_MS, NINJA_EXCHANGE_TIMEOUT_MS);
+    return this.getJsonWithMeta<NinjaExchangeDetailsPayload>(url, {
+      ttlMs: NINJA_INDEX_TTL_MS,
+      label: "poe.ninja economy exchange details",
+      isUsable: (d) => Boolean(d && typeof d === "object" && Array.isArray((d as NinjaExchangeDetailsPayload).pairs)),
+      ...opts,
+      timeoutMs,
+    });
+  }
+
+  async fetchEconomyExchangeDetails(
+    league: string,
+    category: string,
+    detailsId: string,
+    opts: NinjaRequestOptions = {},
+  ): Promise<NinjaExchangeDetailsPayload> {
+    const url = `https://poe.ninja/poe2/api/economy/exchange/current/details?league=${encodeURIComponent(league)}&type=${encodeURIComponent(category)}&id=${encodeURIComponent(detailsId)}`;
+    const timeoutMs = Math.min(opts.timeoutMs ?? NINJA_EXCHANGE_TIMEOUT_MS, NINJA_EXCHANGE_TIMEOUT_MS);
+    return this.getJson<NinjaExchangeDetailsPayload>(url, {
+      ttlMs: NINJA_INDEX_TTL_MS,
+      label: "poe.ninja economy exchange details",
+      isUsable: (d) => Boolean(d && typeof d === "object" && Array.isArray((d as NinjaExchangeDetailsPayload).pairs)),
+      ...opts,
+      timeoutMs,
     });
   }
 }

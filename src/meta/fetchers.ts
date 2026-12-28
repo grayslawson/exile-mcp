@@ -557,6 +557,7 @@ export interface Poe2ScoutPriceItem {
   category: string;
   priceEx: number | null;
   quantity: number | null;
+  priceBasis?: "scout_spot" | "scout_weighted_median";
 }
 
 export interface Poe2ScoutCurrencyLookupResult extends SourceStamp {
@@ -673,7 +674,21 @@ function pickBestScoutFallback(
   return perm ?? pool[0];
 }
 
-function parseScoutPriceItems(raw: Record<string, unknown>, category: string): Poe2ScoutPriceItem[] {
+function computeVolumeWeightedMedian(entries: ReadonlyArray<{ price: number; quantity: number }>): number | null {
+  if (!entries.length) return null;
+  const sorted = [...entries].sort((a, b) => a.price - b.price);
+  const totalVol = sorted.reduce((acc, e) => acc + e.quantity, 0);
+  if (!(totalVol > 0)) return null;
+  const half = totalVol / 2;
+  let cum = 0;
+  for (const e of sorted) {
+    cum += e.quantity;
+    if (cum >= half) return e.price;
+  }
+  return sorted[sorted.length - 1]!.price;
+}
+
+export function parseScoutPriceItems(raw: Record<string, unknown>, category: string): Poe2ScoutPriceItem[] {
   const list = (Array.isArray(raw)
     ? raw
     : Array.isArray(raw.Items)
@@ -688,11 +703,48 @@ function parseScoutPriceItems(raw: Record<string, unknown>, category: string): P
     if (!name) continue;
     const rawPrice = row.CurrentPrice ?? row.currentPrice ?? row.Price ?? row.price;
     const rawQty = row.CurrentQuantity ?? row.currentQuantity ?? row.Quantity ?? row.quantity;
-    const priceEx = typeof rawPrice === "number" && Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : null;
+    const spotPriceEx = typeof rawPrice === "number" && Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : null;
     const quantity = typeof rawQty === "number" && Number.isFinite(rawQty) ? rawQty : null;
+
+    let priceEx = spotPriceEx;
+    let priceBasis: Poe2ScoutPriceItem["priceBasis"] = spotPriceEx !== null ? "scout_spot" : undefined;
+
+    const rawLogs = row.PriceLogs ?? row.priceLogs;
+    if (Array.isArray(rawLogs) && (quantity === null || quantity < 10)) {
+      const validLogs: Array<{ price: number; quantity: number }> = [];
+      for (const entry of rawLogs) {
+        if (!entry || typeof entry !== "object") continue;
+        const rec = entry as Record<string, unknown>;
+        const p = rec.Price ?? rec.price;
+        const q = rec.Quantity ?? rec.quantity;
+        if (
+          typeof p === "number" &&
+          Number.isFinite(p) &&
+          p > 0 &&
+          typeof q === "number" &&
+          Number.isFinite(q) &&
+          q > 0
+        ) {
+          validLogs.push({ price: p, quantity: q });
+        }
+      }
+      if (validLogs.length > 0) {
+        const maxLogQty = validLogs.reduce((mx, e) => (e.quantity > mx ? e.quantity : mx), 0);
+        const minSolidQty = Math.max(10, Math.floor(maxLogQty / 20));
+        const solidLogs = validLogs.filter((e) => e.quantity >= minSolidQty);
+        if (solidLogs.length >= 2) {
+          const wmed = computeVolumeWeightedMedian(solidLogs);
+          if (wmed !== null) {
+            priceEx = wmed;
+            priceBasis = "scout_weighted_median";
+          }
+        }
+      }
+    }
+
     const apiId = typeof (row.ApiId ?? row.apiId) === "string" ? String(row.ApiId ?? row.apiId) : null;
     const cat = String(row.CategoryApiId ?? row.categoryApiId ?? category);
-    items.push({ name, apiId, category: cat, priceEx, quantity });
+    items.push({ name, apiId, category: cat, priceEx, quantity, ...(priceBasis ? { priceBasis } : {}) });
   }
   return items;
 }

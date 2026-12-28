@@ -1,5 +1,13 @@
 import { parsePoe2Item } from "../crafting/parser.js";
 import {
+  evaluateSwapConstraints,
+  extractItemModLinesFromText,
+  footprintToModLines,
+  type BuildConstraintLedger,
+  type ResistElement,
+  type SwapConstraintEvaluation,
+} from "../pob/constraints.js";
+import {
   baseDefenceProfile,
   baseDefenceValues,
   baseSuitabilityReasons,
@@ -105,10 +113,15 @@ export interface DamageProfile {
 export interface UpgradeCharacter {
   level?: number;
   resists?: { fire?: number; cold?: number; lightning?: number; chaos?: number };
+  resist_overcap?: { fire?: number; cold?: number; lightning?: number; chaos?: number };
   poe_ninja_source?: boolean;
   attributes?: { str?: number; dex?: number; int?: number };
   min_attributes?: { str?: number; dex?: number; int?: number };
   spirit?: { total: number; used: number };
+  swappable_rune_sockets?: number;
+  swappable_weapon_sockets?: number;
+  ignored_resists?: string[];
+  is_ci?: boolean;
   defence_profile?: DefenceProfile;
   /** Allocated passive notable names, used for tree-dependent item constraints (e.g. "Subterfuge Mask" requires an ES helmet). */
   notables?: string[];
@@ -130,6 +143,18 @@ export interface UpgradePreferences {
   min_move_speed?: number;
   want_attributes?: Array<"str" | "dex" | "int">;
   min_attribute_bonus?: number;
+  /** Explicit upper cap on item required level (overrides character.level when set). */
+  max_req_level?: number;
+  /** Case-insensitive base type names to exclude from candidates. */
+  exclude_bases?: string[];
+  /** Mod line patterns to exclude (`#` wildcard matches `\d+(?:\.\d+)?`, case-insensitive). */
+  exclude_mods?: string[];
+  /** When true, reject candidates that carry any detected off-archetype dead mod. */
+  zero_dead_mods?: boolean;
+  /** When true, execute a second pass sorted by slot-appropriate public power under the same max_price. Defaults to false. */
+  dual_pass?: boolean;
+  /** When true, hard-reject candidates whose constraint check returns BREAKS_CONSTRAINTS. */
+  strict_constraints?: boolean;
   max_results?: number;
   dry_run?: boolean;
 }
@@ -188,6 +213,12 @@ export interface UpgradeCandidate {
   defence_warning: string | null;
   /** Set when this base is low-tier for an endgame character (level >= 80). */
   tier_warning: string | null;
+  /** Deterministic constraint-ledger check (resist/attribute/Spirit headroom & rune compensation). */
+  constraint_check?: SwapConstraintEvaluation;
+  /** Off-archetype mod lines detected against character.damage_profile / defence_profile / CI. */
+  dead_mods?: string[];
+  /** Which discovery pass(es) returned this listing. */
+  found_by_pass?: "price_asc" | "power_desc" | "both";
 }
 
 export interface UpgradeSearchResult {
@@ -197,6 +228,7 @@ export interface UpgradeSearchResult {
   query: Record<string, unknown>;
   trade_url: string;
   executed: boolean;
+  passes_executed?: 1 | 2;
   total: number;
   dps_calculation?: "heuristic_cold_attack_estimate";
   candidates: UpgradeCandidate[];
@@ -278,6 +310,16 @@ const FLAT_ELEMENT_STATS: Record<string, string[]> = {
 const num = (n: number | undefined): number => (Number.isFinite(n) ? (n as number) : 0);
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
+const UNCOUNTED_MOD_PREFIXES = [
+  "Bonded:",
+  "Minions ",
+  "Allies ",
+  "Companions ",
+  "Totems ",
+  "Raised Zombies ",
+  "Enemies ",
+] as const;
+
 /** Sums numeric tooltip mod lines into ItemStats. shortcut: regex-per-stat, only the stats this tool constrains; upgrade to the tier-aware mod parser if more stats are needed. */
 export function sumModLines(lines: readonly string[]): ItemStats {
   const s: Required<ItemStats> = {
@@ -288,6 +330,9 @@ export function sumModLines(lines: readonly string[]): ItemStats {
   };
   for (const raw of lines) {
     const line = raw.replace(/\(.*?\)/g, " ").replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, "$1");
+    const trimmed = line.trim();
+    const trimmedLower = trimmed.toLowerCase();
+    if (UNCOUNTED_MOD_PREFIXES.some((prefix) => trimmedLower.startsWith(prefix.toLowerCase()))) continue;
     const first = Number(line.match(/-?\d+(?:\.\d+)?/)?.[0] ?? NaN);
     if (!Number.isFinite(first)) continue;
     const range = line.match(/Adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (Physical|Cold|Lightning|Fire)/i);
@@ -296,18 +341,21 @@ export function sumModLines(lines: readonly string[]): ItemStats {
       s[key] += (Number(range[1]) + Number(range[2])) / 2;
       continue;
     }
-    const resMatch = line.match(/to\s+(.+?)\s+Resistances?\b/i);
+    const resMatch = trimmed.match(/(\+\d+(?:\.\d+)?|^-\d+(?:\.\d+)?)%\s+to\s+(.+?)\s+Resistances?\b/i);
     if (resMatch) {
-      const what = resMatch[1]!.toLowerCase();
-      if (/\ball elemental\b/.test(what)) {
-        s.fire_res += first;
-        s.cold_res += first;
-        s.light_res += first;
-      } else {
-        if (/\bfire\b/.test(what)) s.fire_res += first;
-        if (/\bcold\b/.test(what)) s.cold_res += first;
-        if (/\blightning\b/.test(what)) s.light_res += first;
-        if (/\bchaos\b/.test(what)) s.chaos_res += first;
+      const resVal = Number(resMatch[1]);
+      if (Number.isFinite(resVal)) {
+        const what = resMatch[2]!.toLowerCase();
+        if (/\ball elemental\b/.test(what)) {
+          s.fire_res += resVal;
+          s.cold_res += resVal;
+          s.light_res += resVal;
+        } else {
+          if (/\bfire\b/.test(what)) s.fire_res += resVal;
+          if (/\bcold\b/.test(what)) s.cold_res += resVal;
+          if (/\blightning\b/.test(what)) s.light_res += resVal;
+          if (/\bchaos\b/.test(what)) s.chaos_res += resVal;
+        }
       }
       continue;
     }
@@ -394,6 +442,206 @@ function effectiveRes(c: UpgradeCharacter, el: Element | "chaos"): number {
   return el !== "chaos" && c.poe_ninja_source ? base + POE_NINJA_CAMPAIGN_RES : base;
 }
 
+function buildLedgerFromCharacter(
+  character: UpgradeCharacter,
+  prefs: UpgradePreferences,
+): BuildConstraintLedger | null {
+  const hasResists = Boolean(character.resists);
+  const hasAttrs = Boolean(character.min_attributes && character.attributes);
+  const hasSpirit = Boolean(character.spirit);
+  if (!hasResists && !hasAttrs && !hasSpirit) return null;
+
+  const isCi = Boolean(character.is_ci) || num(character.resists?.chaos) >= 100;
+  const ignoredSet = new Set<ResistElement>();
+  if (isCi) ignoredSet.add("chaos");
+  for (const raw of character.ignored_resists ?? []) {
+    const clean = raw.trim().toLowerCase().replace(/resist$/, "");
+    if (clean === "fire" || clean === "cold" || clean === "lightning" || clean === "chaos") {
+      ignoredSet.add(clean);
+    }
+  }
+
+  const chaosTarget = prefs.min_chaos_res;
+  return {
+    resistCap: RES_CAP,
+    isCi,
+    ignoredResists: [...ignoredSet],
+    resistHeadroom: {
+      fire: effectiveRes(character, "fire") + Math.max(0, num(character.resist_overcap?.fire)) - RES_CAP,
+      cold: effectiveRes(character, "cold") + Math.max(0, num(character.resist_overcap?.cold)) - RES_CAP,
+      lightning: effectiveRes(character, "lightning") + Math.max(0, num(character.resist_overcap?.lightning)) - RES_CAP,
+      chaos:
+        chaosTarget !== undefined
+          ? effectiveRes(character, "chaos") + Math.max(0, num(character.resist_overcap?.chaos)) - chaosTarget
+          : effectiveRes(character, "chaos") + Math.max(0, num(character.resist_overcap?.chaos)) - RES_CAP,
+    },
+    attributeHeadroom: {
+      str:
+        character.min_attributes?.str !== undefined
+          ? num(character.attributes?.str) - character.min_attributes.str
+          : 0,
+      dex:
+        character.min_attributes?.dex !== undefined
+          ? num(character.attributes?.dex) - character.min_attributes.dex
+          : 0,
+      int:
+        character.min_attributes?.int !== undefined
+          ? num(character.attributes?.int) - character.min_attributes.int
+          : 0,
+    },
+    spiritHeadroom: character.spirit ? character.spirit.total - character.spirit.used : 0,
+    swappableRuneSockets: Math.max(0, character.swappable_rune_sockets ?? 0),
+    ...(character.swappable_weapon_sockets !== undefined
+      ? { swappableWeaponSockets: Math.max(0, character.swappable_weapon_sockets) }
+      : {}),
+    trackedStats: {
+      fireRes: character.resists?.fire !== undefined,
+      coldRes: character.resists?.cold !== undefined,
+      lightningRes: character.resists?.lightning !== undefined,
+      chaosRes: chaosTarget !== undefined && character.resists?.chaos !== undefined,
+      str: character.min_attributes?.str !== undefined && character.attributes?.str !== undefined,
+      dex: character.min_attributes?.dex !== undefined && character.attributes?.dex !== undefined,
+      int: character.min_attributes?.int !== undefined && character.attributes?.int !== undefined,
+      spirit: Boolean(character.spirit),
+    },
+  };
+}
+
+function itemStatsToModLines(s: ItemStats): string[] {
+  return footprintToModLines({
+    fireRes: s.fire_res,
+    coldRes: s.cold_res,
+    lightningRes: s.light_res,
+    chaosRes: s.chaos_res,
+    str: s.str,
+    dex: s.dex,
+    int: s.int,
+    spirit: s.spirit,
+  });
+}
+
+const CONSTRAINT_COVERED_REASON_RE = /^(?:fire|cold|lightning|chaos) resist |^(?:str|dex|int) \d+ < required |^spirit \d+ < required /i;
+
+const ATTACK_WEAPON_SLOTS = new Set<UpgradeSlot>([
+  "bow",
+  "crossbow",
+  "spear",
+  "dagger",
+  "claw",
+  "flail",
+  "one_hand_sword",
+  "two_hand_sword",
+  "one_hand_axe",
+  "two_hand_axe",
+  "one_hand_mace",
+  "two_hand_mace",
+  "quarterstaff",
+  "talisman",
+]);
+
+function compileExcludeModPatterns(patterns?: string[]): Array<{ pattern: string; re: RegExp }> {
+  const out: Array<{ pattern: string; re: RegExp }> = [];
+  for (const raw of patterns ?? []) {
+    const pattern = raw.trim();
+    if (!pattern) continue;
+    const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/#/g, "\\d+(?:\\.\\d+)?");
+    out.push({ pattern, re: new RegExp(escaped, "i") });
+  }
+  return out;
+}
+
+function detectDeadMods(
+  candidateLines: readonly string[],
+  character: UpgradeCharacter,
+  defenceProfile: ItemDefenceProfile | null,
+): string[] {
+  const isCi = Boolean(character.is_ci) || num(character.resists?.chaos) >= 100;
+  const hasAttackDamageProfile = Boolean(character.damage_profile);
+  const effectiveDef =
+    defenceProfile ?? (character.defence_profile && character.defence_profile !== "any" ? character.defence_profile : null);
+  const dead: string[] = [];
+  const seen = new Set<string>();
+
+  for (const rawLine of candidateLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const cleaned = trimmed.replace(/\(.*?\)/g, " ").replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, "$1").replace(/\s+/g, " ").trim();
+    if (!cleaned) continue;
+    const lower = cleaned.toLowerCase();
+    if (UNCOUNTED_MOD_PREFIXES.some((prefix) => lower.startsWith(prefix.toLowerCase()))) continue;
+
+    let isDead = false;
+    if (isCi) {
+      if (
+        /\b(?:to|increased)\s+maximum\s+Life\b/i.test(cleaned) ||
+        /\bLife\s+Regeneration\s+per\s+second\b|\bRegenerate\b.*\bLife\s+per\s+second\b/i.test(cleaned) ||
+        /\bGain\b.*\bLife\s+per\s+(?:enemy\s+killed|Enemy\s+Hit)\b/i.test(cleaned) ||
+        /\bLeeched\s+as\s+Life\b|\bRecover\b.*\bmaximum\s+Life\b/i.test(cleaned) ||
+        /\bLife\s+Recovery\s+from\s+Flasks\b/i.test(cleaned) ||
+        /\+\d+(?:\.\d+)?%\s+to\s+Chaos\s+Resistance\b/i.test(cleaned)
+      ) {
+        isDead = true;
+      }
+    }
+
+    if (!isDead && effectiveDef && effectiveDef !== "armour_evasion_es") {
+      const isDirectDefMod =
+        /^[+-]?\d+(?:\.\d+)?%?\s+(?:to|increased)\s+(?:maximum\s+)?(?:Armour|Evasion|Energy Shield)\b/i.test(cleaned) &&
+        !/\b(?:Recharge|Recovery|from Equipped Focus|also applies|Deflection)\b/i.test(cleaned);
+      if (isDirectDefMod) {
+        const mentionsArmour = /\barmour\b/i.test(cleaned);
+        const mentionsEv = /\bevasion\b/i.test(cleaned);
+        const mentionsEs = /\benergy\s+shield\b/i.test(cleaned);
+        const wantsArmour = effectiveDef === "armour" || effectiveDef === "armour_evasion" || effectiveDef === "armour_es";
+        const wantsEv = effectiveDef === "evasion" || effectiveDef === "armour_evasion" || effectiveDef === "evasion_es";
+        const wantsEs = effectiveDef === "es" || effectiveDef === "armour_es" || effectiveDef === "evasion_es";
+        if (
+          (mentionsArmour && !wantsArmour && !((mentionsEv && wantsEv) || (mentionsEs && wantsEs))) ||
+          (mentionsEv && !wantsEv && !((mentionsArmour && wantsArmour) || (mentionsEs && wantsEs))) ||
+          (mentionsEs && !wantsEs && !((mentionsArmour && wantsArmour) || (mentionsEv && wantsEv)))
+        ) {
+          isDead = true;
+        }
+      }
+    }
+
+    if (!isDead && hasAttackDamageProfile) {
+      if (
+        /\b(?:increased|more)\s+Spell\s+Damage\b/i.test(cleaned) ||
+        /\bincreased\s+Cast\s+Speed\b/i.test(cleaned) ||
+        /\bto\s+Level\s+of\s+all\s+Spell\s+Skills\b/i.test(cleaned) ||
+        /\bCritical\s+Spell\s+Damage\s+Bonus\b|\bCritical\s+Hit\s+Chance\s+for\s+Spells\b/i.test(cleaned) ||
+        /\bTriggered\s+Spells\s+deal\b/i.test(cleaned)
+      ) {
+        isDead = true;
+      }
+    }
+
+    if (isDead && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      dead.push(trimmed);
+    }
+  }
+  return dead;
+}
+
+function selectPowerSortForSlot(
+  slot: UpgradeSlot,
+  defenceProfile: ItemDefenceProfile | null,
+  hasWeightedStats: boolean,
+): NonNullable<Trade2SearchParams["sort"]> {
+  if (ATTACK_WEAPON_SLOTS.has(slot)) return "pdps_desc";
+  if (DEFENCE_SLOTS.has(slot)) {
+    if (slot === "focus") return "es_desc";
+    if (slot === "buckler") return "evasion_desc";
+    if (defenceProfile === "es" || defenceProfile === "evasion_es" || defenceProfile === "armour_es") return "es_desc";
+    if (defenceProfile === "evasion" || defenceProfile === "armour_evasion") return "evasion_desc";
+    if (defenceProfile === "armour") return "armour_desc";
+    return "es_desc";
+  }
+  return hasWeightedStats ? "weight_desc" : "dps_desc";
+}
+
 /** Deterministic per-slot hard constraints for a swap that must not break the character. */
 export function computeSlotConstraints(
   character: UpgradeCharacter,
@@ -403,6 +651,13 @@ export function computeSlotConstraints(
 ): SlotConstraints {
   const notes: string[] = [];
   const level = character.level ?? 85;
+  const maxReqLevel =
+    prefs.max_req_level !== undefined && Number.isFinite(prefs.max_req_level)
+      ? Math.max(0, prefs.max_req_level)
+      : level;
+  if (prefs.max_req_level !== undefined && Number.isFinite(prefs.max_req_level) && maxReqLevel !== level) {
+    notes.push(`Explicit max_req_level cap applied: <= ${maxReqLevel}`);
+  }
   const res = {} as SlotConstraints["min_res"];
   for (const el of ELEMENTS) {
     const eff = effectiveRes(character, el);
@@ -449,7 +704,7 @@ export function computeSlotConstraints(
 
   return {
     slot,
-    max_req_level: level,
+    max_req_level: maxReqLevel,
     min_res: res,
     min_attributes: attrs,
     min_spirit: minSpirit,
@@ -714,18 +969,126 @@ export async function searchUpgrades(
       ...(resolvedMaxWaitMs !== undefined ? { maxWaitMs: resolvedMaxWaitMs } : {}),
     },
   );
+
+  const itemKeyOf = (item: Trade2SearchItem): string =>
+    item.id || `${item.account ?? ""}:${item.name}:${item.baseType}:${item.price?.formatted ?? ""}`;
+  const mergedItems = new Map<string, Trade2SearchItem>();
+  const passByKey = new Map<string, "price_asc" | "power_desc" | "both">();
+  for (const item of live.items) {
+    const key = itemKeyOf(item);
+    if (!mergedItems.has(key)) {
+      mergedItems.set(key, item);
+      passByKey.set(key, "price_asc");
+    }
+  }
+  let passesExecuted: 1 | 2 = 1;
+  let total = live.total;
+  const liveWarnings: string[] = [...live.warnings];
+  if (prefs.dual_pass) {
+    const hasWeightedStats = Boolean(
+      Array.isArray(queryParams.weighted_stats)
+        ? queryParams.weighted_stats.length > 0
+        : queryParams.weighted_stats && Object.keys(queryParams.weighted_stats).length > 0,
+    );
+    const powerSort = selectPowerSortForSlot(params.slot, defence.profile, hasWeightedStats);
+    try {
+      const powerLive = await searchTrade2(
+        {
+          ...queryParams,
+          sort: powerSort,
+          limit: 10,
+          ...(resolvedMaxWaitMs !== undefined ? { max_wait_ms: resolvedMaxWaitMs } : {}),
+        },
+        {
+          ...opts,
+          defaultLeague: league,
+          priority: resolvedPriority,
+          ...(resolvedMaxWaitMs !== undefined ? { maxWaitMs: resolvedMaxWaitMs } : {}),
+        },
+      );
+      passesExecuted = 2;
+      total = Math.max(total, powerLive.total);
+      liveWarnings.push(...powerLive.warnings);
+      for (const item of powerLive.items) {
+        const key = itemKeyOf(item);
+        const prevPass = passByKey.get(key);
+        if (prevPass === "price_asc") {
+          passByKey.set(key, "both");
+        } else if (!prevPass) {
+          mergedItems.set(key, item);
+          passByKey.set(key, "power_desc");
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      liveWarnings.push(`Dual-pass Pass 2 (${powerSort}) skipped; preserved Pass 1 (price_asc) results: ${msg}`);
+    }
+  }
+
+  const excludedBaseSet = new Set(
+    (prefs.exclude_bases ?? []).map((b) => b.trim().toLowerCase()).filter(Boolean),
+  );
+  const excludedModPatterns = compileExcludeModPatterns(prefs.exclude_mods);
   const rejected: UpgradeSearchResult["rejected"] = [];
   const ranked: Array<UpgradeCandidate & { _score: number }> = [];
-  for (const item of live.items) {
+  const ledger = buildLedgerFromCharacter(character, prefs);
+  const removedItemLines =
+    typeof params.current_item === "string"
+      ? extractItemModLinesFromText(params.current_item)
+      : itemStatsToModLines(current);
+  const allowRuneFixable =
+    !prefs.strict_constraints &&
+    character.swappable_rune_sockets !== undefined &&
+    character.swappable_rune_sockets > 0;
+  for (const [key, item] of mergedItems.entries()) {
     const stats = candidateStats(item);
+    const candidateLines = [
+      ...item.implicits,
+      ...(item.enchantMods ?? []),
+      ...(item.runeMods ?? []),
+      ...item.explicitMods,
+      ...(item.craftedMods ?? []),
+      ...item.fracturedMods,
+      ...item.desecratedMods,
+    ];
+    const deadMods = detectDeadMods(candidateLines, effectiveCharacter, defence.profile);
+    const constraintCheck = ledger
+      ? evaluateSwapConstraints(ledger, {
+          slot: params.slot,
+          removedItemLines,
+          candidateItemLines: candidateLines,
+        })
+      : undefined;
     const minBaseLevel =
       constraints.min_base_level > 0 && params.defence_profile !== "any" ? constraints.min_base_level : undefined;
-    const reasons = [
-      ...baseSuitabilityReasons(item.baseType, defence.profile, character.attributes, undefined, {
-        minBaseLevel,
-      }),
-      ...verifySwap(character, current, stats, constraints, item.levelReq),
-    ];
+    const baseReasons = baseSuitabilityReasons(item.baseType, defence.profile, character.attributes, undefined, {
+      minBaseLevel,
+    });
+    const rawSwapReasons = verifySwap(character, current, stats, constraints, item.levelReq);
+    const swapReasons =
+      allowRuneFixable && constraintCheck?.verdict === "FIXABLE_WITH_RUNES"
+        ? rawSwapReasons.filter((r) => !CONSTRAINT_COVERED_REASON_RE.test(r))
+        : rawSwapReasons;
+    const reasons = [...baseReasons, ...swapReasons];
+    if (excludedBaseSet.has(item.baseType.trim().toLowerCase())) {
+      reasons.push(`excluded base type "${item.baseType}"`);
+    }
+    for (const { pattern, re } of excludedModPatterns) {
+      if (candidateLines.some((line) => re.test(line))) {
+        reasons.push(`excluded mod matching "${pattern}"`);
+      }
+    }
+    if (prefs.zero_dead_mods && deadMods.length > 0) {
+      reasons.push(`dead mod(s) detected: ${deadMods.join("; ")}`);
+    }
+    if (
+      prefs.strict_constraints &&
+      constraintCheck?.verdict === "BREAKS_CONSTRAINTS" &&
+      constraintCheck.warning &&
+      !reasons.includes(constraintCheck.warning)
+    ) {
+      reasons.push(constraintCheck.warning);
+    }
     if (reasons.length) {
       rejected.push({ name: item.name || item.baseType, reasons });
       continue;
@@ -734,6 +1097,12 @@ export async function searchUpgrades(
       ? simulateDps(character.damage_profile, current, stats, character.baseline_dps)
       : null;
     const tierWarn = baseTierWarning(item.baseType, character.level, defence.profile);
+    const constraintPenalty =
+      constraintCheck?.verdict === "BREAKS_CONSTRAINTS"
+        ? -10_000
+        : constraintCheck?.verdict === "FIXABLE_WITH_RUNES"
+          ? -10
+          : 0;
     ranked.push({
       name: item.name || item.baseType,
       baseType: item.baseType,
@@ -748,19 +1117,30 @@ export async function searchUpgrades(
       defence_profile: baseDefenceProfile(item.baseType),
       defence_warning: defenceWarning(item.baseType, currentProfile),
       tier_warning: tierWarn,
-      _score: sim?.delta_pct ?? 0,
+      ...(constraintCheck ? { constraint_check: constraintCheck } : {}),
+      dead_mods: deadMods,
+      found_by_pass: passByKey.get(key) ?? "price_asc",
+      _score: (sim?.delta_pct ?? 0) + constraintPenalty,
     });
   }
   ranked.sort((a, b) => b._score - a._score);
   const candidates = ranked.slice(0, prefs.max_results ?? 5).map(({ _score, ...rest }) => rest);
   const tierWarnings = [...new Set(candidates.map((c) => c.tier_warning).filter((w): w is string => Boolean(w)))];
+  const constraintWarnings = [
+    ...new Set(
+      candidates
+        .map((c) => (c.constraint_check && c.constraint_check.verdict !== "SAFE" ? c.constraint_check.warning : null))
+        .filter((w): w is string => Boolean(w)),
+    ),
+  ];
   return {
     ...base,
     ...(usesHeuristicDps ? { dps_calculation: "heuristic_cold_attack_estimate" as const } : {}),
     executed: true,
-    total: live.total,
+    passes_executed: passesExecuted,
+    total,
     candidates,
     rejected,
-    warnings: [...base.warnings, ...tierWarnings, ...live.warnings],
+    warnings: [...base.warnings, ...tierWarnings, ...constraintWarnings, ...liveWarnings],
   };
 }

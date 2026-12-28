@@ -1,5 +1,10 @@
 import { resolveBundledModPool, refineBasePoolForTargets } from "../data/pools.js";
 import { resolveExPerDiv } from "../economy/divineRate.js";
+import {
+  buildBranchingCraftGuide,
+  type BranchingCraftGuide,
+  type PriceProvenance,
+} from "./branchingGuide.js";
 import { adviseMidCraft } from "./midcraft.js";
 import { computeCraftOdds, type CraftOddsResultWithDetails } from "./odds.js";
 import { parsePoe2Item } from "./parser.js";
@@ -10,6 +15,12 @@ export interface CraftCoachInput {
   targets: string[];
   prices?: Record<string, number>;
   exPerDiv?: number;
+  includeBranchingGuide?: boolean;
+  finishedItemMarketDiv?: number | null;
+  bankrollDiv?: number | null;
+  priceSource?: PriceProvenance;
+  partialHitResaleEx?: number;
+  keeperMods?: string[];
 }
 
 export interface CoachStep {
@@ -48,6 +59,7 @@ export interface CraftCoachResult {
   notes: string[];
   ex_per_div: number;
   ex_per_div_source: "caller" | "live_exchange" | "live_scout" | "stage_default" | "fallback";
+  branching_guide?: BranchingCraftGuide;
   caveats: string[];
   self_contained: true;
 }
@@ -150,6 +162,25 @@ export function runCraftCoach(input: CraftCoachInput): CraftCoachResult {
     };
   }
 
+  const branchingGuide =
+    input.includeBranchingGuide && advice.missing_targets.length > 0
+      ? buildBranchingCraftGuide({
+          pool,
+          ilvl: parsed.ilvl || 82,
+          targets,
+          prices: input.prices,
+          exPerDiv,
+          exPerDivSource,
+          priceSource: input.priceSource,
+          finishedItemMarketDiv: input.finishedItemMarketDiv,
+          bankrollDiv: input.bankrollDiv,
+          partialHitResaleEx: input.partialHitResaleEx,
+          itemText: input.itemText,
+          currentItem: state,
+          keeperMods: input.keeperMods ?? [...keepers],
+        })
+      : undefined;
+
   return {
     item: { baseType: parsed.baseType, itemClass: parsed.itemClass ?? "", rarity: parsed.rarity, ilvl: parsed.ilvl },
     polarity: "Sinistral = prefix, Dextral = suffix",
@@ -164,6 +195,7 @@ export function runCraftCoach(input: CraftCoachInput): CraftCoachResult {
     notes: advice.strategic_notes ?? [],
     ex_per_div: exPerDiv,
     ex_per_div_source: exPerDivSource,
+    ...(branchingGuide ? { branching_guide: branchingGuide } : {}),
     self_contained: true,
     caveats: [
       "Complete validated result — includes next step, odds range, and validation; do NOT re-call poe2_craft_next or poe2_craft_validate for the same item/targets.",
@@ -172,4 +204,11 @@ export function runCraftCoach(input: CraftCoachInput): CraftCoachResult {
       "Divine Orbs only reroll numeric values WITHIN an existing mod's rolled tier — they never upgrade tiers (e.g. cannot turn T7 into T1).",
     ],
   };
+}
+
+/** Runs the validated mid-craft coach and attaches a branching guide with Buy-vs-Craft truth gate. */
+export function coachCraftWithBranchingGuide(
+  input: Omit<CraftCoachInput, "includeBranchingGuide">,
+): CraftCoachResult & { branching_guide?: BranchingCraftGuide } {
+  return runCraftCoach({ ...input, includeBranchingGuide: true });
 }

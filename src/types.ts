@@ -66,6 +66,7 @@ export interface ParsedPoe2Item {
   catalystType?: string;
   sockets: number;
   corrupted: boolean;
+  twiceCorrupted?: boolean;
   sanctified?: boolean;
   fractured: boolean;
   fracturedMods?: string[];
@@ -77,7 +78,7 @@ export interface ParsedPoe2Item {
   explicits: string[];
   craftedMods?: string[];
   desecrated: string[];
-  defences?: { armour?: number; evasion?: number; energyShield?: number };
+  defences?: { armour?: number; evasion?: number; energyShield?: number; ward?: number };
   affixHints?: Record<string, { side: AffixSide; tier?: number }>;
   affixGroupIds?: Record<string, number>;
   waystoneMeta?: WaystoneMeta;

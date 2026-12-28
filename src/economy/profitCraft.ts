@@ -322,7 +322,7 @@ function instantiateModLineFromTier(tier: ModTierSpec): string {
         const text = (r.text ?? tier.text).trim();
         const lo = r.min ?? r.max ?? 1;
         const hi = r.max ?? r.min ?? lo;
-        const val = Math.round(lo + (hi - lo) * 0.65);
+        const val = Math.round(lo + (hi - lo) * 0.15);
         return text.replace(/#/g, String(val));
       })
       .join("\n");
@@ -346,7 +346,7 @@ function buildSampleItemText(
         if (usedGroups.has(t.group.toLowerCase())) return false;
         return matchesTargetMod(t, target);
       })
-      .sort((a, b) => a.tier - b.tier || b.ilvl - a.ilvl);
+      .sort((a, b) => b.tier - a.tier || a.ilvl - b.ilvl);
 
     const chosen = matching[0];
     if (chosen) {

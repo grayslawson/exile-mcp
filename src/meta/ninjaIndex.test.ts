@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
+import { computeEntityCooccurrenceAnomalies, type LadderChar } from "./analytics.js";
 import {
   NinjaBuildStore,
   ProtobufWireType,
@@ -807,5 +808,153 @@ describe("syncNinjaBuildsFromRelease (ETag caching + atomic rename)", () => {
     const hits = syncedStore.searchBuilds({ league: "conquerorsofwraeclast" });
     expect(hits).toHaveLength(1);
     expect(hits[0]?.character).toBe("CleanSyncHero");
+  });
+});
+
+describe("lv90ToAllRatio & computeEntityCooccurrenceAnomalies", () => {
+  it("computes lv90ToAllRatio per ascendancy and skill in getStats() and getFacetSummary()", () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "facets.sqlite");
+    const store = new NinjaBuildStore({ dbPath });
+    openStores.push(store);
+
+    const make = (account: string, character: string, ascendancy: string, mainSkill: string, level: number): NinjaBuildRecord => ({
+      account,
+      character,
+      league: "Conquerors of Wraeclast",
+      level,
+      className: "Sorceress",
+      ascendancy,
+      mainSkill,
+      dps: 1_000_000,
+      ehp: 50_000,
+      life: 2000,
+      es: 3000,
+      moveSpeed: 30,
+      uniques: [],
+      keystones: [],
+      snapshotName: "snap-1",
+      fetchedAt: "2026-12-20T00:00:00Z",
+    });
+
+    store.upsertBuilds([
+      // Endgame climber: 3/4 >= 90 -> 0.75
+      make("a1", "c1", "Stormweaver", "Spark", 96),
+      make("a2", "c2", "Stormweaver", "Spark", 92),
+      make("a3", "c3", "Stormweaver", "Spark", 90),
+      make("a4", "c4", "Stormweaver", "Spark", 84),
+      // Campaign starter trap: 1/4 >= 90 -> 0.25
+      make("b1", "d1", "Titan", "Rolling Slam", 91),
+      make("b2", "d2", "Titan", "Rolling Slam", 72),
+      make("b3", "d3", "Titan", "Rolling Slam", 68),
+      make("b4", "d4", "Titan", "Rolling Slam", 55),
+    ]);
+
+    const stats = store.getStats();
+    expect(stats.lv90Count).toBe(4);
+    expect(stats.lv90ToAllRatio).toBe(0.5);
+
+    const stormAsc = stats.ascendancyFacets.find((f) => f.name === "Stormweaver");
+    const titanAsc = stats.ascendancyFacets.find((f) => f.name === "Titan");
+    expect(stormAsc).toMatchObject({ count: 4, lv90Count: 3, lv90ToAllRatio: 0.75, share: 0.5 });
+    expect(titanAsc).toMatchObject({ count: 4, lv90Count: 1, lv90ToAllRatio: 0.25, share: 0.5 });
+
+    const facets = store.getFacetSummary({ league: "conquerorsofwraeclast" });
+    expect(facets.skills.find((f) => f.name === "Spark")?.lv90ToAllRatio).toBe(0.75);
+    expect(facets.skills.find((f) => f.name === "Rolling Slam")?.lv90ToAllRatio).toBe(0.25);
+  });
+
+  it("detects cross-entity PMI/lift anomalies and computes matched-panel shareChangePct", () => {
+    const makeChar = (
+      account: string,
+      name: string,
+      level: number,
+      ascendancy: string,
+      mainSkill: string,
+      uniques: string[],
+      supports: string[],
+      keystones: string[],
+    ): LadderChar => ({
+      league: "Conquerors of Wraeclast",
+      account,
+      name,
+      ascendancy,
+      level,
+      mainSkill,
+      supports,
+      keystones,
+      uniques,
+      rareBases: [],
+      modsBySlot: {},
+      passiveNodes: [],
+    });
+
+    // 20 level-90+ chars:
+    // - 3 sleeper chars co-run (Unique: "Polcirkeln", Skill: "Herald of Ice", Keystone: "Chaos Inoculation")
+    // - 17 baseline chars run varied meta setups without Polcirkeln or Herald of Ice
+    // - 5 low-level chars (lv 80) that should be filtered out by default minLevel=88
+    const currentChars: LadderChar[] = [
+      ...Array.from({ length: 3 }, (_, i) =>
+        makeChar(`sleeper_${i}`, `S_${i}`, 93, "Invoker", "Ice Strike", ["Polcirkeln"], ["Martial Tempo"], ["Chaos Inoculation"]),
+      ),
+      ...Array.from({ length: 17 }, (_, i) =>
+        makeChar(`meta_${i}`, `M_${i}`, 94, i < 10 ? "Stormweaver" : "Deadeye", "Spark", ["Dream Fragments"], ["Arcane Tempo"], ["Mind Over Matter"]),
+      ),
+      ...Array.from({ length: 5 }, (_, i) =>
+        makeChar(`low_${i}`, `L_${i}`, 80, "Invoker", "Ice Strike", ["Polcirkeln"], ["Martial Tempo"], ["Chaos Inoculation"]),
+      ),
+    ];
+
+    // Previous snapshot has 10 matched panel chars (all 3 sleepers + 7 meta), where only 1 sleeper previously wore Polcirkeln
+    const previousChars: LadderChar[] = [
+      makeChar("sleeper_0", "S_0", 87, "Invoker", "Ice Strike", ["Polcirkeln"], ["Martial Tempo"], ["Chaos Inoculation"]),
+      makeChar("sleeper_1", "S_1", 86, "Invoker", "Ice Strike", [], ["Martial Tempo"], []),
+      makeChar("sleeper_2", "S_2", 85, "Invoker", "Ice Strike", [], ["Martial Tempo"], []),
+      ...Array.from({ length: 7 }, (_, i) =>
+        makeChar(`meta_${i}`, `M_${i}`, 91, "Stormweaver", "Spark", ["Dream Fragments"], ["Arcane Tempo"], ["Mind Over Matter"]),
+      ),
+      // Unmatched extra char must be ignored in panel intersection
+      makeChar("dropped_99", "Gone", 95, "Invoker", "Ice Strike", ["Polcirkeln"], ["Martial Tempo"], ["Chaos Inoculation"]),
+    ];
+
+    const res = computeEntityCooccurrenceAnomalies(currentChars, {
+      minLevel: 88,
+      minCount: 3,
+      maxShare: 0.35,
+      minLift: 2,
+      previousChars,
+    });
+
+    expect(res.sampledCharacters).toBe(20);
+    expect(res.matchedPanelCharacters).toBe(10);
+
+    const polcCi = res.anomalies.find(
+      (a) =>
+        (a.entityA.name === "Polcirkeln" && a.entityB.name === "Chaos Inoculation") ||
+        (a.entityA.name === "Chaos Inoculation" && a.entityB.name === "Polcirkeln"),
+    );
+    expect(polcCi).toBeDefined();
+    // P(A)=3/20, P(B)=3/20, P(AB)=3/20 => lift = 20/3 = 6.6667, pmi = log2(20/3) = 2.737
+    expect(polcCi!.count).toBe(3);
+    expect(polcCi!.lift).toBeCloseTo(20 / 3, 3);
+    expect(polcCi!.pmi).toBeCloseTo(Math.log2(20 / 3), 3);
+    // Matched panel: current = 3/10 (30%), previous = 1/10 (10%) => +20%
+    expect(polcCi!.shareChangePct).toBe(20);
+
+    // High-share baseline pair (17/20 = 0.85 > maxShare 0.35) must be excluded
+    expect(
+      res.anomalies.some((a) => a.entityA.name === "Dream Fragments" || a.entityB.name === "Dream Fragments"),
+    ).toBe(false);
+
+    // Ascendancy filter isolates Invoker (only 3 chars, 100% share exceeds maxShare unless raised)
+    const invokerOnly = computeEntityCooccurrenceAnomalies(currentChars, {
+      minLevel: 88,
+      ascendancy: "Invoker",
+      minCount: 3,
+      maxShare: 1.0,
+      minLift: 1.0,
+    });
+    expect(invokerOnly.sampledCharacters).toBe(3);
+    expect(invokerOnly.anomalies.length).toBeGreaterThan(0);
   });
 });

@@ -72,9 +72,18 @@ export interface EvaluateJointCartInput {
   includeUnpriced?: boolean;
 }
 
+export type JointCartStatus =
+  | "feasible"
+  | "infeasible"
+  | "not_found"
+  | "no_distinct_cart"
+  | "unmeasured"
+  | "empty";
+
 export interface EvaluateJointCartResult {
   carts: EvaluatedJointCart[];
   warnings: string[];
+  status?: JointCartStatus;
 }
 
 const CART_GOAL_WEIGHTS: Readonly<Record<JointCartGoal, Required<UpgradeObjectiveWeights>>> = {
@@ -628,10 +637,13 @@ export function evaluateJointCart(input: EvaluateJointCartInput): EvaluateJointC
 
   let skippedUnpriced = 0;
   let skippedOverBudget = 0;
+  let totalRawCandidates = 0;
+  let skippedDuplicateIds = 0;
 
   const slotEntries: Array<{ slot: string; candidates: NormalizedCandidate[] }> = [];
   for (const [slotName, rawList] of Object.entries(input.candidatesBySlot ?? {})) {
     if (!Array.isArray(rawList) || rawList.length === 0) continue;
+    totalRawCandidates += rawList.length;
     const valid: NormalizedCandidate[] = [];
     for (const rawCand of rawList) {
       if (rawCand.priceDiv === null) {
@@ -662,7 +674,13 @@ export function evaluateJointCart(input: EvaluateJointCartInput): EvaluateJointC
   }
 
   if (slotEntries.length === 0) {
-    return { carts: [], warnings };
+    const status: JointCartStatus =
+      totalRawCandidates === 0
+        ? "empty"
+        : skippedUnpriced > 0 && skippedOverBudget === 0
+          ? "unmeasured"
+          : "not_found";
+    return { carts: [], warnings, status };
   }
 
   // Compute suffix max deltas for branch-and-bound pruning
@@ -719,8 +737,13 @@ export function evaluateJointCart(input: EvaluateJointCartInput): EvaluateJointC
     for (const state of beam) {
       // Branch 1: keep current item in this slot
       nextBeam.push(state);
-      // Branch 2: equip one candidate in this slot
+      // Branch 2: equip one candidate in this slot (never allow the same listing ID in two slots)
       for (const c of candidates) {
+        const candId = c.raw.id?.trim();
+        if (candId && state.chosen.some((prev) => prev.raw.id?.trim() === candId)) {
+          skippedDuplicateIds++;
+          continue;
+        }
         const nextTotal = state.totalDiv + c.priceDiv;
         if (nextTotal > budgetDiv + COST_EPS) continue;
         nextBeam.push({
@@ -794,5 +817,16 @@ export function evaluateJointCart(input: EvaluateJointCartInput): EvaluateJointC
   if (lowChaosEsWarning) {
     warnings.push(lowChaosEsWarning);
   }
-  return { carts, warnings };
+  if (skippedDuplicateIds > 0) {
+    warnings.push(
+      `Prevented duplicate listing ID(s) from occupying multiple slots in the same cart (${skippedDuplicateIds} duplicate branch(es) skipped).`,
+    );
+  }
+  const status: JointCartStatus =
+    carts.length === 0
+      ? "no_distinct_cart"
+      : feasibleCount > 0
+        ? "feasible"
+        : "infeasible";
+  return { carts, warnings, status };
 }

@@ -7,11 +7,19 @@ import { createExileMcpMcpHandler } from "../mcp/server.js";
 import { conversionConsistent, loadRealQuestionPack, recordedTrade2Fetch, runRealQuestionEval } from "../eval/real.js";
 import { clearExchangeRateCache } from "../trade/exchange.js";
 import { clearTrade2SearchCache, resetTrade2RateLimitState } from "../trade/search.js";
-import { buildCompStats, clearCompPriceCache, priceItemWithComps, summarizeCompPrices } from "./compPricing.js";
+import {
+  buildCompStats,
+  clearCompPriceCache,
+  combineDuplicateModLines,
+  priceItemWithComps,
+  robustCompFloor,
+  summarizeCompPrices,
+} from "./compPricing.js";
 import {
   assessCleanCraftingBase,
   extractItemHeaderMetrics,
   isExceptionalSocketsForClass,
+  normalizeValueAt20Quality,
   pricePoe2Item,
   summarizeResistances,
 } from "./pricing.js";
@@ -1914,11 +1922,11 @@ describe("PoE 2 1.0.0c live item comp pricing accuracy regressions", () => {
     const statFilters0: Array<{ id: string }> = bodies[0].query.stats[0].filters;
     const statLabels0 = out.comps.levels[0]!.stats.join("|");
     // Raw local phys%, hybrid phys%, and attack speed must NOT double-constrain min_pdps/min_dps
-    expect(statLabels0).not.toMatch(/168% increased Physical Damage|43% increased Physical Damage|24% increased Attack Speed/i);
+    expect(statLabels0).not.toMatch(/168% increased Physical Damage|43% increased Physical Damage|211% increased Physical Damage|24% increased Attack Speed/i);
     // Non-DPS high-value mod (+3 Attack Skills) MUST remain
     expect(statLabels0).toMatch(/\+3 to Level of all Attack Skills/i);
     expect(statFilters0.length).toBeGreaterThanOrEqual(1);
-    expect(out.keyMods.some((m) => m.label === "168% increased Physical Damage" && !m.included && m.omittedReason === "covered_by_pseudo")).toBe(true);
+    expect(out.keyMods.some((m) => m.label === "211% increased Physical Damage" && !m.included && m.omittedReason === "covered_by_pseudo")).toBe(true);
     expect(out.caveat).not.toMatch(/socket filter was dropped/i);
   });
 
@@ -2385,5 +2393,271 @@ describe("tablet comp pricing integer count & plural regex regressions", () => {
         "Delirium Fog in Map dissipates 25% slower",
       ]),
     );
+  });
+
+  it("normalizes values to 20% quality, forwards min_ward and twice_corrupted in levelParams", async () => {
+    expect(normalizeValueAt20Quality(100, 0)).toBe(120);
+    expect(normalizeValueAt20Quality(110, 10)).toBe(120);
+    expect(normalizeValueAt20Quality(120, 20)).toBe(120);
+    expect(normalizeValueAt20Quality(130, 25)).toBe(130);
+
+    const WARD_HELM = [
+      "Item Class: Helmets",
+      "Rarity: Rare",
+      "Twice Ward",
+      "Runic Crown",
+      "--------",
+      "Quality: +0%",
+      "Ward: 200",
+      "--------",
+      "Item Level: 82",
+      "--------",
+      "Twice Corrupted",
+      "--------",
+      "+90 to maximum Life",
+      "+35% to Fire Resistance",
+    ].join("\n");
+
+    const makeWave2bMockFetch = (
+      searchBodies: any[],
+      listings: Array<{ amount: number; currency: string }> = [
+        { amount: 2, currency: "divine" },
+        { amount: 2.5, currency: "divine" },
+        { amount: 3, currency: "divine" },
+        { amount: 3.5, currency: "divine" },
+        { amount: 4, currency: "divine" },
+      ],
+    ): typeof fetch => {
+      return (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/api/trade2/exchange/")) {
+          const body = JSON.parse(String(init?.body ?? "{}"));
+          const have = body?.exchange?.have?.[0];
+          const ratio = have === "divine" ? { have: 1, want: 30 } : { have: 10, want: 1 };
+          return new Response(
+            JSON.stringify({
+              id: "EX_W2B",
+              total: 1,
+              result: {
+                e1: {
+                  listing: {
+                    offers: [{ exchange: { currency: have, amount: ratio.have }, item: { currency: body?.exchange?.want?.[0], amount: ratio.want, stock: 100 } }],
+                  },
+                },
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/trade2/search/")) {
+          searchBodies.push(JSON.parse(String(init?.body ?? "{}")));
+          return new Response(
+            JSON.stringify({ id: "QW2B", total: listings.length, result: listings.map((_, k) => `w2b_${k}`) }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/trade2/fetch/")) {
+          return new Response(
+            JSON.stringify({
+              result: listings.map((price, k) => ({
+                id: `w2b_${k}`,
+                listing: { price: { amount: price.amount, currency: price.currency, type: "~price" }, indexed: "2026-01-01T00:00:00Z", account: { name: `acc_${k}` } },
+                item: { name: "Mock Comp", typeLine: "Mock Base", ilvl: 82, properties: [], explicitMods: [] },
+              })),
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      }) as typeof fetch;
+    };
+
+    const bodies: any[] = [];
+    const out = await priceItemWithComps({
+      item_text: WARD_HELM,
+      liveComps: true,
+      divine_in_exalted: 300,
+      chaos_per_divine: 30,
+      trade: trade(makeWave2bMockFetch(bodies)),
+    });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(bodies[0].query.filters.equipment_filters.filters.ward.min).toBe(Math.floor(240 * 0.9));
+    expect(bodies[0].query.filters.misc_filters.filters.corrupted.option).toBe("true");
+    expect(bodies[0].query.filters.misc_filters.filters.twice_corrupted.option).toBe("true");
+  });
+
+  it("combines duplicate mod templates non-destructively and upgrades pseudo totals + emit-gated coverage", () => {
+    const rawLines = [
+      "+10% increased Fire Damage",
+      "+15% increased Fire Damage",
+      "+10% increased Fire Damage (implicit)",
+      "+15 to Strength and Dexterity",
+      "+12 to Strength and Intelligence",
+      "+10 to maximum Life",
+      "+10 to maximum Mana",
+      "+12% to Cold Resistance",
+    ];
+    const snapshot = [...rawLines];
+    const combined = combineDuplicateModLines(rawLines);
+    expect(rawLines).toEqual(snapshot);
+    expect(combined).toContain("+25% increased Fire Damage");
+    expect(combined).toContain("+10% increased Fire Damage (implicit)");
+
+    const res = buildCompStats(rawLines, new Map(), { category: "accessory.ring" });
+    const byId = new Map(res.pseudo.map((p) => [p.id, p.base]));
+    // Str = 15 + 12 = 27, Dex = 15, Int = 12 => Total attrs = 54 (no double counting!)
+    expect(byId.get("pseudo.pseudo_total_attributes")).toBe(54);
+    expect(byId.get("pseudo.pseudo_total_strength")).toBe(27);
+    expect(byId.get("pseudo.pseudo_total_dexterity")).toBeUndefined();
+    expect(byId.get("pseudo.pseudo_total_intelligence")).toBeUndefined();
+    // Life = 10 + 27 * 2 = 64; Mana = 10 + 12 * 2 = 34
+    expect(byId.get("pseudo.pseudo_total_life")).toBe(64);
+    expect(byId.get("pseudo.pseudo_total_mana")).toBe(34);
+    // Cold res 12% < 20% => NO elemental res pseudo emitted, so must NOT be marked covered_by_pseudo
+    expect(byId.has("pseudo.pseudo_total_elemental_resistance")).toBe(false);
+    expect(res.omitted.some((o) => o.label === "+12% to Cold Resistance" && o.omittedReason === "covered_by_pseudo")).toBe(false);
+    expect(res.mods.some((m) => m.label === "+12% to Cold Resistance")).toBe(true);
+    // Life and attributes ARE emitted, so they ARE covered_by_pseudo
+    expect(res.omitted.some((o) => o.label === "+10 to maximum Life" && o.omittedReason === "covered_by_pseudo")).toBe(true);
+    expect(res.omitted.some((o) => o.label === "+15 to Strength and Dexterity" && o.omittedReason === "covered_by_pseudo")).toBe(true);
+  });
+
+  it("computes robustCompFloor resistant to bait fixers and emits doubtFlags", async () => {
+    expect(robustCompFloor([])).toBeNull();
+    expect(robustCompFloor([1, 100, 105, 110, 115])).toBe(110);
+    expect(robustCompFloor([1, 2, 3, 100, 110, 120])).toBe(120);
+    expect(robustCompFloor([1, 2, 3, 4, 100, 110])).toBe(4); // capped at floor(6/2)=3 removals
+
+    const listings = [
+      { amount: 10, currency: "chaos" },
+      { amount: 15, currency: "chaos" },
+      { amount: 40, currency: "chaos" },
+      { amount: 60, currency: "chaos" },
+    ];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(
+          JSON.stringify({ id: "QDOUBT", total: listings.length, result: listings.map((_, k) => `d_${k}`) }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        return new Response(
+          JSON.stringify({
+            result: listings.map((price, k) => ({
+              id: `d_${k}`,
+              listing: { price: { amount: price.amount, currency: price.currency, type: "~price" }, indexed: "2026-01-01T00:00:00Z", account: { name: `acc_${k}` } },
+              item: { name: "Mock Quiver", typeLine: "Blunt Quiver", ilvl: 82, properties: [], explicitMods: [] },
+            })),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const out = await priceItemWithComps({
+      item_text: [
+        "Item Class: Quivers",
+        "Rarity: Rare",
+        "Cap Quiver",
+        "Blunt Quiver",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "+2 to Level of all Projectile Skills",
+        "+90 to maximum Life",
+      ].join("\n"),
+      liveComps: true,
+      minComps: 5,
+      divine_in_exalted: 300,
+      chaos_per_divine: 30,
+      trade: trade(mockFetch),
+    });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.doubtFlags).toEqual(expect.arrayContaining(["few_listings", "scattered", "above_level_cap"]));
+  });
+
+  it("enforces tier-strict fractured floor clamping and excludes T2+ listings post-fetch", async () => {
+    const capturedQueries: Array<Record<string, unknown>> = [];
+    const listings = [
+      // T2 roll (30% < T1 floor 35%) — must be filtered out post-fetch
+      { amount: 2, currency: "divine", fracMod: "30% increased Movement Speed (fractured)" },
+      // Valid T1 rolls (35%)
+      { amount: 20, currency: "divine", fracMod: "35% increased Movement Speed (fractured)" },
+      { amount: 22, currency: "divine", fracMod: "35% increased Movement Speed (fractured)" },
+      { amount: 24, currency: "divine", fracMod: "35% increased Movement Speed (fractured)" },
+    ];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/search/")) {
+        if (init?.body) capturedQueries.push(JSON.parse(String(init.body)));
+        return new Response(
+          JSON.stringify({ id: "QFRACT1", total: listings.length, result: listings.map((_, k) => `f_${k}`) }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        return new Response(
+          JSON.stringify({
+            result: listings.map((l, k) => ({
+              id: `f_${k}`,
+              listing: {
+                price: { amount: l.amount, currency: l.currency, type: "~price" },
+                indexed: "2026-01-01T00:00:00Z",
+                account: { name: `frac_acc_${k}` },
+              },
+              item: {
+                name: "Fractured Boots",
+                typeLine: "Sekhema Sandals",
+                ilvl: 82,
+                properties: [],
+                fracturedMods: [l.fracMod],
+                explicitMods: [],
+              },
+            })),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const out = await priceItemWithComps({
+      item_text: [
+        "Item Class: Boots",
+        "Rarity: Rare",
+        "Fast Base",
+        "Sekhema Sandals",
+        "--------",
+        "Item Level: 82",
+        "--------",
+        "35% increased Movement Speed (fractured)",
+      ].join("\n"),
+      liveComps: true,
+      minComps: 3,
+      divine_in_exalted: 300,
+      chaos_per_divine: 30,
+      trade: trade(mockFetch),
+    });
+
+    // T2 listing at 2 div must have been excluded, leaving only the 3 valid T1 listings (20/22/24 div)
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.comps.count).toBe(3);
+    expect(out.comps.chaos?.min).toBe(600); // 20 div * 30 chaos/div
+
+    // Check that the queried stat min was clamped to >= 35 (not relaxed to 32/33)
+    const statFilters = capturedQueries
+      .flatMap((q) => {
+        const query = q.query as { stats?: Array<{ type?: string; filters?: Array<{ id?: string; value?: { min?: number } }> }> } | undefined;
+        return query?.stats ?? [];
+      })
+      .flatMap((s) => s.filters ?? []);
+    const msFilters = statFilters.filter((f) => !String(f.id ?? "").includes("empty") && typeof f.value?.min === "number");
+    expect(msFilters.length).toBeGreaterThan(0);
+    for (const f of msFilters) {
+      expect(f.value?.min).toBeGreaterThanOrEqual(35);
+    }
   });
 });

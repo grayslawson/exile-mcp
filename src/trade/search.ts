@@ -84,6 +84,8 @@ import {
   buildTrade2SearchUrl,
   clearTrade2AllocateStatsRegistry,
   clearTrade2DynamicStatsRegistry,
+  consolidateTrade2StatBuckets,
+  estimateTrade2QueryComplexity,
   hasTrade2DynamicStats,
   registerTrade2AllocateStats,
   registerTrade2DynamicStats,
@@ -1881,8 +1883,9 @@ function computePseudoStatValue(pseudoId: string, item: Trade2SearchItem): numbe
     case "pseudo.pseudo_total_intelligence":
       return int + allAttr;
     case "pseudo.pseudo_total_all_attributes":
-    case "pseudo.pseudo_total_attributes":
       return allAttr;
+    case "pseudo.pseudo_total_attributes":
+      return str + dex + int + allAttr * 3;
     case "pseudo.pseudo_increased_movement_speed":
       return moveSpeed;
     default:
@@ -1966,24 +1969,42 @@ function buildUnauthWeightedFallbackPayload(
 ): WeightedGroupExtract | null {
   const query = payload.query as { stats?: Array<Record<string, unknown>>; [k: string]: unknown } | undefined;
   if (!query || !Array.isArray(query.stats)) return null;
-  const weightGroup = query.stats.find((g) => g.type === "weight" || g.type === "weight2");
-  if (!weightGroup || !Array.isArray(weightGroup.filters)) return null;
+  const origWeightGroup = query.stats.find((g) => g.type === "weight" || g.type === "weight2");
+  if (!origWeightGroup || !Array.isArray(origWeightGroup.filters)) return null;
 
+  // Keep the original per-stat weights for accurate local scoring, while consolidating
+  // unbounded elemental resistance / attribute buckets before dropping any weighted terms.
   const weightedFilters: Array<{ id: string; weight: number }> = [];
-  for (const f of weightGroup.filters as Array<{ id?: string; value?: { weight?: number } }>) {
+  for (const f of origWeightGroup.filters as Array<{ id?: string; value?: { weight?: number } }>) {
     if (typeof f.id === "string") {
       const w = typeof f.value?.weight === "number" && Number.isFinite(f.value.weight) ? f.value.weight : 1;
       weightedFilters.push({ id: f.id, weight: w });
     }
   }
 
-  const positiveTop = [...weightedFilters]
+  const consolidated = consolidateTrade2StatBuckets(payload);
+  const cQuery = consolidated.query as { stats?: Array<Record<string, unknown>>; [k: string]: unknown };
+  const cStats = Array.isArray(cQuery.stats) ? cQuery.stats : query.stats;
+  const cWeightGroup = cStats.find((g) => g.type === "weight" || g.type === "weight2");
+  const candidateSource = (
+    Array.isArray(cWeightGroup?.filters) ? cWeightGroup.filters : origWeightGroup.filters
+  ) as Array<{ id?: string; value?: { weight?: number } }>;
+
+  const consolidatedWeights: Array<{ id: string; weight: number }> = [];
+  for (const f of candidateSource) {
+    if (typeof f.id === "string") {
+      const w = typeof f.value?.weight === "number" && Number.isFinite(f.value.weight) ? f.value.weight : 1;
+      consolidatedWeights.push({ id: f.id, weight: w });
+    }
+  }
+
+  const positiveTop = [...consolidatedWeights]
     .filter((f) => f.weight > 0)
     .sort((a, b) => b.weight - a.weight)
     .slice(0, maxTerms)
     .map((f) => ({ id: f.id }));
 
-  const otherGroups = query.stats.filter((g) => g.type !== "weight" && g.type !== "weight2");
+  const otherGroups = cStats.filter((g) => g.type !== "weight" && g.type !== "weight2");
   const nextStats: Array<Record<string, unknown>> = [...otherGroups];
   if (positiveTop.length > 0) {
     nextStats.push({ type: "count", value: { min: 1 }, filters: positiveTop });
@@ -2005,7 +2026,7 @@ function buildUnauthWeightedFallbackPayload(
     weightedFilters,
     usedBudgetCeilingSort,
     fallbackPayload: {
-      query: { ...query, stats: nextStats },
+      query: { ...cQuery, stats: nextStats },
       sort: safeSort,
     },
   };
@@ -3001,10 +3022,17 @@ function trade2PayloadQuery(payload: Record<string, unknown>): Record<string, un
 
 const RELAXABLE_FILTER_BUCKETS = ["type_filters", "equipment_filters"] as const;
 
+function shouldRelaxRangeBound(bound: unknown): boolean {
+  if (typeof bound !== "number" || !Number.isFinite(bound)) return false;
+  // Preserve small integer floors (e.g. +4 to Level of Skills) during range relaxation.
+  return !Number.isInteger(bound) || Math.abs(bound) >= 10;
+}
+
 /**
- * Zero-result ladder step 1 (`stat_ranges`): strip numeric min/max bounds from every stat filter value
+ * Zero-result ladder step 1 (`stat_ranges`): strip numeric min/max bounds from stat filter values
  * (weights kept so weighted groups stay weighted) and from type/equipment numeric filters (ilvl, quality,
- * dps, armour, ...). Price/trade filters are never relaxed: a budget cap is the user's, not a mistake.
+ * dps, armour, ...), while keeping small integer bounds (`< 10`, e.g. `+4` to Level of Skills).
+ * Price/trade filters are never relaxed: a budget cap is the user's, not a mistake.
  * Returns a new payload; unchanged when there is no range to relax.
  */
 export function relaxTrade2QueryStatRanges(payload: Record<string, unknown>): Record<string, unknown> {
@@ -3022,8 +3050,8 @@ export function relaxTrade2QueryStatRanges(payload: Record<string, unknown>): Re
         const value = obj.value;
         if (value && typeof value === "object" && !Array.isArray(value)) {
           const v = { ...(value as Record<string, unknown>) };
-          delete v.min;
-          delete v.max;
+          if (shouldRelaxRangeBound(v.min)) delete v.min;
+          if (shouldRelaxRangeBound(v.max)) delete v.max;
           if (Object.keys(v).length > 0) obj.value = v;
           else delete obj.value;
         }
@@ -3039,8 +3067,8 @@ export function relaxTrade2QueryStatRanges(payload: Record<string, unknown>): Re
       for (const v of Object.values(inner as Record<string, unknown>)) {
         if (!v || typeof v !== "object" || Array.isArray(v)) continue;
         const obj = v as Record<string, unknown>;
-        delete obj.min;
-        delete obj.max;
+        if (shouldRelaxRangeBound(obj.min)) delete obj.min;
+        if (shouldRelaxRangeBound(obj.max)) delete obj.max;
       }
     }
   }
@@ -3495,12 +3523,28 @@ export async function searchTrade2(
   if (!searchRes.ok) {
     let detail = await readTrade2ErrorMessage(searchRes);
     if (hasWeightGroup && !weightedExtract && isTrade2ComplexityError(detail)) {
-      const fbPost = await runPostSearchWithFallback(
-        useFallback("GGG refused the signed-in weighted query as too complex"),
-      );
-      if (fbPost.partial) return fbPost.partial;
-      searchRes = fbPost.res;
-      detail = searchRes.ok ? "" : await readTrade2ErrorMessage(searchRes);
+      const beforeComplexity = estimateTrade2QueryComplexity(fullPayload);
+      const consolidatedPayload = consolidateTrade2StatBuckets(fullPayload);
+      const afterComplexity = estimateTrade2QueryComplexity(consolidatedPayload);
+      if (afterComplexity.score < beforeComplexity.score) {
+        const consolPost = await runPostSearchWithFallback(consolidatedPayload);
+        if (consolPost.partial) return consolPost.partial;
+        searchRes = consolPost.res;
+        detail = searchRes.ok ? "" : await readTrade2ErrorMessage(searchRes);
+        if (searchRes.ok) {
+          warnings.push(
+            "Consolidated unbounded elemental resistance/attribute buckets into pseudo totals to satisfy Trade2 query complexity limits.",
+          );
+        }
+      }
+      if (!searchRes.ok && isTrade2ComplexityError(detail)) {
+        const fbPost = await runPostSearchWithFallback(
+          useFallback("GGG refused the signed-in weighted query as too complex"),
+        );
+        if (fbPost.partial) return fbPost.partial;
+        searchRes = fbPost.res;
+        detail = searchRes.ok ? "" : await readTrade2ErrorMessage(searchRes);
+      }
     }
     const simpler = weightedExtract && isTrade2ComplexityError(detail) ? buildUnauthWeightedFallbackPayload(fullPayload, 3) : null;
     if (simpler) {

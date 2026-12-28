@@ -1,4 +1,4 @@
-import { matchModLineToTier, parsePoe2Item } from "../crafting/parser.js";
+import { matchModLineToTier, normalisePropertyNumber, parsePoe2Item } from "../crafting/parser.js";
 import { DEFAULT_EX_PER_DIV } from "./divineRate.js";
 import { DEFAULT_LEAGUE_STAGE_EX_PER_DIV } from "./defaultPrices.js";
 import { isTabletItem, isWaystoneItem, priceTablet, priceWaystone } from "./endgamePricing.js";
@@ -264,6 +264,13 @@ function sumDamageRanges(text: string): number {
   return total;
 }
 
+/** Normalizes a defence or physical DPS value to its 20% Quality equivalent (values already at >= 20% Q are unchanged). */
+export function normalizeValueAt20Quality(value: number, quality: number): number {
+  if (!Number.isFinite(value) || value <= 0) return value;
+  const q = Number.isFinite(quality) && quality > 0 ? quality : 0;
+  return q >= 20 ? value : Math.floor(Math.ceil(value / (1 + q / 100)) * 1.2);
+}
+
 /**
  * Parses weapon damage ranges (Physical, Elemental, Fire, Cold, Lightning, Chaos),
  * Attacks per Second, Critical Hit Chance, base Spirit, and Charm Slots directly from PoE2 item text.
@@ -285,54 +292,54 @@ export function extractItemHeaderMetrics(itemText: string): ParsedItemHeaderMetr
     if (!line) continue;
 
     if (/^Physical\s+(?:Damage|Dmg):/i.test(line)) {
-      physAvg += sumDamageRanges(line);
+      physAvg += sumDamageRanges(normalisePropertyNumber(line));
       continue;
     }
     if (/^Elemental\s+(?:Damage|Dmg):/i.test(line)) {
-      eleAvg += sumDamageRanges(line);
+      eleAvg += sumDamageRanges(normalisePropertyNumber(line));
       continue;
     }
     if (/^Fire\s+(?:Damage|Dmg):/i.test(line)) {
-      fireAvg += sumDamageRanges(line);
+      fireAvg += sumDamageRanges(normalisePropertyNumber(line));
       continue;
     }
     if (/^Cold\s+(?:Damage|Dmg):/i.test(line)) {
-      coldAvg += sumDamageRanges(line);
+      coldAvg += sumDamageRanges(normalisePropertyNumber(line));
       continue;
     }
     if (/^Lightning\s+(?:Damage|Dmg):/i.test(line)) {
-      lightningAvg += sumDamageRanges(line);
+      lightningAvg += sumDamageRanges(normalisePropertyNumber(line));
       continue;
     }
     if (/^Chaos\s+(?:Damage|Dmg):/i.test(line)) {
-      chaosAvg += sumDamageRanges(line);
+      chaosAvg += sumDamageRanges(normalisePropertyNumber(line));
       continue;
     }
 
-    const apsM = line.match(/^Attacks\s+per\s+Second:\s*(\d+(?:\.\d+)?)/i);
+    const apsM = line.match(/^Attacks\s+per\s+Second:\s*([\d,.]+)/i);
     if (apsM) {
-      const v = Number(apsM[1]);
+      const v = Number(normalisePropertyNumber(apsM[1]!));
       if (Number.isFinite(v) && v > 0) aps = v;
       continue;
     }
 
-    const critM = line.match(/^Critical\s+(?:Hit|Strike)\s+Chance:\s*(\d+(?:\.\d+)?)%?/i);
+    const critM = line.match(/^Critical\s+(?:Hit|Strike)\s+Chance:\s*([\d,.]+)%?/i);
     if (critM) {
-      const v = Number(critM[1]);
+      const v = Number(normalisePropertyNumber(critM[1]!));
       if (Number.isFinite(v) && v > 0) critChance = v;
       continue;
     }
 
-    const spiritM = line.match(/^Spirit:\s*(\d+)/i);
+    const spiritM = line.match(/^Spirit:\s*([\d,.]+)/i);
     if (spiritM) {
-      const v = Number(spiritM[1]);
+      const v = Number(normalisePropertyNumber(spiritM[1]!));
       if (Number.isFinite(v) && v > 0) spirit = Math.max(spirit ?? 0, v);
       continue;
     }
 
-    const charmHeaderM = line.match(/^Charm\s+Slots:\s*(\d+)/i);
+    const charmHeaderM = line.match(/^Charm\s+Slots:\s*([\d,.]+)/i);
     if (charmHeaderM) {
-      const v = Number(charmHeaderM[1]);
+      const v = Number(normalisePropertyNumber(charmHeaderM[1]!));
       if (Number.isFinite(v) && v > 0) charmSlots = Math.max(charmSlots ?? 0, v);
       continue;
     }

@@ -247,6 +247,13 @@ const CLEAN_BRACE_TAG_RE = /\{[^}]+\}/g;
 const CLEAN_PAREN_TAG_RE = /\s*\((?:fractured|desecrated|implicit|crafted|enchant|rune|unscalable|augmented|local)\)/gi;
 const CLEAN_UNSCALABLE_VALUE_RE = /\s*[—–-]\s*Unscalable\s+Value\s*$/i;
 const MULTI_WS_RE = /\s+/g;
+const DECIMAL_COMMA_RE = /(?<=\d),(?=\d{1,2}(?!\d))/g;
+const THOUSANDS_COMMA_RE = /(?<=\d),(?=\d{3}(?!\d))/g;
+
+/** Normalizes thousands separators (`1,234` -> `1234`) and decimal commas (`1,29` -> `1.29`) on item property values only (never mod lines). */
+export function normalisePropertyNumber(text: string): string {
+  return text.replace(THOUSANDS_COMMA_RE, "").replace(DECIMAL_COMMA_RE, ".");
+}
 
 function parseBraceHeaderLine(line: string): {
   section: CtrlAltSection | null;
@@ -303,7 +310,8 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
   if (Buffer.byteLength(raw, "utf8") > MAX_ITEM_TEXT_BYTES) {
     throw new Error(`Item text exceeds ${MAX_ITEM_TEXT_BYTES} byte safety limit`);
   }
-  const sections = raw
+  const sanitizedRaw = raw.replace(/\u200B/g, "");
+  const sections = sanitizedRaw
     .replace(/\r\n?/g, "\n")
     .split(/\r?\n-{5,}[ \t]*\r?\n/)
     .map((s) => s.split("\n").map((l) => l.trim()).filter(Boolean))
@@ -318,6 +326,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
   let catalystType: string | undefined;
   let sockets = 0;
   let corrupted = false;
+  let twiceCorrupted = false;
   let sanctified = false;
   let fractured = false;
   let mirrored = false;
@@ -334,7 +343,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
   const craftedMods: string[] = [];
   const desecrated: string[] = [];
   const fracturedMods: string[] = [];
-  const defences: { armour?: number; evasion?: number; energyShield?: number } = {};
+  const defences: { armour?: number; evasion?: number; energyShield?: number; ward?: number } = {};
   const affixHints: Record<string, { side: AffixSide; tier?: number }> = {};
   const affixGroupIds: Record<string, number> = {};
   let nextGroupId = 1;
@@ -464,16 +473,40 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         continue;
       }
 
-      const armM = line.match(/^Armour:\s*(\d+)/i);
-      if (armM) { defences.armour = Number(armM[1]); resetPending(); continue; }
+      const armM = line.match(/^Armour:\s*([\d,.]+)/i);
+      if (armM) {
+        const val = Number(normalisePropertyNumber(armM[1]!));
+        if (Number.isFinite(val)) defences.armour = val;
+        resetPending();
+        continue;
+      }
 
-      const evaM = line.match(/^Evasion(?:\s+Rating)?:\s*(\d+)/i);
-      if (evaM) { defences.evasion = Number(evaM[1]); resetPending(); continue; }
+      const evaM = line.match(/^Evasion(?:\s+Rating)?:\s*([\d,.]+)/i);
+      if (evaM) {
+        const val = Number(normalisePropertyNumber(evaM[1]!));
+        if (Number.isFinite(val)) defences.evasion = val;
+        resetPending();
+        continue;
+      }
 
-      const esM = line.match(/^Energy Shield:\s*(\d+)/i);
-      if (esM) { defences.energyShield = Number(esM[1]); resetPending(); continue; }
+      const esM = line.match(/^Energy Shield:\s*([\d,.]+)/i);
+      if (esM) {
+        const val = Number(normalisePropertyNumber(esM[1]!));
+        if (Number.isFinite(val)) defences.energyShield = val;
+        resetPending();
+        continue;
+      }
 
-      if (/^(?:Corrupted|Twice Corrupted)$/i.test(line)) { corrupted = true; resetPending(); continue; }
+      const wardM = line.match(/^Ward:\s*([\d,.]+)/i);
+      if (wardM) {
+        const val = Number(normalisePropertyNumber(wardM[1]!));
+        if (Number.isFinite(val)) defences.ward = val;
+        resetPending();
+        continue;
+      }
+
+      if (/^Twice Corrupted$/i.test(line)) { corrupted = true; twiceCorrupted = true; resetPending(); continue; }
+      if (/^Corrupted$/i.test(line)) { corrupted = true; resetPending(); continue; }
       if (/^Sanctified$/i.test(line)) { sanctified = true; corrupted = true; resetPending(); continue; }
       if (/^Mirrored$/i.test(line)) { mirrored = true; resetPending(); continue; }
       if (/^Fractured(?:\s+Item)?$/i.test(line)) { fractured = true; resetPending(); continue; }
@@ -604,16 +637,40 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
           continue;
         }
 
-        const armM = line.match(/^Armour:\s*(\d+)/i);
-        if (armM) { defences.armour = Number(armM[1]); resetPending(); continue; }
+        const armM = line.match(/^Armour:\s*([\d,.]+)/i);
+        if (armM) {
+          const val = Number(normalisePropertyNumber(armM[1]!));
+          if (Number.isFinite(val)) defences.armour = val;
+          resetPending();
+          continue;
+        }
 
-        const evaM = line.match(/^Evasion(?:\s+Rating)?:\s*(\d+)/i);
-        if (evaM) { defences.evasion = Number(evaM[1]); resetPending(); continue; }
+        const evaM = line.match(/^Evasion(?:\s+Rating)?:\s*([\d,.]+)/i);
+        if (evaM) {
+          const val = Number(normalisePropertyNumber(evaM[1]!));
+          if (Number.isFinite(val)) defences.evasion = val;
+          resetPending();
+          continue;
+        }
 
-        const esM = line.match(/^Energy Shield:\s*(\d+)/i);
-        if (esM) { defences.energyShield = Number(esM[1]); resetPending(); continue; }
+        const esM = line.match(/^Energy Shield:\s*([\d,.]+)/i);
+        if (esM) {
+          const val = Number(normalisePropertyNumber(esM[1]!));
+          if (Number.isFinite(val)) defences.energyShield = val;
+          resetPending();
+          continue;
+        }
 
-        if (/^(?:Corrupted|Twice Corrupted)$/i.test(line)) { corrupted = true; resetPending(); continue; }
+        const wardM = line.match(/^Ward:\s*([\d,.]+)/i);
+        if (wardM) {
+          const val = Number(normalisePropertyNumber(wardM[1]!));
+          if (Number.isFinite(val)) defences.ward = val;
+          resetPending();
+          continue;
+        }
+
+        if (/^Twice Corrupted$/i.test(line)) { corrupted = true; twiceCorrupted = true; resetPending(); continue; }
+        if (/^Corrupted$/i.test(line)) { corrupted = true; resetPending(); continue; }
         if (/^Sanctified$/i.test(line)) { sanctified = true; corrupted = true; resetPending(); continue; }
         if (/^Mirrored$/i.test(line)) { mirrored = true; resetPending(); continue; }
         if (/^Fractured(?:\s+Item)?$/i.test(line)) { fractured = true; resetPending(); continue; }
@@ -739,6 +796,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     ...(catalystType ? { catalystType } : {}),
     sockets,
     corrupted,
+    ...(twiceCorrupted ? { twiceCorrupted } : {}),
     ...(sanctified ? { sanctified } : {}),
     fractured,
     ...(fracturedMods.length > 0 ? { fracturedMods } : {}),

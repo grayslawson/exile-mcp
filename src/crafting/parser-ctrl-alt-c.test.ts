@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { resolveBundledModPool } from "../data/pools.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
+import { extractItemHeaderMetrics } from "../economy/pricing.js";
 import { adviseMidCraft } from "./midcraft.js";
-import { parsePoe2Item } from "./parser.js";
+import { normalisePropertyNumber, parsePoe2Item } from "./parser.js";
 
 describe("PoE2 1.0 Ctrl+Alt+C Parser & Slot-Counting Fixes", () => {
   it("parses Magic Razor-sharp Gold Ring of the Ice without leaking { Implicit Modifier } into explicits and reports rare_open_*", () => {
@@ -313,5 +314,76 @@ Second line – Unscalable Value`;
     expect(parsed.tabletMeta?.usesRemaining).toBe(1);
     expect(parsed.explicits).toEqual(["First line", "Second line"]);
     expect(parsed.implicits).toEqual([]);
+  });
+
+  it("normalizes thousands separators and decimal commas on property lines only", () => {
+    expect(normalisePropertyNumber("1,234")).toBe("1234");
+    expect(normalisePropertyNumber("1,29")).toBe("1.29");
+    expect(normalisePropertyNumber("1,234,56")).toBe("1234.56");
+    expect(normalisePropertyNumber("10-20, 30-40")).toBe("10-20, 30-40");
+
+    const armourRaw = `Item Class: Body Armours
+Rarity: Rare
+Iron Shell
+Ornate Plate
+--------
+Armour: 1,234 (augmented)
+Evasion Rating: 2,450
+Energy Shield: 1,042
+--------
+Item Level: 82
+--------
++1,200 to Armour`;
+    const parsedArmour = parsePoe2Item(armourRaw);
+    expect(parsedArmour.defences).toEqual({
+      armour: 1234,
+      evasion: 2450,
+      energyShield: 1042,
+    });
+    // Mod lines are never mutated by property-number normalization
+    expect(parsedArmour.explicits).toEqual(["+1,200 to Armour"]);
+
+    const weaponRaw = `Item Class: Bows
+Rarity: Rare
+Storm Wing
+Warmonger Bow
+--------
+Physical Damage: 1,200-1,500 (augmented)
+Elemental Damage: 10-20, 30-40 (augmented)
+Critical Hit Chance: 7,5%
+Attacks per Second: 1,29 (augmented)
+--------
+Item Level: 82`;
+    const metrics = extractItemHeaderMetrics(weaponRaw);
+    expect(metrics.aps).toBe(1.29);
+    expect(metrics.critChance).toBe(7.5);
+    expect(metrics.physAvg).toBe(1350);
+    expect(metrics.eleAvg).toBe(50);
+    expect(metrics.pdps).toBe(1741.5);
+  });
+
+  it("strips zero-width spaces (\\u200B), sets twiceCorrupted with corrupted: true, and parses Ward defence", () => {
+    const raw = `\u200BItem Class: Helmets\u200B
+Rarity: Rare
+Ward Crest
+Runic Crown
+--------
+Ward: 1,240 (augmented)
+--------
+Item Level: 82
+--------
+Twice Corrupted
+--------
++45 to maximum Life`;
+
+    const parsed = parsePoe2Item(raw);
+    expect(parsed.itemClass).toBe("Helmets");
+    expect(parsed.rarity).toBe("rare");
+    expect(parsed.name).toBe("Ward Crest");
+    expect(parsed.baseType).toBe("Runic Crown");
+    expect(parsed.defences?.ward).toBe(1240);
+    expect(parsed.corrupted).toBe(true);
+    expect(parsed.twiceCorrupted).toBe(true);
+    expect(parsed.explicits).toEqual(["+45 to maximum Life"]);
   });
 });

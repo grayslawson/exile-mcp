@@ -258,6 +258,26 @@ export function effectiveTierCeiling(tier: RateLimitTierState): number {
   return Math.max(1, tier.maxHits - safetyMargin);
 }
 
+function countActiveExternalHits(tier: RateLimitTierState, nowMs: number): number {
+  if (tier.externalHits <= 0 || tier.periodSec <= 0) return 0;
+  const periodMs = tier.periodSec * 1000;
+  if (nowMs < tier.observedAtMs) return tier.externalHits;
+  const elapsed = nowMs - tier.observedAtMs;
+  if (elapsed >= periodMs) return 0;
+  return Math.ceil(tier.externalHits * Math.max(0, 1 - elapsed / periodMs));
+}
+
+function pushExternalHitExpirations(expirations: number[], tier: RateLimitTierState, nowMs: number): void {
+  if (tier.externalHits <= 0 || tier.periodSec <= 0) return;
+  const periodMs = tier.periodSec * 1000;
+  for (let k = 1; k <= tier.externalHits; k++) {
+    const expiresAt = tier.observedAtMs + Math.ceil((k / tier.externalHits) * periodMs);
+    if (expiresAt > nowMs) {
+      expirations.push(expiresAt);
+    }
+  }
+}
+
 export function countTierUsage(state: PolicyRateState, tier: RateLimitTierState, nowMs: number): number {
   const periodMs = tier.periodSec * 1000;
   const windowStart = nowMs - periodMs;
@@ -267,8 +287,7 @@ export function countTierUsage(state: PolicyRateState, tier: RateLimitTierState,
       localCount++;
     }
   }
-  const extActive = tier.externalHits > 0 && tier.observedAtMs + periodMs > nowMs ? tier.externalHits : 0;
-  return localCount + extActive;
+  return localCount + countActiveExternalHits(tier, nowMs);
 }
 
 export function computeTierWaitMs(state: PolicyRateState, nowMs: number): number {
@@ -289,12 +308,7 @@ export function computeTierWaitMs(state: PolicyRateState, nowMs: number): number
         expirations.push(hit.ts + periodMs);
       }
     }
-    const extExpiresAt = tier.observedAtMs + periodMs;
-    if (tier.externalHits > 0 && extExpiresAt > nowMs) {
-      for (let k = 0; k < tier.externalHits; k++) {
-        expirations.push(extExpiresAt);
-      }
-    }
+    pushExternalHitExpirations(expirations, tier, nowMs);
     const ceiling = effectiveTierCeiling(tier);
     if (expirations.length >= ceiling) {
       expirations.sort((a, b) => a - b);
@@ -838,12 +852,7 @@ export function canAffordBudget(
           expirations.push(hit.ts + periodMs);
         }
       }
-      const extExpiresAt = tier.observedAtMs + periodMs;
-      if (tier.externalHits > 0 && extExpiresAt > nowMs) {
-        for (let k = 0; k < tier.externalHits; k++) {
-          expirations.push(extExpiresAt);
-        }
-      }
+      pushExternalHitExpirations(expirations, tier, nowMs);
       expirations.sort((a, b) => a - b);
       const deficit = needed - remaining;
       const waitForIdx = Math.min(expirations.length - 1, deficit - 1);

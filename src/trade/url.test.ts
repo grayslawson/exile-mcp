@@ -5,11 +5,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import { pricePoe2Item } from "../economy/pricing.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import {
+  applyContextStatDisambiguation,
   buildTrade2ExchangeUrl,
   buildTrade2SearchUrl,
   clearTrade2AllocateStatsRegistry,
   clearTrade2DynamicStatsRegistry,
+  consolidateTrade2StatBuckets,
+  CONTEXT_STAT_DISAMBIGUATION_RULES,
+  deduplicateCountFracturedOverlaps,
   DEFAULT_POE2_LEAGUE,
+  estimateTrade2QueryComplexity,
+  extractStatValueFromTemplate,
   getTrade2SkillLevelCap,
   registerTrade2AllocateStats,
   registerTrade2DynamicStats,
@@ -18,6 +24,7 @@ import {
   resolveTrade2StatId,
   resolveTradeLeague,
 } from "./url.js";
+import { buildDirectItemTradeUrl } from "./itemUrl.js";
 
 const origPoeLeague = process.env.POE_LEAGUE;
 const origPoe2League = process.env.POE2_LEAGUE;
@@ -1243,5 +1250,331 @@ describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
     } finally {
       clearTrade2DynamicStatsRegistry();
     }
+  });
+});
+
+describe("extractStatValueFromTemplate, twin stat IDs, loose-match guards, and stat_candidates", () => {
+  it("aligns mod values against # holes vs literals and averages # to # ranges", () => {
+    expect(
+      extractStatValueFromTemplate(
+        "Every 3 seconds, Recover 20% of maximum Life",
+        "Every 3 seconds, Recover #% of maximum Life",
+      ),
+    ).toBe(20);
+    expect(extractStatValueFromTemplate("Adds 10 to 20 Fire Damage", "Adds # to # Fire Damage")).toBe(15);
+    expect(extractStatValueFromTemplate("Adds 5 to 12 Physical Damage", "Adds # to # Physical Damage")).toBe(8.5);
+    expect(extractStatValueFromTemplate("-10% to Fire Resistance", "+#% to Fire Resistance")).toBe(-10);
+    expect(extractStatValueFromTemplate("10(8-12)% increased Attack Speed", "#% increased Attack Speed")).toBe(10);
+    expect(extractStatValueFromTemplate("Cannot be Frozen", "Cannot be Frozen")).toBeUndefined();
+    expect(
+      extractStatValueFromTemplate(
+        "Every 3 seconds, Recover 20% of maximum Life",
+        "Every 3 seconds, Recover #% of maximum Life",
+      ),
+    ).not.toBe(3);
+  });
+
+  it("emits count >= 1 for twin dynamic stat IDs sharing identical text and domain", () => {
+    try {
+      registerTrade2DynamicStats([
+        { id: "explicit.stat_9000001", text: "# to Echoing Spirit" },
+        { id: "explicit.stat_9000002", text: "# to Echoing Spirit" },
+      ]);
+      const resolved = resolveTrade2StatId("+30 to Echoing Spirit");
+      expect(resolved?.ids).toEqual(["explicit.stat_9000001", "explicit.stat_9000002"]);
+
+      const built = buildTrade2SearchUrl({
+        category: "accessory.amulet",
+        stats: [{ text: "# to Echoing Spirit", min: 30 }],
+      });
+      const groups = (
+        built.query as {
+          query: {
+            stats: Array<{ type: string; value?: { min?: number }; filters: Array<{ id: string; value?: { min?: number } }> }>;
+          };
+        }
+      ).query.stats;
+      expect(groups).toEqual([
+        {
+          type: "count",
+          value: { min: 1 },
+          filters: [
+            { id: "explicit.stat_9000001", value: { min: 30 } },
+            { id: "explicit.stat_9000002", value: { min: 30 } },
+          ],
+        },
+      ]);
+      expect(built.resolved_stats?.[0]?.ids).toEqual(["explicit.stat_9000001", "explicit.stat_9000002"]);
+
+      // Exclude puts both twins in the NOT group so neither can appear.
+      const excl = buildTrade2SearchUrl({
+        category: "accessory.amulet",
+        exclude_stats: ["# to Echoing Spirit"],
+      });
+      const exclGroups = (
+        excl.query as { query: { stats: Array<{ type: string; filters: Array<{ id: string }> }> } }
+      ).query.stats;
+      expect(exclGroups).toEqual([
+        {
+          type: "not",
+          filters: [{ id: "explicit.stat_9000001" }, { id: "explicit.stat_9000002" }],
+        },
+      ]);
+    } finally {
+      clearTrade2DynamicStatsRegistry();
+    }
+  });
+
+  it("enforces % parity, increased/reduced direction checks, and maximum meaning on resist/block in fuzzy fallback", () => {
+    // % vs flat mismatch must not fuzzy-match across domains
+    expect(resolveTrade2StatId("#% to maximum Life")).toBeNull();
+    expect(resolveTrade2StatId("#% to Spirit")).toBeNull();
+    // Direction mismatch ("reduced" vs "increased") now uses negative-polarity fallback instead of fuzzy-matching
+    expect(resolveTrade2StatId("#% reduced Attack Speed")).toMatchObject({
+      id: "explicit.stat_681332047",
+      text: "#% increased Attack Speed",
+      negateBounds: true,
+    });
+    expect(resolveTrade2StatId("#% reduced Movement Speed")).toMatchObject({
+      id: "explicit.stat_2250533757",
+      text: "#% increased Movement Speed",
+      negateBounds: true,
+    });
+    // Official stats that already say "reduced" match directly without negateBounds
+    expect(resolveTrade2StatId("#% reduced Mana Cost of Skills")?.negateBounds).toBeUndefined();
+    // "maximum" on resistance/block must not collapse to base resistance/block
+    expect(resolveTrade2StatId("#% to maximum Fire Resistance")?.id).not.toBe("explicit.stat_3372524247");
+    expect(resolveTrade2StatId("#% to maximum Block Chance")?.id).not.toBe("explicit.stat_4147897060");
+  });
+
+  it("surfaces offline stat_candidates on Trade2LinkResult when a stat fails resolution", () => {
+    const res = buildTrade2SearchUrl({
+      category: "accessory.ring",
+      stats: ["+% to Cosmic Fire Resistance"],
+    });
+    expect(res.unresolved_stats).toEqual(["+% to Cosmic Fire Resistance"]);
+    expect(res.stat_candidates?.["+% to Cosmic Fire Resistance"]?.length).toBeGreaterThan(0);
+    expect(res.stat_candidates?.["+% to Cosmic Fire Resistance"]?.length).toBeLessThanOrEqual(3);
+    expect(res.stat_candidates?.["+% to Cosmic Fire Resistance"]?.[0]).toMatchObject({
+      id: expect.any(String),
+      text: expect.any(String),
+      score: expect.any(Number),
+    });
+    // Raw unknown IDs yield no wording candidates
+    const rawRes = buildTrade2SearchUrl({
+      category: "accessory.ring",
+      stats: ["explicit.stat_1234567890987654"],
+    });
+    expect(rawRes.unresolved_stats).toEqual(["explicit.stat_1234567890987654"]);
+    expect(rawRes.stat_candidates).toBeUndefined();
+  });
+
+  it("flips min/max bounds via negative-polarity fallback and defaults buildDirectItemTradeUrl to securable", () => {
+    const built = buildTrade2SearchUrl({
+      category: "accessory.ring",
+      stats: [{ text: "#% reduced Movement Speed", min: 5, max: 15 }],
+    });
+    const stats = (built.query.query as { stats: Array<{ filters: Array<Record<string, unknown>> }> }).stats;
+    expect(stats[0]?.filters[0]).toEqual({
+      id: "explicit.stat_2250533757",
+      value: { min: -15, max: -5 },
+    });
+
+    const directUrl = buildDirectItemTradeUrl({
+      baseType: "Gold Ring",
+      account: "seller",
+      explicitMods: ["+35% to Fire Resistance"],
+      implicits: [],
+    });
+    const decoded = JSON.parse(decodeURIComponent(directUrl.split("?q=")[1]!));
+    expect(decoded.query.status).toEqual({ option: "securable" });
+  });
+
+  it("deduplicates overlapping fractured entries inside count groups while keeping distinct thresholds", () => {
+    const deduped = deduplicateCountFracturedOverlaps([
+      { id: "explicit.stat_3299347043", value: { min: 80 } },
+      { id: "fractured.stat_3299347043", value: { min: 80 } },
+      { id: "fractured.stat_3299347043", value: { min: 100 } },
+      { id: "explicit.stat_3372524247", value: { min: 30, max: 40 } },
+      { id: "fractured.stat_3372524247", value: { min: 30, max: 40 } },
+      { id: "fractured.stat_3372524247", value: { min: 30, max: 40 }, disabled: true },
+    ]);
+    expect(deduped).toEqual([
+      { id: "explicit.stat_3299347043", value: { min: 80 } },
+      { id: "fractured.stat_3299347043", value: { min: 100 } },
+      { id: "explicit.stat_3372524247", value: { min: 30, max: 40 } },
+      { id: "fractured.stat_3372524247", value: { min: 30, max: 40 }, disabled: true },
+    ]);
+  });
+
+  it("estimates query complexity and consolidates unbounded elemental resists & attributes into pseudos", () => {
+    const payload = {
+      query: {
+        stats: [
+          {
+            type: "weight",
+            filters: [
+              { id: "explicit.stat_3372524247", value: { weight: 1 } },
+              { id: "explicit.stat_4220027924", value: { weight: 1 } },
+              { id: "explicit.stat_1671376347", value: { weight: 1 } },
+              { id: "explicit.stat_4080418644", value: { weight: 1 } },
+              { id: "explicit.stat_3261801346", value: { weight: 1 } },
+              { id: "explicit.stat_3299347043", value: { weight: 2 } },
+            ],
+          },
+          {
+            type: "count",
+            value: { min: 1 },
+            filters: [
+              { id: "explicit.stat_3372524247" },
+              { id: "fractured.stat_3372524247" },
+              { id: "explicit.stat_4220027924" },
+            ],
+          },
+          {
+            type: "count",
+            value: { min: 2 },
+            filters: [
+              { id: "explicit.stat_3372524247" },
+              { id: "explicit.stat_4220027924" },
+            ],
+          },
+        ],
+      },
+    };
+    const before = estimateTrade2QueryComplexity(payload);
+    expect(before.hasWeightGroup).toBe(true);
+    expect(before.exceedsSoftBudget).toBe(true);
+
+    const consolidated = consolidateTrade2StatBuckets(payload) as {
+      query: { stats: Array<{ type: string; filters: Array<Record<string, unknown>> }> };
+    };
+    const after = estimateTrade2QueryComplexity(consolidated);
+    expect(after.score).toBeLessThan(before.score);
+
+    expect(consolidated.query.stats[0]!.filters).toEqual([
+      { id: "pseudo.pseudo_total_elemental_resistance", value: { weight: 1 } },
+      { id: "pseudo.pseudo_total_attributes", value: { weight: 1 } },
+      { id: "explicit.stat_3299347043", value: { weight: 2 } },
+    ]);
+    // count min: 1 folded & fractured duplicate removed
+    expect(consolidated.query.stats[1]!.filters).toEqual([
+      { id: "pseudo.pseudo_total_elemental_resistance" },
+    ]);
+    // count min: 2 preserved so semantics stay intact
+    expect(consolidated.query.stats[2]!.filters).toHaveLength(2);
+  });
+
+  it("supports extended crit/aps sorts and validated stat.explicit.stat_<id>[:asc|desc] sorts", () => {
+    expect(resolveTrade2Sort("crit")).toEqual({ option: "crit_desc", sortObj: { crit: "desc" } });
+    expect(resolveTrade2Sort("crit_desc")).toEqual({ option: "crit_desc", sortObj: { crit: "desc" } });
+    expect(resolveTrade2Sort("aps")).toEqual({ option: "aps_desc", sortObj: { aps: "desc" } });
+    expect(resolveTrade2Sort("aps_desc")).toEqual({ option: "aps_desc", sortObj: { aps: "desc" } });
+    expect(resolveTrade2Sort("stat.explicit.stat_3299347043")).toEqual({
+      option: "stat.explicit.stat_3299347043",
+      sortObj: { "stat.explicit.stat_3299347043": "desc" },
+    });
+    expect(resolveTrade2Sort("stat.explicit.stat_3299347043:asc")).toEqual({
+      option: "stat.explicit.stat_3299347043",
+      sortObj: { "stat.explicit.stat_3299347043": "asc" },
+    });
+    expect(resolveTrade2Sort("stat.explicit.stat_3299347043:desc")).toEqual({
+      option: "stat.explicit.stat_3299347043",
+      sortObj: { "stat.explicit.stat_3299347043": "desc" },
+    });
+    // Invalid forms fall back to price_asc with a warning
+    const badDomain = resolveTrade2Sort("stat.implicit.stat_3299347043");
+    expect(badDomain.option).toBe("price_asc");
+    expect(badDomain.warning).toContain("Unrecognized sort");
+    const badDigits = resolveTrade2Sort("stat.explicit.stat_abc");
+    expect(badDigits.option).toBe("price_asc");
+    expect(badDigits.warning).toContain("Unrecognized sort");
+  });
+
+  it("disambiguates stat IDs declaratively across Jewels, Waystones/Tablets, Overseer Tablets, Flasks/Charms, and itemUrl", () => {
+    expect(CONTEXT_STAT_DISAMBIGUATION_RULES.length).toBeGreaterThan(10);
+
+    // Jewels vs non-Jewels (Allocates + local->global)
+    expect(
+      applyContextStatDisambiguation("enchant.stat_2954116742|2511", { category: "jewel", baseType: "Ruby" }),
+    ).toBe("explicit.stat_2954116742|2511");
+    expect(
+      applyContextStatDisambiguation("explicit.stat_2954116742|2511", { category: "accessory.amulet" }),
+    ).toBe("enchant.stat_2954116742|2511");
+    expect(
+      applyContextStatDisambiguation("explicit.stat_210067635", { itemClass: "Jewels", baseType: "Emerald" }),
+    ).toBe("explicit.stat_681332047");
+    expect(
+      applyContextStatDisambiguation("fractured.stat_210067635", { itemClass: "Jewels", baseType: "Emerald" }),
+    ).toBe("fractured.stat_681332047");
+
+    // Waystones / Overseer Tablet / other Tablets never keep weapon/armour-local IDs
+    expect(
+      applyContextStatDisambiguation("explicit.stat_1509134228", { category: "map.waystone" }),
+    ).toBe("explicit.stat_1310194496");
+    expect(
+      applyContextStatDisambiguation("explicit.stat_4015621042", { category: "map.tablet", baseType: "Overseer Tablet" }),
+    ).toBe("explicit.stat_2482852589");
+    expect(
+      applyContextStatDisambiguation("explicit.stat_2375316951", { category: "map.tablet", baseType: "Breach Tablet" }),
+    ).toBe("explicit.stat_587431675");
+
+    // Flasks vs Charms vs Belts
+    expect(
+      applyContextStatDisambiguation("explicit.stat_2481353198", { itemClass: "Life Flasks", baseType: "Ultimate Life Flask" }),
+    ).toBe("explicit.stat_4147897060");
+    expect(
+      applyContextStatDisambiguation("explicit.stat_2481353198", { itemClass: "Charms", baseType: "Thawing Charm" }),
+    ).toBe("explicit.stat_4147897060");
+    expect(
+      applyContextStatDisambiguation("explicit.stat_2582079000", { category: "accessory.belt", baseType: "Plate Belt" }),
+    ).toBe("implicit.stat_1416292992");
+    expect(
+      applyContextStatDisambiguation("implicit.stat_1416292992", { itemClass: "Charms", baseType: "Thawing Charm" }),
+    ).toBe("explicit.stat_2582079000");
+
+    // Equipment local promotion + Sanctum Relic movement speed
+    expect(
+      applyContextStatDisambiguation("explicit.stat_681332047", { category: "weapon.bow", baseType: "Warmonger Bow" }),
+    ).toBe("explicit.stat_210067635");
+    expect(
+      applyContextStatDisambiguation("explicit.stat_2250533757", { itemClass: "Relics", baseType: "Amphora Relic" }),
+    ).toBe("sanctum.stat_1416455556");
+    expect(
+      applyContextStatDisambiguation("sanctum.stat_1416455556", { category: "armour.boots" }),
+    ).toBe("explicit.stat_2250533757");
+
+    // itemUrl invokes context disambiguation using itemClass/baseType/uniqueName
+    const beltUrl = buildDirectItemTradeUrl(
+      {
+        itemClass: "Belts",
+        baseType: "Plate Belt",
+        account: "Seller#1234",
+        explicitMods: ["Has 2 Charm Slots", "+30% to Fire Resistance"],
+        implicits: [],
+      },
+      "Conquerors of Wraeclast",
+    );
+    const beltQuery = JSON.parse(decodeURIComponent(beltUrl.split("?q=")[1]!)) as {
+      query: { stats: Array<{ filters: Array<{ id: string }> }> };
+    };
+    const beltIds = beltQuery.query.stats[0]?.filters.map((f) => f.id) ?? [];
+    expect(beltIds).toContain("implicit.stat_1416292992");
+
+    const relicUrl = buildDirectItemTradeUrl(
+      {
+        itemClass: "Relics",
+        baseType: "Amphora Relic",
+        account: "Seller#1234",
+        explicitMods: ["10% increased Movement Speed"],
+        implicits: [],
+      },
+      "Conquerors of Wraeclast",
+    );
+    const relicQuery = JSON.parse(decodeURIComponent(relicUrl.split("?q=")[1]!)) as {
+      query: { stats: Array<{ filters: Array<{ id: string }> }> };
+    };
+    const relicIds = relicQuery.query.stats[0]?.filters.map((f) => f.id) ?? [];
+    expect(relicIds).toContain("sanctum.stat_1416455556");
   });
 });

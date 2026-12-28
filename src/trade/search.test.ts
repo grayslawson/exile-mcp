@@ -16,9 +16,11 @@ import {
   isTrade2ComplexityError,
   normalizeTrade2Item,
   parseRateLimitHeaders,
+  relaxTrade2QueryStatRanges,
   resetTrade2RateLimitState,
   resetTradeRateLimitState,
   sanitizeDirectAccountForUrl,
+  scoreItemLocally,
   searchTrade2,
   TRADE2_STATS_NEGATIVE_TTL_MS,
   TRADE2_STATS_TTL_MS,
@@ -2789,6 +2791,147 @@ describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
     expect(res.warnings.some((w) => /Prefer trade_url over per-item direct_url/i.test(w))).toBe(true);
     for (const w of res.warnings) {
       expect(checkPoe2Copy(w).ok).toBe(true);
+    }
+  });
+
+  it("relaxTrade2QueryStatRanges preserves small integer floors (< 10) while relaxing integers >= 10 and floats", () => {
+    const payload = {
+      query: {
+        stats: [
+          {
+            type: "and",
+            filters: [
+              { id: "explicit.stat_124131830", value: { min: 4 } }, // +4 to Level of all Spell Skills (preserve!)
+              { id: "explicit.stat_681332047", value: { min: 10, max: 25 } }, // integer >= 10 (relax!)
+              { id: "explicit.stat_731781020", value: { min: 1.5 } }, // float (relax!)
+              { id: "explicit.stat_2923486259", value: { min: 20, weight: 2 } }, // weight preserved, min relaxed
+            ],
+          },
+        ],
+        filters: {
+          equipment_filters: {
+            filters: {
+              ar: { min: 1 }, // sentinel integer < 10 (preserve!)
+              dps: { min: 450 }, // integer >= 10 (relax!)
+            },
+          },
+        },
+      },
+    };
+
+    const relaxed = relaxTrade2QueryStatRanges(payload) as {
+      query: {
+        stats: Array<{ filters: Array<{ id: string; value?: Record<string, number> }> }>;
+        filters: { equipment_filters: { filters: Record<string, Record<string, number>> } };
+      };
+    };
+    const statFilters = relaxed.query.stats[0]!.filters;
+    expect(statFilters[0]).toEqual({ id: "explicit.stat_124131830", value: { min: 4 } });
+    expect(statFilters[1]).toEqual({ id: "explicit.stat_681332047" });
+    expect(statFilters[2]).toEqual({ id: "explicit.stat_731781020" });
+    expect(statFilters[3]).toEqual({ id: "explicit.stat_2923486259", value: { weight: 2 } });
+    expect(relaxed.query.filters.equipment_filters.filters.ar).toEqual({ min: 1 });
+    expect(relaxed.query.filters.equipment_filters.filters.dps).toEqual({});
+  });
+
+  it("consolidates unbounded elemental res/attributes before dropping weighted stats and scores pseudo_total_attributes", async () => {
+    const sentBodies: Array<Record<string, unknown>> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/search/")) {
+        sentBodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ id: "Q_CONSOL", total: 1, result: ["id_c1"] }), { status: 200 });
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                id: "id_c1",
+                listing: { price: { amount: 20, currency: "exalted", type: "~price" } },
+                item: {
+                  name: "Test Ring",
+                  typeLine: "Gold Ring",
+                  ilvl: 82,
+                  explicitMods: ["+30% to Fire Resistance", "+25 to Strength", "+20 to Dexterity"],
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const res = await searchTrade2(
+      {
+        league: "conquerors",
+        category: "accessory.ring",
+        weighted_stats: [
+          { id: "explicit.stat_3372524247", weight: 1 },
+          { id: "explicit.stat_4220027924", weight: 1 },
+          { id: "explicit.stat_1671376347", weight: 1 },
+          { id: "explicit.stat_4080418644", weight: 1 },
+          { id: "explicit.stat_3261801346", weight: 1 },
+          { id: "explicit.stat_3299347043", weight: 2 },
+          { id: "explicit.stat_2923486259", weight: 1.5 },
+          { id: "explicit.stat_3917489142", weight: 1.2 },
+        ],
+      },
+      { fetchImpl: mockFetch, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(res.total).toBe(1);
+    const sentStats = (sentBodies[0] as { query: { stats: Array<{ type: string; filters: Array<{ id: string }> }> } }).query.stats;
+    const countGroup = sentStats.find((g) => g.type === "count")!;
+    expect(countGroup.filters.some((f) => f.id === "pseudo.pseudo_total_elemental_resistance")).toBe(true);
+    expect(countGroup.filters.some((f) => f.id === "pseudo.pseudo_total_attributes")).toBe(true);
+    expect(countGroup.filters.some((f) => f.id === "explicit.stat_3299347043")).toBe(true);
+
+    const scored = scoreItemLocally(res.items[0]!, [{ id: "pseudo.pseudo_total_attributes", weight: 1 }]);
+    expect(scored.weighted_score).toBe(45);
+  });
+
+  it("retries consolidated weighted query before dropping weights on signed-in complexity rejection", async () => {
+    process.env.EXILE_MCP_POESESSID = "valid-session-token-for-consolidation-test";
+    const sentBodies: Array<Record<string, unknown>> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/search/")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        sentBodies.push(body);
+        if (sentBodies.length === 1) {
+          return new Response(JSON.stringify({ error: { message: "Query is too complex" } }), { status: 400 });
+        }
+        return new Response(JSON.stringify({ id: "Q_CONSOL_OK", total: 0, result: [] }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    try {
+      const res = await searchTrade2(
+        {
+          league: "conquerors",
+          category: "accessory.ring",
+          weighted_stats: [
+            { id: "explicit.stat_3372524247", weight: 1 },
+            { id: "explicit.stat_4220027924", weight: 1 },
+            { id: "explicit.stat_4080418644", weight: 1 },
+            { id: "explicit.stat_3261801346", weight: 1 },
+          ],
+        },
+        { fetchImpl: mockFetch, noCache: true, sleepImpl: async () => {} },
+      );
+      expect(sentBodies).toHaveLength(2);
+      const retryStats = (sentBodies[1] as { query: { stats: Array<{ type: string; filters: Array<{ id: string }> }> } }).query.stats;
+      expect(retryStats[0]?.type).toBe("weight");
+      expect(retryStats[0]?.filters.map((f) => f.id)).toEqual([
+        "pseudo.pseudo_total_elemental_resistance",
+        "pseudo.pseudo_total_attributes",
+      ]);
+      expect(res.warnings.some((w) => /Consolidated unbounded elemental resistance\/attribute/i.test(w))).toBe(true);
+    } finally {
+      delete process.env.EXILE_MCP_POESESSID;
     }
   });
 });

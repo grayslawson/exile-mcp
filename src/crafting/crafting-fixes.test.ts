@@ -2,13 +2,20 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { clearModPoolCache, resolveBundledModPool } from "../data/pools.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { POE2_REMOVED_RUNES, POE2_RUNES_AND_CORES, solveResistAndAttrGaps } from "../pob/runes.js";
 import { computeCraftPlan } from "./mdp.js";
 import { adviseMidCraft } from "./midcraft.js";
-import { computeCraftOdds } from "./odds.js";
+import { computeCraftOdds, LEVER_MIN_LEVEL, resolveLeverMinLevel } from "./odds.js";
+import { parseScoutPriceItems } from "../meta/fetchers.js";
+import {
+  NinjaClient,
+  NINJA_EXCHANGE_TIMEOUT_MS,
+  resolveExaltedPairPrice,
+} from "../meta/ninjaClient.js";
+import type { ModPoolSpec } from "../types.js";
 import { matchModLineToTier, parsePoe2Item } from "./parser.js";
 import { DEFAULT_CRAFT_PRICES, solveCraftSspMdp, sspStateKey } from "./ssp.js";
 
@@ -1573,5 +1580,286 @@ describe("report.md crafting regressions (a, b, c)", () => {
       expect(step.hit_prob).toBeGreaterThan(0);
       expect(step.notes).not.toMatch(/1000000000/);
     }
+  });
+});
+
+const WAVE3A_MINI_POOL: ModPoolSpec = {
+  itemClass: "Boots (INT)",
+  maxPrefixes: 3,
+  maxSuffixes: 3,
+  tiers: [
+    {
+      id: "Life1",
+      group: "IncreasedLife",
+      name: "Healthy",
+      text: "+# to maximum Life",
+      side: "prefix",
+      ilvl: 54,
+      weight: 1000,
+      tier: 1,
+      ranges: [{ text: "+# to maximum Life", min: 80, max: 99 }],
+    },
+    {
+      id: "ES1",
+      group: "EnergyShield",
+      name: "Resplendent",
+      text: "+# to maximum Energy Shield",
+      side: "prefix",
+      ilvl: 60,
+      weight: 3000,
+      tier: 1,
+      ranges: [{ text: "+# to maximum Energy Shield", min: 50, max: 65 }],
+    },
+    {
+      id: "FireRes1",
+      group: "FireResistance",
+      name: "of the Magma",
+      text: "+#% to Fire Resistance",
+      side: "suffix",
+      ilvl: 52,
+      weight: 2000,
+      tier: 1,
+      ranges: [{ text: "+#% to Fire Resistance", min: 36, max: 40 }],
+    },
+    {
+      id: "ColdRes1",
+      group: "ColdResistance",
+      name: "of the Ice",
+      text: "+#% to Cold Resistance",
+      side: "suffix",
+      ilvl: 52,
+      weight: 2000,
+      tier: 1,
+      ranges: [{ text: "+#% to Cold Resistance", min: 36, max: 40 }],
+    },
+    {
+      id: "DesMS",
+      group: "DesecratedMS",
+      name: "Abyssal Step",
+      text: "#% increased Movement Speed",
+      side: "prefix",
+      ilvl: 50,
+      weight: 1,
+      weightKnown: false,
+      influence: "Desecrated",
+      tier: 1,
+      ranges: [{ text: "#% increased Movement Speed", min: 30, max: 35 }],
+    },
+    {
+      id: "DesLow",
+      group: "DesecratedLow",
+      name: "Dusty",
+      text: "+# to Armour",
+      side: "prefix",
+      ilvl: 20,
+      weight: 1,
+      weightKnown: false,
+      influence: "Desecrated",
+      tier: 2,
+      ranges: [{ text: "+# to Armour", min: 10, max: 20 }],
+    },
+  ],
+};
+
+describe("odds.ts Wave 3A fixes", () => {
+  it("recognizes all Preserved/Ancient Bones including Rib with correct minModLevel and no attribute false positive", () => {
+    expect(LEVER_MIN_LEVEL.preserved_rib).toBe(0);
+    expect(LEVER_MIN_LEVEL.ancient_rib).toBe(40);
+    expect(LEVER_MIN_LEVEL.preserved_jawbone).toBe(0);
+    expect(LEVER_MIN_LEVEL.ancient_jawbone).toBe(40);
+    expect(LEVER_MIN_LEVEL.preserved_collarbone).toBe(0);
+    expect(LEVER_MIN_LEVEL.ancient_collarbone).toBe(40);
+
+    expect(resolveLeverMinLevel("Ancient Rib")).toEqual({
+      lever: "ancient_rib",
+      minModLevel: 40,
+      isDesecrate: true,
+    });
+    expect(resolveLeverMinLevel("Preserved Rib")).toEqual({
+      lever: "preserved_rib",
+      minModLevel: 0,
+      isDesecrate: true,
+    });
+    expect(resolveLeverMinLevel("Ancient Jawbone")).toEqual({
+      lever: "ancient_jawbone",
+      minModLevel: 40,
+      isDesecrate: true,
+    });
+    expect(resolveLeverMinLevel("Ancient Collarbone")).toEqual({
+      lever: "ancient_collarbone",
+      minModLevel: 40,
+      isDesecrate: true,
+    });
+    expect(resolveLeverMinLevel("attribute_catalyst").isDesecrate).toBe(false);
+
+    const ancRes = computeCraftOdds({
+      pool: WAVE3A_MINI_POOL,
+      ilvl: 82,
+      target: "Movement Speed",
+      lever: "Ancient Rib",
+    });
+    expect(ancRes.minModLevel).toBe(40);
+    expect(ancRes.hitProbability).toBe(1);
+    expect(ancRes.desecratedWeightsEstimated).toBe(true);
+  });
+
+  it("computes exact two-step Chaos Orb odds for full 6-mod and asymmetric items", () => {
+    const fullItem = computeCraftOdds({
+      pool: WAVE3A_MINI_POOL,
+      ilvl: 82,
+      target: "+# to maximum Life",
+      lever: "Chaos Orb",
+      usedPrefixes: 3,
+      usedSuffixes: 3,
+      maxPrefixes: 3,
+      maxSuffixes: 3,
+      removablePrefixes: 2,
+      removableSuffixes: 1,
+    });
+    expect(fullItem.hitProbability).toBeCloseTo(1 / 6, 8);
+    expect(fullItem.provenance).toMatch(/two-step Chaos Orb/i);
+
+    const asym = computeCraftOdds({
+      pool: WAVE3A_MINI_POOL,
+      ilvl: 82,
+      target: "+# to maximum Life",
+      lever: "chaos",
+      usedPrefixes: 3,
+      usedSuffixes: 2,
+      maxPrefixes: 3,
+      maxSuffixes: 3,
+      removablePrefixes: 1,
+      removableSuffixes: 1,
+    });
+    expect(asym.hitProbability).toBeCloseTo(0.0625, 8);
+
+    const withOmen = computeCraftOdds({
+      pool: WAVE3A_MINI_POOL,
+      ilvl: 82,
+      target: "+# to maximum Life",
+      lever: "chaos",
+      omen: "omen_of_sinistral_erasure",
+      openPrefixes: 1,
+      openSuffixes: 1,
+      removablePrefixes: 2,
+      removableSuffixes: 2,
+    });
+    expect(withOmen.hitProbability).toBeCloseTo(0.25, 8);
+  });
+
+  it("discloses partialWeights and incompletePool when eligible tiers lack known positive weights", () => {
+    const partialPool: ModPoolSpec = {
+      itemClass: "Rings",
+      tiers: [
+        { id: "Known1", group: "Life", name: "Healthy", text: "+# to maximum Life", side: "prefix", ilvl: 40, weight: 1000, tier: 1 },
+        { id: "Known2", group: "Mana", name: "Azure", text: "+# to maximum Mana", side: "prefix", ilvl: 40, weight: 1000, tier: 1 },
+        { id: "UnknownTarget", group: "Special", name: "Mystic", text: "+# to Spirit", side: "prefix", ilvl: 50, weight: 0, weightKnown: false, tier: 1 },
+      ],
+    };
+
+    const hitKnown = computeCraftOdds({
+      pool: partialPool,
+      ilvl: 82,
+      target: "maximum Life",
+      lever: "exalt",
+    });
+    expect(hitKnown.partialWeights).toBe(true);
+    expect(hitKnown.incompletePool).toBeUndefined();
+    expect(hitKnown.warnings?.some((w) => /Partial weight data/i.test(w))).toBe(true);
+
+    const hitUnknownOnly = computeCraftOdds({
+      pool: partialPool,
+      ilvl: 82,
+      target: "Spirit",
+      lever: "exalt",
+    });
+    expect(hitUnknownOnly.partialWeights).toBe(true);
+    expect(hitUnknownOnly.incompletePool).toBe(true);
+    expect(hitUnknownOnly.weightSource).toBe("incomplete_base_pool");
+  });
+});
+
+describe("meta pricing Wave 3A fixes", () => {
+  it("uses PriceLogs volume-weighted median when CurrentQuantity < 10 and >= 2 solid days exist", () => {
+    const parsed = parseScoutPriceItems(
+      {
+        Items: [
+          {
+            Text: "Thin Omen",
+            ApiId: "thin-omen",
+            CurrentPrice: 999,
+            CurrentQuantity: 3,
+            PriceLogs: [
+              { Price: 100, Quantity: 40 },
+              { Price: 120, Quantity: 60 },
+              { Price: 500, Quantity: 2 },
+            ],
+          },
+          {
+            Text: "Liquid Orb",
+            ApiId: "liquid-orb",
+            CurrentPrice: 55,
+            CurrentQuantity: 250,
+            PriceLogs: [
+              { Price: 40, Quantity: 200 },
+              { Price: 42, Quantity: 200 },
+            ],
+          },
+        ],
+      },
+      "ritual",
+    );
+
+    expect(parsed[0]).toMatchObject({
+      name: "Thin Omen",
+      priceEx: 120,
+      priceBasis: "scout_weighted_median",
+    });
+    expect(parsed[1]).toMatchObject({
+      name: "Liquid Orb",
+      priceEx: 55,
+      priceBasis: "scout_spot",
+    });
+  });
+
+  it("supports poe.ninja economy exchange overview/details with 4s timeout cap and Exalted-pair resolution", async () => {
+    const seenUrls: string[] = [];
+    const mockFetch = vi.fn<typeof fetch>(async (input) => {
+      seenUrls.push(String(input));
+      if (String(input).includes("/overview")) {
+        return new Response(
+          JSON.stringify({ lines: [{ id: "divine", primaryValue: 1, volumePrimaryValue: 1000 }] }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({ pairs: [{ id: "exalted", rate: 150, volumePrimaryValue: 200 }] }),
+        { status: 200 },
+      );
+    });
+
+    const client = new NinjaClient({
+      fetchImpl: mockFetch,
+      rateLimitPerSec: 0,
+      lastGoodDir: null,
+    });
+
+    const overview = await client.fetchEconomyExchangeOverview("Forbidden Rites", "Currency", { timeoutMs: 20_000 });
+    expect(overview.lines).toHaveLength(1);
+    const details = await client.fetchEconomyExchangeDetails("Forbidden Rites", "Currency", "divine");
+    expect(details.pairs).toHaveLength(1);
+    expect(NINJA_EXCHANGE_TIMEOUT_MS).toBe(4_000);
+    expect(seenUrls[0]).toContain("/poe2/api/economy/exchange/current/overview");
+    expect(seenUrls[1]).toContain("/poe2/api/economy/exchange/current/details");
+
+    await client.fetchEconomyExchangeOverview("Forbidden Rites", "Currency");
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+
+    expect(
+      resolveExaltedPairPrice({ directExRate: 42, unitsPerHour: 1.5, divineRatioEx: 50 }),
+    ).toEqual({ priceEx: 42, priceBasis: "exalted_pair", unitsPerHour: 1.5 });
+    expect(
+      resolveExaltedPairPrice({ directExRate: 42, unitsPerHour: 0.4, divineRatioEx: 50 }),
+    ).toEqual({ priceEx: 50, priceBasis: "divine_ratio", unitsPerHour: 0.4 });
   });
 });
