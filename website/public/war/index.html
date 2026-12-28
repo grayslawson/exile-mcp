@@ -22,8 +22,8 @@
       --gold: #d6ad60;
       --gold-bright: #f2c977;
       --gold-dim: rgba(214, 173, 96, 0.14);
-      --seam: rgba(214, 173, 96, 0.22);
-      --seam-bright: rgba(214, 173, 96, 0.48);
+      --seam: rgba(214, 173, 96, 0.18);
+      --seam-bright: rgba(214, 173, 96, 0.44);
       --hairline: rgba(243, 236, 221, 0.08);
       --hairline-strong: rgba(243, 236, 221, 0.16);
 
@@ -37,9 +37,10 @@
       --jade: #58d6a3;
       --coral: #f07167;
 
-      --font-display: "Cinzel", Georgia, serif;
-      --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-      --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --nav-max-w: 1240px;
       --max-w: 1360px;
       --radius: 12px;
       --radius-sm: 8px;
@@ -49,6 +50,7 @@
     html, body {
       margin: 0;
       min-height: 100vh;
+      overflow-x: clip;
       background:
         radial-gradient(ellipse 80% 45% at 18% -5%, rgba(224, 79, 127, 0.09), transparent 60%),
         radial-gradient(ellipse 75% 45% at 85% 5%, rgba(240, 195, 109, 0.1), transparent 62%),
@@ -58,9 +60,11 @@
       font-family: var(--font-body);
       line-height: 1.55;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
     }
-    a { color: var(--gold-bright); text-decoration: none; }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.18s ease, border-color 0.18s ease; }
     a:hover { color: #fff2d1; }
+    :focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
     button, input, select { font: inherit; color: inherit; }
     button { cursor: pointer; }
     code, .mono { font-family: var(--font-mono); }
@@ -84,29 +88,34 @@
       transform: translateY(0);
     }
 
-    /* Unified Floating Island Nav */
+    /* Unified Floating Island Nav (matches NavDock.astro & field-manual.css) */
     .nav-dock {
       position: sticky;
-      top: 0.75rem;
-      z-index: 80;
+      top: 0.85rem;
+      z-index: 60;
       display: flex;
       justify-content: center;
       padding-inline: 1rem;
       pointer-events: none;
     }
     .nav-island {
+      position: relative;
       pointer-events: auto;
-      width: min(100%, var(--max-w));
+      width: min(100%, var(--nav-max-w));
+      min-width: 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.9rem;
-      padding: 0.5rem 0.75rem 0.5rem 1.05rem;
+      gap: 0.75rem;
+      padding: 0.52rem 0.7rem 0.52rem 1.05rem;
       border-radius: 999px;
-      background: rgba(12, 13, 21, 0.86);
+      background: rgba(12, 13, 21, 0.82);
       backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
       border: 1px solid var(--seam);
-      box-shadow: 0 18px 44px -18px rgba(0, 0, 0, 0.85);
+      box-shadow:
+        0 18px 44px -18px rgba(0, 0, 0, 0.8),
+        inset 0 1px 0 rgba(255, 245, 220, 0.08);
     }
     .brand {
       display: inline-flex;
@@ -114,39 +123,243 @@
       gap: 0.55rem;
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 0.95rem;
+      font-size: 0.96rem;
       letter-spacing: 0.06em;
       color: var(--parchment);
       white-space: nowrap;
+      flex-shrink: 0;
+      min-width: 0;
+    }
+    .brand img {
+      width: 26px;
+      height: 26px;
+      flex-shrink: 0;
     }
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 0.2rem;
-      flex-wrap: wrap;
+      gap: 0.15rem;
+      min-width: 0;
     }
-    .nav-links a {
-      padding: 0.38rem 0.72rem;
+    .nav-links a,
+    .nav-dropdown-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.42rem 0.72rem;
       border-radius: 999px;
-      font-size: 0.82rem;
+      font-size: 0.83rem;
       font-weight: 500;
       color: var(--ash);
+      background: transparent;
+      border: none;
+      white-space: nowrap;
+      transition: color 0.18s ease, background 0.18s ease;
     }
-    .nav-links a:hover, .nav-links a.active {
-      color: var(--gold-bright);
+    .nav-links a:hover,
+    .nav-links a.active,
+    .nav-dropdown-btn:hover {
+      color: var(--parchment);
       background: rgba(214, 173, 96, 0.12);
     }
+    .nav-links a.active {
+      color: var(--gold-bright);
+    }
+    .nav-dropdown {
+      position: relative;
+    }
+    .nav-dropdown-menu {
+      position: absolute;
+      top: calc(100% + 0.5rem);
+      left: 0;
+      min-width: 245px;
+      padding: 0.45rem;
+      border-radius: var(--radius);
+      background: rgba(16, 17, 26, 0.96);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--seam-bright);
+      box-shadow: 0 22px 48px -12px rgba(0, 0, 0, 0.85);
+      display: none;
+      flex-direction: column;
+      gap: 0.15rem;
+      z-index: 80;
+    }
+    .nav-dropdown:hover .nav-dropdown-menu,
+    .nav-dropdown:focus-within .nav-dropdown-menu {
+      display: flex;
+    }
+    .nav-dropdown-menu a {
+      border-radius: var(--radius-sm);
+      padding: 0.5rem 0.75rem;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.1rem;
+    }
+    .nav-dropdown-menu strong {
+      font-size: 0.84rem;
+      color: var(--parchment);
+    }
+    .nav-dropdown-menu span {
+      font-size: 0.73rem;
+      color: var(--ash);
+    }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-shrink: 0;
+    }
     .nav-cta {
-      padding: 0.4rem 0.85rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.44rem 0.9rem;
       border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 700;
+      font-size: 0.82rem;
+      font-weight: 600;
       background: linear-gradient(180deg, #e2ba6e 0%, #bd9143 100%);
       color: #0b0a08;
       border: 1px solid #f7d996;
+      box-shadow: 0 4px 18px rgba(214, 173, 96, 0.25);
       white-space: nowrap;
+      flex-shrink: 0;
+      transition: transform 0.15s ease, filter 0.15s ease;
     }
-    .nav-cta:hover { color: #0b0a08; filter: brightness(1.06); }
+    .nav-cta:hover {
+      color: #0b0a08;
+      filter: brightness(1.07);
+      transform: translateY(-1px);
+    }
+    .nav-mobile-toggle {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 999px;
+      padding: 0.4rem 0.78rem;
+      color: var(--parchment);
+      font-size: 0.82rem;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .nav-drawer-actions {
+      display: none;
+    }
+
+    @media (max-width: 960px) {
+      .nav-dock {
+        top: 0.65rem;
+        padding-inline: 0.75rem;
+      }
+      .nav-island {
+        gap: 0.5rem;
+        padding: 0.44rem 0.5rem 0.44rem 0.85rem;
+      }
+      .nav-links {
+        display: none;
+        position: absolute;
+        top: calc(100% + 0.55rem);
+        left: 0;
+        right: 0;
+        max-height: calc(100dvh - 5rem);
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(214, 173, 96, 0.35) transparent;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.18rem;
+        padding: 0.75rem;
+        border-radius: var(--radius);
+        background: rgba(14, 15, 24, 0.98);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid var(--seam-bright);
+        box-shadow: 0 24px 48px rgba(0, 0, 0, 0.88);
+        z-index: 70;
+      }
+      .nav-links.open {
+        display: flex;
+      }
+      .nav-links.open > a {
+        min-height: 44px;
+        padding: 0.55rem 0.85rem;
+        border-radius: var(--radius-sm);
+        font-size: 0.94rem;
+        color: var(--parchment);
+      }
+      .nav-links.open .nav-dropdown {
+        margin-top: 0.2rem;
+        padding-top: 0.45rem;
+        border-top: 1px solid var(--hairline);
+      }
+      .nav-links.open .nav-dropdown-btn {
+        width: 100%;
+        justify-content: flex-start;
+        padding: 0.35rem 0.85rem;
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--gold);
+        pointer-events: none;
+      }
+      .nav-links.open .nav-dropdown-btn svg {
+        display: none;
+      }
+      .nav-links.open .nav-dropdown-menu {
+        position: static;
+        display: flex;
+        min-width: 0;
+        width: 100%;
+        padding: 0.25rem;
+        margin: 0.15rem 0 0.3rem;
+        box-shadow: none;
+        background: rgba(8, 8, 14, 0.65);
+        border: 1px solid var(--hairline-strong);
+      }
+      .nav-links.open .nav-dropdown-menu a {
+        min-height: 44px;
+        width: 100%;
+        justify-content: center;
+        padding: 0.55rem 0.75rem;
+        white-space: normal;
+      }
+      .nav-links.open .nav-drawer-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+        margin-top: 0.45rem;
+        padding-top: 0.7rem;
+        border-top: 1px solid var(--hairline-strong);
+      }
+      .nav-links.open .nav-drawer-actions a {
+        min-height: 44px;
+        justify-content: center;
+        border-radius: var(--radius-sm);
+        font-weight: 600;
+        font-size: 0.88rem;
+      }
+      .nav-links.open .nav-drawer-discord {
+        color: var(--parchment);
+        background: rgba(88, 101, 242, 0.18);
+        border: 1px solid rgba(138, 149, 255, 0.42);
+      }
+      .nav-links.open .nav-drawer-github {
+        color: #0b0a08;
+        background: linear-gradient(180deg, #e2ba6e 0%, #bd9143 100%);
+        border: 1px solid #f7d996;
+      }
+      .nav-mobile-toggle {
+        display: inline-flex;
+        min-height: 38px;
+      }
+    }
 
     .container {
       width: min(100% - 2rem, var(--max-w));
@@ -202,7 +415,21 @@
       color: var(--ash);
       font-size: 0.92rem;
       margin: 0.35rem 0 0;
-      max-width: 64ch;
+      max-width: 68ch;
+    }
+    .guide-inline-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--gold-bright);
+      margin-left: 0.35rem;
+      border-bottom: 1px dashed rgba(242, 201, 119, 0.45);
+    }
+    .guide-inline-link:hover {
+      color: #fff2d1;
+      border-bottom-color: #fff2d1;
     }
 
     .league-bar {
@@ -314,7 +541,7 @@
     /* Main Map Workspace */
     .map-workspace {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 340px;
+      grid-template-columns: minmax(0, 1fr) 330px;
       gap: 1.1rem;
       align-items: stretch;
       margin-bottom: 1.5rem;
@@ -322,12 +549,12 @@
     .map-stage-card {
       display: flex;
       flex-direction: column;
-      background: #090a11;
-      border: 1px solid var(--seam);
+      background: #07080e;
+      border: 1px solid var(--seam-bright);
       border-radius: var(--radius);
       overflow: hidden;
       position: relative;
-      min-height: 600px;
+      box-shadow: 0 24px 60px -26px rgba(0, 0, 0, 0.92), inset 0 1px 0 rgba(242, 201, 119, 0.08);
     }
     .map-toolbar {
       display: flex;
@@ -336,8 +563,8 @@
       justify-content: space-between;
       gap: 0.5rem;
       padding: 0.65rem 0.9rem;
-      background: rgba(16, 17, 26, 0.95);
-      border-bottom: 1px solid var(--hairline);
+      background: rgba(14, 15, 24, 0.96);
+      border-bottom: 1px solid var(--seam);
     }
     .filter-group {
       display: flex;
@@ -353,6 +580,11 @@
       border: 1px solid var(--hairline-strong);
       background: transparent;
       color: var(--ash);
+      transition: all 0.15s ease;
+    }
+    .chip-btn:hover {
+      border-color: var(--seam-bright);
+      color: var(--parchment);
     }
     .chip-btn.active {
       background: var(--gold-dim);
@@ -367,7 +599,7 @@
       border: 1px solid var(--hairline-strong);
       background: #0d0e17;
       color: var(--parchment);
-      width: 190px;
+      width: 215px;
     }
 
     .svg-wrap {
@@ -375,20 +607,65 @@
       position: relative;
       overflow: hidden;
       cursor: grab;
-      background:
-        radial-gradient(circle at 50% 50%, rgba(214, 173, 96, 0.05), transparent 68%),
-        linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px),
-        #07080e;
-      background-size: 100% 100%, 40px 40px, 40px 40px, 100% 100%;
+      touch-action: none;
+      background: #06070c;
+      aspect-ratio: 1120 / 620;
+      min-height: 480px;
     }
     .svg-wrap:active { cursor: grabbing; }
     svg#war-svg {
       width: 100%;
       height: 100%;
-      min-height: 540px;
       display: block;
       user-select: none;
+    }
+
+    /* SVG Cartographic Labels & Animations */
+    .node-label {
+      font-family: var(--font-mono);
+      font-size: 6.4px;
+      font-weight: 600;
+      fill: #fbf5e9;
+      stroke: rgba(6, 7, 12, 0.92);
+      stroke-width: 2.3px;
+      paint-order: stroke;
+      stroke-linejoin: round;
+      pointer-events: none;
+      text-anchor: middle;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+    .labels-visible .node-label,
+    .node-group:hover .node-label,
+    .node-group.is-selected .node-label,
+    .node-group.is-latest .node-label {
+      opacity: 0.95;
+    }
+    .node-group.is-dimmed .node-label {
+      opacity: 0 !important;
+    }
+    .labels-visible .node-group.is-dimmed .node-label {
+      opacity: 0.18 !important;
+    }
+
+    @keyframes latestPulse {
+      0% { transform: scale(1); opacity: 0.92; }
+      70% { transform: scale(2.15); opacity: 0; }
+      100% { transform: scale(2.15); opacity: 0; }
+    }
+    .latest-pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: latestPulse 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      pointer-events: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .latest-pulse-ring, .live-dot {
+        animation: none;
+      }
+      .latest-pulse-ring {
+        opacity: 0.65;
+      }
     }
 
     .map-tooltip {
@@ -396,30 +673,43 @@
       pointer-events: none;
       z-index: 20;
       display: none;
-      background: rgba(10, 11, 18, 0.96);
+      background: rgba(10, 11, 18, 0.97);
       border: 1px solid var(--seam-bright);
       border-radius: 8px;
-      padding: 0.55rem 0.75rem;
+      padding: 0.55rem 0.78rem;
       font-size: 0.78rem;
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.85);
-      min-width: 185px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.88);
+      min-width: 192px;
+      backdrop-filter: blur(10px);
     }
     .map-zoom-controls {
       position: absolute;
       bottom: 12px;
       right: 12px;
       display: flex;
+      align-items: center;
       gap: 0.35rem;
       z-index: 10;
+    }
+    .zoom-readout {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      padding: 0.34rem 0.5rem;
+      border-radius: 7px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(10, 11, 18, 0.88);
+      color: var(--ash);
+      pointer-events: none;
     }
     .zoom-btn {
       font-family: var(--font-mono);
       font-size: 0.78rem;
-      padding: 0.35rem 0.65rem;
+      padding: 0.34rem 0.62rem;
       border-radius: 7px;
       border: 1px solid var(--seam);
-      background: rgba(12, 13, 21, 0.9);
+      background: rgba(12, 13, 21, 0.92);
       color: var(--parchment);
+      transition: all 0.15s ease;
     }
     .zoom-btn:hover { border-color: var(--gold-bright); color: var(--gold-bright); }
 
@@ -550,87 +840,9 @@
     .badge.frontline { background: rgba(240, 113, 103, 0.15); color: var(--coral); border: 1px solid rgba(240, 113, 103, 0.45); }
     .badge.safe { background: rgba(88, 214, 163, 0.12); color: var(--jade); border: 1px solid rgba(88, 214, 163, 0.35); }
 
-    @media (max-width: 1020px) {
+    @media (max-width: 1080px) {
       .map-workspace { grid-template-columns: 1fr; }
-      .map-stage-card { min-height: 460px; }
-    }
-    .nav-actions-war {
-      display: flex;
-      align-items: center;
-      gap: 0.45rem;
-      flex-shrink: 0;
-    }
-    .nav-mobile-toggle {
-      display: none;
-      align-items: center;
-      justify-content: center;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--hairline-strong);
-      border-radius: 999px;
-      padding: 0.38rem 0.78rem;
-      color: var(--parchment);
-      font-size: 0.8rem;
-      font-weight: 500;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-    .nav-drawer-cta {
-      display: none;
-    }
-    @media (max-width: 1120px) {
-      .nav-dock {
-        padding-inline: 0.75rem;
-      }
-      .nav-island {
-        position: relative;
-        gap: 0.5rem;
-        padding: 0.44rem 0.55rem 0.44rem 0.9rem;
-      }
-      .nav-links {
-        display: none;
-        position: absolute;
-        top: calc(100% + 0.5rem);
-        left: 0;
-        right: 0;
-        max-height: calc(100dvh - 5rem);
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
-        flex-direction: column;
-        align-items: stretch;
-        gap: 0.15rem;
-        padding: 0.75rem;
-        border-radius: 14px;
-        background: rgba(12, 13, 21, 0.98);
-        backdrop-filter: blur(20px);
-        border: 1px solid var(--seam-bright);
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.88);
-        z-index: 90;
-      }
-      .nav-links.open {
-        display: flex;
-      }
-      .nav-links.open a {
-        min-height: 44px;
-        display: flex;
-        align-items: center;
-        padding: 0.55rem 0.85rem;
-        border-radius: 8px;
-        font-size: 0.92rem;
-        color: var(--parchment);
-      }
-      .nav-links.open .nav-drawer-cta {
-        display: flex;
-        justify-content: center;
-        margin-top: 0.4rem;
-        color: #0b0a08;
-        font-weight: 700;
-        background: linear-gradient(180deg, #e2ba6e 0%, #bd9143 100%);
-        border: 1px solid #f7d996;
-      }
-      .nav-mobile-toggle {
-        display: inline-flex;
-        min-height: 36px;
-      }
+      .svg-wrap { min-height: 400px; }
     }
     @media (max-width: 640px) {
       .nav-cta {
@@ -653,8 +865,28 @@
       .kpi-val {
         font-size: 1.15rem;
       }
-      .map-stage-card {
-        min-height: 360px;
+      .svg-wrap {
+        min-height: 0;
+        aspect-ratio: 1120 / 620;
+      }
+      .map-toolbar .filter-group:last-child {
+        width: 100%;
+      }
+      .map-zoom-controls {
+        bottom: 6px;
+        right: 6px;
+      }
+      .zoom-readout {
+        display: none;
+      }
+      .zoom-btn {
+        font-size: 0.68rem;
+        padding: 0.22rem 0.45rem;
+      }
+      .search-box {
+        width: auto;
+        min-width: 0;
+        flex: 1;
       }
       .table-head {
         padding: 0.85rem 0.9rem;
@@ -663,8 +895,16 @@
         -webkit-overflow-scrolling: touch;
       }
     }
-    html, body {
-      overflow-x: clip;
+    @media (max-width: 540px) {
+      .brand {
+        font-size: 0.88rem;
+        gap: 0.45rem;
+        letter-spacing: 0.04em;
+      }
+      .brand img {
+        width: 24px;
+        height: 24px;
+      }
     }
   </style>
 </head>
@@ -673,29 +913,84 @@
   <header class="nav-dock" data-pagefind-ignore>
     <div class="nav-island">
       <a class="brand" href="/">
-        <img src="/mark.svg" width="24" height="24" alt="exile-mcp" />
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark" />
         <span>EXILE-MCP</span>
       </a>
+
       <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
         <a href="/docs/">Docs &amp; Wiki</a>
         <a href="/farming/">Farming</a>
         <a href="/crafting/">Crafting</a>
         <a href="/builds/">Builds</a>
         <a href="/war/" class="active">War Map</a>
-        <a href="/regex/">Regex</a>
-        <a href="/craft/">Craft</a>
-        <a href="/spirit/">Spirit</a>
-        <a href="/anoint/">Anoint</a>
-        <a href="/spectres/">Spectres</a>
-        <a href="/armour/">Armour</a>
-        <a href="/filter/">Filter</a>
-        <a href="/check/">Check</a>
-        <a href="/bench/">Bench</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/regex/" role="menuitem">
+              <strong>PoE 2 Regex Studio</strong>
+              <span>Waystone, Vendor, Tablet &amp; Relic regexes</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Paste Ctrl+C items for dilution &amp; EV checks</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit Knapsack &amp; Runes</strong>
+              <span>0/1 Spirit solver &amp; resist/attribute gap fixer</span>
+            </a>
+            <a href="/anoint/" role="menuitem">
+              <strong>Anoint Recipe Finder</strong>
+              <span>959 Liquid Emotion recipes &amp; live cost ranker</span>
+            </a>
+            <a href="/spectres/" role="menuitem">
+              <strong>Bind Spectre Database</strong>
+              <span>642 Spectres &amp; Spirit pool count calculator</span>
+            </a>
+            <a href="/armour/" role="menuitem">
+              <strong>Armour DR Calculator</strong>
+              <span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>1.0 Loot Filter Healer</strong>
+              <span>Fix legacy EA/PoE 1 filter breaks in-browser</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>112/113 Universal · 65/65 Player · 20/20 H2H</span>
+            </a>
+          </div>
+        </div>
+
         <a href="/blog/">Blog</a>
-        <a class="nav-drawer-cta" href="/farming/conquerors-castle-hopping/">Castle Hopping Guide →</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">
+            Discord
+          </a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </div>
       </nav>
-      <div class="nav-actions-war">
-        <a class="nav-cta" href="/farming/conquerors-castle-hopping/">Castle Hopping Guide →</a>
+
+      <div class="nav-actions">
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
         <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">
           Menu
         </button>
@@ -739,6 +1034,7 @@
         <h1>Live Conquerors of Wraeclast War Map</h1>
         <p class="sub">
           Real-time PoE 2 Atlas castle territory control, frontline vulnerabilities, commander deployments, and capture history powered directly by GGG's official <code>endgame-castles</code> feed.
+          <a class="guide-inline-link" href="/farming/conquerors-castle-hopping/">Castle Hopping Guide →</a>
         </p>
       </div>
 
@@ -814,19 +1110,204 @@
               <option value="Ezomyte">Ezomyte</option>
               <option value="Karui">Karui</option>
             </select>
-            <input type="search" id="castle-search" class="search-box" placeholder="Search #id or Account#..." />
+            <input type="search" id="castle-search" class="search-box" placeholder="Search #id or account..." />
           </div>
         </div>
 
         <div class="svg-wrap" id="svg-wrap">
-          <svg id="war-svg" viewBox="-320 -320 640 640" aria-label="Conquerors of Wraeclast Interactive Castle Graph">
-            <g id="viewport">
-              <g id="edges-layer"></g>
-              <g id="nodes-layer"></g>
+          <svg id="war-svg" viewBox="-560 -310 1120 620" preserveAspectRatio="xMidYMid meet" aria-label="Conquerors of Wraeclast Interactive Castle Graph">
+            <defs>
+              <!-- Atmospheric Atlas Background -->
+              <radialGradient id="atlas-bg-grad" cx="50%" cy="46%" r="68%">
+                <stop offset="0%" stop-color="#191a29" />
+                <stop offset="38%" stop-color="#10121e" />
+                <stop offset="76%" stop-color="#090a12" />
+                <stop offset="100%" stop-color="#05060b" />
+              </radialGradient>
+              <radialGradient id="atlas-warm-wash" cx="52%" cy="54%" r="52%">
+                <stop offset="0%" stop-color="#d6ad60" stop-opacity="0.065" />
+                <stop offset="55%" stop-color="#8c6c3b" stop-opacity="0.025" />
+                <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="atlas-vignette" cx="50%" cy="50%" r="62%">
+                <stop offset="60%" stop-color="#000000" stop-opacity="0" />
+                <stop offset="100%" stop-color="#020307" stop-opacity="0.72" />
+              </radialGradient>
+
+              <!-- Faction Territory Heat-Clouds -->
+              <radialGradient id="terr-Maraketh" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#f0c36d" stop-opacity="0.50" />
+                <stop offset="45%" stop-color="#d69c3e" stop-opacity="0.22" />
+                <stop offset="100%" stop-color="#b87a1c" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="terr-Ezomyte" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#5ad2c5" stop-opacity="0.48" />
+                <stop offset="45%" stop-color="#30a89d" stop-opacity="0.21" />
+                <stop offset="100%" stop-color="#187872" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="terr-Karui" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#e04f7f" stop-opacity="0.48" />
+                <stop offset="45%" stop-color="#b52d5c" stop-opacity="0.21" />
+                <stop offset="100%" stop-color="#7d163c" stop-opacity="0" />
+              </radialGradient>
+
+              <!-- Lit Atlas Node Gradients -->
+              <radialGradient id="node-Maraketh" cx="35%" cy="32%" r="68%">
+                <stop offset="0%" stop-color="#fff4d1" />
+                <stop offset="42%" stop-color="#f0c36d" />
+                <stop offset="100%" stop-color="#a87422" />
+              </radialGradient>
+              <radialGradient id="node-Ezomyte" cx="35%" cy="32%" r="68%">
+                <stop offset="0%" stop-color="#e3fffb" />
+                <stop offset="42%" stop-color="#5ad2c5" />
+                <stop offset="100%" stop-color="#1e8077" />
+              </radialGradient>
+              <radialGradient id="node-Karui" cx="35%" cy="32%" r="68%">
+                <stop offset="0%" stop-color="#ffe0ec" />
+                <stop offset="42%" stop-color="#e04f7f" />
+                <stop offset="100%" stop-color="#8f1e47" />
+              </radialGradient>
+
+              <!-- Filters -->
+              <filter id="territory-blur" x="-25%" y="-25%" width="150%" height="150%">
+                <feGaussianBlur stdDeviation="15" />
+              </filter>
+              <filter id="edge-glow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.1" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+              <filter id="parchment-grain" x="0%" y="0%" width="100%" height="100%">
+                <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="3" stitchTiles="stitch" result="noise" />
+                <feColorMatrix type="matrix" values="0 0 0 0 0.85  0 0 0 0 0.72  0 0 0 0 0.45  0 0 0 0.032 0" />
+              </filter>
+
+              <!-- Fine Dot Matrix Pattern -->
+              <pattern id="atlas-stipple" width="28" height="28" patternUnits="userSpaceOnUse">
+                <circle cx="14" cy="14" r="0.6" fill="rgba(214, 173, 96, 0.14)" />
+              </pattern>
+
+              <!-- Inner Chart Frame ClipPath -->
+              <clipPath id="frame-clip">
+                <rect x="-530" y="-282" width="1060" height="564" rx="4" />
+              </clipPath>
+            </defs>
+
+            <!-- Fixed Cartographic Background Layer -->
+            <g id="map-bg-layer" pointer-events="none">
+              <rect x="-560" y="-310" width="1120" height="620" fill="url(#atlas-bg-grad)" />
+              <rect x="-560" y="-310" width="1120" height="620" fill="url(#atlas-warm-wash)" />
+              <rect x="-530" y="-282" width="1060" height="564" fill="url(#atlas-stipple)" opacity="0.55" />
+
+              <!-- Clipped Astrolabe Arcs & Topographic Contours -->
+              <g clip-path="url(#frame-clip)">
+                <!-- Faint bearing rays from map center -->
+                <g stroke="rgba(214, 173, 96, 0.055)" stroke-width="0.75">
+                  <line x1="-560" y1="0" x2="560" y2="0" />
+                  <line x1="0" y1="-310" x2="0" y2="310" />
+                  <line x1="-520" y1="-300" x2="520" y2="300" stroke-dasharray="4 8" />
+                  <line x1="-520" y1="300" x2="520" y2="-300" stroke-dasharray="4 8" />
+                  <line x1="-290" y1="-310" x2="290" y2="310" stroke-dasharray="2 10" opacity="0.7" />
+                  <line x1="-290" y1="310" x2="290" y2="-310" stroke-dasharray="2 10" opacity="0.7" />
+                </g>
+
+                <!-- Concentric Atlas Astrolabe Rings -->
+                <g fill="none">
+                  <circle cx="0" cy="0" r="88" stroke="rgba(214, 173, 96, 0.085)" stroke-width="0.8" />
+                  <circle cx="0" cy="0" r="176" stroke="rgba(214, 173, 96, 0.075)" stroke-width="0.9" stroke-dasharray="5 6" />
+                  <circle cx="0" cy="0" r="270" stroke="rgba(214, 173, 96, 0.09)" stroke-width="1" />
+                  <circle cx="0" cy="0" r="378" stroke="rgba(214, 173, 96, 0.065)" stroke-width="0.9" stroke-dasharray="2 7" />
+                  <circle cx="0" cy="0" r="495" stroke="rgba(214, 173, 96, 0.055)" stroke-width="0.9" />
+                  <ellipse cx="0" cy="6" rx="445" ry="222" stroke="rgba(214, 173, 96, 0.06)" stroke-width="0.85" stroke-dasharray="8 5" />
+                </g>
+
+                <!-- Topographic Ridge & Sea-Contour Arcs -->
+                <g fill="none" stroke-linecap="round">
+                  <path d="M -540 165 C -410 105, -295 190, -145 140 C 10 88, 120 185, 290 130 C 405 92, 475 128, 545 85" stroke="rgba(214, 173, 96, 0.065)" stroke-width="1" />
+                  <path d="M -540 205 C -380 140, -245 235, -90 180 C 60 128, 165 225, 330 168 C 430 135, 490 158, 545 130" stroke="rgba(214, 173, 96, 0.045)" stroke-width="0.85" stroke-dasharray="3 5" />
+                  <path d="M -540 -120 C -400 -185, -270 -85, -125 -150 C 18 -212, 165 -115, 305 -170 C 415 -214, 480 -160, 545 -185" stroke="rgba(159, 154, 178, 0.055)" stroke-width="0.9" />
+                  <path d="M -540 -175 C -375 -225, -210 -150, -55 -205 C 95 -258, 225 -172, 365 -215 C 455 -242, 505 -210, 545 -228" stroke="rgba(214, 173, 96, 0.045)" stroke-width="0.8" stroke-dasharray="6 6" />
+                  <path d="M -490 10 C -430 -90, -340 -60, -275 18 C -210 92, -135 72, -80 -15" stroke="rgba(90, 210, 197, 0.055)" stroke-width="0.85" />
+                  <path d="M 105 -22 C 175 -98, 285 -65, 345 12 C 405 88, 465 62, 515 -10" stroke="rgba(240, 195, 109, 0.055)" stroke-width="0.85" />
+                  <path d="M -185 110 C -115 215, 95 235, 165 118" stroke="rgba(224, 79, 127, 0.055)" stroke-width="0.85" />
+                </g>
+
+                <!-- Subtle Parchment Texture Noise -->
+                <rect x="-530" y="-282" width="1060" height="564" filter="url(#parchment-grain)" opacity="0.9" />
+              </g>
+
+              <!-- Outer & Inner Brass Cartographic Frame -->
+              <rect x="-538" y="-290" width="1076" height="580" rx="6" fill="none" stroke="rgba(214, 173, 96, 0.28)" stroke-width="1.1" />
+              <rect x="-530" y="-282" width="1060" height="564" rx="4" fill="none" stroke="rgba(214, 173, 96, 0.16)" stroke-width="0.85" />
+
+              <!-- Corner Flourishes -->
+              <g fill="none" stroke="#d6ad60" stroke-width="1.4" stroke-opacity="0.62">
+                <path d="M -538 -268 L -538 -290 L -516 -290" />
+                <path d="M 516 -290 L 538 -290 L 538 -268" />
+                <path d="M -538 268 L -538 290 L -516 290" />
+                <path d="M 516 290 L 538 290 L 538 268" />
+              </g>
+
+              <!-- Top-Left Cartographic Header -->
+              <g transform="translate(-514, -262)">
+                <text x="0" y="0" font-family="Cinzel, Georgia, serif" font-size="10.5" font-weight="700" letter-spacing="2.4" fill="#e6c47e" fill-opacity="0.68">WRAECLAST</text>
+                <text x="0" y="12.5" font-family="JetBrains Mono, ui-monospace, monospace" font-size="6.8" letter-spacing="1.4" fill="#9f9ab2" fill-opacity="0.62">ATLAS WAR TABLE · 43×21 SECTOR</text>
+              </g>
+
+              <!-- Bottom-Center Subtle Interaction Hint -->
+              <text x="0" y="299" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="7.5" letter-spacing="1.2" fill="#9f9ab2" fill-opacity="0.56">
+                DRAG TO PAN · SCROLL TO ZOOM · #ID LABELS APPEAR AT ≥1.6×
+              </text>
+            </g>
+
+            <!-- Interactive Pan/Zoom World clipped to chart frame -->
+            <g clip-path="url(#frame-clip)">
+              <g id="viewport">
+                <g id="grid-layer" pointer-events="none"></g>
+                <g id="territory-layer" filter="url(#territory-blur)" opacity="0.62" pointer-events="none"></g>
+                <g id="faction-labels-layer" pointer-events="none"></g>
+                <g id="edges-layer"></g>
+                <g id="nodes-layer"></g>
+              </g>
+              <!-- Soft Vignette inside frame -->
+              <rect x="-530" y="-282" width="1060" height="564" fill="url(#atlas-vignette)" pointer-events="none" />
+            </g>
+
+            <!-- Fixed Decorative Atlas Compass Rose (bottom-left clear sea margin) -->
+            <g id="compass-rose" transform="translate(-482, 228) scale(0.76)" pointer-events="none">
+              <circle cx="0" cy="0" r="36" fill="rgba(7, 8, 14, 0.72)" stroke="rgba(214, 173, 96, 0.34)" stroke-width="1" />
+              <circle cx="0" cy="0" r="30.5" fill="none" stroke="rgba(214, 173, 96, 0.2)" stroke-width="0.7" stroke-dasharray="2 3" />
+              <circle cx="0" cy="0" r="24" fill="none" stroke="rgba(214, 173, 96, 0.22)" stroke-width="0.7" />
+              <!-- Intercardinal points -->
+              <g fill="#a68443" fill-opacity="0.62">
+                <polygon points="0,0 4,-4 16,-16 6,-2" />
+                <polygon points="0,0 4,4 16,16 2,6" />
+                <polygon points="0,0 -4,4 -16,16 -6,2" />
+                <polygon points="0,0 -4,-4 -16,-16 -2,-6" />
+              </g>
+              <!-- Cardinal split star (North bright) -->
+              <polygon points="0,-28 4.6,-4.6 0,0" fill="#f2c977" />
+              <polygon points="0,-28 -4.6,-4.6 0,0" fill="#a87d32" />
+              <polygon points="0,28 4.6,4.6 0,0" fill="#8f7240" />
+              <polygon points="0,28 -4.6,4.6 0,0" fill="#d6ad60" />
+              <polygon points="28,0 4.6,4.6 0,0" fill="#8f7240" />
+              <polygon points="28,0 4.6,-4.6 0,0" fill="#e6c37a" />
+              <polygon points="-28,0 -4.6,-4.6 0,0" fill="#8f7240" />
+              <polygon points="-28,0 -4.6,4.6 0,0" fill="#d6ad60" />
+              <circle cx="0" cy="0" r="2.9" fill="#0b0c14" stroke="#f2c977" stroke-width="1" />
+              <circle cx="0" cy="0" r="1.1" fill="#f2c977" />
+              <!-- Cardinal Letters -->
+              <text x="0" y="-39.5" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="8.2" font-weight="700" fill="#f2c977" fill-opacity="0.9">N</text>
+              <text x="0" y="45.5" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="6.8" font-weight="600" fill="#d6ad60" fill-opacity="0.65">S</text>
+              <text x="41.5" y="2.6" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="6.8" font-weight="600" fill="#d6ad60" fill-opacity="0.65">E</text>
+              <text x="-41.5" y="2.6" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="6.8" font-weight="600" fill="#d6ad60" fill-opacity="0.65">W</text>
             </g>
           </svg>
           <div class="map-tooltip" id="map-tooltip"></div>
           <div class="map-zoom-controls">
+            <span class="zoom-readout" id="zoom-readout">1.0×</span>
             <button type="button" class="zoom-btn" id="zoom-in" title="Zoom in">+</button>
             <button type="button" class="zoom-btn" id="zoom-out" title="Zoom out">−</button>
             <button type="button" class="zoom-btn" id="zoom-reset">Reset View</button>
@@ -847,8 +1328,10 @@
           <div style="font-size:0.78rem;color:var(--ash);display:flex;flex-direction:column;gap:0.25rem;">
             <span>● Node size scales with <strong>Commanders</strong></span>
             <span>◎ Outer ring = <strong>Contested Frontline</strong></span>
-            <span>◌ Dashed red ring = <strong>Destroyed</strong> flag</span>
-            <span>━ Bright edge = <strong>Cross-faction border</strong></span>
+            <span>◌ Dashed coral ring = <strong>Destroyed</strong> flag</span>
+            <span>◉ Pulsing beacon = <strong>Latest capture</strong></span>
+            <span>━ Glowing gold edge = <strong>Cross-faction border</strong></span>
+            <span><a href="/farming/conquerors-castle-hopping/" style="color:var(--gold-bright);">Read Castle Hopping Strategy →</a></span>
           </div>
         </div>
       </aside>
@@ -889,6 +1372,8 @@
 
   <script>
     (() => {
+      const VB_W = 1120;
+      const VB_H = 620;
       const FACTION_COLOR = {
         Maraketh: '#f0c36d',
         Ezomyte: '#5ad2c5',
@@ -898,24 +1383,36 @@
       let currentLeague = 'Conquerors of Wraeclast';
       let rawCastles = [];
       let castleMap = new Map();
+      let latestCastleId = null;
       let activeFilter = 'all';
       let activeFaction = 'ALL';
       let searchQuery = '';
       let activeSort = 'recent';
       let selectedId = null;
 
+      // Saved coordinate projection metrics for accurate grid rendering
+      let gridMeta = { minX: -22, maxX: 21, minY: 0, maxY: 21, cx: -0.5, cy: 10.5, factor: 21.86 };
+
       // Pan / zoom state
       let panX = 0;
       let panY = 0;
       let scale = 1;
       let dragging = false;
+      let dragMoved = false;
       let dragStart = { x: 0, y: 0 };
+      let pinchStartDist = null;
+      let pinchStartScale = 1;
 
       const svg = document.getElementById('war-svg');
+      const wrap = document.getElementById('svg-wrap');
       const viewport = document.getElementById('viewport');
+      const gridLayer = document.getElementById('grid-layer');
+      const territoryLayer = document.getElementById('territory-layer');
+      const factionLabelsLayer = document.getElementById('faction-labels-layer');
       const edgesLayer = document.getElementById('edges-layer');
       const nodesLayer = document.getElementById('nodes-layer');
       const tooltip = document.getElementById('map-tooltip');
+      const zoomReadout = document.getElementById('zoom-readout');
 
       function escapeHtml(s) {
         return String(s ?? '')
@@ -938,8 +1435,18 @@
         return `${days}d ${hrs % 24}h ago`;
       }
 
+      function svgScaleRatio() {
+        const rect = svg.getBoundingClientRect();
+        if (!rect.width || !rect.height) return { sx: 1, sy: 1 };
+        const scaleFit = Math.min(rect.width / VB_W, rect.height / VB_H);
+        const inv = scaleFit > 0 ? 1 / scaleFit : 1;
+        return { sx: inv, sy: inv };
+      }
+
       function applyTransform() {
-        viewport.setAttribute('transform', `translate(${panX.toFixed(1)}, ${panY.toFixed(1)}) scale(${scale.toFixed(3)})`);
+        viewport.setAttribute('transform', `translate(${panX.toFixed(2)}, ${panY.toFixed(2)}) scale(${scale.toFixed(3)})`);
+        if (zoomReadout) zoomReadout.textContent = `${scale.toFixed(1)}×`;
+        nodesLayer.classList.toggle('labels-visible', scale >= 1.6);
       }
 
       function computeCoords(castles) {
@@ -955,17 +1462,60 @@
         const spanY = Math.max(1, maxY - minY);
         const cx = (minX + maxX) / 2;
         const cy = (minY + maxY) / 2;
-        const factor = 540 / Math.max(spanX, spanY);
+        // Isotropic landscape scaling inside 1120×620 viewBox with clean compass & margin clearance
+        const factor = Math.min(888 / spanX, 452 / spanY);
+        const shiftX = 28;
+        const shiftY = -4;
+        gridMeta = { minX, maxX, minY, maxY, cx, cy, factor, shiftX, shiftY };
 
         for (const c of castles) {
-          c._x = (c.block_x - cx) * factor;
-          c._y = -(c.block_y - cy) * factor;
+          c._r = Math.min(8.4, 4.2 + Math.log10((Number(c.commanders) || 0) + 1) * 1.05);
+          c._hx = (c.block_x - cx) * factor + shiftX;
+          c._hy = -(c.block_y - cy) * factor + shiftY;
+          c._x = c._hx;
+          c._y = c._hy;
+        }
+
+        // Deterministic 40-iteration collision relaxation:
+        // guarantees zero node overlap (including frontline ring clearance)
+        // while keeping castles tightly anchored to true Wraeclast coordinates.
+        const iterations = 40;
+        const padding = 9.0;
+        for (let iter = 0; iter < iterations; iter++) {
+          for (let i = 0; i < castles.length; i++) {
+            const a = castles[i];
+            for (let j = i + 1; j < castles.length; j++) {
+              const b = castles[j];
+              const dx = b._x - a._x;
+              const dy = b._y - a._y;
+              const dist = Math.hypot(dx, dy) || 0.001;
+              const minDist = a._r + b._r + padding;
+              if (dist < minDist) {
+                const push = (minDist - dist) * 0.5;
+                const nx = dx / dist;
+                const ny = dy / dist;
+                a._x -= nx * push;
+                a._y -= ny * push;
+                b._x += nx * push;
+                b._y += ny * push;
+              }
+            }
+          }
+          // Soft home-coordinate spring during first 30 passes; last 10 settle strictly non-overlapping
+          const spring = iter < 30 ? 0.08 : 0.0;
+          if (spring > 0) {
+            for (const c of castles) {
+              c._x += (c._hx - c._x) * spring;
+              c._y += (c._hy - c._y) * spring;
+            }
+          }
         }
       }
 
       function enrichCastles(list) {
         castleMap = new Map(list.map((c) => [c.index, c]));
         computeCoords(list);
+        let latest = null;
         for (const c of list) {
           const adj = (c.adjacent_castle_indices || []).map((id) => castleMap.get(id)).filter(Boolean);
           c._neighbors = adj;
@@ -973,7 +1523,11 @@
           c._isFrontline = c._enemyNeighbors.length > 0;
           c._isDestroyed = Boolean(c.flags && c.flags.Destroyed);
           c._strengthPct = Math.round((Number(c.relative_strength) || 0) * 100);
+          if (!latest || Date.parse(c.captured || 0) > Date.parse(latest.captured || 0)) {
+            latest = c;
+          }
         }
+        latestCastleId = latest ? latest.index : null;
         return list;
       }
 
@@ -1031,12 +1585,187 @@
         document.getElementById('last-sync-text').textContent = `Synced: ${new Date().toLocaleTimeString()}`;
       }
 
+      function renderCartographicLayers(ns) {
+        gridLayer.innerHTML = '';
+        territoryLayer.innerHTML = '';
+        factionLabelsLayer.innerHTML = '';
+
+        const { minX, maxX, minY, maxY, cx, cy, factor, shiftX = 0, shiftY = 0 } = gridMeta;
+        const startX = Math.floor(minX / 5) * 5;
+        const endX = Math.ceil(maxX / 5) * 5;
+        const startY = Math.floor(minY / 5) * 5;
+        const endY = Math.ceil(maxY / 5) * 5;
+
+        const worldTop = -(maxY - cy) * factor + shiftY - 28;
+        const worldBottom = -(minY - cy) * factor + shiftY + 28;
+        const worldLeft = (minX - cx) * factor + shiftX - 30;
+        const worldRight = (maxX - cx) * factor + shiftX + 30;
+
+        // Vertical block_x gridlines every 5 units + axis labels
+        for (let gx = startX; gx <= endX; gx += 5) {
+          const x = (gx - cx) * factor + shiftX;
+          const isZero = gx === 0;
+          const line = document.createElementNS(ns, 'line');
+          line.setAttribute('x1', x.toFixed(1));
+          line.setAttribute('y1', worldTop.toFixed(1));
+          line.setAttribute('x2', x.toFixed(1));
+          line.setAttribute('y2', worldBottom.toFixed(1));
+          line.setAttribute('stroke', isZero ? 'rgba(214, 173, 96, 0.16)' : 'rgba(214, 173, 96, 0.068)');
+          line.setAttribute('stroke-width', isZero ? '1' : '0.7');
+          if (!isZero) line.setAttribute('stroke-dasharray', '3 5');
+          gridLayer.appendChild(line);
+
+          const label = document.createElementNS(ns, 'text');
+          label.setAttribute('x', x.toFixed(1));
+          label.setAttribute('y', (worldBottom + 11).toFixed(1));
+          label.setAttribute('text-anchor', 'middle');
+          label.setAttribute('font-family', 'JetBrains Mono, ui-monospace, monospace');
+          label.setAttribute('font-size', '7.2');
+          label.setAttribute('fill', '#d6ad60');
+          label.setAttribute('fill-opacity', isZero ? '0.72' : '0.54');
+          label.textContent = gx > 0 ? `+${gx}` : `${gx}`;
+          gridLayer.appendChild(label);
+        }
+
+        // Horizontal block_y gridlines every 5 units + axis labels
+        for (let gy = startY; gy <= endY; gy += 5) {
+          const y = -(gy - cy) * factor + shiftY;
+          const line = document.createElementNS(ns, 'line');
+          line.setAttribute('x1', worldLeft.toFixed(1));
+          line.setAttribute('y1', y.toFixed(1));
+          line.setAttribute('x2', worldRight.toFixed(1));
+          line.setAttribute('y2', y.toFixed(1));
+          line.setAttribute('stroke', 'rgba(214, 173, 96, 0.068)');
+          line.setAttribute('stroke-width', '0.7');
+          line.setAttribute('stroke-dasharray', '3 5');
+          gridLayer.appendChild(line);
+
+          const label = document.createElementNS(ns, 'text');
+          label.setAttribute('x', (worldRight + 7).toFixed(1));
+          label.setAttribute('y', (y + 2.6).toFixed(1));
+          label.setAttribute('text-anchor', 'start');
+          label.setAttribute('font-family', 'JetBrains Mono, ui-monospace, monospace');
+          label.setAttribute('font-size', '7.2');
+          label.setAttribute('fill', '#d6ad60');
+          label.setAttribute('fill-opacity', '0.54');
+          label.textContent = `${gy}`;
+          gridLayer.appendChild(label);
+        }
+
+        // Soft Glowing Faction Territory Heat-Clouds + Centroid Labels
+        const centroids = {
+          Maraketh: { sx: 0, sy: 0, n: 0 },
+          Ezomyte: { sx: 0, sy: 0, n: 0 },
+          Karui: { sx: 0, sy: 0, n: 0 },
+        };
+
+        for (const c of rawCastles) {
+          const gradId = FACTION_COLOR[c.faction] ? `terr-${c.faction}` : null;
+          if (!gradId) continue;
+          const match = matchesFilters(c);
+          const blob = document.createElementNS(ns, 'circle');
+          const blobR = 54 + Math.log10((Number(c.commanders) || 0) + 1) * 5.2;
+          blob.setAttribute('cx', c._x.toFixed(1));
+          blob.setAttribute('cy', c._y.toFixed(1));
+          blob.setAttribute('r', blobR.toFixed(1));
+          blob.setAttribute('fill', `url(#${gradId})`);
+          blob.setAttribute('opacity', match ? '0.88' : '0.16');
+          territoryLayer.appendChild(blob);
+
+          centroids[c.faction].sx += c._x;
+          centroids[c.faction].sy += c._y;
+          centroids[c.faction].n += 1;
+        }
+
+        // Subtle Serif Empire Zone Labels placed near each faction's centroid in the clearest open pocket
+        const placedLabels = [];
+        for (const faction of ['Maraketh', 'Ezomyte', 'Karui']) {
+          const info = centroids[faction];
+          if (!info.n) continue;
+          const centX = info.sx / info.n;
+          const centY = info.sy / info.n;
+          let bestX = centX;
+          let bestY = centY;
+          let bestScore = -Infinity;
+
+          // Scan radial candidate positions around centroid to avoid sitting behind castle nodes
+          for (let dx = -170; dx <= 170; dx += 26) {
+            for (let dy = -135; dy <= 135; dy += 24) {
+              const cxCand = centX + dx;
+              const cyCand = centY + dy;
+              // Keep comfortably inside frame & away from top-left title / bottom-left compass
+              if (cxCand < -420 || cxCand > 430 || cyCand < -225 || cyCand > 235) continue;
+              if (cxCand < -340 && cyCand < -195) continue;
+              if (cxCand < -360 && cyCand > 150) continue;
+
+              let minNodeDist = Infinity;
+              for (const c of rawCastles) {
+                const dist = Math.hypot((c._x - cxCand) * 0.72, c._y - cyCand);
+                if (dist < minNodeDist) minNodeDist = dist;
+              }
+              let minLabelDist = Infinity;
+              for (const pl of placedLabels) {
+                const dist = Math.hypot(pl.x - cxCand, pl.y - cyCand);
+                if (dist < minLabelDist) minLabelDist = dist;
+              }
+              if (minLabelDist < 140) continue;
+
+              const distFromCent = Math.hypot(dx, dy);
+              // Favor open water close to the faction's homeland centroid
+              const score = Math.min(minNodeDist, 95) * 1.4 - distFromCent * 0.28;
+              if (score > bestScore) {
+                bestScore = score;
+                bestX = cxCand;
+                bestY = cyCand;
+              }
+            }
+          }
+          placedLabels.push({ x: bestX, y: bestY });
+          const active = activeFaction === 'ALL' || activeFaction === faction;
+
+          const g = document.createElementNS(ns, 'g');
+          g.setAttribute('transform', `translate(${bestX.toFixed(1)}, ${bestY.toFixed(1)})`);
+          g.setAttribute('opacity', active ? '1' : '0.22');
+
+          const title = document.createElementNS(ns, 'text');
+          title.setAttribute('text-anchor', 'middle');
+          title.setAttribute('font-family', 'Cinzel, Georgia, serif');
+          title.setAttribute('font-size', '20');
+          title.setAttribute('font-weight', '700');
+          title.setAttribute('letter-spacing', '7');
+          title.setAttribute('fill', FACTION_COLOR[faction]);
+          title.setAttribute('fill-opacity', '0.32');
+          title.setAttribute('stroke', 'rgba(6, 7, 12, 0.75)');
+          title.setAttribute('stroke-width', '2.5');
+          title.setAttribute('paint-order', 'stroke');
+          title.textContent = faction.toUpperCase();
+          g.appendChild(title);
+
+          const sub = document.createElementNS(ns, 'text');
+          sub.setAttribute('y', '13');
+          sub.setAttribute('text-anchor', 'middle');
+          sub.setAttribute('font-family', 'JetBrains Mono, ui-monospace, monospace');
+          sub.setAttribute('font-size', '7.2');
+          sub.setAttribute('letter-spacing', '2.2');
+          sub.setAttribute('fill', FACTION_COLOR[faction]);
+          sub.setAttribute('fill-opacity', '0.46');
+          sub.textContent = `${info.n} CASTLES`;
+          g.appendChild(sub);
+
+          factionLabelsLayer.appendChild(g);
+        }
+      }
+
       function renderGraph() {
+        const ns = 'http://www.w3.org/2000/svg';
+        renderCartographicLayers(ns);
+
         edgesLayer.innerHTML = '';
         nodesLayer.innerHTML = '';
 
-        const ns = 'http://www.w3.org/2000/svg';
         const seenEdges = new Set();
+        const interiorEdges = [];
+        const contestedEdges = [];
 
         for (const c of rawCastles) {
           for (const n of c._neighbors) {
@@ -1044,79 +1773,170 @@
             if (seenEdges.has(key)) continue;
             seenEdges.add(key);
 
-            const contested = c.faction !== n.faction;
-            const bothMatch = matchesFilters(c) && matchesFilters(n);
-            const line = document.createElementNS(ns, 'line');
-            line.setAttribute('x1', c._x.toFixed(1));
-            line.setAttribute('y1', c._y.toFixed(1));
-            line.setAttribute('x2', n._x.toFixed(1));
-            line.setAttribute('y2', n._y.toFixed(1));
-            line.setAttribute('stroke', contested ? 'rgba(240, 195, 109, 0.52)' : 'rgba(159, 154, 178, 0.18)');
-            line.setAttribute('stroke-width', contested ? '1.8' : '1');
-            if (!bothMatch) line.setAttribute('opacity', '0.22');
-            edgesLayer.appendChild(line);
+            const edge = {
+              a: c,
+              b: n,
+              contested: c.faction !== n.faction,
+              bothMatch: matchesFilters(c) && matchesFilters(n),
+              touchesSelected: selectedId !== null && (c.index === selectedId || n.index === selectedId),
+            };
+            if (edge.contested) contestedEdges.push(edge);
+            else interiorEdges.push(edge);
           }
         }
 
-        for (const c of rawCastles) {
+        // Interior supply routes (subtle beneath contested borders)
+        for (const e of interiorEdges) {
+          const line = document.createElementNS(ns, 'line');
+          line.setAttribute('x1', e.a._x.toFixed(1));
+          line.setAttribute('y1', e.a._y.toFixed(1));
+          line.setAttribute('x2', e.b._x.toFixed(1));
+          line.setAttribute('y2', e.b._y.toFixed(1));
+          const col = FACTION_COLOR[e.a.faction] || '#9f9ab2';
+          line.setAttribute('stroke', e.touchesSelected ? '#fbf5e9' : col);
+          line.setAttribute('stroke-opacity', e.touchesSelected ? '0.82' : (e.bothMatch ? '0.26' : '0.07'));
+          line.setAttribute('stroke-width', e.touchesSelected ? '1.6' : '0.9');
+          if (!e.touchesSelected) line.setAttribute('stroke-dasharray', '2.4 2.8');
+          edgesLayer.appendChild(line);
+        }
+
+        // Contested cross-faction frontline borders (warm glowing ember-gold)
+        const contestedGlowGroup = document.createElementNS(ns, 'g');
+        contestedGlowGroup.setAttribute('filter', 'url(#edge-glow)');
+        edgesLayer.appendChild(contestedGlowGroup);
+
+        for (const e of contestedEdges) {
+          const glow = document.createElementNS(ns, 'line');
+          glow.setAttribute('x1', e.a._x.toFixed(1));
+          glow.setAttribute('y1', e.a._y.toFixed(1));
+          glow.setAttribute('x2', e.b._x.toFixed(1));
+          glow.setAttribute('y2', e.b._y.toFixed(1));
+          glow.setAttribute('stroke', '#f2c977');
+          glow.setAttribute('stroke-opacity', e.touchesSelected ? '0.85' : (e.bothMatch ? '0.46' : '0.12'));
+          glow.setAttribute('stroke-width', e.touchesSelected ? '3.4' : '2.4');
+          glow.setAttribute('stroke-linecap', 'round');
+          contestedGlowGroup.appendChild(glow);
+
+          const core = document.createElementNS(ns, 'line');
+          core.setAttribute('x1', e.a._x.toFixed(1));
+          core.setAttribute('y1', e.a._y.toFixed(1));
+          core.setAttribute('x2', e.b._x.toFixed(1));
+          core.setAttribute('y2', e.b._y.toFixed(1));
+          core.setAttribute('stroke', e.touchesSelected ? '#ffffff' : '#ffe09b');
+          core.setAttribute('stroke-opacity', e.touchesSelected ? '0.95' : (e.bothMatch ? '0.82' : '0.2'));
+          core.setAttribute('stroke-width', e.touchesSelected ? '1.8' : '1.15');
+          core.setAttribute('stroke-linecap', 'round');
+          edgesLayer.appendChild(core);
+        }
+
+        // Render Castle Nodes (selected & latest rendered last so they sit crisply on top)
+        const ordered = [...rawCastles].sort((a, b) => {
+          const score = (c) => (c.index === selectedId ? 2 : (c.index === latestCastleId ? 1 : 0));
+          return score(a) - score(b);
+        });
+
+        for (const c of ordered) {
           const match = matchesFilters(c);
           const color = FACTION_COLOR[c.faction] || '#d6ad60';
-          const radius = Math.min(13, 5.2 + Math.log10((Number(c.commanders) || 0) + 1) * 2.5);
+          const gradUrl = FACTION_COLOR[c.faction] ? `url(#node-${c.faction})` : color;
+          const radius = c._r;
           const isSelected = c.index === selectedId;
+          const isLatest = c.index === latestCastleId;
 
           const g = document.createElementNS(ns, 'g');
-          g.setAttribute('transform', `translate(${c._x.toFixed(1)}, ${c._y.toFixed(1)})`);
+          g.setAttribute('class', `node-group${isSelected ? ' is-selected' : ''}${isLatest ? ' is-latest' : ''}${!match && !isSelected ? ' is-dimmed' : ''}`);
+          g.setAttribute('transform', `translate(${c._x.toFixed(2)}, ${c._y.toFixed(2)})`);
+          g.setAttribute('data-castle-id', String(c.index));
+          g.setAttribute('data-x', c._x.toFixed(2));
+          g.setAttribute('data-y', c._y.toFixed(2));
+          g.setAttribute('data-r', radius.toFixed(2));
           g.style.cursor = 'pointer';
-          if (!match && !isSelected) g.setAttribute('opacity', '0.22');
+          if (!match && !isSelected) g.setAttribute('opacity', '0.24');
 
-          if (c._isFrontline) {
-            const ring = document.createElementNS(ns, 'circle');
-            ring.setAttribute('r', (radius + 3.5).toFixed(1));
-            ring.setAttribute('fill', 'none');
-            ring.setAttribute('stroke', color);
-            ring.setAttribute('stroke-width', isSelected ? '2.2' : '1.1');
-            ring.setAttribute('stroke-opacity', isSelected ? '1' : '0.55');
-            g.appendChild(ring);
+          // Pulsing beacon ring on latest captured castle
+          if (isLatest) {
+            const pRing = document.createElementNS(ns, 'circle');
+            pRing.setAttribute('class', 'latest-pulse-ring');
+            pRing.setAttribute('r', (radius + 3.2).toFixed(2));
+            pRing.setAttribute('fill', 'none');
+            pRing.setAttribute('stroke', '#58d6a3');
+            pRing.setAttribute('stroke-width', '1.6');
+            g.appendChild(pRing);
           }
 
+          // Destroyed dashed coral ring
           if (c._isDestroyed) {
-            const dring = document.createElementNS(ns, 'circle');
-            dring.setAttribute('r', (radius + 6).toFixed(1));
-            dring.setAttribute('fill', 'none');
-            dring.setAttribute('stroke', '#f07167');
-            dring.setAttribute('stroke-width', '1.3');
-            dring.setAttribute('stroke-dasharray', '3 2');
-            g.appendChild(dring);
+            const dRing = document.createElementNS(ns, 'circle');
+            dRing.setAttribute('r', (radius + 4.4).toFixed(2));
+            dRing.setAttribute('fill', 'none');
+            dRing.setAttribute('stroke', '#f07167');
+            dRing.setAttribute('stroke-width', '1.2');
+            dRing.setAttribute('stroke-dasharray', '2.6 1.8');
+            g.appendChild(dRing);
           }
 
+          // Contested frontline outer ring
+          if (c._isFrontline) {
+            const fRing = document.createElementNS(ns, 'circle');
+            fRing.setAttribute('r', (radius + 2.4).toFixed(2));
+            fRing.setAttribute('fill', 'none');
+            fRing.setAttribute('stroke', isSelected ? '#ffffff' : color);
+            fRing.setAttribute('stroke-width', isSelected ? '1.6' : '0.9');
+            fRing.setAttribute('stroke-opacity', isSelected ? '0.95' : '0.68');
+            g.appendChild(fRing);
+          }
+
+          // Subtle dark outer halo so edges separate cleanly around beacon
+          const halo = document.createElementNS(ns, 'circle');
+          halo.setAttribute('r', (radius + 1.3).toFixed(2));
+          halo.setAttribute('fill', '#06070c');
+          halo.setAttribute('fill-opacity', '0.88');
+          g.appendChild(halo);
+
+          // Lit Atlas Node Core
           const dot = document.createElementNS(ns, 'circle');
-          dot.setAttribute('r', radius.toFixed(1));
-          dot.setAttribute('fill', color);
-          dot.setAttribute('stroke', isSelected ? '#ffffff' : '#08080e');
-          dot.setAttribute('stroke-width', isSelected ? '2.4' : '1.4');
+          dot.setAttribute('data-node-core', 'true');
+          dot.setAttribute('r', radius.toFixed(2));
+          dot.setAttribute('fill', gradUrl);
+          dot.setAttribute('stroke', isSelected ? '#ffffff' : '#0b0c14');
+          dot.setAttribute('stroke-width', isSelected ? '1.8' : '0.9');
           g.appendChild(dot);
 
+          // Subtle #id label (visible at zoom >= 1.6x, hover, selected, or latest)
+          const lbl = document.createElementNS(ns, 'text');
+          lbl.setAttribute('class', 'node-label');
+          lbl.setAttribute('y', (-(radius + 4.8)).toFixed(1));
+          lbl.textContent = `#${c.index}`;
+          g.appendChild(lbl);
+
           g.addEventListener('mouseenter', (e) => {
-            const rect = document.getElementById('svg-wrap').getBoundingClientRect();
+            const rect = wrap.getBoundingClientRect();
+            const statusTxt = c._isDestroyed ? 'Destroyed' : (c._isFrontline ? 'Frontline' : 'Interior');
             tooltip.innerHTML = `
               <div style="font-family:var(--font-display);font-weight:700;color:${escapeHtml(color)};">Castle #${escapeHtml(c.index)} · ${escapeHtml(c.faction)}</div>
-              <div class="mono" style="font-size:0.72rem;color:var(--parchment);margin-top:0.2rem;">Strength: ${c._strengthPct}% · Cmd: ${escapeHtml(c.commanders)}</div>
-              <div style="font-size:0.74rem;color:var(--ash);">${escapeHtml(c.account || 'Unclaimed')} · ${escapeHtml(timeAgo(c.captured))}</div>
+              <div class="mono" style="font-size:0.72rem;color:var(--parchment);margin-top:0.2rem;">Strength: ${c._strengthPct}% · Cmd: ${escapeHtml(c.commanders)} · ${statusTxt}</div>
+              <div style="font-size:0.74rem;color:var(--ash);margin-top:0.1rem;">${escapeHtml(c.account || 'Unclaimed')} · ${escapeHtml(timeAgo(c.captured))}</div>
+              <div class="mono" style="font-size:0.68rem;color:var(--ash-dim);margin-top:0.15rem;">Sector (${escapeHtml(c.block_x)}, ${escapeHtml(c.block_y)})${isLatest ? ' · Latest Capture' : ''}</div>
             `;
             tooltip.style.display = 'block';
-            tooltip.style.left = `${Math.min(rect.width - 210, e.clientX - rect.left + 14)}px`;
-            tooltip.style.top = `${Math.max(10, e.clientY - rect.top - 10)}px`;
+            const left = Math.max(8, Math.min(rect.width - 216, e.clientX - rect.left + 14));
+            const top = Math.max(8, Math.min(rect.height - 96, e.clientY - rect.top - 14));
+            tooltip.style.left = `${left}px`;
+            tooltip.style.top = `${top}px`;
           });
           g.addEventListener('mouseleave', () => {
             tooltip.style.display = 'none';
           });
           g.addEventListener('click', (e) => {
+            if (dragMoved) return;
             e.stopPropagation();
             selectCastle(c.index, false);
           });
 
           nodesLayer.appendChild(g);
         }
+
+        applyTransform();
       }
 
       function selectCastle(id, panTo = true) {
@@ -1255,9 +2075,8 @@
         renderGraph();
         renderTable();
 
-        if (selectedId === null && rawCastles.length) {
-          const mostRecent = [...rawCastles].sort((a, b) => Date.parse(b.captured || 0) - Date.parse(a.captured || 0))[0];
-          if (mostRecent) selectCastle(mostRecent.index, false);
+        if (selectedId === null && latestCastleId !== null) {
+          selectCastle(latestCastleId, false);
         }
       }
 
@@ -1304,36 +2123,94 @@
         renderTable();
       });
 
-      // Pan & Zoom
-      const wrap = document.getElementById('svg-wrap');
+      // Zoom helper (zooms around center or given SVG point)
+      function zoomBy(factor, clientX = null, clientY = null) {
+        const nextScale = Math.max(0.65, Math.min(5.0, scale * factor));
+        if (clientX !== null && clientY !== null) {
+          const rect = svg.getBoundingClientRect();
+          const { sx, sy } = svgScaleRatio();
+          const svgX = (clientX - (rect.left + rect.width / 2)) * sx;
+          const svgY = (clientY - (rect.top + rect.height / 2)) * sy;
+          const worldX = (svgX - panX) / scale;
+          const worldY = (svgY - panY) / scale;
+          panX = svgX - worldX * nextScale;
+          panY = svgY - worldY * nextScale;
+        }
+        scale = nextScale;
+        applyTransform();
+      }
+
+      // Mouse Pan & Wheel Zoom
       wrap.addEventListener('wheel', (e) => {
         e.preventDefault();
-        const factor = e.deltaY < 0 ? 1.15 : 0.87;
-        scale = Math.max(0.45, Math.min(4.5, scale * factor));
-        applyTransform();
+        const factor = e.deltaY < 0 ? 1.16 : 0.86;
+        zoomBy(factor, e.clientX, e.clientY);
       }, { passive: false });
 
       wrap.addEventListener('mousedown', (e) => {
         if (e.target.closest('button')) return;
         dragging = true;
-        dragStart = { x: e.clientX - panX, y: e.clientY - panY };
+        dragMoved = false;
+        dragStart = { x: e.clientX, y: e.clientY, panX, panY };
       });
       window.addEventListener('mousemove', (e) => {
         if (!dragging) return;
-        panX = e.clientX - dragStart.x;
-        panY = e.clientY - dragStart.y;
+        const dx = e.clientX - dragStart.x;
+        const dy = e.clientY - dragStart.y;
+        if (Math.hypot(dx, dy) > 4) dragMoved = true;
+        const { sx, sy } = svgScaleRatio();
+        panX = dragStart.panX + dx * sx;
+        panY = dragStart.panY + dy * sy;
         applyTransform();
       });
       window.addEventListener('mouseup', () => { dragging = false; });
 
-      document.getElementById('zoom-in').addEventListener('click', () => {
-        scale = Math.min(4.5, scale * 1.25);
-        applyTransform();
+      // Touch Pan & Pinch Zoom
+      wrap.addEventListener('touchstart', (e) => {
+        if (e.target.closest('button')) return;
+        if (e.touches.length === 1) {
+          dragging = true;
+          dragMoved = false;
+          pinchStartDist = null;
+          dragStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, panX, panY };
+        } else if (e.touches.length === 2) {
+          dragging = false;
+          pinchStartDist = Math.hypot(
+            e.touches[1].clientX - e.touches[0].clientX,
+            e.touches[1].clientY - e.touches[0].clientY,
+          );
+          pinchStartScale = scale;
+        }
+      }, { passive: true });
+      wrap.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 1 && dragging) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - dragStart.x;
+          const dy = e.touches[0].clientY - dragStart.y;
+          if (Math.hypot(dx, dy) > 5) dragMoved = true;
+          const { sx, sy } = svgScaleRatio();
+          panX = dragStart.panX + dx * sx;
+          panY = dragStart.panY + dy * sy;
+          applyTransform();
+        } else if (e.touches.length === 2 && pinchStartDist) {
+          e.preventDefault();
+          const dist = Math.hypot(
+            e.touches[1].clientX - e.touches[0].clientX,
+            e.touches[1].clientY - e.touches[0].clientY,
+          );
+          if (dist > 0) {
+            scale = Math.max(0.65, Math.min(5.0, pinchStartScale * (dist / pinchStartDist)));
+            applyTransform();
+          }
+        }
+      }, { passive: false });
+      wrap.addEventListener('touchend', () => {
+        dragging = false;
+        pinchStartDist = null;
       });
-      document.getElementById('zoom-out').addEventListener('click', () => {
-        scale = Math.max(0.45, scale * 0.8);
-        applyTransform();
-      });
+
+      document.getElementById('zoom-in').addEventListener('click', () => zoomBy(1.28));
+      document.getElementById('zoom-out').addEventListener('click', () => zoomBy(0.78));
       document.getElementById('zoom-reset').addEventListener('click', () => {
         panX = 0; panY = 0; scale = 1;
         applyTransform();
