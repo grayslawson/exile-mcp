@@ -99,8 +99,85 @@ const BANNED_RULES: readonly BannedRule[] = [
   },
 ];
 
+const URL_IN_TEXT_RE = /https?:\/\/[^\s\)\]>\"']+/gi;
+const TRADE2_HOST_RE = /^(?:www\.)?pathofexile\.com$/i;
+const TRADE2_PATH_RE = /^\/trade2(?:\/|$)/;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isValidTrade2QueryUrl(urlStr: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(urlStr);
+  } catch {
+    return false;
+  }
+  if (!TRADE2_HOST_RE.test(parsed.hostname) || !TRADE2_PATH_RE.test(parsed.pathname)) {
+    return true;
+  }
+  if (!parsed.searchParams.has("q")) {
+    return true;
+  }
+  const rawQ = parsed.searchParams.get("q");
+  if (!rawQ) return false;
+  let payload: unknown;
+  try {
+    payload = JSON.parse(rawQ);
+  } catch {
+    return false;
+  }
+  if (!isPlainObject(payload)) return false;
+  const keys = Object.keys(payload);
+  if (keys.length !== 2 || !keys.includes("query") || !keys.includes("sort")) return false;
+  if (!isPlainObject(payload.query)) return false;
+  if (!isPlainObject(payload.sort) || Object.keys(payload.sort).length === 0) return false;
+  return true;
+}
+
+function findMalformedTrade2UrlsWithIndex(text: string): Array<GlossaryCopyIssue & { index: number }> {
+  const out: Array<GlossaryCopyIssue & { index: number }> = [];
+  const seen = new Set<string>();
+  URL_IN_TEXT_RE.lastIndex = 0;
+  for (const m of text.matchAll(URL_IN_TEXT_RE)) {
+    const cleaned = m[0].replace(/[.,;)]+$/, "");
+    let parsed: URL;
+    try {
+      parsed = new URL(cleaned);
+    } catch {
+      continue;
+    }
+    if (!TRADE2_HOST_RE.test(parsed.hostname) || !TRADE2_PATH_RE.test(parsed.pathname)) continue;
+    if (!isValidTrade2QueryUrl(cleaned) && !seen.has(cleaned)) {
+      seen.add(cleaned);
+      out.push({
+        rule: "malformed-trade-url",
+        match: cleaned,
+        suggestion: "copy the Trade2 URL verbatim from the trade tool without retyping, truncating, or editing ?q=",
+        index: m.index ?? 0,
+      });
+    }
+  }
+  return out;
+}
+
 /**
- * Checks player-facing PoE2 copy against the player-natural glossary rules.
+ * Flags Trade2 URLs on pathofexile.com/trade2 whose `?q=` JSON payload is invalid,
+ * truncated, or not a plain object with exact keys `["query", "sort"]`, object `query`,
+ * and non-empty object `sort`.
+ */
+export function checkTrade2Urls(text: string): GlossaryCopyIssue[] {
+  return findMalformedTrade2UrlsWithIndex(String(text ?? "")).map(({ rule, match, suggestion }) => ({
+    rule,
+    match,
+    suggestion,
+  }));
+}
+
+/**
+ * Checks player-facing PoE2 copy against the player-natural glossary rules
+ * and malformed Trade2 URL checks.
  */
 export function checkPoe2Copy(text: string): GlossaryCopyCheckResult {
   const issues: Array<GlossaryCopyIssue & { index: number }> = [];
@@ -115,6 +192,7 @@ export function checkPoe2Copy(text: string): GlossaryCopyCheckResult {
       });
     }
   }
+  issues.push(...findMalformedTrade2UrlsWithIndex(text));
   issues.sort((a, b) => a.index - b.index);
   return {
     ok: issues.length === 0,

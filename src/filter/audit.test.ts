@@ -4,9 +4,11 @@ import {
   evaluateItemAgainstFilter,
   parseLootFilter,
   RENAMED_BASETYPES_1_0,
+  simulateItemDrop,
   VALUABLE_ITEMS_CHECKLIST,
   type SimulatedItem,
 } from "./audit.js";
+import { healAndRestyleFilter } from "./restyler.js";
 
 const CLEAN_JUICED_FILTER = `
 # Clean Endgame Juiced PoE 2 Filter
@@ -188,6 +190,7 @@ describe("auditLootFilter", () => {
     expect(result.hidden_valuables).toHaveLength(0);
     expect(result.clutter_warnings).toHaveLength(0);
     expect(result.deprecated_basetypes).toHaveLength(0);
+    expect(result.grammar_diagnostics).toHaveLength(0);
     expect(result.suggested_patch).toBe("");
     expect(result.stats).toMatchObject({
       totalBlocks: 10,
@@ -586,5 +589,326 @@ Item Level: 82
     expect(result.verdict).toBe("safe");
     expect(result.hidden_valuables).toHaveLength(0);
     expect(result.clutter_warnings).toHaveLength(0);
+  });
+});
+
+describe("validateFilterGrammar (grammar_diagnostics)", () => {
+  it("flags PoE1-only conditions while allowing valid PoE2 FracturedItem", () => {
+    const res = auditLootFilter({
+      filter_text: `
+Show
+    LinkedSockets >= 5
+    SocketGroup RGB
+    RGB 1 1 1
+    ShaperItem True
+    ElderItem True
+    SynthesisedItem True
+    FracturedItem True
+`,
+    });
+
+    const poe1 = res.grammar_diagnostics.filter((d) => d.code === "poe1_only_condition");
+    expect(poe1.map((d) => d.line)).toEqual([3, 4, 5, 6, 7, 8]);
+    expect(poe1.every((d) => d.severity === "error")).toBe(true);
+    expect(poe1.some((d) => /FracturedItem/i.test(d.message))).toBe(false);
+  });
+
+  it("flags unreachable statements after Continue", () => {
+    const res = auditLootFilter({
+      filter_text: `
+Show
+    Class == "Helmets"
+    SetFontSize 40
+    Continue
+    SetBorderColor 255 0 0 255
+    ItemLevel >= 82
+`,
+    });
+
+    const after = res.grammar_diagnostics.filter((d) => d.code === "statement_after_continue");
+    expect(after).toHaveLength(2);
+    expect(after.map((d) => d.line)).toEqual([6, 7]);
+    expect(after.every((d) => d.severity === "error")).toBe(true);
+  });
+
+  it("flags out-of-range SetFontSize, sound volume, RGBA, and negative numeric conditions", () => {
+    const res = auditLootFilter({
+      filter_text: `
+Show
+    ItemLevel >= -1
+    AreaLevel >= -5
+    Quality >= -10
+    SetFontSize 10
+    PlayAlertSound 6 350
+    SetTextColor 255 0 300 255
+    SetBackgroundColor -1 0 0 255
+`,
+    });
+
+    const oor = res.grammar_diagnostics.filter((d) => d.code === "value_out_of_range");
+    expect(oor.map((d) => d.line)).toEqual([3, 4, 5, 6, 7, 8, 9]);
+    expect(oor.every((d) => d.severity === "error")).toBe(true);
+  });
+
+  it("flags contradictory numeric, boolean, and rarity conditions inside one block", () => {
+    const res = auditLootFilter({
+      filter_text: `
+Show
+    ItemLevel >= 80
+    ItemLevel < 70
+
+Show
+    Corrupted True
+    Corrupted False
+
+Show
+    Rarity == Normal
+    Rarity == Unique
+`,
+    });
+
+    const contra = res.grammar_diagnostics.filter((d) => d.code === "contradictory_condition");
+    expect(contra).toHaveLength(3);
+    expect(contra.every((d) => d.severity === "warning")).toBe(true);
+  });
+
+  it("flags CustomAlertSoundOptional without PlayAlertSound fallback and passes when fallback exists", () => {
+    const noFallback = auditLootFilter({
+      filter_text: `
+Show
+    Class == "Stackable Currency"
+    CustomAlertSoundOptional "divine.wav" 200
+`,
+    });
+    expect(noFallback.grammar_diagnostics.filter((d) => d.code === "optional_sound_without_fallback")).toHaveLength(1);
+
+    const withFallback = auditLootFilter({
+      filter_text: `
+Show
+    Class == "Stackable Currency"
+    CustomAlertSoundOptional "divine.wav" 200
+    PlayAlertSound 6 200
+`,
+    });
+    expect(withFallback.grammar_diagnostics.filter((d) => d.code === "optional_sound_without_fallback")).toHaveLength(0);
+  });
+
+  it("flags HasExplicitMod spacing pitfalls and exact removed 1.0 Vision/Tempered runes (not Greater Vision Rune)", () => {
+    const res = auditLootFilter({
+      filter_text: `
+Show
+    HasExplicitMod >=2 "Tyrannical"
+
+Show
+    HasExplicitMod>=1 "Merciless"
+
+Show
+    BaseType == "Vision Rune" "Tempered Rune" "Greater Vision Rune" "Legacy of Kingsguard Rune"
+`,
+    });
+
+    const modSpaces = res.grammar_diagnostics.filter((d) => d.code === "has_explicit_mod_space");
+    expect(modSpaces).toHaveLength(2);
+
+    const removed = res.grammar_diagnostics.filter((d) => d.code === "removed_basetype_1_0");
+    expect(removed.map((d) => d.message).join(" ")).toContain("Vision Rune");
+    expect(removed.map((d) => d.message).join(" ")).toContain("Tempered Rune");
+    expect(removed.map((d) => d.message).join(" ")).toContain("Legacy of Kingsguard Rune");
+    expect(removed.some((d) => d.message.includes("Greater Vision Rune"))).toBe(false);
+  });
+
+  it("flags shadowed rules without Continue and ignores rules after Continue", () => {
+    const shadowed = auditLootFilter({
+      filter_text: `
+Show
+    Class == "Helmets"
+    ItemLevel >= 75
+
+Hide
+    Class == "Helmets"
+    ItemLevel >= 82
+    BaseType == "Twilight Tiara"
+
+Show
+    Class == "Helmets"
+    ItemLevel >= 75
+`,
+    });
+    const hits = shadowed.grammar_diagnostics.filter((d) => d.code === "shadowed_rule");
+    expect(hits.map((d) => d.line)).toEqual([6, 11]);
+    expect(hits.every((d) => d.severity === "warning")).toBe(true);
+
+    const withContinue = auditLootFilter({
+      filter_text: `
+Show
+    Class == "Helmets"
+    ItemLevel >= 75
+    Continue
+
+Hide
+    Class == "Helmets"
+    ItemLevel >= 82
+    BaseType == "Twilight Tiara"
+`,
+    });
+    expect(withContinue.grammar_diagnostics.filter((d) => d.code === "shadowed_rule")).toHaveLength(0);
+  });
+});
+
+describe("healAndRestyleFilter grammar auto-fix", () => {
+  it("comments out ShaperItem/ElderItem/SynthesisedItem and clamps out-of-range values", () => {
+    const broken = `
+Show
+    ShaperItem True
+    ElderItem True
+    SynthesisedItem True
+    ItemLevel >= -5
+    Quality >= -2
+    Sockets >= -1
+    SetFontSize 10
+    SetTextColor 300 -10 128 999
+    PlayAlertSound 6 450
+
+Show
+    SetFontSize 80
+    BaseType == "Twilight Tiara"
+`;
+
+    const healed = healAndRestyleFilter(broken);
+    expect(healed.filterText).toContain("# [exile-mcp healed] ShaperItem True");
+    expect(healed.filterText).toContain("# [exile-mcp healed] ElderItem True");
+    expect(healed.filterText).toContain("# [exile-mcp healed] SynthesisedItem True");
+    expect(healed.filterText).toContain("ItemLevel >= 0");
+    expect(healed.filterText).toContain("Quality >= 0");
+    expect(healed.filterText).toContain("Sockets >= 0");
+    expect(healed.filterText).toContain("SetFontSize 18");
+    expect(healed.filterText).toContain("SetFontSize 45");
+    expect(healed.filterText).toContain("SetTextColor 255 0 128 255");
+    expect(healed.filterText).toContain("PlayAlertSound 6 300");
+    expect(healed.auditAfter.grammar_diagnostics.filter((d) => d.severity === "error")).toHaveLength(0);
+  });
+
+  it("fixes HasExplicitMod missing whitespace, comments out post-Continue lines, and appends CustomAlertSoundOptional fallback", () => {
+    const broken = `
+Show
+    HasExplicitMod>=2 "Tyrannical"
+    CustomAlertSoundOptional "drop.wav" 220
+    SetFontSize 40
+    Continue
+    SetBorderColor 255 0 0 255
+    ItemLevel >= 82
+`;
+
+    const healed = healAndRestyleFilter(broken);
+    expect(healed.filterText).toContain('HasExplicitMod >= 2 "Tyrannical"');
+    expect(healed.filterText).toContain("PlayAlertSound 1 200 # [exile-mcp healed: fallback for CustomAlertSoundOptional]");
+    expect(healed.filterText).toContain("# [exile-mcp healed: unreachable after Continue] SetBorderColor 255 0 0 255");
+    expect(healed.filterText).toContain("# [exile-mcp healed: unreachable after Continue] ItemLevel >= 82");
+    expect(healed.auditAfter.grammar_diagnostics).toHaveLength(0);
+
+    // gfnSafe skips appending PlayAlertSound fallback (since gfnSafe sanitizes sound itself)
+    const gfnHealed = healAndRestyleFilter(
+      `
+Show
+    Class == "Stackable Currency"
+    CustomAlertSoundOptional "drop.wav" 220
+`,
+      { gfnSafe: true },
+    );
+    expect(gfnHealed.changes.some((c) => c.detail.includes("fallback for CustomAlertSoundOptional"))).toBe(false);
+
+    // fixGrammar: false disables grammar auto-fixes while still healing deprecated items
+    const noGrammarFix = healAndRestyleFilter(
+      `
+Show
+    SetFontSize 10
+    BaseType == "Crimson Copper"
+`,
+      { healDeprecated: true, fixGrammar: false },
+    );
+    expect(noGrammarFix.filterText).toContain("Sanguar Resin");
+    expect(noGrammarFix.filterText).toContain("SetFontSize 10");
+  });
+});
+
+describe("simulateItemDrop", () => {
+  it("parses Ctrl+C item text, tracks # [[...]] sections, and merges styles across Continue blocks", () => {
+    const filter = `
+# [[0100]] Endgame Armour
+Show # Highlight ilvl 82+ helmets
+    Class == "Helmets"
+    ItemLevel >= 82
+    SetFontSize 40
+    SetBorderColor 255 200 0 255
+    Continue
+
+# [[0200]] Top ES Bases
+Show # Promote Twilight Tiara
+    BaseType == "Twilight Tiara"
+    PlayAlertSound 6 300
+    MinimapIcon 0 Red Star
+
+Hide
+`;
+
+    const rawItem = [
+      "Item Class: Helmets",
+      "Rarity: Rare",
+      "Brimstone Visor",
+      "Twilight Tiara",
+      "--------",
+      "Energy Shield: 310 (augmented)",
+      "--------",
+      "Item Level: 83",
+      "--------",
+      "+95 to maximum Life",
+    ].join("\n");
+
+    const sim = simulateItemDrop(filter, rawItem);
+    expect(sim.finalAction).toBe("Show");
+    expect(sim.isDefaultFallback).toBe(false);
+    expect(sim.matchedRuleLine).toBe(11);
+    expect(sim.style).toMatchObject({
+      fontSize: 40,
+      borderColor: "255 200 0 255",
+      alertSound: "PlayAlertSound 6 300",
+      minimapIcon: "0 Red Star",
+    });
+    expect(sim.cascade_trace).toHaveLength(2);
+    expect(sim.cascade_trace[0]).toMatchObject({
+      line: 3,
+      action: "Show",
+      continued: true,
+      section: "[[0100]] Endgame Armour",
+    });
+    expect(sim.cascade_trace[0]?.matchedConditions).toContain('Class == "Helmets"');
+    expect(sim.cascade_trace[0]?.appliedActions).toContain("SetFontSize 40");
+    expect(sim.cascade_trace[1]).toMatchObject({
+      line: 11,
+      action: "Show",
+      continued: false,
+      section: "[[0200]] Top ES Bases",
+    });
+    expect(sim.cascade_trace[1]?.appliedActions).toContain("PlayAlertSound 6 300");
+  });
+
+  it("returns default fallback Show with empty cascade_trace when no block matches", () => {
+    const filter = `
+Hide
+    Class == "Flasks"
+`;
+    const sim = simulateItemDrop(filter, {
+      name: "Divine Orb",
+      itemClass: "Stackable Currency",
+      baseType: "Divine Orb",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+    });
+    expect(sim.finalAction).toBe("Show");
+    expect(sim.matchedRuleLine).toBeNull();
+    expect(sim.isDefaultFallback).toBe(true);
+    expect(sim.style).toEqual({});
+    expect(sim.cascade_trace).toEqual([]);
   });
 });

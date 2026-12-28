@@ -1,6 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EXILE_MCP_USER_AGENT } from "../net/userAgent.js";
-import { clearPoe2WikiCache, fetchPoe2WikiSummary } from "./wiki.js";
+import {
+  cleanCargoHtml,
+  clearPoe2WikiCache,
+  escapeCargo,
+  fetchPoe2WikiPage,
+  fetchPoe2WikiSummary,
+  htmlToWikiMarkdown,
+  queryPoe2WikiCargo,
+  selectMarkdownSections,
+} from "./wiki.js";
 
 function mockFetch(pages?: Record<string, unknown>) {
   return vi.fn(async (_url: string | URL | Request) => {
@@ -68,5 +77,203 @@ describe("fetchPoe2WikiSummary", () => {
         new Promise<Response>((_res, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("aborted")))),
     );
     expect(await fetchPoe2WikiSummary("slow", { fetchImpl: slow as unknown as typeof fetch, timeoutMs: 20 })).toBeNull();
+  });
+
+  it("enriches the top hit with full-page markdown when fullPage: true is passed", async () => {
+    const f = vi.fn(async (url: string | URL | Request) => {
+      const s = String(url);
+      if (s.includes("action=query")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            query: { pages: { "42": { index: 1, title: "Spark", extract: "Intro extract." } } },
+          }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          parse: {
+            title: "Spark",
+            text: "<h2>Stats</h2><table><tr><th>Level</th><th>Mana</th></tr><tr><td>1</td><td>10</td></tr></table>",
+          },
+        }),
+      } as Response;
+    });
+
+    const r = await fetchPoe2WikiSummary("Spark", {
+      fetchImpl: f as unknown as typeof fetch,
+      fullPage: true,
+    });
+    expect(r?.title).toBe("Spark");
+    expect(r?.extract).toBe("Intro extract.");
+    expect(r?.markdown).toContain("| Level | Mana |");
+    expect(r?.markdown).toContain("| 1 | 10 |");
+    expect(r?.truncated).toBe(false);
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("htmlToWikiMarkdown", () => {
+  it("skips script/style/noscript/sup, mw-editsection, navbox, and #toc while preserving GFM tables", () => {
+    const html = `
+      <div id="toc"><h2>Contents</h2><ul><li>1 Intro</li></ul></div>
+      <style>.x { color: red; }</style>
+      <script>if (a < b) { console.log(1); }</script>
+      <noscript>Enable JS</noscript>
+      <h2>Overview<span class="mw-editsection">[edit | edit source]</span></h2>
+      <p>Spark fires projectiles<sup>[1]</sup> and costs Spirit&nbsp;&amp; Mana.</p>
+      <ul><li>First item [edit]</li><li>Second item</li></ul>
+      <table class="wikitable">
+        <tr><th>Level</th><th>Damage | Type</th></tr>
+        <tr><td>1</td><td>10-20 | Lightning</td></tr>
+        <tr><td>2</td></tr>
+      </table>
+      <div class="navbox"><table><tr><td>Ignored Nav</td></tr></table></div>
+    `;
+
+    const md = htmlToWikiMarkdown(html);
+    expect(md).not.toContain("Contents");
+    expect(md).not.toContain("color: red");
+    expect(md).not.toContain("console.log");
+    expect(md).not.toContain("Enable JS");
+    expect(md).not.toContain("[1]");
+    expect(md).not.toContain("[edit");
+    expect(md).not.toContain("Ignored Nav");
+    expect(md).toContain("## Overview");
+    expect(md).toContain("Spirit & Mana.");
+    expect(md).toContain("- First item");
+    expect(md).toContain("| Level | Damage / Type |");
+    expect(md).toContain("| --- | --- |");
+    expect(md).toContain("| 1 | 10-20 / Lightning |");
+    expect(md).toContain("| 2 |  |");
+    expect(md).not.toMatch(/\n{3,}/);
+  });
+});
+
+describe("selectMarkdownSections", () => {
+  it("strips image-only lines, prioritizes keyword/focus sections, and restores document order", () => {
+    const md = [
+      "Intro paragraph about the build.",
+      "![Icon](https://example.com/icon.png)",
+      "",
+      "## Lore and History",
+      "A".repeat(400),
+      "",
+      "## Gear Priorities",
+      "Bow and quiver stats.",
+      "",
+      "## Endgame Notes",
+      "Bossing and defence notes.",
+      "",
+      "## Trivia",
+      "C".repeat(400),
+      "",
+      "## Ascendancy Path",
+      "Take Deadeye Tailwind for frenzy scaling.",
+    ].join("\n");
+
+    const selected = selectMarkdownSections(md, 260, "frenzy tailwind");
+    expect(selected).not.toContain("![Icon]");
+    expect(selected).toContain("Intro paragraph about the build.");
+    expect(selected).toContain("## Gear Priorities");
+    expect(selected).toContain("## Ascendancy Path");
+    expect(selected.indexOf("## Gear Priorities")).toBeLessThan(selected.indexOf("## Ascendancy Path"));
+    expect(selected).not.toContain("## Lore and History");
+    expect(selected).toContain("[...section-filtered for token budget]");
+    expect(selected).not.toMatch(/\n{3,}/);
+  });
+
+  it("returns cleaned markdown untouched when within budget", () => {
+    const md = "Intro\n![Banner](https://example.com/banner.png)\n\n\n\nBody";
+    expect(selectMarkdownSections(md, 500)).toBe("Intro\n\nBody");
+  });
+});
+
+describe("fetchPoe2WikiPage", () => {
+  beforeEach(() => clearPoe2WikiCache());
+
+  it("calls action=parse with expected flags, caches full markdown, and applies truncation per call", async () => {
+    const longHtml = `
+      <p>Intro text.</p>
+      <h2>Lore</h2><p>${"L".repeat(300)}</p>
+      <h2>Weapon Stats</h2><p>${"W".repeat(80)}</p>
+    `;
+    const f = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ parse: { title: "Widowhail", text: longHtml } }),
+    })) as unknown as typeof fetch;
+
+    const full = await fetchPoe2WikiPage("Widowhail", { fetchImpl: f });
+    const short = await fetchPoe2WikiPage("widowhail", { fetchImpl: f, maxChars: 220, focusHint: "weapon" });
+
+    expect(f).toHaveBeenCalledTimes(1);
+    const calledUrl = String((f as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0]);
+    expect(calledUrl).toContain("action=parse");
+    expect(calledUrl).toContain("prop=text|displaytitle");
+    expect(calledUrl).toContain("redirects=1");
+    expect(calledUrl).toContain("disableeditsection=1");
+    expect(calledUrl).toContain("disabletoc=1");
+    expect(calledUrl).toContain("formatversion=2");
+
+    expect(full?.title).toBe("Widowhail");
+    expect(full?.truncated).toBe(false);
+    expect(short?.truncated).toBe(true);
+    expect(short?.markdown).toContain("## Weapon Stats");
+  });
+
+  it("returns null on API error or empty title", async () => {
+    const f = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ error: { code: "missingtitle" } }),
+    })) as unknown as typeof fetch;
+    expect(await fetchPoe2WikiPage("", { fetchImpl: f })).toBeNull();
+    expect(await fetchPoe2WikiPage("DoesNotExist", { fetchImpl: f })).toBeNull();
+  });
+});
+
+describe("Cargo helpers", () => {
+  beforeEach(() => clearPoe2WikiCache());
+
+  it("escapes backslashes and single quotes for Cargo WHERE clauses", () => {
+    expect(escapeCargo("  Atziri's \\ Disdain  ")).toBe("Atziri\\'s \\\\ Disdain");
+  });
+
+  it("decodes HTML entities before handling <br> and stripping tags", () => {
+    const raw = "Atziri&#039;s Disdain&lt;br/&gt;&lt;span class=&quot;mod&quot;&gt;+50 to &amp; Life&lt;/span&gt;";
+    expect(cleanCargoHtml(raw)).toBe("Atziri's Disdain\n+50 to & Life");
+    expect(cleanCargoHtml(null)).toBe("");
+    expect(cleanCargoHtml("")).toBe("");
+  });
+
+  it("queries action=cargoquery and caches results", async () => {
+    const f = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        cargoquery: [{ title: { name: "Widowhail", rarity: "Unique" } }],
+      }),
+    })) as unknown as typeof fetch;
+
+    const rows1 = await queryPoe2WikiCargo(
+      { tables: "items", fields: "name,rarity", where: `name='${escapeCargo("Widowhail")}'`, limit: 5 },
+      { fetchImpl: f },
+    );
+    const rows2 = await queryPoe2WikiCargo(
+      { tables: "items", fields: "name,rarity", where: `name='${escapeCargo("Widowhail")}'`, limit: 5 },
+      { fetchImpl: f },
+    );
+
+    expect(rows1).toEqual([{ name: "Widowhail", rarity: "Unique" }]);
+    expect(rows2).toEqual(rows1);
+    expect(f).toHaveBeenCalledTimes(1);
+    const calledUrl = String((f as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0]);
+    expect(calledUrl).toContain("action=cargoquery");
+    expect(calledUrl).toContain("tables=items");
+    expect(calledUrl).toContain("limit=5");
   });
 });

@@ -1,4 +1,9 @@
 import {
+  loadBundledModPools,
+  resolveBundledModPool,
+  type BundledModPoolPack,
+} from "../data/pools.js";
+import {
   POE2_RELIC_MODS,
   POE2_TABLET_MODS,
   type Poe2ReSimpleMod,
@@ -12,7 +17,7 @@ import {
   type WaystoneBuildPreset,
   type WaystoneMod,
 } from "../data/waystone-mods.js";
-import type { CompiledRegexResult, RegexClauseResult } from "../types.js";
+import type { CompiledRegexResult, ModTierSpec, RegexClauseResult } from "../types.js";
 
 export interface CompileRegexInput {
   domain?: string;
@@ -49,7 +54,26 @@ export interface CompileRegexInput {
   max_clvl?: number;
   quality?: boolean;
   sockets?: boolean;
+  min_value?: number;
+  base?: string;
   custom_pool?: readonly WaystoneMod[];
+}
+
+export interface RegexDiagnosticClause {
+  raw: string;
+  pattern: string;
+  negated: boolean;
+  negation_style: "none" | "bare" | "inside_quotes" | "outside_quotes";
+  passed: boolean;
+  matched_lines: string[];
+  error?: string;
+}
+
+export interface RegexDiagnosticResult {
+  matched: boolean;
+  syntax_errors: string[];
+  warnings: string[];
+  clauses: RegexDiagnosticClause[];
 }
 
 export const POE2_DEFAULT_COMPACT_LIMIT = 50;
@@ -559,6 +583,508 @@ function formatNegatedGroup(tokens: readonly string[]): string {
   return `"!${tokens.join("|")}"`;
 }
 
+function digitClass(loDigit: number, hiDigit: number): string {
+  if (loDigit === hiDigit) return String(loDigit);
+  if (loDigit === 0 && hiDigit === 9) return "\\d";
+  if (hiDigit === loDigit + 1) return `[${loDigit}${hiDigit}]`;
+  return `[${loDigit}-${hiDigit}]`;
+}
+
+function wildcardDigits(count: number): string {
+  if (count <= 0) return "";
+  if (count <= 3) return "\\d".repeat(count);
+  return `\\d{${count}}`;
+}
+
+function partitionFixedWidthRange(a: string, b: string): string[] {
+  if (a === b) return [a];
+  const n = a.length;
+
+  let firstDiff = 0;
+  while (firstDiff < n && a[firstDiff] === b[firstDiff]) firstDiff++;
+  const prefix = a.slice(0, firstDiff);
+  const rem = n - firstDiff - 1;
+
+  const isAllZero = (s: string) => /^0*$/.test(s);
+  const isAllNine = (s: string) => /^9*$/.test(s);
+
+  const aRem = a.slice(firstDiff + 1);
+  const bRem = b.slice(firstDiff + 1);
+  const dLo = Number(a[firstDiff]!);
+  const dHi = Number(b[firstDiff]!);
+
+  if (rem === 0) {
+    return [`${prefix}${digitClass(dLo, dHi)}`];
+  }
+
+  if (isAllZero(aRem) && isAllNine(bRem)) {
+    return [`${prefix}${digitClass(dLo, dHi)}${wildcardDigits(rem)}`];
+  }
+
+  const out: string[] = [];
+  let midLo = dLo;
+  let midHi = dHi;
+
+  if (!isAllZero(aRem)) {
+    const lowEnd = `${prefix}${a[firstDiff]}${"9".repeat(rem)}`;
+    out.push(...partitionFixedWidthRange(a, lowEnd));
+    midLo = dLo + 1;
+  }
+
+  if (!isAllNine(bRem)) {
+    midHi = dHi - 1;
+  }
+
+  if (midLo <= midHi) {
+    out.push(`${prefix}${digitClass(midLo, midHi)}${wildcardDigits(rem)}`);
+  }
+
+  if (!isAllNine(bRem)) {
+    const highStart = `${prefix}${b[firstDiff]}${"0".repeat(rem)}`;
+    out.push(...partitionFixedWidthRange(highStart, b));
+  }
+
+  return out;
+}
+
+function joinAlternation(branches: readonly string[]): string {
+  const unique = [...new Set(branches.filter(Boolean))];
+  if (unique.length === 0) return "";
+  if (unique.length === 1) return unique[0]!;
+  return `(${unique.join("|")})`;
+}
+
+/**
+ * Compiles a compact digit-prefix partitioned regex matching integers in `[lo, hi]`
+ * (supports non-negative and negative integer ranges).
+ */
+export function compileIntegerRangeRegex(lo: number, hi: number): string {
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return "";
+  const start = Math.ceil(Math.min(lo, hi));
+  const end = Math.floor(Math.max(lo, hi));
+  if (start > end) return "";
+
+  if (start < 0 && end >= 0) {
+    const negPart = `-${compileIntegerRangeRegex(1, -start)}`;
+    const posPart = compileIntegerRangeRegex(0, end);
+    return joinAlternation([negPart, posPart]);
+  }
+  if (start < 0 && end < 0) {
+    return `-${compileIntegerRangeRegex(-end, -start)}`;
+  }
+
+  const branches: string[] = [];
+  const startLen = String(start).length;
+  const endLen = String(end).length;
+
+  for (let len = startLen; len <= endLen; len++) {
+    const segLo = len === startLen ? start : 10 ** (len - 1);
+    const segHi = len === endLen ? end : 10 ** len - 1;
+    branches.push(...partitionFixedWidthRange(String(segLo).padStart(len, "0"), String(segHi).padStart(len, "0")));
+  }
+
+  return joinAlternation(branches);
+}
+
+function countDecimalPlaces(n: number): number {
+  const s = n.toString();
+  if (s.includes("e") || s.includes("E")) {
+    const fixed = n.toFixed(6).replace(/0+$/, "");
+    const dot = fixed.indexOf(".");
+    return dot === -1 ? 0 : fixed.length - dot - 1;
+  }
+  const dot = s.indexOf(".");
+  return dot === -1 ? 0 : s.length - dot - 1;
+}
+
+function compileNonNegativeDecimalRange(lo: number, hi: number): string {
+  const scale = Math.min(4, Math.max(countDecimalPlaces(lo), countDecimalPlaces(hi)));
+  if (scale === 0) {
+    return compileIntegerRangeRegex(lo, hi);
+  }
+
+  const factor = 10 ** scale;
+  const scaledLo = Math.round(lo * factor);
+  const scaledHi = Math.round(hi * factor);
+  if (scaledLo > scaledHi) return "";
+
+  const intLo = Math.floor(scaledLo / factor);
+  const fracLo = scaledLo % factor;
+  const intHi = Math.floor(scaledHi / factor);
+  const fracHi = scaledHi % factor;
+  const maxFrac = factor - 1;
+
+  const padFrac = (v: number) => String(v).padStart(scale, "0");
+
+  if (intLo === intHi) {
+    if (fracLo === 0 && fracHi === 0) {
+      return `${intLo}(?:\\.0+)?`;
+    }
+    const fracPat = joinAlternation(partitionFixedWidthRange(padFrac(fracLo), padFrac(fracHi)));
+    if (fracLo === 0) {
+      return `${intLo}(?:\\.${fracPat})?`;
+    }
+    return `${intLo}\\.${fracPat}`;
+  }
+
+  const branches: string[] = [];
+  let fullLo = intLo;
+  let fullHi = intHi;
+
+  if (fracLo > 0) {
+    const fracPat = joinAlternation(partitionFixedWidthRange(padFrac(fracLo), padFrac(maxFrac)));
+    branches.push(`${intLo}\\.${fracPat}`);
+    fullLo = intLo + 1;
+  }
+
+  if (fracHi < maxFrac) {
+    if (fracHi === 0) {
+      branches.push(`${intHi}(?:\\.0+)?`);
+    } else {
+      const fracPat = joinAlternation(partitionFixedWidthRange(padFrac(0), padFrac(fracHi)));
+      branches.push(`${intHi}(?:\\.${fracPat})?`);
+    }
+    fullHi = intHi - 1;
+  }
+
+  if (fullLo <= fullHi) {
+    const midInt = compileIntegerRangeRegex(fullLo, fullHi);
+    branches.splice(fracLo > 0 ? 1 : 0, 0, `${midInt}(?:\\.\\d+)?`);
+  }
+
+  return joinAlternation(branches);
+}
+
+/**
+ * Compiles a compact digit-prefix partitioned regex matching decimal numbers in `[lo, hi]`.
+ */
+export function compileDecimalRangeRegex(lo: number, hi: number): string {
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return "";
+  const start = Math.min(lo, hi);
+  const end = Math.max(lo, hi);
+
+  if (start < 0 && end >= 0) {
+    const scale = Math.min(4, Math.max(countDecimalPlaces(start), countDecimalPlaces(end)));
+    const minPos = scale > 0 ? 10 ** -scale : 1;
+    const negPart = `-${compileNonNegativeDecimalRange(minPos, -start)}`;
+    const posPart = compileNonNegativeDecimalRange(0, end);
+    return joinAlternation([negPart, posPart]);
+  }
+  if (start < 0 && end < 0) {
+    return `-${compileNonNegativeDecimalRange(-end, -start)}`;
+  }
+
+  return compileNonNegativeDecimalRange(start, end);
+}
+
+function hasUnescapedLookaround(pattern: string): boolean {
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === "\\") {
+      i++;
+      continue;
+    }
+    if (ch === "(" && pattern[i + 1] === "?") {
+      const next = pattern[i + 2];
+      const next2 = pattern[i + 3];
+      if (next === "=" || next === "!") return true;
+      if (next === "<" && (next2 === "=" || next2 === "!")) return true;
+    }
+  }
+  return false;
+}
+
+function preprocessItemLines(itemText: string): string[] {
+  return itemText
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !/^\{.*\}$/.test(line))
+    .map((line) =>
+      line.replace(
+        /([+-]?\d+(?:\.\d+)?)\s*\([+-]?\d+(?:\.\d+)?\s*[–-]\s*[+-]?\d+(?:\.\d+)?\)/g,
+        "$1",
+      ),
+    );
+}
+
+/**
+ * Tokenizes, validates, and evaluates a PoE 2 search regex against one or more item tooltips.
+ * Strips `Ctrl+Alt+C` `{ ... }` brace headers and inline roll ranges (`42(35-48)` -> `42`),
+ * supports `!word`, `"!pat"` (`inside_quotes`), and `!"pat"` (`outside_quotes`).
+ */
+export function diagnosePoe2Regex(regex: string, itemTexts: string[]): RegexDiagnosticResult {
+  const syntax_errors: string[] = [];
+  const warnings: string[] = [];
+  const clauses: RegexDiagnosticClause[] = [];
+
+  if (regex.length > POE2_CLIENT_MAX_CHARS) {
+    syntax_errors.push(
+      `Regex length (${regex.length}) exceeds PoE 2's ${POE2_CLIENT_MAX_CHARS}-character client limit.`,
+    );
+  } else if (regex.length > POE2_DEFAULT_COMPACT_LIMIT) {
+    warnings.push(
+      `Regex length (${regex.length}) exceeds PoE 2's safe ${POE2_DEFAULT_COMPACT_LIMIT}-character compact limit.`,
+    );
+  }
+
+  let unescapedQuotes = 0;
+  for (let i = 0; i < regex.length; i++) {
+    if (regex[i] === "\\" && i + 1 < regex.length) {
+      i++;
+      continue;
+    }
+    if (regex[i] === '"') unescapedQuotes++;
+  }
+  if (unescapedQuotes % 2 !== 0) {
+    syntax_errors.push("Unbalanced double quotes in regex.");
+  }
+
+  const parsedTokens: Array<{
+    raw: string;
+    pattern: string;
+    negated: boolean;
+    negation_style: RegexDiagnosticClause["negation_style"];
+    error?: string;
+    compiled: RegExp | null;
+  }> = [];
+
+  let i = 0;
+  const n = regex.length;
+  while (i < n) {
+    while (i < n && /\s/.test(regex[i]!)) i++;
+    if (i >= n) break;
+
+    const start = i;
+    let negated = false;
+    let negation_style: RegexDiagnosticClause["negation_style"] = "none";
+    let pattern = "";
+    let error: string | undefined;
+
+    if (regex[i] === "!" && regex[i + 1] === '"') {
+      negated = true;
+      negation_style = "outside_quotes";
+      warnings.push(
+        'Outside-quotes negation (!"...") is discouraged in PoE 2; use inside-quotes negation ("!...") instead.',
+      );
+      i += 2;
+      let inner = "";
+      while (i < n) {
+        if (regex[i] === "\\" && i + 1 < n) {
+          inner += regex[i]! + regex[i + 1]!;
+          i += 2;
+          continue;
+        }
+        if (regex[i] === '"') {
+          i++;
+          break;
+        }
+        inner += regex[i]!;
+        i++;
+      }
+      pattern = inner;
+    } else if (regex[i] === '"') {
+      i++;
+      let inner = "";
+      while (i < n) {
+        if (regex[i] === "\\" && i + 1 < n) {
+          inner += regex[i]! + regex[i + 1]!;
+          i += 2;
+          continue;
+        }
+        if (regex[i] === '"') {
+          i++;
+          break;
+        }
+        inner += regex[i]!;
+        i++;
+      }
+      if (inner.startsWith("!")) {
+        negated = true;
+        negation_style = "inside_quotes";
+        pattern = inner.slice(1);
+      } else {
+        pattern = inner;
+      }
+    } else {
+      let word = "";
+      while (i < n && !/\s/.test(regex[i]!)) {
+        if (regex[i] === "\\" && i + 1 < n) {
+          word += regex[i]! + regex[i + 1]!;
+          i += 2;
+          continue;
+        }
+        word += regex[i]!;
+        i++;
+      }
+      if (word.startsWith("!")) {
+        negated = true;
+        negation_style = "bare";
+        pattern = word.slice(1);
+      } else {
+        pattern = word;
+      }
+    }
+
+    const raw = regex.slice(start, i);
+    if (negated && pattern.length === 0) {
+      error = `Dangling negation "!" in clause "${raw}".`;
+      syntax_errors.push(error);
+    } else if (hasUnescapedLookaround(pattern)) {
+      error = `Lookaround assertions are not supported in PoE 2 regexes ("${raw}").`;
+      syntax_errors.push(error);
+    }
+
+    let compiled: RegExp | null = null;
+    if (!error) {
+      try {
+        compiled = new RegExp(pattern, "i");
+      } catch (err) {
+        error = `Invalid regular expression in clause "${raw}": ${err instanceof Error ? err.message : String(err)}`;
+        syntax_errors.push(error);
+      }
+    }
+
+    parsedTokens.push({ raw, pattern, negated, negation_style, error, compiled });
+  }
+
+  const preprocessedItems = itemTexts.map(preprocessItemLines);
+  const allLines = preprocessedItems.flat();
+
+  for (const tok of parsedTokens) {
+    if (!tok.compiled || tok.error) {
+      clauses.push({
+        raw: tok.raw,
+        pattern: tok.pattern,
+        negated: tok.negated,
+        negation_style: tok.negation_style,
+        passed: false,
+        matched_lines: [],
+        ...(tok.error ? { error: tok.error } : {}),
+      });
+      continue;
+    }
+
+    const matchedLines: string[] = [];
+    for (const line of allLines) {
+      if (tok.compiled.test(line)) {
+        matchedLines.push(line);
+      }
+    }
+
+    const passed = tok.negated ? matchedLines.length === 0 : matchedLines.length > 0;
+    clauses.push({
+      raw: tok.raw,
+      pattern: tok.pattern,
+      negated: tok.negated,
+      negation_style: tok.negation_style,
+      passed,
+      matched_lines: matchedLines,
+    });
+  }
+
+  const matched =
+    syntax_errors.length === 0 &&
+    parsedTokens.length > 0 &&
+    preprocessedItems.some((itemLines) =>
+      parsedTokens.every((tok) => {
+        if (!tok.compiled || tok.error) return false;
+        const hits = itemLines.some((line) => tok.compiled!.test(line));
+        return tok.negated ? !hits : hits;
+      }),
+    );
+
+  return {
+    matched,
+    syntax_errors,
+    warnings,
+    clauses,
+  };
+}
+
+interface GearModEntry {
+  text: string;
+  normalized: string;
+  maxRoll: number | null;
+}
+
+const gearPoolCache = new WeakMap<BundledModPoolPack, GearModEntry[]>();
+
+function extractGearModsFromTiers(tiers: readonly ModTierSpec[]): GearModEntry[] {
+  const byText = new Map<string, GearModEntry>();
+  for (const tier of tiers) {
+    const rangeTexts = (tier.ranges ?? [])
+      .map((r) => r.text?.trim())
+      .filter((t): t is string => Boolean(t));
+    const templates = rangeTexts.length > 0 ? rangeTexts : tier.text?.trim() ? [tier.text.trim()] : [];
+    const rangeMaxes = (tier.ranges ?? [])
+      .map((r) => (typeof r.max === "number" && Number.isFinite(r.max) ? r.max : null))
+      .filter((x): x is number => x !== null);
+    const maxRoll = rangeMaxes.length > 0 ? Math.max(...rangeMaxes) : null;
+    for (const template of templates) {
+      const existing = byText.get(template);
+      if (existing) {
+        if (maxRoll !== null && (existing.maxRoll === null || maxRoll > existing.maxRoll)) {
+          existing.maxRoll = maxRoll;
+        }
+        continue;
+      }
+      byText.set(template, {
+        text: template,
+        normalized: template.replace(/#/g, "25").toLowerCase(),
+        maxRoll,
+      });
+    }
+  }
+  return [...byText.values()];
+}
+
+function getAllBundledGearMods(): GearModEntry[] {
+  const pack = loadBundledModPools();
+  const cached = gearPoolCache.get(pack);
+  if (cached) return cached;
+  const allTiers: ModTierSpec[] = [];
+  for (const spec of Object.values(pack.classes)) {
+    allTiers.push(...(spec.tiers ?? []));
+  }
+  const entries = extractGearModsFromTiers(allTiers);
+  gearPoolCache.set(pack, entries);
+  return entries;
+}
+
+function getGearPoolForBase(base?: string): GearModEntry[] {
+  if (base?.trim()) {
+    const pool = resolveBundledModPool(base);
+    if (pool) return extractGearModsFromTiers(pool.tiers ?? []);
+  }
+  return getAllBundledGearMods();
+}
+
+function buildGearThresholdPattern(
+  entry: GearModEntry,
+  token: string,
+  minValue: number,
+  maxRollAcrossHits: number | null,
+): string {
+  const isDecimal = !Number.isInteger(minValue);
+  const candidateMax = maxRollAcrossHits ?? entry.maxRoll;
+  const maxVal =
+    candidateMax !== null && candidateMax >= minValue
+      ? candidateMax
+      : Math.max(minValue + 100, minValue * 2);
+  const numPat = isDecimal
+    ? compileDecimalRangeRegex(minValue, maxVal)
+    : compileIntegerRangeRegex(minValue, maxVal);
+  if (!numPat) return token;
+
+  const hashIdx = entry.text.indexOf("#");
+  const tokIdx = entry.text.toLowerCase().indexOf(token.toLowerCase());
+  if (hashIdx !== -1 && tokIdx !== -1 && hashIdx > tokIdx) {
+    return `${token}.*${numPat}`;
+  }
+  return `${numPat}.*${token}`;
+}
+
 /**
  * Compiles a verified PoE2 stash, vendor, waystone, tablet, or relic search regex
  * matching `https://poe2.re` client rules:
@@ -945,8 +1471,172 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
         tryAdd(formatted, { kind: "exclude", label: `Exclude (${tokens.length})`, pattern: tokens.join("|"), formatted, negated: true, matched_mods: [] });
       }
     }
+  } else if (domain === "item" || domain === "gear") {
+    const requestedRarity = asList(input.rarity);
+    if (requestedRarity.length > 0) {
+      warnings.push(
+        `Unsupported clause for domain "${domain}": rarity (${requestedRarity.join(", ")}) is not emitted; only waystone, vendor and tablet searches filter by rarity.`,
+      );
+    }
+    const hasIlvl = input.min_ilvl !== undefined || input.max_ilvl !== undefined;
+    if (hasIlvl) {
+      warnings.push(
+        `Unsupported clause for domain "${domain}": item level (${input.min_ilvl ?? "*"}-${input.max_ilvl ?? "*"}) is not emitted; only the vendor domain emits "m level:" clauses.`,
+      );
+    }
+    if (input.quality) {
+      warnings.push(`Unsupported clause for domain "${domain}": quality is not emitted by the generic item search compiler.`);
+    }
+    if (input.sockets) {
+      warnings.push(`Unsupported clause for domain "${domain}": sockets is not emitted by the generic item search compiler.`);
+    }
+    if (input.min_clvl !== undefined || input.max_clvl !== undefined) {
+      warnings.push(
+        `Unsupported clause for domain "${domain}": character level (${input.min_clvl ?? "*"}-${input.max_clvl ?? "*"}) is not emitted; only the vendor domain emits "s: level" clauses.`,
+      );
+    }
+
+    let gearMods: GearModEntry[] = [];
+    try {
+      gearMods = getGearPoolForBase(input.base);
+    } catch {
+      gearMods = [];
+    }
+
+    const resolveGearTerm = (raw: string, applyMinValue: boolean): { pattern: string; matchedMods: string[]; isLiteral: boolean } => {
+      const clean = sanitizeUserTerm(raw);
+      const lc = clean.toLowerCase();
+      if (!lc || gearMods.length === 0) {
+        return { pattern: clean, matchedMods: [], isLiteral: true };
+      }
+      const hits = gearMods.filter((m) => m.normalized.includes(lc) || m.text.toLowerCase().includes(lc));
+      if (hits.length === 0) {
+        return { pattern: clean, matchedMods: [], isLiteral: true };
+      }
+      const hitSet = new Set(hits.map((h) => h.text));
+      const forbidden = gearMods.filter((m) => !hitSet.has(m.text)).map((m) => m.normalized);
+      const forbiddenBlob = forbidden.join("\u0000");
+
+      const firstHit = hits[0]!;
+      const token = findMinimalUniqueTokenLower(firstHit.normalized, forbidden, forbiddenBlob);
+      const verifiedFp = forbidden.some((line) => line.includes(token));
+      if (verifiedFp) falsePositives++;
+
+      const hitMaxes = hits
+        .map((h) => h.maxRoll)
+        .filter((x): x is number => x !== null && Number.isFinite(x));
+      const maxRollAcrossHits = hitMaxes.length > 0 ? Math.max(...hitMaxes) : null;
+
+      const pattern =
+        applyMinValue && input.min_value !== undefined && Number.isFinite(input.min_value)
+          ? buildGearThresholdPattern(firstHit, token, input.min_value, maxRollAcrossHits)
+          : token;
+      return { pattern, matchedMods: hits.slice(0, 5).map((h) => h.text), isLiteral: false };
+    };
+
+    let sawLiteral = false;
+    if (excludeTerms.length > 0) {
+      const resolvedExclude: string[] = [];
+      for (const t of excludeTerms) {
+        const res = resolveGearTerm(t, false);
+        if (res.isLiteral) sawLiteral = true;
+        if (res.pattern) resolvedExclude.push(res.pattern.toLowerCase());
+      }
+      if (resolvedExclude.length > 0) {
+        const deduped = [...new Set(resolvedExclude)];
+        const formatted = formatNegatedGroup(deduped);
+        tryAdd(formatted, {
+          kind: "exclude",
+          label: `Exclude (${deduped.length})`,
+          pattern: deduped.join("|"),
+          formatted,
+          negated: true,
+          matched_mods: [],
+        });
+      }
+    }
+
+    for (const w of wantedMods) {
+      const res = resolveGearTerm(w, true);
+      if (res.isLiteral) sawLiteral = true;
+      if (!res.pattern) continue;
+      const f = formatIncludeClause(res.pattern);
+      tryAdd(f, {
+        kind: input.min_value !== undefined ? "numeric" : "include",
+        label: input.min_value !== undefined ? `Gear: ${sanitizeUserTerm(w)} >= ${input.min_value}` : `Gear: ${sanitizeUserTerm(w)}`,
+        pattern: res.pattern,
+        formatted: f,
+        negated: false,
+        matched_mods: res.matchedMods,
+      });
+    }
+
+    for (const m of mustTerms) {
+      const res = resolveGearTerm(m, true);
+      if (res.isLiteral) sawLiteral = true;
+      if (!res.pattern) continue;
+      const f = formatIncludeClause(res.pattern);
+      tryAdd(f, {
+        kind: input.min_value !== undefined ? "numeric" : "include",
+        label: `Must: ${sanitizeUserTerm(m)}`,
+        pattern: res.pattern,
+        formatted: f,
+        negated: false,
+        matched_mods: res.matchedMods,
+      });
+    }
+
+    if (anyTerms.length > 0) {
+      const patterns: string[] = [];
+      const matchedMods: string[] = [];
+      for (const a of anyTerms) {
+        const res = resolveGearTerm(a, true);
+        if (res.isLiteral) sawLiteral = true;
+        if (res.pattern) patterns.push(res.pattern);
+        matchedMods.push(...res.matchedMods);
+      }
+      if (patterns.length > 0) {
+        const pat = [...new Set(patterns)].join("|");
+        const f = `"${pat}"`;
+        tryAdd(f, {
+          kind: input.min_value !== undefined ? "numeric" : "include",
+          label: `Any: ${anyTerms.map(sanitizeUserTerm).join(" | ")}`,
+          pattern: pat,
+          formatted: f,
+          negated: false,
+          matched_mods: [...new Set(matchedMods)].slice(0, 8),
+        });
+      }
+    }
+
+    if (sawLiteral) {
+      warnings.push(
+        'Item-name literals are passed through verbatim and are not covered by the 0-false-positive guarantee (e.g. "Gaze" also matches "The Everlasting Gaze").',
+      );
+    }
+
+    if (omitted.length > 0) {
+      warnings.push(
+        `Omitted ${omitted.length} clause(s) to stay within ${maxChars}-char cap: ${omitted.join(", ")}.`,
+      );
+    }
+
+    const regex = parts.join(" ");
+    return {
+      patch: "1.0.0",
+      domain,
+      regex,
+      char_length: regex.length,
+      max_chars: maxChars,
+      within_client_limit: regex.length <= maxChars && regex.length <= POE2_CLIENT_MAX_CHARS,
+      clauses,
+      false_positives: falsePositives,
+      false_negatives: falseNegatives,
+      omitted_clauses: omitted,
+      warnings,
+    };
   } else {
-    // Stash / Item / Jewel generic PoE2 search
+    // Stash generic PoE2 search
     const requestedRarity = asList(input.rarity);
     if (requestedRarity.length > 0) {
       warnings.push(

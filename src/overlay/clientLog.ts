@@ -1,4 +1,4 @@
-import { closeSync, existsSync, openSync, readSync, statSync, watch, type FSWatcher } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, watch, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import { posix as posixPath, resolve, win32 as win32Path } from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -11,7 +11,11 @@ export type ClientLogEventKind =
   | "whisper_out"
   | "trade_complete"
   | "area_gen"
-  | "hideout_return";
+  | "hideout_return"
+  | "passive_allocated"
+  | "passive_unallocated"
+  | "character_select"
+  | "client_opened";
 
 export interface ClientLogEvent {
   timestamp: string;
@@ -27,7 +31,17 @@ export interface ClientLogEvent {
   recipient?: string;
   message?: string;
   tradeOutcome?: "accepted" | "cancelled";
+  passiveId?: number;
+  passiveName?: string;
+  loginHost?: string;
   raw: string;
+}
+
+export interface PassiveChangeEntry {
+  action: "allocated" | "unallocated";
+  passiveId: number;
+  passiveName: string;
+  timestamp: string;
 }
 
 export interface ActiveMapState {
@@ -83,6 +97,7 @@ export interface ClientLogState {
   lastTradeAt: string | null;
   lastOutgoingWhisper: { recipient: string; message: string; timestamp: string } | null;
   tradeQueue: TradeQueueEntry[];
+  recentPassives: PassiveChangeEntry[];
   recentEvents: ClientLogEvent[];
 }
 
@@ -107,14 +122,22 @@ export interface ClientLogTailer {
 
 const LOG_PREFIX_RE =
   /^(\d{4}\/\d{2}\/\d{2}\s+\d{2}:\d{2}:\d{2})(?:\s+\d+\s+[0-9a-f]+\s+\[[^\]]+\])?\s*(.*)$/i;
-const ZONE_ENTER_RE = /^:?\s*You have entered\s+(.+?)\.\s*$/i;
+const ZONE_ENTER_RE = /^:\s+You have entered\s+(.+?)\.\s*$/i;
+const LOADING_SCREEN_ZONE_RE = /^\[LOADING SCREEN\]\s*\(([^)]+)\)\s*Duration\s*=/i;
+const IGNORED_LOADING_SCREEN_ZONES = new Set(["(null)", "null", "login"]);
+const STEAM_LIBRARY_PATH_RE = /"path"\s+"([^"]+)"/g;
 const AREA_GEN_RE = /^:?\s*Generating level\s+(\d+)\s+area\s+"([^"]+)"/i;
-const LEVEL_UP_RE = /^:?\s*(.+?)(?:\s+\(([^)]+)\))?\s+is now level\s+(\d+)\.?\s*$/i;
-const DEATH_RE = /^:?\s*(.+?)\s+has been slain\.?\s*$/i;
+const LEVEL_UP_RE = /^:\s+([^\s:@#$%&][^:@#$%&]*?)(?:\s+\(([^)]+)\))?\s+is now level\s+(\d+)\.?\s*$/i;
+const DEATH_RE = /^:\s+([^\s:@#$%&][^:@#$%&]*?)\s+has been slain\.?\s*$/i;
 const WHISPER_IN_RE = /^:?\s*@From\s+(?:<[^>]+>\s+)?([^:]+):\s*(.*)$/i;
 const WHISPER_OUT_RE = /^:?\s*@To\s+(?:<[^>]+>\s+)?([^:]+):\s*(.*)$/i;
-const TRADE_ACCEPTED_RE = /^:?\s*Trade accepted\.?\s*$/i;
-const TRADE_CANCELLED_RE = /^:?\s*Trade cancelled\.?\s*$/i;
+const TRADE_ACCEPTED_RE = /^:\s+Trade accepted\.?\s*$/i;
+const TRADE_CANCELLED_RE = /^:\s+Trade cancelled\.?\s*$/i;
+const PASSIVE_CHANGE_RE =
+  /^(?::\s+)?Successfully\s+(un)?allocated\s+passive\s+skill\s+id:\s*(\d+),\s*name:\s*(.+?)\s*$/i;
+const CHARACTER_SELECT_RE =
+  /^Async\s+connecting\s+to\s+([a-z0-9.-]+\.login\.pathofexile2\.com)\b/i;
+const CLIENT_OPENED_RE = /^\*{5}\s*LOG FILE OPENING\s*\*{5}$/i;
 const HIDEOUT_ZONE_RE = /\bhideout\b/i;
 const TRADE_BUY_WHISPER_RE =
   /(?:would like to buy|like to buy)\s+(?:your\s+)?(.+?)(?:\s+listed for\s+([^.(]+?))?(?:\s+in\s+.+)?$/i;
@@ -176,6 +199,39 @@ export function parseClientLogLine(line: string): ClientLogEvent | null {
 
   if (!body) return null;
 
+  if (CLIENT_OPENED_RE.test(body)) {
+    return {
+      timestamp,
+      kind: "client_opened",
+      raw,
+    };
+  }
+
+  const charSelectMatch = body.match(CHARACTER_SELECT_RE);
+  if (charSelectMatch) {
+    return {
+      timestamp,
+      kind: "character_select",
+      loginHost: charSelectMatch[1]!.trim(),
+      raw,
+    };
+  }
+
+  const passiveMatch = body.match(PASSIVE_CHANGE_RE);
+  if (passiveMatch) {
+    const isUnalloc = Boolean(passiveMatch[1]);
+    const passiveId = Number(passiveMatch[2]);
+    const passiveName = passiveMatch[3]!.trim();
+    if (!Number.isFinite(passiveId) || !passiveName) return null;
+    return {
+      timestamp,
+      kind: isUnalloc ? "passive_unallocated" : "passive_allocated",
+      passiveId,
+      passiveName,
+      raw,
+    };
+  }
+
   const zoneMatch = body.match(ZONE_ENTER_RE);
   if (zoneMatch) {
     const zone = zoneMatch[1]!.trim();
@@ -186,6 +242,19 @@ export function parseClientLogLine(line: string): ClientLogEvent | null {
       kind: "zone",
       zone,
       ...(hideout ? { isHideout: true } : {}),
+      raw,
+    };
+  }
+
+  const loadingZoneMatch = body.match(LOADING_SCREEN_ZONE_RE);
+  if (loadingZoneMatch) {
+    const zone = loadingZoneMatch[1]!.trim();
+    if (!zone || IGNORED_LOADING_SCREEN_ZONES.has(zone.toLowerCase())) return null;
+    return {
+      timestamp,
+      kind: "zone",
+      zone,
+      isHideout: isHideoutZone(zone),
       raw,
     };
   }
@@ -283,8 +352,123 @@ export function parseClientLogLine(line: string): ClientLogEvent | null {
 }
 
 /**
+ * Parses Steam `libraryfolders.vdf` across Windows, Linux, and Flatpak Steam installs
+ * to discover custom Steam library root directories.
+ */
+export function discoverSteamLibraryRoots(opts: ClientLogPathOptions = {}): string[] {
+  const env = opts.env ?? process.env;
+  const platform = opts.platform ?? process.platform;
+  const pathLib = platform === "win32" ? win32Path : posixPath;
+  const home =
+    opts.homeDir?.trim() ||
+    (platform === "win32"
+      ? env.USERPROFILE?.trim() || env.HOME?.trim()
+      : env.HOME?.trim() || env.USERPROFILE?.trim()) ||
+    homedir();
+
+  const vdfCandidates: string[] = [];
+  if (platform === "win32") {
+    const pf86 = env["ProgramFiles(x86)"]?.trim() || "C:\\Program Files (x86)";
+    const pf64 = env.ProgramFiles?.trim() || "C:\\Program Files";
+    vdfCandidates.push(
+      win32Path.join(pf86, "Steam", "steamapps", "libraryfolders.vdf"),
+      "C:\\Program Files (x86)\\Steam\\steamapps\\libraryfolders.vdf",
+      win32Path.join(pf64, "Steam", "steamapps", "libraryfolders.vdf"),
+      "C:\\Program Files\\Steam\\steamapps\\libraryfolders.vdf",
+    );
+  }
+  vdfCandidates.push(
+    pathLib.join(home, ".local", "share", "Steam", "steamapps", "libraryfolders.vdf"),
+    pathLib.join(home, ".steam", "steam", "steamapps", "libraryfolders.vdf"),
+    pathLib.join(
+      home,
+      ".var",
+      "app",
+      "com.valvesoftware.Steam",
+      ".local",
+      "share",
+      "Steam",
+      "steamapps",
+      "libraryfolders.vdf",
+    ),
+    pathLib.join(
+      home,
+      ".var",
+      "app",
+      "com.valvesoftware.Steam",
+      ".steam",
+      "steam",
+      "steamapps",
+      "libraryfolders.vdf",
+    ),
+  );
+
+  const roots: string[] = [];
+  const seen = new Set<string>();
+  const seenVdfs = new Set<string>();
+
+  for (const vdf of vdfCandidates) {
+    const normVdf = pathLib.normalize(vdf);
+    const vdfKey = platform === "win32" ? normVdf.toLowerCase() : normVdf;
+    if (seenVdfs.has(vdfKey)) continue;
+    seenVdfs.add(vdfKey);
+
+    try {
+      if (!existsSync(normVdf) || !statSync(normVdf).isFile()) continue;
+      const content = readFileSync(normVdf, "utf8");
+      STEAM_LIBRARY_PATH_RE.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = STEAM_LIBRARY_PATH_RE.exec(content)) !== null) {
+        const rawPath = match[1]?.trim();
+        if (!rawPath) continue;
+        const unescaped = rawPath.replace(/\\\\/g, "\\");
+        const normalized = pathLib.normalize(unescaped);
+        const key = platform === "win32" ? normalized.toLowerCase() : normalized;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        roots.push(normalized);
+      }
+    } catch {
+      // Ignore unreadable or missing VDF files
+    }
+  }
+
+  return roots;
+}
+
+/**
+ * Validates a user-supplied `Client.txt` override path.
+ * Ensures the path exists, is a regular file, and has basename `client.txt` (case-insensitive).
+ */
+export function validateClientLogOverridePath(
+  p: string,
+): { ok: true; path: string } | { ok: false; error: string } {
+  if (typeof p !== "string") {
+    return { ok: false, error: "Client.txt path must be a string." };
+  }
+  const cleaned = p.trim().replace(/^"(.*)"$/, "$1").trim();
+  if (!cleaned) {
+    return { ok: false, error: "Client.txt path must not be empty." };
+  }
+  const base = win32Path.basename(posixPath.basename(cleaned));
+  if (base.toLowerCase() !== "client.txt") {
+    return { ok: false, error: "The log path must point to Path of Exile 2's Client.txt file." };
+  }
+  const resolved = resolve(cleaned);
+  try {
+    if (!existsSync(resolved) || !statSync(resolved).isFile()) {
+      return { ok: false, error: "Client.txt was not found at that path." };
+    }
+  } catch {
+    return { ok: false, error: "Client.txt was not found at that path." };
+  }
+  return { ok: true, path: resolved };
+}
+
+/**
  * Returns candidate `Client.txt` paths for PoE 2, prioritizing `EXILE_MCP_CLIENT_TXT`,
- * then platform-specific Steam and Standalone Grinding Gear Games install locations.
+ * then discovered Steam library folders, and platform-specific Steam and Standalone
+ * Grinding Gear Games install locations.
  */
 export function getDefaultClientLogPaths(opts: ClientLogPathOptions = {}): string[] {
   const env = opts.env ?? process.env;
@@ -303,6 +487,10 @@ export function getDefaultClientLogPaths(opts: ClientLogPathOptions = {}): strin
     candidates.push(pathLib.resolve(envOverride));
   }
 
+  for (const libRoot of discoverSteamLibraryRoots(opts)) {
+    candidates.push(pathLib.join(libRoot, "steamapps", "common", "Path of Exile 2", "logs", "Client.txt"));
+  }
+
   if (platform === "win32") {
     const pf86 = env["ProgramFiles(x86)"]?.trim() || "C:\\Program Files (x86)";
     const pf64 = env.ProgramFiles?.trim() || "C:\\Program Files";
@@ -315,6 +503,17 @@ export function getDefaultClientLogPaths(opts: ClientLogPathOptions = {}): strin
       win32Path.join(pf64, "Grinding Gear Games", "Path of Exile 2", "logs", "Client.txt"),
       "C:\\Program Files\\Grinding Gear Games\\Path of Exile 2\\logs\\Client.txt",
     );
+
+    for (const drive of ["D", "E", "F", "G"]) {
+      candidates.push(
+        `${drive}:\\Program Files (x86)\\Steam\\steamapps\\common\\Path of Exile 2\\logs\\Client.txt`,
+        `${drive}:\\SteamLibrary\\steamapps\\common\\Path of Exile 2\\logs\\Client.txt`,
+        `${drive}:\\Games\\Steam\\steamapps\\common\\Path of Exile 2\\logs\\Client.txt`,
+        `${drive}:\\Program Files (x86)\\Grinding Gear Games\\Path of Exile 2\\logs\\Client.txt`,
+        `${drive}:\\Program Files\\Grinding Gear Games\\Path of Exile 2\\logs\\Client.txt`,
+        `${drive}:\\Games\\Path of Exile 2\\logs\\Client.txt`,
+      );
+    }
   } else if (platform === "darwin") {
     candidates.push(
       posixPath.join(home, "Library", "Application Support", "Path of Exile 2", "logs", "Client.txt"),
@@ -364,19 +563,26 @@ export function getDefaultClientLogPaths(opts: ClientLogPathOptions = {}): strin
 }
 
 /**
- * Returns the first existing `Client.txt` file from `getDefaultClientLogPaths(opts)`, or `null`.
+ * Collects all existing `Client.txt` files from `getDefaultClientLogPaths(opts)` and returns
+ * the most recently modified one (highest `mtimeMs`), or `null` if none exist.
  */
 export function findExistingClientLogPath(opts: ClientLogPathOptions = {}): string | null {
+  let bestPath: string | null = null;
+  let bestMtimeMs = Number.NEGATIVE_INFINITY;
   for (const candidate of getDefaultClientLogPaths(opts)) {
     try {
-      if (existsSync(candidate) && statSync(candidate).isFile()) {
-        return candidate;
+      if (!existsSync(candidate)) continue;
+      const st = statSync(candidate);
+      if (!st.isFile()) continue;
+      if (st.mtimeMs > bestMtimeMs) {
+        bestMtimeMs = st.mtimeMs;
+        bestPath = candidate;
       }
     } catch {
       // Ignore inaccessible candidate paths
     }
   }
-  return null;
+  return bestPath;
 }
 
 export function createInitialClientLogState(): ClientLogState {
@@ -403,6 +609,7 @@ export function createInitialClientLogState(): ClientLogState {
     lastTradeAt: null,
     lastOutgoingWhisper: null,
     tradeQueue: [],
+    recentPassives: [],
     recentEvents: [],
   };
 }
@@ -414,6 +621,7 @@ function isMapAreaCode(areaCode: string | null | undefined, areaLevel: number | 
 }
 
 const MAX_TRADE_QUEUE = 20;
+const MAX_RECENT_PASSIVES = 20;
 
 export function applyClientLogEvent(
   state: ClientLogState,
@@ -427,6 +635,7 @@ export function applyClientLogEvent(
     lastEventAt: eventTs,
     recentEvents: [event, ...state.recentEvents].slice(0, Math.max(1, maxRecent)),
     tradeQueue: state.tradeQueue,
+    recentPassives: state.recentPassives,
   };
 
   if (event.kind === "zone" && event.zone) {
@@ -551,6 +760,26 @@ export function applyClientLogEvent(
         idx === openIdx ? { ...entry, status: outcome } : entry,
       );
     }
+  } else if (
+    (event.kind === "passive_allocated" || event.kind === "passive_unallocated") &&
+    typeof event.passiveId === "number" &&
+    event.passiveName
+  ) {
+    const entry: PassiveChangeEntry = {
+      action: event.kind === "passive_allocated" ? "allocated" : "unallocated",
+      passiveId: event.passiveId,
+      passiveName: event.passiveName,
+      timestamp: eventTs,
+    };
+    next.recentPassives = [entry, ...state.recentPassives].slice(0, MAX_RECENT_PASSIVES);
+  } else if (event.kind === "character_select" || event.kind === "client_opened") {
+    next.currentMap = null;
+    next.currentMapDeaths = 0;
+    next.mapTimerSec = null;
+    next.currentZone = null;
+    next.areaLevel = null;
+    next.areaCode = null;
+    next.isInHideout = false;
   }
 
   return next;
@@ -572,6 +801,7 @@ export function createClientLogTailer(
   const resolvedPath = resolve(filePath);
   const pollIntervalMs = Math.max(50, Math.floor(opts.pollIntervalMs ?? 400));
   let offset = 0;
+  let discardInitialPartialLine = false;
   let remainder = "";
   let decoder = new StringDecoder("utf8");
   let stopped = false;
@@ -582,22 +812,34 @@ export function createClientLogTailer(
     try {
       if (!existsSync(resolvedPath)) {
         offset = 0;
+        discardInitialPartialLine = false;
         return;
       }
       const st = statSync(resolvedPath);
       if (!st.isFile()) {
         offset = 0;
+        discardInitialPartialLine = false;
         return;
       }
       if (opts.fromStart) {
         offset = 0;
+        discardInitialPartialLine = false;
       } else if (typeof opts.initialTailBytes === "number" && opts.initialTailBytes > 0) {
-        offset = Math.max(0, st.size - Math.floor(opts.initialTailBytes));
+        const tailBytes = Math.floor(opts.initialTailBytes);
+        if (st.size > tailBytes) {
+          offset = st.size - tailBytes;
+          discardInitialPartialLine = true;
+        } else {
+          offset = 0;
+          discardInitialPartialLine = false;
+        }
       } else {
         offset = st.size;
+        discardInitialPartialLine = false;
       }
     } catch {
       offset = 0;
+      discardInitialPartialLine = false;
     }
   };
 
@@ -630,13 +872,15 @@ export function createClientLogTailer(
       // Handle log rotation or truncation
       if (st.size < offset) {
         offset = 0;
+        discardInitialPartialLine = false;
         remainder = "";
         decoder = new StringDecoder("utf8");
       }
 
       if (st.size === offset) return;
 
-      let discardFirstLine = false;
+      let discardFirstLine = discardInitialPartialLine;
+      discardInitialPartialLine = false;
       let bytesToRead = st.size - offset;
       if (bytesToRead > MAX_POLL_DELTA_BYTES) {
         offset = st.size - MAX_POLL_DELTA_BYTES;

@@ -1,4 +1,6 @@
+import { loadEntitiesPack10 } from "../data/entities.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
+import { loadBundledModPools } from "../data/pools.js";
 import type { MechanicEntry } from "../types.js";
 import { GENERATED_CATEGORIES, getGeneratedEntries } from "./generated.js";
 import { POE2_GUARDRAIL_MECHANICS_1_0 } from "./guardrails.js";
@@ -1206,6 +1208,340 @@ function computeSearchKnowledge(
     results: [],
     note: `No confident matches found in the PoE2 1.0 knowledge base for "${query}".`,
     coverage_gap: `Uncovered query: ${query.trim()}`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Deterministic Cross-DB Scaling / Conversion Scanner (PoE 2 1.0)
+// ---------------------------------------------------------------------------
+
+export type MechanismScalingScope = "all" | "equipment" | "skills";
+export type MechanismScalingSource = "unique" | "mod_pool" | "gem";
+export type MechanismScalingKind = "scaling" | "conversion" | "cost_sacrifice";
+
+export interface MechanismScalingHit {
+  source: MechanismScalingSource;
+  name: string;
+  item_class?: string;
+  mod_side?: "prefix" | "suffix";
+  ilvl?: number;
+  group?: string;
+  gem_type?: string;
+  tags?: string[];
+  matched_term: string;
+  kinds: MechanismScalingKind[];
+  text: string;
+  target: "self" | "enemy";
+  score: number;
+}
+
+export interface MechanismScalingResult {
+  patch: "1.0.0";
+  core_stat: string;
+  expanded_terms: string[];
+  scope: MechanismScalingScope;
+  total_matches: number;
+  matches: MechanismScalingHit[];
+  counts: {
+    unique: number;
+    mod_pool: number;
+    gem: number;
+  };
+}
+
+const POE2_CORE_STAT_SYNONYMS: Record<string, readonly string[]> = {
+  life: ["life", "maximum life"],
+  "max life": ["maximum life", "life"],
+  "maximum life": ["maximum life", "life"],
+  es: ["energy shield", "maximum energy shield"],
+  "energy shield": ["energy shield", "maximum energy shield"],
+  mana: ["mana", "maximum mana"],
+  "max mana": ["maximum mana", "mana"],
+  "maximum mana": ["maximum mana", "mana"],
+  spirit: ["spirit", "maximum spirit"],
+  "max spirit": ["maximum spirit", "spirit"],
+  "maximum spirit": ["maximum spirit", "spirit"],
+  armour: ["armour"],
+  armor: ["armour"],
+  ev: ["evasion", "evasion rating"],
+  evasion: ["evasion", "evasion rating"],
+  deflect: ["deflection", "deflection rating"],
+  deflection: ["deflection", "deflection rating"],
+  str: ["strength"],
+  strength: ["strength"],
+  dex: ["dexterity"],
+  dexterity: ["dexterity"],
+  int: ["intelligence"],
+  intelligence: ["intelligence"],
+  attribute: ["attributes", "strength", "dexterity", "intelligence"],
+  attributes: ["attributes", "strength", "dexterity", "intelligence"],
+  crit: ["critical hit chance", "critical damage bonus"],
+  "crit chance": ["critical hit chance"],
+  "crit damage": ["critical damage bonus"],
+  "critical hit chance": ["critical hit chance"],
+  "critical damage bonus": ["critical damage bonus"],
+  ward: ["sorcery ward", "ward"],
+  "sorcery ward": ["sorcery ward", "ward"],
+  charge: ["power charge", "frenzy charge", "endurance charge"],
+  charges: ["power charge", "frenzy charge", "endurance charge"],
+  "power charge": ["power charge", "power charges"],
+  "frenzy charge": ["frenzy charge", "frenzy charges"],
+  "endurance charge": ["endurance charge", "endurance charges"],
+  rage: ["rage"],
+  bleed: ["bleed", "bleeding"],
+  bleeding: ["bleeding", "bleed"],
+  ignite: ["ignite"],
+  poison: ["poison"],
+  shock: ["shock"],
+  chill: ["chill"],
+  freeze: ["freeze"],
+  block: ["block", "block chance"],
+  phys: ["physical"],
+  physical: ["physical"],
+  elem: ["elemental"],
+  elemental: ["elemental"],
+  fire: ["fire"],
+  cold: ["cold"],
+  lightning: ["lightning"],
+  chaos: ["chaos"],
+  spell: ["spell", "spells"],
+  attack: ["attack", "attacks"],
+  projectile: ["projectile", "projectiles"],
+  minion: ["minion", "minions"],
+  totem: ["totem", "totems"],
+  flask: ["flask", "life flask", "mana flask"],
+  charm: ["charm", "charms"],
+};
+
+const SCALING_NOISE_RE =
+  /life leech|mana leech|regenerat(?:ed|ion) per second|regenerate |on kill|on hit|recouped as life/i;
+
+const SCALING_PER_RE = /\bper\s+/i;
+const SCALING_CONVERSION_RE = /\bas\s+extra\b|\bconverted\b|\bgain\s+/i;
+const SCALING_COST_SACRIFICE_RE = /\bcosts?\b|\bsacrifice\b/i;
+
+const ENEMY_DEBUFF_RE =
+  /\b(?:map monsters?|monsters?\s+gain|enemies?\s+(?:have|take|suffer|gain|are|within)|inflicted\s+on\s+enemies|per\s+enemy\s+killed|when\s+hit\s+by\s+an\s+enemy)\b/i;
+
+const SELF_SCALING_CUE_RE =
+  /\b(?:as\s+extra|converted\s+to|equal\s+to|per\s+\d+|more\s+[\w\s]{0,20}damage|sacrifice\s+(?:\(?\d|your))\b/i;
+
+const VERSION_HEADER_RE = /^Version:/i;
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function expandCoreStatTerms(coreStat: string): string[] {
+  const normalized = normalizeRaw(coreStat)
+    .replace(/\barmor\b/g, "armour")
+    .replace(/\bdefense\b/g, "defence")
+    .replace(/\s+/g, " ")
+    .trim();
+  const terms: string[] = [];
+  const seen = new Set<string>();
+  const add = (term: string): void => {
+    const clean = term.trim().toLowerCase();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    terms.push(clean);
+  };
+
+  const mapped = POE2_CORE_STAT_SYNONYMS[normalized];
+  if (mapped) {
+    for (const term of mapped) add(term);
+  } else {
+    add(normalized);
+  }
+  return terms;
+}
+
+function detectScalingKinds(text: string): MechanismScalingKind[] {
+  const kinds: MechanismScalingKind[] = [];
+  if (SCALING_PER_RE.test(text)) kinds.push("scaling");
+  if (SCALING_CONVERSION_RE.test(text)) kinds.push("conversion");
+  if (SCALING_COST_SACRIFICE_RE.test(text)) kinds.push("cost_sacrifice");
+  return kinds;
+}
+
+function scoreScalingHit(
+  source: MechanismScalingSource,
+  text: string,
+  kinds: readonly MechanismScalingKind[],
+): { target: "self" | "enemy"; score: number } {
+  let score = 0;
+  for (const k of kinds) {
+    if (k === "conversion") score += 35;
+    else if (k === "scaling") score += 30;
+    else score += 25;
+  }
+  if (kinds.length > 1) {
+    score += (kinds.length - 1) * 15;
+  }
+  if (source === "unique") score += 5;
+
+  const isEnemy = ENEMY_DEBUFF_RE.test(text);
+  if (isEnemy) {
+    score -= 40;
+    return { target: "enemy", score };
+  }
+  if (SELF_SCALING_CUE_RE.test(text)) {
+    score += 15;
+  }
+  return { target: "self", score };
+}
+
+const SOURCE_RANK: Record<MechanismScalingSource, number> = {
+  unique: 0,
+  mod_pool: 1,
+  gem: 2,
+};
+
+/**
+ * Deterministically scans bundled PoE 2 1.0 uniques, mod-pool tiers, and gems
+ * for scaling (`per `), conversion/extra (`as extra`, `converted`, `gain `),
+ * and cost/sacrifice (`cost`, `sacrifice`) interactions referencing `coreStat`.
+ */
+export function scanMechanismScaling(
+  coreStat: string,
+  opts: { scope?: MechanismScalingScope; limit?: number } = {},
+): MechanismScalingResult {
+  if (!coreStat.trim()) {
+    throw new KnowledgeQueryError(
+      "scanMechanismScaling requires a non-empty coreStat (e.g. 'life', 'energy shield', 'spirit', 'strength').",
+    );
+  }
+  const scope: MechanismScalingScope = opts.scope ?? "all";
+  const limit = opts.limit ?? 30;
+  const expandedTerms = expandCoreStatTerms(coreStat);
+  const termMatchers = expandedTerms.map((term) => ({
+    term,
+    re: new RegExp(`(?:^|[^a-z0-9])${escapeRegex(term)}(?:$|[^a-z0-9])`, "i"),
+  }));
+
+  const findMatchedTerm = (text: string): string | null => {
+    for (const m of termMatchers) {
+      if (m.re.test(text)) return m.term;
+    }
+    return null;
+  };
+
+  const hits: MechanismScalingHit[] = [];
+  const counts = { unique: 0, mod_pool: 0, gem: 0 };
+
+  if (scope === "all" || scope === "equipment") {
+    // 1. Uniques
+    const entities = loadEntitiesPack10();
+    const seenUniqueLines = new Set<string>();
+    for (const u of entities.uniques) {
+      for (const rawLine of u.m) {
+        const line = rawLine.trim();
+        if (!line || VERSION_HEADER_RE.test(line)) continue;
+        if (SCALING_NOISE_RE.test(line)) continue;
+        const matchedTerm = findMatchedTerm(line);
+        if (!matchedTerm) continue;
+        const kinds = detectScalingKinds(line);
+        if (kinds.length === 0) continue;
+        const dedupeKey = `${u.n.toLowerCase()}|${line.toLowerCase()}`;
+        if (seenUniqueLines.has(dedupeKey)) continue;
+        seenUniqueLines.add(dedupeKey);
+        const { target, score } = scoreScalingHit("unique", line, kinds);
+        counts.unique += 1;
+        hits.push({
+          source: "unique",
+          name: u.n,
+          ...(u.c ? { item_class: u.c } : {}),
+          matched_term: matchedTerm,
+          kinds,
+          text: line,
+          target,
+          score,
+        });
+      }
+    }
+
+    // 2. Mod-pool tiers (deduped by group / level / text)
+    const modPools = loadBundledModPools();
+    const seenTierKeys = new Set<string>();
+    for (const [clsName, spec] of Object.entries(modPools.classes)) {
+      for (const tier of spec.tiers ?? []) {
+        const text = tier.text.trim();
+        if (!text || SCALING_NOISE_RE.test(text)) continue;
+        const matchedTerm = findMatchedTerm(text);
+        if (!matchedTerm) continue;
+        const kinds = detectScalingKinds(text);
+        if (kinds.length === 0) continue;
+        const dedupeKey = `${tier.group}|${tier.ilvl}|${text.toLowerCase()}`;
+        if (seenTierKeys.has(dedupeKey)) continue;
+        seenTierKeys.add(dedupeKey);
+        const { target, score } = scoreScalingHit("mod_pool", text, kinds);
+        counts.mod_pool += 1;
+        hits.push({
+          source: "mod_pool",
+          name: tier.name || tier.id,
+          item_class: clsName,
+          mod_side: tier.side,
+          ilvl: tier.ilvl,
+          group: tier.group,
+          matched_term: matchedTerm,
+          kinds,
+          text,
+          target,
+          score,
+        });
+      }
+    }
+  }
+
+  if (scope === "all" || scope === "skills") {
+    // 3. Gems
+    const entities = loadEntitiesPack10();
+    const seenGems = new Set<string>();
+    for (const g of entities.gems) {
+      const gemSearchText = [g.n, g.t === "spirit" ? "spirit" : "", ...g.g].filter(Boolean).join(" ");
+      if (SCALING_NOISE_RE.test(gemSearchText)) continue;
+      const matchedTerm = findMatchedTerm(gemSearchText);
+      if (!matchedTerm) continue;
+      const kinds = detectScalingKinds(gemSearchText);
+      if (kinds.length === 0) continue;
+      const dedupeKey = `${g.n.toLowerCase()}|${g.t}`;
+      if (seenGems.has(dedupeKey)) continue;
+      seenGems.add(dedupeKey);
+      const displayText = `${g.n} [${g.t}]${g.g.length ? ` (${g.g.join(", ")})` : ""}`;
+      const { target, score } = scoreScalingHit("gem", g.n, kinds);
+      counts.gem += 1;
+      hits.push({
+        source: "gem",
+        name: g.n,
+        gem_type: g.t,
+        tags: [...g.g],
+        matched_term: matchedTerm,
+        kinds,
+        text: displayText,
+        target,
+        score,
+      });
+    }
+  }
+
+  hits.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (SOURCE_RANK[a.source] !== SOURCE_RANK[b.source]) {
+      return SOURCE_RANK[a.source] - SOURCE_RANK[b.source];
+    }
+    const nameCmp = a.name.localeCompare(b.name);
+    if (nameCmp !== 0) return nameCmp;
+    return a.text.localeCompare(b.text);
+  });
+
+  return {
+    patch: "1.0.0",
+    core_stat: coreStat,
+    expanded_terms: expandedTerms,
+    scope,
+    total_matches: hits.length,
+    matches: hits.slice(0, Math.max(0, limit)),
+    counts,
   };
 }
 

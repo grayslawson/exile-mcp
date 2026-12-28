@@ -1,7 +1,8 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
-import { basename, extname, resolve } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NoEngineError, runWhatIf } from "../character/whatif.js";
 import { adviseMidCraft, type ClassifiedModEntry, type MidCraftResultWithClassifiedMods } from "../crafting/midcraft.js";
@@ -38,18 +39,98 @@ export const MAX_OVERLAY_BODY_BYTES = 64 * 1024; // 64 KiB cap
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 const EXCHANGE_RATE_CACHE_TTL_MS = 5 * 60_000;
 const MAX_SESSION_REPORTS = 200;
+const MARK_EQUIPPED_TTL_MS = 15 * 60_000;
 
 export type OverlayInspectSource = "clipboard" | "manual" | "ocr";
 
+export interface OverlayPreferences {
+  autoCompareClipboard?: boolean;
+  autoHideOutsidePoe2?: boolean;
+  opacity?: number;
+  [key: string]: unknown;
+}
+
+export interface LastInspectionMeta {
+  inspectedAtMs: number;
+  buildPath: string | null;
+  slot: string | null;
+  applied: boolean;
+}
+
+interface PersistedOverlaySession {
+  version: 1;
+  sessionReports: SessionReportEntry[];
+  preferences: OverlayPreferences;
+}
+
+function sanitizePersistedPreferences(raw: unknown): OverlayPreferences {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: OverlayPreferences = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (k === "click_through" || k === "clickThrough") continue;
+    if (k === "opacity") {
+      if (typeof v === "number" && Number.isFinite(v)) {
+        out.opacity = Math.max(0.35, Math.min(1.0, v));
+      }
+      continue;
+    }
+    out[k] = v;
+  }
+  return out;
+}
+
+function loadPersistedSession(persistPath: string | null): PersistedOverlaySession {
+  if (!persistPath) return { version: 1, sessionReports: [], preferences: {} };
+  try {
+    if (!existsSync(persistPath)) return { version: 1, sessionReports: [], preferences: {} };
+    const parsed = JSON.parse(readFileSync(persistPath, "utf8")) as Record<string, unknown>;
+    const reports = Array.isArray(parsed.sessionReports)
+      ? (parsed.sessionReports.filter(
+          (e): e is SessionReportEntry => Boolean(e && typeof e === "object" && "type" in e),
+        ).slice(0, MAX_SESSION_REPORTS))
+      : [];
+    const preferences = sanitizePersistedPreferences(parsed.preferences);
+    return { version: 1, sessionReports: reports, preferences };
+  } catch {
+    return { version: 1, sessionReports: [], preferences: {} };
+  }
+}
+
+function savePersistedSessionAtomic(
+  persistPath: string | null,
+  sessionReports: SessionReportEntry[],
+  preferences: OverlayPreferences,
+): void {
+  if (!persistPath) return;
+  const tmpPath = `${persistPath}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  try {
+    mkdirSync(dirname(persistPath), { recursive: true });
+    const payload: PersistedOverlaySession = {
+      version: 1,
+      sessionReports: sessionReports.slice(0, MAX_SESSION_REPORTS),
+      preferences: sanitizePersistedPreferences(preferences),
+    };
+    writeFileSync(tmpPath, JSON.stringify(payload, null, 2), "utf8");
+    renameSync(tmpPath, persistPath);
+  } catch {
+    try {
+      rmSync(tmpPath, { force: true });
+    } catch {
+      // Ignore cleanup error
+    }
+  }
+}
+
 export interface SessionReportEntry {
   id: string;
-  type: "sale" | "craft";
+  type: "sale" | "craft" | "equip";
   timestamp: string;
   outcome?: "hit" | "missed";
   soldForText?: string;
   soldDiv?: number | null;
   soldEx?: number | null;
   soldChaos?: number | null;
+  slot?: string | null;
   itemName?: string | null;
   baseType?: string | null;
   itemClass?: string | null;
@@ -80,6 +161,8 @@ export interface OverlayServerOptions {
   stashWatcher?: StashWatcher;
   /** Optional custom exchange-rate loader (defaults to live Trade2 Currency Exchange outside Vitest). */
   fetchExchangeRatesFn?: (league: string) => Promise<ExchangeRates>;
+  /** Optional atomic JSON path for persisting sessionReports and overlay preferences (never click_through). Defaults to `~/.exile-mcp/overlay-session.json` outside Vitest. */
+  sessionPersistPath?: string | null;
 }
 
 export interface OverlaySlotsSummary {
@@ -791,12 +874,28 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
   const defaultHost = assertAllowedHost(opts.host ?? DEFAULT_OVERLAY_HOST, mode, authToken);
   const htmlPath = resolveHtmlPath(opts.htmlPath);
 
+  const sessionPersistPath =
+    opts.sessionPersistPath === null
+      ? null
+      : opts.sessionPersistPath !== undefined
+        ? (opts.sessionPersistPath.trim() ? resolve(opts.sessionPersistPath.trim()) : null)
+        : process.env.VITEST
+          ? null
+          : join(homedir(), ".exile-mcp", "overlay-session.json");
+  const persisted = loadPersistedSession(sessionPersistPath);
+
   const aiAdvisor = opts.aiAdvisor ?? new AiAdvisor({ samplingBridge: opts.samplingBridge });
   const stashWatcher = opts.stashWatcher ?? new StashWatcher({ league: opts.league });
-  const sessionReports: SessionReportEntry[] = [];
+  const sessionReports: SessionReportEntry[] = [...persisted.sessionReports];
+  let overlayPreferences: OverlayPreferences = { ...persisted.preferences };
+
+  const persistSession = () => {
+    savePersistedSessionAtomic(sessionPersistPath, sessionReports, overlayPreferences);
+  };
 
   let trackerState: ClientLogState = createInitialClientLogState();
   let lastInspection: OverlayInspectResponse | null = null;
+  let lastInspectionMeta: LastInspectionMeta | null = null;
   let lastAiAdvice: AiVerdict | null = null;
   let loadedBuild: LoadedOverlayBuild | null = null;
   let buildLockedByUser = Boolean(opts.buildPath?.trim());
@@ -1040,8 +1139,10 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
       ai: aiAdvisor.getPublicConfig(),
       lastAiAdvice,
       stash: stashWatcher.getStatus(),
+      preferences: overlayPreferences,
       recentReports: sessionReports.slice(0, 20),
       lastInspection,
+      lastInspectionMeta,
     };
   };
 
@@ -1139,6 +1240,12 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
             },
           );
           lastInspection = targetInspection;
+          lastInspectionMeta = {
+            inspectedAtMs: Date.now(),
+            buildPath: loadedBuild?.path ?? null,
+            slot: null,
+            applied: false,
+          };
         }
 
         if (!targetInspection) {
@@ -1281,7 +1388,146 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
         if (sessionReports.length > MAX_SESSION_REPORTS) {
           sessionReports.length = MAX_SESSION_REPORTS;
         }
+        persistSession();
         sendJson(req, res, 200, { ok: true, report: entry, totalReports: sessionReports.length });
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/overlay/preferences") {
+        sendJson(req, res, 200, { ok: true, preferences: overlayPreferences });
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/overlay/preferences") {
+        assertJsonContentType(req);
+        const parsedBody = await readJsonBodyWithCap(req);
+        if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+          throw new BadRequestError("Request body must be a JSON object");
+        }
+        overlayPreferences = sanitizePersistedPreferences({
+          ...overlayPreferences,
+          ...(parsedBody as Record<string, unknown>),
+        });
+        persistSession();
+        broadcastSse("preferences", overlayPreferences);
+        sendJson(req, res, 200, { ok: true, preferences: overlayPreferences });
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/overlay/mark-equipped") {
+        assertJsonContentType(req);
+        const parsedBody = await readJsonBodyWithCap(req);
+        if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+          throw new BadRequestError("Request body must be a JSON object");
+        }
+        const record = parsedBody as Record<string, unknown>;
+
+        if (!lastInspection || !lastInspectionMeta) {
+          sendJson(req, res, 400, {
+            ok: false,
+            code: "no_recent_comparison",
+            error: "No recent item comparison is available.",
+          });
+          return;
+        }
+
+        const normBuild = (p: string | null | undefined) => (p ? resolve(p).toLowerCase() : null);
+        const requestedBuildPath =
+          typeof record.buildPath === "string" && record.buildPath.trim()
+            ? record.buildPath.trim()
+            : null;
+        const metaBuild = normBuild(lastInspectionMeta.buildPath);
+        const currentBuild = normBuild(requestedBuildPath ?? loadedBuild?.path ?? null);
+        if (metaBuild !== currentBuild) {
+          sendJson(req, res, 409, {
+            ok: false,
+            code: "different_build",
+            error: "The active build changed since this item was compared.",
+          });
+          return;
+        }
+
+        const ageMs = Date.now() - lastInspectionMeta.inspectedAtMs;
+        if (ageMs > MARK_EQUIPPED_TTL_MS) {
+          sendJson(req, res, 409, {
+            ok: false,
+            code: "comparison_too_old",
+            error: "The last comparison is older than 15 minutes. Re-inspect the item first.",
+          });
+          return;
+        }
+
+        if (lastInspectionMeta.applied) {
+          sendJson(req, res, 409, {
+            ok: false,
+            code: "already_equipped",
+            error: "This comparison has already been marked as equipped.",
+          });
+          return;
+        }
+
+        const explicitSlot =
+          typeof record.slot === "string" && record.slot.trim() ? record.slot.trim() : null;
+        const isDualRing = Boolean(lastInspection.pobCompare?.ringComparison);
+        if (!explicitSlot && !lastInspectionMeta.slot && isDualRing) {
+          sendJson(req, res, 400, {
+            ok: false,
+            code: "slot_required",
+            error: "Multiple ring slots match this comparison; specify slot (Ring 1 or Ring 2).",
+          });
+          return;
+        }
+
+        const resolvedSlot =
+          explicitSlot ??
+          lastInspectionMeta.slot ??
+          lastInspection.pobCompare?.slot ??
+          inferPobSlotFromItem(lastInspection.item) ??
+          null;
+
+        lastInspectionMeta.applied = true;
+        if (resolvedSlot) {
+          lastInspectionMeta.slot = resolvedSlot;
+        }
+
+        const equipEntry: SessionReportEntry = {
+          id: `equip-${Date.now()}-${sessionReports.length}`,
+          type: "equip",
+          timestamp: new Date().toISOString(),
+          slot: resolvedSlot,
+          itemName: lastInspection.item.name ?? null,
+          baseType: lastInspection.item.baseType ?? null,
+          itemClass: lastInspection.item.itemClass ?? null,
+          ilvl: lastInspection.item.ilvl ?? null,
+          note:
+            typeof record.note === "string"
+              ? record.note.slice(0, 160)
+              : resolvedSlot
+                ? `Equipped in ${resolvedSlot}`
+                : "Marked equipped",
+        };
+        sessionReports.unshift(equipEntry);
+        if (sessionReports.length > MAX_SESSION_REPORTS) {
+          sessionReports.length = MAX_SESSION_REPORTS;
+        }
+        persistSession();
+
+        broadcastSse("inspect", {
+          ...lastInspection,
+          equipped: { slot: resolvedSlot, applied: true },
+        });
+        broadcastSse("build", {
+          ...getBuildSummary(),
+          lastEquipped: equipEntry,
+        });
+
+        sendJson(req, res, 200, {
+          ok: true,
+          applied: true,
+          slot: resolvedSlot,
+          report: equipEntry,
+          totalReports: sessionReports.length,
+        });
         return;
       }
 
@@ -1304,7 +1550,9 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
             ai: aiAdvisor.getPublicConfig(),
             lastAiAdvice,
             stash: stashWatcher.getStatus(),
+            preferences: overlayPreferences,
             lastInspection,
+            lastInspectionMeta,
           })}\n\n`,
         );
         return;
@@ -1364,7 +1612,19 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
           },
         );
 
+        const explicitInspectSlot =
+          typeof record.slot === "string" && record.slot.trim() ? record.slot.trim() : null;
+        const explicitInspectBuildPath =
+          typeof record.buildPath === "string" && record.buildPath.trim()
+            ? record.buildPath.trim()
+            : null;
         lastInspection = result;
+        lastInspectionMeta = {
+          inspectedAtMs: Date.now(),
+          buildPath: explicitInspectBuildPath ?? loadedBuild?.path ?? null,
+          slot: explicitInspectSlot,
+          applied: false,
+        };
         if (record.broadcast !== false) {
           broadcastSse("inspect", result);
         }

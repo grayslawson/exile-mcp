@@ -3,7 +3,14 @@ import {
   WAYSTONE_HEADER_AND_PROPERTY_LINES,
   WAYSTONE_MODS,
 } from "../data/waystone-mods.js";
-import { compilePoe2Regex, findMinimalUniqueToken, generatePoe2NumberRegex } from "./compiler.js";
+import {
+  compileDecimalRangeRegex,
+  compileIntegerRangeRegex,
+  compilePoe2Regex,
+  diagnosePoe2Regex,
+  findMinimalUniqueToken,
+  generatePoe2NumberRegex,
+} from "./compiler.js";
 
 describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler", () => {
   it("uses valid poe2.re negation syntax (\"!term1|term2\" inside quotes, NEVER !\"...\")", () => {
@@ -299,5 +306,133 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
     for (const omitted of res.omitted_clauses) {
       expect(res.warnings.some((w) => w.includes(omitted)), `warning must name omitted clause ${omitted}`).toBe(true);
     }
+  });
+});
+
+describe("diagnosePoe2Regex", () => {
+  it("strips Ctrl+Alt+C brace headers and roll ranges, and evaluates bare / inside_quotes / outside_quotes negation", () => {
+    const ctrlAltCItem = [
+      "Item Class: Helmets",
+      "Rarity: Rare",
+      "Doom Crown",
+      "Twilight Tiara",
+      "--------",
+      '{ Prefix Modifier "Seething" (Tier: 1) — Life }',
+      "+42(35-48) to maximum Life",
+      "Monsters deal 20% of Damage as Extra Fire",
+    ].join("\n");
+
+    const res = diagnosePoe2Regex('42 "to maximum Life" !chaos "!temporal" !"Seething"', [ctrlAltCItem]);
+    expect(res.syntax_errors).toEqual([]);
+    expect(res.warnings.some((w) => w.includes("outside-quotes") || w.includes("Outside-quotes"))).toBe(true);
+    expect(res.matched).toBe(true);
+    expect(res.clauses).toHaveLength(5);
+
+    expect(res.clauses[0]).toMatchObject({
+      raw: "42",
+      negated: false,
+      negation_style: "none",
+      passed: true,
+      matched_lines: ["+42 to maximum Life"],
+    });
+    expect(res.clauses[2]).toMatchObject({ raw: "!chaos", negated: true, negation_style: "bare", passed: true });
+    expect(res.clauses[3]).toMatchObject({ raw: '"!temporal"', negated: true, negation_style: "inside_quotes", passed: true });
+    expect(res.clauses[4]).toMatchObject({
+      raw: '!"Seething"',
+      negated: true,
+      negation_style: "outside_quotes",
+      passed: true, // stripped brace header so "Seething" never matched
+    });
+  });
+
+  it("reports unbalanced quotes, dangling !, lookarounds, >50 warn, and >250 error", () => {
+    const unbalanced = diagnosePoe2Regex('"unclosed', ["foo"]);
+    expect(unbalanced.matched).toBe(false);
+    expect(unbalanced.syntax_errors.some((e) => /unbalanced/i.test(e))).toBe(true);
+
+    const dangling = diagnosePoe2Regex("!", ["foo"]);
+    expect(dangling.matched).toBe(false);
+    expect(dangling.syntax_errors.some((e) => /dangling/i.test(e))).toBe(true);
+    expect(dangling.clauses[0]?.error).toBeDefined();
+
+    const lookaround = diagnosePoe2Regex('"(?=foo)bar"', ["foobar"]);
+    expect(lookaround.matched).toBe(false);
+    expect(lookaround.syntax_errors.some((e) => /lookaround/i.test(e))).toBe(true);
+
+    const warn51 = diagnosePoe2Regex("a".repeat(60), ["a".repeat(60)]);
+    expect(warn51.syntax_errors).toEqual([]);
+    expect(warn51.warnings.some((w) => /50/.test(w))).toBe(true);
+    expect(warn51.matched).toBe(true);
+
+    const err251 = diagnosePoe2Regex("a".repeat(251), ["a".repeat(251)]);
+    expect(err251.matched).toBe(false);
+    expect(err251.syntax_errors.some((e) => /250/.test(e))).toBe(true);
+  });
+});
+
+describe("compileIntegerRangeRegex and compileDecimalRangeRegex", () => {
+  it("matches every integer in [lo, hi] and rejects out-of-range integers", () => {
+    const ranges: Array<[number, number]> = [
+      [0, 9],
+      [7, 42],
+      [35, 48],
+      [10, 99],
+      [85, 132],
+      [100, 250],
+      [-5, 3],
+    ];
+    for (const [lo, hi] of ranges) {
+      const pat = compileIntegerRangeRegex(lo, hi);
+      const re = new RegExp(`^(?:${pat})$`);
+      for (let n = lo - 5; n <= hi + 5; n++) {
+        const expected = n >= lo && n <= hi;
+        expect(re.test(String(n)), `range [${lo},${hi}] pat=${pat} n=${n}`).toBe(expected);
+      }
+    }
+  });
+
+  it("matches decimals in [lo, hi] and rejects out-of-range decimals", () => {
+    const pat1 = compileDecimalRangeRegex(1.2, 2.5);
+    const re1 = new RegExp(`^(?:${pat1})$`);
+    for (let t = 5; t <= 32; t++) {
+      const val = t / 10;
+      const expected = t >= 12 && t <= 25;
+      expect(re1.test(val.toFixed(1)), `pat=${pat1} val=${val.toFixed(1)}`).toBe(expected);
+    }
+    expect(re1.test("2")).toBe(true);
+    expect(re1.test("1")).toBe(false);
+
+    const pat2 = compileDecimalRangeRegex(1.25, 1.75);
+    const re2 = new RegExp(`^(?:${pat2})$`);
+    expect(re2.test("1.24")).toBe(false);
+    expect(re2.test("1.25")).toBe(true);
+    expect(re2.test("1.50")).toBe(true);
+    expect(re2.test("1.75")).toBe(true);
+    expect(re2.test("1.76")).toBe(false);
+  });
+});
+
+describe("gear / item domain backed by bundled mod pools", () => {
+  it("compiles a compact 0-FP gear regex with min_value threshold from bundled mod pools", () => {
+    const res = compilePoe2Regex({
+      domain: "gear",
+      base: "Amethyst Ring",
+      wanted_mods: ["maximum Life"],
+      min_value: 80,
+      max_chars: 250,
+    });
+    expect(res.domain).toBe("gear");
+    expect(res.regex.length).toBeGreaterThan(0);
+    expect(res.char_length).toBeLessThanOrEqual(250);
+    expect(res.within_client_limit).toBe(true);
+    expect(res.false_positives).toBe(0);
+    expect(res.clauses.length).toBe(1);
+    expect(res.clauses[0]?.kind).toBe("numeric");
+    expect(res.clauses[0]?.matched_mods.length).toBeGreaterThan(0);
+
+    const inner = res.regex.startsWith('"') && res.regex.endsWith('"') ? res.regex.slice(1, -1) : res.regex;
+    const re = new RegExp(inner, "i");
+    expect(re.test("+95 to maximum Life")).toBe(true);
+    expect(re.test("+45 to maximum Life")).toBe(false);
   });
 });

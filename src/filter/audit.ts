@@ -1,4 +1,6 @@
+import { parsePoe2Item } from "../crafting/parser.js";
 import { parsePobBuild } from "../pob/parser.js";
+import { POE2_REMOVED_RUNES } from "../pob/runes.js";
 
 /** Maximum accepted loot filter text size (5 MiB) to prevent CPU/memory DoS. */
 export const MAX_FILTER_TEXT_BYTES = 5 * 1024 * 1024;
@@ -27,6 +29,14 @@ export interface FilterStyle {
   backgroundColor?: string;
 }
 
+export interface FilterStatement {
+  keyword: string;
+  args: string[];
+  raw: string;
+  line: number;
+  afterContinue: boolean;
+}
+
 export interface FilterBlock {
   action: FilterAction;
   line: number;
@@ -34,6 +44,25 @@ export interface FilterBlock {
   conditions: FilterCondition[];
   style: FilterStyle;
   hasContinue: boolean;
+  statements?: FilterStatement[];
+}
+
+export type FilterGrammarDiagnosticCode =
+  | "poe1_only_condition"
+  | "statement_after_continue"
+  | "value_out_of_range"
+  | "contradictory_condition"
+  | "optional_sound_without_fallback"
+  | "has_explicit_mod_space"
+  | "removed_basetype_1_0"
+  | "shadowed_rule";
+
+export interface FilterGrammarDiagnostic {
+  code: FilterGrammarDiagnosticCode;
+  severity: "error" | "warning";
+  line: number;
+  message: string;
+  fixHint: string;
 }
 
 export interface ParsedLootFilter {
@@ -89,6 +118,23 @@ export interface FilterEvaluationResult {
   isDefaultFallback: boolean;
 }
 
+export interface CascadeTraceEntry {
+  line: number;
+  action: FilterAction;
+  continued: boolean;
+  section: string | null;
+  matchedConditions: string[];
+  appliedActions: string[];
+}
+
+export interface SimulateItemDropResult {
+  finalAction: FilterAction;
+  matchedRuleLine: number | null;
+  isDefaultFallback: boolean;
+  style: FilterStyle;
+  cascade_trace: CascadeTraceEntry[];
+}
+
 export interface HiddenValuableFinding {
   item: string;
   category: string;
@@ -123,6 +169,7 @@ export interface AuditLootFilterResult {
   hidden_valuables: HiddenValuableFinding[];
   clutter_warnings: ClutterWarningFinding[];
   deprecated_basetypes: DeprecatedBaseTypeFinding[];
+  grammar_diagnostics: FilterGrammarDiagnostic[];
   stats: {
     totalBlocks: number;
     showBlocks: number;
@@ -216,6 +263,75 @@ const RENAMED_BASETYPE_LOOKUP = new Map<string, { from: string; to: string }>(
 const REMOVED_BASETYPE_LOOKUP = new Map<string, string>(
   REMOVED_BASETYPES_1_0.map((name) => [name.toLowerCase(), name]),
 );
+
+const REMOVED_1_0_RUNE_LOOKUP = new Map<string, string>(
+  POE2_REMOVED_RUNES.map((name) => [name.toLowerCase(), name]),
+);
+
+const POE1_ONLY_CONDITION_HINTS: Readonly<Record<string, string>> = {
+  linkedsockets: "Remove LinkedSockets; PoE 2 has no linked sockets. Use Sockets instead.",
+  socketgroup: "Remove SocketGroup; PoE 2 has no colored socket links. Use Sockets instead.",
+  rgb: "Remove RGB; PoE 2 has no chromatic socket colors.",
+  shaperitem: "Remove ShaperItem; Shaper influence does not exist in PoE 2.",
+  elderitem: "Remove ElderItem; Elder influence does not exist in PoE 2.",
+  synthesiseditem: "Remove SynthesisedItem; Synthesised items do not exist in PoE 2.",
+};
+
+const NUMERIC_CONDITION_KEYWORDS = new Set<string>([
+  "itemlevel",
+  "arealevel",
+  "quality",
+  "sockets",
+  "gemlevel",
+  "waystonetier",
+  "stacksize",
+  "basearmour",
+  "baseevasion",
+  "baseenergyshield",
+  "baseward",
+  "droplevel",
+  "height",
+  "width",
+]);
+
+const NON_NEGATIVE_CONDITION_KEYWORDS = new Set<string>([
+  "itemlevel",
+  "arealevel",
+  "quality",
+  "sockets",
+  "gemlevel",
+  "waystonetier",
+  "stacksize",
+]);
+
+const BOOLEAN_CONDITION_KEYWORDS = new Set<string>([
+  "corrupted",
+  "mirrored",
+  "identified",
+  "fractureditem",
+  "anyenchantment",
+  "replica",
+]);
+
+const STRING_CONDITION_KEYWORDS = new Set<string>(["class", "basetype"]);
+
+const SOUND_FALLBACK_KEYWORDS = new Set<string>([
+  "playalertsound",
+  "playalertsoundpositional",
+]);
+
+const SOUND_VOLUME_KEYWORDS = new Set<string>([
+  "playalertsound",
+  "playalertsoundpositional",
+  "customalertsound",
+  "customalertsoundoptional",
+]);
+
+const COLOR_KEYWORDS = new Set<string>([
+  "settextcolor",
+  "setbordercolor",
+  "setbackgroundcolor",
+]);
 
 /**
  * Curated PoE 2 1.0 Never-Hide Valuable Items Checklist.
@@ -978,6 +1094,7 @@ export function parseLootFilter(filterText: string): ParsedLootFilter {
         conditions: [],
         style: {},
         hasContinue: false,
+        statements: [],
       };
       continue;
     }
@@ -986,6 +1103,15 @@ export function parseLootFilter(filterText: string): ParsedLootFilter {
       // Ignore stray lines before the first Show/Hide/Minimal block
       continue;
     }
+
+    const afterContinue = current.hasContinue;
+    current.statements?.push({
+      keyword: first,
+      args: tokens.slice(1),
+      raw: code,
+      line: lineNum,
+      afterContinue,
+    });
 
     if (first === "Continue") {
       current.hasContinue = true;
@@ -1232,6 +1358,243 @@ export function evaluateItemAgainstFilter(
   };
 }
 
+function simulatedItemFromRaw(raw: string): SimulatedItem {
+  const parsed = parsePoe2Item(raw);
+  const rawRarity = parsed.rarity;
+  const rarity: ItemRarity =
+    rawRarity === "magic"
+      ? "Magic"
+      : rawRarity === "rare"
+        ? "Rare"
+        : rawRarity === "unique"
+          ? "Unique"
+          : "Normal";
+
+  const areaMatch = raw.match(/^\s*Area Level:\s*(\d+)/im);
+  const areaLevel = areaMatch ? Number.parseInt(areaMatch[1]!, 10) : parsed.ilvl;
+
+  let gemLevel: number | undefined;
+  const itemClassLower = (parsed.itemClass ?? "").toLowerCase();
+  if (itemClassLower.includes("gem")) {
+    const gemMatch = raw.match(/^\s*(?:Gem\s+)?Level:\s*(\d+)/im);
+    if (gemMatch) {
+      const n = Number.parseInt(gemMatch[1]!, 10);
+      if (Number.isFinite(n)) gemLevel = n;
+    }
+  }
+
+  let waystoneTier: number | undefined = parsed.waystoneMeta?.tier;
+  if (waystoneTier === undefined) {
+    const wsMatch = `${parsed.baseType} ${parsed.name} ${raw}`.match(/Waystone\s*\(Tier\s*(\d+)\)/i);
+    if (wsMatch) {
+      const n = Number.parseInt(wsMatch[1]!, 10);
+      if (Number.isFinite(n)) waystoneTier = n;
+    }
+  }
+
+  let stackSize: number | undefined;
+  const stackMatch = raw.match(/^\s*Stack Size:\s*([\d,]+)/im);
+  if (stackMatch) {
+    const n = Number.parseInt(stackMatch[1]!.replace(/,/g, ""), 10);
+    if (Number.isFinite(n)) stackSize = n;
+  }
+
+  const identified = !/^\s*Unidentified\s*$/im.test(raw);
+
+  return {
+    name: parsed.name || parsed.baseType,
+    itemClass: parsed.itemClass ?? "",
+    baseType: parsed.baseType || parsed.name,
+    rarity,
+    itemLevel: parsed.ilvl,
+    areaLevel,
+    ...(gemLevel !== undefined ? { gemLevel } : {}),
+    ...(waystoneTier !== undefined ? { waystoneTier } : {}),
+    quality: parsed.quality,
+    sockets: parsed.sockets,
+    ...(stackSize !== undefined ? { stackSize } : {}),
+    corrupted: parsed.corrupted,
+    mirrored: parsed.mirrored,
+    identified,
+  };
+}
+
+function extractSectionMap(filterText: string): Map<number, string | null> {
+  const lines = filterText.split(/\r?\n/);
+  const map = new Map<number, string | null>();
+  let activeBracketSection: string | null = null;
+  let pendingLeadingComment: string | null = null;
+  let insideBlock = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const lineNum = i + 1;
+    const raw = lines[i]!;
+    const trimmed = raw.trim();
+
+    if (!trimmed) {
+      continue;
+    }
+
+    if (trimmed.startsWith("#")) {
+      const body = trimmed.replace(/^#+\s*/, "").trim();
+      if (!body || /^[-=*_~]{3,}$/.test(body)) continue;
+      if (/^\[\[.+?\]\]/.test(body)) {
+        activeBracketSection = body;
+        pendingLeadingComment = null;
+      } else if (!insideBlock) {
+        pendingLeadingComment = body;
+      }
+      continue;
+    }
+
+    const { code } = stripComment(raw);
+    const tokens = code ? tokenizeFilterLine(code) : [];
+    const first = tokens[0];
+    if (first === "Show" || first === "Hide" || first === "Minimal") {
+      insideBlock = true;
+      map.set(lineNum, activeBracketSection ?? pendingLeadingComment);
+      pendingLeadingComment = null;
+    }
+  }
+
+  return map;
+}
+
+function formatConditionForTrace(cond: FilterCondition): string {
+  const opPart = cond.operator ? ` ${cond.operator}` : "";
+  const valPart = cond.values
+    .map((v) => (/\s/.test(v) || cond.keyword === "Class" || cond.keyword === "BaseType" ? `"${v}"` : v))
+    .join(" ");
+  return valPart ? `${cond.keyword}${opPart} ${valPart}` : `${cond.keyword}${opPart}`;
+}
+
+function getActiveBlockStyleAndActions(block: FilterBlock): {
+  style: FilterStyle;
+  appliedActions: string[];
+} {
+  if (!block.statements) {
+    const actions: string[] = [];
+    if (block.style.fontSize !== undefined) actions.push(`SetFontSize ${block.style.fontSize}`);
+    if (block.style.textColor) actions.push(`SetTextColor ${block.style.textColor}`);
+    if (block.style.borderColor) actions.push(`SetBorderColor ${block.style.borderColor}`);
+    if (block.style.backgroundColor) actions.push(`SetBackgroundColor ${block.style.backgroundColor}`);
+    if (block.style.alertSound) actions.push(block.style.alertSound);
+    if (block.style.minimapIcon) actions.push(`MinimapIcon ${block.style.minimapIcon}`);
+    if (block.style.playEffect) actions.push(`PlayEffect ${block.style.playEffect}`);
+    return { style: { ...block.style }, appliedActions: actions };
+  }
+
+  const style: FilterStyle = {};
+  const appliedActions: string[] = [];
+
+  for (const stmt of block.statements) {
+    if (stmt.afterContinue) continue;
+    if (!STYLE_KEYWORDS.has(stmt.keyword)) continue;
+    appliedActions.push(stmt.raw);
+    const rest = stmt.args.join(" ");
+    switch (stmt.keyword) {
+      case "SetFontSize": {
+        const parsed = Number.parseInt(stmt.args[0] ?? "", 10);
+        if (Number.isFinite(parsed)) style.fontSize = parsed;
+        break;
+      }
+      case "PlayAlertSound":
+      case "PlayAlertSoundPositional":
+      case "CustomAlertSound":
+      case "CustomAlertSoundOptional":
+        style.alertSound = `${stmt.keyword} ${rest}`.trim();
+        break;
+      case "MinimapIcon":
+        style.minimapIcon = rest;
+        break;
+      case "PlayEffect":
+        style.playEffect = rest;
+        break;
+      case "SetTextColor":
+        style.textColor = rest;
+        break;
+      case "SetBorderColor":
+        style.borderColor = rest;
+        break;
+      case "SetBackgroundColor":
+        style.backgroundColor = rest;
+        break;
+    }
+  }
+
+  return { style, appliedActions };
+}
+
+/**
+ * Simulates dropping a PoE 2 item (`Ctrl+C` raw text or structured `SimulatedItem`)
+ * through a loot filter top-to-bottom, recording every matching rule in `cascade_trace`
+ * and merging styles across `Continue` blocks until a terminal rule matches.
+ */
+export function simulateItemDrop(
+  filterText: string,
+  rawItemOrItem: string | SimulatedItem,
+): SimulateItemDropResult {
+  const parsedFilter = parseLootFilter(filterText);
+  const sectionMap = extractSectionMap(filterText);
+  const item =
+    typeof rawItemOrItem === "string"
+      ? simulatedItemFromRaw(rawItemOrItem)
+      : rawItemOrItem;
+
+  const cascade_trace: CascadeTraceEntry[] = [];
+  let finalAction: FilterAction | null = null;
+  let matchedRuleLine: number | null = null;
+  let mergedStyle: FilterStyle = {};
+
+  for (const block of parsedFilter.blocks) {
+    const activeConds = getActiveConditions(block);
+    const allMatch = activeConds.every((cond) => matchesCondition(cond, item));
+    if (!allMatch) continue;
+
+    const { style: blockStyle, appliedActions } = getActiveBlockStyleAndActions(block);
+    finalAction = block.action;
+    matchedRuleLine = block.line;
+    mergedStyle = { ...mergedStyle, ...blockStyle };
+
+    cascade_trace.push({
+      line: block.line,
+      action: block.action,
+      continued: block.hasContinue,
+      section: sectionMap.get(block.line) ?? block.comment ?? null,
+      matchedConditions: activeConds.map(formatConditionForTrace),
+      appliedActions,
+    });
+
+    if (!block.hasContinue) {
+      return {
+        finalAction,
+        matchedRuleLine,
+        isDefaultFallback: false,
+        style: mergedStyle,
+        cascade_trace,
+      };
+    }
+  }
+
+  if (finalAction !== null) {
+    return {
+      finalAction,
+      matchedRuleLine,
+      isDefaultFallback: false,
+      style: mergedStyle,
+      cascade_trace,
+    };
+  }
+
+  return {
+    finalAction: "Show",
+    matchedRuleLine: null,
+    isDefaultFallback: true,
+    style: {},
+    cascade_trace,
+  };
+}
+
 /**
  * Infer PoE 2 item class from a PoB item slot name and base type for build-aware auditing.
  */
@@ -1468,6 +1831,498 @@ function buildSuggestedPatch(
   return sections.join("\n\n");
 }
 
+interface NumericDomain {
+  lo: number;
+  hi: number;
+  allowed: Set<number> | null;
+  excluded: Set<number>;
+}
+
+function createFullNumericDomain(): NumericDomain {
+  return {
+    lo: Number.NEGATIVE_INFINITY,
+    hi: Number.POSITIVE_INFINITY,
+    allowed: null,
+    excluded: new Set<number>(),
+  };
+}
+
+function isStrictIntToken(raw: string): number | null {
+  if (!/^-?\d+$/.test(raw.trim())) return null;
+  const n = Number.parseInt(raw.trim(), 10);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+function applyNumericCondition(domain: NumericDomain, cond: FilterCondition): NumericDomain {
+  const op = cond.operator ?? "=";
+  const nums = cond.values
+    .map((v) => isStrictIntToken(v))
+    .filter((v): v is number => v !== null);
+  if (nums.length === 0) return domain;
+
+  const next: NumericDomain = {
+    lo: domain.lo,
+    hi: domain.hi,
+    allowed: domain.allowed ? new Set(domain.allowed) : null,
+    excluded: new Set(domain.excluded),
+  };
+
+  if (op === "=" || op === "==") {
+    const condSet = new Set(nums);
+    if (next.allowed === null) {
+      next.allowed = condSet;
+    } else {
+      next.allowed = new Set([...next.allowed].filter((x) => condSet.has(x)));
+    }
+    return next;
+  }
+
+  if (op === "!=" || op === "!") {
+    for (const n of nums) next.excluded.add(n);
+    return next;
+  }
+
+  const target = nums[0]!;
+  if (op === ">") next.lo = Math.max(next.lo, target + 1);
+  else if (op === ">=") next.lo = Math.max(next.lo, target);
+  else if (op === "<") next.hi = Math.min(next.hi, target - 1);
+  else if (op === "<=") next.hi = Math.min(next.hi, target);
+
+  return next;
+}
+
+function isNumericDomainEmpty(domain: NumericDomain): boolean {
+  if (domain.lo > domain.hi) return true;
+  if (domain.allowed !== null) {
+    for (const v of domain.allowed) {
+      if (v >= domain.lo && v <= domain.hi && !domain.excluded.has(v)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (domain.lo === domain.hi && domain.excluded.has(domain.lo)) return true;
+  return false;
+}
+
+function numericDomainContains(outer: NumericDomain, value: number): boolean {
+  if (value < outer.lo || value > outer.hi) return false;
+  if (outer.excluded.has(value)) return false;
+  if (outer.allowed !== null && !outer.allowed.has(value)) return false;
+  return true;
+}
+
+function isNumericDomainSubset(inner: NumericDomain, outer: NumericDomain): boolean {
+  if (inner.allowed !== null) {
+    for (const v of inner.allowed) {
+      if (!numericDomainContains(inner, v)) continue;
+      if (!numericDomainContains(outer, v)) return false;
+    }
+    return true;
+  }
+  if (outer.allowed !== null) return false;
+  if (inner.lo < outer.lo || inner.hi > outer.hi) return false;
+  for (const ex of outer.excluded) {
+    if (ex >= inner.lo && ex <= inner.hi && !inner.excluded.has(ex)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function computeRaritySet(conditions: readonly FilterCondition[]): Set<number> {
+  const allowed = new Set<number>([0, 1, 2, 3]);
+  for (const cond of conditions) {
+    if (cond.keyword.toLowerCase() !== "rarity") continue;
+    for (const rank of [...allowed]) {
+      const rarityName = (["Normal", "Magic", "Rare", "Unique"] as const)[rank]!;
+      if (!matchRarity(rarityName, cond.operator, cond.values)) {
+        allowed.delete(rank);
+      }
+    }
+  }
+  return allowed;
+}
+
+function computeBooleanSet(conditions: readonly FilterCondition[], keywordLower: string): Set<boolean> {
+  const allowed = new Set<boolean>([true, false]);
+  for (const cond of conditions) {
+    if (cond.keyword.toLowerCase() !== keywordLower) continue;
+    for (const val of [...allowed]) {
+      if (!matchBoolean(val, cond.operator, cond.values)) {
+        allowed.delete(val);
+      }
+    }
+  }
+  return allowed;
+}
+
+function computeNumericDomain(conditions: readonly FilterCondition[], keywordLower: string): NumericDomain {
+  let domain = createFullNumericDomain();
+  for (const cond of conditions) {
+    if (cond.keyword.toLowerCase() !== keywordLower) continue;
+    domain = applyNumericCondition(domain, cond);
+  }
+  return domain;
+}
+
+function getActiveConditions(block: FilterBlock): FilterCondition[] {
+  if (!block.statements) return block.conditions;
+  const afterLines = new Set(
+    block.statements.filter((s) => s.afterContinue).map((s) => s.line),
+  );
+  return block.conditions.filter((c) => !afterLines.has(c.line));
+}
+
+function normalizeConditionSignature(cond: FilterCondition): string {
+  const kw = cond.keyword.toLowerCase();
+  const op = cond.operator ?? "=";
+  const vals = [...cond.values].map((v) => v.toLowerCase()).sort().join("\0");
+  return `${kw}|${op}|${vals}`;
+}
+
+function stringConditionImpliedByBlock(condA: FilterCondition, conditionsB: readonly FilterCondition[]): boolean {
+  const kw = condA.keyword.toLowerCase();
+  const opA = condA.operator ?? "=";
+  const valsA = condA.values.map((v) => v.toLowerCase()).filter(Boolean);
+  if (valsA.length === 0) return false;
+
+  const sameKwB = conditionsB.filter((c) => c.keyword.toLowerCase() === kw);
+  if (sameKwB.length === 0) return false;
+
+  return sameKwB.some((condB) => {
+    const opB = condB.operator ?? "=";
+    const valsB = condB.values.map((v) => v.toLowerCase()).filter(Boolean);
+    if (valsB.length === 0) return false;
+
+    if (opA === "==") {
+      return opB === "==" && valsB.every((b) => valsA.includes(b));
+    }
+    if (opA === "=") {
+      return (opB === "==" || opB === "=") && valsB.every((b) => valsA.some((a) => b.includes(a)));
+    }
+    if (opA === "!=") {
+      if (opB === "!=") return valsA.every((a) => valsB.includes(a));
+      if (opB === "==") return valsB.every((b) => !valsA.includes(b));
+      if (opB === "!") return valsA.every((a) => valsB.some((b) => a.includes(b)));
+      return false;
+    }
+    // opA === "!"
+    if (opB === "!") return valsA.every((a) => valsB.some((b) => a.includes(b)));
+    if (opB === "==") return valsB.every((b) => valsA.every((a) => !b.includes(a)));
+    return false;
+  });
+}
+
+function blockSubsumes(earlier: FilterBlock, later: FilterBlock): boolean {
+  if (earlier.hasContinue) return false;
+  const condsA = getActiveConditions(earlier);
+  if (condsA.length === 0) return true;
+  const condsB = getActiveConditions(later);
+
+  const sigsB = new Set(condsB.map(normalizeConditionSignature));
+  const checkedKeywords = new Set<string>();
+
+  for (const condA of condsA) {
+    const kw = condA.keyword.toLowerCase();
+
+    if (NUMERIC_CONDITION_KEYWORDS.has(kw)) {
+      if (checkedKeywords.has(kw)) continue;
+      checkedKeywords.add(kw);
+      const domA = computeNumericDomain(condsA, kw);
+      const domB = computeNumericDomain(condsB, kw);
+      if (!isNumericDomainSubset(domB, domA)) return false;
+      continue;
+    }
+
+    if (kw === "rarity") {
+      if (checkedKeywords.has(kw)) continue;
+      checkedKeywords.add(kw);
+      const setA = computeRaritySet(condsA);
+      const setB = computeRaritySet(condsB);
+      for (const r of setB) {
+        if (!setA.has(r)) return false;
+      }
+      continue;
+    }
+
+    if (BOOLEAN_CONDITION_KEYWORDS.has(kw)) {
+      if (checkedKeywords.has(kw)) continue;
+      checkedKeywords.add(kw);
+      const setA = computeBooleanSet(condsA, kw);
+      const setB = computeBooleanSet(condsB, kw);
+      for (const b of setB) {
+        if (!setA.has(b)) return false;
+      }
+      continue;
+    }
+
+    if (STRING_CONDITION_KEYWORDS.has(kw)) {
+      if (!stringConditionImpliedByBlock(condA, condsB)) return false;
+      continue;
+    }
+
+    if (!sigsB.has(normalizeConditionSignature(condA))) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Run static PoE 2 `.filter` grammar, crash-trap, contradiction, and shadowed-rule diagnostics.
+ */
+export function validateFilterGrammar(parsed: ParsedLootFilter): FilterGrammarDiagnostic[] {
+  const diagnostics: FilterGrammarDiagnostic[] = [];
+  const contradictoryBlockIndices = new Set<number>();
+
+  for (let i = 0; i < parsed.blocks.length; i++) {
+    const block = parsed.blocks[i]!;
+    const statements = block.statements ?? [];
+    const activeConds = getActiveConditions(block);
+
+    // 1. Statement-level checks: after Continue, style ranges, HasExplicitMod spacing
+    let optionalSoundLine: number | null = null;
+    let hasBuiltInSoundFallback = false;
+
+    for (const stmt of statements) {
+      const kwLower = stmt.keyword.toLowerCase();
+
+      if (stmt.afterContinue) {
+        diagnostics.push({
+          code: "statement_after_continue",
+          severity: "error",
+          line: stmt.line,
+          message: `Unreachable directive "${stmt.keyword}" appears after Continue in block starting at line ${block.line}.`,
+          fixHint: "Move this directive above Continue or into the next Show/Hide block.",
+        });
+        continue;
+      }
+
+      if (kwLower === "setfontsize") {
+        const size = isStrictIntToken(stmt.args[0] ?? "");
+        if (size === null || size < 18 || size > 45) {
+          diagnostics.push({
+            code: "value_out_of_range",
+            severity: "error",
+            line: stmt.line,
+            message: `SetFontSize value "${stmt.args[0] ?? ""}" is out of the valid PoE 2 range (18–45).`,
+            fixHint: "Use an integer font size between 18 and 45.",
+          });
+        }
+      } else if (SOUND_VOLUME_KEYWORDS.has(kwLower)) {
+        if (SOUND_FALLBACK_KEYWORDS.has(kwLower)) {
+          hasBuiltInSoundFallback = true;
+        }
+        if (kwLower === "customalertsoundoptional" && optionalSoundLine === null) {
+          optionalSoundLine = stmt.line;
+        }
+        if (stmt.args.length >= 2) {
+          const vol = isStrictIntToken(stmt.args[1] ?? "");
+          if (vol === null || vol < 0 || vol > 300) {
+            diagnostics.push({
+              code: "value_out_of_range",
+              severity: "error",
+              line: stmt.line,
+              message: `${stmt.keyword} volume "${stmt.args[1] ?? ""}" is out of the valid range (0–300).`,
+              fixHint: "Set alert sound volume to an integer between 0 and 300.",
+            });
+          }
+        }
+      } else if (COLOR_KEYWORDS.has(kwLower)) {
+        const channels = stmt.args.slice(0, 4);
+        for (const ch of channels) {
+          const v = isStrictIntToken(ch);
+          if (v === null || v < 0 || v > 255) {
+            diagnostics.push({
+              code: "value_out_of_range",
+              severity: "error",
+              line: stmt.line,
+              message: `${stmt.keyword} RGBA value "${ch}" is out of the valid range (0–255).`,
+              fixHint: "Use integer RGB/RGBA channels between 0 and 255.",
+            });
+            break;
+          }
+        }
+      } else if (/^hasexplicitmod(>=|<=|==|!=|>|<|=)/i.test(stmt.keyword)) {
+        diagnostics.push({
+          code: "has_explicit_mod_space",
+          severity: "warning",
+          line: stmt.line,
+          message: `Missing space after HasExplicitMod in "${stmt.raw}".`,
+          fixHint: 'Separate HasExplicitMod, operator, count, and mod name with spaces (e.g., HasExplicitMod >= 2 "Tyrannical").',
+        });
+      }
+    }
+
+    if (optionalSoundLine !== null && !hasBuiltInSoundFallback) {
+      diagnostics.push({
+        code: "optional_sound_without_fallback",
+        severity: "warning",
+        line: optionalSoundLine,
+        message: "CustomAlertSoundOptional is used without a built-in PlayAlertSound fallback.",
+        fixHint: "Add PlayAlertSound <id> <volume> (or PlayAlertSoundPositional) in the same block so drops remain audible when the custom audio file is missing.",
+      });
+    }
+
+    // 2. Condition-level checks: PoE1-only keywords, negative numeric values, HasExplicitMod spacing, removed 1.0 BaseTypes
+    const seenNumericKws = new Set<string>();
+    const seenBoolKws = new Set<string>();
+    let sawRarity = false;
+
+    for (const cond of activeConds) {
+      const kwLower = cond.keyword.toLowerCase();
+
+      const poe1Hint = POE1_ONLY_CONDITION_HINTS[kwLower];
+      if (poe1Hint) {
+        diagnostics.push({
+          code: "poe1_only_condition",
+          severity: "error",
+          line: cond.line,
+          message: `PoE 1 condition "${cond.keyword}" is not supported in PoE 2 filters and causes filter load failure.`,
+          fixHint: poe1Hint,
+        });
+        continue;
+      }
+
+      if (NON_NEGATIVE_CONDITION_KEYWORDS.has(kwLower)) {
+        for (const rawVal of cond.values) {
+          const n = isStrictIntToken(rawVal);
+          if (n !== null && n < 0) {
+            diagnostics.push({
+              code: "value_out_of_range",
+              severity: "error",
+              line: cond.line,
+              message: `${cond.keyword} cannot be negative (${n}).`,
+              fixHint: `Replace ${n} with a non-negative integer value.`,
+            });
+          }
+        }
+      }
+
+      if (kwLower === "hasexplicitmod") {
+        const firstArg = cond.values[0] ?? "";
+        if (cond.operator === null && /^(>=|<=|==|!=|>|<|=)\d+$/.test(firstArg)) {
+          diagnostics.push({
+            code: "has_explicit_mod_space",
+            severity: "warning",
+            line: cond.line,
+            message: `HasExplicitMod operator/count "${firstArg}" is missing whitespace between operator and number.`,
+            fixHint: `Add a space between the operator and count (e.g., HasExplicitMod ${firstArg.replace(/^([><=!]+)(\d+)$/, "$1 $2")} "Mod Name").`,
+          });
+        } else if (cond.operator !== null && isStrictIntToken(firstArg) !== null && cond.values.length < 2) {
+          diagnostics.push({
+            code: "has_explicit_mod_space",
+            severity: "warning",
+            line: cond.line,
+            message: `HasExplicitMod operator "${cond.operator} ${firstArg}" is missing a mod name argument.`,
+            fixHint: `Provide at least one explicit mod name after the count (e.g., HasExplicitMod ${cond.operator} ${firstArg} "Mod Name").`,
+          });
+        }
+      }
+
+      if (kwLower === "basetype") {
+        for (const rawVal of cond.values) {
+          const key = rawVal.trim().toLowerCase();
+          if (!key) continue;
+          const removedRune = REMOVED_1_0_RUNE_LOOKUP.get(key);
+          if (removedRune) {
+            diagnostics.push({
+              code: "removed_basetype_1_0",
+              severity: "error",
+              line: cond.line,
+              message: `BaseType "${removedRune}" is a removed/legacy PoE 2 1.0 socketable rune and may fail filter validation.`,
+              fixHint: `Remove "${removedRune}" or replace it with a valid PoE 2 1.0 Rune/Soul Core base.`,
+            });
+            continue;
+          }
+          const removedBase = REMOVED_BASETYPE_LOOKUP.get(key);
+          if (removedBase) {
+            diagnostics.push({
+              code: "removed_basetype_1_0",
+              severity: "error",
+              line: cond.line,
+              message: `BaseType "${removedBase}" was removed in PoE 2 1.0.0 and fails filter validation.`,
+              fixHint: `Remove "${removedBase}" from this BaseType condition.`,
+            });
+          }
+        }
+      }
+
+      if (NUMERIC_CONDITION_KEYWORDS.has(kwLower)) seenNumericKws.add(kwLower);
+      if (BOOLEAN_CONDITION_KEYWORDS.has(kwLower)) seenBoolKws.add(kwLower);
+      if (kwLower === "rarity") sawRarity = true;
+    }
+
+    // 3. Contradictory condition checks within one block
+    for (const kw of seenNumericKws) {
+      const dom = computeNumericDomain(activeConds, kw);
+      if (isNumericDomainEmpty(dom)) {
+        contradictoryBlockIndices.add(i);
+        const firstLine = activeConds.find((c) => c.keyword.toLowerCase() === kw)?.line ?? block.line;
+        diagnostics.push({
+          code: "contradictory_condition",
+          severity: "warning",
+          line: firstLine,
+          message: `Contradictory numeric conditions on "${activeConds.find((c) => c.keyword.toLowerCase() === kw)?.keyword ?? kw}" make block at line ${block.line} unmatchable.`,
+          fixHint: "Adjust the overlapping numeric bounds or split them into separate filter blocks.",
+        });
+      }
+    }
+
+    for (const kw of seenBoolKws) {
+      const set = computeBooleanSet(activeConds, kw);
+      if (set.size === 0) {
+        contradictoryBlockIndices.add(i);
+        const firstLine = activeConds.find((c) => c.keyword.toLowerCase() === kw)?.line ?? block.line;
+        diagnostics.push({
+          code: "contradictory_condition",
+          severity: "warning",
+          line: firstLine,
+          message: `Contradictory boolean conditions on "${activeConds.find((c) => c.keyword.toLowerCase() === kw)?.keyword ?? kw}" make block at line ${block.line} unmatchable.`,
+          fixHint: "Remove the conflicting True/False condition or split into separate blocks.",
+        });
+      }
+    }
+
+    if (sawRarity && computeRaritySet(activeConds).size === 0) {
+      contradictoryBlockIndices.add(i);
+      const firstLine = activeConds.find((c) => c.keyword.toLowerCase() === "rarity")?.line ?? block.line;
+      diagnostics.push({
+        code: "contradictory_condition",
+        severity: "warning",
+        line: firstLine,
+        message: `Contradictory Rarity conditions make block at line ${block.line} unmatchable.`,
+        fixHint: "Merge allowed rarities into a single Rarity condition or split into separate blocks.",
+      });
+    }
+  }
+
+  // 4. Shadowed-rule subsumption pass (top-down first-match-wins without Continue)
+  for (let j = 1; j < parsed.blocks.length; j++) {
+    if (contradictoryBlockIndices.has(j)) continue;
+    const later = parsed.blocks[j]!;
+    for (let i = 0; i < j; i++) {
+      if (contradictoryBlockIndices.has(i)) continue;
+      const earlier = parsed.blocks[i]!;
+      if (blockSubsumes(earlier, later)) {
+        diagnostics.push({
+          code: "shadowed_rule",
+          severity: "warning",
+          line: later.line,
+          message: `Block at line ${later.line} (${later.action}) is completely shadowed by earlier ${earlier.action} block at line ${earlier.line} (no Continue).`,
+          fixHint: `Move the narrower block above line ${earlier.line}, narrow the block at line ${earlier.line}, or add Continue to line ${earlier.line}.`,
+        });
+        break;
+      }
+    }
+  }
+
+  diagnostics.sort((a, b) => a.line - b.line);
+  return diagnostics;
+}
+
 /**
  * Audit a PoE 2 `.filter` file for accidentally hidden valuables and juiced-map clutter.
  * Optionally parses a PoB2 code/XML to also protect your build's equipped crafting bases.
@@ -1531,6 +2386,9 @@ export function auditLootFilter(input: AuditLootFilterInput): AuditLootFilterRes
   // 0. Check for renamed or removed PoE 2 1.0.0 / 1.0.0c BaseTypes (causes PoE 2 parse failure)
   const deprecated_basetypes = findDeprecatedBaseTypes(parsed);
 
+  // 0b. Static grammar, crash-trap, contradiction, and shadowed-rule diagnostics
+  const grammar_diagnostics = validateFilterGrammar(parsed);
+
   // 1. Evaluate Valuable Items Checklist
   const hidden_valuables: HiddenValuableFinding[] = [];
   const hiddenEntries: ValuableChecklistEntry[] = [];
@@ -1587,6 +2445,7 @@ export function auditLootFilter(input: AuditLootFilterInput): AuditLootFilterRes
     hidden_valuables,
     clutter_warnings,
     deprecated_basetypes,
+    grammar_diagnostics,
     stats: {
       totalBlocks: parsed.totalBlocks,
       showBlocks: parsed.showBlocks,

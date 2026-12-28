@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import { checkPoe2Copy } from "./glossary.js";
-import { explainMechanic, KnowledgeQueryError, searchKnowledge } from "./search.js";
+import { explainMechanic, KnowledgeQueryError, scanMechanismScaling, searchKnowledge } from "./search.js";
 
 describe("knowledge search & explainMechanic", () => {
   describe("demo bug regressions", () => {
@@ -618,6 +618,69 @@ describe("knowledge search & explainMechanic", () => {
       const res = searchKnowledge("Abyssus", { category: "unique", limit: 5 });
       expect(res.results.length).toBeGreaterThan(0);
       expect(res.results.every((r) => r.category === "unique")).toBe(true);
+    });
+  });
+
+  describe("scanMechanismScaling", () => {
+    it("throws KnowledgeQueryError on empty or whitespace coreStat", () => {
+      expect(() => scanMechanismScaling("")).toThrow(KnowledgeQueryError);
+      expect(() => scanMechanismScaling("   ")).toThrow(KnowledgeQueryError);
+    });
+
+    it("expands PoE 2 1.0 synonyms and finds deterministic scaling/conversion/cost hits", () => {
+      const es = scanMechanismScaling("es", { limit: 20 });
+      expect(es.expanded_terms).toContain("energy shield");
+      expect(es.matches.length).toBeGreaterThan(0);
+      expect(es.matches.some((m) => m.name === "Atziri's Disdain" && m.kinds.includes("conversion"))).toBe(true);
+      expect(es.matches.some((m) => m.name === "Demon Stitcher" && m.kinds.includes("cost_sacrifice"))).toBe(true);
+
+      const str = scanMechanismScaling("str", { limit: 20 });
+      expect(str.expanded_terms).toContain("strength");
+      expect(str.matches.some((m) => m.name === "Brutus' Lead Sprinkler" && m.kinds.includes("scaling"))).toBe(true);
+      expect(str.matches.some((m) => m.name === "Facebreaker")).toBe(true);
+
+      const armor = scanMechanismScaling("armor", { limit: 20 });
+      expect(armor.expanded_terms).toContain("armour");
+      expect(armor.matches.some((m) => m.name === "Decree of Acuity")).toBe(true);
+
+      // Deterministic across calls
+      expect(scanMechanismScaling("es", { limit: 20 })).toEqual(es);
+    });
+
+    it("filters out noise lines and ranks self-scaling/conversion above enemy-debuff hits", () => {
+      const life = scanMechanismScaling("life", { limit: 100 });
+      const noiseRe =
+        /life leech|mana leech|regenerat(?:ed|ion) per second|regenerate |on kill|on hit|recouped as life/i;
+      for (const hit of life.matches) {
+        expect(hit.text, `Unexpected noise hit: ${hit.text}`).not.toMatch(noiseRe);
+      }
+
+      const esAll = scanMechanismScaling("energy shield", { limit: 50 });
+      const firstSelfIdx = esAll.matches.findIndex((m) => m.target === "self");
+      const firstEnemyIdx = esAll.matches.findIndex((m) => m.target === "enemy");
+      expect(firstSelfIdx).toBeGreaterThanOrEqual(0);
+      if (firstEnemyIdx >= 0) {
+        expect(firstSelfIdx).toBeLessThan(firstEnemyIdx);
+      }
+
+      // Mod-pool tiers are deduped by group/level/text
+      const modPoolKeys = esAll.matches
+        .filter((m) => m.source === "mod_pool")
+        .map((m) => `${m.group}|${m.ilvl}|${m.text.toLowerCase()}`);
+      expect(new Set(modPoolKeys).size).toBe(modPoolKeys.length);
+    });
+
+    it("honors scope: 'equipment' and 'skills'", () => {
+      const eq = scanMechanismScaling("life", { scope: "equipment", limit: 25 });
+      expect(eq.scope).toBe("equipment");
+      expect(eq.counts.gem).toBe(0);
+      expect(eq.matches.every((m) => m.source === "unique" || m.source === "mod_pool")).toBe(true);
+
+      const skills = scanMechanismScaling("minion", { scope: "skills", limit: 25 });
+      expect(skills.scope).toBe("skills");
+      expect(skills.counts.unique).toBe(0);
+      expect(skills.counts.mod_pool).toBe(0);
+      expect(skills.matches.some((m) => m.source === "gem" && m.name === "Sacrifice")).toBe(true);
     });
   });
 });

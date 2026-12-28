@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -432,5 +432,207 @@ describe("overlay companion server", () => {
     const notFoundBody = await notFoundHtmlRes.text();
     expect(notFoundBody).not.toContain(missingHtml);
     expect(notFoundBody).not.toContain("does-not-exist-secret.html");
+  });
+
+  it("persists sessionReports (capped at 200) and preferences atomically while excluding click_through", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-overlay-persist-"));
+    tempDirs.push(dir);
+    const persistPath = join(dir, "overlay-session.json");
+
+    const srv1 = await startOverlayServer({
+      port: 0,
+      clientLogPath: null,
+      sessionPersistPath: persistPath,
+    });
+    activeServers.push(srv1);
+
+    const prefRes = await fetch(`${srv1.url}/api/overlay/preferences`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ opacity: 0.85, autoHideOutsidePoe2: true, click_through: true }),
+    });
+    expect(prefRes.status).toBe(200);
+    const prefJson = (await prefRes.json()) as { ok: boolean; preferences: Record<string, unknown> };
+    expect(prefJson.preferences.opacity).toBe(0.85);
+    expect(prefJson.preferences.autoHideOutsidePoe2).toBe(true);
+    expect("click_through" in prefJson.preferences).toBe(false);
+
+    const repRes = await fetch(`${srv1.url}/api/session/report`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "sale", soldForText: "5 div", soldDiv: 5 }),
+    });
+    expect(repRes.status).toBe(200);
+
+    const onDisk = JSON.parse(readFileSync(persistPath, "utf8")) as {
+      sessionReports: Array<{ type: string; soldDiv?: number }>;
+      preferences: Record<string, unknown>;
+    };
+    expect(onDisk.sessionReports).toHaveLength(1);
+    expect(onDisk.sessionReports[0]?.soldDiv).toBe(5);
+    expect(onDisk.preferences.opacity).toBe(0.85);
+    expect("click_through" in onDisk.preferences).toBe(false);
+
+    await srv1.close();
+    activeServers.pop();
+
+    const srv2 = await startOverlayServer({
+      port: 0,
+      clientLogPath: null,
+      sessionPersistPath: persistPath,
+    });
+    activeServers.push(srv2);
+
+    const statusRes = await fetch(`${srv2.url}/api/status`);
+    const statusJson = (await statusRes.json()) as {
+      recentReports: Array<{ type: string; soldDiv?: number }>;
+      preferences: Record<string, unknown>;
+    };
+    expect(statusJson.recentReports).toHaveLength(1);
+    expect(statusJson.recentReports[0]?.soldDiv).toBe(5);
+    expect(statusJson.preferences.autoHideOutsidePoe2).toBe(true);
+    expect("click_through" in statusJson.preferences).toBe(false);
+  });
+
+  it("enforces refusal codes on POST /api/overlay/mark-equipped and broadcasts SSE on success", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-overlay-equip-"));
+    tempDirs.push(dir);
+    const persistPath = join(dir, "overlay-session.json");
+    const buildA = join(dir, "BuildA.xml");
+    const buildB = join(dir, "BuildB.xml");
+    const minimalXml = (name: string) => `<PathOfBuilding>
+  <Build level="90" className="Witch" ascendClassName="Stormweaver" />
+  <Items>
+    <Item id="1">Rarity: RARE\nAlpha Band\nRuby Ring\n--------\n+30% to Fire Resistance</Item>
+    <Item id="2">Rarity: RARE\nBeta Band\nSapphire Ring\n--------\n+30% to Cold Resistance</Item>
+    <ItemSet id="1">
+      <Slot name="Ring 1" itemId="1" />
+      <Slot name="Ring 2" itemId="2" />
+    </ItemSet>
+  </Items>
+  <Notes>${name}</Notes>
+</PathOfBuilding>`;
+    writeFileSync(buildA, minimalXml("A"), "utf8");
+    writeFileSync(buildB, minimalXml("B"), "utf8");
+
+    const RING_ITEM = `Item Class: Rings
+Rarity: Rare
+Sol Band
+Ruby Ring
+--------
+Item Level: 80
+--------
++28% to Fire Resistance
++75 to maximum Life`;
+
+    const srv = await startOverlayServer({
+      port: 0,
+      clientLogPath: null,
+      buildPath: buildA,
+      sessionPersistPath: persistPath,
+    });
+    activeServers.push(srv);
+
+    // 1. no_recent_comparison
+    const r0 = await fetch(`${srv.url}/api/overlay/mark-equipped`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(r0.status).toBe(400);
+    expect(((await r0.json()) as { code: string }).code).toBe("no_recent_comparison");
+
+    // 2. Inspect ring without explicit slot -> dual ring comparison -> slot_required
+    const inspRing = await fetch(`${srv.url}/api/inspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rawText: RING_ITEM }),
+    });
+    expect(inspRing.status).toBe(200);
+
+    const rSlot = await fetch(`${srv.url}/api/overlay/mark-equipped`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(rSlot.status).toBe(400);
+    expect(((await rSlot.json()) as { code: string }).code).toBe("slot_required");
+
+    // 3. different_build
+    const rDiff = await fetch(`${srv.url}/api/overlay/mark-equipped`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slot: "Ring 2", buildPath: buildB }),
+    });
+    expect(rDiff.status).toBe(409);
+    expect(((await rDiff.json()) as { code: string }).code).toBe("different_build");
+
+    // 4. Success with explicit slot + SSE inspect/build broadcasts + persistence
+    const sseRes = await fetch(`${srv.url}/events`);
+    const reader = sseRes.body!.getReader();
+    const decoder = new TextDecoder();
+    await reader.read(); // initial state
+
+    const rOk = await fetch(`${srv.url}/api/overlay/mark-equipped`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slot: "Ring 2" }),
+    });
+    expect(rOk.status).toBe(200);
+    const okJson = (await rOk.json()) as { ok: boolean; applied: boolean; slot: string; report: { type: string } };
+    expect(okJson.ok).toBe(true);
+    expect(okJson.applied).toBe(true);
+    expect(okJson.slot).toBe("Ring 2");
+    expect(okJson.report.type).toBe("equip");
+
+    let sawInspect = false;
+    let sawBuild = false;
+    const deadline = Date.now() + 1500;
+    while (Date.now() < deadline && !(sawInspect && sawBuild)) {
+      const next = await Promise.race([
+        reader.read(),
+        new Promise<{ done: true; value: undefined }>((resolve) =>
+          setTimeout(() => resolve({ done: true, value: undefined }), 300),
+        ),
+      ]);
+      if (next.value) {
+        const chunk = decoder.decode(next.value);
+        if (chunk.includes("event: inspect") && chunk.includes('"applied":true')) sawInspect = true;
+        if (chunk.includes("event: build") && chunk.includes("lastEquipped")) sawBuild = true;
+      }
+      if (next.done) break;
+    }
+    await reader.cancel();
+    expect(sawInspect).toBe(true);
+    expect(sawBuild).toBe(true);
+
+    // 5. already_equipped
+    const rAgain = await fetch(`${srv.url}/api/overlay/mark-equipped`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slot: "Ring 2" }),
+    });
+    expect(rAgain.status).toBe(409);
+    expect(((await rAgain.json()) as { code: string }).code).toBe("already_equipped");
+
+    // 6. comparison_too_old (>15m TTL)
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await fetch(`${srv.url}/api/inspect`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rawText: MAGIC_SEKHEMA_SANDALS }),
+      });
+      vi.advanceTimersByTime(15 * 60_000 + 1000);
+      const rOld = await fetch(`${srv.url}/api/overlay/mark-equipped`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      expect(rOld.status).toBe(409);
+      expect(((await rOld.json()) as { code: string }).code).toBe("comparison_too_old");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

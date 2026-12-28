@@ -21,6 +21,7 @@ export interface HealAndRestyleOptions {
   theme?: FilterTheme;
   build?: ParsedPobBuild;
   healDeprecated?: boolean;
+  fixGrammar?: boolean;
   injectBuildBases?: boolean;
   extraHideBelowEx?: number;
   livePricesEx?: Record<string, number>;
@@ -30,7 +31,7 @@ export interface HealAndRestyleOptions {
 }
 
 export interface FilterRestyleChange {
-  type: "renamed" | "removed" | "restyle" | "injected" | "poe1_trap";
+  type: "renamed" | "removed" | "restyle" | "injected" | "poe1_trap" | "grammar";
   detail: string;
   line?: number;
 }
@@ -51,7 +52,38 @@ const REMOVED_MAP = new Map<string, string>(
   REMOVED_BASETYPES_1_0.map((name) => [name.toLowerCase(), name]),
 );
 
-const POE1_TRAP_KEYWORDS = new Set<string>(["linkedsockets", "socketgroup", "rgb"]);
+const POE1_TRAP_KEYWORDS = new Set<string>([
+  "linkedsockets",
+  "socketgroup",
+  "rgb",
+  "shaperitem",
+  "elderitem",
+  "synthesiseditem",
+]);
+const NON_NEGATIVE_CONDITION_KEYWORDS = new Set<string>([
+  "itemlevel",
+  "arealevel",
+  "quality",
+  "sockets",
+  "gemlevel",
+  "waystonetier",
+  "stacksize",
+]);
+const COLOR_KEYWORDS = new Set<string>([
+  "settextcolor",
+  "setbordercolor",
+  "setbackgroundcolor",
+]);
+const SOUND_VOLUME_KEYWORDS = new Set<string>([
+  "playalertsound",
+  "playalertsoundpositional",
+  "customalertsound",
+  "customalertsoundoptional",
+]);
+const SOUND_FALLBACK_KEYWORDS = new Set<string>([
+  "playalertsound",
+  "playalertsoundpositional",
+]);
 const OPERATORS = new Set<string>(["==", "!=", "<=", ">=", "=", "!", "<", ">"]);
 const VALUABLE_BASE_SET = new Set<string>(
   VALUABLE_ITEMS_CHECKLIST.map((v) => v.item.baseType.toLowerCase()),
@@ -230,52 +262,176 @@ function appendHealTag(comment: string | null): string {
   return `${comment} [exile-mcp healed]`;
 }
 
-function healBlock(block: RawBlock, changes: FilterRestyleChange[]): void {
+function parseStrictIntToken(raw: string): number | null {
+  if (!/^-?\d+$/.test(raw.trim())) return null;
+  const n = Number.parseInt(raw.trim(), 10);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+function clampInt(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, n));
+}
+
+function formatTokenIfNeeded(tok: string): string {
+  if (tok === "" || /\s/.test(tok) || tok.includes('"')) {
+    return `"${tok.replace(/"/g, '\\"')}"`;
+  }
+  return tok;
+}
+
+interface HealBlockOptions {
+  healDeprecated: boolean;
+  fixGrammar: boolean;
+  gfnSafe: boolean;
+}
+
+function healBlock(
+  block: RawBlock,
+  changes: FilterRestyleChange[],
+  opts: HealBlockOptions = { healDeprecated: true, fixGrammar: true, gfnSafe: false },
+): void {
   let emptyBaseTypeRemoved = false;
   let remainingConditions = 0;
   let hadConditions = false;
   let removedPoe1Trap = false;
+  let sawContinue = false;
+  let hasBuiltInSoundFallback = false;
+  let optionalSoundInsertIdx: number | null = null;
+  let blockIndent = "    ";
 
   const updatedLines: RawLineEntry[] = [];
 
-  for (const entry of block.lines) {
+  for (let idx = 0; idx < block.lines.length; idx++) {
+    const entry = block.lines[idx]!;
     const { indent, code, comment } = splitLinePreservingIndent(entry.text);
     if (!code) {
       updatedLines.push(entry);
       continue;
     }
+    if (idx > 0 && indent.length > 0) blockIndent = indent;
+
+    if (opts.fixGrammar && sawContinue) {
+      changes.push({
+        type: "grammar",
+        detail: `Commented out unreachable directive "${code}" after Continue`,
+        line: entry.lineNum,
+      });
+      updatedLines.push({
+        lineNum: entry.lineNum,
+        text: commentOutLine(entry.text, "exile-mcp healed: unreachable after Continue"),
+      });
+      continue;
+    }
+
     const tokens = tokenizeCode(code);
     const first = tokens[0] ?? "";
     const firstLower = first.toLowerCase();
+    const commentSuffix = comment ? ` ${comment}` : "";
 
-    if (first === "Show" || first === "Hide" || first === "Minimal" || first === "Continue") {
+    if (first === "Show" || first === "Hide" || first === "Minimal") {
+      updatedLines.push(entry);
+      continue;
+    }
+
+    if (first === "Continue") {
+      sawContinue = true;
       updatedLines.push(entry);
       continue;
     }
 
     if (
       firstLower === "setfontsize" ||
-      firstLower === "settextcolor" ||
-      firstLower === "setbordercolor" ||
-      firstLower === "setbackgroundcolor" ||
-      firstLower === "playalertsound" ||
-      firstLower === "playalertsoundpositional" ||
-      firstLower === "customalertsound" ||
-      firstLower === "customalertsoundoptional" ||
-      firstLower === "disableDropsound".toLowerCase() ||
+      COLOR_KEYWORDS.has(firstLower) ||
+      SOUND_VOLUME_KEYWORDS.has(firstLower) ||
+      firstLower === "disabledropsound" ||
       firstLower === "enabledropsound" ||
       firstLower === "disabledropsoundifalertsound" ||
       firstLower === "enabledropsoundifalertsound" ||
       firstLower === "minimapicon" ||
       firstLower === "playeffect"
     ) {
+      if (SOUND_FALLBACK_KEYWORDS.has(firstLower)) {
+        hasBuiltInSoundFallback = true;
+      }
+
+      if (opts.fixGrammar && firstLower === "setfontsize" && tokens.length >= 2) {
+        const size = parseStrictIntToken(tokens[1]!);
+        if (size !== null && (size < 18 || size > 45)) {
+          const clamped = clampInt(size, 18, 45);
+          changes.push({
+            type: "grammar",
+            detail: `Clamped SetFontSize ${size} -> ${clamped}`,
+            line: entry.lineNum,
+          });
+          updatedLines.push({
+            lineNum: entry.lineNum,
+            text: `${indent}${first} ${clamped}${commentSuffix}`,
+          });
+          continue;
+        }
+      }
+
+      if (opts.fixGrammar && COLOR_KEYWORDS.has(firstLower) && tokens.length >= 2) {
+        const channels = tokens.slice(1, 5);
+        const rest = tokens.slice(5);
+        let changed = false;
+        const clampedChannels = channels.map((tok) => {
+          const v = parseStrictIntToken(tok);
+          if (v !== null && (v < 0 || v > 255)) {
+            changed = true;
+            return String(clampInt(v, 0, 255));
+          }
+          return tok;
+        });
+        if (changed) {
+          changes.push({
+            type: "grammar",
+            detail: `Clamped ${first} RGBA channels (${channels.join(" ")} -> ${clampedChannels.join(" ")})`,
+            line: entry.lineNum,
+          });
+          const rebuiltTokens = [...clampedChannels, ...rest].join(" ");
+          updatedLines.push({
+            lineNum: entry.lineNum,
+            text: `${indent}${first} ${rebuiltTokens}${commentSuffix}`,
+          });
+          continue;
+        }
+      }
+
+      if (opts.fixGrammar && SOUND_VOLUME_KEYWORDS.has(firstLower) && tokens.length >= 3) {
+        const vol = parseStrictIntToken(tokens[2]!);
+        if (vol !== null && (vol < 0 || vol > 300)) {
+          const clamped = clampInt(vol, 0, 300);
+          changes.push({
+            type: "grammar",
+            detail: `Clamped ${first} volume ${vol} -> ${clamped}`,
+            line: entry.lineNum,
+          });
+          const isCustom = firstLower === "customalertsound" || firstLower === "customalertsoundoptional";
+          const soundArg = isCustom ? `"${tokens[1]!.replace(/"/g, '\\"')}"` : formatTokenIfNeeded(tokens[1]!);
+          const trailing = tokens.slice(3).map(formatTokenIfNeeded);
+          const rebuilt = [first, soundArg, String(clamped), ...trailing].join(" ");
+          updatedLines.push({
+            lineNum: entry.lineNum,
+            text: `${indent}${rebuilt}${commentSuffix}`,
+          });
+          if (firstLower === "customalertsoundoptional" && optionalSoundInsertIdx === null) {
+            optionalSoundInsertIdx = updatedLines.length;
+          }
+          continue;
+        }
+      }
+
       updatedLines.push(entry);
+      if (firstLower === "customalertsoundoptional" && optionalSoundInsertIdx === null) {
+        optionalSoundInsertIdx = updatedLines.length;
+      }
       continue;
     }
 
     hadConditions = true;
 
-    if (POE1_TRAP_KEYWORDS.has(firstLower)) {
+    if (opts.healDeprecated && POE1_TRAP_KEYWORDS.has(firstLower)) {
       removedPoe1Trap = true;
       changes.push({
         type: "poe1_trap",
@@ -289,7 +445,76 @@ function healBlock(block: RawBlock, changes: FilterRestyleChange[]): void {
       continue;
     }
 
-    if (firstLower === "basetype") {
+    if (opts.fixGrammar) {
+      // Fix HasExplicitMod missing whitespace:
+      // e.g. `HasExplicitMod>=2 "Foo"` or `HasExplicitMod >=2 "Foo"` -> `HasExplicitMod >= 2 "Foo"`
+      const gluedKwMatch = first.match(/^(HasExplicitMod)(>=|<=|==|!=|>|<|=)(\d*)$/i);
+      if (gluedKwMatch) {
+        const op = gluedKwMatch[2]!;
+        const count = gluedKwMatch[3]!;
+        const rebuiltArgs = count
+          ? [op, count, ...tokens.slice(1).map((t) => `"${t.replace(/"/g, '\\"')}"`)]
+          : [op, tokens[1] ?? "", ...tokens.slice(2).map((t) => `"${t.replace(/"/g, '\\"')}"`)].filter(Boolean);
+        const rebuilt = `${indent}HasExplicitMod ${rebuiltArgs.join(" ")}${commentSuffix}`;
+        changes.push({
+          type: "grammar",
+          detail: `Inserted missing whitespace in HasExplicitMod ("${code}" -> "HasExplicitMod ${rebuiltArgs.join(" ")}")`,
+          line: entry.lineNum,
+        });
+        remainingConditions++;
+        updatedLines.push({ lineNum: entry.lineNum, text: rebuilt });
+        continue;
+      }
+
+      if (firstLower === "hasexplicitmod" && tokens.length >= 2) {
+        const gluedOpCount = tokens[1]!.match(/^(>=|<=|==|!=|>|<|=)(\d+)$/);
+        if (gluedOpCount) {
+          const op = gluedOpCount[1]!;
+          const count = gluedOpCount[2]!;
+          const modArgs = tokens.slice(2).map((t) => `"${t.replace(/"/g, '\\"')}"`);
+          const rebuiltBody = ["HasExplicitMod", op, count, ...modArgs].join(" ");
+          changes.push({
+            type: "grammar",
+            detail: `Inserted missing whitespace in HasExplicitMod ("${code}" -> "${rebuiltBody}")`,
+            line: entry.lineNum,
+          });
+          remainingConditions++;
+          updatedLines.push({ lineNum: entry.lineNum, text: `${indent}${rebuiltBody}${commentSuffix}` });
+          continue;
+        }
+      }
+
+      if (NON_NEGATIVE_CONDITION_KEYWORDS.has(firstLower)) {
+        const hasOp = tokens.length >= 2 && OPERATORS.has(tokens[1]!);
+        const op = hasOp ? tokens[1]! : null;
+        const rawValues = hasOp ? tokens.slice(2) : tokens.slice(1);
+        let clampedAny = false;
+        const clampedValues = rawValues.map((val) => {
+          const n = parseStrictIntToken(val);
+          if (n !== null && n < 0) {
+            clampedAny = true;
+            changes.push({
+              type: "grammar",
+              detail: `Clamped negative ${first} ${n} -> 0`,
+              line: entry.lineNum,
+            });
+            return "0";
+          }
+          return val;
+        });
+        if (clampedAny) {
+          const opPart = op ? ` ${op}` : "";
+          remainingConditions++;
+          updatedLines.push({
+            lineNum: entry.lineNum,
+            text: `${indent}${first}${opPart} ${clampedValues.join(" ")}${commentSuffix}`,
+          });
+          continue;
+        }
+      }
+    }
+
+    if (opts.healDeprecated && firstLower === "basetype") {
       const hasOp = tokens.length >= 2 && OPERATORS.has(tokens[1]!);
       const op = hasOp ? tokens[1]! : null;
       const rawValues = hasOp ? tokens.slice(2) : tokens.slice(1);
@@ -366,6 +591,22 @@ function healBlock(block: RawBlock, changes: FilterRestyleChange[]): void {
       };
     });
   } else {
+    if (
+      opts.fixGrammar &&
+      !opts.gfnSafe &&
+      optionalSoundInsertIdx !== null &&
+      !hasBuiltInSoundFallback
+    ) {
+      updatedLines.splice(optionalSoundInsertIdx, 0, {
+        lineNum: 0,
+        text: `${blockIndent}PlayAlertSound 1 200 # [exile-mcp healed: fallback for CustomAlertSoundOptional]`,
+      });
+      changes.push({
+        type: "grammar",
+        detail: "Appended PlayAlertSound 1 200 fallback for CustomAlertSoundOptional",
+        line: block.lines[0]?.lineNum,
+      });
+    }
     block.lines = updatedLines;
   }
 }
@@ -461,6 +702,7 @@ export function healAndRestyleFilter(
 ): HealAndRestyleResult {
   const auditBefore = auditLootFilter({ filter_text: filterText });
   const healDeprecated = opts.gfnSafe ? true : (opts.healDeprecated ?? true);
+  const fixGrammar = healDeprecated ? (opts.fixGrammar ?? true) : (opts.fixGrammar ?? false);
   const injectBuildBases = opts.injectBuildBases ?? Boolean(opts.build);
   const theme = opts.theme;
   const palette = FILTER_THEMES[theme ?? "obsidian_gold"];
@@ -468,9 +710,13 @@ export function healAndRestyleFilter(
 
   const { preamble, blocks } = splitIntoBlocks(filterText);
 
-  if (healDeprecated) {
+  if (healDeprecated || fixGrammar) {
     for (const block of blocks) {
-      healBlock(block, changes);
+      healBlock(block, changes, {
+        healDeprecated,
+        fixGrammar,
+        gfnSafe: Boolean(opts.gfnSafe),
+      });
     }
   }
 
