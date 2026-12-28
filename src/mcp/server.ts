@@ -39,7 +39,11 @@ import { healAndRestyleFilter } from "../filter/restyler.js";
 import { checkPoe2Copy, POE2_GLOSSARY_RULES } from "../knowledge/glossary.js";
 import { explainMechanic, KnowledgeQueryError, searchKnowledge } from "../knowledge/search.js";
 import { fetchPoe2WikiSummary } from "../knowledge/wiki.js";
-import { lookupEntity, type EntityInfluenceFilter } from "../knowledge/entities.js";
+import {
+  lookupEntity,
+  normalizeEntityKind,
+  type EntityInfluenceFilter,
+} from "../knowledge/entities.js";
 import { assessBossReadiness, assessBossReadinessWithPob, type BossCharacter, type BossReadinessInput } from "../boss/readiness.js";
 import {
   describeNinjaBuildsSource,
@@ -2708,8 +2712,8 @@ const RAW_EXILE_MCP_TOOLS = [
       properties: {
         kind: {
           type: "string",
-          enum: ["base", "unique", "gem", "mod"],
-          description: "Entity kind to look up: item base, unique, skill gem, or mod tier.",
+          enum: ["base", "unique", "gem", "mod", "all"],
+          description: "Entity kind to look up: item base, unique, skill gem, mod tier, or all (omit for cross-kind search). Accepts case-insensitive plurals and common aliases (e.g. bases, uniques, gems, mods, item, skill, support, affix, modifier, stat).",
         },
         query: {
           type: "string",
@@ -2741,7 +2745,7 @@ const RAW_EXILE_MCP_TOOLS = [
           description: "Item base or class scoping a mod-pool lookup (required for kind: mod).",
         },
       },
-      required: ["kind", "query"],
+      required: ["query"],
     },
   },
 ] as const satisfies readonly McpToolDefinition[];
@@ -6574,17 +6578,10 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_entity": {
-            const kind =
-              typeof args.kind === "string" &&
-              (args.kind === "base" ||
-                args.kind === "unique" ||
-                args.kind === "gem" ||
-                args.kind === "mod")
-                ? args.kind
-                : undefined;
+            const kind = normalizeEntityKind(args.kind);
             if (!kind) {
               throw new KnowledgeQueryError(
-                "poe2_entity: kind must be one of base, unique, gem, mod.",
+                `poe2_entity: kind "${String(args.kind)}" must be one of base, unique, gem, mod, or all (aliases like bases, uniques, gems, mods, item, skill, support, affix, modifier, stat are also accepted).`,
               );
             }
             const result = lookupEntity({

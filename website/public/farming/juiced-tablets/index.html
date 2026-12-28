@@ -1,0 +1,1667 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Juiced Precursor Tablet Farming Guide — PoE2 1.0.0c Field Manual</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --obsidian-core: #0c0b10;
+      --obsidian-deep: #100e16;
+      --basalt-deck: #16141f;
+      --basalt-raised: #1d1a29;
+      --monolith-edge: #2c273c;
+      --monolith-bright: #413957;
+      --amber-copper: #e08e45;
+      --astral-gold: #f4c87a;
+      --amber-dim: rgba(224, 142, 69, 0.14);
+      --irradiated-jade: #52d1a0;
+      --jade-dim: rgba(82, 209, 160, 0.13);
+      --void-violet: #a98cf2;
+      --violet-dim: rgba(169, 140, 242, 0.14);
+      --alabaster: #ece6dc;
+      --ash-mist: #9c95ac;
+      --ash-dim: #736c82;
+      --crimson-risk: #e3656b;
+      --crimson-dim: rgba(227, 101, 107, 0.14);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--obsidian-core);
+      color: var(--alabaster);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse 85% 45% at 20% -5%, rgba(169, 140, 242, 0.08), transparent 60%),
+        radial-gradient(ellipse 75% 45% at 80% 0%, rgba(82, 209, 160, 0.06), transparent 60%),
+        radial-gradient(ellipse 70% 45% at 50% 40%, rgba(224, 142, 69, 0.04), transparent 65%),
+        var(--obsidian-core);
+      min-height: 100vh;
+    }
+    a { color: var(--astral-gold); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffe7b8; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--astral-gold);
+      outline-offset: 2px;
+    }
+    img { display: block; max-width: 100%; }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(12, 11, 16, 0.88);
+      border-bottom: 1px solid var(--monolith-edge);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.95rem;
+      color: var(--alabaster);
+      white-space: nowrap;
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.85rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+    .nav-links a {
+      color: var(--ash-mist);
+      padding: 0.2rem 0;
+      border-bottom: 1px solid transparent;
+    }
+    .nav-links a:hover {
+      color: var(--astral-gold);
+      border-bottom-color: var(--amber-copper);
+    }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid rgba(82, 209, 160, 0.42);
+      background: var(--jade-dim);
+      color: var(--irradiated-jade);
+      white-space: nowrap;
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px solid var(--monolith-edge);
+      padding: 0;
+    }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(180deg, rgba(12, 11, 16, 0.42) 0%, rgba(12, 11, 16, 0.72) 58%, rgba(12, 11, 16, 0.98) 100%),
+        linear-gradient(90deg, rgba(12, 11, 16, 0.92) 0%, rgba(12, 11, 16, 0.46) 55%, rgba(12, 11, 16, 0.84) 100%),
+        url("assets/hero-tablets.jpg") center/cover no-repeat;
+      transform: scale(1.01);
+    }
+    .hero-inner {
+      position: relative;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 4.5rem 1.25rem 3.25rem;
+    }
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--astral-gold);
+      padding: 0.3rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid rgba(224, 142, 69, 0.48);
+      background: rgba(12, 11, 16, 0.78);
+      margin-bottom: 1.1rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.15rem, 4.4vw, 3.6rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: 0.02em;
+      margin: 0 0 1rem;
+      max-width: 19ch;
+      color: #f9f3e8;
+      text-shadow: 0 6px 32px rgba(0, 0, 0, 0.65);
+    }
+    .hero-sub {
+      font-size: 1.04rem;
+      color: #dad3e2;
+      max-width: 62ch;
+      margin: 0 0 1.75rem;
+    }
+    .hero-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 2.5rem;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 0.65rem 1.15rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #eba157 0%, #c8742b 100%);
+      color: #160d05;
+      border-color: #f8d294;
+      box-shadow: 0 4px 20px rgba(224, 142, 69, 0.3);
+    }
+    .btn-primary:hover { color: #0e0803; filter: brightness(1.06); }
+    .btn-ghost {
+      background: rgba(22, 20, 31, 0.84);
+      color: var(--alabaster);
+      border-color: var(--monolith-bright);
+    }
+    .btn-ghost:hover { border-color: var(--amber-copper); color: var(--astral-gold); }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+      gap: 0.85rem;
+    }
+    .kpi-card {
+      background: rgba(16, 14, 22, 0.86);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--monolith-edge);
+      border-top: 2px solid var(--amber-copper);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .kpi-card.jade { border-top-color: var(--irradiated-jade); }
+    .kpi-card.violet { border-top-color: var(--void-violet); }
+    .kpi-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ash-mist);
+      margin-bottom: 0.35rem;
+      gap: 0.4rem;
+    }
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.42rem;
+      font-weight: 700;
+      color: var(--astral-gold);
+    }
+    .kpi-card.jade .kpi-val { color: #83e6be; }
+    .kpi-card.violet .kpi-val { color: #cbb6ff; }
+    .kpi-note {
+      font-size: 0.76rem;
+      color: var(--ash-mist);
+      margin-top: 0.25rem;
+    }
+
+    /* Sections */
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.4rem 0; border-bottom: 1px solid rgba(44, 39, 60, 0.7); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1rem;
+      margin-bottom: 1.75rem;
+    }
+    .sec-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--irradiated-jade);
+      margin-bottom: 0.35rem;
+    }
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.55rem, 2.7vw, 2.2rem);
+      font-weight: 700;
+      margin: 0;
+      color: #f7f0e4;
+      letter-spacing: 0.02em;
+    }
+    h3 {
+      font-family: var(--font-display);
+      font-size: 1.12rem;
+      font-weight: 700;
+      margin: 0 0 0.5rem;
+      color: var(--astral-gold);
+      letter-spacing: 0.02em;
+    }
+    .sec-desc {
+      color: var(--ash-mist);
+      max-width: 68ch;
+      margin: 0.45rem 0 0;
+      font-size: 0.95rem;
+    }
+
+    /* Provenance Badges */
+    .prov {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 600;
+      padding: 0.14rem 0.45rem;
+      border-radius: 4px;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .prov-live { background: var(--jade-dim); color: #83e6be; border: 1px solid rgba(82, 209, 160, 0.36); }
+    .prov-data { background: var(--amber-dim); color: var(--astral-gold); border: 1px solid rgba(224, 142, 69, 0.38); }
+    .prov-comm { background: var(--violet-dim); color: #cab7fc; border: 1px solid rgba(169, 140, 242, 0.35); }
+    .prov-warn { background: var(--crimson-dim); color: #f6a1a5; border: 1px solid rgba(227, 101, 107, 0.4); }
+
+    /* Grids & Panels */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.9rem; }
+    @media (max-width: 980px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+    .panel {
+      background: var(--basalt-deck);
+      border: 1px solid var(--monolith-edge);
+      border-radius: var(--radius);
+      padding: 1.35rem;
+    }
+    .panel-amber {
+      border-color: rgba(224, 142, 69, 0.42);
+      background: linear-gradient(180deg, rgba(224, 142, 69, 0.07) 0%, var(--basalt-deck) 46%);
+    }
+    .panel-violet {
+      border-color: rgba(169, 140, 242, 0.4);
+      background: linear-gradient(180deg, rgba(169, 140, 242, 0.08) 0%, var(--basalt-deck) 46%);
+    }
+    .panel-warn {
+      border-color: rgba(227, 101, 107, 0.42);
+      background: linear-gradient(180deg, rgba(227, 101, 107, 0.08) 0%, var(--basalt-deck) 45%);
+    }
+    .panel ul {
+      margin: 0.5rem 0 0;
+      padding-left: 1.15rem;
+      color: #ddd6e5;
+      font-size: 0.92rem;
+    }
+    .panel li { margin-bottom: 0.42rem; }
+    .panel li strong { color: #f8f1e6; }
+
+    /* Visual Art */
+    .art-split {
+      display: grid;
+      grid-template-columns: 1.12fr 0.88fr;
+      gap: 1.35rem;
+      align-items: center;
+    }
+    @media (max-width: 900px) { .art-split { grid-template-columns: 1fr; } }
+    .art-frame {
+      position: relative;
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid rgba(224, 142, 69, 0.36);
+      background: var(--obsidian-core);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.48);
+    }
+    .art-frame img { width: 100%; height: 100%; object-fit: cover; }
+    .art-caption {
+      position: absolute;
+      inset: auto 0 0 0;
+      padding: 0.65rem 0.9rem;
+      background: linear-gradient(180deg, transparent 0%, rgba(12, 11, 16, 0.92) 100%);
+      font-size: 0.78rem;
+      color: #dfd7e6;
+    }
+
+    /* Banner */
+    .biome-banner {
+      position: relative;
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid rgba(82, 209, 160, 0.34);
+      margin-bottom: 1.35rem;
+    }
+    .biome-banner img { width: 100%; height: 270px; object-fit: cover; object-position: center 42%; }
+    .biome-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(12, 11, 16, 0.95) 0%, rgba(12, 11, 16, 0.6) 58%, rgba(12, 11, 16, 0.25) 100%);
+      padding: 1.85rem 2rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      max-width: 64ch;
+    }
+
+    /* Loop Steps */
+    .loop-steps {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.65rem;
+      margin-top: 1.25rem;
+    }
+    @media (max-width: 960px) { .loop-steps { grid-template-columns: 1fr; } }
+    .step-box {
+      background: var(--obsidian-deep);
+      border: 1px solid var(--monolith-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem;
+    }
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--amber-copper);
+      margin-bottom: 0.3rem;
+      display: block;
+    }
+    .step-box h4 { margin: 0 0 0.3rem; font-size: 0.92rem; color: #f6efe3; }
+    .step-box p { margin: 0; font-size: 0.8rem; color: var(--ash-mist); }
+
+    /* Interactive Map Device Simulator */
+    .device-slots {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.85rem;
+      margin-bottom: 1rem;
+    }
+    @media (max-width: 860px) { .device-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .slot-card {
+      background: var(--obsidian-deep);
+      border: 1px solid var(--monolith-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+    .slot-card.unique { border-color: var(--amber-copper); box-shadow: 0 0 18px rgba(224, 142, 69, 0.14); }
+    .slot-title {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--ash-mist);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      display: flex;
+      justify-content: space-between;
+    }
+    .chip-btn {
+      font-family: var(--font-body);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.42rem 0.85rem;
+      border-radius: 999px;
+      border: 1px solid var(--monolith-bright);
+      background: var(--obsidian-deep);
+      color: var(--alabaster);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .chip-btn:hover { border-color: var(--amber-copper); color: var(--astral-gold); }
+    .chip-btn.active {
+      background: var(--violet-dim);
+      border-color: var(--void-violet);
+      color: #d8c8ff;
+    }
+    .metrics-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+    .metric-mini {
+      background: var(--obsidian-deep);
+      border: 1px solid var(--monolith-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.75rem 0.9rem;
+    }
+    .metric-mini .lbl {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ash-mist);
+    }
+    .metric-mini .val {
+      font-family: var(--font-mono);
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-top: 0.2rem;
+    }
+
+    /* Controls & Tables */
+    .search-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 1rem; }
+    .input, select {
+      background: var(--obsidian-deep);
+      color: var(--alabaster);
+      border: 1px solid var(--monolith-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.55rem 0.8rem;
+      font-family: var(--font-body);
+      font-size: 0.86rem;
+    }
+    .input { min-width: 240px; flex: 1 1 260px; }
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--monolith-edge);
+      border-radius: var(--radius);
+      background: var(--basalt-deck);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td {
+      padding: 0.7rem 0.9rem;
+      text-align: left;
+      border-bottom: 1px solid rgba(44, 39, 60, 0.75);
+      vertical-align: middle;
+    }
+    th {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ash-mist);
+      background: var(--obsidian-deep);
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(65, 57, 87, 0.22); }
+    .num { font-family: var(--font-mono); text-align: right; white-space: nowrap; }
+
+    /* Tier Pills */
+    .tier {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.7rem;
+      padding: 0.14rem 0.48rem;
+      border-radius: 4px;
+      display: inline-block;
+      white-space: nowrap;
+    }
+    .tier-s { background: rgba(244, 200, 122, 0.2); color: #ffe09a; border: 1px solid var(--amber-copper); }
+    .tier-a { background: var(--jade-dim); color: #83e6be; border: 1px solid var(--irradiated-jade); }
+    .tier-b { background: var(--violet-dim); color: #cfc0fd; border: 1px solid var(--void-violet); }
+    .tier-x { background: var(--crimson-dim); color: #ffacb0; border: 1px solid var(--crimson-risk); }
+
+    /* Calc */
+    .calc-grid { display: grid; grid-template-columns: 0.95fr 1.05fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 900px) { .calc-grid { grid-template-columns: 1fr; } }
+    .field { margin-bottom: 0.9rem; }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: #ddd6e6;
+      margin-bottom: 0.3rem;
+    }
+    .field label span.mono { color: var(--astral-gold); }
+    .field input[type="range"] { width: 100%; accent-color: var(--amber-copper); cursor: pointer; }
+    .bar-row { margin-bottom: 0.7rem; }
+    .bar-lbl { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 0.25rem; color: #ddd5e4; }
+    .bar-track {
+      height: 11px;
+      border-radius: 999px;
+      background: var(--obsidian-core);
+      border: 1px solid var(--monolith-edge);
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    /* Toggle Switch */
+    .toggle-pill {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      padding: 0.55rem 0.75rem;
+      border: 1px solid var(--monolith-bright);
+      border-radius: var(--radius-sm);
+      background: var(--obsidian-deep);
+      cursor: pointer;
+      font-size: 0.83rem;
+      margin-bottom: 0.9rem;
+    }
+    .toggle-pill input { accent-color: var(--irradiated-jade); width: 16px; height: 16px; cursor: pointer; }
+
+    /* Trade2 Cards */
+    .trade-card {
+      background: var(--basalt-deck);
+      border: 1px solid var(--monolith-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem 1.05rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.7rem;
+      transition: border-color 0.14s ease, transform 0.14s ease;
+    }
+    .trade-card:hover { border-color: var(--amber-copper); transform: translateY(-1px); }
+    .trade-card h4 { margin: 0 0 0.25rem; font-size: 0.94rem; color: #f6efe4; }
+    .trade-card p { margin: 0; font-size: 0.8rem; color: var(--ash-mist); }
+    .trade-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.45rem 0.75rem;
+      border-radius: 6px;
+      background: var(--amber-dim);
+      border: 1px solid rgba(224, 142, 69, 0.42);
+      color: var(--astral-gold);
+    }
+    .trade-link.jade {
+      background: var(--jade-dim);
+      border-color: rgba(82, 209, 160, 0.4);
+      color: #83e6be;
+    }
+    .trade-link.violet {
+      background: var(--violet-dim);
+      border-color: rgba(169, 140, 242, 0.42);
+      color: #d3c3ff;
+    }
+    .trade-link:hover { filter: brightness(1.12); }
+
+    /* Regex */
+    .regex-box {
+      background: var(--obsidian-core);
+      border: 1px solid var(--monolith-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.8rem 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .regex-str {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      color: #9be8ca;
+      word-break: break-all;
+      flex: 1 1 260px;
+    }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 0.4rem 0.78rem;
+      border-radius: 6px;
+      border: 1px solid var(--amber-copper);
+      background: var(--amber-dim);
+      color: var(--astral-gold);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .copy-btn.copied {
+      background: var(--jade-dim);
+      border-color: var(--irradiated-jade);
+      color: #9ef0ce;
+    }
+
+    footer {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 2.2rem 1.25rem 3.5rem;
+      font-size: 0.8rem;
+      color: var(--ash-mist);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover {
+      color: #f3ecdd;
+      background: rgba(214, 173, 96, 0.1);
+    }
+    #exile-global-topbar .egb-nav a.egb-active {
+      color: #f2c977;
+      background: rgba(214, 173, 96, 0.14);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+          <rect x="6" y="3" width="16" height="22" rx="2" fill="none" stroke="#e08e45" stroke-width="2" />
+          <circle cx="14" cy="9" r="2" fill="#52d1a0" />
+          <circle cx="10" cy="15" r="1.8" fill="#a98cf2" />
+          <circle cx="18" cy="15" r="1.8" fill="#f4c87a" />
+          <circle cx="14" cy="20" r="1.8" fill="#e3656b" />
+        </svg>
+        <span>Precursor Tablets</span>
+      </div>
+      <nav class="nav-links" aria-label="Guide sections">
+        <a href="#lanes">Strategy Lanes</a>
+        <a href="#simulator">4-Slot Lab</a>
+        <a href="#uniques">Unique Tablets</a>
+        <a href="#modpool">8-Class Mod Pool</a>
+        <a href="#calculator">ROI Calc</a>
+        <a href="#market">Live Context</a>
+        <a href="#trade">Trade2 Links</a>
+        <a href="#regex">Regexes</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.0c · Live 2026-12-25</span>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="hero-kicker">Conquerors of Wraeclast · Verified 1.0.0c Tablet Field Manual</div>
+      <h1>Juiced Precursor Tablet Farming Guide</h1>
+      <p class="hero-sub">
+        Two ways to dominate the 1.0.0c Tablet economy: <strong>print &amp; flip</strong> rolled Rare/Unique Tablets using
+        <code>Mountain Mastery</code> (+50% tablet drops) + <code>Cultivate the Sea</code>, or <strong>supercharge every map</strong>
+        with 4 distinct tablet types under <strong>Hilda's <code>Ancient Inscriptions</code> (+32% effect)</strong> — backed by
+        real 8-class bundled mod pools, live <code>poe2scout</code> pricing, and official Trade2 links.
+      </p>
+      <div class="hero-cta-row">
+        <a href="#simulator" class="btn btn-primary">Open 4-Slot Tablet Lab</a>
+        <a href="#trade" class="btn btn-ghost">Trade2 Search Center</a>
+        <a href="#modpool" class="btn btn-ghost">Explore All 8 Mod Pools</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Self-Sustain / Flip Lane</span><span class="prov prov-comm">Community</span></div>
+          <div class="kpi-val">4 – 10 div/hr</div>
+          <div class="kpi-note">Low-cost Irradiated Tablet loop supplying juiced mappers</div>
+        </div>
+        <div class="kpi-card violet">
+          <div class="kpi-label"><span>Hilda 4-Type Juice Peak</span><span class="prov prov-data">1.0 game data</span></div>
+          <div class="kpi-val">+32% Effect</div>
+          <div class="kpi-note">4 distinct tablet types scale explicit mods across all slots</div>
+        </div>
+        <div class="kpi-card jade">
+          <div class="kpi-label"><span>Top Juiced Outlet</span><span class="prov prov-comm">Community</span></div>
+          <div class="kpi-val">30 – 45+ div/hr</div>
+          <div class="kpi-note">200% Delirium + Abyss (Cities) · 1x Unforeseen Consequences</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Exchange Rate</span><span class="prov prov-live">Live Trade2</span></div>
+          <div class="kpi-val">361.9 ex / div</div>
+          <div class="kpi-note">Chaos Orb: 13.8 ex (~26.2 chaos per div) · 2026-12-25 UTC</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. Two Lanes + Mountain/Sea Shrine Banner -->
+  <section id="lanes">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">1.0.0c Architecture</div>
+          <h2>Tablet Printer vs. 4-Slot Juicer</h2>
+          <p class="sec-desc">
+            In PoE 2 1.0, Precursor Tablets go straight into the <strong>Map Device</strong> alongside your Waystone (with limited
+            uses per tablet). Decide whether you are <strong>farming tablets to sell</strong> or <strong>multiplying them for endgame loot</strong>.
+          </p>
+        </div>
+        <span class="prov prov-data">1.0 game data</span>
+      </div>
+
+      <div class="biome-banner">
+        <img src="assets/mountain-sea-shrine.jpg" alt="Coastal cliffside Precursor shrine where mountain rock meets swirling jade ocean mist" />
+        <div class="biome-overlay">
+          <div class="sec-eyebrow" style="color:var(--irradiated-jade);margin-bottom:0.3rem;">Signature Biome Trick · Bottom-Right Atlas</div>
+          <h3 style="font-size:1.5rem;color:#f8f2e8;margin-bottom:0.45rem;">Mountain Mastery + Cultivate the Sea</h3>
+          <p style="margin:0 0 0.85rem;font-size:0.9rem;color:#e0dbe7;">
+            <code>Mountain Mastery</code> grants <strong>+50% increased Tablet drop quantity</strong> inside Mountain biomes.
+            Allocate Expedition's <code>Cultivate the Sea</code> and designate <strong>Mountains</strong> — suddenly the entire
+            ocean/island quadrant in the bottom-right Atlas inherits the +50% Tablet drop multiplier.
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
+            <span class="prov prov-data">Target ~100% Character IIR</span>
+            <span class="prov prov-comm">Best Budget Entry: Doryani + Irradiated</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:1.25rem;">
+        <div class="panel panel-amber">
+          <h3>Lane 1: Budget Tablet Farming &amp; Flipping <span class="prov prov-comm">4–10 div/hr</span></h3>
+          <ul>
+            <li><strong>Master &amp; Tree:</strong> Start with <strong>Doryani</strong> (30+ Core Atlas pts) and grab <code>Mountain Mastery</code> + <code>Cultivate the Sea</code> + <em>Specialised Seeker / Archaeological Interest</em> sustain nodes.</li>
+            <li><strong>Fuel:</strong> Cheap <strong>Irradiated Tablets</strong> + T14–T16 Rare/Corrupted Waystones (6+ mods, high Monster Rarity / Pack Size).</li>
+            <li><strong>Why it prints:</strong> Every <code>Cartographer's Strongbox</code> can roll <strong>additional Unusual Tablets</strong> (only Cartographer's rolls that affix!). High-roll Abyss/Breach/Ritual/Expedition tablets bulk-sell fast to endgame juicers.</li>
+            <li><strong>Gear tip:</strong> Aim for <strong>~100% increased Item Rarity</strong> on gear to boost rare tablet &amp; currency conversion.</li>
+          </ul>
+        </div>
+
+        <div class="panel panel-violet">
+          <h3>Lane 2: Juiced 4-Slot Multi-Tablet Maps <span class="prov prov-comm">30–45+ div/hr</span></h3>
+          <ul>
+            <li><strong>Master &amp; Tree:</strong> Swap to <strong>Hilda</strong> (<code>Ancient Inscriptions</code>: <strong>+8% explicit tablet effect per distinct tablet type → +32% at 4 types</strong>) in dense <strong>City</strong> layouts (75 Core Atlas pts).</li>
+            <li><strong>Classic Meta Loadout (<code>abyss_high</code>):</strong> <code>1× Unforeseen Consequences</code> (Abyss Unique) + <code>3 distinct non-Abyss tablets</code> rolled with <code>+1 Rogue Exile</code> &amp; Monster Rarity/Effectiveness.</li>
+            <li><strong>Alternative Outlets:</strong> <strong>Breach</strong> (Jado + <em>Shape the Chains</em> + <code>Wraeclast Besieged</code>, ~500k gold/map!) or <strong>Ritual</strong> (Cities + Omen favour chance + reduced deferral cost).</li>
+            <li><strong>Core Payouts:</strong> <code>Omen of Light</code> (13.82 div), <code>Simulacrum</code> (9.78 div), <code>Concentrated Liquid Isolation</code> (6.20 div), <code>Refined Necrotic Catalyst</code> (198 ex).</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 5-Step Loop -->
+      <div class="loop-steps">
+        <div class="step-box">
+          <span class="step-num">STEP 01 · BIOME</span>
+          <h4>Lock Ocean → Mountain</h4>
+          <p>Path bottom-right with <em>Cultivate the Sea</em> set to Mountains so almost every island inherits +50% tablet drops.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 02 · MASTER</span>
+          <h4>Pick Doryani / Hilda / Jado</h4>
+          <p>Free swap before opening maps: Doryani for cheap sustain, Hilda for 4-distinct-type +32% juice, Jado for RNG high-rolls.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 03 · SLOT</span>
+          <h4>Fill 4 Distinct Types</h4>
+          <p>Never stack 4 copies of the same base under Hilda! Keep all 4 slots distinct to unlock the full +32% multiplier.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 04 · WAYSTONE</span>
+          <h4>Roll 6-Mod T15/T16</h4>
+          <p>Filter lethal hazards with verified <code>poe2.re</code> regexes. Remember: Boss Fragments scale on the <em>Waystone</em>, not Tablets.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 05 · FLIP</span>
+          <h4>Price Chase Rolls</h4>
+          <p>Stash-regex <code>ndo</code> (extra random mod), <code>bur</code> (buried Strongbox), or 18%+ Abyssal Depths before bulk-dumping.</p>
+        </div>
+      </div>
+
+      <!-- Anti-Bait -->
+      <div class="panel panel-warn" style="margin-top:1.25rem;">
+        <h3 style="color:#ffabb0;">1.0.0c Anti-Bait Rules — Stale EA Tablet Myths to Ignore <span class="prov prov-warn">Verified traps</span></h3>
+        <div class="grid-3" style="margin-top:0.5rem;font-size:0.84rem;color:#ead4d6;">
+          <div>
+            <strong style="color:#ffd0d2;">Not Tower-Range Anymore</strong><br/>
+            Ignore old Early Access guides about overlapping Precursor Tower radii. In 1.0, tablets slot <strong>directly into the Map Device</strong> with finite uses per tablet (exception: <em>The Grand Project</em> is applied to a Tower map).
+          </div>
+          <div>
+            <strong style="color:#ffd0d2;">Waystone Chance ≠ Boss Fragments</strong><br/>
+            Origin Spark, Origin Cradle, and Crisis Fragments scale with <strong>Waystone Drop Chance on the Waystone itself</strong> — <em>never</em> with Tablet Waystone-quantity modifiers in 1.0.
+          </div>
+          <div>
+            <strong style="color:#ffd0d2;">Removed Omens &amp; Legacy Tablets</strong><br/>
+            <code>Omen of Chaotic Rarity / Quantity / Monsters / Effectiveness</code> are removed in 1.0.0 despite ghost qty=1–2 listings on trackers. <em>Forgotten By Time</em> is legacy/drop-disabled in several 1.0 snapshots.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Interactive 4-Slot Map Device & Master Lab -->
+  <section id="simulator">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Signature Interactive Tool</div>
+          <h2>4-Slot Map Device &amp; Master Multiplier Lab</h2>
+          <p class="sec-desc">
+            Slot up to 4 Precursor Tablets and switch between <strong>Hilda</strong>, <strong>Jado</strong>, and <strong>Doryani</strong>.
+            Watch how mixing <strong>distinct tablet types</strong> unlocks Hilda's full <code>+32%</code> explicit-modifier multiplier.
+          </p>
+        </div>
+        <span class="prov prov-data">1.0.0c rule model</span>
+      </div>
+
+      <div class="panel panel-violet">
+        <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;margin-bottom:1rem;">
+          <span class="mono" style="font-size:0.74rem;color:var(--ash-mist);">ACTIVE MASTER:</span>
+          <button class="chip-btn active" data-master="hilda" onclick="setMaster('hilda', this)">Hilda (Ancient Inscriptions)</button>
+          <button class="chip-btn" data-master="jado" onclick="setMaster('jado', this)">Jado (RNG Double / Strongbox)</button>
+          <button class="chip-btn" data-master="doryani" onclick="setMaster('doryani', this)">Doryani (Sustain / Waystones)</button>
+          <span style="margin-left:auto;display:flex;gap:0.4rem;flex-wrap:wrap;">
+            <button class="chip-btn" onclick="applyPreset('abyss_high')">Preset: Abyss 200% Deli</button>
+            <button class="chip-btn" onclick="applyPreset('breach_gold')">Preset: Breach Gold</button>
+            <button class="chip-btn" onclick="applyPreset('tablet_print')">Preset: Tablet Printer</button>
+          </span>
+        </div>
+
+        <div class="device-slots" id="deviceSlots"></div>
+        <div class="metrics-strip" id="deviceMetrics"></div>
+        <p id="deviceVerdict" style="margin:0.9rem 0 0;font-size:0.88rem;color:#e6dfed;"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Unique Precursor Tablets Showcase -->
+  <section id="uniques">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Build-Around Jackpots</div>
+          <h2>All 8 Key Unique Precursor Tablets</h2>
+          <p class="sec-desc">
+            Unique tablets fundamentally reshape an entire map or tower cluster. Pair them with distinct non-duplicate bases
+            when running Hilda, and verify availability on Trade2 before committing to a bulk buy.
+          </p>
+        </div>
+        <span class="prov prov-data">PoE2DB + 1.0 data</span>
+      </div>
+
+      <div class="art-split" style="margin-bottom:1.35rem;">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Unique Tablet</th>
+                <th>Base Type</th>
+                <th>Uses</th>
+                <th>Key 1.0 Effect &amp; Farming Role</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Unforeseen Consequences</strong></td>
+                <td>Abyss</td>
+                <td class="num">1</td>
+                <td>Adds <strong>14–18 additional Abysses</strong>; overrun by the Abyssal. Core of 200% Delirium + Abyss City farm.</td>
+              </tr>
+              <tr>
+                <td><strong>Wraeclast Besieged</strong></td>
+                <td>Breach</td>
+                <td class="num">10</td>
+                <td>Unstable Breaches last 120s longer &amp; spawn <strong>2–5 extra Rares</strong>; +2–5 Hive waves. Top gold/catalyst engine.</td>
+              </tr>
+              <tr>
+                <td><strong>Clear Skies</strong></td>
+                <td>Delirium</td>
+                <td class="num">10</td>
+                <td><strong>Delirium Fog never dissipates</strong>; slight deliriousness adjustment. Best for slow/winding layouts.</td>
+              </tr>
+              <tr>
+                <td><strong>Cruel Hegemony</strong></td>
+                <td>Overseer</td>
+                <td class="num">10</td>
+                <td>Empowers Map Boss with <strong>+1 additional Modifier</strong>. Pairs cleanly with boss-rush Overseer setups.</td>
+              </tr>
+              <tr>
+                <td><strong>Freedom of Faith</strong></td>
+                <td>Ritual</td>
+                <td class="num">10</td>
+                <td><strong>Twice as many Altar rerolls</strong> for +10–15% Tribute cost. Omen-hunting staple (no longer infinite).</td>
+              </tr>
+              <tr>
+                <td><strong>The Grand Project</strong></td>
+                <td>Irradiated</td>
+                <td class="num">Tower</td>
+                <td>Applied to a <strong>Tower map</strong>: makes all nearby Atlas maps instantly accessible. Massive routing speed.</td>
+              </tr>
+              <tr>
+                <td><strong>Visions of Paradise</strong></td>
+                <td>Irradiated</td>
+                <td class="num">10</td>
+                <td>Manipulates Irradiation state on maps in range for repeat Atlas juicing optimization.</td>
+              </tr>
+              <tr>
+                <td><strong>Forgotten By Time</strong> <span class="tier tier-x">LEGACY?</span></td>
+                <td>Expedition</td>
+                <td class="num">—</td>
+                <td>Monsters spawn at half Life; Runic Monsters duplicated. Reported drop-disabled/legacy in several 1.0 snapshots.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="art-frame" style="max-height:390px;">
+          <img src="assets/tablet-relic.jpg" alt="Carved obsidian and bronze Precursor Tablet inlaid with four celestial gems" />
+          <div class="art-caption">Four distinct tablet families feeding one Map Device unlock Hilda's peak +32% modifier effect.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. All 8 Bundled Tablet Mod Pools -->
+  <section id="modpool">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Bundled 1.0.0c Data · 8 Tablet Classes</div>
+          <h2>Chase Precursor Tablet Mod Pool Explorer</h2>
+          <p class="sec-desc">
+            Every affix below comes verbatim from <code>exile-mcp</code>'s bundled <code>1.0.0c</code> mod pool
+            (<code>Abyss</code> 33, <code>Breach</code> 31, <code>Delirium</code> 33, <code>Expedition</code> 37,
+            <code>Irradiated</code> 24, <code>Overseer</code> 32, <code>Ritual</code> 33, <code>Temple</code> 31).
+          </p>
+        </div>
+        <span class="prov prov-data">1.0 game data</span>
+      </div>
+
+      <div class="search-bar">
+        <input id="modSearch" class="input" type="search" placeholder="Search mod text (e.g. Strongbox, Depths, Omen, Splinter, Hiveblood, Boss)..." oninput="renderMods()" />
+        <select id="modClass" onchange="renderMods()">
+          <option value="all">All 8 Tablet Classes</option>
+          <option value="Global">Shared Global Prefixes/Suffixes</option>
+          <option value="Abyss">Abyss (33 mods)</option>
+          <option value="Breach">Breach (31 mods)</option>
+          <option value="Delirium">Delirium (33 mods)</option>
+          <option value="Expedition">Expedition (37 mods)</option>
+          <option value="Irradiated">Irradiated (24 mods)</option>
+          <option value="Overseer">Overseer (32 mods)</option>
+          <option value="Ritual">Ritual (33 mods)</option>
+          <option value="Temple">Temple (31 mods)</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tablet Class</th>
+              <th>Side</th>
+              <th>Tier</th>
+              <th>Verified 1.0.0c Modifier Text</th>
+              <th>Value Note</th>
+            </tr>
+          </thead>
+          <tbody id="modBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Interactive Profit & Sustain Calculator -->
+  <section id="calculator">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Sustain &amp; Flip Economy</div>
+          <h2>Interactive Tablet Farming ROI Calculator</h2>
+          <p class="sec-desc">
+            Compare running cheap <strong>Irradiated Tablet sustain maps</strong> vs. flipping chase rolled tablets.
+            Toggle <code>Mountain Mastery + Cultivate the Sea</code> to see the exact +50% drop multiplier impact.
+          </p>
+        </div>
+        <span class="prov prov-comm">Interactive estimate</span>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel">
+          <label class="toggle-pill">
+            <input type="checkbox" id="mountainToggle" checked onchange="updateCalc()" />
+            <span><strong>Mountain Mastery + Cultivate the Sea active</strong> (+50% tablet drop qty)</span>
+          </label>
+          <div class="field">
+            <label for="exDivRate"><span>Live exchange rate (ex per div)</span><span class="mono" id="exDivRateVal">361.9 ex/div</span></label>
+            <input id="exDivRate" class="input" type="number" min="50" max="2000" step="0.1" value="361.9" style="width:100%;min-width:0;" oninput="updateCalc(); renderMarket();" />
+          </div>
+          <div class="field">
+            <label for="mapsHr"><span>Maps completed per hour</span><span class="mono" id="mapsHrVal">18 maps/hr</span></label>
+            <input id="mapsHr" type="range" min="6" max="36" step="1" value="18" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="baseDrops"><span>Raw tablets dropped / map (base)</span><span class="mono" id="baseDropsVal">1.8 / map</span></label>
+            <input id="baseDrops" type="range" min="0.5" max="4.0" step="0.1" value="1.8" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="avgTabVal"><span>Avg blended tablet value (ex)</span><span class="mono" id="avgTabValVal">45 ex</span></label>
+            <input id="avgTabVal" type="range" min="10" max="250" step="5" value="45" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="sideLoot"><span>Side currency / fragments / map (ex)</span><span class="mono" id="sideLootVal">90 ex</span></label>
+            <input id="sideLoot" type="range" min="0" max="400" step="10" value="90" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="prepCost"><span>Waystone + tablet charge cost / map (ex)</span><span class="mono" id="prepCostVal">35 ex</span></label>
+            <input id="prepCost" type="range" min="5" max="250" step="5" value="35" oninput="updateCalc()" />
+          </div>
+        </div>
+
+        <div class="panel panel-amber">
+          <h3 style="margin-bottom:0.85rem;">Projected Throughput (361.9 ex / div)</h3>
+          <div class="metrics-strip" style="margin-top:0;margin-bottom:1.1rem;">
+            <div class="metric-mini">
+              <div class="lbl">Net Profit / Hr</div>
+              <div class="val" id="calcNetHr" style="color:var(--irradiated-jade);">0.0 div/hr</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">Tablets Dropped / Hr</div>
+              <div class="val" id="calcTabsHr" style="color:var(--astral-gold);">0</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">ROI %</div>
+              <div class="val" id="calcRoi" style="color:var(--void-violet);">0%</div>
+            </div>
+          </div>
+
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Tablet Drops Revenue / Map</span><span class="mono" id="barTabTxt">0 ex</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barTab" style="width:0%;background:linear-gradient(90deg,#c8742b,#f4c87a);"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Side Currency / Fragments / Map</span><span class="mono" id="barSideTxt">0 ex</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barSide" style="width:0%;background:linear-gradient(90deg,#2f9e75,#52d1a0);"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Input Cost (Waystone + Charge Cost)</span><span class="mono" id="barCostTxt">0 ex</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barCost" style="width:0%;background:linear-gradient(90deg,#a64248,#e3656b);"></div></div>
+          </div>
+
+          <p style="margin:1rem 0 0;font-size:0.79rem;color:var(--ash-mist);">
+            <strong>Liquidity tip:</strong> Raw Currency Exchange items sell instantly; single rare tablets take longer unless
+            batch-priced by high-demand rolls (<code>+1 random mod</code>, <code>buried Strongbox</code>, <code>18%+ Abyssal Depths</code>, <code>Omen favour</code>).
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Live Payout Context (poe2scout 18:17 UTC) -->
+  <section id="market">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">poe2scout Snapshot · 2026-12-25 18:17 UTC</div>
+          <h2>What Juiced Tablets Print — Live Output Prices</h2>
+          <p class="sec-desc">
+            Key drops across Abyss, Breach, Delirium, and Ritual in <strong>Conquerors of Wraeclast</strong>
+            (<code>361.9 ex per div</code>) so you know which tablet family pays best right now.
+          </p>
+        </div>
+        <span class="prov prov-live">Live Trade2</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Drop Item</th>
+              <th>Tablet Family</th>
+              <th class="num">Price (ex)</th>
+              <th class="num">Price (div)</th>
+              <th class="num">Stock</th>
+              <th>Market Takeaway</th>
+            </tr>
+          </thead>
+          <tbody id="marketBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. Trade2 Command Center -->
+  <section id="trade">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Zero Rate-Limit Official URLs</div>
+          <h2>Trade2 &amp; Currency Exchange Command Center</h2>
+          <p class="sec-desc">
+            Every link below was compiled deterministically by <code>exile-mcp</code> for <strong>Conquerors of Wraeclast</strong>.
+            Unique tablets and verified stat-ID combos link straight to live Trade2 results.
+          </p>
+        </div>
+        <span class="prov prov-data">exile-mcp verified</span>
+      </div>
+
+      <h3 style="margin-bottom:0.75rem;">1. All 8 Unique Precursor Tablets</h3>
+      <div class="grid-4" id="uniqueCards" style="margin-bottom:1.65rem;"></div>
+
+      <h3 style="margin-bottom:0.75rem;">2. Verified Stat-Filtered Tablet &amp; Waystone Searches</h3>
+      <div class="grid-3" id="filteredCards" style="margin-bottom:1.65rem;"></div>
+
+      <h3 style="margin-bottom:0.75rem;">3. Liquid Output Currency Exchange Links</h3>
+      <div class="grid-4" id="exchangeCards"></div>
+    </div>
+  </section>
+
+  <!-- 8. Verified Regexes -->
+  <section id="regex">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">0 False Positives · 0 False Negatives</div>
+          <h2>Verified Stash &amp; Waystone Regexes (<code>poe2.re</code>)</h2>
+          <p class="sec-desc">
+            Compiled by <code>poe2_regex</code> using PoE 2's required inside-quotes negation syntax
+            (<code>"!term1|term2"</code>). Click to copy directly into your stash tab.
+          </p>
+        </div>
+        <span class="prov prov-live">0 FP / 0 FN</span>
+      </div>
+
+      <div class="grid-2" id="regexGrid"></div>
+    </div>
+  </section>
+
+  <footer>
+    <div>
+      Built locally for <strong>Path of Exile 2 Patch 1.0.0c (Conquerors of Wraeclast)</strong> using
+      <code>exile-mcp v1.1.0</code> bundled 8-class Tablet mod pools, verified Trade2 URLs, and live
+      <code>poe2scout</code> prices fetched <code>2026-12-25T18:17 UTC</code>.
+    </div>
+    <div>
+      Companion guide: <a href="../juiced-expedition/index.html">Juiced Grand Expedition Guide</a> ·
+      All 3 artwork files stored locally in <code>assets/</code>.
+    </div>
+  </footer>
+
+  <script>
+    const EX_PER_DIV = 361.929;
+
+    // ---------- 1. Interactive 4-Slot Lab ----------
+    const TABLET_OPTIONS = [
+      { id: 'abyss_uniq', label: 'Unforeseen Consequences (Abyss)', type: 'Abyss', unique: true, modPower: 1.5, tag: '14–18 extra Abysses' },
+      { id: 'breach_uniq', label: 'Wraeclast Besieged (Breach)', type: 'Breach', unique: true, modPower: 1.35, tag: '+2–5 Breach Rares' },
+      { id: 'deli_uniq', label: 'Clear Skies (Delirium)', type: 'Delirium', unique: true, modPower: 1.25, tag: 'Infinite Fog' },
+      { id: 'over_uniq', label: 'Cruel Hegemony (Overseer)', type: 'Overseer', unique: true, modPower: 1.15, tag: '+1 Boss Mod' },
+      { id: 'rit_uniq', label: 'Freedom of Faith (Ritual)', type: 'Ritual', unique: true, modPower: 1.2, tag: '2× Altar Rerolls' },
+      { id: 'abyss', label: 'Rare Abyss Tablet', type: 'Abyss', unique: false, modPower: 1.0, tag: 'Depths / Extra Rares' },
+      { id: 'breach', label: 'Rare Breach Tablet', type: 'Breach', unique: false, modPower: 1.0, tag: 'Pack Size / Hiveblood' },
+      { id: 'deli', label: 'Rare Delirium Tablet', type: 'Delirium', unique: false, modPower: 1.0, tag: 'Splinters / Deliriousness' },
+      { id: 'rit', label: 'Rare Ritual Tablet', type: 'Ritual', unique: false, modPower: 1.0, tag: 'Omen Chance / Defer' },
+      { id: 'exp', label: 'Rare Expedition Tablet', type: 'Expedition', unique: false, modPower: 1.1, tag: 'Buried Box / Logbooks' },
+      { id: 'irrad', label: 'Rare Irradiated Tablet', type: 'Irradiated', unique: false, modPower: 0.95, tag: '+Random Mod / Rarity' },
+      { id: 'over', label: 'Rare Overseer Tablet', type: 'Overseer', unique: false, modPower: 0.95, tag: 'Boss Quant / Rarity' },
+      { id: 'temple', label: 'Rare Temple Tablet', type: 'Temple', unique: false, modPower: 0.9, tag: 'Vaal Beacons / Crystals' }
+    ];
+
+    let activeMaster = 'hilda';
+    let slotIds = ['abyss_uniq', 'deli', 'rit', 'irrad'];
+
+    function setMaster(m, btn) {
+      activeMaster = m;
+      document.querySelectorAll('[data-master]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderDevice();
+    }
+
+    function applyPreset(name) {
+      if (name === 'abyss_high') {
+        activeMaster = 'hilda';
+        slotIds = ['abyss_uniq', 'deli', 'rit', 'irrad'];
+      } else if (name === 'breach_gold') {
+        activeMaster = 'jado';
+        slotIds = ['breach_uniq', 'breach', 'exp', 'irrad'];
+      } else if (name === 'tablet_print') {
+        activeMaster = 'doryani';
+        slotIds = ['irrad', 'over', 'exp', 'abyss'];
+      }
+      document.querySelectorAll('[data-master]').forEach(b => {
+        b.classList.toggle('active', b.dataset.master === activeMaster);
+      });
+      renderDevice();
+    }
+
+    function updateSlot(i, val) {
+      slotIds[i] = val;
+      renderDevice();
+    }
+
+    function renderDevice() {
+      const container = document.getElementById('deviceSlots');
+      container.innerHTML = slotIds.map((sid, i) => {
+        const obj = TABLET_OPTIONS.find(o => o.id === sid) || TABLET_OPTIONS[0];
+        return `
+          <div class="slot-card ${obj.unique ? 'unique' : ''}">
+            <div class="slot-title">
+              <span>Slot ${i + 1}</span>
+              <span style="color:${obj.unique ? 'var(--astral-gold)' : 'var(--irradiated-jade)'};">${obj.unique ? 'UNIQUE' : obj.type}</span>
+            </div>
+            <select aria-label="Tablet slot ${i + 1}" onchange="updateSlot(${i}, this.value)" style="width:100%;font-size:0.8rem;">
+              ${TABLET_OPTIONS.map(o => `<option value="${o.id}" ${o.id === sid ? 'selected' : ''}>${o.label}</option>`).join('')}
+            </select>
+            <span style="font-size:0.75rem;color:var(--ash-mist);">${obj.tag}</span>
+          </div>
+        `;
+      }).join('');
+
+      const chosen = slotIds.map(id => TABLET_OPTIONS.find(o => o.id === id));
+      const distinctTypes = new Set(chosen.map(c => c.type)).size;
+      const baseSum = chosen.reduce((acc, c) => acc + c.modPower, 0);
+
+      let effectBonusPct = 0;
+      let masterLabel = '';
+      if (activeMaster === 'hilda') {
+        effectBonusPct = distinctTypes * 8; // +32% at 4 distinct
+        masterLabel = `Hilda (+${effectBonusPct}% guaranteed)`;
+      } else if (activeMaster === 'jado') {
+        effectBonusPct = 20; // heuristic RNG EV comparison note
+        masterLabel = 'Jado (RNG double-effect procs)';
+      } else {
+        effectBonusPct = 10; // sustain/utility bias
+        masterLabel = 'Doryani (sustain / Waystone focus)';
+      }
+
+      const effectiveScore = Math.round(baseSum * (1 + effectBonusPct / 100) * 100);
+      const isPeakHilda = activeMaster === 'hilda' && distinctTypes === 4;
+
+      document.getElementById('deviceMetrics').innerHTML = `
+        <div class="metric-mini">
+          <div class="lbl">Distinct Tablet Types</div>
+          <div class="val" style="color:${distinctTypes === 4 ? 'var(--irradiated-jade)' : 'var(--astral-gold)'};">${distinctTypes} / 4</div>
+        </div>
+        <div class="metric-mini">
+          <div class="lbl">Active Master Bonus</div>
+          <div class="val" style="font-size:1rem;color:#d6c7ff;margin-top:0.35rem;">${masterLabel}</div>
+        </div>
+        <div class="metric-mini">
+          <div class="lbl">Effective Mod Mult</div>
+          <div class="val" style="color:var(--astral-gold);">+${effectBonusPct}%</div>
+        </div>
+        <div class="metric-mini">
+          <div class="lbl">Synergy Power Index</div>
+          <div class="val" style="color:${isPeakHilda ? 'var(--irradiated-jade)' : '#e6dfed'};">${effectiveScore}</div>
+        </div>
+      `;
+
+      const v = document.getElementById('deviceVerdict');
+      if (activeMaster === 'hilda' && distinctTypes < 4) {
+        v.innerHTML = `<strong style="color:#ffacb0;">Duplicate base penalty:</strong> Under Hilda's <em>Ancient Inscriptions</em>, repeating the same Tablet type drops you from <code>+32%</code> down to <code>+${effectBonusPct}%</code>. Swap duplicates to distinct classes!`;
+      } else if (isPeakHilda) {
+        v.innerHTML = `<strong style="color:#83e6be;">Peak Hilda Synergy (+32%):</strong> All 4 slots use distinct tablet types — every explicit line on all 4 tablets scales cleanly inside dense City layouts.`;
+      } else if (activeMaster === 'jado') {
+        v.innerHTML = `<strong style="color:#d6c7ff;">Jado variance mode:</strong> Great for RNG high-roll spikes and Ornate Strongbox synergy when duplicating one favourite mechanic (like Breach or Expedition).`;
+      } else {
+        v.innerHTML = `<strong style="color:var(--astral-gold);">Doryani sustain mode:</strong> Ideal budget setup alongside <em>Mountain Mastery + Cultivate the Sea</em> for printing tablets cheaply before pivoting into Hilda.`;
+      }
+    }
+
+    // ---------- 2. 8-Class Bundled Mod Pool Explorer ----------
+    const MOD_ROWS = [
+      // Shared Global
+      { cls: 'Global', side: 'Suffix', tier: 'S', text: 'Map has # additional random Modifier', note: 'Premier global juice roll across all 8 tablet types' },
+      { cls: 'Global', side: 'Prefix', tier: 'S', text: '#% increased Rarity of Items found in Map', note: 'Direct raw div & Omen multiplier' },
+      { cls: 'Global', side: 'Prefix', tier: 'S', text: '#% increased Pack Size in Map', note: 'Universal density scaling' },
+      { cls: 'Global', side: 'Prefix', tier: 'A', text: 'Map has #% increased Monster Rarity', note: 'Boosts rare conversion & gold drops' },
+      { cls: 'Global', side: 'Prefix', tier: 'A', text: 'Map has #% increased number of Rare Monsters', note: 'Multiplies elite drop explosions' },
+      { cls: 'Global', side: 'Prefix', tier: 'A', text: 'Monsters have #% increased Effectiveness', note: 'Scales loot ceiling on tanky builds' },
+      { cls: 'Global', side: 'Prefix', tier: 'A', text: 'Map is inhabited by # additional Rogue Exile', note: 'Top Hilda filler mod (abyss_high kit)' },
+      { cls: 'Global', side: 'Suffix', tier: 'B', text: 'Map contains an additional Strongbox', note: 'Cartographer chance for Unusual Tablets' },
+      { cls: 'Global', side: 'Suffix', tier: 'B', text: '#% increased Quantity of Waystones found in Map', note: 'Waystone sustain (does NOT boost Boss Fragments)' },
+      // Abyss
+      { cls: 'Abyss', side: 'Suffix', tier: 'S', text: 'Map has #% chance to contain four additional Abysses', note: 'Top budget & juiced Abyss roll' },
+      { cls: 'Abyss', side: 'Suffix', tier: 'S', text: 'Abyss Pits in Map are twice as likely to have Rewards', note: 'Massive coffer/Omen payout mult' },
+      { cls: 'Abyss', side: 'Suffix', tier: 'S', text: 'Abysses in Map have #% increased chance to lead to an Abyssal Depths', note: 'Chase 18%+ roll for Kulemak/Abyss bosses' },
+      { cls: 'Abyss', side: 'Suffix', tier: 'A', text: '# additional Rare Monsters are spawned from Abysses in Map', note: 'Pairs directly with Omen of Light farming' },
+      { cls: 'Abyss', side: 'Suffix', tier: 'A', text: '#% increased chance for Desecrated Currency from Abysses in Map', note: 'Extra jawbones/desecrated drops' },
+      { cls: 'Abyss', side: 'Suffix', tier: 'A', text: 'Abyssal Monsters have #% increased Effectiveness for each closed Pit, up to 100%', note: 'Huge under Unforeseen Consequences (14–18 pits!)' },
+      // Breach
+      { cls: 'Breach', side: 'Suffix', tier: 'S', text: 'Unstable Breaches in Map spawn an additional Rare Monster when Stabilised', note: 'Core roll for Breach Rare/Gold farm' },
+      { cls: 'Breach', side: 'Suffix', tier: 'S', text: '#% increased Effectiveness of Rare Breach Monsters in Map', note: 'Stacks with Shape the Chains (+30%)' },
+      { cls: 'Breach', side: 'Suffix', tier: 'A', text: 'Breaches in Map have #% increased Pack Size', note: 'Top raw splinter & gold multiplier' },
+      { cls: 'Breach', side: 'Suffix', tier: 'A', text: '#% increased Quantity of Hiveblood found in Map', note: 'Valuable Breach side-payout' },
+      { cls: 'Breach', side: 'Suffix', tier: 'B', text: 'Unstable Breaches in Map have #% increased chance to contain Vruun, Marshal of Xesht', note: 'Boss target roll' },
+      // Delirium
+      { cls: 'Delirium', side: 'Suffix', tier: 'S', text: '#% increased Stack size of Simulacrum Splinters found in Map', note: 'Prints Simulacrums (9.78 div live)' },
+      { cls: 'Delirium', side: 'Suffix', tier: 'S', text: 'Delirium Fog in Map applies #% increased Deliriousness to Players', note: 'Pushes 200% Delirium ceiling' },
+      { cls: 'Delirium', side: 'Suffix', tier: 'A', text: 'Delirium Monsters in Map have #% increased Pack Size', note: 'Scales splinters & raw currency' },
+      { cls: 'Delirium', side: 'Suffix', tier: 'A', text: 'Slaying Rare Monsters in Map pauses the Delirium Mirror Timer for # seconds', note: 'Keeps fog alive across huge layouts' },
+      { cls: 'Delirium', side: 'Suffix', tier: 'B', text: 'Delirium Encounters in Map are #% more likely to spawn Unique Bosses', note: 'Extra splinter bursts' },
+      // Expedition
+      { cls: 'Expedition', side: 'Suffix', tier: 'S', text: 'Expeditions contain 1 buried Strongbox in Map', note: 'Premier crossover juicing mod' },
+      { cls: 'Expedition', side: 'Suffix', tier: 'S', text: 'Expeditions have +#% Surpassing chance to Duplicate Runic Monsters in Map', note: 'Doubles rare Runic drops & Logbooks' },
+      { cls: 'Expedition', side: 'Suffix', tier: 'S', text: 'Verisium Remnants have +#% chance to add an additional Runic Modifier in Map', note: 'Multiplies rune-chain payouts' },
+      { cls: 'Expedition', side: 'Suffix', tier: 'A', text: '#% increased Quantity of Expedition Logbooks dropped by Runic Monsters in Map', note: 'Prints Logbooks (25.4 ex ea.)' },
+      { cls: 'Expedition', side: 'Suffix', tier: 'A', text: 'Expeditions have +#% Surpassing chance to contain an additional Verisium Remnant', note: 'Extra Gaining Traction rarity stacks' },
+      // Ritual
+      { cls: 'Ritual', side: 'Suffix', tier: 'S', text: 'Ritual Favours in Map have #% increased chance to be Omens', note: 'Highest demand Ritual tablet mod' },
+      { cls: 'Ritual', side: 'Suffix', tier: 'S', text: 'Deferring Favours at Ritual Altars in Map costs #% reduced Tribute', note: 'Locks Omen of Light / Whittling safely' },
+      { cls: 'Ritual', side: 'Suffix', tier: 'A', text: 'Ritual Altars in Map allow rerolling Favours an additional time', note: 'More shots per map at jackpot Omens' },
+      { cls: 'Ritual', side: 'Suffix', tier: 'A', text: 'Rerolling Favours at Ritual Altars in Map costs #% reduced Tribute', note: 'Pairs with extra reroll suffix' },
+      { cls: 'Ritual', side: 'Suffix', tier: 'A', text: 'Favours Rerolled at Ritual Altars in Map have #% chance to cost no Tribute', note: 'RNG jackpot tribute economy' },
+      // Overseer
+      { cls: 'Overseer', side: 'Suffix', tier: 'S', text: '#% increased Quantity of Items dropped by Map Bosses', note: 'Boss-rushing staple' },
+      { cls: 'Overseer', side: 'Suffix', tier: 'A', text: '#% increased Rarity of Items dropped by Map Bosses', note: 'Pairs with Cruel Hegemony' },
+      { cls: 'Overseer', side: 'Suffix', tier: 'A', text: '#% increased Quantity of Waystones dropped by Map Bosses', note: 'High-tier T15/T16 sustain' },
+      // Irradiated
+      { cls: 'Irradiated', side: 'Prefix', tier: 'S', text: 'Uses all 13 Shared Global Prefixes + 11 Global Suffixes', note: 'Pure clean stat-stick base for +32% Hilda slot #4' },
+      // Temple
+      { cls: 'Temple', side: 'Suffix', tier: 'A', text: '#% chance to add a Vaal Beacon Unique Monster to the Map', note: 'Extra unique boss around Beacons' },
+      { cls: 'Temple', side: 'Suffix', tier: 'A', text: '# extra pack of Monsters around Vaal Beacons in Map', note: 'Added density around Temple events' },
+      { cls: 'Temple', side: 'Suffix', tier: 'A', text: '#% chance to gain an additional Crystal from Vaal Beacons in Map', note: 'Faster Vaal Temple / Atziri cycling' }
+    ];
+
+    function renderMods() {
+      const q = (document.getElementById('modSearch').value || '').toLowerCase();
+      const cls = document.getElementById('modClass').value;
+      const body = document.getElementById('modBody');
+      const rows = MOD_ROWS.filter(r => {
+        const matchCls = cls === 'all' || r.cls === cls;
+        const matchQ = !q || `${r.cls} ${r.text} ${r.note} ${r.side}`.toLowerCase().includes(q);
+        return matchCls && matchQ;
+      });
+      body.innerHTML = rows.map(r => {
+        const tc = r.tier === 'S' ? 'tier-s' : (r.tier === 'A' ? 'tier-a' : 'tier-b');
+        return `<tr>
+          <td><strong>${r.cls}</strong></td>
+          <td class="mono" style="font-size:0.78rem;color:var(--ash-mist);">${r.side}</td>
+          <td><span class="tier ${tc}">${r.tier}</span></td>
+          <td><code style="font-size:0.8rem;color:#eae2f5;">${r.text}</code></td>
+          <td style="font-size:0.8rem;color:var(--ash-mist);">${r.note}</td>
+        </tr>`;
+      }).join('') || `<tr><td colspan="5" style="text-align:center;color:var(--ash-mist);">No matching mods.</td></tr>`;
+    }
+
+    // ---------- 3. ROI Calculator ----------
+    function getExPerDiv() {
+      const el = document.getElementById('exDivRate');
+      const v = el ? parseFloat(el.value) : EX_PER_DIV;
+      return Number.isFinite(v) && v > 0 ? v : EX_PER_DIV;
+    }
+
+    function updateCalc() {
+      const exPerDiv = getExPerDiv();
+      const mountain = document.getElementById('mountainToggle').checked;
+      const mapsHr = Number(document.getElementById('mapsHr').value);
+      const baseDrops = Number(document.getElementById('baseDrops').value);
+      const avgTabVal = Number(document.getElementById('avgTabVal').value);
+      const sideLoot = Number(document.getElementById('sideLoot').value);
+      const prepCost = Number(document.getElementById('prepCost').value);
+
+      const rateLbl = document.getElementById('exDivRateVal');
+      if (rateLbl) rateLbl.textContent = `${exPerDiv.toFixed(1)} ex/div`;
+      document.getElementById('mapsHrVal').textContent = `${mapsHr} maps/hr`;
+      document.getElementById('baseDropsVal').textContent = `${baseDrops.toFixed(1)} / map`;
+      document.getElementById('avgTabValVal').textContent = `${avgTabVal} ex`;
+      document.getElementById('sideLootVal').textContent = `${sideLoot} ex`;
+      document.getElementById('prepCostVal').textContent = `${prepCost} ex`;
+
+      const mult = mountain ? 1.5 : 1.0;
+      const effDrops = baseDrops * mult;
+      const tabRevMap = effDrops * avgTabVal;
+      const grossMap = tabRevMap + sideLoot;
+      const netMap = grossMap - prepCost;
+      const netHrDiv = (netMap * mapsHr) / exPerDiv;
+      const roi = prepCost > 0 ? (netMap / prepCost) * 100 : 0;
+
+      document.getElementById('calcNetHr').textContent = `${netHrDiv.toFixed(1)} div/hr`;
+      document.getElementById('calcNetHr').style.color = netHrDiv >= 0 ? '#52d1a0' : '#e3656b';
+      document.getElementById('calcTabsHr').textContent = `${Math.round(effDrops * mapsHr)} / hr`;
+      document.getElementById('calcRoi').textContent = `${roi >= 0 ? '+' : ''}${Math.round(roi)}%`;
+
+      const maxB = Math.max(grossMap, prepCost, 1);
+      document.getElementById('barTabTxt').textContent = `${Math.round(tabRevMap)} ex (${effDrops.toFixed(2)} tabs)`;
+      document.getElementById('barTab').style.width = `${Math.min(100, (tabRevMap / maxB) * 100)}%`;
+      document.getElementById('barSideTxt').textContent = `${sideLoot} ex`;
+      document.getElementById('barSide').style.width = `${Math.min(100, (sideLoot / maxB) * 100)}%`;
+      document.getElementById('barCostTxt').textContent = `${prepCost} ex`;
+      document.getElementById('barCost').style.width = `${Math.min(100, (prepCost / maxB) * 100)}%`;
+    }
+
+    // ---------- 4. Live Market Payouts (poe2scout 2026-12-25 18:17 UTC) ----------
+    const LIVE_DROPS = [
+      { name: 'Omen of Light', fam: 'Abyss / Ritual', ex: 5002.35, qty: 7237, note: 'Core Abyss 200% Delirium jackpot' },
+      { name: 'Simulacrum', fam: 'Delirium', ex: 3540.57, qty: 1031, note: 'Splinters drop mid-encounter in 1.0.0' },
+      { name: 'Concentrated Liquid Isolation', fam: 'Delirium', ex: 2245.52, qty: 1839, note: 'Top Liquid Emotion payout' },
+      { name: 'Breachlord Sac', fam: 'Breach', ex: 1837.62, qty: 1834, note: 'Xesht pinnacle key' },
+      { name: 'Omen of Sinistral Annulment', fam: 'Ritual', ex: 1726.99, qty: 3974, note: 'High-liquidity crafting Omen' },
+      { name: 'Omen of Sinistral Erasure', fam: 'Ritual', ex: 1700.57, qty: 4200, note: 'High-liquidity crafting Omen' },
+      { name: 'Omen of Whittling', fam: 'Ritual', ex: 1357.86, qty: 24467, note: 'Ultra-liquid Ritual staple' },
+      { name: "Kulemak's Invitation", fam: 'Abyss', ex: 1134.09, qty: 4193, note: 'Empowered boss EV ~+27.7% sample' },
+      { name: 'Omen of Abyssal Echoes', fam: 'Abyss / Ritual', ex: 862.52, qty: 18795, note: 'Very liquid mid-tier drop' },
+      { name: 'Head of the King', fam: 'Ritual', ex: 678.74, qty: 5588, note: 'Ritual chain key' },
+      { name: 'Concentrated Liquid Suffering', fam: 'Delirium', ex: 666.98, qty: 1772, note: 'Strong Delirium boss-rush payout' },
+      { name: 'Refined Necrotic Catalyst', fam: 'Breach', ex: 198.05, qty: 1225, note: 'Top Breach Catalyst right now' },
+      { name: 'Reaver Catalyst', fam: 'Breach', ex: 84.21, qty: 23765, note: 'Bulk-sell in div stacks' },
+      { name: 'Simulacrum Splinter', fam: 'Delirium', ex: 11.22, qty: 88585, note: 'Fast liquid splinter income' }
+    ];
+
+    function renderMarket() {
+      const exPerDiv = getExPerDiv();
+      document.getElementById('marketBody').innerHTML = LIVE_DROPS.map(d => `
+        <tr>
+          <td><strong>${d.name}</strong></td>
+          <td><span class="prov prov-comm">${d.fam}</span></td>
+          <td class="num">${d.ex.toLocaleString(undefined, { maximumFractionDigits: 1 })} ex</td>
+          <td class="num" style="color:var(--astral-gold);">${(d.ex / exPerDiv).toFixed(2)} div</td>
+          <td class="num" style="color:var(--ash-mist);">${d.qty.toLocaleString()}</td>
+          <td style="font-size:0.8rem;color:#c9c2d6;">${d.note}</td>
+        </tr>
+      `).join('');
+    }
+
+    // ---------- 5. Verified Trade2 Links ----------
+    const UNIQUE_LINKS = [
+      { title: 'Unforeseen Consequences', desc: 'Abyss Unique · 14–18 extra Abysses', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22name%22%3A%22Unforeseen%20Consequences%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Wraeclast Besieged', desc: 'Breach Unique · +2–5 extra Rares', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22name%22%3A%22Wraeclast%20Besieged%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Clear Skies', desc: 'Delirium Unique · Infinite Fog', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22name%22%3A%22Clear%20Skies%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Cruel Hegemony', desc: 'Overseer Unique · +1 Boss Modifier', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22name%22%3A%22Cruel%20Hegemony%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Freedom of Faith', desc: 'Ritual Unique · 2× Altar Rerolls', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22name%22%3A%22Freedom%20of%20Faith%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'The Grand Project', desc: 'Irradiated Tower · Unlock Area', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22name%22%3A%22The%20Grand%20Project%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Visions of Paradise', desc: 'Irradiated Unique · Irradiate State', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22name%22%3A%22Visions%20of%20Paradise%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Forgotten By Time', desc: 'Expedition (Check legacy stock)', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22name%22%3A%22Forgotten%20By%20Time%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' }
+    ];
+
+    const FILTERED_LINKS = [
+      { title: 'Abyss Tablet (18%+ Abyssal Depths)', desc: 'Verified explicit.stat_2722831300 ≥ 18 filter.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_2722831300%22%2C%22value%22%3A%7B%22min%22%3A18%7D%7D%5D%7D%5D%2C%22type%22%3A%22Abyss%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Expedition: Buried Box + Extra Map Mod', desc: 'Verified 2-stat combo (stat_181823691 + stat_588512487).', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_181823691%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%2C%7B%22id%22%3A%22explicit.stat_588512487%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Expedition: Duplicate Runic + Extra Mod', desc: 'Verified 2-stat combo (stat_779964546 + stat_3871299443).', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_779964546%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%2C%7B%22id%22%3A%22explicit.stat_3871299443%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Expedition: Logbook Quant + Markers', desc: 'Verified 2-stat sustain roll.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_1083387327%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%2C%7B%22id%22%3A%22explicit.stat_1640965354%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Irradiated Tablet (+Random Map Mod)', desc: 'Verified explicit.stat_588512487 stat-stick base.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_588512487%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Irradiated%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'T16 Corrupted Waystones (Safe 6-Mod)', desc: 'Straight from abyss_high kit (excludes temp chains, enfeeble, ailment).', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22pseudo.pseudo_number_of_affix_mods%22%2C%22value%22%3A%7B%22min%22%3A6%7D%7D%5D%7D%2C%7B%22type%22%3A%22not%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_1629357380%22%7D%2C%7B%22id%22%3A%22explicit.stat_2029171424%22%7D%2C%7B%22id%22%3A%22explicit.stat_1994551050%22%7D%5D%7D%5D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22map.waystone%22%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22true%22%7D%7D%7D%2C%22map_filters%22%3A%7B%22filters%22%3A%7B%22map_tier%22%3A%7B%22min%22%3A16%7D%2C%22map_rare_monsters%22%3A%7B%22min%22%3A30%7D%7D%7D%2C%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'T15+ Uncorrupted Waystones (6-Mod)', desc: 'Roll cleanly then Vaal Orb for 8-mod juice.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22pseudo.pseudo_number_of_affix_mods%22%2C%22value%22%3A%7B%22min%22%3A6%7D%7D%5D%7D%5D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22map.waystone%22%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%7D%7D%2C%22map_filters%22%3A%7B%22filters%22%3A%7B%22map_tier%22%3A%7B%22min%22%3A15%7D%7D%7D%2C%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Breach / Ritual / Delirium / Overseer (Rarity)', desc: 'Jump into Breach Tablet sorted by Item Rarity.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_3917489142%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Breach%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Ritual Tablet (Item Rarity Base)', desc: 'Add Omen favour filter directly on Trade2.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_3917489142%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Ritual%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Delirium Tablet (Item Rarity Base)', desc: 'Add Splinter stack / Deliriousness filters on Trade2.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_3917489142%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Delirium%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Overseer Tablet (Item Rarity Base)', desc: 'Boss-rushing base — add Boss Quant/Rarity.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_3917489142%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Overseer%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Temple Tablet (Item Rarity Base)', desc: 'Add Vaal Beacon pack / crystal filters on Trade2.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_3917489142%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Temple%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' }
+    ];
+
+    const EXCHANGE_LINKS = [
+      { title: 'Omen of Light ↔ div', desc: '13.82 div live (Abyss/Ritual)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22omen-of-light%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Simulacrum ↔ div', desc: '9.78 div live (Delirium)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22simulacrum%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: "Kulemak's Invitation ↔ div", desc: '3.13 div live (Abyss)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22kulemaks-invitation%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Chaos Orb ↔ ex', desc: '13.8 ex live (~26.2 chaos/div)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22chaos%22%5D%2C%22have%22%3A%5B%22exalted%22%5D%7D%7D' }
+    ];
+
+    function renderTradeGroup(id, items, cls) {
+      document.getElementById(id).innerHTML = items.map(it => `
+        <div class="trade-card">
+          <div>
+            <h4>${it.title}</h4>
+            <p>${it.desc}</p>
+          </div>
+          <a class="trade-link ${cls}" href="${it.url}" target="_blank" rel="noopener noreferrer">
+            <span>Open on Trade2</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      `).join('');
+    }
+
+    // ---------- 6. Verified Regexes ----------
+    const REGEXES = [
+      { label: 'Safe T15–T16 Waystones (8 hazards excluded)', meta: '46 chars · 0 FP / 0 FN', rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[56]\\)"' },
+      { label: 'Abyss High Kit T16 Corrupted Waystone', meta: '29 chars · 0 FP / 0 FN', rx: '"!emp|eble|hr" "er 16\\)" corr' },
+      { label: 'Any Tablet w/ Additional Random Modifier', meta: '3 chars · 0 FP / 0 FN', rx: 'ndo' },
+      { label: 'Stash: Abyss Tablets', meta: '6 chars · 0 FP / 0 FN', rx: '"byss"' },
+      { label: 'Stash: Breach Tablets', meta: '5 chars · 0 FP / 0 FN', rx: '"eac"' },
+      { label: 'Stash: Delirium Tablets', meta: '6 chars · 0 FP / 0 FN', rx: '"liri"' },
+      { label: 'Stash: Ritual Tablets', meta: '6 chars · 0 FP / 0 FN', rx: '"tual"' },
+      { label: 'Stash: Irradiated Tablets', meta: '5 chars · 0 FP / 0 FN', rx: '"rra"' },
+      { label: 'Stash: Overseer Tablets', meta: '5 chars · 0 FP / 0 FN', rx: '"eer"' },
+      { label: 'Stash: Expedition Tablets + Buried Box', meta: '10 chars · 0 FP / 0 FN', rx: '"xped" bur' }
+    ];
+
+    function renderRegexes() {
+      document.getElementById('regexGrid').innerHTML = REGEXES.map((r, i) => `
+        <div class="panel" style="padding:0.95rem 1.1rem;">
+          <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-bottom:0.4rem;">
+            <strong style="font-size:0.88rem;color:#f6efe4;">${r.label}</strong>
+            <span class="prov prov-live">${r.meta}</span>
+          </div>
+          <div class="regex-box">
+            <code class="regex-str" id="rx-${i}"></code>
+            <button class="copy-btn" onclick="copyRegex(${i}, this)">Copy</button>
+          </div>
+        </div>
+      `).join('');
+      REGEXES.forEach((r, i) => {
+        document.getElementById(`rx-${i}`).textContent = r.rx;
+      });
+    }
+
+    function copyRegex(i, btn) {
+      const txt = REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      });
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => {
+        btn.textContent = 'Copy';
+        btn.classList.remove('copied');
+      }, 1400);
+    }
+
+    // Boot
+    renderDevice();
+    renderMods();
+    updateCalc();
+    renderMarket();
+    renderTradeGroup('uniqueCards', UNIQUE_LINKS, 'violet');
+    renderTradeGroup('filteredCards', FILTERED_LINKS, '');
+    renderTradeGroup('exchangeCards', EXCHANGE_LINKS, 'jade');
+    renderRegexes();
+  </script>
+
+</body>
+</html>
+
+

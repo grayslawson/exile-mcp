@@ -7,13 +7,13 @@
   "description": "MIT-licensed Path of Exile 2 (1.0.1) MCP server and CLI (68 tools, 10 core): crafting calculator, ilvl sweetspot checks, mid-craft Ctrl+C coaching, PoB2 build audits and upgrade roadmap, live Trade2 price checker, clean waystone regex (0 false positives), loot filter healer, and local player memory.",
   "author": {
     "name": "Grayswandir",
-    "url": "https://github.com/grayslawson/exile-mcp#readme"
+    "url": "https://exilemcp.com"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/grayslawson/exile-mcp"
   },
-  "homepage": "https://github.com/grayslawson/exile-mcp#readme",
+  "homepage": "https://exilemcp.com",
   "documentation": "https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md",
   "support": "https://github.com/grayslawson/exile-mcp/issues",
   "icon": "assets/logo-400.png",

@@ -27,14 +27,17 @@ jobs:
           cache: npm
       - name: Install dependencies (for tsc)
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Build web tools & llms artifacts
+      - name: Build web tools, Astro site & llms artifacts
+        env:
+          SITE_URL: https://grayslawson.github.io
+          SITE_BASE: /exile-mcp/
         run: |
           set -euo pipefail
           if [ -f scripts/build-web-tools.mjs ]; then
-            node scripts/build-web-tools.mjs
+            node scripts/build-web-tools.mjs --out website/public
           fi
-          cp llms.txt site/llms.txt
-          cp llms-install.md site/llms-install.md
+          cp llms.txt website/public/llms.txt
+          cp llms-install.md website/public/llms-install.md
           {
             cat llms.txt
             printf '\n\n---\n\n'
@@ -43,15 +46,15 @@ jobs:
             cat BENCHMARKS.md
             printf '\n\n---\n\n'
             cat PRIVACY.md
-          } > site/llms-full.txt
-          TODAY="$(date -u +%Y-%m-%d)"
-          sed -i -E "s|<lastmod>[^<]+</lastmod>|<lastmod>${TODAY}</lastmod>|g" site/sitemap.xml
+          } > website/public/llms-full.txt
+          npm --prefix website ci --no-audit --no-fund
+          npm --prefix website run build
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Upload artifact
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: site
+          path: website/dist
 
   deploy:
     environment:

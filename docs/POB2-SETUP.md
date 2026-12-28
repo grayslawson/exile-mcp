@@ -24,7 +24,33 @@ When no PoB2 LuaJIT engine is detected, `exile-mcp` **never** invents DPS or EHP
 2. **LuaJIT `2.1` build `2.1.1784535649` (2026-07-20) or newer** — PoE 2 builds of PoB2 (`>=0.24`) use Luau-style syntax (`+=`, `?.`, `??`, `continue`). Older distro/Winget/Chocolatey LuaJIT builds fail with `Modules/Main.lua:340: '=' expected near '+'`.
 3. **`luautf8`** (on macOS/Linux) — PoB2 `0.27+` requires `lua-utf8` at startup.
 
-## Setup by OS
+## One-Command Auto-Setup (Recommended)
+
+`exile-mcp` can automatically provision `PathOfBuilding-PoE2` (`~/.exile-mcp/pob2`) and a compatible LuaJIT runtime with **zero environment variables required**:
+
+```sh
+# Provision PoB2 + LuaJIT only
+npx -y exile-mcp@latest setup-pob
+
+# Preview planned steps without executing anything
+npx -y exile-mcp@latest setup-pob --dry-run
+
+# Configure your AI client AND provision PoB2 + LuaJIT in one command
+npx -y exile-mcp@latest init --with-pob
+```
+
+What `setup-pob` does automatically:
+- **Checks if you're already set up**: if a valid PoB2 checkout and compatible LuaJIT are already detected, it exits as a no-op (pass `--force` to update/reinstall).
+- **PoB2 checkout**: clones `PathOfBuilding-PoE2` (`--depth 1`) to `~/.exile-mcp/pob2` (or updates with `git pull --ff-only` if already present).
+- **LuaJIT runtime**:
+  - **Windows**: installs/updates LuaJIT via Scoop (`scoop install luajit` / `scoop update luajit`).
+  - **macOS**: installs `luajit` + `luarocks` via Homebrew and runs `luarocks install luautf8`.
+  - **Linux**: clones `LuaJIT/LuaJIT` to `~/.exile-mcp/luajit-src`, builds with `make`, and installs to `~/.local/bin/luajit` (no `sudo` required).
+- **Zero env vars**: `~/.exile-mcp/pob2` and `~/.local/bin/luajit` are automatically detected by `exile-mcp`.
+
+Pass `--dir <path>` to use a custom PoB2 directory, or `--json` for machine-readable output.
+
+## Manual Setup by OS (Fallback)
 
 ### Windows
 

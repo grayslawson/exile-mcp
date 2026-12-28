@@ -58,6 +58,7 @@ import { analyzeBuildPatchImpact } from "../pob/patchImpact.js";
 import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
 import { solveResistAndAttrGaps } from "../pob/runes.js";
 import { solveSpiritKnapsack, type SpiritArchetype } from "../pob/spirit.js";
+import { formatSetupPobResult, runSetupPob } from "../pob/setupPob.js";
 import { rankSupportGemsWithEngine } from "../pob/supports.js";
 import { analyzePobTree } from "../pob/tree.js";
 import { computePobStatWeights } from "../pob/weights.js";
@@ -168,6 +169,8 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "pin",
   "telemetry",
   "no-telemetry",
+  "with-pob",
+  "force",
   "dry-run",
   "check",
   "refresh-skills",
@@ -213,7 +216,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       } else {
         const key = a.slice(2);
         const next = argv[i + 1];
-        if (next !== undefined && !next.startsWith("-") && !["mcp", "craft", "pob", "regex", "trade", "econ", "meta", "hype", "knowledge", "eval", "doctor", "init", "auth", "overlay", "filter", "map-clear", "telemetry", "report-sale", "upgrade", "update-data", "watch", "builds", "guides", "creators", "memory", "help"].includes(next)) {
+        if (next !== undefined && !next.startsWith("-") && !["mcp", "craft", "pob", "regex", "trade", "econ", "meta", "hype", "knowledge", "eval", "doctor", "init", "setup-pob", "auth", "overlay", "filter", "map-clear", "telemetry", "report-sale", "upgrade", "update-data", "watch", "builds", "guides", "creators", "memory", "help"].includes(next)) {
           // Only consume value flags known to accept arguments if not boolean-only
           if (BOOLEAN_CLI_FLAGS.has(key)) {
             flags.set(key, true);
@@ -634,7 +637,8 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp knowledge search <query> [--category <cat>]
   exile-mcp knowledge explain <topic>
 
-  exile-mcp init [--claude|--claude-desktop|--hermes|--openclaw|--cursor|--vscode|--windsurf|--codex|--antigravity|--gemini|--cline|--roo|--zed|--opencode|--t3|--all] [--dir <path>] [--global] [--pin] [--telemetry|--no-telemetry]
+  exile-mcp init [--claude|--claude-desktop|--hermes|--openclaw|--cursor|--vscode|--windsurf|--codex|--antigravity|--gemini|--cline|--roo|--zed|--opencode|--t3|--all] [--dir <path>] [--global] [--pin] [--with-pob] [--telemetry|--no-telemetry]
+  exile-mcp setup-pob [--dir <path>] [--dry-run] [--force] [--json] Auto-provision PathOfBuilding-PoE2 + compatible LuaJIT locally
   exile-mcp telemetry status|enable|disable|preview [--endpoint <https://...>] [--json]
   exile-mcp report-sale --item <text|@file> --sold "<price>" [--stage day1_3|week1_2|mid_late] [--notes "..."] [--dry-run] [--json]
   exile-mcp upgrade [--check] [--refresh-skills] [--json]
@@ -778,7 +782,17 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       telemetryEnabled = setTelemetryPreference(optedIn).config.telemetryEnabled;
     }
 
-    printOutput({ ...res, telemetryEnabled }, asJson, [
+    const withPob = boolFlag(flags, "with-pob");
+    let pobSetupResult: Awaited<ReturnType<typeof runSetupPob>> | undefined;
+    if (withPob) {
+      pobSetupResult = await runSetupPob({
+        dryRun: boolFlag(flags, "dry-run"),
+        force: boolFlag(flags, "force"),
+        log: asJson ? undefined : (line) => process.stdout.write(`${line}\n`),
+      });
+    }
+
+    printOutput({ ...res, telemetryEnabled, ...(pobSetupResult ? { pobSetup: pobSetupResult } : {}) }, asJson, [
       `exile-mcp init complete for [${res.targets.join(", ")}] in ${res.targetDir}`,
       `  written: ${res.written.length}`,
       `  unchanged: ${res.unchanged.length}`,
@@ -786,8 +800,20 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       `  anonymous telemetry: ${telemetryEnabled ? (isNightlyVersion() && !loadUserConfig().telemetryEnabled ? "ENABLED (nightly default — run 'exile-mcp telemetry disable' or set DO_NOT_TRACK=1 to opt out)" : "ENABLED (opt-in)") : loadUserConfig().telemetryPrompted ? "OFF (opted out)" : "OFF (default — run 'exile-mcp telemetry enable' to opt in)"}`,
       ...res.written.map((f) => `  + ${f}`),
       ...res.skipped.map((s) => `  ! SKIPPED ${s.path}: ${s.reason}`),
+      ...(pobSetupResult ? ["", ...formatSetupPobResult(pobSetupResult)] : []),
     ]);
-    return 0;
+    return pobSetupResult && pobSetupResult.status === "failed" ? 1 : 0;
+  }
+
+  if (cmd === "setup-pob") {
+    const res = await runSetupPob({
+      dir: strFlag(flags, "dir"),
+      dryRun: boolFlag(flags, "dry-run"),
+      force: boolFlag(flags, "force"),
+      log: asJson ? undefined : (line) => process.stdout.write(`${line}\n`),
+    });
+    printOutput(res, asJson, formatSetupPobResult(res));
+    return res.status === "failed" ? 1 : 0;
   }
 
   if (cmd === "telemetry") {

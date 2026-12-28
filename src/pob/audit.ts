@@ -3,14 +3,17 @@ import { loadBasesPack10, loadQuestsPack10 } from "../data/gamedata.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { EngineError, NoEngineError, pobSetupCommand, resolveEngine, runOp } from "./engine.js";
 import {
+  computeSkillSlotCapacity,
   decodePobCodeToXml,
   extractBuildDps,
+  isUnsetRing,
   parsePobBuild,
   pickPositiveStat,
   pickStat,
   type ParsedPobBuild,
   type PobDamageBreakdown,
   type PobItemSlot,
+  type SkillSlotCapacityInfo,
 } from "./parser.js";
 import { isBurstOrNonAsScalingSkill } from "./jewels.js";
 import { isAutoScaledGrantedSkill, POE2_REMOVED_SUPPORTS_1_0 } from "./supports.js";
@@ -135,6 +138,7 @@ export interface PobAuditResult {
     weapon_swap_items: Array<{ slot: string; name: string; base: string; rarity: string }>;
     notable_interactions: string[];
   };
+  skill_slot_summary?: SkillSlotCapacityInfo;
   jewel_summary: PobAuditJewelEntry[];
   tree_summary: {
     pob_tree_version: string | null;
@@ -196,6 +200,14 @@ export interface PobCompareResult {
     estimated_gold_respec: number;
   };
   slot_diffs: Array<{ slot: string; build_a: string; build_b: string }>;
+  weapon_set_diffs?: {
+    active_weapon_set_a: 1 | 2 | 3;
+    active_weapon_set_b: 1 | 2 | 3;
+    set1_passive_diff_count: number;
+    set2_passive_diff_count: number;
+    set3_passive_diff_count: number;
+    skill_binding_diffs: Array<{ skill: string; build_a: string; build_b: string }>;
+  };
   notes?: string[];
   summary: string;
 }
@@ -1418,6 +1430,27 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     );
   }
 
+  const skill_slot_summary = computeSkillSlotCapacity(build);
+  if (skill_slot_summary.unset_rings.length > 0) {
+    notable_interactions.push(
+      `Unset Ring equipped (${skill_slot_summary.unset_rings.join("; ")}) granting +${skill_slot_summary.extra_slots} extra Skill Slot(s) (${skill_slot_summary.used}/${skill_slot_summary.capacity} non-granted skill slots used) — do not swap out for a non-Unset ring without freeing a skill slot.`,
+    );
+  }
+  const hasWeaponSetPassives =
+    (build.weaponSet1NodeIds?.length ?? 0) > 0 ||
+    (build.weaponSet2NodeIds?.length ?? 0) > 0 ||
+    (build.weaponSet3NodeIds?.length ?? 0) > 0;
+  if (hasWeaponSetPassives || weapon_swap_items.length > 0) {
+    const wsCounts = [
+      build.weaponSet1NodeIds?.length ? `Set 1: ${build.weaponSet1NodeIds.length} nodes` : null,
+      build.weaponSet2NodeIds?.length ? `Set 2: ${build.weaponSet2NodeIds.length} nodes` : null,
+      build.weaponSet3NodeIds?.length ? `Set 3: ${build.weaponSet3NodeIds.length} nodes` : null,
+    ].filter(Boolean);
+    notable_interactions.push(
+      `Multi-weapon-set build detected (active Set ${active_weapon_set}${wsCounts.length ? `; ${wsCounts.join(", ")}` : ""}${weapon_swap_items.length ? `; ${weapon_swap_items.length} swap weapon item(s)` : ""}). Do not restrict 0-Spirit triggered or granted skills (e.g. Sand of the Dunes) to Set 1 only if they need to trigger while swapping or running on Set 2/3.`,
+    );
+  }
+
   for (const g of build.skillGroups) {
     if (!g.enabled) continue;
     const activeGem = g.gems.find((gm) => gm.enabled && !gm.isSupport);
@@ -1523,6 +1556,17 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
       `Negative unreserved Spirit (${spiritUnreserved} Spirit over-reserved)`,
       `Add +${Math.abs(spiritUnreserved)} Spirit on Amulet/Body Armour/Sceptre or disable/trim a persistent aura/buff.`,
       "One or more reserved Spirit skills/auras will be disabled in game.",
+    );
+  }
+
+  // 0c. Skill-slot capacity exceeded (needs Unset Ring(s))
+  if (skill_slot_summary.over_capacity) {
+    const shortBy = skill_slot_summary.used - skill_slot_summary.capacity;
+    pushBottleneck(
+      "utility",
+      `Skill slots exceed capacity (${skill_slot_summary.used}/${skill_slot_summary.capacity} non-granted skill slots used; short ${shortBy})`,
+      `Equip ${shortBy} Unset Ring(s) (+1 Skill Slot implicit each) without breaking your 75% Elemental Resistances, or remove ${shortBy} non-granted active skill gem(s).`,
+      "Without enough skill slots, extra active gems cannot be equipped in game.",
     );
   }
 
@@ -1747,7 +1791,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     }
   }
 
-  // 8f. <20% weapon quality & empty rune sockets
+  // 8f. <20% weapon/armour quality & empty rune sockets
   const lowQualWeapons = build.items.filter(
     (i) =>
       !i.isSwap &&
@@ -1763,6 +1807,22 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
       `Weapon quality below 20%: ${lowQualWeapons.map((w) => `${w.name} (${w.quality}%)`).join(", ")}`,
       "Apply Blacksmith's Whetstones to reach 20% quality (multiplicative base physical damage scaling in PoE2).",
       "Cheap guaranteed DPS upgrade on martial weapons.",
+    );
+  }
+  const zeroQualArmour = build.items.filter(
+    (i) =>
+      !i.isSwap &&
+      !i.corrupted &&
+      i.quality === 0 &&
+      (/^(?:Body Armour|Helmet|Gloves|Boots)$/i.test(i.slot) ||
+        (/\b(?:shield|targe|buckler)\b/i.test(i.base) && (i.slot === activeWeapon2?.slot || !i.isSwap))),
+  );
+  if (zeroQualArmour.length > 0 && build.level >= 65) {
+    pushBottleneck(
+      "defence",
+      `0% quality on ${zeroQualArmour.length} defensive gear piece(s): ${zeroQualArmour.map((a) => `${a.name} (${a.slot})`).join(", ")}`,
+      "Apply Armourer's Scraps to reach 20% quality (multiplicative local Armour/Evasion/ES/Runic Ward scaling in PoE2).",
+      "Cheap guaranteed defence upgrade on shields and armour pieces.",
     );
   }
   const emptyRuneSocketItems = build.items.filter((i) => {
@@ -1815,6 +1875,44 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
         `0% quality on ${zeroQualGems.length} active main skill gem(s): ${zeroQualGems.slice(0, 4).map((g) => g.name).join(", ")}${zeroQualGems.length > 4 ? "…" : ""}`,
         "Apply Gemcutter's Prisms to push active main skill gem(s) toward 20% quality (Support Gems in PoE 2 do not take quality).",
         "Recovers missing quality scaling on your primary active skill gem(s).",
+      );
+    }
+  }
+
+  // 9a-extra. Empty support sockets on enabled auto-scaled Ascendancy/item-granted skills
+  if (build.level >= 80) {
+    for (const g of build.skillGroups) {
+      if (!g.enabled) continue;
+      const activeGem = g.gems.find((gm) => gm.enabled && !gm.isSupport);
+      const activeName = activeGem?.name ?? g.label;
+      if (!isAutoScaledGrantedSkill(g, activeName)) continue;
+      const gSupports = g.gems.filter((gm) => gm.enabled && gm.isSupport).length;
+      if (gSupports < 5) {
+        const emptyCount = 5 - gSupports;
+        pushBottleneck(
+          "offence",
+          `${activeName} (auto-scaled granted skill) has ${emptyCount} empty support socket(s) (${gSupports}/5 filled)`,
+          `Fill the remaining ${emptyCount} free support socket(s) on ${activeName} (sockets unlock automatically with character level — just socket supports directly; standard tiered supports can be reused across skills).`,
+          "Instant free DPS/utility upgrade from already-unlocked support sockets.",
+        );
+      }
+    }
+  }
+
+  // 9a-other. 0% quality on other enabled non-granted active skill gems
+  if (build.level >= 80) {
+    const otherZeroQual = build.skillGroups.flatMap((g, idx) => {
+      if (!g.enabled || g === mainGroup || idx === build.mainSkillGroup) return [];
+      const activeGem = g.gems.find((gm) => gm.enabled && !gm.isSupport);
+      if (!activeGem || isAutoScaledGrantedSkill(g, activeGem.name)) return [];
+      return activeGem.quality === 0 ? [activeGem.name] : [];
+    });
+    if (otherZeroQual.length > 0) {
+      pushBottleneck(
+        "utility",
+        `0% quality on ${otherZeroQual.length} secondary active skill gem(s): ${otherZeroQual.slice(0, 4).join(", ")}${otherZeroQual.length > 4 ? "…" : ""}`,
+        "Apply Gemcutter's Prisms to push secondary active skill gems toward 20% quality (Support Gems in PoE 2 do not take quality).",
+        "Cheap quality-of-life/scaling gain on buffs, warcries, and utility skills.",
       );
     }
   }
@@ -2070,6 +2168,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
       weapon_swap_items,
       notable_interactions,
     },
+    skill_slot_summary,
     jewel_summary,
     tree_summary,
     inflation_flags,
@@ -2133,6 +2232,78 @@ export function comparePobBuilds(a: ParsedPobBuild, b: ParsedPobBuild): PobCompa
     .filter((slot) => slotMapA.get(slot) !== slotMapB.get(slot))
     .map((slot) => ({ slot, build_a: slotMapA.get(slot) ?? "—", build_b: slotMapB.get(slot) ?? "—" }));
 
+  // Weapon swap set & skill-slot capacity diffs
+  const symDiffCount = (xs: readonly number[] = [], ys: readonly number[] = []): number => {
+    const sx = new Set(xs);
+    const sy = new Set(ys);
+    let diff = 0;
+    for (const n of sx) if (!sy.has(n)) diff++;
+    for (const n of sy) if (!sx.has(n)) diff++;
+    return diff;
+  };
+  const set1Diff = symDiffCount(a.weaponSet1NodeIds, b.weaponSet1NodeIds);
+  const set2Diff = symDiffCount(a.weaponSet2NodeIds, b.weaponSet2NodeIds);
+  const set3Diff = symDiffCount(a.weaponSet3NodeIds, b.weaponSet3NodeIds);
+  const activeSetA: 1 | 2 | 3 = a.activeWeaponSet ?? (a.useSecondWeaponSet ? 2 : 1);
+  const activeSetB: 1 | 2 | 3 = b.activeWeaponSet ?? (b.useSecondWeaponSet ? 2 : 1);
+
+  const skillBindingMap = (build: ParsedPobBuild) => {
+    const m = new Map<string, string>();
+    for (const g of build.skillGroups) {
+      if (!g.enabled) continue;
+      const active = g.gems.find((gm) => gm.enabled && !gm.isSupport);
+      const name = active?.name ?? g.label;
+      if (!name) continue;
+      m.set(name, g.weaponSets ? `Set ${g.weaponSets.join("+")}` : "all/default");
+    }
+    return m;
+  };
+  const bindA = skillBindingMap(a);
+  const bindB = skillBindingMap(b);
+  const skill_binding_diffs: Array<{ skill: string; build_a: string; build_b: string }> = [];
+  for (const sk of new Set([...bindA.keys(), ...bindB.keys()])) {
+    const va = bindA.get(sk);
+    const vb = bindB.get(sk);
+    if (va && vb && va !== vb) {
+      skill_binding_diffs.push({ skill: sk, build_a: va, build_b: vb });
+    }
+  }
+  const hasWeaponSetDiffs =
+    activeSetA !== activeSetB ||
+    set1Diff > 0 ||
+    set2Diff > 0 ||
+    set3Diff > 0 ||
+    skill_binding_diffs.length > 0;
+  const weapon_set_diffs = hasWeaponSetDiffs
+    ? {
+        active_weapon_set_a: activeSetA,
+        active_weapon_set_b: activeSetB,
+        set1_passive_diff_count: set1Diff,
+        set2_passive_diff_count: set2Diff,
+        set3_passive_diff_count: set3Diff,
+        skill_binding_diffs,
+      }
+    : undefined;
+
+  const extraNotes: string[] = [...questNotes];
+  const slotsA = computeSkillSlotCapacity(a);
+  const slotsB = computeSkillSlotCapacity(b);
+  const unsetCountA = a.items.filter((i) => !i.isSwap && isUnsetRing(i)).length;
+  const unsetCountB = b.items.filter((i) => !i.isSwap && isUnsetRing(i)).length;
+  if (unsetCountB < unsetCountA && slotsB.over_capacity) {
+    extraNotes.push(
+      `Skill-slot regression: Build B drops Unset Ring(s) (${unsetCountA} -> ${unsetCountB}) while using ${slotsB.used}/${slotsB.capacity} non-granted skill slots.`,
+    );
+  }
+  if (skill_binding_diffs.length > 0) {
+    extraNotes.push(
+      `Weapon-set skill binding mismatch on ${skill_binding_diffs.map((d) => `${d.skill} (${d.build_a} -> ${d.build_b})`).join(", ")}.`,
+    );
+  }
+  if (activeSetA !== activeSetB) {
+    extraNotes.push(`Active weapon set differs: Build A is on Set ${activeSetA}, Build B is on Set ${activeSetB}.`);
+  }
+
   const pct = (from: number, to: number) => (from > 0 ? Math.round(((to - from) / from) * 1000) / 10 : null);
   const dps_pct = pct(dpsA, dpsB);
   const ehp_pct = pct(ehpA, ehpB);
@@ -2153,7 +2324,8 @@ export function comparePobBuilds(a: ParsedPobBuild, b: ParsedPobBuild): PobCompa
       estimated_gold_respec,
     },
     slot_diffs,
-    ...(questNotes.length ? { notes: questNotes } : {}),
+    ...(weapon_set_diffs ? { weapon_set_diffs } : {}),
+    ...(extraNotes.length ? { notes: extraNotes } : {}),
     summary: `Build B vs A: DPS ${dps_pct !== null ? `${dps_pct >= 0 ? "+" : ""}${dps_pct}%` : "n/a"}, EHP ${ehp_pct !== null ? `${ehp_pct >= 0 ? "+" : ""}${ehp_pct}%` : "n/a"}, ${slot_diffs.length} gear diff(s), ~${respecNodes} passive swaps (~${estimated_gold_respec.toLocaleString()} Gold).`,
   };
 }

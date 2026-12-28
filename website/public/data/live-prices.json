@@ -1,0 +1,190 @@
+{
+  "generatedAt": "2026-12-26T21:03:17.149Z",
+  "league": "Conquerors of Wraeclast",
+  "patch": "1.0.1",
+  "source": "snapshot",
+  "catalogFetchedAt": "2026-12-21T22:18:10.832Z",
+  "exPerDiv": 120,
+  "prices": {
+    "Divine Orb": {
+      "ex": 120,
+      "div": 1,
+      "category": "currency"
+    },
+    "Exalted Orb": {
+      "ex": 1,
+      "div": 0.008,
+      "category": "currency"
+    },
+    "Chaos Orb": {
+      "ex": 14,
+      "div": 0.117,
+      "category": "currency"
+    },
+    "Orb of Annulment": {
+      "ex": 60,
+      "div": 0.5,
+      "category": "currency"
+    },
+    "Fracturing Orb": {
+      "ex": 95,
+      "div": 0.792,
+      "category": "currency"
+    },
+    "Greater Exalted Orb": {
+      "ex": 8,
+      "div": 0.067,
+      "category": "currency"
+    },
+    "Perfect Exalted Orb": {
+      "ex": 35,
+      "div": 0.292,
+      "category": "currency"
+    },
+    "Greater Chaos Orb": {
+      "ex": 28,
+      "div": 0.233,
+      "category": "currency"
+    },
+    "Perfect Chaos Orb": {
+      "ex": 75,
+      "div": 0.625,
+      "category": "currency"
+    },
+    "Hinekora's Lock": {
+      "ex": 1800,
+      "div": 15,
+      "category": "currency"
+    },
+    "Mirror of Kalandra": {
+      "ex": 18000,
+      "div": 150,
+      "category": "currency"
+    },
+    "Vaal Orb": {
+      "ex": 2,
+      "div": 0.017,
+      "category": "currency"
+    },
+    "Orb of Chance": {
+      "ex": 3,
+      "div": 0.025,
+      "category": "currency"
+    },
+    "Regal Orb": {
+      "ex": 0.5,
+      "div": 0.004,
+      "category": "currency"
+    },
+    "Omen of Light": {
+      "ex": 180,
+      "div": 1.5,
+      "category": "ritual"
+    },
+    "Omen of Abyssal Echoes": {
+      "ex": 65,
+      "div": 0.542,
+      "category": "ritual"
+    },
+    "Omen of Whittling": {
+      "ex": 240,
+      "div": 2,
+      "category": "ritual"
+    },
+    "Omen of Sinistral Exaltation": {
+      "ex": 12,
+      "div": 0.1,
+      "category": "ritual"
+    },
+    "Omen of Dextral Exaltation": {
+      "ex": 12,
+      "div": 0.1,
+      "category": "ritual"
+    },
+    "Omen of Sinistral Annulment": {
+      "ex": 70,
+      "div": 0.583,
+      "category": "ritual"
+    },
+    "Omen of Dextral Annulment": {
+      "ex": 70,
+      "div": 0.583,
+      "category": "ritual"
+    },
+    "Omen of Greater Exaltation": {
+      "ex": 25,
+      "div": 0.208,
+      "category": "ritual"
+    },
+    "An Audience with the King": {
+      "ex": 220,
+      "div": 1.83,
+      "category": "fragments"
+    },
+    "Kulemak's Invitation": {
+      "ex": 110,
+      "div": 0.917,
+      "category": "fragments"
+    },
+    "Simulacrum": {
+      "ex": 85,
+      "div": 0.708,
+      "category": "fragments"
+    },
+    "Breachstone": {
+      "ex": 45,
+      "div": 0.375,
+      "category": "fragments"
+    },
+    "Ancient Crisis Fragment": {
+      "ex": 90,
+      "div": 0.75,
+      "category": "fragments"
+    },
+    "Faded Crisis Fragment": {
+      "ex": 55,
+      "div": 0.458,
+      "category": "fragments"
+    },
+    "Weathered Crisis Fragment": {
+      "ex": 55,
+      "div": 0.458,
+      "category": "fragments"
+    },
+    "Cowardly Fate": {
+      "ex": 40,
+      "div": 0.333,
+      "category": "fragments"
+    },
+    "Deadly Fate": {
+      "ex": 40,
+      "div": 0.333,
+      "category": "fragments"
+    },
+    "Victorious Fate": {
+      "ex": 40,
+      "div": 0.333,
+      "category": "fragments"
+    },
+    "Breach Splinter": {
+      "ex": 0.15,
+      "div": 0.001,
+      "category": "fragments"
+    },
+    "Simulacrum Splinter": {
+      "ex": 0.28,
+      "div": 0.002,
+      "category": "fragments"
+    },
+    "Crystallised Corruption": {
+      "ex": 140,
+      "div": 1.17,
+      "category": "incursion"
+    },
+    "Architect's Orb": {
+      "ex": 55,
+      "div": 0.458,
+      "category": "incursion"
+    }
+  }
+}

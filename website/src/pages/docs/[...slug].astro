@@ -1,0 +1,108 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { DOC_META } from '../../data/guides';
+
+export async function getStaticPaths() {
+  const docs = await getCollection('docs');
+  return docs.map((entry) => {
+    const slug = entry.id.toLowerCase();
+    return {
+      params: { slug },
+      props: { entry, slug },
+    };
+  });
+}
+
+const { entry, slug } = Astro.props;
+const { Content, headings } = await render(entry);
+
+const base = import.meta.env.BASE_URL;
+const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
+const meta = DOC_META[slug] ?? {
+  title: entry.data.title || slug,
+  section: 'Docs',
+  order: 99,
+  summary: entry.data.description || '',
+};
+
+const sidebarGroups = new Map<string, Array<{ slug: string; title: string }>>();
+for (const [s, m] of Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].order)) {
+  if (!sidebarGroups.has(m.section)) sidebarGroups.set(m.section, []);
+  sidebarGroups.get(m.section)!.push({ slug: s, title: m.title });
+}
+
+const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
+---
+
+<BaseLayout title={meta.title} description={meta.summary} currentPath={`/docs/${slug}`}>
+  <div class="container">
+    <div class="wiki-shell">
+      <aside class="wiki-sidebar" aria-label="Documentation navigation" data-pagefind-ignore>
+        {[...sidebarGroups.entries()].map(([section, items]) => (
+          <div>
+            <div class="wiki-group-title">{section}</div>
+            <ul class="wiki-nav-list">
+              {items.map((item) => (
+                <li>
+                  <a href={href(`docs/${item.slug}/`)} class={item.slug === slug ? 'active' : ''}>
+                    {item.title}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </aside>
+
+      <article class="prose">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:1rem;flex-wrap:wrap;">
+          <span class="pill">{meta.section}</span>
+          <a
+            href={`https://github.com/grayslawson/exile-mcp/blob/main/docs/${entry.id.toUpperCase()}.md`}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="mono"
+            style="font-size:0.75rem;color:var(--ash);"
+          >
+            Edit on GitHub ↗
+          </a>
+        </div>
+        <Content />
+      </article>
+
+      {tocHeadings.length > 0 && (
+        <aside class="wiki-toc" aria-label="On this page" data-pagefind-ignore>
+          <h4>On This Page</h4>
+          <ul>
+            {tocHeadings.map((h) => (
+              <li class={`depth-${h.depth}`}>
+                <a href={`#${h.slug}`}>{h.text}</a>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
+    </div>
+  </div>
+</BaseLayout>
+
+<script is:inline>
+  (() => {
+    // Normalize relative .md doc links inside rendered markdown
+    const base = document.querySelector('#search-dialog')?.getAttribute('data-base') || '/';
+    document.querySelectorAll('.prose a[href]').forEach((a) => {
+      const raw = a.getAttribute('href') || '';
+      if (/^[A-Za-z0-9_-]+\.md(#.*)?$/i.test(raw)) {
+        const [file, hash] = raw.split('#');
+        const slug = file.replace(/\.md$/i, '').toLowerCase();
+        a.setAttribute('href', `${base}docs/${slug}/${hash ? '#' + hash : ''}`);
+      } else if (/^\.\.\/[A-Za-z0-9_.-]+\.md(#.*)?$/i.test(raw)) {
+        const target = raw.replace(/^\.\.\//, '');
+        a.setAttribute('href', `https://github.com/grayslawson/exile-mcp/blob/main/${target}`);
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener noreferrer');
+      }
+    });
+  })();
+</script>

@@ -26,8 +26,13 @@
 - [Glama MCP Listing (Rated A)](https://glama.ai/mcp/servers/grayslawson/exile-mcp): Quality/security score and interactive tool inspection.
 - [Privacy Policy](https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md): Telemetry is strictly off by default (`DO_NOT_TRACK=1` honored).
 - [Server Manifest](https://github.com/grayslawson/exile-mcp/blob/main/server.json): Official MCP Registry metadata (`io.github.grayslawson/exile-mcp`).
-- [Website](https://grayslawson.github.io/exile-mcp/): Project site and interactive install configurator.
-- [Hosted llms.txt](https://grayslawson.github.io/exile-mcp/llms.txt) · [Hosted llms-full.txt](https://grayslawson.github.io/exile-mcp/llms-full.txt) · [Hosted llms-install.md](https://grayslawson.github.io/exile-mcp/llms-install.md)
+- [Website](https://exilemcp.com): Official site with `Ctrl+K` Pagefind search and interactive install configurator.
+- [Docs & Wiki](https://exilemcp.com/docs/): Full documentation, setup guides, and PoE 2 `1.0.1` reference.
+- [8 Interactive Juiced Farming Field Manuals](https://exilemcp.com/farming/): End-to-end juiced farming strategies and Atlas setups.
+- [3 Crafting Field Manuals](https://exilemcp.com/crafting/): Step-by-step deterministic PoE 2 `1.0.1` crafting guides.
+- [3 PoE 2 1.0.1 Build Field Manuals](https://exilemcp.com/builds/): Current `1.0.1` build guides and progression notes.
+- [Interactive Tools](https://exilemcp.com/regex/): Waystone regex compiler (`/regex/`), checker (`/check/`), and benchmarks (`/bench/`).
+- [Hosted llms.txt](https://exilemcp.com/llms.txt) · [Hosted llms-full.txt](https://exilemcp.com/llms-full.txt) · [Hosted llms-install.md](https://exilemcp.com/llms-install.md)
 
 ## Player Outcomes & Common Queries
 

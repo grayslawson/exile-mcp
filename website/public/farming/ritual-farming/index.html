@@ -1,0 +1,1698 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ritual Farming Field Manual — PoE2 1.0.1 Conquerors of Wraeclast</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1) Ritual Farming Field Manual: Tribute &amp; Profit/hr calculator, Altar Deferral Matrix, 75-pt Atlas + Ritual Pinnacle tree, Freedom of Faith &amp; Head of the King chains, verified 0-FP regexes, and King in the Mists Boss EV calculator." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --altar-deep: #0e0b16;
+      --ritual-hull: #141020;
+      --ritual-raised: #1c162d;
+      --seam-edge: #2f2447;
+      --seam-bright: #49386d;
+      --amethyst: #a970ff;
+      --amethyst-bright: #c8a2ff;
+      --amethyst-dim: rgba(169, 112, 255, 0.14);
+      --gold: #d6ad60;
+      --gold-bright: #f2cf88;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --coral: #f07167;
+      --coral-dim: rgba(240, 113, 103, 0.14);
+      --amber: #f0a858;
+      --amber-dim: rgba(240, 168, 88, 0.14);
+      --parchment: #f2ecf7;
+      --ash: #a99ec0;
+      --ash-dim: #7b7091;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1260px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse 85% 42% at 18% -5%, rgba(169, 112, 255, 0.14), transparent 60%),
+        radial-gradient(ellipse 75% 40% at 86% 12%, rgba(214, 173, 96, 0.10), transparent 60%),
+        radial-gradient(ellipse 65% 45% at 50% 62%, rgba(169, 112, 255, 0.05), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+      padding-bottom: 64px;
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffe8b8; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--amethyst-bright);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 50;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 8, 14, 0.90);
+      border-bottom: 1px solid var(--seam-edge);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.65rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.85rem;
+      font-size: 0.78rem;
+      font-weight: 500;
+    }
+    .nav-links a {
+      color: var(--ash);
+      padding: 0.2rem 0;
+      border-bottom: 1px solid transparent;
+    }
+    .nav-links a:hover { color: var(--amethyst-bright); border-bottom-color: var(--amethyst); }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      font-weight: 600;
+      padding: 0.25rem 0.62rem;
+      border-radius: 999px;
+      border: 1px solid rgba(214, 173, 96, 0.55);
+      background: var(--gold-dim);
+      color: var(--gold-bright);
+      white-space: nowrap;
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px solid var(--seam-edge);
+    }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 78% 36%, rgba(169, 112, 255, 0.22), transparent 36%),
+        radial-gradient(circle at 68% 68%, rgba(214, 173, 96, 0.14), transparent 32%),
+        linear-gradient(180deg, rgba(8, 8, 14, 0.35) 0%, rgba(8, 8, 14, 0.78) 65%, rgba(8, 8, 14, 0.98) 100%),
+        repeating-radial-gradient(circle at 78% 36%, transparent 0, transparent 48px, rgba(169, 112, 255, 0.05) 49px, transparent 50px);
+    }
+    .hero-sigil {
+      position: absolute;
+      right: max(-80px, calc(50% - 680px));
+      top: 12px;
+      width: 440px;
+      height: 440px;
+      opacity: 0.20;
+      pointer-events: none;
+    }
+    .hero-inner {
+      position: relative;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 4.1rem 1.25rem 3rem;
+    }
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--amethyst-bright);
+      padding: 0.28rem 0.78rem;
+      border-radius: 999px;
+      border: 1px solid rgba(169, 112, 255, 0.5);
+      background: rgba(14, 11, 22, 0.85);
+      margin-bottom: 1.05rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.1rem, 4.5vw, 3.65rem);
+      font-weight: 800;
+      line-height: 1.07;
+      letter-spacing: 0.025em;
+      margin: 0 0 0.95rem;
+      max-width: 18ch;
+      color: #fbf7ff;
+      text-shadow: 0 8px 34px rgba(0, 0, 0, 0.75);
+    }
+    .hero h1 span { color: var(--gold-bright); }
+    .hero-sub {
+      font-size: 1.02rem;
+      color: #e2d7f0;
+      max-width: 64ch;
+      margin: 0 0 1.65rem;
+    }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-bottom: 2.3rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-family: var(--font-body);
+      font-size: 0.86rem;
+      font-weight: 600;
+      padding: 0.62rem 1.12rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #b582ff 0%, #7d47d9 100%);
+      color: #ffffff;
+      border-color: #d6beff;
+      box-shadow: 0 4px 22px rgba(169, 112, 255, 0.34);
+    }
+    .btn-primary:hover { filter: brightness(1.07); color: #fff; }
+    .btn-gold {
+      background: linear-gradient(180deg, #e0b96e 0%, #a97f36 100%);
+      color: #161006;
+      border-color: #f6dc9c;
+    }
+    .btn-gold:hover { filter: brightness(1.07); color: #161006; }
+    .btn-ghost {
+      background: rgba(20, 16, 32, 0.88);
+      color: var(--parchment);
+      border-color: var(--seam-bright);
+    }
+    .btn-ghost:hover { border-color: var(--amethyst); color: var(--amethyst-bright); }
+    .btn-sm { padding: 0.38rem 0.72rem; font-size: 0.78rem; }
+
+    /* KPI Strip */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(14, 11, 22, 0.88);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--seam-edge);
+      border-top: 2px solid var(--amethyst);
+      border-radius: var(--radius-sm);
+      padding: 0.92rem 1.05rem;
+    }
+    .kpi-card.gold { border-top-color: var(--gold); }
+    .kpi-card.jade { border-top-color: var(--jade); }
+    .kpi-card.coral { border-top-color: var(--coral); }
+    .kpi-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ash);
+      margin-bottom: 0.32rem;
+      gap: 0.4rem;
+    }
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.38rem;
+      font-weight: 700;
+      color: var(--amethyst-bright);
+    }
+    .kpi-card.gold .kpi-val { color: var(--gold-bright); }
+    .kpi-card.jade .kpi-val { color: var(--jade); }
+    .kpi-card.coral .kpi-val { color: var(--coral); }
+    .kpi-note { font-size: 0.76rem; color: var(--ash); margin-top: 0.25rem; }
+
+    /* Badges */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 0.14rem 0.48rem;
+      border-radius: 999px;
+      border: 1px solid var(--seam-bright);
+      background: rgba(28, 22, 45, 0.9);
+      color: var(--ash);
+      white-space: nowrap;
+    }
+    .tag-data { border-color: rgba(88, 214, 163, 0.45); background: var(--jade-dim); color: var(--jade); }
+    .tag-est { border-color: rgba(214, 173, 96, 0.45); background: var(--gold-dim); color: var(--gold-bright); }
+    .tag-warn { border-color: rgba(240, 113, 103, 0.5); background: var(--coral-dim); color: var(--coral); }
+    .tag-amethyst { border-color: rgba(169, 112, 255, 0.5); background: var(--amethyst-dim); color: var(--amethyst-bright); }
+
+    /* Layout & Headings */
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.1rem 0; border-bottom: 1px solid rgba(47, 36, 71, 0.75); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1rem;
+      margin-bottom: 1.6rem;
+    }
+    .sec-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--amethyst-bright);
+      margin-bottom: 0.25rem;
+    }
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.45rem, 2.5vw, 2.05rem);
+      font-weight: 700;
+      margin: 0;
+      color: #faf5ff;
+      letter-spacing: 0.02em;
+    }
+    h3 {
+      font-family: var(--font-display);
+      font-size: 1.08rem;
+      font-weight: 700;
+      margin: 0 0 0.65rem;
+      color: var(--gold-bright);
+      letter-spacing: 0.02em;
+    }
+    .sec-desc { color: var(--ash); font-size: 0.92rem; max-width: 58ch; margin: 0.35rem 0 0; }
+
+    /* Cards & Grids */
+    .panel {
+      background: var(--ritual-hull);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius);
+      padding: 1.25rem;
+    }
+    .panel-raised {
+      background: var(--ritual-raised);
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm);
+      padding: 1rem;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.9rem; }
+    @media (max-width: 960px) {
+      .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 680px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+
+    /* Callouts */
+    .callout {
+      border-left: 3px solid var(--amethyst);
+      background: var(--altar-deep);
+      border-top: 1px solid var(--seam-edge);
+      border-right: 1px solid var(--seam-edge);
+      border-bottom: 1px solid var(--seam-edge);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      padding: 0.95rem 1.15rem;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+    .callout.gold { border-left-color: var(--gold); }
+    .callout.danger { border-left-color: var(--coral); background: rgba(34, 14, 18, 0.72); }
+    .callout.jade { border-left-color: var(--jade); }
+    .callout strong { color: var(--parchment); }
+
+    /* Form Controls */
+    .calc-grid { display: grid; grid-template-columns: 1.25fr 0.95fr; gap: 1.15rem; align-items: start; }
+    @media (max-width: 920px) { .calc-grid { grid-template-columns: 1fr; } }
+    .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; }
+    @media (max-width: 560px) { .field-grid { grid-template-columns: 1fr; } }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--ash);
+      margin-bottom: 0.3rem;
+      gap: 0.4rem;
+    }
+    .field input[type="number"], .field input[type="text"], .field select {
+      width: 100%;
+      padding: 0.56rem 0.72rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--seam-bright);
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+    }
+    .field input:focus { border-color: var(--amethyst); outline: none; }
+    .preset-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+
+    /* Result tiles */
+    .result-hero {
+      background: linear-gradient(135deg, rgba(169, 112, 255, 0.14), rgba(214, 173, 96, 0.08));
+      border: 1px solid rgba(169, 112, 255, 0.45);
+      border-radius: var(--radius-sm);
+      padding: 1.1rem;
+      margin-bottom: 0.85rem;
+    }
+    .result-hero .lbl { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ash); }
+    .result-hero .big { font-family: var(--font-mono); font-size: 2.05rem; font-weight: 700; color: var(--jade); line-height: 1.15; }
+    .result-hero .big.neg { color: var(--coral); }
+    .result-hero .sub { font-family: var(--font-mono); font-size: 0.82rem; color: var(--gold-bright); margin-top: 0.25rem; }
+    .stat-list { display: grid; gap: 0.5rem; }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.84rem;
+      padding: 0.46rem 0.68rem;
+      background: var(--void-ink);
+      border: 1px solid var(--seam-edge);
+      border-radius: 6px;
+    }
+    .stat-row .k { color: var(--ash); }
+    .stat-row .v { font-family: var(--font-mono); font-weight: 600; color: var(--parchment); }
+    .stat-row .v.gold { color: var(--gold-bright); }
+    .stat-row .v.jade { color: var(--jade); }
+    .stat-row .v.coral { color: var(--coral); }
+    .stat-row .v.amethyst { color: var(--amethyst-bright); }
+
+    /* Tabs */
+    .tab-bar { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1.1rem; }
+    .tab-btn {
+      font-family: var(--font-body);
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 0.5rem 0.92rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--seam-bright);
+      background: var(--altar-deep);
+      color: var(--ash);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--parchment); border-color: var(--amethyst); }
+    .tab-btn.active {
+      background: var(--amethyst-dim);
+      border-color: var(--amethyst);
+      color: #ffffff;
+    }
+    .tab-btn.gold.active {
+      background: var(--gold-dim);
+      border-color: var(--gold);
+      color: var(--gold-bright);
+    }
+    .tab-btn.coral.active {
+      background: var(--coral-dim);
+      border-color: var(--coral);
+      color: var(--coral);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--seam-edge); border-radius: var(--radius-sm); background: var(--altar-deep); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 0.62rem 0.82rem; text-align: left; border-bottom: 1px solid rgba(47, 36, 71, 0.7); vertical-align: top; }
+    th {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--gold-bright);
+      background: rgba(20, 16, 32, 0.95);
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(169, 112, 255, 0.05); }
+
+    /* Item Tooltip Style Cards */
+    .poe-card {
+      background: #06060b;
+      border: 1.5px solid var(--accent, var(--gold));
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .poe-card.unique { --accent: #c97a3a; }
+    .poe-card.rare { --accent: #e6d56f; }
+    .poe-card.currency { --accent: #b5a37f; }
+    .poe-card.node { --accent: var(--amethyst); }
+    .poe-card .hd {
+      text-align: center;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: var(--accent);
+      background: linear-gradient(180deg, rgba(255,255,255,0.03), color-mix(in srgb, var(--accent) 20%, #000));
+      border-bottom: 1px solid color-mix(in srgb, var(--accent) 55%, #000);
+      padding: 0.58rem 0.75rem;
+    }
+    .poe-card .hd small { display: block; font-family: var(--font-mono); font-size: 0.68rem; font-weight: 500; opacity: 0.85; margin-top: 0.15rem; }
+    .poe-card .bd { padding: 0.75rem 0.9rem; font-size: 0.83rem; color: #b5beff; flex: 1; }
+    .poe-card .bd p { margin: 0.3rem 0; }
+    .poe-card .bd .fl { color: #b5a07a; font-style: italic; font-size: 0.78rem; margin-top: 0.55rem; }
+
+    /* Snowball bars */
+    .bar-row { display: flex; align-items: center; gap: 0.75rem; margin: 0.55rem 0; font-size: 0.83rem; }
+    .bar-row .lbl { width: 118px; flex: none; color: var(--ash); text-align: right; font-family: var(--font-mono); font-size: 0.78rem; }
+    .bar-track { flex: 1; height: 22px; background: var(--void-ink); border: 1px solid var(--seam-edge); border-radius: 5px; overflow: hidden; }
+    .bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #6e3bc4, var(--amethyst), var(--gold));
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+    }
+    .bar-fill.est { background: repeating-linear-gradient(45deg, #6e3bc4 0 8px, #512a94 8px 16px); }
+
+    /* Regex Cards */
+    .regex-card {
+      background: var(--altar-deep);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+    .regex-head { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+    .regex-title { font-weight: 600; font-size: 0.92rem; color: var(--parchment); }
+    .regex-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      background: var(--void-ink);
+      border: 1px solid var(--seam-bright);
+      border-radius: 6px;
+      padding: 0.52rem 0.72rem;
+    }
+    .regex-code {
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      color: var(--jade);
+      word-break: break-all;
+    }
+    .regex-meta { font-size: 0.76rem; color: var(--ash); }
+
+    /* Checklist */
+    .checklist-group { display: grid; gap: 0.45rem; }
+    .chk-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      padding: 0.56rem 0.75rem;
+      border: 1px solid var(--seam-edge);
+      background: var(--void-ink);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      font-size: 0.85rem;
+    }
+    .chk-item:hover { border-color: var(--amethyst); }
+    .chk-item input { accent-color: var(--amethyst); margin-top: 0.22rem; width: 15px; height: 15px; flex: none; cursor: pointer; }
+    .chk-item.done { opacity: 0.6; text-decoration: line-through; background: rgba(18, 28, 24, 0.45); border-color: rgba(88, 214, 163, 0.35); }
+    .progress-bar { height: 8px; background: var(--void-ink); border: 1px solid var(--seam-edge); border-radius: 999px; overflow: hidden; margin: 0.65rem 0 1rem; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--amethyst), var(--jade)); width: 0%; transition: width 0.25s ease; }
+
+    /* Trade2 Grid */
+    .trade-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.5rem;
+      background: var(--altar-deep);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.85rem 0.95rem;
+      transition: border-color 0.15s ease;
+    }
+    .trade-card:hover { border-color: var(--gold); }
+    .trade-card .t-name { font-weight: 600; font-size: 0.88rem; color: var(--parchment); }
+    .trade-card .t-desc { font-size: 0.77rem; color: var(--ash); }
+    .trade-card .t-links { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.2rem; }
+
+    /* Verdict badge */
+    .verdict {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 0.28rem 0.7rem;
+      border-radius: 999px;
+      letter-spacing: 0.06em;
+    }
+    .verdict.run { background: var(--jade-dim); color: var(--jade); border: 1px solid rgba(88, 214, 163, 0.55); }
+    .verdict.sell { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.55); }
+
+    /* Step Flow */
+    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; counter-reset: st; }
+    .step-card {
+      position: relative;
+      background: var(--altar-deep);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius-sm);
+      padding: 1rem 1rem 1rem 3.1rem;
+      counter-increment: st;
+    }
+    .step-card::before {
+      content: counter(st);
+      position: absolute;
+      left: 0.85rem;
+      top: 0.95rem;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1px solid var(--amethyst);
+      background: var(--amethyst-dim);
+      color: var(--amethyst-bright);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+    }
+    .step-card b { display: block; color: var(--gold-bright); font-family: var(--font-display); font-size: 0.94rem; margin-bottom: 0.25rem; }
+    .step-card span { font-size: 0.82rem; color: var(--ash); }
+
+    footer {
+      max-width: var(--max-w);
+      margin: 2rem auto 0;
+      padding: 1.5rem 1.25rem 2.5rem;
+      color: var(--ash-dim);
+      font-size: 0.78rem;
+      border-top: 1px solid var(--seam-edge);
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 72px;
+      right: 18px;
+      z-index: 10000;
+      padding: 0.52rem 0.95rem;
+      border-radius: 8px;
+      background: rgba(20, 16, 32, 0.96);
+      border: 1px solid var(--jade);
+      color: var(--jade);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover {
+      color: #f3ecdd;
+      background: rgba(214, 173, 96, 0.1);
+    }
+    #exile-global-topbar .egb-nav a.egb-active {
+      color: #f2c977;
+      background: rgba(214, 173, 96, 0.14);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" stroke="#a970ff" stroke-width="1.6" stroke-dasharray="3 2" />
+          <circle cx="12" cy="12" r="5" stroke="#d6ad60" stroke-width="1.6" />
+          <path d="M12 2.5V6M12 18V21.5M2.5 12H6M18 12H21.5" stroke="#a970ff" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+        <span>Ritual Field Manual</span>
+      </div>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#calculator">Profit Calc</a>
+        <a href="#deferral">Deferral Matrix</a>
+        <a href="#omens">Live Omens</a>
+        <a href="#atlas">Atlas Tree</a>
+        <a href="#tablets">Tablets &amp; Ways</a>
+        <a href="#regex">0-FP Regex</a>
+        <a href="#boss">King EV</a>
+        <a href="#trade">Trade2</a>
+        <a href="#checklist">Checklist</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.1</span>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="hero-bg"></div>
+    <svg class="hero-sigil" viewBox="0 0 200 200" fill="none" aria-hidden="true">
+      <circle cx="100" cy="100" r="92" stroke="#a970ff" stroke-width="0.9" stroke-dasharray="5 5" />
+      <circle cx="100" cy="100" r="72" stroke="#d6ad60" stroke-width="0.8" />
+      <circle cx="100" cy="100" r="46" stroke="#a970ff" stroke-width="1.1" />
+      <polygon points="100,12 176,144 24,144" stroke="#d6ad60" stroke-width="0.7" fill="none" />
+      <polygon points="100,188 24,56 176,56" stroke="#a970ff" stroke-width="0.7" fill="none" />
+    </svg>
+    <div class="hero-inner">
+      <div class="hero-kicker">Conquerors of Wraeclast &bull; Verified 1.0 Live Catalog &bull; Obsidian Field Manual</div>
+      <h1>Ritual Altars &amp; <span>Tribute Snowball</span></h1>
+      <p class="hero-sub">
+        Kill inside the circle, drag the map boss into the first altar, chain <strong>Head of the King</strong> across city maps with 4 Precursor Tablets, double your rerolls with <strong>Freedom of Faith</strong>, and never reroll below your deferral floor. All omens, tablets, and waystone regexes are verified against PoE 2 1.0 / 1.0.1 game data.
+      </p>
+      <div class="hero-cta-row">
+        <a class="btn btn-primary" href="#calculator">Open Profit/hr Calculator</a>
+        <a class="btn btn-gold" href="#deferral">Altar Deferral Matrix</a>
+        <a class="btn btn-ghost" href="#regex">Copy 0-FP Regexes</a>
+        <a class="btn btn-ghost" href="#boss">King in the Mists EV</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Tribute Snowball</span><span class="tag tag-est">[Community estimate]</span></div>
+          <div class="kpi-val">12.5k &rarr; 35k</div>
+          <div class="kpi-note">Per chain across 5 maps with boss revival &amp; Attrition</div>
+        </div>
+        <div class="kpi-card gold">
+          <div class="kpi-label"><span>Max Rerolls / Map</span><span class="tag tag-data">[1.0 game data]</span></div>
+          <div class="kpi-val">12+</div>
+          <div class="kpi-note">(3 base + 3 tablet) &times; 2 via Freedom of Faith</div>
+        </div>
+        <div class="kpi-card jade">
+          <div class="kpi-label"><span>Safety Buffer Floor</span><span class="tag tag-est">[Community estimate]</span></div>
+          <div class="kpi-val">2,000+</div>
+          <div class="kpi-note">Never reroll below this Tribute floor or you miss chase items</div>
+        </div>
+        <div class="kpi-card coral">
+          <div class="kpi-label"><span>Removed Omens Guard</span><span class="tag tag-data">[1.0 game data]</span></div>
+          <div class="kpi-val">0 Legacy</div>
+          <div class="kpi-note">Chaotic Rarity/Qty/Monsters/Eff, Corruption &amp; Recomb excluded</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <main class="container">
+    <!-- Core Loop -->
+    <section id="loop">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">01 &bull; Fundamentals</div>
+          <h2>How Ritual Pays in PoE 2 1.0</h2>
+          <p class="sec-desc">Every design choice in this manual optimises one variable: <strong>high-value Omens &amp; invitations seen per hour</strong> without starving your Tribute buffer.</p>
+        </div>
+        <span class="tag tag-data">[1.0 game data]</span>
+      </div>
+      <div class="steps">
+        <div class="step-card"><b>Sacrifice Inside the Circle</b><span>Kill monsters inside Ritual Altar bounds. Drag the map boss, Rogue Exiles, and Summoning Circle bosses into the first circle so they revive in every subsequent altar.</span></div>
+        <div class="step-card"><b>Open Favours &amp; Scan</b><span>Inspect Omens, unique belts/charms/flasks, raw currency, and <em>An Audience with the King</em> progress. Defer tier-S/A hits immediately before rerolling.</span></div>
+        <div class="step-card"><b>Reroll With a Buffer</b><span>Base reroll costs 1,000 Tribute, reduced by rare tablets and Atlas nodes. <strong>Freedom of Faith</strong> doubles rerolls at the cost of 10–15% higher Favour prices.</span></div>
+        <div class="step-card"><b>Offer Leftover Tribute</b><span>After your final reroll and purchases, dump remaining Tribute into <em>Offering Tribute to the King</em> to fill the bar toward <strong>An Audience with the King</strong>.</span></div>
+      </div>
+      <div class="callout gold">
+        <strong>Survival Check:</strong> Revived monsters scale damage (+10% per revival with <em>Invigorated Sacrifices: Attrition</em>). In the reference Eviscerate setup (~3,669 life), heavy physical/chaos modifiers plus revived map bosses are the main rip vector. Use the verified 0-FP Waystone skip regex before juicing chains.
+      </div>
+    </section>
+
+    <!-- Interactive Profit/hr & Deferral Tribute Calculator -->
+    <section id="calculator">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">02 &bull; Live Economy Model</div>
+          <h2>Ritual Profit/hr &amp; Deferral Tribute Calculator</h2>
+          <p class="sec-desc">Plug in current league rates to calculate net div/hr, reroll Tribute spend, and your dynamic deferral safety floor. Defaults reflect a 22 Dec 2026 poe2scout snapshot (<code>322 ex per div</code>) and FGKorbyn21's reference haul.</p>
+        </div>
+        <span class="tag tag-est">[Community estimate]</span>
+      </div>
+
+      <div class="preset-row">
+        <button class="btn btn-ghost btn-sm" type="button" onclick="applyProfitPreset('budget')">Preset: Budget Solo T15 (~2 div setup)</button>
+        <button class="btn btn-primary btn-sm" type="button" onclick="applyProfitPreset('chain')">Preset: Head of the King Chain</button>
+        <button class="btn btn-gold btn-sm" type="button" onclick="applyProfitPreset('invested')">Preset: Invested 4-Tablet (+3 Rerolls)</button>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel">
+          <h3>Inputs</h3>
+          <div class="field-grid">
+            <div class="field">
+              <label for="calc-ex-per-div"><span>Exchange Rate (ex per div)</span><span class="tag tag-est">edit</span></label>
+              <input id="calc-ex-per-div" type="number" min="1" step="1" value="322" />
+            </div>
+            <div class="field">
+              <label for="calc-maps-hr"><span>Maps Completed / hr</span></label>
+              <input id="calc-maps-hr" type="number" min="1" max="40" step="0.5" value="10" />
+            </div>
+            <div class="field">
+              <label for="calc-tribute"><span>Avg Tribute / Map</span></label>
+              <input id="calc-tribute" type="number" min="1000" max="80000" step="500" value="22500" />
+            </div>
+            <div class="field">
+              <label for="calc-reroll-cost"><span>Effective Reroll Cost (Tribute)</span></label>
+              <input id="calc-reroll-cost" type="number" min="100" max="2000" step="25" value="600" />
+            </div>
+            <div class="field">
+              <label for="calc-rerolls"><span>Rerolls Used / Map</span></label>
+              <input id="calc-rerolls" type="number" min="0" max="24" step="1" value="12" />
+            </div>
+            <div class="field">
+              <label for="calc-fof"><span>Freedom of Faith Equipped?</span></label>
+              <select id="calc-fof">
+                <option value="1.15" selected>Yes (+15% Favour price)</option>
+                <option value="1.10">Yes (+10% Favour price, best roll)</option>
+                <option value="1.00">No (1.0&times; base price)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="calc-defer-red"><span>Deferral Cost Reduction (%)</span></label>
+              <input id="calc-defer-red" type="number" min="0" max="75" step="1" value="40" />
+            </div>
+            <div class="field">
+              <label for="calc-cost-map"><span>Amortized Cost / Map (div)</span></label>
+              <input id="calc-cost-map" type="number" min="0" max="20" step="0.05" value="0.45" />
+            </div>
+            <div class="field">
+              <label for="calc-aud-rate"><span>Audience Hit Rate / Map (%)</span></label>
+              <input id="calc-aud-rate" type="number" min="0" max="100" step="0.5" value="12" />
+            </div>
+            <div class="field">
+              <label for="calc-aud-val"><span>Audience with the King (div)</span></label>
+              <input id="calc-aud-val" type="number" min="0" max="50" step="0.05" value="1.80" />
+            </div>
+            <div class="field">
+              <label for="calc-omen-rate"><span>High-Value Omen Hits / Map</span></label>
+              <input id="calc-omen-rate" type="number" min="0" max="10" step="0.05" value="0.45" />
+            </div>
+            <div class="field">
+              <label for="calc-omen-val"><span>Avg High-Value Omen (div)</span></label>
+              <input id="calc-omen-val" type="number" min="0" max="50" step="0.1" value="4.20" />
+            </div>
+            <div class="field">
+              <label for="calc-misc-div"><span>Other Currency / Uniques / Map (div)</span></label>
+              <input id="calc-misc-div" type="number" min="0" max="50" step="0.05" value="0.90" />
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Live Output</h3>
+          <div class="result-hero">
+            <div class="lbl">Net Profit / Hour</div>
+            <div class="big" id="out-net-hr">0.00 div/hr</div>
+            <div class="sub" id="out-net-ex-hr">0 ex/hr &bull; 0.00 div/map net</div>
+          </div>
+          <div class="stat-list">
+            <div class="stat-row"><span class="k">Gross Revenue / Map</span><span class="v gold" id="out-gross-map">0.00 div</span></div>
+            <div class="stat-row"><span class="k">Cost / Map (entry + gear)</span><span class="v coral" id="out-cost-map">0.00 div</span></div>
+            <div class="stat-row"><span class="k">Profit Margin</span><span class="v jade" id="out-margin">0%</span></div>
+            <div class="stat-row"><span class="k">Tribute Spent on Rerolls</span><span class="v amethyst" id="out-reroll-spend">0</span></div>
+            <div class="stat-row"><span class="k">Tribute Left for Defer / Buy</span><span class="v" id="out-tribute-left">0</span></div>
+            <div class="stat-row"><span class="k">Recommended Deferral Buffer</span><span class="v gold" id="out-buffer">2,000</span></div>
+            <div class="stat-row"><span class="k">Never Reroll Below</span><span class="v coral" id="out-stop-floor">2,600</span></div>
+          </div>
+          <div class="callout jade" id="out-health-note" style="margin-top:0.9rem;margin-bottom:0;">
+            Calculating Tribute safety margin&hellip;
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Altar Deferral Decision Matrix -->
+    <section id="deferral">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">03 &bull; Favours Window Discipline</div>
+          <h2>Altar Deferral Decision Matrix</h2>
+          <p class="sec-desc">When a high-value item rolls on page 4, you rarely buy it outright on the first sighting. Deferring cuts future cost and protects your Tribute flow across the chain.</p>
+        </div>
+        <span class="tag tag-est">[Community estimate]</span>
+      </div>
+
+      <div class="callout danger">
+        <strong>CRITICAL 1.0 Anti-Hallucination Rule:</strong> The following items are <strong>REMOVED</strong> in Path of Exile 2 1.0 / 1.0.1 and will <strong>never</strong> appear as active Ritual drops: <code>Omen of Chaotic Rarity</code>, <code>Omen of Chaotic Quantity</code>, <code>Omen of Chaotic Monsters</code>, <code>Omen of Chaotic Effectiveness</code>, <code>Omen of Corruption</code>, and <code>Omen of Recombination</code>. Ignore outdated EA loot filters or guides that still list them.
+      </div>
+
+      <div class="tab-bar" role="tablist" aria-label="Deferral tiers">
+        <button class="tab-btn active" type="button" data-tab="tier-always" onclick="switchTab(this, 'tier-always')">Always Defer (Tier S)</button>
+        <button class="tab-btn gold" type="button" data-tab="tier-situational" onclick="switchTab(this, 'tier-situational')">Situational Defer / Take (Tier A/B)</button>
+        <button class="tab-btn coral" type="button" data-tab="tier-floor" onclick="switchTab(this, 'tier-floor')">Never Reroll Below X Tribute</button>
+      </div>
+
+      <div id="tier-always" class="tab-panel active">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Item</th><th>Category</th><th>Action</th><th>Ref. Price (22 Dec)</th><th>Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Mageblood</strong></td><td>Unique Utility Belt</td><td><span class="tag tag-data">DEFER NOW</span></td><td class="mono">~424 div</td><td>Top chase belt via <em>Traveller's Woe: Tainted</em>. Always keep 2,000+ Tribute ready.</td></tr>
+              <tr><td><strong>Headhunter</strong></td><td>Unique Heavy Belt</td><td><span class="tag tag-data">DEFER NOW</span></td><td class="mono">~338 div</td><td>Chase belt; never risk rerolling past your floor.</td></tr>
+              <tr><td><strong>Kalandra's Touch</strong></td><td>Unique Ring</td><td><span class="tag tag-data">DEFER NOW</span></td><td class="mono">~48 div</td><td>Mirror-tier ring copy. Confirm deferral before touching reroll.</td></tr>
+              <tr><td><strong>Rite of Passage</strong></td><td>Unique Golden Charm</td><td><span class="tag tag-data">DEFER NOW</span></td><td class="mono">~161 div</td><td>Valuable Tainted-weighted charm. Verify roll quality before selling.</td></tr>
+              <tr><td><strong>Omen of Light</strong></td><td>Live Omen</td><td><span class="tag tag-data">DEFER NOW</span></td><td class="mono">~10.17 div</td><td>Top-tier crafting omen (3,281 ex in 22 Dec snapshot).</td></tr>
+              <tr><td><strong>Omen of Chance</strong></td><td>Live Omen</td><td><span class="tag tag-data">DEFER NOW</span></td><td class="mono">~9.36 div</td><td>High-demand crafting omen (3,019 ex in 22 Dec snapshot).</td></tr>
+              <tr><td><strong>Omen of Sinistral Annulment</strong></td><td>Live Omen</td><td><span class="tag tag-data">DEFER NOW</span></td><td class="mono">~4.32 div</td><td>Prefix-targeted annulment staple for high-end crafting.</td></tr>
+              <tr><td><strong>Omen of Dextral Erasure</strong></td><td>Live Omen</td><td><span class="tag tag-data">DEFER NOW</span></td><td class="mono">~3.80 div</td><td>Suffix-targeted removal; core money-maker across chains.</td></tr>
+              <tr><td><strong>Omen of Whittling</strong></td><td>Live Omen</td><td><span class="tag tag-data">DEFER NOW</span></td><td class="mono">~3.10 div</td><td>Frequently hits multiple times per Head of the King chain.</td></tr>
+              <tr><td><strong>An Audience with the King</strong></td><td>Fragment / Invitation</td><td><span class="tag tag-data">DEFER / BUY</span></td><td class="mono">~1.7–2.0 div</td><td>Earned via <em>Offer Tribute to the King</em> bar or rare altar window. Run or sell via EV calc below.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tier-situational" class="tab-panel">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Item</th><th>Category</th><th>Action</th><th>Ref. Price (22 Dec)</th><th>When to Defer / Buy</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Omen of Dextral Annulment</strong></td><td>Live Omen</td><td><span class="tag tag-amethyst">DEFER / TAKE</span></td><td class="mono">High (check live)</td><td>Always grab on late rerolls; defer if Tribute is tight on early pages.</td></tr>
+              <tr><td><strong>Omen of Sinistral Erasure</strong></td><td>Live Omen</td><td><span class="tag tag-amethyst">DEFER / TAKE</span></td><td class="mono">High (check live)</td><td>Pair with Dextral Erasure price-checks.</td></tr>
+              <tr><td><strong>Fracturing Orb</strong></td><td>Currency</td><td><span class="tag tag-est">TAKE</span></td><td class="mono">~2.36 div</td><td>760 ex in snapshot. Also drops from Summoning Circle bosses (5%).</td></tr>
+              <tr><td><strong>The Vertex</strong></td><td>Unique Tribal Mask</td><td><span class="tag tag-est">TAKE</span></td><td class="mono">~6.96 div</td><td>Confirmed in FGKorbyn21's chain haul.</td></tr>
+              <tr><td><strong>The Fall of the Axe</strong></td><td>Unique Silver Charm</td><td><span class="tag tag-est">TAKE</span></td><td class="mono">~2.82 div</td><td>Solid Tainted Ritual unique hit.</td></tr>
+              <tr><td><strong>Cradle of Blood</strong></td><td>Unique Anemic Flask</td><td><span class="tag tag-est">TAKE</span></td><td class="mono">~1.80 div</td><td>Good secondary hit; roll affects resale.</td></tr>
+              <tr><td><strong>Lavianga's Spirits</strong></td><td>Unique Mana Flask</td><td><span class="tag tag-est">IF SPARE</span></td><td class="mono">~0.96 div</td><td>Take after final reroll if Tribute remains.</td></tr>
+              <tr><td><strong>Omen of Dextral Crystallisation</strong></td><td>Live Omen</td><td><span class="tag">IF SPARE</span></td><td class="mono">~0.18 div (58 ex)</td><td>Solid bulk filler once major deferrals are locked.</td></tr>
+              <tr><td><strong>Omen of Catalysing Exaltation</strong></td><td>Live Omen</td><td><span class="tag">IF SPARE</span></td><td class="mono">~0.08 div (26 ex)</td><td>Grab on the last page only.</td></tr>
+              <tr><td><strong>Call of the Shadows</strong></td><td>Ritual Item</td><td><span class="tag">IF SPARE</span></td><td class="mono">~0.02 div (7 ex)</td><td>Filler buy when clearing leftover Tribute.</td></tr>
+              <tr><td><strong>Crest of Ardura / Molten Tenet / Greentusk</strong></td><td>Low-tier Uniques</td><td><span class="tag tag-warn">SKIP</span></td><td class="mono">0.01–0.02 div</td><td>Only pick up on high-rolled bases or SSF needs.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tier-floor" class="tab-panel">
+        <div class="grid-2">
+          <div class="panel-raised">
+            <h3>The Golden Stop-Reroll Formula</h3>
+            <p style="font-size:0.88rem;color:var(--ash);margin-top:0;">
+              <strong>Never press Reroll</strong> unless your remaining Tribute satisfies:
+            </p>
+            <div class="regex-box" style="margin:0.75rem 0;">
+              <span class="regex-code">Current Tribute &ge; Reroll Cost + Deferral Buffer</span>
+            </div>
+            <p style="font-size:0.84rem;color:var(--ash);">
+              With no cost-reduction tablets and <em>Freedom of Faith</em> (+15% price), a chase unique deferral can reach <strong>~2,200–2,500 Tribute</strong>. With two rare deferral-cost-reduction tablets (~40–55% reduced deferral cost), that floor tightens down to <strong>~1,150–1,450 Tribute</strong>, letting you squeeze 2–3 extra safe rerolls per map.
+            </p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Setup Tier</th><th>Freedom of Faith</th><th>Defer Red.</th><th>Hard Stop Floor</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>No Cost Tablets</strong></td><td>+15%</td><td>0%</td><td class="mono" style="color:var(--coral);">~2,500 + reroll</td></tr>
+                <tr><td><strong>Budget (1&ndash;2 Rare)</strong></td><td>+15%</td><td>25%</td><td class="mono" style="color:var(--gold-bright);">~2,000 + reroll</td></tr>
+                <tr><td><strong>Standard (2 Rare)</strong></td><td>+15%</td><td>45%</td><td class="mono" style="color:var(--jade);">~1,450 + reroll</td></tr>
+                <tr><td><strong>Min-Maxed (2&ndash;3 Rare)</strong></td><td>+10%</td><td>55%</td><td class="mono" style="color:var(--jade);">~1,150 + reroll</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Verified Live Omen Catalog -->
+    <section id="omens">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">04 &bull; Live Catalog Verification</div>
+          <h2>Verified PoE 2 1.0 Ritual Omens</h2>
+          <p class="sec-desc">Cross-checked against <code>data/live-catalog-1.0.json</code> and filtered through <code>scripts/audit-live-catalog.mjs</code> blocklists. Filter by name or crafting family below.</p>
+        </div>
+        <span class="tag tag-data">[1.0 game data]</span>
+      </div>
+      <div class="panel">
+        <div class="field" style="max-width:360px;margin-bottom:0.9rem;">
+          <label for="omen-search"><span>Search live Omens</span></label>
+          <input id="omen-search" type="text" placeholder="e.g. Whittling, Annulment, Erasure, Light..." oninput="filterOmens()" />
+        </div>
+        <div id="omen-grid" style="display:flex;flex-wrap:wrap;gap:0.45rem;"></div>
+        <p style="font-size:0.78rem;color:var(--ash-dim);margin:0.85rem 0 0;">
+          Also verified in live Ritual/Fragment catalogs: <code>An Audience with the King</code>, <code>Head of the King</code>, <code>Call of the Shadows</code>, <code>Raven-Touched Shard</code>, <code>Snake Idol</code>, and the 9 Idol bases (Alira, Greust, Kraityn, Oak, Silk, Martyr, Pharisee, Sycophant, Yeena).
+        </p>
+      </div>
+    </section>
+
+    <!-- Atlas Passive Tree -->
+    <section id="atlas">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">05 &bull; Atlas Architecture</div>
+          <h2>75-pt Core Atlas + Ritual Pinnacle Points</h2>
+          <p class="sec-desc">Combine the full 36-point Ritual tree with main Atlas tablet-slot scaling (<strong>Cartography</strong>) on City maps and <strong>Jado</strong> Spycraft nodes to maximise Tribute snowball.</p>
+        </div>
+        <span class="tag tag-est">[Community estimate]</span>
+      </div>
+
+      <div class="grid-3">
+        <div class="poe-card node">
+          <div class="hd">Ritual Tree (36 / 36 Points)<small>Take Every Core Ritual Point</small></div>
+          <div class="bd">
+            <p><strong>Traveller's Woe: Tainted</strong> (pick option 3): 100% increased chance to find Tainted Rituals, weighting unique Favours toward <strong>belts, charms, and flasks</strong> (<em>Mageblood</em>, <em>Headhunter</em>, <em>Rite of Passage</em>).</p>
+            <p><strong>Invigorated Sacrifices: Attrition</strong> (pick option 3): Revived monsters gain 20% Toughness &amp; 10% Damage per revival, with <strong>50% reduced penalty to Tribute from revived monsters</strong>.</p>
+            <p><strong>Mysterious Rites &amp; Rite of the Nameless</strong>: Boost Queen's rituals (omen-dense) and add an extra map to your <em>Head of the King</em> chain.</p>
+            <p class="fl">Attrition is the engine that enables 30–40k Tribute peaks.</p>
+          </div>
+        </div>
+
+        <div class="poe-card rare">
+          <div class="hd">75-pt Main Atlas Core<small>City Maps + Boss/Exile Density</small></div>
+          <div class="bd">
+            <p><strong>History of the Precursors: Cartography</strong> (Lv75+ City areas): Grants a <strong>4th Precursor Tablet slot</strong> at the cost of 25% reduced explicit modifier effect on Tablets.</p>
+            <p><strong>Gift of the Cleansed: Summoning Stones</strong> (Lv75+ areas): 100% increased chance of Summoning Circles; circle bosses have 25% chance for an extra mod and <strong>5% chance to drop a Fracturing Orb</strong>.</p>
+            <p><strong>The Chosen Path: Rogue Exiles</strong> (Lv70+ areas): 300% increased Rogue Exile chance. Exiles pulled into a Ritual revive in every later altar for double loot.</p>
+            <p class="fl">Add Strongbox nodes and alch+exalt boxes for Cryptic Keys.</p>
+          </div>
+        </div>
+
+        <div class="poe-card currency">
+          <div class="hd">Atlas Master: Jado<small>Spycraft Offset Nodes</small></div>
+          <div class="bd">
+            <p><strong>Partial Translations</strong>: Randomly grants 0–40% increased effect of explicit modifiers on Tablets — directly offsets Cartography's 25% penalty.</p>
+            <p><strong>Unexpected Missions</strong> (optional): Corrupted Waystones open with 1 extra random modifier. <em>Skip if you want to strictly preserve City layouts.</em></p>
+            <p><strong>Unforeseen Threats</strong> (swap-in): 5% chance on map completion to reveal a nearby Anomaly Map.</p>
+            <p class="fl">Keep the Cryptic Key node active for unique monsters.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Head of the King Chain & Snowball -->
+      <div class="panel" style="margin-top:1.1rem;">
+        <div class="grid-2" style="align-items:center;">
+          <div>
+            <h3>Head of the King &mdash; Rite of the Nameless Chain</h3>
+            <p style="font-size:0.86rem;color:var(--ash);margin-top:0;">
+              Take <strong>Head of the King</strong> (~1.71 div in 22 Dec snapshot) to Aoife in Caer Tarth to trigger purple chain markers.
+              Always route through <strong>City maps</strong> so all 4 tablet slots remain active.
+              Your <strong>first map's Foretold Proliferation carries to every subsequent map</strong> in the chain — press <code>Esc</code> to reroute if the first node is weak.
+            </p>
+            <p style="font-size:0.83rem;color:var(--gold-bright);margin-bottom:0;">
+              <strong>Best First-Map Proliferations:</strong> +20% increased number of Favours &bull; +25% increased Tribute from sacrificed monsters &bull; First reroll costs 0 Tribute &bull; Rerolling Favours costs 20% reduced Tribute.
+            </p>
+          </div>
+          <div>
+            <h3 style="margin-bottom:0.5rem;">Tribute Snowball Across One Chain <span class="tag tag-est">[Community estimate]</span></h3>
+            <div class="bar-row"><span class="lbl">Map 1</span><div class="bar-track"><div class="bar-fill" style="width:35.7%;">12.5k</div></div></div>
+            <div class="bar-row"><span class="lbl">Map 2</span><div class="bar-track"><div class="bar-fill" style="width:50.6%;">17.7k</div></div></div>
+            <div class="bar-row"><span class="lbl">Map 3 (est)</span><div class="bar-track"><div class="bar-fill est" style="width:64.3%;">20&ndash;25k</div></div></div>
+            <div class="bar-row"><span class="lbl">Map 4 (est)</span><div class="bar-track"><div class="bar-fill est" style="width:78.6%;">25&ndash;30k</div></div></div>
+            <div class="bar-row"><span class="lbl">Final Map</span><div class="bar-track"><div class="bar-fill" style="width:100%;">35k+</div></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tablets & Waystones -->
+    <section id="tablets">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">06 &bull; Juicing Loadout</div>
+          <h2>Ritual Precursor Tablet &amp; Waystone Matrix</h2>
+          <p class="sec-desc">With Cartography on City maps you slot <strong>four</strong> Ritual Precursor Tablets. Never slot two <em>+3 additional rerolls</em> tablets unless you are consistently hitting 40k+ Tribute.</p>
+        </div>
+        <span class="tag tag-data">[1.0 game data]</span>
+      </div>
+
+      <div class="grid-4">
+        <div class="poe-card unique">
+          <div class="hd">Freedom of Faith<small>Unique Ritual Tablet &bull; &times;1 Mandatory</small></div>
+          <div class="bd">
+            <p>Favours at Ritual Altars cost <strong>(10&ndash;15)% increased Tribute</strong></p>
+            <p>Can Reroll Favours at Ritual Altars in your Maps <strong>twice as many times</strong></p>
+            <p class="fl">Core multiplier: turns 3 base rerolls into 6, or 6 into 12.</p>
+          </div>
+        </div>
+        <div class="poe-card rare">
+          <div class="hd">Cost-Reducer Tablet<small>Rare Ritual Tablet &bull; &times;2 Core</small></div>
+          <div class="bd">
+            <p><strong>Rerolling Favours costs 15&ndash;25% reduced Tribute</strong></p>
+            <p><strong>Deferring Favours costs 20&ndash;30% reduced Tribute</strong></p>
+            <p>Bonus: Rare Chests, Experience, or increased Tribute</p>
+            <p class="fl">Reference roll: &minus;21% reroll, &minus;27% defer (Empyrean Injunction).</p>
+          </div>
+        </div>
+        <div class="poe-card rare">
+          <div class="hd">+3 Rerolls Tablet<small>Rare Ritual Tablet &bull; &times;1 Optional (~9&ndash;10 div)</small></div>
+          <div class="bd">
+            <p><strong>Reroll Favours 3 additional times</strong></p>
+            <p>Bonus: Magic Monsters, Gold, Waystone Quantity</p>
+            <p>Do <strong>not</strong> burn charges on Map 1 of a chain.</p>
+            <p class="fl">Reference roll: Eerie Summons. Brings total rerolls to 12+.</p>
+          </div>
+        </div>
+        <div class="poe-card rare">
+          <div class="hd">Waystone Target<small>Tier 15 &bull; 6-Mod Corrupted</small></div>
+          <div class="bd">
+            <p>Craft T15 to 6-mod Rare, then apply a <strong>Vaal Orb</strong>.</p>
+            <p><strong>Became T14:</strong> stash or sell.</p>
+            <p><strong>Stayed T15:</strong> run if Pack Size is high &amp; mods pass regex.</p>
+            <p><strong>Became T16:</strong> sell (~2 div spike).</p>
+            <p class="fl">Pack Size directly equals monster density &amp; Tribute.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Verified 0-FP Regex Copy Cards -->
+    <section id="regex">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">07 &bull; Stash &amp; Waystone Filters</div>
+          <h2>Verified 0-FP Waystone &amp; Stash Regex Copy Cards</h2>
+          <p class="sec-desc">Every waystone regex below is verified against all 32 PoE 2 1.0 explicit mods and header/property lines in <code>src/data/waystone-mods.ts</code> (0 header false positives, 0 mod false positives, 0 false negatives, under 50-char client limit).</p>
+        </div>
+        <span class="tag tag-data">[1.0 game data]</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="regex-card">
+          <div class="regex-head">
+            <span class="regex-title">Ritual Lethal Skip Filter (General)</span>
+            <span class="tag tag-data">26 / 50 chars &bull; 0 FP</span>
+          </div>
+          <div class="regex-box">
+            <span class="regex-code">!"f l|% ma|tes|a ch|nu|kn"</span>
+            <button class="btn btn-primary btn-sm" type="button" onclick="copyText('!&quot;f l|% ma|tes|a ch|nu|kn&quot;', this)">Copy</button>
+          </div>
+          <div class="regex-meta">Excludes: Less Recovery (<code>f l</code>), &minus;Max Res (<code>% ma</code>), Ele Pen (<code>tes</code>), Extra Chaos (<code>a ch</code>), Monster Crit (<code>nu</code>), Elemental Weakness (<code>kn</code>).</div>
+        </div>
+
+        <div class="regex-card">
+          <div class="regex-head">
+            <span class="regex-title">Melee / Eviscerate Safe Filter</span>
+            <span class="tag tag-data">40 / 50 chars &bull; 0 FP</span>
+          </div>
+          <div class="regex-box">
+            <span class="regex-code">!"f l|% ma|tes|bui|emp|eble|cke|eq|oure"</span>
+            <button class="btn btn-primary btn-sm" type="button" onclick="copyText('!&quot;f l|% ma|tes|bui|emp|eble|cke|eq|oure&quot;', this)">Copy</button>
+          </div>
+          <div class="regex-meta">Adds Stun Buildup (<code>bui</code>), Temp Chains (<code>emp</code>), Enfeeble (<code>eble</code>), Shocked Ground (<code>cke</code>), Break Armour (<code>eq</code>), Armoured Monsters (<code>oure</code>).</div>
+        </div>
+
+        <div class="regex-card">
+          <div class="regex-head">
+            <span class="regex-title">Crit Build Skip Filter</span>
+            <span class="tag tag-data">23 / 50 chars &bull; 0 FP</span>
+          </div>
+          <div class="regex-box">
+            <span class="regex-code">!"tak|% ma|eble|nu|f l"</span>
+            <button class="btn btn-primary btn-sm" type="button" onclick="copyText('!&quot;tak|% ma|eble|nu|f l&quot;', this)">Copy</button>
+          </div>
+          <div class="regex-meta">Excludes Reduced Extra Crit Damage (<code>tak</code>), &minus;Max Res (<code>% ma</code>), Enfeeble (<code>eble</code>), Monster Crit (<code>nu</code>), Less Recovery (<code>f l</code>).</div>
+        </div>
+
+        <div class="regex-card">
+          <div class="regex-head">
+            <span class="regex-title">Stash Highlight: Tier-S Ritual Omens</span>
+            <span class="tag tag-amethyst">42 / 50 chars</span>
+          </div>
+          <div class="regex-box">
+            <span class="regex-code">"Whittling|Light|Chance|Erasure|Annulment"</span>
+            <button class="btn btn-gold btn-sm" type="button" onclick="copyText('&quot;Whittling|Light|Chance|Erasure|Annulment&quot;', this)">Copy</button>
+          </div>
+          <div class="regex-meta">Highlights your highest-value live Ritual omens in stash tabs for fast bulk pricing and Currency Exchange listing.</div>
+        </div>
+
+        <div class="regex-card" style="grid-column:1 / -1;">
+          <div class="regex-head">
+            <span class="regex-title">Stash Highlight: Invitations &amp; Chain Starters</span>
+            <span class="tag tag-amethyst">39 / 50 chars</span>
+          </div>
+          <div class="regex-box">
+            <span class="regex-code">"Audience|Head of the King|Call of the"</span>
+            <button class="btn btn-gold btn-sm" type="button" onclick="copyText('&quot;Audience|Head of the King|Call of the&quot;', this)">Copy</button>
+          </div>
+          <div class="regex-meta">Matches <em>An Audience with the King</em>, <em>Head of the King</em>, and <em>Call of the Shadows</em> without pulling unrelated fragment clutter.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- King in the Mists Boss EV Calculator -->
+    <section id="boss">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">08 &bull; Pinnacle Decision Tool</div>
+          <h2>King in the Mists Boss EV &amp; Run-vs-Sell Calculator</h2>
+          <p class="sec-desc">Slot <strong>An Audience with the King</strong> into the Realmgate (Crux of Nothingness) to fight the King in the Mists for Ritual Atlas progression and boss uniques like <em>Pragmatism</em>. Compare expected drop value against selling the invitation liquid.</p>
+        </div>
+        <span class="tag tag-est">[Community estimate]</span>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel">
+          <h3>Encounter Inputs</h3>
+          <div class="field-grid">
+            <div class="field">
+              <label for="ev-entry"><span>Audience with the King Price (div)</span></label>
+              <input id="ev-entry" type="number" min="0" step="0.05" value="1.80" />
+            </div>
+            <div class="field">
+              <label for="ev-mins"><span>Fight + Reset Time (minutes)</span></label>
+              <input id="ev-mins" type="number" min="1" max="30" step="0.5" value="4" />
+            </div>
+            <div class="field">
+              <label for="ev-prag-rate"><span>Chase Boss Unique Rate (%)</span></label>
+              <input id="ev-prag-rate" type="number" min="0" max="100" step="0.5" value="8" />
+            </div>
+            <div class="field">
+              <label for="ev-prag-val"><span>Chase Boss Unique Value (div)</span></label>
+              <input id="ev-prag-val" type="number" min="0" max="100" step="0.5" value="14" />
+            </div>
+            <div class="field">
+              <label for="ev-sec-rate"><span>Secondary Unique Hit Rate (%)</span></label>
+              <input id="ev-sec-rate" type="number" min="0" max="100" step="1" value="35" />
+            </div>
+            <div class="field">
+              <label for="ev-sec-val"><span>Secondary Unique Avg Value (div)</span></label>
+              <input id="ev-sec-val" type="number" min="0" max="50" step="0.1" value="0.9" />
+            </div>
+            <div class="field">
+              <label for="ev-curr"><span>Guaranteed / Avg Currency &amp; Misc (div)</span></label>
+              <input id="ev-curr" type="number" min="0" max="20" step="0.05" value="0.25" />
+            </div>
+            <div class="field">
+              <label for="ev-atlas-bonus"><span>First-Kill Atlas Point Value (div)</span></label>
+              <input id="ev-atlas-bonus" type="number" min="0" max="20" step="0.1" value="0" />
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;gap:0.6rem;">
+            <h3 style="margin:0;">Verdict</h3>
+            <span class="verdict run" id="ev-verdict">RUN</span>
+          </div>
+          <div class="result-hero">
+            <div class="lbl">Expected Value (EV) / Run</div>
+            <div class="big" id="ev-gross">0.00 div</div>
+            <div class="sub" id="ev-net-sub">Net vs Sell: +0.00 div/run &bull; 0.00 div/hr</div>
+          </div>
+          <div class="stat-list">
+            <div class="stat-row"><span class="k">Invitation Opportunity Cost</span><span class="v coral" id="ev-out-entry">0.00 div</span></div>
+            <div class="stat-row"><span class="k">Chase Unique Contribution</span><span class="v gold" id="ev-out-chase">0.00 div</span></div>
+            <div class="stat-row"><span class="k">Secondary Unique Contribution</span><span class="v amethyst" id="ev-out-sec">0.00 div</span></div>
+            <div class="stat-row"><span class="k">Break-Even Drop Value</span><span class="v" id="ev-out-be">0.00 div</span></div>
+          </div>
+          <p style="font-size:0.78rem;color:var(--ash);margin:0.8rem 0 0;">
+            <strong>Tip:</strong> If you have not finished unlocking your Ritual Atlas passive points yet, set <em>First-Kill Atlas Point Value</em> to your personal opportunity value — first clears are almost always a forced <strong>RUN</strong>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Trade2 Quick-Buy Links -->
+    <section id="trade">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">09 &bull; Zero-Rate-Limit Links</div>
+          <h2>Trade2 Quick-Buy &amp; Exchange Links</h2>
+          <p class="sec-desc">Direct links to official PoE 2 1.0 (Conquerors of Wraeclast) Trade2 search and Currency Exchange portals. Price-check live ratios before locking in chains.</p>
+        </div>
+        <span class="tag tag-data">[1.0 game data]</span>
+      </div>
+      <div class="grid-3">
+        <div class="trade-card">
+          <div>
+            <div class="t-name">An Audience with the King</div>
+            <div class="t-desc">King in the Mists Realmgate invitation</div>
+          </div>
+          <div class="t-links">
+            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22An%20Audience%20with%20the%20King%22%7D%7D">Trade2</a>
+            <a class="btn btn-gold btn-sm" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast">Exchange</a>
+          </div>
+        </div>
+        <div class="trade-card">
+          <div>
+            <div class="t-name">Head of the King</div>
+            <div class="t-desc">Starts a Rite of the Nameless chain</div>
+          </div>
+          <div class="t-links">
+            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Head%20of%20the%20King%22%7D%7D">Trade2</a>
+          </div>
+        </div>
+        <div class="trade-card">
+          <div>
+            <div class="t-name">Freedom of Faith</div>
+            <div class="t-desc">Unique Ritual Tablet (&times;2 rerolls)</div>
+          </div>
+          <div class="t-links">
+            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22name%22%3A%22Freedom%20of%20Faith%22%7D%7D">Trade2</a>
+          </div>
+        </div>
+        <div class="trade-card">
+          <div>
+            <div class="t-name">Rare Ritual Precursor Tablets</div>
+            <div class="t-desc">Cost-reducer or +3 additional rerolls</div>
+          </div>
+          <div class="t-links">
+            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Ritual%20Precursor%20Tablet%22%7D%7D">Trade2</a>
+          </div>
+        </div>
+        <div class="trade-card">
+          <div>
+            <div class="t-name">Omen of Whittling / Light / Chance</div>
+            <div class="t-desc">Live Tier-S Ritual omens</div>
+          </div>
+          <div class="t-links">
+            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Omen%20of%20Whittling%22%7D%7D">Whittling</a>
+            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Omen%20of%20Light%22%7D%7D">Light</a>
+            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Omen%20of%20Chance%22%7D%7D">Chance</a>
+          </div>
+        </div>
+        <div class="trade-card">
+          <div>
+            <div class="t-name">Erasure &amp; Annulment Omens</div>
+            <div class="t-desc">Prefix/Suffix targeted crafting staples</div>
+          </div>
+          <div class="t-links">
+            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Omen%20of%20Dextral%20Erasure%22%7D%7D">Dextral Erasure</a>
+            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Omen%20of%20Sinistral%20Annulment%22%7D%7D">Sinistral Annul</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Pre-Map Checklist -->
+    <section id="checklist">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">10 &bull; Saved Locally</div>
+          <h2>Interactive Pre-Map Checklist</h2>
+          <p class="sec-desc">Progress persists automatically in <code>localStorage</code>. Run through every item before launching a Head of the King chain.</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="resetChecklist()">Reset Checklist</button>
+      </div>
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.82rem;color:var(--ash);">
+          <span>Chain Readiness</span>
+          <span class="mono" id="chk-count">0 / 12 completed</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="chk-progress"></div></div>
+
+        <div class="grid-2">
+          <div>
+            <h3>Setup &amp; Atlas</h3>
+            <div class="checklist-group" id="chk-group-1">
+              <label class="chk-item"><input type="checkbox" data-chk="c1" /><span>Ritual tree allocated (36/36): <em>Traveller's Woe: Tainted</em> &amp; <em>Invigorated Sacrifices: Attrition</em></span></label>
+              <label class="chk-item"><input type="checkbox" data-chk="c2" /><span>Main Atlas has <em>Cartography</em> (4th tablet slot), <em>Summoning Stones</em>, and <em>Rogue Exiles</em></span></label>
+              <label class="chk-item"><input type="checkbox" data-chk="c3" /><span>Jado's <em>Partial Translations</em> enabled (offsets Cartography's &minus;25% tablet effect)</span></label>
+            </div>
+            <h3 style="margin-top:1.1rem;">Tablets &amp; Waystones</h3>
+            <div class="checklist-group" id="chk-group-2">
+              <label class="chk-item"><input type="checkbox" data-chk="c4" /><span><strong>Freedom of Faith</strong> slotted (&times;1) + 2 rare reroll/defer cost-reducer tablets</span></label>
+              <label class="chk-item"><input type="checkbox" data-chk="c5" /><span>If invested: <em>+3 additional rerolls</em> tablet saved for Maps 2&ndash;5 (skip Map 1)</span></label>
+              <label class="chk-item"><input type="checkbox" data-chk="c6" /><span>T15 6-mod Vaal'd waystones filtered with 0-FP lethal skip regex (sell T16 spikes)</span></label>
+            </div>
+          </div>
+          <div>
+            <h3>In-Map Execution</h3>
+            <div class="checklist-group" id="chk-group-3">
+              <label class="chk-item"><input type="checkbox" data-chk="c7" /><span><em>Head of the King</em> path routed strictly through City maps; strong first-map Proliferation chosen</span></label>
+              <label class="chk-item"><input type="checkbox" data-chk="c8" /><span>Map boss, Rogue Exiles, and Summoning Circle bosses dragged into the first Ritual circle</span></label>
+              <label class="chk-item"><input type="checkbox" data-chk="c9" /><span>Orbs of Alchemy &amp; Exalted Orbs ready for Strongboxes (Cryptic Key chance)</span></label>
+            </div>
+            <h3 style="margin-top:1.1rem;">Favours Window Discipline</h3>
+            <div class="checklist-group" id="chk-group-4">
+              <label class="chk-item"><input type="checkbox" data-chk="c10" /><span>Tier-S uniques &amp; live Omens deferred immediately before pressing Reroll</span></label>
+              <label class="chk-item"><input type="checkbox" data-chk="c11" /><span>Hard stop respected: never rerolled below your computed deferral floor (~1,450&ndash;2,600 Tribute)</span></label>
+              <label class="chk-item"><input type="checkbox" data-chk="c12" /><span>Leftover Tribute offered to the King after the last reroll &amp; final buys</span></label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <strong>Sources &amp; Grounding:</strong> Mechanics and live item allowlist verified against <code>data/live-catalog-1.0.json</code>, <code>scripts/audit-live-catalog.mjs</code>, and <code>src/data/waystone-mods.ts</code> (Path of Exile 2 1.0 / 1.0.1, Conquerors of Wraeclast). Reference chain data &amp; 22 Dec 2026 price snapshot preserved from FGKorbyn21's Ritual farming video (<a href="https://www.youtube.com/watch?v=F_ETkg22j1g" target="_blank" rel="noopener noreferrer">YouTube</a>) and <a href="https://mobalytics.gg/poe-2/builds/fgkorbyn21-eviscerate-duelist" target="_blank" rel="noopener noreferrer">Mobalytics build</a>. All market estimates are editable and tagged <code>[Community estimate]</code>.
+  </footer>
+
+  <div id="toast" role="status" aria-live="polite">Copied!</div>
+
+<script>
+    // Verified live PoE 2 1.0 Ritual Omens (filtered against REMOVED_OR_LEGACY_ITEMS)
+    const LIVE_OMENS = [
+      { name: "Omen of Light", tier: "S" },
+      { name: "Omen of Chance", tier: "S" },
+      { name: "Omen of Sinistral Annulment", tier: "S" },
+      { name: "Omen of Dextral Erasure", tier: "S" },
+      { name: "Omen of Whittling", tier: "S" },
+      { name: "Omen of Dextral Annulment", tier: "A" },
+      { name: "Omen of Sinistral Erasure", tier: "A" },
+      { name: "Omen of Greater Exaltation", tier: "A" },
+      { name: "Omen of Catalysing Exaltation", tier: "B" },
+      { name: "Omen of Dextral Crystallisation", tier: "B" },
+      { name: "Omen of Sinistral Crystallisation", tier: "B" },
+      { name: "Omen of Dextral Exaltation", tier: "B" },
+      { name: "Omen of Sinistral Exaltation", tier: "B" },
+      { name: "Omen of Dextral Necromancy", tier: "B" },
+      { name: "Omen of Sinistral Necromancy", tier: "B" },
+      { name: "Omen of Amelioration", tier: "B" },
+      { name: "Omen of Refreshment", tier: "B" },
+      { name: "Omen of Abyssal Echoes", tier: "C" },
+      { name: "Omen of Bartering", tier: "C" },
+      { name: "Omen of Gambling", tier: "C" },
+      { name: "Omen of Putrefaction", tier: "C" },
+      { name: "Omen of Reinforcements", tier: "C" },
+      { name: "Omen of Resurgence", tier: "C" },
+      { name: "Omen of Sanctification", tier: "C" },
+      { name: "Omen of Secret Compartments", tier: "C" },
+      { name: "Omen of the Ancients", tier: "C" },
+      { name: "Omen of the Blackblooded", tier: "C" },
+      { name: "Omen of the Blessed", tier: "C" },
+      { name: "Omen of the Hunt", tier: "C" },
+      { name: "Omen of the Liege", tier: "C" },
+      { name: "Omen of the Sovereign", tier: "C" }
+    ];
+
+    function filterOmens() {
+      const q = (document.getElementById("omen-search").value || "").trim().toLowerCase();
+      const grid = document.getElementById("omen-grid");
+      const items = LIVE_OMENS.filter(o => o.name.toLowerCase().includes(q));
+      if (!items.length) {
+        grid.innerHTML = '<span style="color:var(--coral);font-size:0.84rem;">No matching live 1.0 Omen. Remember: Chaotic Rarity/Quantity/Monsters/Effectiveness, Corruption, and Recombination are removed.</span>';
+        return;
+      }
+      grid.innerHTML = items.map(o => {
+        const cls = o.tier === "S" ? "tag-est" : o.tier === "A" ? "tag-amethyst" : o.tier === "B" ? "tag-data" : "";
+        return `<span class="tag ${cls}" style="padding:0.28rem 0.62rem;font-size:0.75rem;">[${o.tier}] ${o.name}</span>`;
+      }).join("");
+    }
+
+    // Tabs
+    function switchTab(btn, panelId) {
+      const bar = btn.parentElement;
+      bar.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const section = bar.parentElement;
+      section.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      document.getElementById(panelId).classList.add("active");
+    }
+
+    // Toast + Copy
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+    }
+    function copyText(text, btn) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast("Copied to clipboard!"));
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        showToast("Copied to clipboard!");
+      }
+      if (btn) {
+        const prev = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = prev; }, 1200);
+      }
+    }
+
+    // Profit Calculator
+    const num = id => Math.max(0, parseFloat(document.getElementById(id).value) || 0);
+    function fmtNum(n, d = 2) {
+      return n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+    }
+    function applyProfitPreset(mode) {
+      const sets = {
+        budget: { tribute: 11000, rerollCost: 650, rerolls: 6, fof: "1.15", deferRed: 35, costMap: 0.25, audRate: 8, audVal: 1.80, omenRate: 0.22, omenVal: 3.50, misc: 0.45, mapsHr: 12 },
+        chain: { tribute: 22500, rerollCost: 600, rerolls: 12, fof: "1.15", deferRed: 40, costMap: 0.45, audRate: 12, audVal: 1.80, omenRate: 0.45, omenVal: 4.20, misc: 0.90, mapsHr: 10 },
+        invested: { tribute: 30000, rerollCost: 550, rerolls: 12, fof: "1.10", deferRed: 50, costMap: 1.15, audRate: 16, audVal: 1.80, omenRate: 0.72, omenVal: 4.50, misc: 1.35, mapsHr: 9 }
+      };
+      const s = sets[mode];
+      if (!s) return;
+      document.getElementById("calc-tribute").value = s.tribute;
+      document.getElementById("calc-reroll-cost").value = s.rerollCost;
+      document.getElementById("calc-rerolls").value = s.rerolls;
+      document.getElementById("calc-fof").value = s.fof;
+      document.getElementById("calc-defer-red").value = s.deferRed;
+      document.getElementById("calc-cost-map").value = s.costMap;
+      document.getElementById("calc-aud-rate").value = s.audRate;
+      document.getElementById("calc-aud-val").value = s.audVal;
+      document.getElementById("calc-omen-rate").value = s.omenRate;
+      document.getElementById("calc-omen-val").value = s.omenVal;
+      document.getElementById("calc-misc-div").value = s.misc;
+      document.getElementById("calc-maps-hr").value = s.mapsHr;
+      recalcProfit();
+    }
+
+    function recalcProfit() {
+      const exPerDiv = Math.max(1, num("calc-ex-per-div"));
+      const mapsHr = num("calc-maps-hr");
+      const tribute = num("calc-tribute");
+      const rerollCost = num("calc-reroll-cost");
+      const rerolls = num("calc-rerolls");
+      const fofMult = parseFloat(document.getElementById("calc-fof").value) || 1.15;
+      const deferRed = Math.min(80, num("calc-defer-red")) / 100;
+      const costMap = num("calc-cost-map");
+      const audEv = (num("calc-aud-rate") / 100) * num("calc-aud-val");
+      const omenEv = num("calc-omen-rate") * num("calc-omen-val");
+      const misc = num("calc-misc-div");
+
+      const grossMap = audEv + omenEv + misc;
+      const netMap = grossMap - costMap;
+      const netHr = netMap * mapsHr;
+      const margin = grossMap > 0 ? (netMap / grossMap) * 100 : 0;
+
+      const rerollSpend = rerollCost * rerolls;
+      const tribLeft = tribute - rerollSpend;
+      const buffer = Math.round(2200 * fofMult * (1 - deferRed));
+      const stopFloor = buffer + Math.round(rerollCost);
+
+      const bigEl = document.getElementById("out-net-hr");
+      bigEl.textContent = `${netHr >= 0 ? "" : ""}${fmtNum(netHr, 2)} div/hr`;
+      bigEl.classList.toggle("neg", netHr < 0);
+      document.getElementById("out-net-ex-hr").textContent = `${Math.round(netHr * exPerDiv).toLocaleString("en-US")} ex/hr \u2022 ${fmtNum(netMap, 2)} div/map net`;
+      document.getElementById("out-gross-map").textContent = `${fmtNum(grossMap, 2)} div`;
+      document.getElementById("out-cost-map").textContent = `${fmtNum(costMap, 2)} div`;
+      document.getElementById("out-margin").textContent = `${Math.round(margin)}%`;
+      document.getElementById("out-reroll-spend").textContent = `${Math.round(rerollSpend).toLocaleString("en-US")}`;
+      const leftEl = document.getElementById("out-tribute-left");
+      leftEl.textContent = `${Math.round(tribLeft).toLocaleString("en-US")}`;
+      leftEl.className = "v " + (tribLeft >= buffer ? "jade" : "coral");
+      document.getElementById("out-buffer").textContent = `${buffer.toLocaleString("en-US")}`;
+      document.getElementById("out-stop-floor").textContent = `${stopFloor.toLocaleString("en-US")}`;
+
+      const note = document.getElementById("out-health-note");
+      if (tribLeft < buffer) {
+        note.className = "callout danger";
+        note.innerHTML = `<strong>Buffer Warning:</strong> After ${rerolls} rerolls you only have <strong>${Math.round(tribLeft).toLocaleString("en-US")}</strong> Tribute left — below your <strong>${buffer.toLocaleString("en-US")}</strong> deferral buffer. Reduce rerolls or add a cost-reducer tablet.`;
+      } else {
+        note.className = "callout jade";
+        note.innerHTML = `<strong>Healthy Margin:</strong> You keep <strong>${Math.round(tribLeft - buffer).toLocaleString("en-US")}</strong> Tribute above your safety buffer for buying high-value favours or offering to the King.`;
+      }
+    }
+
+    // Boss EV Calculator
+    function recalcBoss() {
+      const entry = num("ev-entry");
+      const mins = Math.max(0.5, num("ev-mins"));
+      const chase = (num("ev-prag-rate") / 100) * num("ev-prag-val");
+      const sec = (num("ev-sec-rate") / 100) * num("ev-sec-val");
+      const curr = num("ev-curr");
+      const atlasBonus = num("ev-atlas-bonus");
+
+      const gross = chase + sec + curr + atlasBonus;
+      const net = gross - entry;
+      const hr = net * (60 / mins);
+
+      const gEl = document.getElementById("ev-gross");
+      gEl.textContent = `${fmtNum(gross, 2)} div`;
+      gEl.classList.toggle("neg", net < 0);
+      document.getElementById("ev-net-sub").textContent = `Net vs Sell: ${net >= 0 ? "+" : ""}${fmtNum(net, 2)} div/run \u2022 ${fmtNum(hr, 2)} div/hr`;
+      document.getElementById("ev-out-entry").textContent = `${fmtNum(entry, 2)} div`;
+      document.getElementById("ev-out-chase").textContent = `${fmtNum(chase, 2)} div`;
+      document.getElementById("ev-out-sec").textContent = `${fmtNum(sec, 2)} div`;
+      document.getElementById("ev-out-be").textContent = `${fmtNum(entry, 2)} div`;
+
+      const vEl = document.getElementById("ev-verdict");
+      if (net >= 0) {
+        vEl.textContent = "RUN";
+        vEl.className = "verdict run";
+      } else {
+        vEl.textContent = "SELL INVITATION";
+        vEl.className = "verdict sell";
+      }
+    }
+
+    // Checklist localStorage
+    const CHK_KEY = "exile-mcp-ritual-manual-v1";
+    function loadChecklist() {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(CHK_KEY) || "{}"); } catch (_) {}
+      const boxes = document.querySelectorAll('input[data-chk]');
+      boxes.forEach(cb => {
+        cb.checked = !!saved[cb.dataset.chk];
+        cb.closest(".chk-item").classList.toggle("done", cb.checked);
+        cb.addEventListener("change", () => {
+          saved[cb.dataset.chk] = cb.checked;
+          cb.closest(".chk-item").classList.toggle("done", cb.checked);
+          try { localStorage.setItem(CHK_KEY, JSON.stringify(saved)); } catch (_) {}
+          updateChecklistProgress();
+        });
+      });
+      updateChecklistProgress();
+    }
+    function updateChecklistProgress() {
+      const boxes = document.querySelectorAll('input[data-chk]');
+      const done = [...boxes].filter(b => b.checked).length;
+      const pct = boxes.length ? (done / boxes.length) * 100 : 0;
+      document.getElementById("chk-count").textContent = `${done} / ${boxes.length} completed`;
+      document.getElementById("chk-progress").style.width = `${pct}%`;
+    }
+    function resetChecklist() {
+      try { localStorage.removeItem(CHK_KEY); } catch (_) {}
+      document.querySelectorAll('input[data-chk]').forEach(cb => {
+        cb.checked = false;
+        cb.closest(".chk-item").classList.remove("done");
+      });
+      updateChecklistProgress();
+      showToast("Checklist reset");
+    }
+
+    // Wire inputs & init
+    document.querySelectorAll("#calculator input, #calculator select").forEach(el => {
+      el.addEventListener("input", recalcProfit);
+      el.addEventListener("change", recalcProfit);
+    });
+    document.querySelectorAll("#boss input").forEach(el => {
+      el.addEventListener("input", recalcBoss);
+    });
+    filterOmens();
+    recalcProfit();
+    recalcBoss();
+    loadChecklist();
+  </script>
+</body>
+</html>

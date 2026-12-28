@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>35% MS 2-Socket Boots &amp; Endgame ES/EV Body Armour Field Manual — PoE2 1.0.1</title>
+  <meta name="description" content="Complete PoE2 1.0.1 Boots &amp; Body Armour crafting field manual with interactive Deterministic Omen vs Essence of Horror (+60% Socketed Augment Effect) vs Omen of Putrefaction (18-Choice Gamble) EV Comparator, ilvl 65 vs 82+ sweetspots, and Quality &amp; 2-Socket pre-corrupt checklist." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --forge-deep: #0e0e18;
+      --obsidian-hull: #131320;
+      --obsidian-raised: #1a1a2c;
+      --seam-edge: #2a2a42;
+      --seam-bright: #3f3d5e;
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --amber: #f0a848;
+      --amber-bright: #ffc875;
+      --amber-dim: rgba(240, 168, 72, 0.14);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --coral: #f07167;
+      --coral-dim: rgba(240, 113, 103, 0.14);
+      --steel: #8cb4ff;
+      --steel-dim: rgba(140, 180, 255, 0.12);
+      --parchment: #f3ecdd;
+      --ash: #a5a0b8;
+      --muted: #7d7894;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; background: var(--void-ink); color: var(--parchment); font-family: var(--font-body); line-height: 1.62; -webkit-font-smoothing: antialiased; }
+    body {
+      margin: 0; padding-bottom: 5rem;
+      background:
+        radial-gradient(ellipse 80% 42% at 18% -6%, rgba(140, 180, 255, 0.10), transparent 58%),
+        radial-gradient(ellipse 70% 40% at 86% 12%, rgba(240, 168, 72, 0.08), transparent 55%),
+        radial-gradient(ellipse 65% 45% at 50% 62%, rgba(214, 173, 96, 0.04), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+    }
+    a { color: var(--gold-bright); text-decoration: none; }
+    a:hover { color: #ffebc0; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar { position: sticky; top: 40px; z-index: 40; backdrop-filter: blur(14px); background: rgba(8, 8, 14, 0.9); border-bottom: 1px solid var(--seam-edge); }
+    .topbar-inner { max-width: var(--max-w); margin: 0 auto; padding: 0.7rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .brand { display: flex; align-items: center; gap: 0.65rem; font-family: var(--font-display); font-weight: 700; letter-spacing: 0.06em; font-size: 0.92rem; color: var(--parchment); white-space: nowrap; }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 0.25rem 0.85rem; font-size: 0.78rem; font-weight: 500; }
+    .nav-links a { color: var(--ash); padding: 0.2rem 0; border-bottom: 1px solid transparent; }
+    .nav-links a:hover { color: var(--gold-bright); border-bottom-color: var(--amber); }
+    .patch-pill { font-family: var(--font-mono); font-size: 0.7rem; padding: 0.25rem 0.6rem; border-radius: 999px; border: 1px solid rgba(88, 214, 163, 0.45); background: var(--jade-dim); color: var(--jade); white-space: nowrap; }
+
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--seam-edge); }
+    .hero-bg {
+      position: absolute; inset: 0;
+      background:
+        linear-gradient(180deg, rgba(8, 8, 14, 0.26) 0%, rgba(8, 8, 14, 0.8) 62%, rgba(8, 8, 14, 0.99) 100%),
+        radial-gradient(circle at 76% 30%, rgba(240, 168, 72, 0.17) 0%, rgba(140, 180, 255, 0.10) 30%, transparent 56%),
+        repeating-linear-gradient(135deg, rgba(214, 173, 96, 0.025) 0 1px, transparent 1px 28px),
+        linear-gradient(125deg, #0f111c 0%, #0b0b13 55%, #171210 100%);
+    }
+    .hero-inner { position: relative; max-width: var(--max-w); margin: 0 auto; padding: 4.1rem 1.25rem 3rem; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.15rem; }
+    .kicker { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; padding: 0.28rem 0.72rem; border-radius: 999px; border: 1px solid rgba(214, 173, 96, 0.45); background: rgba(8, 8, 14, 0.75); color: var(--gold-bright); }
+    .kicker.jade { border-color: rgba(88, 214, 163, 0.45); color: var(--jade); background: rgba(88, 214, 163, 0.08); }
+    .kicker.coral { border-color: rgba(240, 113, 103, 0.48); color: var(--coral); background: rgba(240, 113, 103, 0.08); }
+    .hero h1 { font-family: var(--font-display); font-size: clamp(2.05rem, 4.2vw, 3.4rem); font-weight: 800; line-height: 1.07; letter-spacing: 0.02em; margin: 0 0 0.95rem; max-width: 22ch; color: #fcf6ea; text-shadow: 0 8px 34px rgba(0, 0, 0, 0.75); }
+    .hero-sub { font-size: 1.03rem; color: #ded7c8; max-width: 68ch; margin: 0 0 1.65rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.3rem; }
+    .btn { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.87rem; font-weight: 600; padding: 0.65rem 1.15rem; border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer; font-family: var(--font-body); }
+    .btn-primary { background: linear-gradient(180deg, #f3b359 0%, #c6872e 100%); color: #161006; border-color: #ffd799; }
+    .btn-ghost { background: rgba(19, 19, 32, 0.86); color: var(--parchment); border-color: var(--seam-bright); }
+    .btn-sm { padding: 0.42rem 0.78rem; font-size: 0.78rem; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 0.85rem; }
+    .kpi-card { background: rgba(14, 14, 24, 0.84); border: 1px solid var(--seam-edge); border-radius: var(--radius); padding: 0.95rem 1.1rem; }
+    .kpi-label { font-family: var(--font-mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ash); margin-bottom: 0.25rem; }
+    .kpi-val { font-family: var(--font-display); font-size: 1.48rem; font-weight: 700; color: var(--gold-bright); line-height: 1.15; }
+    .kpi-val.jade { color: var(--jade); }
+    .kpi-val.coral { color: var(--coral); }
+    .kpi-note { font-size: 0.76rem; color: var(--muted); margin-top: 0.2rem; }
+
+    main { max-width: var(--max-w); margin: 0 auto; padding: 2.5rem 1.25rem 2rem; }
+    section { margin-bottom: 3.4rem; scroll-margin-top: 4.8rem; }
+    .sec-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1.25rem; border-bottom: 1px solid var(--seam-edge); padding-bottom: 0.7rem; margin-bottom: 1.35rem; }
+    .sec-kicker { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--amber); display: block; margin-bottom: 0.2rem; }
+    .sec-head h2 { font-family: var(--font-display); font-size: clamp(1.38rem, 2.5vw, 1.9rem); margin: 0; color: #fbf4e6; letter-spacing: 0.02em; }
+    .sec-sub { font-size: 0.88rem; color: var(--ash); max-width: 58ch; margin: 0; }
+
+    .panel { background: linear-gradient(180deg, rgba(22, 22, 36, 0.94) 0%, rgba(15, 15, 25, 0.96) 100%); border: 1px solid var(--seam-edge); border-radius: var(--radius); padding: 1.25rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    @media (max-width: 960px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .nav-links { display: none; } }
+
+    .callout { border-radius: var(--radius); padding: 1rem 1.15rem; border: 1px solid var(--seam-edge); background: var(--obsidian-hull); margin-bottom: 1rem; font-size: 0.9rem; }
+    .callout.gold { border-left: 3px solid var(--gold); background: rgba(214, 173, 96, 0.06); }
+    .callout.coral { border-left: 3px solid var(--coral); background: rgba(240, 113, 103, 0.07); }
+    .callout strong { color: #fff8ea; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--seam-edge); border-radius: var(--radius); background: var(--obsidian-hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    thead th { text-align: left; font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--gold); background: rgba(26, 26, 44, 0.9); padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--seam-bright); white-space: nowrap; }
+    tbody td { padding: 0.72rem 0.9rem; border-bottom: 1px solid rgba(42, 42, 66, 0.65); vertical-align: top; color: var(--parchment); }
+    tbody tr:last-child td { border-bottom: none; }
+    .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    .tag { display: inline-block; font-family: var(--font-mono); font-size: 0.67rem; padding: 0.16rem 0.5rem; border-radius: 999px; border: 1px solid var(--seam-bright); color: var(--ash); white-space: nowrap; }
+    .tag-jade { border-color: rgba(88, 214, 163, 0.45); color: var(--jade); background: var(--jade-dim); }
+    .tag-gold { border-color: rgba(214, 173, 96, 0.45); color: var(--gold-bright); background: var(--gold-dim); }
+    .tag-amber { border-color: rgba(240, 168, 72, 0.48); color: var(--amber-bright); background: var(--amber-dim); }
+    .tag-coral { border-color: rgba(240, 113, 103, 0.48); color: var(--coral); background: var(--coral-dim); }
+
+    .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 1.1rem; }
+    @media (max-width: 820px) { .form-grid { grid-template-columns: 1fr; } }
+    .field label { display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; color: var(--ash); margin-bottom: 0.28rem; }
+    .field label span.unit { font-family: var(--font-mono); font-size: 0.68rem; color: var(--gold); }
+    .field input[type="number"], .field select { width: 100%; background: #0b0b13; border: 1px solid var(--seam-bright); border-radius: var(--radius-sm); padding: 0.5rem 0.68rem; color: var(--parchment); font-family: var(--font-mono); font-size: 0.86rem; }
+
+    .route-card { background: #0b0b13; border: 1px solid var(--seam-bright); border-radius: var(--radius); padding: 1.1rem; display: flex; flex-direction: column; gap: 0.55rem; }
+    .route-card.winner { border-color: var(--jade); box-shadow: 0 0 0 1px rgba(88, 214, 163, 0.35), 0 8px 28px rgba(88, 214, 163, 0.08); }
+    .route-card h3 { font-family: var(--font-display); font-size: 1.05rem; margin: 0; color: #fcf5e7; }
+    .stat-row { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 0.42rem; border-bottom: 1px solid rgba(42, 42, 66, 0.55); font-size: 0.83rem; }
+    .stat-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .stat-row .k { color: var(--ash); }
+    .stat-row .v { font-family: var(--font-mono); font-weight: 600; color: var(--parchment); }
+    .stat-row .v.jade { color: var(--jade); }
+    .stat-row .v.coral { color: var(--coral); }
+    .stat-row .v.gold { color: var(--gold-bright); }
+    .bar-track { height: 10px; background: #171726; border-radius: 999px; overflow: hidden; border: 1px solid var(--seam-edge); }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    .step-card { background: var(--obsidian-hull); border: 1px solid var(--seam-edge); border-radius: var(--radius); padding: 1.15rem 1.25rem; margin-bottom: 0.9rem; }
+    .step-header { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.55rem; }
+    .step-num { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-mono); font-weight: 700; font-size: 0.82rem; background: var(--gold-dim); border: 1px solid var(--gold); color: var(--gold-bright); flex: none; }
+    .step-header h3 { font-family: var(--font-display); font-size: 1.08rem; margin: 0; color: #fcf4e5; }
+
+    .regex-box { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; background: #08080e; border: 1px solid var(--seam-bright); border-radius: var(--radius-sm); padding: 0.58rem 0.75rem; }
+    .regex-str { font-family: var(--font-mono); font-size: 0.8rem; color: var(--jade); word-break: break-all; }
+    .copy-btn { background: var(--obsidian-raised); border: 1px solid var(--gold); color: var(--gold-bright); border-radius: 6px; padding: 0.34rem 0.72rem; font-family: var(--font-mono); font-size: 0.72rem; cursor: pointer; white-space: nowrap; }
+    .copy-btn.copied { border-color: var(--jade); color: var(--jade); background: var(--jade-dim); }
+    .trade-card { background: var(--obsidian-hull); border: 1px solid var(--seam-edge); border-radius: var(--radius-sm); padding: 0.85rem 1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.65rem; }
+    .trade-card h4 { margin: 0 0 0.2rem; font-size: 0.9rem; color: #fcf5e7; }
+    .trade-card p { margin: 0; font-size: 0.78rem; color: var(--ash); }
+    .trade-link { display: inline-flex; align-items: center; justify-content: space-between; padding: 0.42rem 0.75rem; border-radius: 6px; font-size: 0.78rem; font-weight: 600; border: 1px solid rgba(88, 214, 163, 0.42); color: var(--jade); background: #0d0d17; }
+
+    .check-item { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.72rem 0.85rem; border-radius: var(--radius-sm); background: rgba(11, 11, 19, 0.72); border: 1px solid var(--seam-edge); margin-bottom: 0.5rem; cursor: pointer; }
+    .check-item input { margin-top: 0.22rem; accent-color: var(--jade); width: 17px; height: 17px; flex: none; }
+    .check-item.done { opacity: 0.65; border-color: rgba(88, 214, 163, 0.35); }
+    .check-item.done .ci-title { text-decoration: line-through; color: var(--jade); }
+    .ci-title { display: block; font-weight: 600; font-size: 0.88rem; color: var(--parchment); }
+    .ci-desc { display: block; font-size: 0.78rem; color: var(--ash); margin-top: 0.1rem; }
+
+    .trap-card { background: rgba(240, 113, 103, 0.05); border: 1px solid rgba(240, 113, 103, 0.3); border-radius: var(--radius-sm); padding: 0.9rem 1rem; }
+    .trap-card h4 { margin: 0 0 0.28rem; font-size: 0.89rem; color: #ffb3ad; }
+    .trap-card p { margin: 0; font-size: 0.82rem; color: #dfd6d0; }
+
+    footer { max-width: var(--max-w); margin: 0 auto; padding: 1.5rem 1.25rem 0.5rem; border-top: 1px solid var(--seam-edge); color: var(--muted); font-size: 0.78rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar { position: sticky; top: 0; z-index: 100; height: 40px; width: 100%; background: rgba(7, 7, 11, 0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(214, 173, 96, 0.24); font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; }
+    #exile-global-topbar .egb-inner { max-width: 1240px; height: 100%; margin: 0 auto; padding: 0 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    #exile-global-topbar .egb-brand { display: inline-flex; align-items: center; gap: 0.45rem; color: #f3ecdd; text-decoration: none; font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.08em; white-space: nowrap; flex: none; }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav { display: flex; align-items: center; gap: 0.15rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -ms-overflow-style: none; }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a { display: inline-flex; align-items: center; padding: 0.24rem 0.58rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500; color: #a7a2b8; text-decoration: none; transition: color 0.15s ease, background-color 0.15s ease; }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/" class="egb-active" aria-current="page">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" stroke="#d6ad60" stroke-width="1.6" fill="rgba(240,168,72,0.16)"/>
+          <circle cx="12" cy="12" r="2.2" fill="#8cb4ff"/>
+        </svg>
+        <span>35% MS Boots &amp; ES/EV Body Armour</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#comparator">EV Comparator</a>
+        <a href="#ilvl">ilvl 65 vs 82+</a>
+        <a href="#steps">Step-by-Step</a>
+        <a href="#regex">Regex &amp; Trade2</a>
+        <a href="#checklist">Checklist</a>
+        <a href="#traps">Pre-Corrupt Traps</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.1 Verified</span>
+    </div>
+  </header>
+
+  <section class="hero" id="top">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="hero-badges">
+        <span class="kicker">Essence of Horror (+60% Socketed Effect)</span>
+        <span class="kicker">Perfect Essence of Seeking</span>
+        <span class="kicker coral">Omen of Putrefaction · 18-Choice Gamble</span>
+      </div>
+      <h1>35% MS 2-Socket Boots &amp; Endgame ES/EV Body Armour</h1>
+      <p class="hero-sub">
+        Compare all three live PoE 2 (1.0.1) armour routes side-by-side: the <strong>Deterministic Omen Route</strong>, the high-ceiling <strong><code>Essence of Horror</code> (+60% Socketed Augment Effect)</strong> boot craft, and the high-variance <strong><code>Omen of Putrefaction</code> 18-Choice Desecrate Gamble</strong>. Plus the exact <code>ilvl 65</code> vs <code>82+</code> sweetspots and mandatory <strong>Quality + 2 Sockets BEFORE Vaal Orb</strong> rule.
+      </p>
+      <div class="hero-cta-row">
+        <a href="#comparator" class="btn btn-primary">Compare All 3 Routes Live</a>
+        <a href="#traps" class="btn btn-ghost">Pre-Corrupt Warning</a>
+        <a href="/crafting/" class="btn btn-ghost">All Crafting Manuals</a>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Boot Speed Ceiling</div>
+          <div class="kpi-val jade">35% MS + 2 Sock</div>
+          <div class="kpi-note">T1 Move Speed requires ilvl 82+; 2 sockets before corrupting!</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Essence of Horror</div>
+          <div class="kpi-val">+60% Socketed</div>
+          <div class="kpi-note">Massive scaling with Farrul's Rune of the Chase / defence runes</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Omen of Putrefaction</div>
+          <div class="kpi-val coral">18-Choice Gamble</div>
+          <div class="kpi-note">High-variance bulk reveal route — compare EV before slamming</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Body Armour Reforge</div>
+          <div class="kpi-val">Undying Hide</div>
+          <div class="kpi-note">Undying Hide Forgemark (minModLvl 50) + Bloodvial of Eldra suffix</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <div class="callout coral">
+      <strong>Mandatory Pre-Corrupt Warning — Quality &amp; 2 Sockets FIRST:</strong> Always apply <code>Armourer's Scrap</code> to <strong>20% quality</strong> and <code>Artificer's Orb</code> to <strong>2 sockets</strong> (Body Armour &amp; Boots) <strong>BEFORE</strong> applying a <code>Vaal Orb</code>. Once corrupted, a 0-socket or 1-socket pair of 35% MS boots loses half its value forever.
+    </div>
+
+    <section id="comparator">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">01 · Interactive 3-Way EV Comparator</span>
+          <h2>Deterministic Omen vs. Essence of Horror vs. Omen of Putrefaction</h2>
+        </div>
+        <p class="sec-sub">Plug in your current Conquerors of Wraeclast market prices to see which route wins on expected value per hit.</p>
+      </div>
+      <div class="panel">
+        <div class="form-grid">
+          <div class="field">
+            <label>Armour Slot</label>
+            <select id="aSlot" onchange="recalcArmour()">
+              <option value="boots">35% MS 2-Socket Boots (ilvl 82+)</option>
+              <option value="chest">Endgame ES/EV Body Armour (ilvl 82+)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Clean Base Cost <span class="unit">div</span></label>
+            <input type="number" id="aBase" min="0" step="0.5" value="2.5" oninput="recalcArmour()" />
+          </div>
+          <div class="field">
+            <label>ex per 1 div <span class="unit">ex/div</span></label>
+            <input type="number" id="aExDiv" min="1" step="10" value="320" oninput="recalcArmour()" />
+          </div>
+          <div class="field">
+            <label>Essence of Horror Cost <span class="unit">div</span></label>
+            <input type="number" id="aHorror" min="0" step="0.5" value="4.2" oninput="recalcArmour()" />
+          </div>
+          <div class="field">
+            <label>Omen of Putrefaction Cost <span class="unit">div</span></label>
+            <input type="number" id="aPutre" min="0" step="0.5" value="6.5" oninput="recalcArmour()" />
+          </div>
+          <div class="field">
+            <label>Finished Target Ask <span class="unit">div</span></label>
+            <input type="number" id="aAsk" min="0" step="1" value="32" oninput="recalcArmour()" />
+          </div>
+        </div>
+        <div class="grid-3" id="routeCards"></div>
+      </div>
+    </section>
+
+    <section id="ilvl">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">02 · Item Level Sweetspots</span>
+          <h2>ilvl 65 vs. ilvl 82+ Armour Mod-Pool Table</h2>
+        </div>
+        <p class="sec-sub">Know when to stop early for budget self-use versus committing to ilvl 82+ endgame bases.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Item Level</th>
+              <th>Boots Outcome</th>
+              <th>Body Armour Outcome</th>
+              <th>Best Lever</th>
+              <th>Verdict</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="num">ilvl 65–74</td>
+              <td>25–30% Movement Speed cap; lower Life/ES &amp; resists.</td>
+              <td>Mid-tier ES/EV prefixes; strong early-map survivability.</td>
+              <td><code>Undying Hide Forgemark</code> (skip high-cost omens)</td>
+              <td><span class="tag tag-amber">Budget / Alt Gear</span></td>
+            </tr>
+            <tr>
+              <td class="num">ilvl 75–81</td>
+              <td>Up to 30% MS + T2 Life/ES/EV; misses 35% ceiling.</td>
+              <td>High flat &amp; % ES/EV; misses absolute top T1 prefixes.</td>
+              <td><code>Greater Essence of Enhancement</code> / <code>Seeking</code></td>
+              <td><span class="tag tag-gold">Mid-Tier Value</span></td>
+            </tr>
+            <tr>
+              <td class="num">ilvl 82+</td>
+              <td><strong>Unlocks 35% Movement Speed</strong> + T1 Life/ES/EV + T1 resists.</td>
+              <td><strong>Unlocks T1 ES/EV Triple Prefixes</strong> + top Spirit / defence rolls.</td>
+              <td><code>Essence of Horror</code> / <code>Perfect Essence of Seeking</code> + <code>Omen of Abyssal Echoes</code></td>
+              <td><span class="tag tag-jade">Endgame Sweetspot</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="steps">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">03 · Field Blueprint</span>
+          <h2>Step-by-Step Boots &amp; Body Armour Route</h2>
+        </div>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">1</span><h3>Secure Clean ilvl 82+ Base &amp; Quality/Sockets Early</h3></div>
+        <p>Buy a non-corrupted ilvl 82+ ES/EV base (or pure ES / EV base for your build). Immediately hit <strong>20% Quality</strong> with <code>Armourer's Scrap</code> and roll maximum sockets (2 on Boots / 2 on Body Armour) with <code>Artificer's Orb</code> so you never forget before corrupting.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">2</span><h3>Build Defences or Speed Core (Essence of Horror vs. Deterministic)</h3></div>
+        <p>For <strong>Deterministic Boots</strong>, lock 35% Movement Speed + Life/ES prefix using <code>Omen of Sinistral Exaltation</code> and <code>Omen of Sinistral Necromancy</code> + <code>Ancient Rib</code>. For <strong>Socketed Effect Boots</strong>, apply <code>Essence of Horror</code> (+60% increased Effect of Socketed Augments) on a clean base and evaluate before committing more div. On Body Armour, <code>Perfect Essence of Seeking</code> or <code>Undying Hide Forgemark</code> (minModLvl 50) sets your high-floor defence core.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">3</span><h3>Suffix Finish: Dextral Exalt / Bloodvial of Eldra</h3></div>
+        <p>Finish resists, Life/ES regen, or Deflection Rating with <code>Omen of Dextral Exaltation</code> + <code>Perfect Exalted Orb</code>. If you have one dead suffix on an endgame Body Armour, <code>Bloodvial of Eldra</code> acts as your Conquerors suffix finisher (last step only; 1 reforge per item).</p>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">4</span><h3>Socket Runes BEFORE Optional Vaal Orb</h3></div>
+        <p>On 2-socket 35% MS boots, socket high-value movement/defence runes (such as <code>Farrul's Rune of the Chase</code> or resistance runes matching your build) before considering a corruption. Do <strong>not</strong> use a <code>Vaal Orb</code> unless the base already has 20% quality and 2 sockets.</p>
+      </div>
+    </section>
+
+    <section id="regex">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">04 · Stash &amp; Trade2</span>
+          <h2>Copyable Stash Regexes &amp; Exchange Links</h2>
+        </div>
+      </div>
+      <div class="grid-2" id="aRegexGrid" style="margin-bottom:1.4rem;"></div>
+      <div class="grid-3" id="aExchangeLinks"></div>
+    </section>
+
+    <section id="checklist">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">05 · Persistent Tracker</span>
+          <h2>Live Craft Checklist</h2>
+        </div>
+      </div>
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:0.85rem;">
+          <strong class="mono" style="font-size:0.86rem;color:var(--gold-bright);" id="aCheckSummary">0 / 6 Complete</strong>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="aResetChecks()">Reset Checklist</button>
+        </div>
+        <div class="bar-track" style="margin-bottom:1rem;"><div class="bar-fill" id="aCheckBar" style="width:0%;background:linear-gradient(90deg,var(--gold),var(--jade));"></div></div>
+        <div id="aChecklistBody"></div>
+      </div>
+    </section>
+
+    <section id="traps">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">06 · Failure Prevention</span>
+          <h2>Critical Armour Crafting Traps</h2>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="trap-card">
+          <h4>Trap 1: Corrupting Before 20% Quality &amp; 2 Sockets</h4>
+          <p>A <code>Vaal Orb</code> permanently locks quality and socket count. Always apply <code>Armourer's Scrap</code> (20%) and <code>Artificer's Orb</code> (2 sockets) first.</p>
+        </div>
+        <div class="trap-card">
+          <h4>Trap 2: Hunting 35% MS on an ilvl 78–81 Base</h4>
+          <p>35% Movement Speed strictly requires <strong>ilvl 82+</strong> boots. Lower ilvl boots cap at 30% MS regardless of currency spent.</p>
+        </div>
+        <div class="trap-card">
+          <h4>Trap 3: Treating Omen of Putrefaction as Deterministic</h4>
+          <p>The 18-choice <code>Omen of Putrefaction</code> gamble offers wide variance — treat it as an EV-compared lottery route, not a guaranteed outcome.</p>
+        </div>
+        <div class="trap-card">
+          <h4>Trap 4: Forgetting Bloodvial of Eldra Is Last-Step Only</h4>
+          <p>Complete your prefixes, Desecration, and 20% quality/sockets before using <code>Bloodvial of Eldra</code> on Body Armour.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Exile-MCP Field Manual · Patch 1.0.1 Conquerors of Wraeclast · Verified against <code>data/live-catalog-1.0.json</code> &amp; <code>VERIFIED_NON_EXCHANGE_1_0</code>.</span>
+    <span>All prices in <code>div</code> / <code>ex</code> are editable estimates.</span>
+  </footer>
+
+  <script>
+    function aVal(id) { return parseFloat(document.getElementById(id).value) || 0; }
+    function recalcArmour() {
+      const slot = document.getElementById('aSlot').value;
+      const base = aVal('aBase');
+      const exDiv = Math.max(1, aVal('aExDiv'));
+      const horror = aVal('aHorror');
+      const putre = aVal('aPutre');
+      const ask = aVal('aAsk');
+
+      const omensDiv = (104 + 763 + 668) / exDiv;
+      const routes = [
+        {
+          id: 'det',
+          title: 'Deterministic Omen Route',
+          sub: 'Sinistral Necromancy + Abyssal Echoes + Dextral Exalt',
+          cost: base + omensDiv + (slot === 'chest' ? 1.8 : 0.9),
+          hitProb: slot === 'boots' ? 0.56 : 0.52,
+          bail: base + 1.5,
+          variance: 'Low'
+        },
+        {
+          id: 'horror',
+          title: 'Essence of Horror (+60%)',
+          sub: '+60% Socketed Augment Effect high-ceiling play',
+          cost: base + horror + (omensDiv * 0.7),
+          hitProb: slot === 'boots' ? 0.44 : 0.36,
+          bail: base + 2.0,
+          variance: 'Medium'
+        },
+        {
+          id: 'putre',
+          title: 'Omen of Putrefaction (18-Choice)',
+          sub: 'High-variance bulk reveal gamble',
+          cost: base + putre + (668 / exDiv),
+          hitProb: slot === 'boots' ? 0.34 : 0.38,
+          bail: base + 1.0,
+          variance: 'High'
+        }
+      ].map(r => {
+        const evSell = r.hitProb * ask + (1 - r.hitProb) * r.bail;
+        const evProfit = evSell - r.cost;
+        return { ...r, evSell, evProfit };
+      });
+
+      const bestEV = Math.max(...routes.map(r => r.evProfit));
+      document.getElementById('routeCards').innerHTML = routes.map(r => {
+        const isWin = r.evProfit === bestEV;
+        const pct = ask > 0 ? Math.min(100, Math.max(8, (r.cost / ask) * 100)) : 100;
+        return `
+          <div class="route-card ${isWin ? 'winner' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
+              <span class="tag ${isWin ? 'tag-jade' : 'tag-gold'}">${isWin ? 'BEST EV' : r.variance + ' VAR'}</span>
+              <span class="mono" style="font-size:0.72rem;color:var(--ash);">${(r.hitProb * 100).toFixed(0)}% hit</span>
+            </div>
+            <h3>${r.title}</h3>
+            <p style="font-size:0.79rem;color:var(--ash);margin:0;">${r.sub}</p>
+            <div style="margin-top:0.35rem;">
+              <div class="stat-row"><span class="k">All-In Attempt Cost</span><span class="v">${r.cost.toFixed(2)} div</span></div>
+              <div class="stat-row"><span class="k">Expected Sale Value</span><span class="v gold">${r.evSell.toFixed(2)} div</span></div>
+              <div class="stat-row"><span class="k">Net EV / Craft</span><span class="v ${r.evProfit >= 0 ? 'jade' : 'coral'}">${r.evProfit >= 0 ? '+' : ''}${r.evProfit.toFixed(2)} div</span></div>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${isWin ? 'linear-gradient(90deg,var(--gold),var(--jade))' : 'var(--seam-bright)'};"></div></div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    const A_REGEXES = [
+      { label: 'Stash: 35% Movement Speed Boots', meta: 'ilvl 82+ hunt', rx: '"35% increased Movement Speed"' },
+      { label: 'Stash: 2-Socket Armour Bases', meta: 'Pre-corrupt check', rx: '"Sockets:.*S.*S"' },
+      { label: 'Stash: Horror & Seeking Essences', meta: 'Armour essence grab', rx: '"Essence of (?:Horror|Seeking)"' },
+      { label: 'Stash: Putrefaction / Echoes / Necromancy', meta: 'Armour omen kit', rx: '"Omen of (?:Putrefaction|Abyssal Echoes|Sinistral Necromancy|Dextral Exaltation)"' }
+    ];
+    document.getElementById('aRegexGrid').innerHTML = A_REGEXES.map((r, i) => `
+      <div class="panel" style="padding:0.95rem 1.05rem;">
+        <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-bottom:0.42rem;">
+          <strong style="font-size:0.86rem;color:#fbf3e6;">${r.label}</strong>
+          <span class="tag tag-jade">${r.meta}</span>
+        </div>
+        <div class="regex-box"><code class="regex-str" id="arx-${i}"></code><button type="button" class="copy-btn" onclick="copyARx(${i}, this)">Copy</button></div>
+      </div>
+    `).join('');
+    A_REGEXES.forEach((r, i) => { document.getElementById(`arx-${i}`).textContent = r.rx; });
+    function copyARx(i, btn) {
+      const txt = A_REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); });
+      btn.textContent = 'Copied!'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
+    const A_EXCH = [
+      { title: 'Essence of Horror ↔ div', desc: '+60% Socketed Augment Effect', slug: 'essence-of-horror', have: 'divine' },
+      { title: 'Perfect Essence of Seeking ↔ ex', desc: 'Endgame armour essence', slug: 'perfect-essence-of-seeking', have: 'exalted' },
+      { title: 'Omen of Putrefaction ↔ div', desc: '18-Choice Desecrate gamble', slug: 'omen-of-putrefaction', have: 'divine' },
+      { title: 'Ancient Rib ↔ div', desc: 'High-tier armour bone', slug: 'ancient-rib', have: 'divine' },
+      { title: 'Omen of Abyssal Echoes ↔ div', desc: 'Double Well of Souls reveal', slug: 'omen-of-abyssal-echoes', have: 'divine' },
+      { title: 'Farrul’s Rune of the Chase ↔ div', desc: 'Socketed movement speed rune', slug: 'farruls-rune-of-the-chase', have: 'divine' }
+    ].map(it => ({
+      title: it.title, desc: it.desc,
+      url: `https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=${encodeURIComponent(JSON.stringify({ exchange: { status: { option: 'online' }, want: [it.slug], have: [it.have] } }))}`
+    }));
+    document.getElementById('aExchangeLinks').innerHTML = A_EXCH.map(it => `
+      <div class="trade-card">
+        <div><h4>${it.title}</h4><p>${it.desc}</p></div>
+        <a class="trade-link" href="${it.url}" target="_blank" rel="noopener noreferrer"><span>Open on Trade2</span><span aria-hidden="true">&#8599;</span></a>
+      </div>
+    `).join('');
+
+    const A_CHECK_KEY = 'exile_mcp_boots_body_armour_v1';
+    const A_CHECKS = [
+      { title: '1. Verify ilvl 82+ clean base (for 35% MS / T1 ES/EV)', desc: 'Lower ilvl boots hard-cap at 30% MS.' },
+      { title: '2. Apply Armourer’s Scrap to 20% Quality', desc: 'Mandatory BEFORE any Vaal Orb.' },
+      { title: '3. Apply Artificer’s Orb to 2 Sockets', desc: 'Locks full rune value before corrupting.' },
+      { title: '4. Run chosen route (Deterministic / Horror / Putrefaction)', desc: 'Check live EV comparator above first.' },
+      { title: '5. Finish suffixes (Dextral Exalt / Bloodvial of Eldra)', desc: 'Bloodvial of Eldra strictly as the last step.' },
+      { title: '6. Socket runes BEFORE optional Vaal Orb', desc: 'Never corrupt an unsocketed or 0-quality endgame piece.' }
+    ];
+    function aLoad() { try { return JSON.parse(localStorage.getItem(A_CHECK_KEY) || '{}'); } catch { return {}; } }
+    function aSave(s) { try { localStorage.setItem(A_CHECK_KEY, JSON.stringify(s)); } catch {} }
+    function renderAChecks() {
+      const s = aLoad();
+      const done = A_CHECKS.filter((_, i) => s[i]).length;
+      document.getElementById('aCheckSummary').textContent = `${done} / ${A_CHECKS.length} Complete`;
+      document.getElementById('aCheckBar').style.width = `${(done / A_CHECKS.length) * 100}%`;
+      document.getElementById('aChecklistBody').innerHTML = A_CHECKS.map((it, i) => `
+        <label class="check-item ${s[i] ? 'done' : ''}">
+          <input type="checkbox" ${s[i] ? 'checked' : ''} onchange="aToggle(${i}, this.checked)" />
+          <span><span class="ci-title">${it.title}</span><span class="ci-desc">${it.desc}</span></span>
+        </label>
+      `).join('');
+    }
+    function aToggle(i, c) { const s = aLoad(); s[i] = c; aSave(s); renderAChecks(); }
+    function aResetChecks() { aSave({}); renderAChecks(); }
+
+    recalcArmour();
+    renderAChecks();
+  </script>
+</body>
+</html>

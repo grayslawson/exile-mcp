@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spirit 0/1 Knapsack &amp; Rune/Resist Gap Solver — exile-mcp</title>
+  <meta name="description" content="Exact 0/1 knapsack DP solver for Path of Exile 2 (1.0) Spirit reservations plus verified live-catalog Rune &amp; Soul Core resist/attribute gap solver.">
+  <meta name="theme-color" content="#08080e">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    :root {
+      --bg-obsidian: #08080e;
+      --bg-panel: #10111a;
+      --brass: #d6ad60;
+      --brass-bright: #f2c977;
+      --desecrated: #5ad2c5;
+      --danger: #e04f7f;
+      --safe: #58d6a3;
+    }
+    body { background-color: var(--bg-obsidian); }
+    .tool-page { padding-block: 7rem 4rem; }
+    .tool-head { max-width: 58rem; margin-bottom: 1.5rem; }
+    .tool-sub { color: var(--parchment-dim); font-size: 1.02rem; margin: 0.9rem 0 0; }
+    .tab-bar { display: inline-flex; gap: 0.4rem; padding: 0.35rem; border-radius: 999px; background: var(--bg-panel); border: 1px solid var(--gold-line); margin-bottom: 1.25rem; }
+    .tab-btn {
+      padding: 0.5rem 1.05rem; border-radius: 999px; border: 0; background: transparent;
+      color: var(--parchment-dim); font-size: 0.85rem; font-weight: 600; cursor: pointer;
+    }
+    .tab-btn.is-active { background: var(--gold-soft); color: var(--brass-bright); box-shadow: inset 0 0 0 1px var(--gold-line-strong); }
+    .tab-pane { display: none; }
+    .tab-pane.is-active { display: block; }
+    .panel { background: var(--bg-panel); border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); padding: 1.25rem; }
+    .panel-gold { border-color: var(--gold-line); }
+    .panel h2 { font-family: var(--font-display); font-size: 1.12rem; color: var(--brass-bright); margin: 0 0 0.75rem; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1.15fr; gap: 1.15rem; align-items: start; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.65rem; }
+    .field label { display: block; font-family: var(--font-mono); font-size: 0.69rem; color: var(--stone); margin-bottom: 0.25rem; }
+    .field input, .field select {
+      width: 100%; padding: 0.48rem 0.6rem; border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong); background: #06070c; color: var(--parchment);
+      font-family: var(--font-mono); font-size: 0.86rem;
+    }
+    .primary-btn {
+      padding: 0.6rem 1.25rem; border-radius: 999px; border: 1px solid var(--brass);
+      background: linear-gradient(135deg, rgba(214,173,96,0.24), rgba(242,201,119,0.12));
+      color: var(--brass-bright); font-size: 0.85rem; font-weight: 700; cursor: pointer;
+    }
+    .primary-btn:hover { background: linear-gradient(135deg, rgba(214,173,96,0.36), rgba(242,201,119,0.22)); }
+    .chip {
+      padding: 0.32rem 0.72rem; border-radius: 999px; border: 1px solid var(--hairline-strong);
+      background: rgba(8, 8, 14, 0.65); color: var(--parchment-dim); font-size: 0.78rem; font-weight: 500; cursor: pointer;
+    }
+    .chip.is-active { background: var(--gold-soft); border-color: var(--gold-line-strong); color: var(--brass-bright); font-weight: 600; }
+    .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.55rem; margin-top: 0.85rem; }
+    .kpi { padding: 0.6rem 0.75rem; border-radius: var(--radius-sm); background: #070810; border: 1px solid var(--hairline); }
+    .kpi-label { font-family: var(--font-mono); font-size: 0.65rem; color: var(--stone-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-val { font-family: var(--font-mono); font-size: 0.96rem; font-weight: 700; color: var(--parchment); margin-top: 0.12rem; }
+    .bar-bg { height: 10px; border-radius: 999px; background: #06070c; border: 1px solid var(--hairline); overflow: hidden; margin-top: 0.6rem; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+    .skill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.45rem; margin-top: 0.75rem; max-height: 410px; overflow-y: auto; padding-right: 0.25rem; }
+    .skill-card {
+      display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.55rem 0.65rem;
+      border-radius: var(--radius-sm); border: 1px solid var(--hairline); background: #070810; cursor: pointer;
+    }
+    .skill-card.is-picked { border-color: rgba(88,214,163,0.55); background: rgba(88,214,163,0.08); }
+    .skill-card input { margin-top: 0.2rem; accent-color: var(--brass); }
+    .skill-name { font-size: 0.82rem; font-weight: 600; color: var(--parchment); }
+    .skill-meta { font-family: var(--font-mono); font-size: 0.69rem; color: var(--stone); margin-top: 0.1rem; }
+    .callout {
+      padding: 0.72rem 0.88rem; border-radius: var(--radius-sm); font-size: 0.84rem; line-height: 1.5;
+      border: 1px solid var(--hairline); background: #070810; color: var(--parchment-dim); margin-top: 0.8rem;
+    }
+    .callout.safe { border-color: rgba(88,214,163,0.4); background: rgba(88,214,163,0.07); color: #d6f8ea; }
+    .callout.warn { border-color: rgba(214,173,96,0.45); background: rgba(214,173,96,0.08); color: #f7e4b9; }
+    .callout.danger { border-color: rgba(224,79,127,0.45); background: rgba(224,79,127,0.09); color: #ffd6e4; }
+    .res-row { display: grid; grid-template-columns: 82px 1fr 78px; align-items: center; gap: 0.65rem; margin-top: 0.55rem; }
+    .res-label { font-family: var(--font-mono); font-size: 0.78rem; color: var(--parchment); }
+    .socket-list { list-style: none; padding: 0; margin: 0.7rem 0 0; display: grid; gap: 0.42rem; }
+    .socket-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
+      padding: 0.55rem 0.75rem; border-radius: var(--radius-sm); background: #070810; border: 1px solid var(--hairline);
+      font-size: 0.84rem;
+    }
+    .badge {
+      font-family: var(--font-mono); font-size: 0.67rem; font-weight: 700; padding: 0.16rem 0.48rem;
+      border-radius: 999px; border: 1px solid var(--hairline-strong); color: var(--stone);
+    }
+    .badge.safe { color: var(--safe); border-color: rgba(88,214,163,0.45); background: rgba(88,214,163,0.1); }
+    .badge.warn { color: var(--brass-bright); border-color: rgba(242,201,119,0.45); background: rgba(214,173,96,0.12); }
+    .badge.desecrated { color: var(--desecrated); border-color: rgba(90,210,197,0.45); background: rgba(90,210,197,0.1); }
+    .nav-links a[aria-current="page"] { color: var(--gold-bright); background: rgba(214, 173, 96, 0.12); }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#main">Skip to Spirit &amp; Rune solver</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/regex/" role="menuitem">
+              <strong>Waystone Regex Compiler</strong>
+              <span>0-FP PoE 2 1.0 mod filter builder</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Fracturing legality, Whittling &amp; EV</span>
+            </a>
+            <a href="/spirit/" role="menuitem" class="active" aria-current="page">
+              <strong>Spirit &amp; Rune Solver</strong>
+              <span>0/1 knapsack DP &amp; resist gaps</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>Loot Filter Healer</strong>
+              <span>Fix legacy bases &amp; restyle 1.0 filters</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>30/30 Player Benchmark</strong>
+              <span>Live scorecard &amp; honesty telemetry</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-cta-unified" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav">
+          Menu
+        </button>
+      </div>
+    </div>
+  </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        toggle.addEventListener('click', () => {
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+      }
+    })();
+  </script>
+
+  <main id="main" class="tool-page">
+    <div class="wrap">
+      <div class="tool-head">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0 · Live-Catalog Verified</p>
+        <h1>Spirit 0/1 Knapsack &amp; <span class="accent-gold">Rune Gap Solver</span></h1>
+        <p class="tool-sub">Exact dynamic-programming Spirit reservation optimizer paired with a verified <code>data/live-catalog-1.0.json</code> Rune &amp; Soul Core gap solver for resistances and attributes.</p>
+      </div>
+
+      <div class="tab-bar" role="tablist" aria-label="Solver tools">
+        <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="spirit">Spirit 0/1 Knapsack Solver</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="runes">Rune &amp; Resist Gap Solver</button>
+      </div>
+
+      <!-- TAB 1: SPIRIT -->
+      <section class="tab-pane is-active" id="tab-spirit" role="tabpanel">
+        <div class="grid-2">
+          <div class="panel panel-gold">
+            <h2>Spirit Budget</h2>
+            <div class="form-grid">
+              <div class="field"><label for="sp-campaign">Campaign Base</label><input id="sp-campaign" type="number" min="0" max="200" value="100"></div>
+              <div class="field"><label for="sp-amulet">Amulet</label><input id="sp-amulet" type="number" min="0" max="150" value="42"></div>
+              <div class="field"><label for="sp-body">Body Armour</label><input id="sp-body" type="number" min="0" max="150" value="38"></div>
+              <div class="field"><label for="sp-sceptre">Sceptre / Off-hand</label><input id="sp-sceptre" type="number" min="0" max="250" value="0"></div>
+              <div class="field"><label for="sp-other">Tree / Other</label><input id="sp-other" type="number" min="0" max="200" value="0"></div>
+              <div class="field"><label for="sp-eff">Res. Efficiency (%)</label><input id="sp-eff" type="number" min="0" max="100" value="0"></div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.65rem;margin-top:0.95rem;">
+              <div style="display:flex;gap:0.35rem;flex-wrap:wrap;" id="sp-obj-row">
+                <button type="button" class="chip is-active" data-obj="balanced">Balanced</button>
+                <button type="button" class="chip" data-obj="dps">Max DPS</button>
+                <button type="button" class="chip" data-obj="ehp">Max EHP</button>
+              </div>
+              <button type="button" class="primary-btn" id="btn-solve-spirit">Auto-Solve Optimal Loadout</button>
+            </div>
+
+            <div class="kpi-row">
+              <div class="kpi"><div class="kpi-label">Total Spirit</div><div class="kpi-val" id="sp-total" style="color:var(--brass-bright);">180</div></div>
+              <div class="kpi"><div class="kpi-label">Used</div><div class="kpi-val" id="sp-used">0</div></div>
+              <div class="kpi"><div class="kpi-label">Free</div><div class="kpi-val" id="sp-free" style="color:var(--safe);">180</div></div>
+              <div class="kpi"><div class="kpi-label">Score</div><div class="kpi-val" id="sp-score">0</div></div>
+            </div>
+
+            <div class="bar-bg"><div class="bar-fill" id="sp-bar" style="width:0%;background:linear-gradient(90deg,#d6ad60,#58d6a3);"></div></div>
+            <div class="callout" id="sp-breakpoint">Click <strong>Auto-Solve Optimal Loadout</strong> to run exact 0/1 knapsack DP across your eligible persistent skills.</div>
+          </div>
+
+          <div class="panel">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+              <h2 style="margin:0;">Persistent Skills &amp; Candidate Pool</h2>
+              <span class="badge desecrated" id="sp-pool-count">0 enabled</span>
+            </div>
+            <p style="font-size:0.8rem;color:var(--stone);margin:0.2rem 0 0;">Check the skills your build can run. The DP solver selects the highest-value subset that fits within your Spirit cap.</p>
+            <div class="skill-grid" id="skill-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: RUNES -->
+      <section class="tab-pane" id="tab-runes" role="tabpanel">
+        <div class="grid-2">
+          <div class="panel panel-gold">
+            <h2>Current Resists, Deficits &amp; Open Sockets</h2>
+            <div style="display:flex;align-items:center;gap:0.55rem;margin-bottom:0.8rem;">
+              <label style="display:inline-flex;align-items:center;gap:0.45rem;font-size:0.84rem;color:var(--parchment);cursor:pointer;">
+                <input type="checkbox" id="rn-penalty" style="accent-color:var(--brass);">
+                Apply 1.0 Endgame Resistance Penalty (-60% Elemental)
+              </label>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="rn-fire">Fire Res (%)</label><input id="rn-fire" type="number" min="-100" max="150" value="49"></div>
+              <div class="field"><label for="rn-cold">Cold Res (%)</label><input id="rn-cold" type="number" min="-100" max="150" value="62"></div>
+              <div class="field"><label for="rn-light">Lightning Res (%)</label><input id="rn-light" type="number" min="-100" max="150" value="45"></div>
+              <div class="field"><label for="rn-chaos">Chaos Res (%)</label><input id="rn-chaos" type="number" min="-100" max="150" value="10"></div>
+              <div class="field"><label for="rn-str">Str Deficit</label><input id="rn-str" type="number" min="0" max="200" value="15"></div>
+              <div class="field"><label for="rn-dex">Dex Deficit</label><input id="rn-dex" type="number" min="0" max="200" value="0"></div>
+              <div class="field"><label for="rn-int">Int Deficit</label><input id="rn-int" type="number" min="0" max="200" value="0"></div>
+              <div class="field"><label for="rn-arm-sock">Open Armour Sockets</label><input id="rn-arm-sock" type="number" min="0" max="12" value="6"></div>
+              <div class="field"><label for="rn-wep-sock">Open Weapon Sockets</label><input id="rn-wep-sock" type="number" min="0" max="4" value="2"></div>
+            </div>
+            <div style="margin-top:0.9rem;">
+              <button type="button" class="primary-btn" id="btn-solve-runes">Solve Optimal Sockets</button>
+            </div>
+            <div class="callout" style="margin-top:0.85rem;">
+              Verified against <code>data/live-catalog-1.0.json</code>: uses live Armour socketables (<strong>Desert / Glacial / Storm Rune</strong>, <strong>Soul Core of Tacati</strong>, <strong>Soul Core of Citaqualotl</strong>, <strong>Robust / Adept / Resolve Rune</strong>, <strong>Iron Rune</strong>, <strong>Body Rune</strong>). Legacy/removed runes are blocked.
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2>Recommended Socket Plan</h2>
+            <div id="rn-bars"></div>
+            <ul class="socket-list" id="rn-list"></ul>
+            <div class="callout" id="rn-verdict">Enter your resists and open sockets to generate a verified 1.0 socket plan.</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../regex/">Regex Compiler</a>
+        <a href="../check/">Item Checker</a>
+        <a href="../craft/">Mid-Craft Coach</a>
+        <a href="../spirit/">Spirit Solver</a>
+        <a href="../filter/">Filter Healer</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const t = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach(b => {
+            const act = b.dataset.tab === t;
+            b.classList.toggle('is-active', act);
+            b.setAttribute('aria-selected', String(act));
+          });
+          document.querySelectorAll('.tab-pane').forEach(p => {
+            p.classList.toggle('is-active', p.id === `tab-${t}`);
+          });
+        });
+      });
+
+      // Verified PoE 2 1.0 Spirit skill pool (mirrors src/pob/spirit.ts)
+      const SPIRIT_SKILLS = [
+        { name: 'Raging Spirits', cost: 30, dps: 38, ehp: 4, cat: 'Minion', on: true },
+        { name: 'Skeletal Arsonists', cost: 39, dps: 36, ehp: 4, cat: 'Minion', on: true },
+        { name: 'Skeletal Warriors', cost: 30, dps: 22, ehp: 16, cat: 'Minion', on: true },
+        { name: 'Skeletal Cleric', cost: 28, dps: 8, ehp: 28, cat: 'Minion', on: true },
+        { name: 'Spirits of Solerai', cost: 30, dps: 25, ehp: 6, cat: 'Minion', on: false },
+        { name: 'Ravenous Swarm', cost: 30, dps: 22, ehp: 0, cat: 'Minion', on: false },
+        { name: 'Cast on Minion Death', cost: 60, dps: 30, ehp: 4, cat: 'Meta', on: false },
+        { name: 'Grim Feast', cost: 30, dps: 18, ehp: 10, cat: 'Minion', on: true },
+        { name: 'Ghost Dance', cost: 30, dps: 0, ehp: 26, cat: 'Aura', on: true },
+        { name: 'Wind Dancer', cost: 30, dps: 4, ehp: 24, cat: 'Aura', on: true },
+        { name: 'Arctic Armour', cost: 30, dps: 6, ehp: 24, cat: 'Aura', on: true },
+        { name: 'Scavenged Plating', cost: 30, dps: 0, ehp: 22, cat: 'Aura', on: false },
+        { name: 'Overwhelming Presence', cost: 30, dps: 18, ehp: 10, cat: 'Aura', on: true },
+        { name: 'Time of Need', cost: 30, dps: 0, ehp: 24, cat: 'Aura', on: true },
+        { name: 'Lingering Illusion', cost: 30, dps: 4, ehp: 20, cat: 'Utility', on: false },
+        { name: "Alchemist's Boon", cost: 30, dps: 8, ehp: 18, cat: 'Utility', on: false },
+        { name: 'Combat Frenzy', cost: 30, dps: 22, ehp: 4, cat: 'Aura', on: false },
+        { name: 'Berserk', cost: 30, dps: 26, ehp: 0, cat: 'Aura', on: false },
+        { name: 'Herald of Thunder', cost: 30, dps: 24, ehp: 2, cat: 'Herald', on: true },
+        { name: 'Herald of Ice', cost: 30, dps: 22, ehp: 8, cat: 'Herald', on: true },
+        { name: 'Herald of Ash', cost: 30, dps: 18, ehp: 0, cat: 'Herald', on: false },
+        { name: 'Herald of Plague', cost: 30, dps: 19, ehp: 0, cat: 'Herald', on: false },
+        { name: 'Herald of Blood', cost: 30, dps: 25, ehp: 0, cat: 'Herald', on: false },
+        { name: 'Herald of Chayula', cost: 30, dps: 24, ehp: 0, cat: 'Herald', on: false },
+        { name: 'Blink', cost: 60, dps: 8, ehp: 22, cat: 'Utility', on: true },
+        { name: 'Projected Mirage', cost: 60, dps: 26, ehp: 6, cat: 'Utility', on: false },
+        { name: 'Cast on Elemental Ailment', cost: 60, dps: 34, ehp: 0, cat: 'Meta', on: true },
+        { name: 'Cast on Critical', cost: 60, dps: 36, ehp: 0, cat: 'Meta', on: false },
+        { name: 'Blasphemy (Temporal Chains)', cost: 60, dps: 6, ehp: 32, cat: 'Aura', on: true },
+        { name: 'Archmage', cost: 100, dps: 55, ehp: 0, cat: 'Aura', on: true }
+      ];
+
+      let objective = 'balanced';
+      let pickedSet = new Set();
+
+      function effCost(baseCost) {
+        const eff = Math.max(0, parseFloat($('sp-eff').value) || 0);
+        return Math.max(1, Math.ceil(baseCost / (1 + eff / 100)));
+      }
+
+      function skillValue(s) {
+        if (objective === 'dps') return s.dps;
+        if (objective === 'ehp') return s.ehp;
+        return s.dps + s.ehp;
+      }
+
+      function getTotalSpirit() {
+        return ['sp-campaign', 'sp-amulet', 'sp-body', 'sp-sceptre', 'sp-other']
+          .reduce((sum, id) => sum + Math.max(0, parseInt($(id).value, 10) || 0), 0);
+      }
+
+      function renderSkillGrid() {
+        const grid = $('skill-grid');
+        grid.innerHTML = SPIRIT_SKILLS.map((s, idx) => {
+          const picked = pickedSet.has(idx);
+          return `<label class="skill-card ${picked ? 'is-picked' : ''}">
+            <input type="checkbox" data-idx="${idx}" ${s.on ? 'checked' : ''}>
+            <div>
+              <div class="skill-name">${s.name}</div>
+              <div class="skill-meta">${s.cat} · ${effCost(s.cost)} sp · DPS ${s.dps} · EHP ${s.ehp}</div>
+            </div>
+          </label>`;
+        }).join('');
+        grid.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+          cb.addEventListener('change', () => {
+            SPIRIT_SKILLS[parseInt(cb.dataset.idx, 10)].on = cb.checked;
+            updatePoolCount();
+          });
+        });
+        updatePoolCount();
+      }
+
+      function updatePoolCount() {
+        $('sp-pool-count').textContent = `${SPIRIT_SKILLS.filter(s => s.on).length} enabled`;
+        $('sp-total').textContent = getTotalSpirit();
+      }
+
+      function solveKnapsack() {
+        const cap = getTotalSpirit();
+        const items = SPIRIT_SKILLS.map((s, idx) => ({ idx, s, w: effCost(s.cost), v: skillValue(s) }))
+          .filter(x => x.s.on && x.w <= cap);
+
+        const n = items.length;
+        const dp = Array.from({ length: n + 1 }, () => new Float64Array(cap + 1));
+
+        for (let i = 1; i <= n; i++) {
+          const { w, v } = items[i - 1];
+          for (let c = 0; c <= cap; c++) {
+            dp[i][c] = dp[i - 1][c];
+            if (w <= c && dp[i - 1][c - w] + v > dp[i][c]) {
+              dp[i][c] = dp[i - 1][c - w] + v;
+            }
+          }
+        }
+
+        pickedSet = new Set();
+        let c = cap;
+        let used = 0;
+        for (let i = n; i >= 1; i--) {
+          if (dp[i][c] !== dp[i - 1][c]) {
+            pickedSet.add(items[i - 1].idx);
+            c -= items[i - 1].w;
+            used += items[i - 1].w;
+          }
+        }
+
+        const totalScore = dp[n][cap];
+        const free = cap - used;
+        $('sp-total').textContent = cap;
+        $('sp-used').textContent = used;
+        $('sp-free').textContent = free;
+        $('sp-score').textContent = totalScore;
+        $('sp-bar').style.width = `${cap > 0 ? Math.min(100, (used / cap) * 100) : 0}%`;
+
+        // Find next breakpoint: cheapest unpicked enabled skill that beats free space
+        const unpicked = SPIRIT_SKILLS.map((s, idx) => ({ s, idx, w: effCost(s.cost), v: skillValue(s) }))
+          .filter(x => x.s.on && !pickedSet.has(x.idx) && x.v > 0)
+          .sort((a, b) => (a.w - free) - (b.w - free));
+
+        const bp = unpicked.find(x => x.w > free);
+        const bpEl = $('sp-breakpoint');
+        const pickedNames = [...pickedSet].map(i => SPIRIT_SKILLS[i].name);
+        if (bp) {
+          const need = bp.w - free;
+          bpEl.className = 'callout safe';
+          bpEl.innerHTML = `<strong>Optimal Loadout (${pickedNames.length} skills):</strong> ${pickedNames.join(', ') || 'None'}.<br><strong>Next Breakpoint:</strong> Add <strong>+${need} Spirit</strong> (to ${cap + need} total) to fit <strong>${bp.s.name}</strong> (+${bp.v} ${objective.toUpperCase()} value).`;
+        } else {
+          bpEl.className = 'callout safe';
+          bpEl.innerHTML = `<strong>Optimal Loadout (${pickedNames.length} skills):</strong> ${pickedNames.join(', ') || 'None'}. All enabled skills fit within your ${cap} Spirit budget!`;
+        }
+
+        renderSkillGrid();
+      }
+
+      document.querySelectorAll('#sp-obj-row .chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#sp-obj-row .chip').forEach(b => b.classList.remove('is-active'));
+          btn.classList.add('is-active');
+          objective = btn.dataset.obj;
+          solveKnapsack();
+        });
+      });
+
+      ['sp-campaign', 'sp-amulet', 'sp-body', 'sp-sceptre', 'sp-other', 'sp-eff'].forEach(id => {
+        $(id).addEventListener('input', () => { updatePoolCount(); renderSkillGrid(); });
+      });
+      $('btn-solve-spirit').addEventListener('click', solveKnapsack);
+
+      // Rune & Resist Gap Solver (verified live-catalog-1.0.json names)
+      function solveRunes() {
+        const penalty = $('rn-penalty').checked ? 60 : 0;
+        const start = {
+          fire: (parseInt($('rn-fire').value, 10) || 0) - penalty,
+          cold: (parseInt($('rn-cold').value, 10) || 0) - penalty,
+          light: (parseInt($('rn-light').value, 10) || 0) - penalty,
+          chaos: parseInt($('rn-chaos').value, 10) || 0
+        };
+        const cur = { ...start };
+        let strDef = Math.max(0, parseInt($('rn-str').value, 10) || 0);
+        let dexDef = Math.max(0, parseInt($('rn-dex').value, 10) || 0);
+        let intDef = Math.max(0, parseInt($('rn-int').value, 10) || 0);
+        let armSockets = Math.max(0, parseInt($('rn-arm-sock').value, 10) || 0);
+        const wepSockets = Math.max(0, parseInt($('rn-wep-sock').value, 10) || 0);
+
+        const picks = [];
+
+        // 1) Attributes first (required to equip gear/gems)
+        while (armSockets > 0 && strDef > 0) {
+          picks.push({ name: 'Robust Rune', slot: 'Armour', gain: '+15 Strength' });
+          strDef = Math.max(0, strDef - 15);
+          armSockets--;
+        }
+        while (armSockets > 0 && dexDef > 0) {
+          picks.push({ name: 'Adept Rune', slot: 'Armour', gain: '+15 Dexterity' });
+          dexDef = Math.max(0, dexDef - 15);
+          armSockets--;
+        }
+        while (armSockets > 0 && intDef > 0) {
+          picks.push({ name: 'Resolve Rune', slot: 'Armour', gain: '+15 Intelligence' });
+          intDef = Math.max(0, intDef - 15);
+          armSockets--;
+        }
+
+        // 2) Elemental Resist multi-gap: Soul Core of Citaqualotl (+10% all ele) if >=2 ele uncapped
+        while (armSockets > 0) {
+          const uncappedEle = ['fire', 'cold', 'light'].filter(k => cur[k] < 75);
+          if (uncappedEle.length >= 2) {
+            picks.push({ name: 'Soul Core of Citaqualotl', slot: 'Armour', gain: '+10% all Ele Res' });
+            cur.fire += 10; cur.cold += 10; cur.light += 10;
+            armSockets--;
+          } else if (uncappedEle.length === 1) {
+            const k = uncappedEle[0];
+            if (k === 'fire') { picks.push({ name: 'Desert Rune', slot: 'Armour', gain: '+14% Fire Res' }); cur.fire += 14; }
+            if (k === 'cold') { picks.push({ name: 'Glacial Rune', slot: 'Armour', gain: '+14% Cold Res' }); cur.cold += 14; }
+            if (k === 'light') { picks.push({ name: 'Storm Rune', slot: 'Armour', gain: '+14% Lightning Res' }); cur.light += 14; }
+            armSockets--;
+          } else if (cur.chaos < 75) {
+            picks.push({ name: 'Soul Core of Tacati', slot: 'Armour', gain: '+13% Chaos Res' });
+            cur.chaos += 13;
+            armSockets--;
+          } else {
+            break;
+          }
+        }
+
+        // 3) Fill spare Armour sockets with Iron Rune
+        while (armSockets > 0) {
+          picks.push({ name: 'Iron Rune', slot: 'Armour', gain: '+20% Armour/Evasion/ES' });
+          armSockets--;
+        }
+
+        // Render bars
+        const rows = [
+          { key: 'fire', label: 'Fire Res', color: '#e04f7f' },
+          { key: 'cold', label: 'Cold Res', color: '#5ad2c5' },
+          { key: 'light', label: 'Light Res', color: '#f2c977' },
+          { key: 'chaos', label: 'Chaos Res', color: '#b48bf8' }
+        ];
+        $('rn-bars').innerHTML = rows.map(r => {
+          const val = cur[r.key];
+          const pct = Math.max(0, Math.min(100, (val / 75) * 100));
+          const capped = val >= 75;
+          return `<div class="res-row">
+            <span class="res-label">${r.label}</span>
+            <div class="bar-bg" style="margin:0;"><div class="bar-fill" style="width:${pct}%;background:${capped ? 'var(--safe)' : r.color};"></div></div>
+            <span class="badge ${capped ? 'safe' : 'warn'}" style="text-align:center;">${val}%</span>
+          </div>`;
+        }).join('');
+
+        // Aggregate picks
+        const counts = new Map();
+        for (const p of picks) {
+          const k = `${p.name}||${p.slot}||${p.gain}`;
+          counts.set(k, (counts.get(k) || 0) + 1);
+        }
+        const listEl = $('rn-list');
+        if (counts.size === 0) {
+          listEl.innerHTML = `<li class="socket-item" style="color:var(--stone);">No open Armour sockets to fill.</li>`;
+        } else {
+          listEl.innerHTML = [...counts.entries()].map(([k, qty]) => {
+            const [name, slot, gain] = k.split('||');
+            return `<li class="socket-item"><span><strong>${qty}×</strong> ${name} <span style="color:var(--stone);font-size:0.78rem;">(${slot})</span></span><span class="badge desecrated">${gain}</span></li>`;
+          }).join('');
+        }
+
+        if (wepSockets > 0) {
+          listEl.innerHTML += `<li class="socket-item"><span><strong>${wepSockets}×</strong> Open Weapon Socket${wepSockets === 1 ? '' : 's'} <span style="color:var(--stone);font-size:0.78rem;">(Wand/Staff: Desert/Glacial/Storm extra % dmg)</span></span><span class="badge warn">DPS Slot</span></li>`;
+        }
+
+        const eleUncapped = ['fire', 'cold', 'light'].filter(k => cur[k] < 75);
+        const verdict = $('rn-verdict');
+        if (eleUncapped.length === 0 && strDef === 0 && dexDef === 0 && intDef === 0) {
+          verdict.className = 'callout safe';
+          verdict.innerHTML = `<strong>Elemental &amp; Attribute Capped!</strong> All elemental resists hit 75%+ with zero attribute deficits. Chaos ends at <strong>${cur.chaos}%</strong>.`;
+        } else {
+          verdict.className = 'callout warn';
+          verdict.innerHTML = `<strong>Remaining Gap:</strong> ${eleUncapped.map(k => `${k.toUpperCase()} needs +${75 - cur[k]}%`).join(', ')}${strDef ? ` · STR +${strDef}` : ''}${dexDef ? ` · DEX +${dexDef}` : ''}${intDef ? ` · INT +${intDef}` : ''}. Add more gear suffixes or open sockets.`;
+        }
+      }
+
+      $('btn-solve-runes').addEventListener('click', solveRunes);
+      ['rn-penalty', 'rn-fire', 'rn-cold', 'rn-light', 'rn-chaos', 'rn-str', 'rn-dex', 'rn-int', 'rn-arm-sock', 'rn-wep-sock']
+        .forEach(id => $(id).addEventListener('input', solveRunes));
+
+      // Initial render
+      solveKnapsack();
+      solveRunes();
+    })();
+  </script>
+</body>
+</html>

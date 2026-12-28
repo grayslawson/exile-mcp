@@ -251,14 +251,23 @@ function winPaths(env: Env, useSystemDefaults: boolean) {
   return { home, appData, localAppData, programFiles, choco };
 }
 
-/** Auto-detect PoB2 source: bundled data/pob-engine (if full PoB2 tree), then standard Windows install dirs. */
+function posixHome(env: Env, useSystemDefaults: boolean): string {
+  return env.HOME !== undefined ? env.HOME.trim() : useSystemDefaults ? homedir() : "";
+}
+
+/** Auto-detect PoB2 source: bundled data/pob-engine (if full PoB2 tree), ~/.exile-mcp/pob2, then standard Windows install dirs. */
 export function findPobSrc(env: Env = process.env): string | null {
   const candidates: string[] = [ENGINE_DIR];
-  if (process.platform === "win32" && env.EXILE_MCP_NO_SYSTEM_PROBE !== "1") {
-    const { appData, localAppData, programFiles } = winPaths(env, env === process.env);
-    if (appData) candidates.push(join(appData, "Path of Building Community (PoE2)"));
-    if (localAppData) candidates.push(join(localAppData, "Programs", "Path of Building Community (PoE2)"));
-    if (programFiles) candidates.push(join(programFiles, "Path of Building Community (PoE2)"));
+  if (env.EXILE_MCP_NO_SYSTEM_PROBE !== "1") {
+    const useSystemDefaults = env === process.env;
+    const { home, appData, localAppData, programFiles } = winPaths(env, useSystemDefaults);
+    const resolvedHome = process.platform === "win32" ? home : posixHome(env, useSystemDefaults);
+    if (resolvedHome) candidates.push(join(resolvedHome, ".exile-mcp", "pob2"));
+    if (process.platform === "win32") {
+      if (appData) candidates.push(join(appData, "Path of Building Community (PoE2)"));
+      if (localAppData) candidates.push(join(localAppData, "Programs", "Path of Building Community (PoE2)"));
+      if (programFiles) candidates.push(join(programFiles, "Path of Building Community (PoE2)"));
+    }
   }
   for (const c of candidates) {
     const resolved = resolvePobSrc(c);
@@ -364,23 +373,29 @@ export interface LuajitSearch {
 
 function luajitCandidates(env: Env): string[] {
   const raw: string[] = ["luajit"];
-  if (process.platform === "win32" && env.EXILE_MCP_NO_SYSTEM_PROBE !== "1") {
+  if (env.EXILE_MCP_NO_SYSTEM_PROBE !== "1") {
     const useSystemDefaults = env === process.env;
-    const { home, localAppData, programFiles, choco } = winPaths(env, useSystemDefaults);
-    if (home) {
-      raw.push(
-        join(home, "scoop", "shims", "luajit.exe"),
-        join(home, "scoop", "apps", "luajit", "current", "luajit.exe"),
-      );
+    if (process.platform === "win32") {
+      const { home, localAppData, programFiles, choco } = winPaths(env, useSystemDefaults);
+      if (home) {
+        raw.push(
+          join(home, ".local", "bin", "luajit.exe"),
+          join(home, "scoop", "shims", "luajit.exe"),
+          join(home, "scoop", "apps", "luajit", "current", "luajit.exe"),
+        );
+      }
+      if (localAppData) {
+        raw.push(
+          join(localAppData, "Microsoft", "WinGet", "Links", "luajit.exe"),
+          join(localAppData, "Programs", "luajit", "luajit.exe"),
+        );
+      }
+      if (programFiles) raw.push(join(programFiles, "luajit", "luajit.exe"));
+      if (choco) raw.push(join(choco, "bin", "luajit.exe"));
+    } else {
+      const home = posixHome(env, useSystemDefaults);
+      if (home) raw.push(join(home, ".local", "bin", "luajit"));
     }
-    if (localAppData) {
-      raw.push(
-        join(localAppData, "Microsoft", "WinGet", "Links", "luajit.exe"),
-        join(localAppData, "Programs", "luajit", "luajit.exe"),
-      );
-    }
-    if (programFiles) raw.push(join(programFiles, "luajit", "luajit.exe"));
-    if (choco) raw.push(join(choco, "bin", "luajit.exe"));
   }
   return raw;
 }
