@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatDoctorReport, runDoctor } from "./doctor.js";
+import { MAX_MEMORY_FILE_BYTES } from "./memory.js";
 
 const tempDirs: string[] = [];
 
@@ -196,7 +197,7 @@ describe("runDoctor and formatDoctorReport", () => {
     writeFileSync(join(filterDir, "Endgame.filter"), "Show\n", "utf8");
     writeFileSync(join(filterDir, "Uber.filter"), "Hide\n", "utf8");
     const privateNote = "super-private-memory-note-do-not-print-xyz123";
-    writeFileSync(memoryPath, JSON.stringify({ profile: { note: privateNote } }), "utf8");
+    writeFileSync(memoryPath, JSON.stringify({ schemaVersion: 2, profile: { note: privateNote } }), "utf8");
 
     const report = await runDoctor({
       checkNetwork: false,
@@ -244,5 +245,45 @@ describe("runDoctor and formatDoctorReport", () => {
     expect(badReport.checks.find((c) => c.id === "player-memory")?.status).toBe("fail");
     expect(badReport.checks.find((c) => c.id === "filter-dir")?.status).toBe("warn");
     expect(badReport.checks.find((c) => c.id === "mcp-max-bytes")?.status).toBe("fail");
+  });
+
+  it("handles UTF-8 BOM in player memory and rejects oversized, non-object, and unsupported schemaVersion", async () => {
+    const root = makeTempDir();
+    const dataDir = join(root, "data");
+    const memoryPath = join(root, "memory.json");
+    mkdirSync(join(root, "dist", "mcp"), { recursive: true });
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "exile-mcp", version: "0.2.0-test" }), "utf8");
+    writeFileSync(join(root, "dist", "mcp", "cli.js"), "// stub", "utf8");
+    writeFileSync(join(dataDir, "entities-1.0.json.gz"), Buffer.from([0x1f, 0x8b, 0x08]));
+
+    const baseEnv = {
+      EXILE_MCP_POB_SRC: "__disabled__",
+      EXILE_MCP_POB_BUILDS_DIR: join(root, "missing-builds"),
+      EXILE_MCP_MEMORY_PATH: memoryPath,
+    };
+
+    // Valid BOM-prefixed schemaVersion 1 passes
+    writeFileSync(memoryPath, `\uFEFF${JSON.stringify({ schemaVersion: 1, profile: {} })}`, "utf8");
+    const bomReport = await runDoctor({ checkNetwork: false, rootDir: root, dataDir, nodeVersion: "v24.19.0", env: baseEnv });
+    expect(bomReport.checks.find((c) => c.id === "player-memory")?.status).toBe("pass");
+
+    // Oversized fails
+    writeFileSync(memoryPath, "x".repeat(MAX_MEMORY_FILE_BYTES + 1), "utf8");
+    const bigReport = await runDoctor({ checkNetwork: false, rootDir: root, dataDir, nodeVersion: "v24.19.0", env: baseEnv });
+    expect(bigReport.checks.find((c) => c.id === "player-memory")?.status).toBe("fail");
+    expect(bigReport.checks.find((c) => c.id === "player-memory")?.detail).toContain("byte limit");
+
+    // Non-object fails
+    writeFileSync(memoryPath, "[]", "utf8");
+    const arrReport = await runDoctor({ checkNetwork: false, rootDir: root, dataDir, nodeVersion: "v24.19.0", env: baseEnv });
+    expect(arrReport.checks.find((c) => c.id === "player-memory")?.status).toBe("fail");
+    expect(arrReport.checks.find((c) => c.id === "player-memory")?.detail).toContain("shape");
+
+    // Unsupported schemaVersion fails
+    writeFileSync(memoryPath, JSON.stringify({ schemaVersion: 99 }), "utf8");
+    const verReport = await runDoctor({ checkNetwork: false, rootDir: root, dataDir, nodeVersion: "v24.19.0", env: baseEnv });
+    expect(verReport.checks.find((c) => c.id === "player-memory")?.status).toBe("fail");
+    expect(verReport.checks.find((c) => c.id === "player-memory")?.detail).toContain("schemaVersion");
   });
 });

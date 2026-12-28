@@ -182,16 +182,36 @@ export function compareSemver(a: string, b: string): -1 | 0 | 1 {
   return 0;
 }
 
+function isSafeDownloadUrl(rawUrl: string): boolean {
+  return (
+    /^https:\/\//i.test(rawUrl) ||
+    /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\//i.test(rawUrl)
+  );
+}
+
 export function detectInstallMethod(
   argv1 = process.argv[1] ?? "",
   env = process.env,
   inDockerContainer = existsSync("/.dockerenv"),
+  cwd = process.cwd(),
 ): InstallMethod {
+  const normalizedArgv = argv1.replace(/\\/g, "/");
   if (env.KUBERNETES_SERVICE_HOST) return "kubernetes";
-  if (argv1.includes("/nix/store/")) return "nix";
+  if (normalizedArgv.includes("/nix/store/")) return "nix";
   if (inDockerContainer || env.EXILE_MCP_DOCKER === "1") return "docker";
-  if (argv1.includes("_npx") || env.npm_execpath?.includes("npx")) return "npx";
-  if (argv1.includes("node_modules") && !argv1.includes("packages/exile-mcp")) return "npm-global";
+  if (normalizedArgv.includes("_npx") || env.npm_execpath?.replace(/\\/g, "/").includes("npx")) return "npx";
+  if (normalizedArgv.includes("node_modules") && !normalizedArgv.includes("packages/exile-mcp")) {
+    const normalizedCwd = cwd.replace(/\\/g, "/").replace(/\/+$/, "");
+    const cwdPrefix = `${normalizedCwd}/node_modules/`;
+    const isCwdLocal =
+      normalizedArgv.startsWith("./node_modules/") ||
+      normalizedArgv.startsWith("node_modules/") ||
+      (normalizedCwd.length > 0 &&
+        (process.platform === "win32"
+          ? normalizedArgv.toLowerCase().startsWith(cwdPrefix.toLowerCase())
+          : normalizedArgv.startsWith(cwdPrefix)));
+    if (!isCwdLocal) return "npm-global";
+  }
   return "local-dev";
 }
 
@@ -203,7 +223,11 @@ export function formatUpgradeInstructions(method: InstallMethod, latestVersion?:
     case "npm-global":
       return `npm install -g exile-mcp@latest && exile-mcp upgrade --refresh-skills`;
     case "docker": {
-      const tag = latestVersion?.includes("-") ? "alpha" : "latest";
+      const tag = latestVersion?.includes("-nightly")
+        ? "nightly"
+        : latestVersion?.includes("-")
+          ? "alpha"
+          : "latest";
       return `docker pull ghcr.io/${EXILE_MCP_REPO}:${tag} # (${ver})`;
     }
     case "kubernetes":
@@ -450,7 +474,11 @@ export async function checkForUpdate(opts: {
           "npm registry response",
         );
         if (body["dist-tags"]) {
-          const candidates = [body["dist-tags"].latest, body["dist-tags"].alpha].filter((v): v is string => Boolean(v));
+          const candidates = [
+            body["dist-tags"].latest,
+            body["dist-tags"].alpha,
+            body["dist-tags"].nightly,
+          ].filter((v): v is string => Boolean(v));
           for (const c of candidates) {
             const clean = normalizeVersionTag(c);
             if (clean && (!latestVersion || compareSemver(latestVersion, clean) < 0)) {
@@ -503,8 +531,7 @@ export async function checkForUpdate(opts: {
 
   if (latestVersion) {
     try {
-      mkdirSync(dirname(cacheFile), { recursive: true });
-      writeFileSync(cacheFile, JSON.stringify({ latestVersion, checkedAt }, null, 2) + "\n", "utf8");
+      writeBufferAtomic(cacheFile, Buffer.from(JSON.stringify({ latestVersion, checkedAt }, null, 2) + "\n", "utf8"));
     } catch {
       // Non-fatal in read-only filesystems
     }
@@ -587,6 +614,7 @@ export async function updateModPoolData(opts: {
   url?: string;
   checksumsUrl?: string;
   expectedSha256?: string;
+  allowUnverified?: boolean;
   releasesApiUrl?: string;
   targetPath?: string;
   fetchImpl?: typeof fetch;
@@ -609,7 +637,7 @@ export async function updateModPoolData(opts: {
     buildsUrl = resolved.buildsUrl;
   }
 
-  if (!/^https:\/\//i.test(sourceUrl) && !/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\//i.test(sourceUrl)) {
+  if (!isSafeDownloadUrl(sourceUrl)) {
     return {
       ok: false,
       targetPath,
@@ -658,8 +686,21 @@ export async function updateModPoolData(opts: {
 
   let expectedHash = opts.expectedSha256?.trim().toLowerCase() || null;
   let sumsText = "";
-  const explicitChecksumsUrl = Boolean(opts.checksumsUrl?.trim());
+  const allowUnverified = opts.allowUnverified === true;
   if (!expectedHash && checksumsUrl) {
+    if (!isSafeDownloadUrl(checksumsUrl)) {
+      const msg = "Refusing non-HTTPS checksums URL.";
+      return {
+        ok: false,
+        targetPath,
+        sourceUrl,
+        bytes: rawBuf.length,
+        sha256: actualSha256,
+        checksumVerified: false,
+        validation: { ok: false, errors: [msg], warnings: [], stats: { classes: 0, tiers: 0, bases: 0 } },
+        error: msg,
+      };
+    }
     let checksumError: string | null = null;
     try {
       const sumRes = await fetchFn(checksumsUrl, {
@@ -669,14 +710,14 @@ export async function updateModPoolData(opts: {
       if (sumRes.ok) {
         sumsText = await readResponseTextWithCap(sumRes, MAX_UPDATE_META_BYTES, "SHA256SUMS.txt");
         expectedHash = parseSha256Sums(sumsText, "mod-pools-1.0.json.gz");
-        if (!expectedHash) {
+        if (!expectedHash && !allowUnverified) {
           checksumError = "SHA256SUMS.txt was fetched but has no entry for mod-pools-1.0.json.gz";
         }
-      } else if (explicitChecksumsUrl) {
+      } else if (!allowUnverified) {
         checksumError = `Checksums fetch failed with HTTP ${sumRes.status}`;
       }
     } catch (err) {
-      if (explicitChecksumsUrl) {
+      if (!allowUnverified) {
         checksumError = `Checksums fetch failed: ${err instanceof Error ? err.message : String(err)}`;
       }
     }
@@ -769,7 +810,7 @@ export async function updateModPoolData(opts: {
   // Best-effort companion hot-update of `builds-1.0.json` if shipped by this release
   let buildsUpdated = false;
   let buildsCount: number | undefined;
-  if (buildsUrl && /^https:\/\//i.test(buildsUrl)) {
+  if (buildsUrl && isSafeDownloadUrl(buildsUrl)) {
     try {
       const bRes = await fetchFn(buildsUrl, {
         headers: { "user-agent": EXILE_MCP_UPDATER_UA },
@@ -779,7 +820,10 @@ export async function updateModPoolData(opts: {
         const bBuf = await readResponseBufferWithCap(bRes, MAX_BUILDS_JSON_BYTES, "builds-1.0.json");
         const bExpected = sumsText ? parseSha256Sums(sumsText, "builds-1.0.json") : null;
         const bSha = createHash("sha256").update(bBuf).digest("hex");
-        if (!bExpected || bSha === bExpected) {
+        const buildsHashOk = checksumsUrl
+          ? bExpected !== null ? bSha === bExpected : allowUnverified
+          : bExpected === null || bSha === bExpected;
+        if (buildsHashOk) {
           const parsedBuilds = JSON.parse(bBuf.toString("utf8")) as { schemaVersion?: number; builds?: unknown[] };
           if (parsedBuilds.schemaVersion === 1 && Array.isArray(parsedBuilds.builds)) {
             const buildsTarget = join(dirname(targetPath), "builds-1.0.json");

@@ -119,7 +119,16 @@ function execClipboardCommand(
 }
 
 const PLATFORM_CLIPBOARD_COMMANDS: Record<string, ReadonlyArray<readonly [string, readonly string[]]>> = {
-  win32: [["powershell", ["-NoProfile", "-Command", "Get-Clipboard"]]],
+  win32: [
+    [
+      "powershell",
+      [
+        "-NoProfile",
+        "-Command",
+        "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Get-Clipboard -Raw",
+      ],
+    ],
+  ],
   darwin: [["pbpaste", []]],
 };
 const LINUX_CLIPBOARD_COMMANDS: ReadonlyArray<readonly [string, readonly string[]]> = [
@@ -129,7 +138,7 @@ const LINUX_CLIPBOARD_COMMANDS: ReadonlyArray<readonly [string, readonly string[
 
 /**
  * Zero-dependency cross-platform system clipboard reader.
- * - Windows: `powershell -NoProfile -Command Get-Clipboard` (`windowsHide: true, shell: false`)
+ * - Windows: `powershell -NoProfile -Command "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Get-Clipboard -Raw"` (`windowsHide: true, shell: false`)
  * - macOS: `pbpaste`
  * - Linux: `wl-paste`, falling back to `xclip -o -selection clipboard`
  *
@@ -376,15 +385,17 @@ export async function runClipboardWatch(opts: ClipboardWatchOptions = {}): Promi
                 summary.rateLimitedCount++;
                 consecutiveRateLimits++;
                 nextDelayMs = computeRateLimitBackoffMs(intervalMs, consecutiveRateLimits);
+                // Clear hash so the item is retried after cooldown if still on the clipboard.
+                lastClipboardHash = null;
                 onOutput(
                   `${cardText}\n[watch] Trade2 rate limit (429) hit — backing off ${Math.round(nextDelayMs / 1000)}s before next lookup.`,
                 );
               } else {
                 consecutiveRateLimits = 0;
+                lastPricedItemHash = hash;
                 onOutput(cardText);
               }
 
-              lastPricedItemHash = hash;
               summary.pricedCount++;
             } catch (err) {
               if (opts.signal?.aborted || itemController.signal.aborted) break;

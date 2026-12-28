@@ -315,4 +315,51 @@ describe("runInit expanded targets (gemini, cline, roo, zed) & global merging", 
       if (prevXdg !== undefined) process.env.XDG_CONFIG_HOME = prevXdg;
     }
   });
+
+  it("strips UTF-8 BOM in JSON configs, creates a one-time .exile-mcp.bak, and handles Codex TOML comments/inline keys", () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-init-safe-"));
+    tempDirs.push(dir);
+
+    // 1. BOM-prefixed .mcp.json parses cleanly and saves one-time .exile-mcp.bak
+    const mcpPath = join(dir, ".mcp.json");
+    const origMcp = `\uFEFF${JSON.stringify({ mcpServers: { existing: { command: "node" } } }, null, 2)}\n`;
+    writeFileSync(mcpPath, origMcp, "utf8");
+    const first = runInit({ dir, claude: true });
+    expect(first.skipped).toEqual([]);
+    const bakPath = `${mcpPath}.exile-mcp.bak`;
+    expect(existsSync(bakPath)).toBe(true);
+    expect(readFileSync(bakPath, "utf8")).toBe(origMcp);
+    const merged = JSON.parse(readFileSync(mcpPath, "utf8")) as { mcpServers: Record<string, unknown> };
+    expect(merged.mcpServers.existing).toEqual({ command: "node" });
+    expect(merged.mcpServers["exile-mcp"]).toEqual({ command: "npx", args: ["-y", "exile-mcp@latest"] });
+
+    // Re-running with pinVersion updates file but MUST preserve original .exile-mcp.bak
+    runInit({ dir, claude: true, pinVersion: true });
+    expect(readFileSync(bakPath, "utf8")).toBe(origMcp);
+
+    // 2. Commented [mcp_servers.exile-mcp] in config.toml still appends real block and backs up original
+    const codexDir = join(dir, ".codex");
+    mkdirSync(codexDir, { recursive: true });
+    const tomlPath = join(codexDir, "config.toml");
+    const commentedToml = "# [mcp_servers.exile-mcp]\nmodel = \"o3\"\n";
+    writeFileSync(tomlPath, commentedToml, "utf8");
+    runInit({ dir, codex: true });
+    expect(existsSync(`${tomlPath}.exile-mcp.bak`)).toBe(true);
+    expect(readFileSync(`${tomlPath}.exile-mcp.bak`, "utf8")).toBe(commentedToml);
+    const updatedToml = readFileSync(tomlPath, "utf8");
+    expect(updatedToml).toMatch(/^\s*\[mcp_servers\.exile-mcp\]\s*$/m);
+
+    // 3. Inline exile-mcp = under [mcp_servers] is detected and left untouched
+    const dir2 = mkdtempSync(join(tmpdir(), "exile-mcp-init-inline-"));
+    tempDirs.push(dir2);
+    const codexDir2 = join(dir2, ".codex");
+    mkdirSync(codexDir2, { recursive: true });
+    const tomlPath2 = join(codexDir2, "config.toml");
+    const inlineToml = `[mcp_servers]\nexile-mcp = { command = "npx", args = ["-y", "exile-mcp@latest"] }\n`;
+    writeFileSync(tomlPath2, inlineToml, "utf8");
+    const res2 = runInit({ dir: dir2, codex: true });
+    expect(res2.unchanged).toContain(tomlPath2);
+    expect(readFileSync(tomlPath2, "utf8")).toBe(inlineToml);
+    expect(existsSync(`${tomlPath2}.exile-mcp.bak`)).toBe(false);
+  });
 });

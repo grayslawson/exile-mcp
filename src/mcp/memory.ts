@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -867,6 +867,69 @@ function migrateOrNormalizeRawStore(raw: unknown): PlayerMemoryStore | null {
   return null;
 }
 
+function stripBom(raw: string): string {
+  return raw.replace(/^\uFEFF/, "");
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+const WINDOWS_RENAME_RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+const RENAME_RETRY_DELAYS_MS = [20, 50, 100] as const;
+
+function renameSyncWithRetry(fromPath: string, toPath: string): void {
+  let attempt = 0;
+  for (;;) {
+    try {
+      renameSync(fromPath, toPath);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | null)?.code;
+      if (!code || !WINDOWS_RENAME_RETRY_CODES.has(code) || attempt >= RENAME_RETRY_DELAYS_MS.length) {
+        throw err;
+      }
+      sleepSync(RENAME_RETRY_DELAYS_MS[attempt]!);
+      attempt++;
+    }
+  }
+}
+
+function backupCorruptMemoryFile(file: string): string | null {
+  if (!existsSync(file)) return null;
+  let reason: string | null = null;
+  try {
+    const stat = statSync(file);
+    if (stat.size > MAX_MEMORY_FILE_BYTES) {
+      reason = `oversized (${stat.size} bytes > ${MAX_MEMORY_FILE_BYTES})`;
+    } else {
+      const parsed = JSON.parse(stripBom(readFileSync(file, "utf8"))) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        reason = "root value is not a JSON object";
+      } else {
+        const ver = (parsed as Record<string, unknown>).schemaVersion;
+        if (ver !== 1 && ver !== MEMORY_SCHEMA_VERSION) {
+          reason = `unsupported schemaVersion (${String(ver)})`;
+        }
+      }
+    }
+  } catch (err) {
+    reason = err instanceof Error ? err.message : String(err);
+  }
+  if (!reason) return null;
+
+  const backupPath = `${file}.corrupt-${Date.now()}.bak`;
+  try {
+    copyFileSync(file, backupPath);
+    process.stderr.write(
+      `[exile-mcp] Backed up corrupt/unsupported player memory (${reason}) to ${backupPath}\n`,
+    );
+    return backupPath;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Loads the local player memory store from disk, transparently migrating v1 stores to v2.
  * Returns an empty store if the file does not exist, is corrupt, or exceeds the 256 KiB cap.
@@ -880,7 +943,7 @@ export function loadPlayerMemory(opts: PlayerMemoryOptions = {}): PlayerMemorySt
     if (stat.size > MAX_MEMORY_FILE_BYTES) {
       return createEmptyStore();
     }
-    const raw = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const raw = JSON.parse(stripBom(readFileSync(file, "utf8"))) as unknown;
     return migrateOrNormalizeRawStore(raw) ?? createEmptyStore();
   } catch {
     return createEmptyStore();
@@ -922,10 +985,11 @@ export function savePlayerMemory(store: PlayerMemoryStore, opts: PlayerMemoryOpt
   }
 
   mkdirSync(dirname(file), { recursive: true });
+  backupCorruptMemoryFile(file);
   const tmpPath = `${file}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
   try {
     writeFileSync(tmpPath, serialized, "utf8");
-    renameSync(tmpPath, file);
+    renameSyncWithRetry(tmpPath, file);
   } catch (err) {
     safeUnlink(tmpPath);
     throw err;
@@ -1490,13 +1554,25 @@ export function handlePlayerMemory(
       const noteLeague = explicitLeague ?? charProfile?.league ?? store.profile.league;
 
       const matchKey = scrubbedText.toLowerCase();
+      const noteCharLower = (noteChar ?? DEFAULT_CHARACTER_KEY).toLowerCase();
+      const noteLeagueLower = noteLeague?.trim().toLowerCase() ?? "";
       const existingIdx = store.notes.findIndex((n) => {
         if (n.text.trim().toLowerCase() !== matchKey) return false;
+        // Scope deduplication to matching character (case-insensitive).
+        if ((n.character?.toLowerCase() ?? DEFAULT_CHARACTER_KEY) !== noteCharLower) {
+          return false;
+        }
+        // Scope deduplication to matching league when set on either side.
+        if (noteLeagueLower || n.league?.trim()) {
+          if ((n.league?.trim().toLowerCase() ?? "") !== noteLeagueLower) {
+            return false;
+          }
+        }
         // Keep archived notes from previous leagues intact rather than overwriting them.
         if (
           (n.status ?? "active") === "archived" &&
-          noteLeague &&
-          n.league?.toLowerCase() !== noteLeague.toLowerCase()
+          noteLeagueLower &&
+          n.league?.toLowerCase() !== noteLeagueLower
         ) {
           return false;
         }
@@ -1583,17 +1659,15 @@ export function handlePlayerMemory(
         existingIdx = store.crafts.findIndex((c) => c.id === targetId);
       } else if (rawBase) {
         const baseLower = rawBase.toLowerCase();
+        const craftCharLower = (craftChar ?? DEFAULT_CHARACTER_KEY).toLowerCase();
+        const craftLeagueLower = craftLeague?.trim().toLowerCase() ?? "";
         existingIdx = store.crafts.findIndex(
           (c) =>
             c.status === "active" &&
             c.base.toLowerCase() === baseLower &&
-            (!explicitChar || c.character?.toLowerCase() === explicitChar.toLowerCase()),
+            (c.character?.toLowerCase() ?? DEFAULT_CHARACTER_KEY) === craftCharLower &&
+            (c.league?.trim().toLowerCase() ?? "") === craftLeagueLower,
         );
-        if (existingIdx < 0) {
-          existingIdx = store.crafts.findIndex(
-            (c) => c.status !== "archived" && c.base.toLowerCase() === baseLower,
-          );
-        }
       }
 
       const spentInput =
@@ -1856,7 +1930,9 @@ export function handlePlayerMemory(
         if (activeKey) {
           delete store.characters[activeKey];
         }
-        store.profile = {};
+        const remainingKeys = Object.keys(store.characters);
+        store.active_character = remainingKeys[0] ?? DEFAULT_CHARACTER_KEY;
+        syncActiveProfile(store);
       } else if (scope === "notes") {
         store.notes = [];
       }

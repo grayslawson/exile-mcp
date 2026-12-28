@@ -143,13 +143,13 @@ pub fn start_clipboard_watcher(
                         if looks_like_poe2_item(&text) {
                             let digest = sha256_hex(&text);
                             if last_hash.as_deref() != Some(digest.as_str()) {
-                                last_hash = Some(digest);
                                 let payload = serde_json::json!({
                                     "rawText": text,
                                     "broadcast": true,
                                     "source": "clipboard"
                                 });
                                 if post_json(&agent, &inspect_url, auth_token.as_deref(), payload) {
+                                    last_hash = Some(digest);
                                     if let Some(window) = app.get_webview_window("main") {
                                         let _ = window.show();
                                     }

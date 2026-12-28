@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -127,13 +127,25 @@ function findPackageRoot(): string {
   throw new Error("Could not locate exile-mcp package root.");
 }
 
-function writeIdempotent(filePath: string, content: string, written: string[], unchanged: string[]): void {
+function writeIdempotent(
+  filePath: string,
+  content: string,
+  written: string[],
+  unchanged: string[],
+  opts: { backup?: boolean } = {},
+): void {
   mkdirSync(dirname(filePath), { recursive: true });
   if (existsSync(filePath)) {
     const existing = readFileSync(filePath, "utf8");
     if (existing === content) {
       unchanged.push(filePath);
       return;
+    }
+    if (opts.backup) {
+      const bakPath = `${filePath}.exile-mcp.bak`;
+      if (!existsSync(bakPath)) {
+        copyFileSync(filePath, bakPath);
+      }
     }
   }
   const tmpPath = `${filePath}.tmp-${process.pid}-${Date.now()}`;
@@ -238,7 +250,7 @@ function readJsonDoc(
   filePath: string,
 ): { ok: true; doc: Record<string, unknown> } | { ok: false; reason: string } {
   if (!existsSync(filePath)) return { ok: true, doc: {} };
-  const raw = readFileSync(filePath, "utf8");
+  const raw = readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
   if (!raw.trim()) return { ok: true, doc: {} };
   try {
     const parsed = JSON.parse(stripJsonCommentsAndTrailingCommas(raw));
@@ -275,7 +287,7 @@ function mergeJsonKey(
       : {};
   existingSection["exile-mcp"] = entryValue;
   const nextDoc = { ...doc, [sectionKey]: existingSection };
-  writeIdempotent(filePath, `${JSON.stringify(nextDoc, null, 2)}\n`, written, unchanged);
+  writeIdempotent(filePath, `${JSON.stringify(nextDoc, null, 2)}\n`, written, unchanged, { backup: true });
 }
 
 function npxSpec(pkgRoot: string, pinVersion?: boolean): string {
@@ -446,17 +458,38 @@ export function resolveClientConfigPath(target: InitTarget, opts: ResolveClientP
   }
 }
 
+function hasCodexExileMcpServer(toml: string): boolean {
+  const normalized = toml.replace(/^\uFEFF/, "");
+  if (/^\s*\[mcp_servers\.exile-mcp\]\s*$/m.test(normalized)) {
+    return true;
+  }
+  let inMcpServers = false;
+  for (const rawLine of normalized.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const tableMatch = line.match(/^\[([^\]]+)\]$/);
+    if (tableMatch) {
+      inMcpServers = tableMatch[1]!.trim() === "mcp_servers";
+      continue;
+    }
+    if (inMcpServers && /^(?:exile-mcp|"exile-mcp"|'exile-mcp')\s*=/.test(line)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function mergeCodexToml(filePath: string, spec: string, written: string[], unchanged: string[]): void {
   const header = "[mcp_servers.exile-mcp]";
   const block = `${header}\ncommand = "npx"\nargs = ["-y", "${spec}"]\n`;
   if (existsSync(filePath)) {
     const existing = readFileSync(filePath, "utf8");
-    if (existing.includes(header)) {
+    if (hasCodexExileMcpServer(existing)) {
       unchanged.push(filePath);
       return;
     }
     const sep = existing.endsWith("\n") ? "\n" : "\n\n";
-    writeIdempotent(filePath, `${existing}${sep}${block}`, written, unchanged);
+    writeIdempotent(filePath, `${existing}${sep}${block}`, written, unchanged, { backup: true });
     return;
   }
   writeIdempotent(filePath, block, written, unchanged);

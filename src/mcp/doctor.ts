@@ -6,7 +6,7 @@ import { engineStatus, pobSetupCommand } from "../pob/engine.js";
 import { formatUserAgent } from "../net/userAgent.js";
 import { getDefaultPobBuildsDirs, listLocalPobBuilds } from "../pob/localDiscovery.js";
 import { findExistingClientLogPath } from "../overlay/clientLog.js";
-import { getPlayerMemoryPath } from "./memory.js";
+import { getPlayerMemoryPath, MAX_MEMORY_FILE_BYTES } from "./memory.js";
 
 const STALE_CATALOG_DAYS = 14;
 const NETWORK_TIMEOUT_MS = 5000;
@@ -310,13 +310,41 @@ function checkPlayerMemory(env: NodeJS.ProcessEnv): DoctorCheck {
   }
   try {
     const st = statSync(memPath);
-    const raw = readFileSync(memPath, "utf8");
-    JSON.parse(raw);
+    if (st.size > MAX_MEMORY_FILE_BYTES) {
+      return {
+        id: "player-memory",
+        label: "Player memory",
+        status: "fail",
+        detail: `Player memory exceeds ${MAX_MEMORY_FILE_BYTES} byte limit (${formatKb(st.size)}) at ${memPath}`,
+        fix: "Trim or back up and remove the oversized memory.json file",
+      };
+    }
+    const raw = readFileSync(memPath, "utf8").replace(/^\uFEFF/, "");
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {
+        id: "player-memory",
+        label: "Player memory",
+        status: "fail",
+        detail: `Invalid player memory shape at ${memPath} (expected JSON object)`,
+        fix: "Repair or remove the corrupted memory.json file",
+      };
+    }
+    const schemaVersion = (parsed as Record<string, unknown>).schemaVersion;
+    if (schemaVersion !== 1 && schemaVersion !== 2) {
+      return {
+        id: "player-memory",
+        label: "Player memory",
+        status: "fail",
+        detail: `Unsupported player memory schemaVersion (${String(schemaVersion)}) at ${memPath} (expected 1 or 2)`,
+        fix: "Repair or remove the incompatible memory.json file",
+      };
+    }
     return {
       id: "player-memory",
       label: "Player memory",
       status: "pass",
-      detail: `Valid JSON (${formatKb(st.size)}) at ${memPath}`,
+      detail: `Valid JSON v${schemaVersion} (${formatKb(st.size)}) at ${memPath}`,
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

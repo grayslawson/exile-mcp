@@ -12,7 +12,7 @@ use tauri::{AppHandle, Manager, RunEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use crate::clipboard::{post_json, start_clipboard_watcher};
-use crate::sidecar::{open_in_browser, spawn_sidecar, wait_and_navigate, SidecarGuard};
+use crate::sidecar::{build_overlay_url, open_in_browser, spawn_sidecar, wait_and_navigate, SidecarGuard};
 
 const DEFAULT_OVERLAY_URL: &str = "http://127.0.0.1:4320";
 
@@ -172,10 +172,7 @@ pub fn run() {
                         "trigger_ai" => trigger_ai_advice(app),
                         "open_browser" => {
                             let state = app.state::<AppState>();
-                            let url = match state.auth_token.as_deref() {
-                                Some(tok) => format!("{}/?token={tok}", state.base_url),
-                                None => state.base_url.clone(),
-                            };
+                            let url = build_overlay_url(&state.base_url, state.auth_token.as_deref());
                             open_in_browser(&url);
                         }
                         "quit" => {

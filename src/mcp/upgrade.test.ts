@@ -450,5 +450,135 @@ describe("exile-mcp upgrade & hot data updates", () => {
     expect(unreachableSum.ok).toBe(false);
     expect(unreachableSum.error).toMatch(/Checksums fetch failed/i);
     expect(existsSync(targetPath)).toBe(false);
+
+    // Non-HTTPS checksumsUrl rejected
+    const badSumScheme = await updateModPoolData({
+      url: "https://github.com/grayslawson/exile-mcp/releases/latest/download/mod-pools-1.0.json.gz",
+      checksumsUrl: "http://evil.example/SHA256SUMS.txt",
+      targetPath,
+      fetchImpl: (async () => new Response(realGz, { status: 200 })) as unknown as typeof fetch,
+    });
+    expect(badSumScheme.ok).toBe(false);
+    expect(badSumScheme.error).toMatch(/non-HTTPS checksums URL/i);
+    expect(existsSync(targetPath)).toBe(false);
+
+    // Auto-resolved checksumsUrl also fails closed unless allowUnverified is explicitly set
+    const autoSumFailFetch = (async (input: string | URL) => {
+      const s = String(input);
+      if (s.includes("/releases?per_page=5")) {
+        return new Response(
+          JSON.stringify([
+            {
+              tag_name: "v0.4.0-alpha.3",
+              draft: false,
+              assets: [
+                {
+                  name: "mod-pools-1.0.json.gz",
+                  browser_download_url: "https://github.com/grayslawson/exile-mcp/releases/download/v0.4.0-alpha.3/mod-pools-1.0.json.gz",
+                },
+                {
+                  name: "SHA256SUMS.txt",
+                  browser_download_url: "https://github.com/grayslawson/exile-mcp/releases/download/v0.4.0-alpha.3/SHA256SUMS.txt",
+                },
+              ],
+            },
+          ]),
+          { status: 200 },
+        );
+      }
+      if (s.includes("SHA256SUMS.txt")) return new Response("unavailable", { status: 503 });
+      return new Response(realGz, { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const autoFail = await updateModPoolData({ targetPath, fetchImpl: autoSumFailFetch });
+    expect(autoFail.ok).toBe(false);
+    expect(autoFail.error).toMatch(/Checksums fetch failed/i);
+    expect(existsSync(targetPath)).toBe(false);
+  });
+
+  it("includes nightly dist-tag, emits :nightly docker tag, and normalizes Windows/local node_modules paths", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-nightly-"));
+    tempDirs.push(dir);
+    const cacheFile = join(dir, "update-check.json");
+
+    const res = await checkForUpdate({
+      currentVersion: "1.0.0-alpha.1",
+      npmUrl: "https://registry.npmjs.org/exile-mcp",
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({
+            "dist-tags": {
+              latest: "1.0.0",
+              alpha: "1.0.1-alpha.2",
+              nightly: "1.0.1-nightly.20261228",
+            },
+          }),
+          { status: 200 },
+        )) as unknown as typeof fetch,
+      cacheFile,
+      bypassCache: true,
+    });
+    expect(res.latestVersion).toBe("1.0.1-nightly.20261228");
+    expect(res.updateAvailable).toBe(true);
+    expect(formatUpgradeInstructions("docker", "1.0.1-nightly.20261228")).toContain(":nightly");
+    expect(formatUpgradeInstructions("docker", "1.0.1-alpha.2")).toContain(":alpha");
+
+    // Windows backslash normalization & cwd-local node_modules is local-dev, not npm-global
+    expect(detectInstallMethod("C:\\nix\\store\\abc\\bin\\exile-mcp", {}, false)).toBe("nix");
+    expect(detectInstallMethod(".\\node_modules\\exile-mcp\\dist\\mcp\\cli.js", {}, false, "C:\\repo")).toBe("local-dev");
+    expect(detectInstallMethod("C:\\repo\\node_modules\\exile-mcp\\dist\\mcp\\cli.js", {}, false, "C:\\repo")).toBe(
+      process.platform === "win32" ? "local-dev" : "npm-global",
+    );
+    expect(detectInstallMethod("C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\exile-mcp\\dist\\mcp\\cli.js", {}, false, "C:\\repo")).toBe("npm-global");
+  });
+
+  it("refuses to write companion builds-1.0.json when missing from SHA256SUMS.txt", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-builds-sum-"));
+    tempDirs.push(dir);
+    const targetPath = join(dir, "mod-pools-1.0.json.gz");
+    const buildsTarget = join(dir, "builds-1.0.json");
+    const realGz = readFileSync(fileURLToPath(new URL("../../data/mod-pools-1.0.json.gz", import.meta.url)));
+    const expectedHash = createHash("sha256").update(realGz).digest("hex");
+
+    const fakeFetch = (async (input: string | URL) => {
+      const s = String(input);
+      if (s.includes("/releases?per_page=5")) {
+        return new Response(
+          JSON.stringify([
+            {
+              tag_name: "v0.4.0-alpha.4",
+              draft: false,
+              assets: [
+                {
+                  name: "mod-pools-1.0.json.gz",
+                  browser_download_url: "https://github.com/grayslawson/exile-mcp/releases/download/v0.4.0-alpha.4/mod-pools-1.0.json.gz",
+                },
+                {
+                  name: "SHA256SUMS.txt",
+                  browser_download_url: "https://github.com/grayslawson/exile-mcp/releases/download/v0.4.0-alpha.4/SHA256SUMS.txt",
+                },
+                {
+                  name: "builds-1.0.json",
+                  browser_download_url: "https://github.com/grayslawson/exile-mcp/releases/download/v0.4.0-alpha.4/builds-1.0.json",
+                },
+              ],
+            },
+          ]),
+          { status: 200 },
+        );
+      }
+      if (s.includes("SHA256SUMS.txt")) {
+        return new Response(`${expectedHash}  data/mod-pools-1.0.json.gz\n`, { status: 200 });
+      }
+      if (s.includes("builds-1.0.json")) {
+        return new Response(JSON.stringify({ schemaVersion: 1, builds: [{ id: "b1" }] }), { status: 200 });
+      }
+      return new Response(realGz, { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const res = await updateModPoolData({ targetPath, fetchImpl: fakeFetch });
+    expect(res.ok).toBe(true);
+    expect(res.buildsUpdated).toBeUndefined();
+    expect(existsSync(buildsTarget)).toBe(false);
   });
 });

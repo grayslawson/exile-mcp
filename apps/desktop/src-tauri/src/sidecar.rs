@@ -84,6 +84,45 @@ fn find_cli_js(app: &AppHandle) -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file())
 }
 
+pub fn percent_encode_query_value(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for byte in raw.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push('%');
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            out.push(HEX[(byte >> 4) as usize] as char);
+            out.push(HEX[(byte & 0x0F) as usize] as char);
+        }
+    }
+    out
+}
+
+pub fn build_overlay_url(base_url: &str, auth_token: Option<&str>) -> String {
+    let trimmed = base_url.trim_end_matches('/');
+    match auth_token.filter(|t| !t.is_empty()) {
+        Some(tok) => format!("{trimmed}/?token={}", percent_encode_query_value(tok)),
+        None => format!("{trimmed}/"),
+    }
+}
+
+pub fn is_safe_browser_url(url: &str) -> bool {
+    if url.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                '"' | '\'' | '`' | '|' | ';' | '<' | '>' | '^' | '\\' | '\r' | '\n' | '\0'
+            )
+    }) {
+        return false;
+    }
+    let Ok(parsed) = tauri::Url::parse(url) else {
+        return false;
+    };
+    matches!(parsed.scheme(), "http" | "https") && parsed.host_str().is_some()
+}
+
 pub fn is_server_ready(base_url: &str, auth_token: Option<&str>) -> bool {
     let status_url = format!("{}/api/status", base_url.trim_end_matches('/'));
     let agent = ureq::AgentBuilder::new()
@@ -93,7 +132,7 @@ pub fn is_server_ready(base_url: &str, auth_token: Option<&str>) -> bool {
     if let Some(token) = auth_token.filter(|t| !t.is_empty()) {
         req = req.set("Authorization", &format!("Bearer {token}"));
     }
-    matches!(req.call(), Ok(resp) if resp.status() < 500)
+    matches!(req.call(), Ok(resp) if resp.status() == 200)
 }
 
 fn port_from_url(base_url: &str) -> String {
@@ -174,10 +213,7 @@ pub fn wait_and_navigate(app: AppHandle, base_url: String, auth_token: Option<St
             let deadline = Instant::now() + Duration::from_secs(20);
             while Instant::now() < deadline {
                 if is_server_ready(&base_url, auth_token.as_deref()) {
-                    let target = match auth_token.as_deref().filter(|t| !t.is_empty()) {
-                        Some(tok) => format!("{}/?token={tok}", base_url.trim_end_matches('/')),
-                        None => format!("{}/", base_url.trim_end_matches('/')),
-                    };
+                    let target = build_overlay_url(&base_url, auth_token.as_deref());
                     if let (Ok(parsed), Some(window)) = (
                         tauri::Url::parse(&target),
                         app.get_webview_window("main"),
@@ -194,19 +230,69 @@ pub fn wait_and_navigate(app: AppHandle, base_url: String, auth_token: Option<St
 }
 
 pub fn open_in_browser(url: &str) {
+    if !is_safe_browser_url(url) {
+        eprintln!("[exile-mcp-desktop] Refusing to open unsafe URL in browser");
+        return;
+    }
+    let Ok(parsed) = tauri::Url::parse(url) else {
+        eprintln!("[exile-mcp-desktop] Refusing to open unparseable URL in browser");
+        return;
+    };
+    let safe_url = parsed.as_str();
     #[cfg(target_os = "windows")]
     {
-        let mut cmd = Command::new("cmd");
-        cmd.args(["/C", "start", "", url]);
+        let mut cmd = Command::new("rundll32.exe");
+        cmd.args(["url.dll,FileProtocolHandler", safe_url]);
         configure_hidden(&mut cmd);
         let _ = cmd.spawn();
     }
     #[cfg(target_os = "macos")]
     {
-        let _ = Command::new("open").arg(url).spawn();
+        let _ = Command::new("open").arg(safe_url).spawn();
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        let _ = Command::new("xdg-open").arg(url).spawn();
+        let _ = Command::new("xdg-open").arg(safe_url).spawn();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn percent_encodes_query_values() {
+        assert_eq!(percent_encode_query_value("abc-123_456.789~"), "abc-123_456.789~");
+        assert_eq!(
+            percent_encode_query_value("tok&next=1 space/slash%20"),
+            "tok%26next%3D1%20space%2Fslash%2520"
+        );
+    }
+
+    #[test]
+    fn builds_overlay_url_with_encoded_token() {
+        assert_eq!(
+            build_overlay_url("http://127.0.0.1:4320/", None),
+            "http://127.0.0.1:4320/"
+        );
+        assert_eq!(
+            build_overlay_url("http://127.0.0.1:4320", Some("a&b=c")),
+            "http://127.0.0.1:4320/?token=a%26b%3Dc"
+        );
+    }
+
+    #[test]
+    fn validates_safe_browser_urls() {
+        assert!(is_safe_browser_url("http://127.0.0.1:4320/"));
+        assert!(is_safe_browser_url("http://127.0.0.1:4320/?token=a%26b%3Dc"));
+        assert!(is_safe_browser_url("https://example.com/path?a=1&b=2"));
+
+        assert!(!is_safe_browser_url("file:///C:/Windows/System32/calc.exe"));
+        assert!(!is_safe_browser_url("javascript:alert(1)"));
+        assert!(!is_safe_browser_url("http://127.0.0.1:4320/?x=\"calc\""));
+        assert!(!is_safe_browser_url("http://127.0.0.1:4320/?x=1|calc"));
+        assert!(!is_safe_browser_url("http://127.0.0.1:4320/?x=1^&calc"));
+        assert!(!is_safe_browser_url("http://127.0.0.1:4320/?x=1;ls"));
+        assert!(!is_safe_browser_url("not-a-url"));
     }
 }

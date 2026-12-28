@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getPlayerMemoryPath,
   handlePlayerMemory,
@@ -883,5 +883,129 @@ describe("player memory system", () => {
     expect(() =>
       handlePlayerMemory({ action: "import", snapshot: { schemaVersion: 99 } }, { memoryPath: dstPath }),
     ).toThrow(/schemaVersion/i);
+  });
+
+  it("strips leading UTF-8 BOM on load and backs up corrupt/oversized/unsupported files before overwrite", () => {
+    const { dir, memoryPath } = createTempMemoryPath();
+
+    // BOM-prefixed valid v2 store loads cleanly without triggering a backup on save
+    const bomDoc = `\uFEFF${JSON.stringify({
+      schemaVersion: 2,
+      active_character: "BomHero",
+      characters: { BomHero: { league: "Conquerors of Wraeclast", ascendancy: "Deadeye" } },
+      profile: { league: "Conquerors of Wraeclast", ascendancy: "Deadeye" },
+      notes: [],
+      crafts: [],
+      upgrades: [],
+    })}`;
+    writeFileSync(memoryPath, bomDoc, "utf8");
+    const loadedBom = loadPlayerMemory({ memoryPath });
+    expect(loadedBom.active_character).toBe("BomHero");
+    expect(loadedBom.profile.ascendancy).toBe("Deadeye");
+
+    handlePlayerMemory({ action: "set_profile", profile: { budget_div: 10 } }, { memoryPath });
+    expect(readdirSync(dir).filter((f) => f.includes(".corrupt-"))).toHaveLength(0);
+
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      // 1. Corrupt JSON backup before overwrite
+      writeFileSync(memoryPath, "{corrupt json", "utf8");
+      handlePlayerMemory({ action: "set_profile", profile: { budget_div: 12 } }, { memoryPath });
+      let baks = readdirSync(dir).filter((f) => f.startsWith("memory.json.corrupt-") && f.endsWith(".bak"));
+      expect(baks.length).toBeGreaterThanOrEqual(1);
+      expect(baks.some((f) => readFileSync(join(dir, f), "utf8") === "{corrupt json")).toBe(true);
+      expect(stderrSpy).toHaveBeenCalled();
+
+      // 2. Oversized file backup before overwrite
+      const big = "x".repeat(MAX_MEMORY_FILE_BYTES + 64);
+      writeFileSync(memoryPath, big, "utf8");
+      handlePlayerMemory({ action: "set_profile", profile: { budget_div: 15 } }, { memoryPath });
+      baks = readdirSync(dir).filter((f) => f.startsWith("memory.json.corrupt-") && f.endsWith(".bak"));
+      expect(baks.some((f) => readFileSync(join(dir, f), "utf8").length === big.length)).toBe(true);
+
+      // 3. Unsupported schemaVersion backup before overwrite
+      const badVer = JSON.stringify({ schemaVersion: 99, notes: [] });
+      writeFileSync(memoryPath, badVer, "utf8");
+      handlePlayerMemory({ action: "set_profile", profile: { budget_div: 18 } }, { memoryPath });
+      baks = readdirSync(dir).filter((f) => f.startsWith("memory.json.corrupt-") && f.endsWith(".bak"));
+      expect(baks.some((f) => readFileSync(join(dir, f), "utf8") === badVer)).toBe(true);
+    } finally {
+      stderrSpy.mockRestore();
+    }
+  });
+
+  it("scopes remember deduplication and record_craft auto-merge to character/league and active status", () => {
+    const { memoryPath } = createTempMemoryPath();
+
+    // Character Alpha in League 1
+    handlePlayerMemory(
+      { action: "switch_character", character: "Alpha", league: "League 1", ascendancy: "Deadeye" },
+      { memoryPath },
+    );
+    const nAlpha = handlePlayerMemory(
+      { action: "remember", category: "goal", text: "Cap chaos res" },
+      { memoryPath },
+    ) as PlayerMemoryRememberResult;
+    const cAlpha = handlePlayerMemory(
+      { action: "record_craft", base: "Dualstring Bow", spent_div: 4 },
+      { memoryPath },
+    ) as PlayerMemoryRecordCraftResult;
+
+    // Character Beta in League 1 with identical note text & craft base must NOT overwrite Alpha
+    handlePlayerMemory(
+      { action: "switch_character", character: "Beta", league: "League 1", ascendancy: "Invoker" },
+      { memoryPath },
+    );
+    const nBeta = handlePlayerMemory(
+      { action: "remember", category: "goal", text: "Cap chaos res" },
+      { memoryPath },
+    ) as PlayerMemoryRememberResult;
+    expect(nBeta.deduplicated).toBe(false);
+    expect(nBeta.note.id).not.toBe(nAlpha.note.id);
+    expect(nBeta.note.character).toBe("Beta");
+
+    const cBeta = handlePlayerMemory(
+      { action: "record_craft", base: "Dualstring Bow", spent_div: 7 },
+      { memoryPath },
+    ) as PlayerMemoryRecordCraftResult;
+    expect(cBeta.created).toBe(true);
+    expect(cBeta.craft.id).not.toBe(cAlpha.craft.id);
+    expect(cBeta.craft.character).toBe("Beta");
+
+    // Completing Beta's craft then recording the same base again creates a new active craft (no mutation)
+    handlePlayerMemory(
+      { action: "record_craft", id: cBeta.craft.id, status: "completed" },
+      { memoryPath },
+    );
+    const cBetaNew = handlePlayerMemory(
+      { action: "record_craft", base: "Dualstring Bow", spent_div: 2 },
+      { memoryPath },
+    ) as PlayerMemoryRecordCraftResult;
+    expect(cBetaNew.created).toBe(true);
+    expect(cBetaNew.craft.id).not.toBe(cBeta.craft.id);
+
+    // Same character, different league explicit note does NOT overwrite League 1 note
+    const nBetaL2 = handlePlayerMemory(
+      { action: "remember", category: "goal", text: "Cap chaos res", league: "League 2" },
+      { memoryPath },
+    ) as PlayerMemoryRememberResult;
+    expect(nBetaL2.deduplicated).toBe(false);
+    expect(nBetaL2.note.league).toBe("League 2");
+
+    // Verify Alpha's note and craft remain completely untouched
+    const alphaState = handlePlayerMemory(
+      { action: "get", character: "Alpha", include_archived: true },
+      { memoryPath },
+    ) as PlayerMemoryGetResult;
+    expect(alphaState.notes).toHaveLength(1);
+    expect(alphaState.crafts).toHaveLength(1);
+    expect(alphaState.crafts[0]?.spent_div).toBe(4);
+    expect(alphaState.crafts[0]?.status).toBe("active");
+
+    // Clearing active profile (Beta) re-points active_character to remaining character (Alpha)
+    handlePlayerMemory({ action: "clear", scope: "profile", confirm: true }, { memoryPath });
+    const afterClear = handlePlayerMemory({ action: "get" }, { memoryPath }) as PlayerMemoryGetResult;
+    expect(afterClear.active_character).toBe("Alpha");
+    expect(afterClear.profile.ascendancy).toBe("Deadeye");
   });
 });

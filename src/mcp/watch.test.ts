@@ -397,6 +397,50 @@ describe("runClipboardWatch", () => {
     expect(outputs[0]).toContain("rate limit (429)");
   });
 
+  it("retries the same clipboard item after backoff when levelRateLimited is true", async () => {
+    const controller = new AbortController();
+    const outputs: string[] = [];
+    const delays: number[] = [];
+    let attempt = 0;
+
+    const priceMock = vi.fn(async (input: CompPriceInput) => {
+      attempt++;
+      if (attempt === 1) {
+        return makeHeuristicResult(input.item_text, {
+          comps: {
+            levels: [{ level: 0, stats: [], total: 0, priced: 0, usable: 0, error: "Trade2 rate limit (429)" }],
+            usedLevel: null,
+            count: 0,
+            outliersRemoved: 0,
+            chaos: null,
+            rates: null,
+            fallbackReason: "only 0 usable comps (need 3+)",
+          },
+        });
+      }
+      return makeLiveCompResult(input.item_text);
+    });
+
+    const summary = await runClipboardWatch({
+      intervalMs: 800,
+      signal: controller.signal,
+      readClipboard: async () => SAMPLE_RARE_RING,
+      priceItem: priceMock,
+      onOutput: (text) => outputs.push(text),
+      sleepImpl: async (ms) => {
+        delays.push(ms);
+        if (attempt >= 2) controller.abort();
+      },
+    });
+
+    expect(priceMock).toHaveBeenCalledTimes(2);
+    expect(summary.rateLimitedCount).toBe(1);
+    expect(summary.pricedCount).toBe(2);
+    expect(delays[0]).toBeGreaterThanOrEqual(5_000);
+    expect(outputs[0]).toContain("rate limit (429)");
+    expect(outputs[1]).toContain("Live Comps");
+  });
+
   it("handles non-429 pricing errors without crashing the watch loop", async () => {
     const outputs: string[] = [];
     const errors: unknown[] = [];
