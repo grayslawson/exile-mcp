@@ -526,9 +526,7 @@ describe("exile-mcp upgrade & hot data updates", () => {
     // Windows backslash normalization & cwd-local node_modules is local-dev, not npm-global
     expect(detectInstallMethod("C:\\nix\\store\\abc\\bin\\exile-mcp", {}, false)).toBe("nix");
     expect(detectInstallMethod(".\\node_modules\\exile-mcp\\dist\\mcp\\cli.js", {}, false, "C:\\repo")).toBe("local-dev");
-    expect(detectInstallMethod("C:\\repo\\node_modules\\exile-mcp\\dist\\mcp\\cli.js", {}, false, "C:\\repo")).toBe(
-      process.platform === "win32" ? "local-dev" : "npm-global",
-    );
+    expect(detectInstallMethod("C:\\repo\\node_modules\\exile-mcp\\dist\\mcp\\cli.js", {}, false, "C:\\repo")).toBe("local-dev");
     expect(detectInstallMethod("C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\exile-mcp\\dist\\mcp\\cli.js", {}, false, "C:\\repo")).toBe("npm-global");
   });
 
