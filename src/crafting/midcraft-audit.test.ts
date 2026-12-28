@@ -4,6 +4,7 @@ import { checkPoe2Copy } from "../knowledge/glossary.js";
 import type { ModPoolSpec } from "../types.js";
 import { adviseMidCraft } from "./midcraft.js";
 import { computeCraftOdds } from "./odds.js";
+import { validateCraftPriceOverrides } from "./ssp.js";
 import { parsePoe2Item } from "./parser.js";
 
 describe("PoE2 1.0 Audit Fixes — midcraft.ts & parser.ts", () => {
@@ -1688,5 +1689,58 @@ Adds 9 to 17 Physical Damage
       ...maceAdvice.alternatives.map((a) => `${a.action} ${a.risk}`),
     ].join("\n");
     expect(checkPoe2Copy(allAuditCopy).ok).toBe(true);
+  });
+
+  it("Issues #262/#263/#265: labels bundled vs live/supplied catalyst prices, accepts Reaver Catalyst keys, and exposes raw_per_hit_ev_ex + cost_metric_note", () => {
+    const amuletPool = resolveBundledModPool("Gold Amulet")!;
+    expect(amuletPool).toBeTruthy();
+    const amuletRaw = `Item Class: Amulets
+Rarity: Rare
+Sol Collar
+Gold Amulet
+--------
+Item Level: 80
+--------
++45 to maximum Life
++35 to maximum Energy Shield
++28% to Fire Resistance`;
+
+    // 1. Bundled baseline when no catalyst price override is supplied
+    const baseline = adviseMidCraft({
+      item_text: amuletRaw,
+      pool: amuletPool,
+      targets: ["+3 to Level of all Melee Skills"],
+      catalyst: "reaver",
+    });
+    const baselineNotes = (baseline.strategic_notes ?? []).join("\n");
+    expect(baselineNotes).toMatch(/75\.81 ex\/ea \(bundled baseline\)/i);
+    expect(baseline.raw_per_hit_ev_ex).toBeDefined();
+    expect(baseline.raw_per_hit_ev_ex!).toBeGreaterThan(baseline.expected_remaining_exalted);
+    expect(baseline.cost_metric_note).toMatch(/finite-slot\/recovery-capped/i);
+    expect(baseline.cost_metric_note).toMatch(/uncapped single-attempt geometric EV/i);
+    expect(baseline.cost_metric_note).toContain(String(baseline.raw_per_hit_ev_ex));
+
+    // 2. Price validator accepts real catalyst names (including spaces & snake_case) and rejects fake ones
+    expect(validateCraftPriceOverrides({ reaver_catalyst: 112.44, "Reaver Catalyst": 112.44 })).toEqual([]);
+    expect(validateCraftPriceOverrides({ made_up_catalyst: 12 })).toEqual(["made_up_catalyst"]);
+
+    // 3. Supplied override via snake_case key updates strategic_notes & labels "(live/supplied price)"
+    for (const overridePrices of [
+      { reaver_catalyst: 112.44 },
+      { "Reaver Catalyst": 112.44 },
+      { catalystPrices: { reaver: 112.44 } },
+    ]) {
+      const live = adviseMidCraft({
+        item_text: amuletRaw,
+        pool: amuletPool,
+        targets: ["+3 to Level of all Melee Skills"],
+        catalyst: "reaver",
+        prices: overridePrices as unknown as Record<string, number>,
+      });
+      const liveNotes = (live.strategic_notes ?? []).join("\n");
+      expect(liveNotes).toMatch(/112\.44 ex\/ea \(live\/supplied price\)/i);
+      expect(liveNotes).not.toMatch(/75\.81 ex\/ea/i);
+      expect(live.raw_per_hit_ev_ex).toBeDefined();
+    }
   });
 });

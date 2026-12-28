@@ -2766,4 +2766,74 @@ describe("poe2_whatif export_code & save_as MCP security and telemetry invariant
     const omittedKeys = Object.keys(parsedText).filter((k) => k.endsWith("_omitted"));
     expect(omittedKeys.length).toBeGreaterThan(0);
   });
+
+  it("Issue #264: exposes bounded recent_tool_timings ring buffer on exile-mcp_status without raw user args", async () => {
+    const handler = createExileMcpMcpHandler({ profile: "full" });
+    await handler({ jsonrpc: "2.0", id: "t-init", method: "initialize", params: { protocolVersion: "2026-07-28", capabilities: {}, clientInfo: { name: "vitest", version: "1.0" } } });
+    // Trigger one normal call with a sentinel secret-like arg string and one error call
+    await handler({
+      jsonrpc: "2.0",
+      id: "t-ok",
+      method: "tools/call",
+      params: { name: "poe2_explain_mechanic", arguments: { topic: "SUPER_SECRET_SENTINEL_XYZ" } },
+    });
+    await handler({
+      jsonrpc: "2.0",
+      id: "t-err",
+      method: "tools/call",
+      params: { name: "poe2_search_knowledge", arguments: { query: "" } },
+    });
+
+    const statusRes = await handler({
+      jsonrpc: "2.0",
+      id: "t-status",
+      method: "tools/call",
+      params: { name: "exile-mcp_status", arguments: {} },
+    });
+    const statusJson = statusRes?.result?.structuredContent as {
+      recent_tool_timings?: Array<{
+        tool: string;
+        started_at: string;
+        duration_ms: number;
+        ok: boolean;
+        error_category?: string;
+      }>;
+    };
+    const timings = statusJson.recent_tool_timings ?? [];
+    expect(Array.isArray(timings)).toBe(true);
+    expect(timings.length).toBeGreaterThanOrEqual(2);
+    expect(timings.length).toBeLessThanOrEqual(20);
+    const serialized = JSON.stringify(timings);
+    expect(serialized).not.toContain("SUPER_SECRET_SENTINEL_XYZ");
+
+    const okEntry = [...timings].reverse().find((t) => t.tool === "poe2_explain_mechanic");
+    expect(okEntry).toBeDefined();
+    expect(typeof okEntry!.started_at).toBe("string");
+    expect(typeof okEntry!.duration_ms).toBe("number");
+    expect(okEntry!.duration_ms).toBeGreaterThanOrEqual(0);
+    expect(okEntry!.ok).toBe(true);
+
+    const errEntry = [...timings].reverse().find((t) => t.tool === "poe2_search_knowledge");
+    expect(errEntry).toBeDefined();
+    expect(errEntry!.ok).toBe(false);
+    expect(errEntry!.error_category).toBe("validation");
+
+    // Verify ring buffer stays capped at 20 entries
+    for (let i = 0; i < 25; i++) {
+      await handler({
+        jsonrpc: "2.0",
+        id: `t-fill-${i}`,
+        method: "tools/call",
+        params: { name: "poe2_explain_mechanic", arguments: { topic: "spirit" } },
+      });
+    }
+    const statusAfter = await handler({
+      jsonrpc: "2.0",
+      id: "t-status-2",
+      method: "tools/call",
+      params: { name: "exile-mcp_status", arguments: {} },
+    });
+    const timingsAfter = (statusAfter?.result?.structuredContent as { recent_tool_timings: unknown[] }).recent_tool_timings;
+    expect(timingsAfter.length).toBeLessThanOrEqual(20);
+  });
 });

@@ -49,6 +49,9 @@ export interface CompareCraftLeversInput {
   exPerDiv?: number;
   /** Source label for exPerDiv; defaults to "fallback" (shared 266) when exPerDiv is omitted. */
   exPerDivSource?: ExPerDivSource;
+  /** Optional method/provenance detail for exPerDiv (e.g. direct_ex_div vs derived_via_chaos). */
+  exPerDivMethod?: "direct_ex_div" | "derived_via_chaos" | "scout" | "caller" | "fallback";
+  exPerDivNote?: string;
   catalyst?: string | null;
   quality?: number;
   existingGroups?: string[];
@@ -87,6 +90,8 @@ export interface CompareCraftLeversResult {
   ex_per_div: number;
   /** Where ex_per_div came from: caller, live exchange, live scout, or shared 266 fallback. */
   ex_per_div_source: ExPerDivSource;
+  ex_per_div_method?: "direct_ex_div" | "derived_via_chaos" | "scout" | "caller" | "fallback";
+  ex_per_div_note?: string;
   best_lever: string | null;
   best_ev_ex: number | null;
   best_ev_div: number | null;
@@ -410,6 +415,8 @@ export function compareCraftLevers(input: CompareCraftLeversInput): CompareCraft
     target: input.target,
     ex_per_div: exPerDiv,
     ex_per_div_source: exPerDivSource,
+    ...(input.exPerDivMethod ? { ex_per_div_method: input.exPerDivMethod } : {}),
+    ...(input.exPerDivNote ? { ex_per_div_note: input.exPerDivNote } : {}),
     best_lever: best?.lever ?? null,
     best_ev_ex: best?.ev_ex ?? null,
     best_ev_div: best?.ev_div ?? null,

@@ -518,6 +518,7 @@ export function validateCraftPriceOverrides(raw: unknown): string[] {
     if (nestedOk.has(key)) continue;
     if (resolveCraftPriceKey(key)) continue;
     if (CATALYST_PREFIX_RE.test(key) || (ESSENCE_KEY_RE.test(key) && OF_WORD_RE.test(key))) continue;
+    if (/catalyst/i.test(key) && resolveCatalystSpec(key)?.isRealCatalyst) continue;
     unknown.push(key);
   }
   return unknown;
@@ -645,6 +646,10 @@ export function mergeCraftPrices(
       const spec = resolveCatalystSpec(ck);
       const id = spec?.id ?? ck.toLowerCase();
       catalystPrices[id] = val;
+      pricesUsed[key] = val;
+    } else if (/catalyst/i.test(key) && resolveCatalystSpec(key)?.isRealCatalyst) {
+      const spec = resolveCatalystSpec(key)!;
+      catalystPrices[spec.id] = val;
       pricesUsed[key] = val;
     } else if (ESSENCE_KEY_RE.test(key) && OF_WORD_RE.test(key)) {
       essencePrices[key] = val;

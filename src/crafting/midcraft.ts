@@ -233,31 +233,68 @@ function resolveOptionalPrice(
   );
 }
 
-function resolveCatalystUnitPriceEx(
+function matchesCatalystPriceKey(key: string, normId: string): boolean {
+  const stripped = key.trim().replace(/^catalyst_/i, "");
+  const spec = resolveCatalystSpec(stripped);
+  if (spec?.isRealCatalyst && spec.id === normId) return true;
+  const normKey = stripped
+    .toLowerCase()
+    .replace(CAT_MAP_NORM_RE, "_")
+    .replace(/^_+|_+$/g, "")
+    .replace(/_?catalyst(?:_?ex)?$/, "")
+    .replace(/_ex$/, "");
+  return normKey === normId;
+}
+
+function resolveCatalystUnitPriceInfo(
   catalystId: string,
   rawPrices: unknown,
   pricesUsed: unknown,
   prices: unknown,
-): number {
+): { unitPriceEx: number; isSupplied: boolean } {
   const normId = catalystId.toLowerCase();
   const camelId = normId.replace(CAMEL_CHAR_RE, (_, ch: string) => ch.toUpperCase());
-  const keys = [`${camelId}CatalystEx`, `${normId}_catalyst`, `${camelId}Ex`, normId];
+  const keys = [
+    `${camelId}CatalystEx`,
+    `${normId}_catalyst`,
+    `catalyst_${normId}`,
+    `${camelId}Ex`,
+    normId,
+  ];
 
-  for (const src of [rawPrices, pricesUsed, prices]) {
+  // Check caller/live rawPrices first so we accurately label supplied vs bundled baseline.
+  const sources: Array<{ src: unknown; isSupplied: boolean }> = [
+    { src: rawPrices, isSupplied: true },
+    { src: pricesUsed, isSupplied: false },
+    { src: prices, isSupplied: false },
+  ];
+  for (const { src, isSupplied } of sources) {
     if (!src || typeof src !== "object") continue;
     const rec = src as Record<string, unknown>;
     const catMap = rec.catalystPrices;
     if (catMap && typeof catMap === "object") {
       for (const [k, v] of Object.entries(catMap as Record<string, unknown>)) {
-        if (k.toLowerCase().replace(CAT_MAP_NORM_RE, "_") === normId && typeof v === "number" && Number.isFinite(v) && v >= 0) {
-          return v;
+        if (matchesCatalystPriceKey(k, normId) && typeof v === "number" && Number.isFinite(v) && v >= 0) {
+          return { unitPriceEx: v, isSupplied };
         }
       }
     }
     const direct = readOptionalPrice(rec, keys);
-    if (direct !== undefined) return direct;
+    if (direct !== undefined) return { unitPriceEx: direct, isSupplied };
+    if (isSupplied) {
+      for (const [k, v] of Object.entries(rec)) {
+        if (k === "catalystPrices" || k === "essencePrices" || k === "fluxPrices" || k === "alloyPrices") continue;
+        if (typeof v !== "number" || !Number.isFinite(v) || v < 0) continue;
+        if (matchesCatalystPriceKey(k, normId)) {
+          return { unitPriceEx: v, isSupplied: true };
+        }
+      }
+    }
   }
-  return DEFAULT_CATALYST_PRICES_EX[normId] ?? UNKNOWN_CATALYST_PRICE_EX;
+  return {
+    unitPriceEx: DEFAULT_CATALYST_PRICES_EX[normId] ?? UNKNOWN_CATALYST_PRICE_EX,
+    isSupplied: false,
+  };
 }
 
 function inferSideHeuristic(line: string, itemClass?: string): AffixSide | null {
@@ -2309,20 +2346,22 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             if (catOdds.hitProbability > tier.unboostedProb * 1.02 && catOdds.hitProbability > bestExplicitProb + 1e-6) {
               bestExplicitProb = catOdds.hitProbability;
               const lift = tier.unboostedProb > 0 ? catOdds.hitProbability / tier.unboostedProb : 1;
-              const catUnitPriceEx = resolveCatalystUnitPriceEx(explicitCatalyst.id, input.prices, pricesUsed, prices);
+              const catPriceInfo = resolveCatalystUnitPriceInfo(explicitCatalyst.id, input.prices, pricesUsed, prices);
+              const catUnitPriceEx = catPriceInfo.unitPriceEx;
+              const catPriceLabel = catPriceInfo.isSupplied ? "(live/supplied price)" : "(bundled baseline)";
               const catQualityCost = Math.round(effectiveCatalystQuality * catUnitPriceEx * 100) / 100;
               const totalCatCost = Math.round((prices.catalysingEx + sideOmenCost + tier.orbCost + catQualityCost) * 100) / 100;
               const alt: ScoredAlternative = {
                 action: `Omen of Catalysing Exaltation (${explicitCatalyst.name}, ${effectiveCatalystQuality}%) + ${sidePrefixText}${tier.label}`,
                 hit_prob: catOdds.hitProbability,
                 cost_exalted: totalCatCost,
-                risk: `Low (consumes ${effectiveCatalystQuality}% ${explicitCatalyst.name} [~${Math.round(catQualityCost)} ex at ${catUnitPriceEx} ex/ea] for ~${catOdds.catalystMultiplier?.toFixed(1) ?? "5.0"}x matching-tag weight [community estimate], preserves existing mods)`,
+                risk: `Low (consumes ${effectiveCatalystQuality}% ${explicitCatalyst.name} [~${Math.round(catQualityCost)} ex at ${catUnitPriceEx} ex/ea ${catPriceLabel}] for ~${catOdds.catalystMultiplier?.toFixed(1) ?? "5.0"}x matching-tag weight [community estimate], preserves existing mods)`,
                 slotSide: targetSideSlot,
               };
               alternatives.push(alt);
               catalystCandidates.push({
                 alt,
-                tip: `Jewelry Catalyst Tip: Using ${effectiveCatalystQuality}% ${explicitCatalyst.name} (${explicitCatalyst.modifierLabel}; ~${Math.round(catQualityCost)} ex consumed per slam at ${catUnitPriceEx} ex/ea) with Omen of Catalysing Exaltation + ${sidePrefixText}${tier.label} lifts "${nextTarget}" odds from ${(tier.unboostedProb * 100).toFixed(2)}% to ${(catOdds.hitProbability * 100).toFixed(2)}% (${lift.toFixed(1)}x lift, community-estimate weight multiplier).`,
+                tip: `Jewelry Catalyst Tip: Using ${effectiveCatalystQuality}% ${explicitCatalyst.name} (${explicitCatalyst.modifierLabel}; ~${Math.round(catQualityCost)} ex consumed per slam at ${catUnitPriceEx} ex/ea ${catPriceLabel}) with Omen of Catalysing Exaltation + ${sidePrefixText}${tier.label} lifts "${nextTarget}" odds from ${(tier.unboostedProb * 100).toFixed(2)}% to ${(catOdds.hitProbability * 100).toFixed(2)}% (${lift.toFixed(1)}x lift, community-estimate weight multiplier).`,
               });
             }
           }
@@ -2351,20 +2390,22 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             if (bestCat && bestCat.boostedProb > bestAutoProb + 1e-6) {
               bestAutoProb = bestCat.boostedProb;
               const multLabel = (1 + 0.2 * suggestedQuality).toFixed(1).replace(/\.0$/, "");
-              const catUnitPriceEx = resolveCatalystUnitPriceEx(bestCat.catalyst.id, input.prices, pricesUsed, prices);
+              const catPriceInfo = resolveCatalystUnitPriceInfo(bestCat.catalyst.id, input.prices, pricesUsed, prices);
+              const catUnitPriceEx = catPriceInfo.unitPriceEx;
+              const catPriceLabel = catPriceInfo.isSupplied ? "(live/supplied price)" : "(bundled baseline)";
               const catQualityCost = Math.round(suggestedQuality * catUnitPriceEx * 100) / 100;
               const totalCatCost = Math.round((prices.catalysingEx + sideOmenCost + tier.orbCost + catQualityCost) * 100) / 100;
               const alt: ScoredAlternative = {
                 action: `Omen of Catalysing Exaltation (${bestCat.catalyst.name}, ${suggestedQuality}%) + ${sidePrefixText}${tier.label}`,
                 hit_prob: bestCat.boostedProb,
                 cost_exalted: totalCatCost,
-                risk: `Low (apply ${suggestedQuality}% ${bestCat.catalyst.name} first [~${Math.round(catQualityCost)} ex at ${catUnitPriceEx} ex/ea]; consumes quality for ~${multLabel}x ${bestCat.catalyst.modifierLabel} weight [community estimate], preserves existing mods)`,
+                risk: `Low (apply ${suggestedQuality}% ${bestCat.catalyst.name} first [~${Math.round(catQualityCost)} ex at ${catUnitPriceEx} ex/ea ${catPriceLabel}]; consumes quality for ~${multLabel}x ${bestCat.catalyst.modifierLabel} weight [community estimate], preserves existing mods)`,
                 slotSide: targetSideSlot,
               };
               alternatives.push(alt);
               catalystCandidates.push({
                 alt,
-                tip: `Jewelry Catalyst Tip: Apply ${suggestedQuality}% ${bestCat.catalyst.name} (${bestCat.catalyst.modifierLabel}; ~${Math.round(catQualityCost)} ex consumed per slam at ${catUnitPriceEx} ex/ea) and slam with Omen of Catalysing Exaltation + ${sidePrefixText}${tier.label} to lift "${nextTarget}" odds from ${(bestCat.baselineProb * 100).toFixed(2)}% to ${(bestCat.boostedProb * 100).toFixed(2)}% (${bestCat.lift.toFixed(1)}x lift, community-estimate ${multLabel}x tag multiplier).`,
+                tip: `Jewelry Catalyst Tip: Apply ${suggestedQuality}% ${bestCat.catalyst.name} (${bestCat.catalyst.modifierLabel}; ~${Math.round(catQualityCost)} ex consumed per slam at ${catUnitPriceEx} ex/ea ${catPriceLabel}) and slam with Omen of Catalysing Exaltation + ${sidePrefixText}${tier.label} to lift "${nextTarget}" odds from ${(bestCat.baselineProb * 100).toFixed(2)}% to ${(bestCat.boostedProb * 100).toFixed(2)}% (${bestCat.lift.toFixed(1)}x lift, community-estimate ${multLabel}x tag multiplier).`,
               });
             }
           }
@@ -3506,6 +3547,13 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     }
   }
 
+  const rawPerHitEvEx =
+    best.hit_prob > 0 ? Math.round((best.cost_exalted / best.hit_prob) * 10) / 10 : undefined;
+  const costMetricNote =
+    rawPerHitEvEx !== undefined && best.hit_prob > 0 && best.hit_prob < 1
+      ? `expected_remaining_exalted (${expectedRemaining} ex) is the finite-slot/recovery-capped remaining cost (bounded by open slots and restart/base cap); raw_per_hit_ev_ex (${rawPerHitEvEx} ex) is the uncapped single-attempt geometric EV (step_cost ${best.cost_exalted} ex / hit_prob ${best.hit_prob.toFixed(6)}).`
+      : undefined;
+
   return {
     item,
     open_prefixes,
@@ -3526,6 +3574,8 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     collateral_risk: finalRisk,
     next_step_hit_prob: best.hit_prob,
     expected_remaining_exalted: expectedRemaining,
+    ...(rawPerHitEvEx !== undefined ? { raw_per_hit_ev_ex: rawPerHitEvEx } : {}),
+    ...(costMetricNote !== undefined ? { cost_metric_note: costMetricNote } : {}),
     bailout_exalted: bailout,
     whittling_target,
     classified_mods,

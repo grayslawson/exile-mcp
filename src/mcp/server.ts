@@ -8,7 +8,7 @@ import { adviseMidCraft } from "../crafting/midcraft.js";
 import { guardMidCraft, guardPlan, runCraftValidate } from "../crafting/guard.js";
 import { computeCraftPlan } from "../crafting/mdp.js";
 import { VALID_CRAFT_PRICE_KEYS, validateCraftPriceOverrides } from "../crafting/ssp.js";
-import { computeCraftOdds } from "../crafting/odds.js";
+import { computeCraftOdds, resolveCatalystSpec } from "../crafting/odds.js";
 import { compareCraftLevers } from "../crafting/oddsCompare.js";
 import { parsePoe2Item } from "../crafting/parser.js";
 import { attributeItemModSources } from "../crafting/sourceAttribution.js";
@@ -3261,6 +3261,49 @@ const SCOUT_CRAFT_PRICE_MAP: ReadonlyArray<readonly [string, string]> = [
   ["omen of chance", "omenOfChanceEx"],
 ];
 
+export interface ToolTimingEntry {
+  tool: string;
+  started_at: string;
+  duration_ms: number;
+  ok: boolean;
+  error_category?: string;
+}
+
+const MAX_RECENT_TOOL_TIMINGS = 20;
+const RECENT_TOOL_TIMINGS: ToolTimingEntry[] = [];
+
+function categorizeToolError(
+  err: unknown,
+  resObj?: { isError?: boolean; content?: Array<{ type: string; text?: string }> },
+): string {
+  const msg =
+    err instanceof Error
+      ? `${err.name}: ${err.message}`
+      : typeof err === "string"
+        ? err
+        : resObj?.isError && typeof resObj.content?.[0]?.text === "string"
+          ? resObj.content[0].text
+          : "";
+  if (!msg) return "unknown";
+  if (/429|rate[- ]?limit|retry[- ]?after/i.test(msg)) return "rate_limit";
+  if (/cloudflare|403|forbidden|challenge/i.test(msg)) return "cloudflare_or_403";
+  if (/timeout|timed out|abort|ETIMEDOUT/i.test(msg)) return "timeout";
+  if (/ECONN|ENOTFOUND|network|fetch failed|upstream|50[0-4]/i.test(msg)) return "upstream_network";
+  if (/validation|invalid|unknown|required|requires|non-empty|missing|parse/i.test(msg)) return "validation";
+  return "tool_error";
+}
+
+function recordToolTiming(entry: ToolTimingEntry): void {
+  RECENT_TOOL_TIMINGS.push(entry);
+  if (RECENT_TOOL_TIMINGS.length > MAX_RECENT_TOOL_TIMINGS) {
+    RECENT_TOOL_TIMINGS.splice(0, RECENT_TOOL_TIMINGS.length - MAX_RECENT_TOOL_TIMINGS);
+  }
+}
+
+export function getRecentToolTimings(): ToolTimingEntry[] {
+  return RECENT_TOOL_TIMINGS.map((e) => ({ ...e }));
+}
+
 const cachedScoutPricesByLeague = new Map<string, Map<string, number>>();
 
 function recordCachedScoutItems(
@@ -3309,7 +3352,7 @@ function resolveCachedLiveCraftPrices(
   try {
     const store = new LastGoodStore({ namespace: "poe2scout", ttlMs: 24 * 3_600_000 });
     for (const lk of uniqueKeys) {
-      for (const cat of ["currency", "ritual"]) {
+      for (const cat of ["currency", "ritual", "breach"]) {
         const rec = store.get<{ items?: Array<{ name?: string; priceEx?: number | null }> }>(`${lk}|${cat}`);
         for (const it of rec?.value?.items ?? []) {
           if (typeof it.name !== "string" || typeof it.priceEx !== "number" || !Number.isFinite(it.priceEx) || it.priceEx <= 0) {
@@ -3329,6 +3372,13 @@ function resolveCachedLiveCraftPrices(
     const p = byName.get(itemName);
     if (p !== undefined && Number.isFinite(p) && p > 0) {
       out[craftKey] = p;
+    }
+  }
+  for (const [itemName, p] of byName) {
+    if (!itemName.includes("catalyst") || !Number.isFinite(p) || p <= 0) continue;
+    const spec = resolveCatalystSpec(itemName);
+    if (spec?.isRealCatalyst) {
+      out[`catalyst_${spec.id}`] = p;
     }
   }
 
@@ -4351,6 +4401,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
         });
         return { jsonrpc: "2.0", id, result: { task } };
       }
+      const startedAtIso = new Date().toISOString();
       const t0 = performance.now();
       const finish = (response: JsonRpcResponse, ok: boolean, err?: unknown): JsonRpcResponse => {
         const resObj = response.result as
@@ -4465,11 +4516,19 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           };
         }
 
+        const durationMs = Math.round((performance.now() - t0) * 100) / 100;
+        recordToolTiming({
+          tool: name,
+          started_at: startedAtIso,
+          duration_ms: durationMs,
+          ok: effectiveOk,
+          ...(effectiveOk ? {} : { error_category: categorizeToolError(err, resObj) }),
+        });
         recordOptInToolOutcome({
           tool: name,
           args,
           ok: effectiveOk,
-          latencyMs: performance.now() - t0,
+          latencyMs: durationMs,
           version: EXILE_MCP_VERSION,
           patch,
           clientName: clientInfo.name,
@@ -4505,6 +4564,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                   prompts: EXILE_MCP_PROMPTS.map((p) => p.name),
                   memory: { hasProfile, noteCount: mem.notes.length },
                   trade_rate_limit: getTradeRateLimitStats(),
+                  recent_tool_timings: getRecentToolTimings(),
                   ...(latestUpdateNotice
                     ? { update_available: latestUpdateNotice, update_notice: latestUpdateNotice.summary }
                     : {}),
@@ -4615,6 +4675,9 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               let exPerDiv = typeof args.ex_per_div === "number" ? args.ex_per_div : undefined;
               let exPerDivSource: import("../economy/divineRate.js").ExPerDivSource =
                 exPerDiv !== undefined ? "caller" : "fallback";
+              let exPerDivMethod: "direct_ex_div" | "derived_via_chaos" | "scout" | "caller" | "fallback" =
+                exPerDiv !== undefined ? "caller" : "fallback";
+              let exPerDivNote: string | undefined;
               if (Boolean(args.live_prices)) {
                 try {
                   const leagueArg = typeof args.league === "string" ? args.league : defaultLeague;
@@ -4633,13 +4696,30 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                     const p = byName.get(itemName.toLowerCase());
                     if (p !== undefined) mergedPrices[key] = p;
                   };
-                  if (exPerDiv === undefined && liveRate && liveRate.exPerDivSource === "live_exchange") {
-                    exPerDiv = liveRate.exPerDiv;
+                  const exchangeExPerDiv =
+                    liveRate?.rates?.exaltedPerDivine &&
+                    Number.isFinite(liveRate.rates.exaltedPerDivine) &&
+                    liveRate.rates.exaltedPerDivine > 0
+                      ? Math.round(liveRate.rates.exaltedPerDivine * 100) / 100
+                      : undefined;
+                  if (exPerDiv === undefined && liveRate && liveRate.exPerDivSource === "live_exchange" && exchangeExPerDiv !== undefined) {
+                    exPerDiv = exchangeExPerDiv;
                     exPerDivSource = "live_exchange";
+                    const cpd = liveRate.rates?.chaosPerDivine;
+                    const cpe = liveRate.rates?.chaosPerExalted;
+                    if (typeof cpd === "number" && Number.isFinite(cpd) && cpd > 0 && typeof cpe === "number" && Number.isFinite(cpe) && cpe > 0) {
+                      exPerDivMethod = "derived_via_chaos";
+                      exPerDivNote = `Derived from live Trade2 Currency Exchange cross-rate: chaosPerDivine (${Math.round(cpd * 100) / 100}) / chaosPerExalted (${Math.round(cpe * 10000) / 10000}) = ${exPerDiv} ex per div.`;
+                    } else {
+                      exPerDivMethod = "direct_ex_div";
+                      exPerDivNote = `Direct live Trade2 Currency Exchange exalted:divine quote (${exPerDiv} ex per div).`;
+                    }
                   }
                   if (exPerDiv === undefined && byName.has("divine orb")) {
                     exPerDiv = byName.get("divine orb");
                     exPerDivSource = "live_scout";
+                    exPerDivMethod = "scout";
+                    exPerDivNote = `Derived from live poe2scout Divine Orb quote (${exPerDiv} ex per div).`;
                   }
                   mapLive("Chaos Orb", "chaos");
                   mapLive("Greater Chaos Orb", "chaosGreater");
@@ -4669,6 +4749,8 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 prices: Object.keys(mergedPrices).length > 0 ? mergedPrices : undefined,
                 exPerDiv,
                 exPerDivSource,
+                exPerDivMethod,
+                ...(exPerDivNote ? { exPerDivNote } : {}),
                 catalyst: typeof args.catalyst === "string" ? args.catalyst : undefined,
                 quality: typeof args.quality === "number" ? args.quality : undefined,
                 existingGroups: Array.isArray(args.existing_groups) ? args.existing_groups.map(String) : undefined,
