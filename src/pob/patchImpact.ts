@@ -341,6 +341,42 @@ function scanGemsAndSupports(
           action: "Verify updated +30% more Spell Hit multiplier in PoB.",
           source: "PoE2 1.0.0 Support Balance (POE2_SUPPORT_CATALOG)",
         });
+      } else if (/^rakiata'?s\s+flow$/i.test(cleanName)) {
+        addUniqueFinding(findings, seenKeys, {
+          severity: "changed",
+          category: "support",
+          subject: "Rakiata's Flow",
+          detail: "PoE2 1.0.0 drift warning: Rakiata's Flow supports Empowered Spells or Attacks only and inverts target Elemental Resistances. Pairing it with Exposure, Elemental curses, or Elemental Penetration wastes or reduces damage, and PoB sheet DPS may mis-model uptime.",
+          action: "Drop conflicting Elemental Exposure/curses/penetration on the inverted element and verify Empowered uptime in PoB.",
+          source: "PoE2 1.0.0 Lineage Support Drift",
+        });
+      } else if (/^uhtred'?s\s+constellation$/i.test(cleanName)) {
+        addUniqueFinding(findings, seenKeys, {
+          severity: "changed",
+          category: "support",
+          subject: "Uhtred's Constellation",
+          detail: "PoE2 1.0.0 drift warning: Uhtred's Constellation has 1.0 scaling/interaction drift that PoB2 sheet DPS may not model accurately against Pinnacle bosses.",
+          action: "Verify current 1.0.0 gem/item wording and live PoB2 calculation output instead of relying on pre-1.0 assumptions.",
+          source: "PoE2 1.0.0 Drift Warning",
+        });
+      } else if (/^brutality(?:\s+(?:i|ii))?$/i.test(cleanName)) {
+        addUniqueFinding(findings, seenKeys, {
+          severity: "changed",
+          category: "support",
+          subject: rawName,
+          detail: "PoE2 1.0.0 drift warning: Brutality I/II grants 25–30% of Damage as Extra Physical Damage with 50% less Elemental Damage (no longer a pure 'deal no Elemental Damage' multiplier; Tier III renamed Pure Brutality).",
+          action: "Check physical/elemental split scaling and PoB2 support tier naming against 1.0.0 values.",
+          source: "PoE2 1.0.0 Support Balance (POE2_SUPPORT_CATALOG)",
+        });
+      } else if (/^muster(?:\s+(?:i|ii|iii))?$/i.test(cleanName)) {
+        addUniqueFinding(findings, seenKeys, {
+          severity: "changed",
+          category: "support",
+          subject: "Muster",
+          detail: "PoE2 1.0.0 drift warning: Muster scales with distinct active Reviving Minion types — PoB2 sheet DPS can drift when minions die, despawn, or overlap differently in Pinnacle arenas.",
+          action: "Confirm the exact count of distinct persistent Reviving Minions active during boss fights.",
+          source: "PoE2 1.0.0 Minion Support Drift",
+        });
       } else if (/^explosive\s+shot$/i.test(cleanName)) {
         addUniqueFinding(findings, seenKeys, {
           severity: "changed",
@@ -597,9 +633,17 @@ const UNIQUE_IMPACT_RULES: readonly UniqueRule[] = [
     match: /melting\s+maelstrom/i,
     subject: "Melting Maelstrom",
     severity: () => "nerf",
-    detail: (slot) => `Melting Maelstrom (${slot}) is capped at 1 active Flask Effect instance at a time in PoE2 1.0.0 (previously unlimited).`,
-    action: "Do not rely on stacking multiple simultaneous Melting Maelstrom activations.",
+    detail: (slot) => `Melting Maelstrom (${slot}) is capped at 1 active Flask Effect instance at a time in PoE2 1.0.0 (previously unlimited), and deals unblockable Chaos self-damage (cannot be mitigated by Block or Evasion; requires Chaos Resistance or Chaos Inoculation).`,
+    action: "Do not stack multiple Melting Maelstrom activations and ensure Chaos Resistance or CI mitigates its unblockable Chaos self-damage.",
     source: "PoE2 1.0.0 Unique Balance (unique-items-1-0)",
+  },
+  {
+    match: /uhtred'?s\s+constellation/i,
+    subject: "Uhtred's Constellation",
+    severity: () => "changed",
+    detail: (slot) => `PoE2 1.0.0 drift warning: Uhtred's Constellation (${slot}) has 1.0 scaling/interaction drift that PoB2 sheet DPS may not model accurately against Pinnacle bosses.`,
+    action: "Verify current 1.0.0 modifier wording and live PoB2 calculation output.",
+    source: "PoE2 1.0.0 Drift Warning",
   },
   {
     match: /olroth'?s\s+resolve/i,

@@ -11,6 +11,13 @@ import {
   isOneHandedWeaponBase,
   isValidOffHandBase,
 } from "./audit.js";
+import {
+  buildConstraintLedger,
+  evaluateSwapConstraints,
+  footprintToModLines,
+  type BuildConstraintLedger,
+  type SwapConstraintVerdict,
+} from "./constraints.js";
 import { pobSetupCommand } from "./engine.js";
 import { extractBuildDps, pickPositiveStat, pickStat, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
 import { isAutoScaledGrantedSkill } from "./supports.js";
@@ -72,6 +79,27 @@ export interface SlotCandidate {
   tradeUrl?: string;
   craftHref?: string;
   estimationMethod?: "pob_engine_required" | "pob_simulated" | "user_supplied" | "heuristic_estimate";
+  /** Optional median craft cost in div for log-normal budget-fit simulation. */
+  p50Div?: number;
+  /** Optional 80th-percentile craft cost in div for log-normal budget-fit simulation. */
+  p80Div?: number;
+  /** Optional 90th-percentile craft cost in div for log-normal budget-fit simulation. */
+  p90Div?: number;
+  /** Optional craft variance badge ("low" | "medium" | "high"). */
+  varianceBadge?: CraftVarianceBadge;
+  /** Optional deterministic constraint-ledger verdict for this swap. */
+  constraintVerdict?: SwapConstraintVerdict;
+  /** Optional rune compensation summary when constraints are broken or fixed via runes. */
+  runeCompensation?: string;
+}
+
+export interface BudgetCostItem {
+  source?: SlotCandidate["source"];
+  costDiv: number | null;
+  p50Div?: number;
+  p80Div?: number;
+  p90Div?: number;
+  varianceBadge?: CraftVarianceBadge;
 }
 
 export interface JointUpgradeBundle {
@@ -95,6 +123,14 @@ export interface JointUpgradeBundle {
   };
   capsFixed: boolean;
   paretoOptimal: boolean;
+  /** Seeded Monte Carlo probability (0..1) that the bundle fits within the target budget. */
+  budgetFitProb?: number;
+  /** Conservative 90th-percentile total cost in div (equals totalCostDiv for pure buys). */
+  conservativeCostDiv?: number;
+  /** Optional cumulative constraint-ledger verdict across all swaps in this bundle. */
+  constraintVerdict?: SwapConstraintVerdict;
+  /** Optional rune compensation summary for any remaining cumulative deficits. */
+  runeCompensation?: string;
 }
 
 export type BudgetTierId = "quick" | "early" | "pinnacle" | "endgame";
@@ -105,6 +141,10 @@ export interface BudgetTierPlan {
   maxBudgetDiv: number;
   bestBundle: JointUpgradeBundle | null;
   paretoFrontier: JointUpgradeBundle[];
+  /** Seeded Monte Carlo probability (0..1) that `bestBundle` fits within `maxBudgetDiv`. */
+  budgetFitProb?: number;
+  /** Conservative 90th-percentile total cost in div for `bestBundle`. */
+  conservativeCostDiv?: number;
 }
 
 export type UpgradeGoalPreset = "balanced" | "bossing" | "mapping" | "mf_rarity";
@@ -222,6 +262,8 @@ export interface SolveJointOptions {
   minInt?: number;
   goal?: UpgradeGoalPreset;
   objectiveWeights?: UpgradeObjectiveWeights;
+  /** Optional BuildConstraintLedger for evaluating candidate and cumulative bundle constraints. */
+  ledger?: BuildConstraintLedger;
 }
 
 export interface PlanBudgetTiersOptions {
@@ -238,6 +280,8 @@ export interface PlanBudgetTiersOptions {
   craftPrices?: CraftPrices | Record<string, number>;
   /** Optional custom target budget in div to solve alongside the 4 standard tiers. */
   budgetDiv?: number;
+  /** Optional BuildConstraintLedger for evaluating candidate and cumulative bundle constraints. */
+  ledger?: BuildConstraintLedger;
 }
 
 export interface BuildRoadmapResult {
@@ -249,6 +293,8 @@ export interface BuildRoadmapResult {
     maxBudgetDiv: number;
     bestBundle: JointUpgradeBundle | null;
     paretoFrontier: JointUpgradeBundle[];
+    budgetFitProb?: number;
+    conservativeCostDiv?: number;
   } | null;
   estimationSummary: string;
   setup_hint?: string;
@@ -268,6 +314,116 @@ export const DEFAULT_BUDGET_TIERS: ReadonlyArray<{
 
 const PRICE_FLOOR_DIV = 0.05;
 const COST_EPS = 1e-9;
+const Z_80 = 0.8416212335729143;
+const Z_90 = 1.2815515655446004;
+const BUDGET_FIT_DEFAULT_SEED = 0x5f3759df;
+
+function createMulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function logNormalParamsForCraft(item: BudgetCostItem): { mu: number; sigma: number } | null {
+  const cost = item.costDiv !== null && Number.isFinite(item.costDiv) ? Math.max(0, item.costDiv) : 0;
+  const p50 = typeof item.p50Div === "number" && Number.isFinite(item.p50Div) && item.p50Div > 0 ? item.p50Div : null;
+  const p90 = typeof item.p90Div === "number" && Number.isFinite(item.p90Div) && item.p90Div > 0 ? item.p90Div : null;
+  const p80 = typeof item.p80Div === "number" && Number.isFinite(item.p80Div) && item.p80Div > 0 ? item.p80Div : null;
+
+  if (p50 !== null && p90 !== null && p90 > p50) {
+    return { mu: Math.log(p50), sigma: Math.log(p90 / p50) / Z_90 };
+  }
+  if (p50 !== null && p80 !== null && p80 > p50) {
+    return { mu: Math.log(p50), sigma: Math.log(p80 / p50) / Z_80 };
+  }
+  if (cost <= 0) return null;
+
+  const sigma = item.varianceBadge === "low" ? 0.25 : item.varianceBadge === "high" ? 0.85 : 0.5;
+  return { mu: Math.log(cost) - 0.5 * sigma * sigma, sigma };
+}
+
+function simulateBundleBudgetStats(
+  items: readonly BudgetCostItem[],
+  budgetDiv: number,
+  samples = 10_000,
+  seed = BUDGET_FIT_DEFAULT_SEED,
+): { budgetFitProb: number; conservativeCostDiv: number } {
+  const nSamples = Math.max(1, Math.trunc(samples));
+  let fixedCost = 0;
+  const craftDists: Array<{ mu: number; sigma: number }> = [];
+
+  for (const item of items) {
+    const cost = item.costDiv !== null && Number.isFinite(item.costDiv) ? Math.max(0, item.costDiv) : 0;
+    if (item.source === "craft") {
+      const params = logNormalParamsForCraft(item);
+      if (params) craftDists.push(params);
+      else fixedCost += cost;
+    } else {
+      fixedCost += cost;
+    }
+  }
+
+  if (craftDists.length === 0) {
+    const rounded = round(fixedCost, 3);
+    return {
+      budgetFitProb: fixedCost <= budgetDiv + COST_EPS ? 1 : 0,
+      conservativeCostDiv: rounded,
+    };
+  }
+
+  const rand = createMulberry32(seed);
+  let spareNormal: number | null = null;
+  const nextStandardNormal = (): number => {
+    if (spareNormal !== null) {
+      const z = spareNormal;
+      spareNormal = null;
+      return z;
+    }
+    const u1 = Math.max(rand(), 1e-12);
+    const u2 = rand();
+    const mag = Math.sqrt(-2 * Math.log(u1));
+    const theta = 2 * Math.PI * u2;
+    spareNormal = mag * Math.sin(theta);
+    return mag * Math.cos(theta);
+  };
+
+  const totals = new Float64Array(nSamples);
+  let fits = 0;
+  for (let i = 0; i < nSamples; i++) {
+    let total = fixedCost;
+    for (let j = 0; j < craftDists.length; j++) {
+      const d = craftDists[j]!;
+      total += Math.exp(d.mu + d.sigma * nextStandardNormal());
+    }
+    totals[i] = total;
+    if (total <= budgetDiv + COST_EPS) fits++;
+  }
+
+  totals.sort();
+  const p90Idx = Math.min(nSamples - 1, Math.max(0, Math.floor(0.9 * nSamples)));
+  return {
+    budgetFitProb: round(fits / nSamples, 4),
+    conservativeCostDiv: round(totals[p90Idx]!, 2),
+  };
+}
+
+/**
+ * Pure deterministic Monte Carlo probability (0..1) that a bundle of buys and crafts fits within
+ * `budgetDiv`. Uses a seeded Mulberry32 PRNG and Box-Muller log-normal draws for crafts
+ * (parameterized from p50/p90, p50/p80, or mean + varianceBadge) and deterministic point costs
+ * for non-craft buys.
+ */
+export function estimateBudgetFitProb(
+  items: readonly BudgetCostItem[],
+  budgetDiv: number,
+  samples = 10_000,
+): number {
+  return simulateBundleBudgetStats(items, budgetDiv, samples).budgetFitProb;
+}
 
 interface BeamState {
   chosen: SlotCandidate[];
@@ -649,6 +805,9 @@ export function buildCraftAndFinishCandidates(
         ...(opts.deltaChaosRes ? { deltaChaosRes: opts.deltaChaosRes } : {}),
         ...(opts.deltaSpirit ? { deltaSpirit: opts.deltaSpirit } : {}),
         estimationMethod: est,
+        p50Div,
+        p80Div,
+        varianceBadge,
         notes: `Craft EV ${expectedDiv} div (p50 ${p50Div} div, p80 ${p80Div} div, ${varianceBadge} variance).${est === "pob_engine_required" ? " PoB2 engine required for DPS/EHP deltas." : ""}`,
       };
       craftFromScratch = {
@@ -1837,6 +1996,31 @@ function isWorthConsidering(c: SlotCandidate): boolean {
   );
 }
 
+function evaluateNetDeltasAgainstLedger(
+  slot: string,
+  deltas: {
+    fireRes?: number;
+    coldRes?: number;
+    lightningRes?: number;
+    chaosRes?: number;
+    str?: number;
+    dex?: number;
+    int?: number;
+    spirit?: number;
+  },
+  ledger: BuildConstraintLedger,
+): { constraintVerdict: SwapConstraintVerdict; runeCompensation?: string } {
+  const ev = evaluateSwapConstraints(ledger, {
+    slot,
+    removedItemLines: [],
+    candidateItemLines: footprintToModLines(deltas),
+  });
+  return {
+    constraintVerdict: ev.verdict,
+    ...(ev.verdict !== "SAFE" ? { runeCompensation: ev.warning ?? ev.runeCompensation.summary } : {}),
+  };
+}
+
 function toBundle(
   state: BeamState,
   baseline: BuildBaseline,
@@ -1845,6 +2029,7 @@ function toBundle(
   mins: MinStatConstraints = {},
   includeExtendedStats = false,
   objectiveWeights?: Required<UpgradeObjectiveWeights>,
+  ledger?: BuildConstraintLedger,
 ): JointUpgradeBundle {
   const totalCostDiv = round(state.totalCostDiv, 3);
   const totalDpsGainPct = state.hasUnverifiedDelta ? null : round(state.totalDpsGainPct, 2);
@@ -1871,6 +2056,26 @@ function toBundle(
     mins.minInt !== undefined ||
     mins.minRarity !== undefined;
 
+  const constraintFields = ledger
+    ? evaluateNetDeltasAgainstLedger(
+        "Bundle",
+        state.chosen.reduce(
+          (acc, c) => ({
+            fireRes: acc.fireRes + (c.deltaFireRes ?? 0),
+            coldRes: acc.coldRes + (c.deltaColdRes ?? 0),
+            lightningRes: acc.lightningRes + (c.deltaLightningRes ?? 0),
+            chaosRes: acc.chaosRes + (c.deltaChaosRes ?? 0),
+            str: acc.str + (c.deltaStr ?? 0),
+            dex: acc.dex + (c.deltaDex ?? 0),
+            int: acc.int + (c.deltaInt ?? 0),
+            spirit: acc.spirit + (c.deltaSpirit ?? 0),
+          }),
+          { fireRes: 0, coldRes: 0, lightningRes: 0, chaosRes: 0, str: 0, dex: 0, int: 0, spirit: 0 },
+        ),
+        ledger,
+      )
+    : null;
+
   return {
     candidates: state.chosen,
     totalCostDiv,
@@ -1891,6 +2096,7 @@ function toBundle(
       : {}),
     capsFixed,
     paretoOptimal: false,
+    ...(constraintFields ?? {}),
   };
 }
 
@@ -2187,7 +2393,7 @@ export function solveJointUpgrades(
 
   const bundles = beam
     .filter((s) => s.chosen.length > 0)
-    .map((s) => toBundle(s, baseline, eleCap, ehpWeight, mins, hasExtendedStats, objectiveWeights));
+    .map((s) => toBundle(s, baseline, eleCap, ehpWeight, mins, hasExtendedStats, objectiveWeights, opts.ledger));
 
   const frontier = computeParetoFrontier(bundles, eleCap);
   const frontierKeys = new Set(frontier.map(bundleKey));
@@ -2224,6 +2430,12 @@ function compactCandidate(c: SlotCandidate, conciseLabel = false): SlotCandidate
     ...(c.tradeUrl !== undefined ? { tradeUrl: c.tradeUrl } : {}),
     ...(c.craftHref !== undefined ? { craftHref: c.craftHref } : {}),
     ...(c.estimationMethod !== undefined ? { estimationMethod: c.estimationMethod } : {}),
+    ...(c.p50Div !== undefined ? { p50Div: c.p50Div } : {}),
+    ...(c.p80Div !== undefined ? { p80Div: c.p80Div } : {}),
+    ...(c.p90Div !== undefined ? { p90Div: c.p90Div } : {}),
+    ...(c.varianceBadge !== undefined ? { varianceBadge: c.varianceBadge } : {}),
+    ...(c.constraintVerdict !== undefined ? { constraintVerdict: c.constraintVerdict } : {}),
+    ...(c.runeCompensation !== undefined ? { runeCompensation: conciseLabel ? truncateLabelAtWord(c.runeCompensation, 100) : c.runeCompensation } : {}),
   };
 }
 
@@ -2284,6 +2496,15 @@ function selectRepresentativeFrontier(
     .map((b) => compactBundle(b, true));
 }
 
+function attachBudgetStats(bundle: JointUpgradeBundle, maxBudgetDiv: number): JointUpgradeBundle {
+  const stats = simulateBundleBudgetStats(bundle.candidates, maxBudgetDiv);
+  return {
+    ...bundle,
+    budgetFitProb: stats.budgetFitProb,
+    conservativeCostDiv: stats.conservativeCostDiv,
+  };
+}
+
 function solveTierPlan(
   baseline: BuildBaseline,
   candidates: readonly SlotCandidate[],
@@ -2298,8 +2519,14 @@ function solveTierPlan(
     minInt?: number;
     goal?: UpgradeGoalPreset;
     objectiveWeights?: UpgradeObjectiveWeights;
+    ledger?: BuildConstraintLedger;
   },
-): { bestBundle: JointUpgradeBundle | null; paretoFrontier: JointUpgradeBundle[] } {
+): {
+  bestBundle: JointUpgradeBundle | null;
+  paretoFrontier: JointUpgradeBundle[];
+  budgetFitProb?: number;
+  conservativeCostDiv?: number;
+} {
   const solved = solveJointUpgrades(baseline, candidates, {
     maxBudgetDiv,
     beamWidth: opts.beamWidth,
@@ -2311,13 +2538,21 @@ function solveTierPlan(
     minInt: opts.minInt,
     goal: opts.goal,
     objectiveWeights: opts.objectiveWeights,
+    ledger: opts.ledger,
   });
   const fullFrontier = computeParetoFrontier(solved, opts.eleCap);
   const cappedFrontier = fullFrontier.filter((b) => b.capsFixed);
   const rawFrontier = cappedFrontier.length > 0 ? cappedFrontier : fullFrontier;
-  const bestBundle = solved[0] ? compactBundle(solved[0]) : null;
-  const paretoFrontier = selectRepresentativeFrontier(rawFrontier, bestBundle, MAX_PARETO_FRONTIER_PER_TIER);
-  return { bestBundle, paretoFrontier };
+  const bestBundle = solved[0] ? attachBudgetStats(compactBundle(solved[0]), maxBudgetDiv) : null;
+  const paretoFrontier = selectRepresentativeFrontier(rawFrontier, bestBundle, MAX_PARETO_FRONTIER_PER_TIER).map((b) =>
+    attachBudgetStats(b, maxBudgetDiv),
+  );
+  return {
+    bestBundle,
+    paretoFrontier,
+    ...(bestBundle?.budgetFitProb !== undefined ? { budgetFitProb: bestBundle.budgetFitProb } : {}),
+    ...(bestBundle?.conservativeCostDiv !== undefined ? { conservativeCostDiv: bestBundle.conservativeCostDiv } : {}),
+  };
 }
 
 /**
@@ -2341,7 +2576,7 @@ export function planBudgetTiers(
       : synthesizeBaselineCandidates(baseline, { exPerDiv: opts.exPerDiv, craftPrices: opts.craftPrices });
 
   return DEFAULT_BUDGET_TIERS.map((tier) => {
-    const { bestBundle, paretoFrontier } = solveTierPlan(baseline, effectiveCandidates, tier.maxBudgetDiv, {
+    const { bestBundle, paretoFrontier, budgetFitProb, conservativeCostDiv } = solveTierPlan(baseline, effectiveCandidates, tier.maxBudgetDiv, {
       beamWidth: opts.beamWidth,
       eleCap,
       ehpWeight,
@@ -2351,6 +2586,7 @@ export function planBudgetTiers(
       minInt: opts.minInt,
       goal: opts.goal,
       objectiveWeights: opts.objectiveWeights,
+      ledger: opts.ledger,
     });
     return {
       id: tier.id,
@@ -2358,6 +2594,8 @@ export function planBudgetTiers(
       maxBudgetDiv: tier.maxBudgetDiv,
       bestBundle,
       paretoFrontier,
+      ...(budgetFitProb !== undefined ? { budgetFitProb } : {}),
+      ...(conservativeCostDiv !== undefined ? { conservativeCostDiv } : {}),
     };
   });
 }
@@ -2377,10 +2615,28 @@ export function planBuildRoadmap(
   const eleCap = opts.eleCap ?? 75;
   const ehpWeight = opts.ehpWeight ?? 0.5;
   const baseline = extractRoadmapBaseline(build);
+  const ledger = opts.ledger ?? buildConstraintLedger(build, { resistCap: eleCap });
   const userSupplied = Array.isArray(opts.candidates) && opts.candidates.length > 0;
-  const candidates = userSupplied
+  const rawCandidates = userSupplied
     ? opts.candidates!.map((c) => ({ ...c, estimationMethod: c.estimationMethod ?? ("user_supplied" as const) }))
     : synthesizeBuildUpgradeCandidates(build, baseline, { exPerDiv: opts.exPerDiv, craftPrices: opts.craftPrices });
+  const candidates = rawCandidates.map((c) => ({
+    ...c,
+    ...evaluateNetDeltasAgainstLedger(
+      c.slot,
+      {
+        fireRes: c.deltaFireRes,
+        coldRes: c.deltaColdRes,
+        lightningRes: c.deltaLightningRes,
+        chaosRes: c.deltaChaosRes,
+        str: c.deltaStr,
+        dex: c.deltaDex,
+        int: c.deltaInt,
+        spirit: c.deltaSpirit,
+      },
+      ledger,
+    ),
+  }));
 
   const tiers = planBudgetTiers(baseline, candidates, {
     beamWidth: opts.beamWidth,
@@ -2394,6 +2650,7 @@ export function planBuildRoadmap(
     objectiveWeights: opts.objectiveWeights,
     exPerDiv: opts.exPerDiv,
     craftPrices: opts.craftPrices,
+    ledger,
   });
 
   let customBudgetPlan: BuildRoadmapResult["customBudgetPlan"] = null;
@@ -2408,17 +2665,28 @@ export function planBuildRoadmap(
       minInt: opts.minInt,
       goal: opts.goal,
       objectiveWeights: opts.objectiveWeights,
+      ledger,
     });
     customBudgetPlan = {
       label: `${opts.budgetDiv} div Target Budget`,
       maxBudgetDiv: opts.budgetDiv,
       bestBundle: solved.bestBundle,
       paretoFrontier: solved.paretoFrontier,
+      ...(solved.budgetFitProb !== undefined ? { budgetFitProb: solved.budgetFitProb } : {}),
+      ...(solved.conservativeCostDiv !== undefined ? { conservativeCostDiv: solved.conservativeCostDiv } : {}),
     };
   }
 
   const setupHint = pobSetupCommand();
   const notes: string[] = build.questRewardNote ? [build.questRewardNote] : [];
+  for (const plan of [...tiers, ...(customBudgetPlan ? [customBudgetPlan] : [])]) {
+    if (plan.budgetFitProb !== undefined && plan.budgetFitProb < 0.5) {
+      const p90 = plan.conservativeCostDiv !== undefined ? ` (p90 cost ~${plan.conservativeCostDiv} div vs ${plan.maxBudgetDiv} div budget)` : "";
+      notes.push(
+        `Low budget fit probability for "${plan.label}": ${Math.round(plan.budgetFitProb * 100)}% chance to finish within budget${p90} due to craft variance — keep a buffer or buy finished items.`,
+      );
+    }
+  }
   if (!userSupplied) {
     notes.push(
       `PoB2 engine required for simulated DPS/EHP deltas — synthesized candidates mark DPS/EHP deltas null and unpriced non-craft slots costDiv: null instead of guessed numbers. Setup: ${setupHint}`,

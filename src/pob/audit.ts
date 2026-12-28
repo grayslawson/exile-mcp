@@ -69,6 +69,8 @@ export interface PobAuditResult {
     dps: number;
     raw_pob_dps: number;
     dewatered_dps: number | null;
+    dps_without_barrage?: number | null;
+    ignored_resists?: string[];
     dps_source_stat: string;
     dps_adjustment_method:
       | "pob_engine_pinnacle_boss"
@@ -151,6 +153,8 @@ export interface PobAuditResult {
     unknown_node_count: number;
   };
   inflation_flags: Array<{ flag: string; severity: "high" | "medium"; reason: string; dps_discount_pct: number | null }>;
+  sheet_dps_unreliable?: boolean;
+  unmodeled_combo_factors?: string[];
   config_warnings?: string[];
   migration_notes?: Array<{ flag: string; severity: "low" | "medium"; reason: string }>;
   campaign_checklist: {
@@ -401,6 +405,65 @@ const RENAMED_UNIQUES_1_0: ReadonlyArray<{ match: RegExp; from: string; to: stri
   },
 ];
 
+const CONDITIONAL_PADDING_SUPPORT_RULES: ReadonlyArray<{
+  match: RegExp;
+  label: string;
+  reason: string;
+}> = [
+  {
+    match: /^rageforged(?:\s+(?:i|ii|iii|iv|v))?$/i,
+    label: "Rageforged",
+    reason: "assumes Rage pool/spending uptime on every hit",
+  },
+  {
+    match: /^minion\s+pact(?:\s+(?:i|ii|iii|iv|v))?$/i,
+    label: "Minion Pact",
+    reason: "requires live sacrificeable minions and drains their life on cast",
+  },
+  {
+    match: /^find\s+weakness(?:\s+(?:i|ii|iii|iv|v))?$/i,
+    label: "Find Weakness",
+    reason: "only triggers Critical Weakness against Full Life targets",
+  },
+  {
+    match: /^execute(?:\s+(?:i|ii|iii|iv|v))?$/i,
+    label: "Execute",
+    reason: "only applies its bonus against Low Life enemies",
+  },
+  {
+    match: /^hourglass(?:\s+(?:i|ii|iii|iv|v))?$/i,
+    label: "Hourglass",
+    reason: "adds a long cooldown that PoB sheet hit DPS ignores in sustained rotations",
+  },
+  {
+    match: /^exploit\s+weakness(?:\s+(?:i|ii|iii|iv|v))?$/i,
+    label: "Exploit Weakness",
+    reason: "consumes Fully Broken Armour rather than staying active on every hit",
+  },
+  {
+    match: /^close\s+combat(?:\s+(?:i|ii|iii|iv|v))?$/i,
+    label: "Close Combat",
+    reason: "assumes point-blank melee range at all times",
+  },
+];
+
+const DARKNESS_NODE_RE = /\b(?:embrace\s+(?:the\s+)?darkness|inner\s+darkness|grasp\s+of\s+the\s+void)\b/i;
+const DARKNESS_MOD_RE = /\bembrace\s+(?:the\s+)?darkness\b|\bmaximum\s+darkness\b|\bdarkness\s+replaces\s+spirit\b/i;
+const RAGE_GAIN_MOD_RE = /\b(?:gain|grants?)\s+\d+\s+rage\b|\brage\s+on\s+(?:hit|melee\s+hit|kill|block)\b|\bmaximum\s+rage\b/i;
+const RAGE_SKILL_OR_SUPPORT_RE = /^(?:rageforged|berserk)(?:\s+(?:i|ii|iii|iv|v))?$|\brage\b/i;
+const STR_GATE_RE = /(?:if|while)\s+you\s+have\s+at\s+least\s+(\d+)\s+strength/i;
+const RESIST_INVERT_OR_IGNORE_MOD_RE =
+  /\binverts?\s+(?:target(?:'s)?\s+|enemy\s+)?(?:elemental|fire|cold|lightning)\s+resist|\bignores?\s+(?:target(?:'s)?\s+|enemy\s+|monster\s+)?(?:elemental|fire|cold|lightning)\s+resist/i;
+const ELE_PEN_EXPOSURE_CURSE_GEM_RE =
+  /\b(?:elemental|fire|cold|lightning)\s+penetration\b|\bexposure\b|\bflammability\b|\bfrostbite\b|\bconductivity\b|\belemental\s+weakness\b|\bhypothermia\b/i;
+const ELE_PEN_EXPOSURE_MOD_RE =
+  /\bpenetrates?\s+\d+%\s+(?:of\s+)?(?:enemy\s+)?(?:elemental|fire|cold|lightning)\s+resistance|\binflicts?\s+(?:fire|cold|lightning|elemental)\s+exposure|\b(?:fire|cold|lightning|elemental)\s+exposure\b/i;
+const LOW_LIFE_ENABLER_MOD_RE = /\b(?:counts?\s+as\s+on\s+low\s+life|always\s+(?:on\s+)?low\s+life)\b/i;
+
+function stripSupportSuffix(name: string): string {
+  return name.trim().replace(/\s+support$/i, "").trim();
+}
+
 function collectItemModText(item: { implicits?: string[]; explicits?: string[]; raw?: string }): string {
   return [...(item.implicits ?? []), ...(item.explicits ?? []), item.raw ?? ""].join("\n");
 }
@@ -552,13 +615,33 @@ function chargeNames(keys: readonly string[]): string {
   return keys.map((k) => k.replace(/^use|Charges$/g, "")).join("/");
 }
 
+export interface AuditPobBuildOptions {
+  ignoredResists?: readonly string[];
+  dpsWithoutBarrage?: number | null;
+}
+
+function normalizeIgnoredResistSet(
+  ignored: readonly string[] | undefined,
+  isCi: boolean,
+): Set<"fire" | "cold" | "lightning" | "chaos"> {
+  const out = new Set<"fire" | "cold" | "lightning" | "chaos">();
+  if (isCi) out.add("chaos");
+  for (const entry of ignored ?? []) {
+    const clean = entry.trim().toLowerCase().replace(/resist$/, "");
+    if (clean === "fire" || clean === "cold" || clean === "lightning" || clean === "chaos") {
+      out.add(clean);
+    }
+  }
+  return out;
+}
+
 /**
  * Pinnacle Boss Dewatering & Telemetry Audit:
  * - Extracts full DPS breakdown (hit vs Bleed/Ignite/Poison DoT) and max-hit defensive profile
  * - Inspects PoB config checkboxes honestly (distinguishing heuristic discounts from simulated Pinnacle Boss DPS)
  * - Surfaces equipped gear, weapon swap, empty main slots, special item interactions, socketed jewels, and actionable bottlenecks.
  */
-export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
+export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions = {}): PobAuditResult {
   const s = build.stats;
   const c = build.config;
   const ph = build.configPlaceholders;
@@ -585,6 +668,13 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
   const lightRes = lightResInfo.capped;
   const chaosRes = chaosResInfo.capped;
   const is_ci = (life === 1 && es >= 500) || chaosRes >= 100;
+  const ignoredResSet = normalizeIgnoredResistSet(opts.ignoredResists, is_ci);
+  const ignored_resists = [...ignoredResSet].map((el) => `${el[0]!.toUpperCase()}${el.slice(1)}Resist`);
+  const dpsWithoutBarrage =
+    typeof opts.dpsWithoutBarrage === "number" && Number.isFinite(opts.dpsWithoutBarrage) && opts.dpsWithoutBarrage > 0
+      ? Math.round(opts.dpsWithoutBarrage)
+      : null;
+  const barrageInflated = dpsWithoutBarrage !== null && dps > 0 && dpsWithoutBarrage < dps * 0.98;
   const block = pickPositiveStat(s, "EffectiveBlockChance", "BlockChance");
 
   const max_hits = {
@@ -635,6 +725,23 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
 
   // Config inflation flags — detected honestly without fabricated % discounts (PoB2 engine required for real deltas)
   const inflation_flags: PobAuditResult["inflation_flags"] = [];
+  const unmodeled_combo_factors: string[] = [];
+  const noteUnmodeled = (factor: string) => {
+    if (!unmodeled_combo_factors.includes(factor)) unmodeled_combo_factors.push(factor);
+  };
+  let sheet_dps_unreliable = false;
+
+  if (barrageInflated && dpsWithoutBarrage !== null) {
+    const discPct = Math.max(0, Math.round(((dps - dpsWithoutBarrage) / dps) * 1000) / 10);
+    inflation_flags.push({
+      flag: "barrage_cooldown_inflation",
+      severity: discPct >= 25 ? "high" : "medium",
+      reason: `PoB2 counts Barrage's repeats on every shot and ignores its cooldown, so ${Math.round(dps).toLocaleString()} DPS is an upper bound. DPS without Barrage is ${dpsWithoutBarrage.toLocaleString()} (-${discPct}%); sustained DPS lies between the two.`,
+      dps_discount_pct: discPct,
+    });
+    sheet_dps_unreliable = true;
+    noteUnmodeled("barrage_cooldown_repeats");
+  }
 
   if (enemyIsBoss === "None") {
     if (damage_breakdown.dominant_profile === "bleed_dot") {
@@ -794,9 +901,183 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     });
   }
 
+  // Passive tree analysis (computed once and shared by anti-synergy checks & tree_summary)
+  const tree = analyzePobTree(build);
+  const mainGroup =
+    (build.mainSkillGroup != null ? build.skillGroups[build.mainSkillGroup] : undefined) ??
+    build.skillGroups.find((g) => g.enabled && g.gems.some((gm) => gm.name === build.mainSkill));
+
   // PoE2 1.0.0 migration notes (removed Volatility, Catharsis, Vision Rune, Charm slot limit)
   const migration_notes: NonNullable<PobAuditResult["migration_notes"]> = [];
   const enabledGems = build.skillGroups.flatMap((g) => (g.enabled ? g.gems.filter((gm) => gm.enabled) : []));
+  const activeGear = build.items.filter((i) => !i.isSwap);
+
+  // Validate Low-Life enabler before trusting conditionLowLife
+  if (c.conditionLowLife === true) {
+    const lifeUnreservedPct = pickStat(s, "LifeUnreservedPercent");
+    const lifeReservedPct = pickStat(s, "LifeReservedPercent");
+    const lifeUnreserved = pickStat(s, "LifeUnreserved");
+    const hasReservedToLowLife =
+      (lifeUnreservedPct > 0 && lifeUnreservedPct <= 35) ||
+      lifeReservedPct >= 65 ||
+      (life > 0 && lifeUnreserved > 0 && lifeUnreserved / life <= 0.35);
+    const hasCowardsLegacy = activeGear.some((i) => /coward'?s\s+legacy/i.test(i.name));
+    const hasExplicitLowLifeMod =
+      activeGear.some((i) => LOW_LIFE_ENABLER_MOD_RE.test(collectItemModText(i))) ||
+      customMods.some((line) => LOW_LIFE_ENABLER_MOD_RE.test(line));
+    const hasLowLifeEnabler = !is_ci && (hasReservedToLowLife || hasCowardsLegacy || hasExplicitLowLifeMod);
+    if (!hasLowLifeEnabler) {
+      inflation_flags.push({
+        flag: "unverified_low_life",
+        severity: "high",
+        reason: is_ci
+          ? "conditionLowLife is ticked on a Chaos Inoculation build (1/1 Life counts as Full Life, not Low Life)."
+          : "conditionLowLife is ticked without a verified Low-Life enabler (unreserved Life is not <=35% and no Coward's Legacy / always-Low-Life modifier was found).",
+        dps_discount_pct: null,
+      });
+      sheet_dps_unreliable = true;
+      noteUnmodeled("unverified_low_life_condition");
+    }
+  }
+
+  // Fast-path Darkness-vs-Rage mutual-exclusion check (runs only on Darkness builds)
+  const isDarknessBuild =
+    pickStat(s, "Darkness", "MaxDarkness", "MaximumDarkness") > 0 ||
+    c.hasDarkness === true ||
+    c.useDarkness === true ||
+    tree.ascendancy_notables.some((n) => DARKNESS_NODE_RE.test(n.name)) ||
+    tree.notables.some((n) => DARKNESS_NODE_RE.test(n.name)) ||
+    tree.keystones.some((k) => DARKNESS_NODE_RE.test(k.name)) ||
+    customMods.some((line) => DARKNESS_MOD_RE.test(line)) ||
+    activeGear.some((i) => DARKNESS_MOD_RE.test(collectItemModText(i)));
+  if (isDarknessBuild) {
+    const activeRageSources: string[] = [];
+    const dormantRageSources: string[] = [];
+    const playerStr = typeof s.Str === "number" && Number.isFinite(s.Str) ? s.Str : null;
+
+    if ((numericOverrides.multiplierRage ?? 0) > 0) {
+      activeRageSources.push(`multiplierRage=${numericOverrides.multiplierRage}`);
+    }
+    for (const gm of enabledGems) {
+      const clean = gm.isSupport ? stripSupportSuffix(gm.name) : gm.name.trim();
+      if (RAGE_SKILL_OR_SUPPORT_RE.test(clean)) {
+        activeRageSources.push(gm.name.trim());
+      }
+    }
+    for (const item of activeGear) {
+      const modText = collectItemModText(item);
+      if (!RAGE_GAIN_MOD_RE.test(modText)) continue;
+      const isMeginords = /meginord'?s\s+girdle/i.test(item.name);
+      const gateMatch = modText.match(STR_GATE_RE);
+      const strThreshold = gateMatch ? Number(gateMatch[1]) : isMeginords ? 200 : null;
+      if (strThreshold !== null && playerStr !== null && playerStr < strThreshold) {
+        dormantRageSources.push(`${item.name} (dormant: requires ${strThreshold} Str, have ${Math.round(playerStr)})`);
+      } else {
+        activeRageSources.push(`${item.name} (${item.slot})`);
+      }
+    }
+    if (activeRageSources.length > 0) {
+      inflation_flags.push({
+        flag: "darkness_rage_conflict",
+        severity: "high",
+        reason: `Darkness build has active Rage source(s) (${activeRageSources.join(", ")}). Darkness and Rage are mutually exclusive — PoB DPS may include invalid Rage uptime${dormantRageSources.length > 0 ? ` (also dormant: ${dormantRageSources.join("; ")})` : ""}.`,
+        dps_discount_pct: null,
+      });
+      sheet_dps_unreliable = true;
+      noteUnmodeled("darkness_vs_rage_mutual_exclusion");
+    } else if (dormantRageSources.length > 0) {
+      inflation_flags.push({
+        flag: "darkness_rage_dormant_trigger",
+        severity: "medium",
+        reason: `Darkness build equips Str-gated Rage trigger (${dormantRageSources.join("; ")}). Currently dormant below the Strength threshold, but investing past that threshold will conflict with Darkness.`,
+        dps_discount_pct: null,
+      });
+    }
+  }
+
+  // Conditional-padding support gems on the main skill group (honest null discount)
+  const mainSupports = mainGroup
+    ? mainGroup.gems.filter((g) => g.enabled && g.isSupport)
+    : enabledGems.filter((g) => g.isSupport);
+  const flaggedConditionalSupports: Array<{ label: string; reason: string }> = [];
+  const seenCondLabels = new Set<string>();
+  for (const sup of mainSupports) {
+    const clean = stripSupportSuffix(sup.name);
+    const rule = CONDITIONAL_PADDING_SUPPORT_RULES.find((r) => r.match.test(clean));
+    if (rule && !seenCondLabels.has(rule.label)) {
+      seenCondLabels.add(rule.label);
+      flaggedConditionalSupports.push({ label: rule.label, reason: rule.reason });
+    }
+  }
+  if (flaggedConditionalSupports.length > 0) {
+    inflation_flags.push({
+      flag: "conditional_padding_support",
+      severity: "medium",
+      reason: `Main skill uses conditional-padding support(s) that inflate sheet/boss DPS: ${flaggedConditionalSupports.map((f) => `${f.label} (${f.reason})`).join("; ")}. PoB2 engine simulation is required for real sustained uptime (no fabricated % discount applied).`,
+      dps_discount_pct: null,
+    });
+    sheet_dps_unreliable = true;
+    for (const f of flaggedConditionalSupports) {
+      noteUnmodeled(`conditional_support:${f.label.toLowerCase().replace(/\s+/g, "_")}`);
+    }
+  }
+
+  // Resist-inversion / ignore-resist anti-synergy paired with penetration / exposure / curses
+  const invertOrIgnoreSources: string[] = [];
+  for (const gm of enabledGems) {
+    if (/rakiata'?s\s+flow/i.test(gm.name)) {
+      invertOrIgnoreSources.push(gm.name.trim());
+    }
+  }
+  for (const item of activeGear) {
+    if (RESIST_INVERT_OR_IGNORE_MOD_RE.test(collectItemModText(item))) {
+      invertOrIgnoreSources.push(`${item.name} (${item.slot})`);
+    }
+  }
+  for (const node of [...tree.keystones, ...tree.notables, ...tree.ascendancy_notables]) {
+    if (node.stats.some((st) => RESIST_INVERT_OR_IGNORE_MOD_RE.test(st))) {
+      invertOrIgnoreSources.push(node.name);
+    }
+  }
+  if (customMods.some((line) => RESIST_INVERT_OR_IGNORE_MOD_RE.test(line))) {
+    invertOrIgnoreSources.push("customMods resist invert/ignore");
+  }
+  if (invertOrIgnoreSources.length > 0) {
+    const antiSynergyTargets: string[] = [];
+    for (const gm of enabledGems) {
+      if (ELE_PEN_EXPOSURE_CURSE_GEM_RE.test(gm.name)) {
+        antiSynergyTargets.push(gm.name.trim());
+      }
+    }
+    for (const key of [
+      "conditionEnemyFireExposure",
+      "conditionEnemyColdExposure",
+      "conditionEnemyLightningExposure",
+      "conditionEnemyElementalExposure",
+    ]) {
+      if (c[key] === true) antiSynergyTargets.push(key);
+    }
+    for (const item of activeGear) {
+      if (ELE_PEN_EXPOSURE_MOD_RE.test(collectItemModText(item))) {
+        antiSynergyTargets.push(`${item.name} (${item.slot})`);
+      }
+    }
+    if (customMods.some((line) => ELE_PEN_EXPOSURE_MOD_RE.test(line))) {
+      antiSynergyTargets.push("customMods pen/exposure");
+    }
+    const uniqueInvert = [...new Set(invertOrIgnoreSources)];
+    const uniqueTargets = [...new Set(antiSynergyTargets)];
+    if (uniqueTargets.length > 0) {
+      inflation_flags.push({
+        flag: "resist_inversion_anti_synergy",
+        severity: "high",
+        reason: `Resist inversion/ignore (${uniqueInvert.join(", ")}) paired with penetration/exposure/curse (${uniqueTargets.join(", ")}). Lowering resistances before inverting pushes inverted resistance toward 0% or positive (wasted or negative DPS), and penetration is wasted against ignored resistances.`,
+        dps_discount_pct: null,
+      });
+      sheet_dps_unreliable = true;
+      noteUnmodeled("resist_inversion_or_ignore_anti_synergy");
+    }
+  }
   const hasVolatilityGem = enabledGems.some((gm) => /\bvolatility\b/i.test(gm.name));
   const hasVolatilityConfig =
     c.conditionVolatility === true ||
@@ -1111,7 +1392,7 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     }
     if (/melting maelstrom/i.test(item.name)) {
       notable_interactions.push(
-        `Melting Maelstrom equipped in ${item.slot} — PoE2 1.0.0 caps Melting Maelstrom at 1 active Flask Effect instance at a time (previously unlimited).`,
+        `Melting Maelstrom equipped in ${item.slot} — PoE2 1.0.0 caps Melting Maelstrom at 1 active Flask Effect instance at a time (previously unlimited), and deals unblockable Chaos self-damage (cannot be avoided by Block or Evasion; mitigate with Chaos Resistance or Chaos Inoculation).`,
       );
     }
     if (/olroth'?s resolve/i.test(item.name)) {
@@ -1164,13 +1445,9 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     );
   }
 
-  // Passive tree & jewel summary
-  const tree = analyzePobTree(build);
+  // Jewel summary & tree summary (tree & mainGroup computed above)
   const socketNameByNode = new Map(tree.jewel_sockets.map((s) => [s.node_id, s.socket_name]));
 
-  const mainGroup =
-    (build.mainSkillGroup != null ? build.skillGroups[build.mainSkillGroup] : undefined) ??
-    build.skillGroups.find((g) => g.enabled && g.gems.some((gm) => gm.name === build.mainSkill));
   const isBurstOrNonAs = isBurstOrNonAsScalingSkill(build.mainSkill, {
     dominantProfile: damage_breakdown.dominant_profile,
     mainSkillGroupGems: mainGroup?.gems,
@@ -1249,11 +1526,11 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     );
   }
 
-  // 1. Uncapped Elemental Resistances
+  // 1. Uncapped Elemental Resistances (skip any resistance ignored by PoB2, e.g. Doryani's Prototype Lightning)
   const eleGaps: string[] = [];
-  if (fireRes < 75) eleGaps.push(`Fire ${fireRes}% (-${75 - fireRes}%)`);
-  if (coldRes < 75) eleGaps.push(`Cold ${coldRes}% (-${75 - coldRes}%)`);
-  if (lightRes < 75) eleGaps.push(`Lightning ${lightRes}% (-${75 - lightRes}%)`);
+  if (!ignoredResSet.has("fire") && fireRes < 75) eleGaps.push(`Fire ${fireRes}% (-${75 - fireRes}%)`);
+  if (!ignoredResSet.has("cold") && coldRes < 75) eleGaps.push(`Cold ${coldRes}% (-${75 - coldRes}%)`);
+  if (!ignoredResSet.has("lightning") && lightRes < 75) eleGaps.push(`Lightning ${lightRes}% (-${75 - lightRes}%)`);
   if (eleGaps.length) {
     pushBottleneck(
       "defence",
@@ -1305,15 +1582,15 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     );
   }
 
-  // 4. Chaos Resistance (skipped for Chaos Inoculation builds where Chaos immunity is active)
-  if (!is_ci && chaosRes < 50) {
+  // 4. Chaos Resistance (skipped for Chaos Inoculation / ignored Chaos builds)
+  if (!ignoredResSet.has("chaos") && chaosRes < 50) {
     pushBottleneck(
       "defence",
       `Low Chaos Resistance (${chaosRes}%)${es > 500 ? " with Energy Shield (Chaos deals 2x damage to ES in PoE2!)" : ""}`,
       "Add Amethyst Ring / Chaos Res suffixes or Soul Core of Tacati to push Chaos Res toward 75%.",
       "Prevents one-shots from Pinnacle Chaos hits and double-ES shred.",
     );
-  } else if (!is_ci && chaosRes < 75 && build.level >= 80) {
+  } else if (!ignoredResSet.has("chaos") && chaosRes < 75 && build.level >= 80) {
     const gap = 75 - Math.round(chaosRes);
     const extraDmgPct = Math.round(((100 - chaosRes) / 25 - 1) * 100);
     const kalandraTip = kalandra?.mirroredRing
@@ -1695,6 +1972,11 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
   };
 
   const config_warnings: string[] = build.questRewardNote ? [build.questRewardNote] : [];
+  if (barrageInflated && dpsWithoutBarrage !== null) {
+    config_warnings.push(
+      `Barrage cooldown upper bound: headline DPS (${Math.round(dps).toLocaleString()}) counts Barrage repeats on every shot. DPS without Barrage is ${dpsWithoutBarrage.toLocaleString()}; sustained DPS lies between the two.`,
+    );
+  }
   if (enemyIsBoss === "None") {
     config_warnings.push(
       "Uncalibrated boss config: `enemyIsBoss` is \"None\" — DPS is inflated against Pinnacle Bosses (set `enemyIsBoss` to \"Pinnacle\" in PoB Config).",
@@ -1727,6 +2009,8 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
       dps,
       raw_pob_dps: dps,
       dewatered_dps,
+      ...(dpsWithoutBarrage !== null ? { dps_without_barrage: dpsWithoutBarrage } : {}),
+      ...(ignored_resists.length > 0 ? { ignored_resists } : {}),
       pinnacle_boss_dps,
       dps_source_stat: damage_breakdown.source_stat,
       dps_adjustment_method,
@@ -1789,6 +2073,8 @@ export function auditPobBuild(build: ParsedPobBuild): PobAuditResult {
     jewel_summary,
     tree_summary,
     inflation_flags,
+    ...(sheet_dps_unreliable ? { sheet_dps_unreliable: true } : {}),
+    ...(unmodeled_combo_factors.length > 0 ? { unmodeled_combo_factors } : {}),
     ...(config_warnings.length > 0 ? { config_warnings } : {}),
     ...(migration_notes.length > 0 ? { migration_notes } : {}),
     campaign_checklist,
@@ -1872,7 +2158,7 @@ export function comparePobBuilds(a: ParsedPobBuild, b: ParsedPobBuild): PobCompa
   };
 }
 
-type EngineStatMap = Record<string, number | undefined>;
+type EngineStatMap = Record<string, number | string[] | undefined>;
 
 interface EngineBossWhatIf {
   before?: { stats?: EngineStatMap };
@@ -1966,8 +2252,11 @@ export async function auditPobBuildWithEngine(
     changes.push(...chargeKeys.map((key) => ({ kind: "config", key, value: false })));
   }
 
-  const dpsOf = (side: EngineBossWhatIf["before"]) =>
-    side?.stats?.FullDPS ?? side?.stats?.CombinedDPS ?? side?.stats?.TotalDPS ?? 0;
+    const dpsOf = (side: EngineBossWhatIf["before"]) => {
+      const s = side?.stats;
+      const pick = (k: string) => (typeof s?.[k] === "number" && Number.isFinite(s[k]) ? (s[k] as number) : undefined);
+      return pick("FullDPS") ?? pick("CombinedDPS") ?? pick("TotalDPS") ?? 0;
+    };
   const pctDrop = (from: number, to: number) =>
     from > 0 ? Math.max(0, Math.round(((from - to) / from) * 1000) / 10) : 0;
   const fmt = (n: number) => Math.round(n).toLocaleString();
@@ -1983,16 +2272,29 @@ export async function auditPobBuildWithEngine(
     const afterDps = dpsOf(res.after);
     if (!(afterDps > 0)) return base;
 
+    const rawAfterStats = res.after?.stats ?? res.before?.stats;
+    const ignoredResists = Array.isArray(rawAfterStats?.ignored_resists)
+      ? rawAfterStats.ignored_resists.filter((x): x is string => typeof x === "string")
+      : undefined;
+    const rawNoBarrage = rawAfterStats?.dps_without_barrage;
+    const dpsWithoutBarrage =
+      typeof rawNoBarrage === "number" && Number.isFinite(rawNoBarrage) && rawNoBarrage > 0
+        ? Math.round(rawNoBarrage)
+        : null;
     const liveBuild: ParsedPobBuild = {
       ...build,
-      stats: mergeLiveEngineStats(build.stats, res.after?.stats ?? res.before?.stats),
+      stats: mergeLiveEngineStats(build.stats, rawAfterStats),
     };
-    const liveAudit = auditPobBuild(liveBuild);
+    const liveAudit = auditPobBuild(liveBuild, { ignoredResists, dpsWithoutBarrage });
 
     const disc = pctDrop(beforeDps, afterDps);
     const simulatedDps = Math.round(afterDps);
     const pinnacleDps = !needsBoss && chargeKeys.length > 0 ? Math.round(beforeDps) : simulatedDps;
+    const liveBarrageFlag = liveAudit.inflation_flags.filter((f) => f.flag === "barrage_cooldown_inflation");
     let flags = base.inflation_flags;
+    if (liveBarrageFlag.length > 0 && !flags.some((f) => f.flag === "barrage_cooldown_inflation")) {
+      flags = [...liveBarrageFlag, ...flags];
+    }
     let note = "";
 
     if (needsBoss && chargeKeys.length > 0) {
@@ -2042,6 +2344,10 @@ export async function auditPobBuildWithEngine(
       note = `Simulated in PoB with ${chargeNames(chargeKeys)} charges off on Pinnacle Boss config: ${simulatedDps.toLocaleString()} DPS (with charges: ${pinnacleDps.toLocaleString()}, -${disc}%). Other config flags are listed without fabricated % discounts.`;
     } else {
       note = `Live PoB2 engine calculation on Pinnacle Boss config: ${simulatedDps.toLocaleString()} DPS (stats, summary_table, and bottlenecks refreshed from live engine).`;
+    }
+
+    if (dpsWithoutBarrage !== null && simulatedDps > 0 && dpsWithoutBarrage < simulatedDps * 0.98) {
+      note = `${note} Barrage cooldown upper bound: DPS without Barrage is ${dpsWithoutBarrage.toLocaleString()}.`;
     }
 
     const otherFlagsCount = flags.filter((f) => f.flag !== "boss_not_set" && f.flag !== "charges_assumed").length;

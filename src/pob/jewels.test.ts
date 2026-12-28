@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { runRealQuestionEval } from "../eval/real.js";
+import * as engine from "./engine.js";
 import { resolveEngine } from "./engine.js";
 import {
   isBurstOrNonAsScalingSkill,
@@ -410,5 +411,102 @@ Implicits: 0
 
     const res = await recommendJewels({ code_or_xml: xml, execute: false, live_prices: false });
     expect(res.warnings.some((w) => /#11184.*Zarokh's Gift.*Sinister Jewel Socket/i.test(w))).toBe(true);
+  });
+});
+
+describe("unallocated jewel socket opportunity cost", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("exposes unallocated_sockets with path/total deltas and best_elsewhere while respecting Sinister and Limited-to-1", async () => {
+    const xml = readFileSync(resolve(process.cwd(), "src/eval/fixtures/pobs/deadeye-ice-shot-lvl92.xml"), "utf8");
+    vi.spyOn(engine, "resolveEngine").mockReturnValue({ mode: "local", luajit: "luajit", src: "." });
+    const runOpSpy = vi.spyOn(engine, "runOp").mockImplementation(async (op) => {
+      if (op === "items") {
+        return {
+          base: { dps: 100_000, ehp: 25_000, spirit: 100 },
+          items: [
+            { stats: { dps: 106_000, ehp: 25_500, spirit: 107 } },
+          ],
+        };
+      }
+      return {
+        base: { dps: 100_000, ehp: 25_000 },
+        unallocated_sockets: [
+          {
+            id: 11184,
+            name: "Zarokh's Gift",
+            points: 3,
+            path_ids: [1, 2, 11184],
+            path_names: ["Node A", "Node B", "Zarokh's Gift"],
+            sinister_socket: true,
+            jewel_probed: "Recommended Emerald",
+            path_stats: { dps: 101_000, ehp: 25_000 },
+            stats: { dps: 105_500, ehp: 25_500 },
+          },
+          {
+            id: 41263,
+            name: "Jewel Socket",
+            points: 4,
+            path_ids: [10, 11, 12, 41263],
+            path_names: ["Path 1", "Path 2", "Path 3", "Jewel Socket"],
+            jewel_probed: "Against the Darkness",
+            path_stats: { dps: 102_000, ehp: 25_000 },
+            stats: { dps: 112_000, ehp: 26_250 },
+          },
+        ],
+        best_elsewhere: [
+          { id: 901, name: "Sharp Aim", points: 1, stats: { dps: 102_500, ehp: 25_000 } },
+          { id: 902, name: "Heavy Arrows", points: 2, stats: { dps: 104_800, ehp: 25_250 } },
+        ],
+      };
+    });
+
+    const res = await recommendJewels({
+      code_or_xml: xml,
+      max_socket_points: 6,
+      execute: true,
+      live_prices: false,
+    });
+
+    const passivesCall = runOpSpy.mock.calls.find((c) => c[0] === "passives");
+    expect(passivesCall).toBeDefined();
+    const pArgs = passivesCall![2] as {
+      evalUnallocatedSockets?: boolean;
+      maxPoints?: number;
+      probeJewelRaw?: string;
+      rareJewelRaw?: string;
+      sinisterIds?: number[];
+    };
+    expect(pArgs.evalUnallocatedSockets).toBe(true);
+    expect(pArgs.maxPoints).toBe(6);
+    expect(pArgs.sinisterIds).toContain(11184);
+    expect(pArgs.rareJewelRaw).toMatch(/Rarity: RARE/i);
+    // Deadeye fixture already equips Prism of Belief, Heart of the Well, Pale Sovereign's Demand -> Limited to: 1 respected
+    expect(pArgs.probeJewelRaw).not.toMatch(/Prism of Belief|Heart of the Well|Pale Sovereign/i);
+
+    expect(res.unallocated_sockets).toHaveLength(2);
+    // Sorted by dps_per_point desc: #41263 (12%/4 = 3.0%/pt) beats #11184 (5.5%/3 = 1.83%/pt)
+    expect(res.unallocated_sockets![0]).toMatchObject({
+      node_id: 41263,
+      points: 4,
+      path_dps_delta_pct: 2,
+      total_dps_delta_pct: 12,
+      total_ehp_delta_pct: 5,
+      dps_per_point: 3,
+      best_elsewhere: [
+        { points: 1, node_id: 901, name: "Sharp Aim", dps_delta_pct: 2.5, ehp_delta_pct: 0, dps_per_point: 2.5 },
+        { points: 2, node_id: 902, name: "Heavy Arrows", dps_delta_pct: 4.8, ehp_delta_pct: 1, dps_per_point: 2.4 },
+      ],
+    });
+    expect(res.unallocated_sockets![1]).toMatchObject({
+      node_id: 11184,
+      sinister_socket: true,
+      path_dps_delta_pct: 1,
+      total_dps_delta_pct: 5.5,
+      total_ehp_delta_pct: 2,
+      dps_per_point: 1.83,
+    });
   });
 });

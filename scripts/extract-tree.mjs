@@ -269,12 +269,75 @@ async function main() {
     };
   }
 
+  const rawGroups = tree.groups || {};
+  const constants = tree.constants || {};
+  const orbitRadii = Array.isArray(constants.orbitRadii)
+    ? constants.orbitRadii
+    : Object.values(constants.orbitRadii || {});
+  const skillsPerOrbit = Array.isArray(constants.skillsPerOrbit)
+    ? constants.skillsPerOrbit
+    : Object.values(constants.skillsPerOrbit || {});
+  const orbitAnglesByOrbit = Array.isArray(constants.orbitAnglesByOrbit)
+    ? constants.orbitAnglesByOrbit
+    : Object.values(constants.orbitAnglesByOrbit || {});
+
+  // Exact PoB2 PassiveTree:ProcessNode polar formula:
+  //   angle = orbitAnglesByOrbit[orbit + 1][orbitIndex + 1] (1-based in Lua, 0-based in JS)
+  //   x = group.x + sin(angle) * orbitRadii[orbit + 1]
+  //   y = group.y - cos(angle) * orbitRadii[orbit + 1]
+  // Stored as quantized integers (tree coordinates span ~[-25000, 25000]).
+  function computeNodeCoords(node) {
+    if (node.group === undefined || node.group === null) return null;
+    const groupId = Number(node.group);
+    const group = rawGroups[String(node.group)] ?? (Array.isArray(rawGroups) ? rawGroups[groupId - 1] : undefined);
+    if (!group || typeof group.x !== "number" || typeof group.y !== "number") return null;
+    const orbit = Number(node.orbit ?? 0);
+    const orbitIndex = Number(node.orbitIndex ?? 0);
+    const radius = Number(orbitRadii[orbit] ?? 0);
+    const anglesRow = orbitAnglesByOrbit[orbit];
+    const anglesArr = Array.isArray(anglesRow) ? anglesRow : anglesRow ? Object.values(anglesRow) : null;
+    let angle = 0;
+    if (anglesArr && typeof anglesArr[orbitIndex] === "number") {
+      angle = anglesArr[orbitIndex];
+    } else {
+      const perOrbit = Number(skillsPerOrbit[orbit] ?? 1) || 1;
+      angle = (2 * Math.PI * orbitIndex) / perOrbit;
+    }
+    const x = Math.round(group.x + Math.sin(angle) * radius);
+    const y = Math.round(group.y - Math.cos(angle) * radius);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return {
+      x,
+      y,
+      g: Number.isFinite(groupId) ? groupId : undefined,
+      orb: Number.isFinite(orbit) ? orbit : undefined,
+      gx: Math.round(group.x),
+      gy: Math.round(group.y),
+    };
+  }
+
   const rawNodes = tree.nodes || {};
   const nodeEntries = Object.entries(rawNodes);
   const nodes = {};
+  const groups = {};
+  const curvedEdges = {};
   const smallNodeIds = [];
   const classStartIds = [];
   const adjSets = new Map();
+
+  function recordGroupCoords(coords) {
+    if (!coords) return {};
+    const out = { x: coords.x, y: coords.y };
+    if (coords.g !== undefined && coords.orb !== undefined && coords.orb > 0) {
+      out.g = coords.g;
+      out.orb = coords.orb;
+      const gk = String(coords.g);
+      if (!groups[gk]) {
+        groups[gk] = [coords.gx, coords.gy];
+      }
+    }
+    return out;
+  }
 
   const validNodeSet = new Set();
   for (const [idStr, node] of nodeEntries) {
@@ -311,6 +374,22 @@ async function main() {
       if (!adjSets.has(targetId)) adjSets.set(targetId, new Set());
       adjSets.get(id).add(targetId);
       adjSets.get(targetId).add(id);
+
+      const connOrbit = c && typeof c === "object" ? Number(c.orbit ?? 0) : 0;
+      if (
+        Number.isInteger(connOrbit) &&
+        connOrbit !== 0 &&
+        Math.abs(connOrbit) < orbitRadii.length &&
+        Number(orbitRadii[Math.abs(connOrbit)] ?? 0) > 0
+      ) {
+        const lo = id < targetId ? id : targetId;
+        const hi = id < targetId ? targetId : id;
+        const canonicalOrb = id < targetId ? connOrbit : -connOrbit;
+        const eKey = `${lo}:${hi}`;
+        if (curvedEdges[eKey] === undefined) {
+          curvedEdges[eKey] = canonicalOrb;
+        }
+      }
     }
 
     const isNotable = Boolean(node.isNotable);
@@ -318,10 +397,18 @@ async function main() {
     const ascendancyName = typeof node.ascendancyName === "string" ? node.ascendancyName : undefined;
     const isJewelSocket = Boolean(node.isJewelSocket || node.containJewelSocket || node.aliasPassiveSocket);
 
+    const coords = computeNodeCoords(node);
+    const coordFields = recordGroupCoords(coords);
+
     if (!isNotable && !isKeystone && !ascendancyName && !isJewelSocket) {
       smallNodeIds.push(id);
       const smallStats = toStringArray(node.stats);
-      nodes[String(id)] = { n: String(node.name || ""), k: "small", ...(smallStats ? { s: smallStats } : {}) };
+      nodes[String(id)] = {
+        n: String(node.name || ""),
+        k: "small",
+        ...coordFields,
+        ...(smallStats ? { s: smallStats } : {}),
+      };
       // PoB 0.27+ ships the quest-reward passives itself; mark them like the RePoE-merged ones below.
       if (node.isQuestReward) Object.assign(nodes[String(id)], { fa: 1, q: 1 });
       continue;
@@ -336,6 +423,7 @@ async function main() {
     const compact = {
       n: String(node.name || ""),
       k: kind,
+      ...coordFields,
     };
     if (ascendancyName) compact.a = ascendancyName;
     if (isNotable && ascendancyName) compact.nb = 1;
@@ -403,6 +491,15 @@ async function main() {
   const pobVersion = existsSync(join(pobDir, "manifest.xml"))
     ? (readFileSync(join(pobDir, "manifest.xml"), "utf8").match(/<Version[^>]*number="([^"]+)"/) || [])[1]
     : undefined;
+  const sortedGroups = {};
+  for (const gk of Object.keys(groups).sort((a, b) => Number(a) - Number(b))) {
+    sortedGroups[gk] = groups[gk];
+  }
+  const sortedCurvedEdges = {};
+  for (const ek of Object.keys(curvedEdges).sort()) {
+    sortedCurvedEdges[ek] = curvedEdges[ek];
+  }
+
   const pack = {
     version: "1_0",
     sourceVersion: pobVersion ? `PoB2 ${pobVersion}` : "PoB2 (unknown version)",
@@ -413,6 +510,9 @@ async function main() {
       generated: new Date().toISOString().slice(0, 10),
     },
     nodeCount: nodeEntries.length,
+    orbitRadii: orbitRadii.map((r) => Number(r ?? 0)),
+    groups: sortedGroups,
+    curvedEdges: sortedCurvedEdges,
     classes,
     nodes,
     smallNodeIds,
@@ -424,8 +524,8 @@ async function main() {
   const spotChecks = [
     ["42781", (n) => n?.n === "Clean Shot" && n?.o?.Huntress?.n === "Stalk and Leap"],
     ["30695", (n) => n?.n === "Vile Wounds" && n?.o?.Huntress?.n === "Eagle Eye"],
-    ["30", (n) => n?.n === "Gathering Winds" && n?.a === "Deadeye"],
-    ["55193", (n) => n?.n === "Subterfuge Mask" && n?.k === "notable"],
+    ["30", (n) => n?.n === "Gathering Winds" && n?.a === "Deadeye" && typeof n?.x === "number" && typeof n?.y === "number"],
+    ["55193", (n) => n?.n === "Subterfuge Mask" && n?.k === "notable" && typeof n?.x === "number" && typeof n?.y === "number"],
     ["17788", (n) => n?.n === "Crystalline Phylactery" && n?.js === 1],
     ["11184", (n) => n?.n === "Zarokh's Gift" && n?.js === 1],
   ];
@@ -440,15 +540,15 @@ async function main() {
 
   const json = JSON.stringify(pack);
   const gz = gzipSync(Buffer.from(json, "utf8"), { level: 9 });
-  if (gz.byteLength >= 220 * 1024) {
-    throw new Error(`Bundled tree gzipped size (${gz.byteLength} B) exceeds 220 KB budget!`);
+  if (gz.byteLength >= 260 * 1024) {
+    throw new Error(`Bundled tree gzipped size (${gz.byteLength} B) exceeds 260 KB budget!`);
   }
 
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, gz);
 
   console.log(
-    `Extracted ${Object.keys(nodes).length} nodes (${smallNodeIds.length} small, ${Object.values(nodes).filter((n) => n.q).length} quest-reward, ${questCount} from RePoE) (${nodeEntries.length} total).`,
+    `Extracted ${Object.keys(nodes).length} nodes, ${Object.keys(sortedGroups).length} orbital groups, ${Object.keys(sortedCurvedEdges).length} curved edges (${smallNodeIds.length} small, ${Object.values(nodes).filter((n) => n.q).length} quest-reward, ${questCount} from RePoE) (${nodeEntries.length} total).`,
   );
   console.log(`Wrote ${out} (${json.length} B raw / ${gz.byteLength} B gzipped)`);
 }

@@ -116,6 +116,113 @@ export function decodePobCodeToXml(codeOrXml: string): string {
 }
 
 /**
+ * O(n) scanner that escapes bare `>` characters inside quoted XML tag attribute values to `&gt;`,
+ * skipping XML comments (`<!--...-->`), CDATA sections (`<![CDATA[...]]>`), and `<Notes>...</Notes>`.
+ * Prevents PoB2 XML parsers (and regex tag scanners) from prematurely closing tags that contain `>`
+ * inside attributes (e.g. search filters or custom labels like `label="DPS > 100k"`).
+ */
+export function escapeQuotedGtInXmlTags(xml: string): string {
+  const len = xml.length;
+  if (len === 0 || xml.indexOf(">") === -1) return xml;
+
+  const out: string[] = [];
+  let segStart = 0;
+  let i = 0;
+
+  while (i < len) {
+    const lt = xml.indexOf("<", i);
+    if (lt === -1) break;
+
+    // Skip XML comments <!-- ... -->
+    if (xml.startsWith("<!--", lt)) {
+      const end = xml.indexOf("-->", lt + 4);
+      if (end === -1) {
+        i = len;
+        break;
+      }
+      i = end + 3;
+      continue;
+    }
+
+    // Skip CDATA sections <![CDATA[ ... ]]>
+    if (xml.startsWith("<![CDATA[", lt)) {
+      const end = xml.indexOf("]]>", lt + 9);
+      if (end === -1) {
+        i = len;
+        break;
+      }
+      i = end + 3;
+      continue;
+    }
+
+    // Detect <Notes ...> opening tag (case-insensitive)
+    let isNotesOpen = false;
+    if (lt + 6 <= len) {
+      const tagPrefix = xml.slice(lt + 1, lt + 6);
+      if (tagPrefix.toLowerCase() === "notes") {
+        const nextCh = xml.charCodeAt(lt + 6);
+        if (
+          nextCh === 62 /* > */ ||
+          nextCh === 47 /* / */ ||
+          nextCh === 32 /* space */ ||
+          nextCh === 9 /* \t */ ||
+          nextCh === 10 /* \n */ ||
+          nextCh === 13 /* \r */ ||
+          Number.isNaN(nextCh)
+        ) {
+          isNotesOpen = true;
+        }
+      }
+    }
+
+    // Scan the tag body, escaping bare `>` inside quoted attribute values
+    let j = lt + 1;
+    let quote = 0; // 0 | 34 (") | 39 (')
+    let selfClosing = false;
+    while (j < len) {
+      const ch = xml.charCodeAt(j);
+      if (quote !== 0) {
+        if (ch === 62 /* > */) {
+          out.push(xml.slice(segStart, j), "&gt;");
+          segStart = j + 1;
+        } else if (ch === quote) {
+          quote = 0;
+        }
+      } else {
+        if (ch === 34 /* " */ || ch === 39 /* ' */) {
+          quote = ch;
+        } else if (ch === 62 /* > */) {
+          if (j > lt + 1 && xml.charCodeAt(j - 1) === 47 /* / */) {
+            selfClosing = true;
+          }
+          j++;
+          break;
+        }
+      }
+      j++;
+    }
+
+    // Skip raw body inside non-self-closing <Notes>...</Notes>
+    if (isNotesOpen && !selfClosing && j < len) {
+      const lower = xml.slice(j).toLowerCase();
+      const closeRel = lower.indexOf("</notes>");
+      if (closeRel === -1) {
+        i = len;
+        break;
+      }
+      i = j + closeRel + 8;
+      continue;
+    }
+
+    i = j;
+  }
+
+  if (out.length === 0) return xml;
+  if (segStart < len) out.push(xml.slice(segStart));
+  return out.join("");
+}
+
+/**
  * Encodes Path of Building XML into a PoB2 import/export code (zlib deflate + URL-safe Base64 with `=` padding preserved),
  * matching PoB2's `common.base64.encode(Deflate(build:SaveDB("code"))):gsub("+","-"):gsub("/","_")`.
  */
@@ -413,7 +520,7 @@ function parseConfigEntries(source: string, tagName: "Input" | "Placeholder"): R
  * Parses a Path of Building 2 export code (base64+zlib) or raw XML into a structured build object.
  */
 export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: boolean } = {}): ParsedPobBuild {
-  const xml = decodePobCodeToXml(codeOrXml);
+  const xml = escapeQuotedGtInXmlTags(decodePobCodeToXml(codeOrXml));
   const buildTag = xml.match(/<Build\b[^>]*>/i)?.[0] ?? "";
   const className = xmlAttr(buildTag, "className") ?? "Unknown";
   const ascendancy = xmlAttr(buildTag, "ascendClassName") ?? "None";

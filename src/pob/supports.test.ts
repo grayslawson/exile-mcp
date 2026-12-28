@@ -223,4 +223,169 @@ describe("rankSupportGemsWithEngine engine-required warning and setup_hint", () 
       ]),
     );
   });
+
+  it("propagates not_calculated and nothing_calculated flags and never calls uncalculated supports safe to drop", async () => {
+    vi.mocked(engine.runOp).mockResolvedValueOnce({
+      base: { dps: 100_000, ehp: 30_000 },
+      skill: "Ice Shot",
+      skill_tags: "Attack, Projectile, Cold, Bow",
+      current: [
+        {
+          name: "Mystery Utility",
+          dps_without: 100_000,
+          not_calculated: ["Grants mystery aura"],
+          nothing_calculated: true,
+        },
+        {
+          name: "Partial Support",
+          dps_without: 88_000,
+          not_calculated: ["Triggers an uncalculated shockwave"],
+        },
+      ],
+      candidates: [
+        {
+          name: "Concentrated Area",
+          replaces: "Partial Support",
+          stats: { dps: 115_000, ehp: 30_000 },
+          lineage: false,
+          description: "30% more Area Damage",
+          tags: "AoE",
+          not_calculated: ["Some extra line"],
+        },
+      ],
+    });
+
+    const sweep = await rankSupportGemsWithEngine(RANGER_XML, { skill_name: "Ice Shot", top: 10 });
+    const curMystery = sweep.current_supports?.find((s) => s.name === "Mystery Utility");
+    const curPartial = sweep.current_supports?.find((s) => s.name === "Partial Support");
+    expect(curMystery?.nothing_calculated).toBe(true);
+    expect(curMystery?.not_calculated).toEqual(["Grants mystery aura"]);
+    expect(curPartial?.not_calculated).toEqual(["Triggers an uncalculated shockwave"]);
+    expect(curPartial?.nothing_calculated).toBeUndefined();
+    expect(sweep.recommendations[0]?.not_calculated).toEqual(["Some extra line"]);
+    expect(
+      sweep.mechanics_notes?.some((n) => n.includes("Mystery Utility") && /do NOT treat it as 0% DPS or safe to drop/i.test(n)),
+    ).toBe(true);
+    expect(
+      sweep.mechanics_notes?.some((n) => n.includes("Partial Support") && /understates/i.test(n)),
+    ).toBe(true);
+    expect(
+      sweep.mechanics_notes?.some((n) => n.includes("utility, or a condition not ticked")),
+    ).toBe(false);
+  });
+
+  it("propagates condition_off, dps_percent_if_met, utility, swaps, after_all_swaps, and only_under_a_condition", async () => {
+    vi.mocked(engine.runOp).mockResolvedValueOnce({
+      base: { dps: 100_000, ehp: 30_000 },
+      skill: "Ice Shot",
+      skill_tags: "Attack, Projectile, Cold, Bow",
+      current: [
+        {
+          name: "Bloodlust",
+          dps_without: 100_000,
+          condition_off: ["Is the enemy Bleeding"],
+          dps_percent_if_met: 24.5,
+        },
+        {
+          name: "Blind",
+          dps_without: 99_800,
+          utility: true,
+        },
+        {
+          name: "Fork",
+          dps_without: 90_000,
+        },
+      ],
+      candidates: [
+        {
+          name: "Concentrated Area",
+          replaces: "Fork",
+          stats: { dps: 112_000, ehp: 30_000 },
+          lineage: false,
+          description: "30% more Area Damage",
+          tags: "AoE",
+        },
+      ],
+      swaps: [
+        {
+          from: "Fork",
+          to: "Concentrated Area",
+          dps_before: 100_000,
+          dps_after: 112_000,
+          dps_delta_pct: 12.0,
+          ehp_delta_pct: 0,
+        },
+        {
+          from: "Fork",
+          to: "Ballistics",
+          dps_before: 100_000,
+          dps_after: 120_000,
+          dps_delta_pct: 20.0,
+        },
+      ],
+      after_all_swaps: { dps: 118_000, ehp: 31_500 },
+      only_under_a_condition: [
+        {
+          name: "Ice Bite II",
+          replaces: "Fork",
+          dps_delta_pct: 21.3,
+          conditions: ["Is the enemy Frozen"],
+        },
+        {
+          name: "Ballistics",
+          replaces: "Fork",
+          dps_delta_pct: 25.0,
+        },
+      ],
+    });
+
+    const sweep = await rankSupportGemsWithEngine(RANGER_XML, { skill_name: "Ice Shot", top: 10, variants: true });
+    expect(engine.runOp).toHaveBeenCalledWith(
+      "supports",
+      expect.any(String),
+      expect.objectContaining({ variants: true }),
+      expect.anything(),
+    );
+
+    const curBloodlust = sweep.current_supports?.find((s) => s.name === "Bloodlust");
+    const curBlind = sweep.current_supports?.find((s) => s.name === "Blind");
+    expect(curBloodlust?.condition_off).toEqual(["Is the enemy Bleeding"]);
+    expect(curBloodlust?.dps_percent_if_met).toBe(24.5);
+    expect(curBlind?.utility).toBe(true);
+
+    // Blind warning replaced with exact unticked condition name and utility note
+    expect(
+      sweep.mechanics_notes?.some(
+        (n) => n.includes("Bloodlust") && n.includes("Is the enemy Bleeding") && n.includes("+24.5%"),
+      ),
+    ).toBe(true);
+    expect(sweep.mechanics_notes?.some((n) => n.includes("Blind") && /utility/i.test(n))).toBe(true);
+    expect(sweep.mechanics_notes?.some((n) => n.includes("utility, or a condition not ticked"))).toBe(false);
+
+    // Removed supports filtered out of swaps and only_under_a_condition
+    expect(sweep.swaps).toEqual([
+      {
+        from: "Fork",
+        to: "Concentrated Area",
+        dps_before: 100_000,
+        dps_after: 112_000,
+        dps_delta_pct: 12.0,
+        ehp_delta_pct: 0,
+      },
+    ]);
+    expect(sweep.after_all_swaps).toEqual({
+      dps: 112_000,
+      ehp: 30_000,
+      dps_delta_pct: 12,
+      ehp_delta_pct: 0,
+    });
+    expect(sweep.only_under_a_condition).toEqual([
+      {
+        name: "Ice Bite II",
+        replaces: "Fork",
+        dps_delta_pct: 21.3,
+        conditions: ["Is the enemy Frozen"],
+      },
+    ]);
+  });
 });

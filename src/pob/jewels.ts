@@ -44,6 +44,8 @@ export interface JewelRecommendParams {
   ex_per_div?: number;
   /** Optional passive tree jewel socket nodeId to simulate in PoB what-if. */
   target_node_id?: number;
+  /** Max passive points to consider when evaluating nearby unallocated jewel sockets (default 8). */
+  max_socket_points?: number;
   /** Max recommendations to return (default 6, max 15). */
   limit?: number;
   /** Run PoB engine what-if calculations when an engine is configured and XML is available (default true). */
@@ -93,6 +95,28 @@ export interface JewelRecommendation {
   unresolved_trade_stats: string[];
 }
 
+export interface UnallocatedJewelSocketEvaluation {
+  node_id: number;
+  socket_name: string;
+  points: number;
+  path_ids: number[];
+  path_names: string[];
+  sinister_socket?: boolean;
+  jewel_probed?: string;
+  path_dps_delta_pct: number;
+  total_dps_delta_pct: number;
+  total_ehp_delta_pct: number;
+  dps_per_point: number;
+  best_elsewhere?: Array<{
+    points: number;
+    node_id: number;
+    name: string;
+    dps_delta_pct: number;
+    ehp_delta_pct: number;
+    dps_per_point: number;
+  }>;
+}
+
 export interface JewelRecommendResult {
   build: {
     className: string;
@@ -109,6 +133,8 @@ export interface JewelRecommendResult {
   league: string;
   calculation: "pob_engine" | "archetype_scored";
   equipped_jewels: EvaluatedEquippedJewel[];
+  /** Engine only: opportunity cost of nearby global-reachable unallocated jewel sockets. */
+  unallocated_sockets?: UnallocatedJewelSocketEvaluation[];
   recommendations: JewelRecommendation[];
   over_budget_alternatives: JewelRecommendation[];
   poe2_1_0_rules: string[];
@@ -153,6 +179,12 @@ interface CandidateTemplate {
 interface EngineItemsBatchResult {
   base?: { dps?: number; ehp?: number; spirit?: number };
   items?: unknown;
+}
+
+interface EngineUnallocatedPassivesResult {
+  base?: { dps?: number; ehp?: number };
+  unallocated_sockets?: unknown;
+  best_elsewhere?: unknown;
 }
 
 export const POE2_1_0_JEWEL_RULES: readonly string[] = [
@@ -1082,6 +1114,98 @@ export async function recommendJewels(
     });
   }
 
+  // Optional: evaluate nearby global-reachable unallocated jewel sockets for opportunity cost.
+  let unallocatedSockets: UnallocatedJewelSocketEvaluation[] | undefined;
+  if (canRunEngine && xml) {
+    const rareProbe =
+      prepared.find((p) => p.tpl.rarity === "rare" && !p.alreadyEquipped) ??
+      prepared.find((p) => p.tpl.rarity === "rare");
+    const normalProbe =
+      prepared.find((p) => !p.alreadyEquipped && (!p.tpl.limited_to_1 || !equippedNamesLower.has(p.tpl.unique_key ?? p.tpl.name.toLowerCase()))) ??
+      rareProbe;
+    const maxSocketPoints = Math.max(1, Math.min(20, params.max_socket_points ?? 8));
+    const allSinisterIds = [...new Set([...sinisterSocketIds, ...SINISTER_JEWEL_SOCKET_IDS])];
+    if (rareProbe || normalProbe) {
+      try {
+        const rawSockets = await runOp<EngineUnallocatedPassivesResult>(
+          "passives",
+          xml,
+          {
+            maxDistance: maxSocketPoints,
+            evalUnallocatedSockets: true,
+            maxPoints: maxSocketPoints,
+            probeJewelRaw: normalProbe?.built.pob_item_text,
+            rareJewelRaw: rareProbe?.built.pob_item_text,
+            sinisterIds: allSinisterIds,
+          },
+          { env: params.env },
+        );
+        const sBaseDps = rawSockets.base?.dps ?? 0;
+        const sBaseEhp = rawSockets.base?.ehp ?? 0;
+        const round2 = (n: number) => Math.round(n * 100) / 100;
+        const bestElsewhereRows = list<{
+          id: number;
+          name?: string;
+          points: number;
+          stats?: { dps?: number; ehp?: number };
+        }>(rawSockets.best_elsewhere).map((b) => {
+          const dpsDelta = sBaseDps > 0 && b.stats?.dps !== undefined ? round2(pctChange(b.stats.dps, sBaseDps)) : 0;
+          const ehpDelta = sBaseEhp > 0 && b.stats?.ehp !== undefined ? round2(pctChange(b.stats.ehp, sBaseEhp)) : 0;
+          const pts = Math.max(1, b.points);
+          return {
+            points: pts,
+            node_id: b.id,
+            name: b.name ?? `Node ${b.id}`,
+            dps_delta_pct: dpsDelta,
+            ehp_delta_pct: ehpDelta,
+            dps_per_point: round2(dpsDelta / pts),
+          };
+        });
+        const sockRows = list<{
+          id: number;
+          name?: string;
+          points: number;
+          path_ids?: number[];
+          path_names?: string[];
+          sinister_socket?: boolean;
+          jewel_probed?: string;
+          path_stats?: { dps?: number; ehp?: number };
+          stats?: { dps?: number; ehp?: number };
+        }>(rawSockets.unallocated_sockets);
+        if (sockRows.length > 0) {
+          unallocatedSockets = sockRows
+            .map((s) => {
+              const pts = Math.max(1, s.points);
+              const sinister = Boolean(
+                s.sinister_socket ||
+                  isSinisterJewelSocket(s.id, { socketName: s.name, dataPath: params.dataPath }),
+              );
+              const pathDps = sBaseDps > 0 && s.path_stats?.dps !== undefined ? round2(pctChange(s.path_stats.dps, sBaseDps)) : 0;
+              const totalDps = sBaseDps > 0 && s.stats?.dps !== undefined ? round2(pctChange(s.stats.dps, sBaseDps)) : 0;
+              const totalEhp = sBaseEhp > 0 && s.stats?.ehp !== undefined ? round2(pctChange(s.stats.ehp, sBaseEhp)) : 0;
+              return {
+                node_id: s.id,
+                socket_name: s.name ?? `Jewel Socket ${s.id}`,
+                points: pts,
+                path_ids: s.path_ids ?? [],
+                path_names: s.path_names ?? [],
+                ...(sinister ? { sinister_socket: true } : {}),
+                ...(s.jewel_probed ? { jewel_probed: s.jewel_probed } : {}),
+                path_dps_delta_pct: pathDps,
+                total_dps_delta_pct: totalDps,
+                total_ehp_delta_pct: totalEhp,
+                dps_per_point: round2(totalDps / pts),
+                ...(bestElsewhereRows.length > 0 ? { best_elsewhere: bestElsewhereRows } : {}),
+              };
+            })
+            .sort((a, b) => b.dps_per_point - a.dps_per_point || a.points - b.points);
+        }
+      } catch (err) {
+        warnings.push(`Unallocated jewel socket evaluation skipped: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+
   scored.sort((a, b) => Number(b.within_budget) - Number(a.within_budget) || b.fit_score - a.fit_score);
 
   const inBudget = scored.filter((r) => r.within_budget).slice(0, limit);
@@ -1106,6 +1230,7 @@ export async function recommendJewels(
     league,
     calculation: overallCalc,
     equipped_jewels: equippedJewels,
+    ...(unallocatedSockets ? { unallocated_sockets: unallocatedSockets } : {}),
     recommendations: inBudget,
     over_budget_alternatives: overBudget,
     poe2_1_0_rules: [...POE2_1_0_JEWEL_RULES],

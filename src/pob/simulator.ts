@@ -251,7 +251,7 @@ function extractModSummary(mods: string[]): {
   };
 }
 
-function estimateWeaponRawCleanQ20Dps(item: PobItemSlot): { pdps: number; dps: number } {
+export function estimateWeaponRawCleanQ20Dps(item: PobItemSlot): { pdps: number; dps: number } {
   const physLine = item.raw.match(/Physical Dmg:\s*(\d+)-(\d+)/i);
   const eleLine = item.raw.match(/Elemental Dmg:\s*(\d+)-(\d+)/i);
   const apsLine = item.raw.match(/Attacks per Second:\s*(\d+(?:\.\d+)?)/i);
@@ -262,7 +262,9 @@ function estimateWeaponRawCleanQ20Dps(item: PobItemSlot): { pdps: number; dps: n
   const edps = eleLine ? ((Number(eleLine[1]) + Number(eleLine[2])) / 2) * aps : 0;
 
   if (pdps > 0) {
-    // Strip any Iron Runes before normalizing to 20% quality
+    // PoB2 Item.lua multiplies local % phys and quality as two separate multipliers:
+    //   final = base * (1 + physInc / 100) * (1 + quality / 100)
+    // Invert both separately before stripping Iron Runes and normalizing to 20% quality.
     const mods = [...(item.implicits ?? []), ...(item.explicits ?? [])];
     const localPhysPct = sumModNumbers(mods, /^(\d+(?:\.\d+)?)% increased Physical Damage$/i);
     let runePhysPct = 0;
@@ -274,11 +276,13 @@ function estimateWeaponRawCleanQ20Dps(item: PobItemSlot): { pdps: number; dps: n
       else if (/lesser iron rune/i.test(r)) runePhysPct += 14;
       else if (/iron rune/i.test(r)) runePhysPct += 16;
     }
-    if (runePhysPct > 0) {
-      pdps = pdps * ((1 + localPhysPct / 100) / (1 + (localPhysPct + runePhysPct) / 100));
-    }
-    if (quality < 20) {
-      pdps = pdps * (1.2 / (1 + quality / 100));
+    if (runePhysPct > 0 || quality < 20) {
+      const currentMult = (1 + (localPhysPct + runePhysPct) / 100) * (1 + quality / 100);
+      const targetQuality = quality < 20 ? 20 : quality;
+      const targetMult = (1 + localPhysPct / 100) * (1 + targetQuality / 100);
+      if (currentMult > 0) {
+        pdps = (pdps / currentMult) * targetMult;
+      }
     }
   }
   return {
@@ -340,8 +344,15 @@ export function pobItemText(item: Trade2SearchItem): string {
   return tradeItemText(item);
 }
 
-function resistViolations(before: Resists, after: Resists): string[] {
-  return ELEMENTS.filter((el) => after[el] < 75 && after[el] < before[el]).map(
+export function resistViolations(
+  before: Resists,
+  after: Resists,
+  ignoredResists?: readonly string[],
+): string[] {
+  const ignored = new Set(
+    (ignoredResists ?? []).map((r) => r.trim().toLowerCase().replace(/resist$/, "")),
+  );
+  return ELEMENTS.filter((el) => !ignored.has(el) && after[el] < 75 && after[el] < before[el]).map(
     (el) => `${el} resist drops below cap: ${before[el]}% -> ${after[el]}%`,
   );
 }
@@ -467,7 +478,14 @@ function applyObjectiveScore(
 }
 
 interface EngineItems {
-  base: Resists & AttrStats & { dps: number; ehp: number; chaos?: number };
+  base: Resists &
+    AttrStats & {
+      dps: number;
+      ehp: number;
+      chaos?: number;
+      ignored_resists?: string[];
+      dps_without_barrage?: number;
+    };
   main_skill?: string;
   items?: unknown;
 }
@@ -771,6 +789,16 @@ export async function simulateUpgradeEfficiency(
   }
   if (engineBase) {
     warnings.push("Listings are compared as listed (no extra runes or quality added) against your equipped item as saved in PoB.");
+    if (
+      typeof engineBase.dps_without_barrage === "number" &&
+      engineBase.dps_without_barrage > 0 &&
+      engineBase.dps > 0 &&
+      engineBase.dps_without_barrage < engineBase.dps * 0.98
+    ) {
+      warnings.push(
+        `Barrage cooldown upper bound: headline DPS (${Math.round(engineBase.dps).toLocaleString()}) counts Barrage repeats on every shot. DPS without Barrage is ${Math.round(engineBase.dps_without_barrage).toLocaleString()}; sustained DPS lies between the two.`,
+      );
+    }
   }
 
   const incomplete = slotData.filter((d) => d.warnings.some((w) => w.includes(" search failed: "))).map((d) => d.slot);
@@ -827,7 +855,7 @@ export async function simulateUpgradeEfficiency(
           estimated_ehp_delta_pct: round1(pctChange(real.stats.ehp, engineBase.ehp)),
           price_div: estimate.price_div,
         };
-        const resViolations = resistViolations(engineBase, real.stats);
+        const resViolations = resistViolations(engineBase, real.stats, engineBase.ignored_resists);
         const attrViolations = attributeViolations(engineBase, real.stats);
         const engineNotes = [
           ...(estimate.unpriced ? ["Listing has no price; marked unpriced (excluded from DPS/div efficiency ranking)."] : []),

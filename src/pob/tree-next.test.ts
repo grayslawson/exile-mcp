@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { auditPobBuild } from "./audit.js";
 import { resolveEngine, runOp, shutdownEngine } from "./engine.js";
 import { parsePobBuild } from "./parser.js";
-import { analyzePobTree, planNextTreeNodes, rankNextTreeNodes, resolveTreePack } from "./tree.js";
+import { analyzePobTree, findShortestPassivePath, planNextTreeNodes, rankNextTreeNodes, resolveTreePack } from "./tree.js";
 
 /** A real level 92 Ice Shot Deadeye with 22 passives on each weapon set. */
 const ICE_SHOT = readFileSync(resolve(process.cwd(), "src/eval/fixtures/pobs/deadeye-ice-shot-lvl92.xml"), "utf8");
@@ -96,6 +96,73 @@ describe("passive tree pathing (no engine)", () => {
       expect(c.path_node_ids).toHaveLength(c.points_needed);
       expect(c.path_node_ids.filter((id) => allocated.has(id))).toEqual([]);
     }
+  });
+
+  it("finds multi-target shortest passive path via greedy multi-source BFS and blocks ascendancy/quest/other-class starts", () => {
+    const steinerPath = join(dir, "steiner-tree.json.gz");
+    writeFileSync(
+      steinerPath,
+      gzipSync(
+        JSON.stringify({
+          version: "1_0",
+          nodeCount: 11,
+          classes: {},
+          classStartIds: [1, 99],
+          nodes: {
+            "1": { n: "RANGER", k: "small" },
+            "99": { n: "MARAUDER", k: "small" },
+            "4": { n: "North Notable", k: "notable" },
+            "6": { n: "East Keystone", k: "keystone" },
+            "7": { n: "South Notable", k: "notable" },
+            "8": { n: "Blocked Asc", k: "ascendancy", a: "Deadeye" },
+            "9": { n: "Blocked Quest", k: "small", q: 1 },
+          },
+          smallNodeIds: [1, 2, 3, 5, 10, 99],
+          adj: {
+            // Valid branch: 1 - 2 - 3 - 4 (North) and 3 - 5 - 6 (East)
+            // Shortcut through Blocked Asc (8), Blocked Quest (9), and other class start (99) must be skipped!
+            "1": [2, 8, 9, 99],
+            "2": [1, 3],
+            "3": [2, 4, 5],
+            "4": [3],
+            "5": [3, 6],
+            "6": [5],
+            "7": [2, 10],
+            "8": [1, 6],
+            "9": [1, 4],
+            "10": [7],
+            "99": [1, 6],
+          },
+        }),
+      ),
+    );
+
+    const res = findShortestPassivePath({
+      start: "Ranger",
+      targets: ["North Notable", "East Keystone"],
+      dataPath: steinerPath,
+    });
+
+    expect(res.start_node_id).toBe(1);
+    expect(res.total_points_required).toBe(5);
+    expect(res.allocated_node_ids).toEqual([2, 3, 4, 5, 6]);
+    expect(res.allocated_node_ids).not.toContain(8);
+    expect(res.allocated_node_ids).not.toContain(9);
+    expect(res.allocated_node_ids).not.toContain(99);
+    expect(res.notables_and_keystones_passed).toEqual([
+      { id: 4, name: "North Notable", kind: "notable" },
+      { id: 6, name: "East Keystone", kind: "keystone" },
+    ]);
+    expect(res.legs).toHaveLength(2);
+    expect(res.legs[0]).toMatchObject({ target_node_id: 4, points_added: 3 });
+    expect(res.legs[1]).toMatchObject({ target_node_id: 6, points_added: 2 });
+
+    expect(() =>
+      findShortestPassivePath({ start: "Ranger", targets: ["Does Not Exist Node"], dataPath: steinerPath }),
+    ).toThrow(/Unresolved passive tree target node name/i);
+    expect(() =>
+      findShortestPassivePath({ start: "Unknown Start", targets: ["North Notable"], dataPath: steinerPath }),
+    ).toThrow(/Unresolved passive tree start node name/i);
   });
 });
 

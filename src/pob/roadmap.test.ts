@@ -4,7 +4,10 @@ import { auditPobBuild } from "./audit.js";
 import { parsePobBuild, type PobItemSlot } from "./parser.js";
 import {
   buildCraftAndFinishCandidates,
+  estimateBudgetFitProb,
   extractRoadmapBaseline,
+  planBudgetTiers,
+  planBuildRoadmap,
   solveJointUpgrades,
   synthesizeBuildUpgradeCandidates,
   type BuildBaseline,
@@ -327,5 +330,138 @@ Implicits: 0
     const overRes = solveSpiritKnapsack({ build: overBuild });
     expect(overRes.spirit_deficit).toBe(20);
     expect(overRes.currently_free_spirit).toBe(0);
+  });
+
+  it("computes deterministic seeded log-normal budgetFitProb and attaches conservative p90 cost + warnings", () => {
+    const pureBuys = [
+      { source: "trade" as const, costDiv: 3 },
+      { source: "trade" as const, costDiv: 2 },
+    ];
+    expect(estimateBudgetFitProb(pureBuys, 5)).toBe(1);
+    expect(estimateBudgetFitProb(pureBuys, 4.99)).toBe(0);
+
+    const mixed = [
+      { source: "trade" as const, costDiv: 2 },
+      { source: "craft" as const, costDiv: 8, p50Div: 6, p90Div: 14 },
+    ];
+    const p1 = estimateBudgetFitProb(mixed, 8, 10_000);
+    const p2 = estimateBudgetFitProb(mixed, 8, 10_000);
+    expect(p1).toBe(p2);
+    expect(p1).toBeGreaterThan(0.3);
+    expect(p1).toBeLessThan(0.7);
+    expect(estimateBudgetFitProb(mixed, 20, 10_000)).toBeGreaterThan(0.95);
+
+    const highVar = [
+      { source: "craft" as const, costDiv: 10, varianceBadge: "high" as const },
+    ];
+    // For mean-preserving log-normal (mean=10, sigma=0.85), median = 10 * exp(-0.5 * 0.85^2) ≈ 6.97
+    expect(estimateBudgetFitProb(highVar, 6, 10_000)).toBeLessThan(0.5);
+    expect(estimateBudgetFitProb(highVar, 10, 10_000)).toBeGreaterThan(0.6);
+
+    // Attach budgetFitProb and conservativeCostDiv on BudgetTierPlan / JointUpgradeBundle and warn when < 0.5
+    const baseline: BuildBaseline = {
+      fireRes: 75,
+      coldRes: 75,
+      lightningRes: 75,
+      chaosRes: 60,
+      dps: 300_000,
+      ehp: 25_000,
+    };
+    const candidates: SlotCandidate[] = [
+      {
+        id: "craft-weapon",
+        slot: "Weapon 1",
+        label: "High-variance craft bow",
+        source: "craft",
+        costDiv: 9.8,
+        p50Div: 11,
+        p90Div: 20,
+        deltaDpsPct: 30,
+        deltaEhpPct: 0,
+      },
+    ];
+    const tiers = planBudgetTiers(baseline, candidates);
+    const pinnacle = tiers.find((t) => t.id === "pinnacle")!;
+    expect(pinnacle.bestBundle?.budgetFitProb).toBeDefined();
+    expect(pinnacle.bestBundle?.budgetFitProb).toBeLessThan(0.5);
+    expect(pinnacle.budgetFitProb).toBe(pinnacle.bestBundle?.budgetFitProb);
+    expect(pinnacle.conservativeCostDiv).toBeGreaterThan(pinnacle.maxBudgetDiv);
+
+    const build = parsePobBuild(`<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="90"/>
+      <PlayerStat stat="CombinedDPS" value="300000"/>
+      <PlayerStat stat="TotalEHP" value="25000"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="60"/>
+    </PathOfBuilding2>`);
+    const roadmap = planBuildRoadmap(build, { candidates, budgetDiv: 10 });
+    expect(roadmap.customBudgetPlan?.budgetFitProb).toBeLessThan(0.5);
+    expect(roadmap.customBudgetPlan?.conservativeCostDiv).toBeGreaterThan(10);
+    expect(roadmap.notes.some((n) => /Low budget fit probability/i.test(n))).toBe(true);
+  });
+
+  it("evaluates cumulative resist, attribute, and Spirit constraints across multi-slot bundles in planBuildRoadmap", () => {
+    const build = parsePobBuild(`<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92"/>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Open Boots
+Sekhema Sandals
+Sockets: S S
+Implicits: 0
++10% to Fire Resistance</Item>
+        <ItemSet id="1">
+          <Slot name="Boots" itemId="1"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="300000"/>
+      <PlayerStat stat="TotalEHP" value="25000"/>
+      <PlayerStat stat="Life" value="3000"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="FireResistOverCap" value="0"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="ColdResistOverCap" value="0"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="LightningResistOverCap" value="0"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+      <PlayerStat stat="Spirit" value="100"/>
+      <PlayerStat stat="SpiritUnreserved" value="0"/>
+    </PathOfBuilding2>`);
+
+    const candidates: SlotCandidate[] = [
+      {
+        id: "ring-lose-cold",
+        slot: "Ring 1",
+        label: "DPS Ring (-20 Cold Res)",
+        source: "trade",
+        costDiv: 1,
+        deltaDpsPct: 18,
+        deltaEhpPct: 0,
+        deltaColdRes: -20,
+      },
+      {
+        id: "helm-gain-cold",
+        slot: "Helmet",
+        label: "Cold Res Helm (+22 Cold Res)",
+        source: "trade",
+        costDiv: 1,
+        deltaDpsPct: 5,
+        deltaEhpPct: 5,
+        deltaColdRes: 22,
+      },
+    ];
+
+    const roadmap = planBuildRoadmap(build, { candidates, budgetDiv: 2 });
+    const ringCand = roadmap.candidates.find((c) => c.id === "ring-lose-cold")!;
+    expect(ringCand.constraintVerdict).toBe("FIXABLE_WITH_RUNES");
+    expect(ringCand.runeCompensation).toBe("BREAKS Cold Res (-20% below cap); fixable with 2x Glacial Rune");
+
+    const bestBundle = roadmap.customBudgetPlan?.bestBundle;
+    expect(bestBundle).not.toBeNull();
+    expect(bestBundle?.candidates.map((c) => c.id)).toEqual(expect.arrayContaining(["ring-lose-cold", "helm-gain-cold"]));
+    expect(bestBundle?.constraintVerdict).toBe("SAFE");
+    expect(bestBundle?.runeCompensation).toBeUndefined();
   });
 });

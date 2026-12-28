@@ -2,8 +2,132 @@
 -- What-ifs use PoB's own calculator (GetMiscCalculator, behind its passive tooltips), so the build is never changed.
 local M = {}
 local loadedKey = nil
+local guardedSpecTables = setmetatable({}, { __mode = "k" })
+local loadedDroppedItems = {}
+
+-- PoB2's From Nothing jewels exported without a `Radius:` line leave item.jewelRadiusIndex nil,
+-- which crashes PassiveSpec:NodeInKeystoneRadius and PassiveSpec:NodesInIntuitiveLeapLikeRadius.
+local function guardSpecTable(tbl)
+	if type(tbl) ~= "table" or guardedSpecTables[tbl] then return end
+	guardedSpecTables[tbl] = true
+	if type(tbl.NodeInKeystoneRadius) == "function" then
+		local origNodeInKeystoneRadius = tbl.NodeInKeystoneRadius
+		tbl.NodeInKeystoneRadius = function(self, keystoneNames, nodeId, radiusIndex)
+			if radiusIndex == nil then return false end
+			return origNodeInKeystoneRadius(self, keystoneNames, nodeId, radiusIndex)
+		end
+	end
+	if type(tbl.NodesInIntuitiveLeapLikeRadius) == "function" then
+		local origNodesInIntuitiveLeapLikeRadius = tbl.NodesInIntuitiveLeapLikeRadius
+		tbl.NodesInIntuitiveLeapLikeRadius = function(self, node)
+			if self and self.jewels and node and self.jewels[node.id] and self.jewels[node.id] > 0 then
+				local item = self.GetJewel and self:GetJewel(self.jewels[node.id])
+				if not item or item.jewelRadiusIndex == nil then return {} end
+			end
+			return origNodesInIntuitiveLeapLikeRadius(self, node)
+		end
+	end
+end
+
+local function installRadiusGuards()
+	if _G.PassiveSpecClass then guardSpecTable(_G.PassiveSpecClass) end
+	if _G.PassiveSpec then guardSpecTable(_G.PassiveSpec) end
+	if build and build.spec then
+		guardSpecTable(build.spec)
+		local mt = getmetatable(build.spec)
+		if mt and type(mt.__index) == "table" then guardSpecTable(mt.__index) end
+	end
+end
+
+-- Compare `<Slot name="..." itemId="N">` in the active ItemSet (or <Items> block) against
+-- `build.itemsTab.items` after loadBuildFromXML to surface items that vanished silently.
+local function findDroppedItems(xml)
+	local dropped = {}
+	if type(xml) ~= "string" then return dropped end
+	local itemsTab = build and build.itemsTab
+	local loadedItems = itemsTab and itemsTab.items
+	if type(loadedItems) ~= "table" then return dropped end
+
+	local itemsAttrs, itemsBody = xml:match("<Items%s*([^>]*)>(.-)</Items>")
+	if not itemsBody then return dropped end
+
+	local activeSetId = itemsAttrs and itemsAttrs:match('activeItemSet="([^"]*)"')
+	local slotSource = itemsBody
+	local foundAnySet = false
+	local firstSetBody = nil
+	for setAttrs, setBody in itemsBody:gmatch("<ItemSet%s*([^>]*)>(.-)</ItemSet>") do
+		foundAnySet = true
+		if not firstSetBody then firstSetBody = setBody end
+		local sid = setAttrs:match('id="([^"]*)"')
+		if activeSetId and sid == activeSetId then
+			slotSource = setBody
+			firstSetBody = nil
+			break
+		end
+	end
+	if foundAnySet and firstSetBody then
+		slotSource = firstSetBody
+	end
+
+	for slotTag in slotSource:gmatch("<Slot%s+([^>]*)>") do
+		local slotName = slotTag:match('name="([^"]*)"')
+		local rawId = slotTag:match('itemId="([^"]*)"')
+		local id = tonumber(rawId)
+		if slotName and id and id > 0 and not loadedItems[id] then
+			dropped[#dropped + 1] = { slot = slotName, item_id = id }
+		end
+	end
+	return dropped
+end
 
 local function num(v) if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then return v end return 0 end
+local function plain(s) return (tostring(s or ""):gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")) end
+
+-- PoB2 counts Barrage's repeats on every shot of the main skill and ignores its cooldown, so the
+-- DPS is that of a Barrage-empowered shot. Calls read(calcFunc, calcBase) with Barrage switched off.
+-- Returns nil when there is no active BarragePlayer gem or when Barrage sits in build.mainSocketGroup.
+local function withoutBarrage(b, read)
+	local gems = {}
+	for index, group in ipairs(b.skillsTab and b.skillsTab.socketGroupList or {}) do
+		for _, gem in ipairs(group.enabled and group.gemList or {}) do
+			if gem.enabled and gem.skillId == "BarragePlayer" then
+				if index == b.mainSocketGroup then return nil end
+				gems[#gems + 1] = gem
+			end
+		end
+	end
+	if #gems == 0 then return nil end
+	for _, gem in ipairs(gems) do gem.enabled = false end
+	wipeGlobalCache()
+	local ok, result = pcall(function() return read(b.calcsTab.calcs.getMiscCalculator(b)) end)
+	for _, gem in ipairs(gems) do gem.enabled = true end
+	wipeGlobalCache()
+	return ok and result or nil
+end
+
+-- Resistances that change nothing about damage taken: Chaos under Chaos Inoculation,
+-- and any element flagged SelfIgnore<El>Resistance (e.g. Doryani's Prototype for Lightning).
+local function ignoredResists(b, o, override)
+	local ignored = {}
+	local ok, env = pcall(b.calcsTab.calcs.initEnv, b, "CALCULATOR", override)
+	for _, el in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
+		if (ok and env and env.modDB and env.modDB:Flag(nil, "SelfIgnore" .. el .. "Resistance"))
+			or (el == "Chaos" and o and o.ChaosInoculation) then
+			ignored[#ignored + 1] = el .. "Resist"
+		end
+	end
+	return ignored
+end
+
+local function dpsNoBarrage(b, useFullDPS)
+	return withoutBarrage(b, function(calcFunc, calcBase)
+		local out = useFullDPS and calcFunc({}, true) or calcBase
+		if not out then return nil end
+		local minionDps = out.Minion and num(out.Minion.CombinedDPS) or 0
+		if useFullDPS and num(out.FullDPS) > 0 then return num(out.FullDPS) end
+		return num(out.CombinedDPS) + minionDps
+	end)
+end
 
 -- DPS of the build's main skill (plus its minion's), PoB's total effective hit pool, capped resists, Spirit and attributes.
 local function numbers(o)
@@ -55,13 +179,17 @@ end
 local function ensure(req)
 	if loadedKey and loadedKey == req.key then return end
 	loadedKey = nil
+	loadedDroppedItems = {}
 	if not req.xml or not req.xml:find("<PathOfBuilding2", 1, true) then error("not a PoE2 Path of Building build") end
 	newBuild()
+	installRadiusGuards()
 	local name = "b" .. tostring(req.key)
 	loadBuildFromXML(req.xml, name)
+	installRadiusGuards()
 	runCallback("OnFrame")
 	if not build or build.buildName ~= name then error("Path of Building could not load this build") end
 	checkIdentity(req.xml)
+	loadedDroppedItems = findDroppedItems(req.xml)
 	if req.campaignQuests then allocCampaignQuestNodes() end
 	loadedKey = req.key
 end
@@ -144,8 +272,128 @@ function M.passives(args)
 		end
 	end
 	local group = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
-	return { base = numbers(baseOut), nodes = found, main_skill = group and group.activeEffect.grantedEffect.name or nil,
+	local res = { base = numbers(baseOut), nodes = found, main_skill = group and group.activeEffect.grantedEffect.name or nil,
 		main_socket_group = build.mainSocketGroup, active_weapon_set = activeSet, inactive_only = inactiveOnly }
+	if args.evalUnallocatedSockets then
+		local maxPoints = tonumber(args.maxPoints or args.max_points) or 8
+		local probeRaw = args.probeJewelRaw or args.normalJewelRaw
+		local rareRaw = args.rareJewelRaw or args.sinisterJewelRaw or probeRaw
+		local probeItem, rareItem
+		if probeRaw and probeRaw ~= "" then
+			local okP, it = pcall(function() return new("Item"):Item(probeRaw) end)
+			if okP and it and it.base then probeItem = it end
+		end
+		if rareRaw and rareRaw ~= "" then
+			if rareRaw == probeRaw and probeItem then
+				rareItem = probeItem
+			else
+				local okR, it = pcall(function() return new("Item"):Item(rareRaw) end)
+				if okR and it and it.base then rareItem = it end
+			end
+		end
+		local sinisterSet = {}
+		for _, sid in ipairs(args.sinisterIds or {}) do
+			local nid = tonumber(sid)
+			if nid then sinisterSet[nid] = true end
+		end
+		local function isSinisterNode(n)
+			if sinisterSet[n.id] then return true end
+			if n.noRadius == true then return true end
+			local lower = tostring(n.dn or ""):lower()
+			return lower:find("sinister", 1, true) ~= nil or lower:find("zarokh", 1, true) ~= nil
+		end
+		-- Global-reachable unallocated jewel sockets within maxPoints (pathRoot.allocMode == 0).
+		local candidates = {}
+		for id, node in pairs(spec.nodes) do
+			if (node.type == "Socket" or node.containJewelSocket) and not node.alloc and not node.ascendancyName then
+				local path = node.path
+				local rootMode = node.pathRoot and node.pathRoot.allocMode or 0
+				if not (path and #path > 0 and #path <= maxPoints and rootMode == 0) and spec.GetAllocationPath then
+					local okG, gPath = pcall(function() return spec:GetAllocationPath(node, 0) end)
+					if okG and gPath and #gPath > 0 and #gPath <= maxPoints then
+						path, rootMode = gPath, 0
+					else
+						path = nil
+					end
+				end
+				if path and #path > 0 and #path <= maxPoints and rootMode == 0 then
+					candidates[#candidates + 1] = { id = id, node = node, path = path, points = #path }
+				end
+			end
+		end
+		table.sort(candidates, function(a, b) return a.points < b.points or (a.points == b.points and a.id < b.id) end)
+		local maxSockets = tonumber(args.maxSockets) or 12
+		local unallocated = {}
+		for i = 1, math.min(#candidates, maxSockets) do
+			local c = candidates[i]
+			local pathSet, pathIds, pathNames = {}, {}, {}
+			for j = #c.path, 1, -1 do
+				local p = c.path[j]
+				pathSet[p] = true
+				pathIds[#pathIds + 1] = p.id
+				pathNames[#pathNames + 1] = p.dn
+			end
+			local sinister = isSinisterNode(c.node)
+			local chosenItem = sinister and rareItem or (probeItem or rareItem)
+			local pathStats = numbers(calc({ addNodes = pathSet }))
+			local totalStats = pathStats
+			if chosenItem then
+				local okT, outT = pcall(function()
+					return calc({ addNodes = pathSet, repSlotName = "Jewel " .. tostring(c.id), repItem = chosenItem })
+				end)
+				if okT and outT then totalStats = numbers(outT) end
+			end
+			unallocated[#unallocated + 1] = {
+				id = c.id,
+				name = c.node.dn,
+				points = c.points,
+				path_ids = pathIds,
+				path_names = pathNames,
+				sinister_socket = sinister or nil,
+				jewel_probed = chosenItem and (chosenItem.name or chosenItem.baseName) or nil,
+				path_stats = pathStats,
+				stats = totalStats,
+			}
+		end
+		-- Time-bounded (~2s) single-passive benchmark at matching small point costs (1-2 pts).
+		local t0 = os.clock()
+		local bestElsewhere = {}
+		local smallCands = {}
+		for id, node in pairs(spec.nodes) do
+			if not node.alloc and not node.ascendancyName and node.type ~= "Socket" and not node.containJewelSocket
+				and node.type ~= "Keystone" and node.type ~= "ClassStart" and node.type ~= "AscendClassStart"
+				and node.path and node.pathRoot and (node.pathRoot.allocMode or 0) == 0 and #node.path <= 2 then
+				smallCands[#smallCands + 1] = { id = id, node = node, path = node.path, points = #node.path }
+			end
+		end
+		table.sort(smallCands, function(a, b)
+			local aNot = a.node.type == "Notable" and 0 or 1
+			local bNot = b.node.type == "Notable" and 0 or 1
+			if aNot ~= bNot then return aNot < bNot end
+			if a.points ~= b.points then return a.points < b.points end
+			return a.id < b.id
+		end)
+		for _, sc in ipairs(smallCands) do
+			if os.clock() - t0 >= 2.0 then break end
+			local pSet = {}
+			for j = 1, #sc.path do pSet[sc.path[j]] = true end
+			local okS, outS = pcall(function() return calc({ addNodes = pSet }) end)
+			if okS and outS then
+				local st = numbers(outS)
+				local curBest = bestElsewhere[sc.points]
+				if not curBest or st.dps > curBest.stats.dps then
+					bestElsewhere[sc.points] = { id = sc.id, name = sc.node.dn, points = sc.points, stats = st }
+				end
+			end
+		end
+		local bestList = {}
+		for pts = 1, 2 do
+			if bestElsewhere[pts] then bestList[#bestList + 1] = bestElsewhere[pts] end
+		end
+		res.unallocated_sockets = unallocated
+		res.best_elsewhere = bestList
+	end
+	return res
 end
 
 -- What each named Notable adds as the amulet's anoint. It replaces the current anoint, the way PoB's Anoint tooltip
@@ -203,7 +451,12 @@ function M.items(args)
 		found[i] = ok and res or { error = tostring(res) }
 	end
 	local group = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
-	return { base = numbers(baseOut), items = found, main_skill = group and group.activeEffect.grantedEffect.name or nil }
+	local baseStats = numbers(baseOut)
+	local ignored = ignoredResists(build, baseOut)
+	if #ignored > 0 then baseStats.ignored_resists = ignored end
+	local noBarrage = dpsNoBarrage(build, false)
+	if noBarrage ~= nil then baseStats.dps_without_barrage = noBarrage end
+	return { base = baseStats, items = found, main_skill = group and group.activeEffect.grantedEffect.name or nil }
 end
 
 -- Each candidate rune/soul core socketed into the target slot via GetMiscCalculator() in one pass.
@@ -213,9 +466,48 @@ function M.runes(args)
 	local slot = items.activeItemSet[slotName] or items.slots[slotName]
 	local equipped = slot and items.items[slot.selItemId]
 	if not equipped then error("no item equipped in slot " .. tostring(slotName)) end
+	local locked = equipped.corrupted or equipped.sanctified or equipped.mirrored
+	local validMeta = {}
+	if items.GetValidRunesForItem then
+		local okValid, list = pcall(function() return items:GetValidRunesForItem(equipped) end)
+		if okValid and type(list) == "table" then
+			for _, rune in ipairs(list) do
+				if rune and rune.name and rune.name ~= "None" then
+					validMeta[rune.name] = rune
+				end
+			end
+		end
+	end
+	local runeDb = data and data.itemMods and data.itemMods.Runes or {}
+	local function runeAllowsLocked(runeName, meta)
+		if meta and meta.canSocketInCorruptedSanctified then return true end
+		local dbEntry = runeDb[runeName]
+		if type(dbEntry) == "table" then
+			for _, sub in pairs(dbEntry) do
+				if type(sub) == "table" and sub.canSocketInCorruptedSanctified then return true end
+			end
+		end
+		return false
+	end
+	local function runeIsBound(runeName, meta)
+		if runeName == "None" or runeName == "" then return false end
+		if meta and meta.isSocketBound then return true end
+		local dbEntry = runeDb[runeName]
+		if type(dbEntry) == "table" then
+			for _, sub in pairs(dbEntry) do
+				if type(sub) == "table" and sub.isSocketBound then return true end
+			end
+		end
+		return false
+	end
 	local calc, baseOut = build.calcsTab:GetMiscCalculator()
 	local baseRunes = {}
-	for i, r in ipairs(equipped.runes or {}) do baseRunes[i] = r end
+	local hasBoundRune = false
+	for i, r in ipairs(equipped.runes or {}) do
+		baseRunes[i] = r
+		if runeIsBound(r, validMeta[r]) then hasBoundRune = true end
+	end
+	local socketCount = math.max(#baseRunes, tonumber(equipped.itemSocketCount) or 0)
 	local targetIdx = tonumber(args.socketIndex)
 	if not targetIdx or targetIdx < 1 then
 		targetIdx = nil
@@ -225,13 +517,12 @@ function M.runes(args)
 		if not targetIdx then targetIdx = 1 end
 	end
 	local replacedRune = baseRunes[targetIdx] or "None"
-	local function withRune(runeName)
+	local replacedBound = runeIsBound(replacedRune, validMeta[replacedRune])
+	local function withRunes(runeVec)
 		local item = new("Item"):Item(equipped:BuildRaw())
 		item.id = equipped.id
 		local runes = {}
-		for i, r in ipairs(baseRunes) do runes[i] = r end
-		while #runes < targetIdx do runes[#runes + 1] = "None" end
-		runes[targetIdx] = runeName
+		for i, r in ipairs(runeVec) do runes[i] = r end
 		item.runes = runes
 		if (item.itemSocketCount or 0) < #runes then
 			item.itemSocketCount = #runes
@@ -242,18 +533,31 @@ function M.runes(args)
 		item:BuildAndParseRaw()
 		return item
 	end
+	local function withRune(runeName)
+		local runes = {}
+		for i, r in ipairs(baseRunes) do runes[i] = r end
+		while #runes < targetIdx do runes[#runes + 1] = "None" end
+		runes[targetIdx] = runeName
+		return withRunes(runes)
+	end
 	local emptyStats = numbers(baseOut)
-	if replacedRune ~= "None" and replacedRune ~= "" then
+	if replacedRune ~= "None" and replacedRune ~= "" and not replacedBound and not locked then
 		local okEmpty, emptyOut = pcall(function()
 			return calc({ repSlotName = slotName, repItem = withRune("None") })
 		end)
 		if okEmpty and emptyOut then emptyStats = numbers(emptyOut) end
 	end
 	local found = {}
-	local runeDb = data and data.itemMods and data.itemMods.Runes or {}
 	for i, runeName in ipairs(args.runes or {}) do
+		local meta = validMeta[runeName]
 		if not runeDb[runeName] then
 			found[i] = { name = runeName, error = "Path of Building does not know rune " .. tostring(runeName) }
+		elseif replacedBound then
+			found[i] = { name = runeName, error = "socketed rune '" .. tostring(replacedRune) .. "' is socket-bound and cannot be replaced", bound = true }
+		elseif runeIsBound(runeName, meta) then
+			found[i] = { name = runeName, error = "rune '" .. tostring(runeName) .. "' is socket-bound and skipped from replacement/insertion", bound = true }
+		elseif locked and not runeAllowsLocked(runeName, meta) then
+			found[i] = { name = runeName, error = "item is corrupted/sanctified/mirrored and rune cannot be socketed into locked items", blocked = true }
 		else
 			local ok, res = pcall(function()
 				local item = withRune(runeName)
@@ -262,14 +566,50 @@ function M.runes(args)
 			found[i] = ok and res or { name = runeName, error = tostring(res) }
 		end
 	end
+	local comboResults, combosSkippedReason
+	if args.combos and #args.combos > 0 then
+		if hasBoundRune then
+			combosSkippedReason = "socket_bound"
+		else
+			comboResults = {}
+			for i, vec in ipairs(args.combos) do
+				local invalidErr
+				for _, rName in ipairs(vec or {}) do
+					local meta = validMeta[rName]
+					if not runeDb[rName] then
+						invalidErr = "unknown rune " .. tostring(rName); break
+					elseif runeIsBound(rName, meta) then
+						invalidErr = "socket-bound rune " .. tostring(rName); break
+					elseif locked and not runeAllowsLocked(rName, meta) then
+						invalidErr = "item is corrupted/sanctified/mirrored and rune " .. tostring(rName) .. " cannot be socketed"; break
+					end
+				end
+				if invalidErr then
+					comboResults[i] = { runes = vec, error = invalidErr }
+				else
+					local ok, res = pcall(function()
+						local item = withRunes(vec)
+						return { runes = vec, stats = numbers(calc({ repSlotName = slotName, repItem = item })) }
+					end)
+					comboResults[i] = ok and res or { runes = vec, error = tostring(res) }
+				end
+			end
+		end
+	end
 	local group = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
 	return {
 		base = numbers(baseOut),
 		empty_base = emptyStats,
 		slot = slotName,
 		socket_index = targetIdx,
+		socket_count = socketCount,
 		replaced_rune = replacedRune,
+		replaced_rune_bound = replacedBound,
+		has_bound_rune = hasBoundRune,
+		item_locked = locked and true or false,
 		runes = found,
+		combos = comboResults,
+		combos_skipped_reason = combosSkippedReason,
 		main_skill = group and group.activeEffect.grantedEffect.name or nil,
 	}
 end
@@ -281,6 +621,298 @@ local function sharesFamily(a, b)
 		end
 	end
 	return false
+end
+
+-- Effect lines of a support that PoB2 has no calculation for (missing from set.statMap),
+-- and whether all described effect lines are uncalculated.
+local function notCalculated(gemData)
+	if not gemData then return nil end
+	local lines, calculated, silent = {}, false, false
+	for _, effect in ipairs(gemData.grantedEffectList or {}) do
+		for _, set in ipairs(effect.support and effect.statSets or {}) do
+			local ok, described, stats = pcall(function()
+				local values = calcLib.buildSkillInstanceStats({ level = 1, quality = 0 }, effect, set, false)
+				for stat in pairs(values) do
+					local map = set.statMap and set.statMap[stat]
+					if map and #map > 0 then silent = true end
+				end
+				return data.describeStats(values, set.statDescriptionScope)
+			end)
+			for _, line in ipairs(ok and type(described) == "table" and described or {}) do
+				if stats and stats[line] and not (set.statMap and set.statMap[stats[line]]) then
+					lines[#lines + 1] = plain(line):gsub("\n", " ")
+				else
+					calculated = true
+				end
+			end
+		end
+	end
+	if #lines == 0 or (silent and not calculated) then return nil end
+	return lines, not calculated or nil
+end
+
+local configList
+local function configOptions()
+	if not configList then configList = require("Modules.ConfigOptions") end
+	return configList
+end
+
+local configSwitchCache
+local function configSwitches()
+	if configSwitchCache then return configSwitchCache end
+	local sw = { player = {}, enemy = {}, mult = {} }
+	local function addKeys(tbl, raw, entry)
+		if type(raw) == "string" then
+			if not tbl[raw] then tbl[raw] = entry end
+		elseif type(raw) == "table" then
+			for _, k in ipairs(raw) do
+				if type(k) == "string" and not tbl[k] then tbl[k] = entry end
+			end
+		end
+	end
+	local function makeProbe(target)
+		return {
+			NewMod = function(_, name, mtype, val, source, ...)
+				target[#target + 1] = { name = name, mtype = mtype, val = val, source = source, tags = { ... } }
+			end,
+			AddMod = function(_, mod)
+				if type(mod) == "table" and mod.name then
+					target[#target + 1] = { name = mod.name, mtype = mod.type, val = mod.value, source = mod.source, tags = mod }
+				end
+			end,
+		}
+	end
+	local okOpts, opts = pcall(configOptions)
+	for _, o in ipairs(okOpts and type(opts) == "table" and opts or {}) do
+		local label = plain(o.label or o.var or ""):gsub("%?$", ""):gsub("^%s+", ""):gsub("%s+$", "")
+		local entry = { var = o.var, label = label ~= "" and label or tostring(o.var or ""), type = o.type }
+		if o.ifCond then addKeys(sw.player, o.ifCond, entry) end
+		if o.ifEnemyCond then addKeys(sw.enemy, o.ifEnemyCond, entry) end
+		if o.ifMult then addKeys(sw.mult, o.ifMult, entry) end
+		if o.type == "check" and type(o.apply) == "function" then
+			local pMods, eMods = {}, {}
+			local okApply = pcall(o.apply, true, makeProbe(pMods), makeProbe(eMods), {})
+			if okApply then
+				for _, m in ipairs(pMods) do
+					local cond = type(m.name) == "string" and m.name:match("^Condition:(.+)$")
+					if cond then
+						local e = sw.player[cond] or { var = o.var, label = entry.label, type = o.type }
+						e.applyMods = e.applyMods or {}
+						e.applyMods[#e.applyMods + 1] = m
+						sw.player[cond] = e
+					end
+				end
+				for _, m in ipairs(eMods) do
+					local cond = type(m.name) == "string" and m.name:match("^Condition:(.+)$")
+					if cond then
+						local e = sw.enemy[cond] or { var = o.var, label = entry.label, type = o.type }
+						e.applyMods = e.applyMods or {}
+						e.applyMods[#e.applyMods + 1] = m
+						sw.enemy[cond] = e
+					end
+				end
+			end
+		end
+	end
+	configSwitchCache = sw
+	return sw
+end
+
+local function collectGemMods(gemData)
+	local mods = {}
+	local function addMod(m)
+		if type(m) ~= "table" then return end
+		mods[#mods + 1] = m
+		if m.type == "LIST" and type(m.value) == "table" and type(m.value.mod) == "table" then
+			mods[#mods + 1] = m.value.mod
+		end
+	end
+	for _, effect in ipairs(gemData and gemData.grantedEffectList or {}) do
+		if effect.support then
+			for _, m in ipairs(effect.baseMods or {}) do addMod(m) end
+			for _, set in ipairs(effect.statSets or {}) do
+				for _, m in ipairs(set.baseMods or {}) do addMod(m) end
+				for _, list in pairs(set.statMap or {}) do
+					if type(list) == "table" then
+						for _, m in ipairs(list) do addMod(m) end
+					end
+				end
+			end
+		end
+	end
+	return mods
+end
+
+local function condIsActive(actorModDB, varName)
+	if not actorModDB or not varName then return false end
+	if actorModDB.conditions and actorModDB.conditions[varName] then return true end
+	local ok, val = pcall(function() return actorModDB:Flag(nil, "Condition:" .. varName) end)
+	return ok and val == true
+end
+
+local function missingConditions(gemMods, env, baseOut)
+	local sw = configSwitches()
+	local missing, seen = {}, {}
+	local pDB = env and env.player and env.player.modDB
+	local eDB = env and env.enemy and env.enemy.modDB
+	local pOut = (env and env.player and env.player.output) or baseOut or {}
+	local function push(kind, name, info, extra)
+		local key = kind .. ":" .. tostring(name)
+		if seen[key] then return end
+		seen[key] = true
+		local item = {
+			kind = kind,
+			name = name,
+			label = (info and info.label) or name,
+			var = info and info.var or nil,
+			applyMods = info and info.applyMods or nil,
+		}
+		if extra then
+			for k, v in pairs(extra) do item[k] = v end
+		end
+		missing[#missing + 1] = item
+	end
+	local function checkRage()
+		local curRage = 0
+		if pDB then
+			local okR, v = pcall(function() return pDB:Sum("BASE", nil, "Multiplier:RageStack") end)
+			if okR and type(v) == "number" then curRage = v end
+		end
+		if pOut.Rage and type(pOut.Rage) == "number" and pOut.Rage > curRage then curRage = pOut.Rage end
+		local maxRage = tonumber(pOut.MaximumRage) or 30
+		if maxRage > 0 and curRage < maxRage then
+			push("rage", "Rage", { label = string.format("Rage (%d/%d)", math.floor(curRage), math.floor(maxRage)), var = "multiplierRage" }, { target = maxRage })
+		end
+	end
+	local function checkCond(kind, varName)
+		if not varName or type(varName) ~= "string" then return end
+		local db = (kind == "enemy") and eDB or pDB
+		local info = sw[kind] and sw[kind][varName]
+		if info and not condIsActive(db, varName) then
+			push(kind, varName, info)
+		end
+	end
+	for _, m in ipairs(gemMods or {}) do
+		local mName = tostring(m.name or "")
+		if mName:find("MaximumRage", 1, true) or mName:find("RageEffect", 1, true) or mName:find("Multiplier:Rage", 1, true) then
+			checkRage()
+		end
+		for i = 1, #m do
+			local tag = m[i]
+			if type(tag) == "table" and not tag.neg then
+				if tag.type == "Condition" then
+					local kind = (tag.actor == "enemy") and "enemy" or "player"
+					if tag.var then checkCond(kind, tag.var) end
+					for _, v in ipairs(tag.varList or {}) do checkCond(kind, v) end
+				elseif tag.type == "ActorCondition" then
+					local kind = (tag.actor == "enemy") and "enemy" or "player"
+					if tag.var then checkCond(kind, tag.var) end
+					for _, v in ipairs(tag.varList or {}) do checkCond(kind, v) end
+				elseif tag.type == "Multiplier" or tag.type == "MultiplierThreshold" then
+					local v = tag.var
+					if v == "Rage" or v == "RageStack" then
+						checkRage()
+					elseif v and sw.mult[v] and pDB then
+						local okM, mv = pcall(function() return pDB:Sum("BASE", nil, "Multiplier:" .. v) end)
+						if not okM or num(mv) == 0 then
+							push("mult", v, sw.mult[v])
+						end
+					end
+				end
+			end
+		end
+	end
+	return missing
+end
+
+local function isConditionalSupportDesc(desc)
+	local d = tostring(desc or ""):lower()
+	return (d:find("consum", 1, true) ~= nil and (d:find("charge", 1, true) ~= nil or d:find("rage", 1, true) ~= nil))
+		or d:find("mana flask", 1, true) ~= nil
+		or d:find("runic ward", 1, true) ~= nil
+		or d:find("how close", 1, true) ~= nil
+		or d:find("if you ", 1, true) ~= nil
+		or d:find("can only be used after", 1, true) ~= nil
+		or d:find("cannot be used until", 1, true) ~= nil
+end
+
+local function isMisfitSupportDesc(desc, gemTags, skillName, skillTags, socketedText)
+	local d = tostring(desc or ""):lower()
+	local gt = tostring(gemTags or ""):lower()
+	local st = tostring(skillTags or ""):lower()
+	local sk = tostring(skillName or ""):lower()
+	local sock = tostring(socketedText or ""):lower()
+	if d:find("cannot be used until", 1, true) or d:find("can only be used after", 1, true) then
+		return true
+	end
+	if not sock:find("combo", 1, true) and d:find("combo", 1, true) then
+		return true
+	end
+	local hasFire = st:find("fire", 1, true) ~= nil
+	if not hasFire and (gt:find("fire", 1, true) or gt:find("ignite", 1, true) or d:find("ignit", 1, true)) then
+		return true
+	end
+	local freezes = (st:find("cold", 1, true) ~= nil and not sk:find("herald of ice", 1, true))
+		or sock:find("freez", 1, true) ~= nil or sock:find("ice bite", 1, true) ~= nil
+	if freezes and (d:find("cannot build up freeze", 1, true) or d:find("cannot inflict freeze", 1, true)
+		or d:find("unable to inflict elemental ailments", 1, true) or d:find("cannot inflict elemental ailments", 1, true)) then
+		return true
+	end
+	return false
+end
+
+local function cloneModList(src)
+	local c = new("ModList"):ModList()
+	if src and c.AddList then
+		c:AddList(src)
+	elseif src then
+		for i, m in ipairs(src) do c[i] = m end
+	end
+	return c
+end
+
+local function injectMissingIntoConfig(missing)
+	local cfg = build.configTab
+	local origP, origE = cfg.modList, cfg.enemyModList
+	local cloneP, cloneE = cloneModList(origP), cloneModList(origE)
+	for _, m in ipairs(missing or {}) do
+		if m.kind == "rage" then
+			cloneP:NewMod("Condition:CanGainRage", "FLAG", true, "Config")
+			cloneP:NewMod("Multiplier:RageStack", "BASE", m.target or 30, "Config", { type = "IgnoreCond" }, { type = "Condition", var = "Combat" }, { type = "Condition", var = "CanGainRage" })
+		elseif m.kind == "mult" then
+			cloneP:NewMod("Multiplier:" .. m.name, "BASE", 1, "Config")
+		elseif m.kind == "enemy" then
+			if m.applyMods and #m.applyMods > 0 then
+				for _, am in ipairs(m.applyMods) do
+					cloneE:NewMod(am.name, am.mtype or "FLAG", am.val ~= nil and am.val or true, "Config", { type = "Condition", var = "Effective" })
+				end
+			else
+				cloneE:NewMod("Condition:" .. m.name, "FLAG", true, "Config", { type = "Condition", var = "Effective" })
+			end
+		else
+			if m.applyMods and #m.applyMods > 0 then
+				for _, am in ipairs(m.applyMods) do
+					cloneP:NewMod(am.name, am.mtype or "FLAG", am.val ~= nil and am.val or true, "Config")
+				end
+			else
+				cloneP:NewMod("Condition:" .. m.name, "FLAG", true, "Config")
+			end
+		end
+	end
+	cfg.modList = cloneP
+	cfg.enemyModList = cloneE
+	return function()
+		cfg.modList = origP
+		cfg.enemyModList = origE
+	end
+end
+
+local function isWearable(st, base)
+	local okStr = st.Str >= st.ReqStr or base.Str < base.ReqStr
+	local okDex = st.Dex >= st.ReqDex or base.Dex < base.ReqDex
+	local okInt = st.Int >= st.ReqInt or base.Int < base.ReqInt
+	local okSpirit = st.spirit_unreserved >= 0 or base.spirit_unreserved < 0
+	return okStr and okDex and okInt and okSpirit
 end
 
 -- Every support PoB says can support the skill, swapped into its socket group in place of the weakest support
@@ -324,12 +956,12 @@ function M.supports(args)
 			local _, out = build.calcsTab.calcs.getMiscCalculator(build)
 			return numbers(out)
 		end
-		local function without(skip, extra)
+		local function without(skip, extra, baseList)
 			local list = {}
-			for _, gem in ipairs(original) do
+			for _, gem in ipairs(baseList or original) do
 				if gem ~= skip then list[#list + 1] = gem end
 			end
-			list[#list + 1] = extra
+			if extra then list[#list + 1] = extra end
 			return list
 		end
 		local base = measure(original)
@@ -342,14 +974,41 @@ function M.supports(args)
 			local effect = gem.gemData and gem.gemData.grantedEffect
 			if gem.enabled and effect and effect.support then
 				local lost = base.dps - measure(without(gem)).dps
-				local entry = { gem = gem, effect = effect, lost = lost }
+				local share = base.dps > 0 and (lost / base.dps) or 0
+				local ncLines, ncAll = notCalculated(gem.gemData)
+				local missing = missingConditions(collectGemMods(gem.gemData), env, env.player and env.player.output)
+				local condOff, dpsIfMet
+				if #missing > 0 then
+					condOff = {}
+					for _, m in ipairs(missing) do condOff[#condOff + 1] = m.label end
+					local restoreCfg = injectMissingIntoConfig(missing)
+					local okCond, withCond, withoutCond = pcall(function()
+						return measure(original), measure(without(gem))
+					end)
+					restoreCfg()
+					if okCond and withCond and withoutCond and withCond.dps > 0 then
+						dpsIfMet = math.floor(((withCond.dps - withoutCond.dps) / withCond.dps * 100) * 10 + 0.5) / 10
+					end
+				end
+				local isUtility = (not ncAll) and (condOff == nil) and (math.abs(share) < 0.005)
+				local locked = ncAll or (condOff ~= nil and #condOff > 0) or isUtility
+				local entry = {
+					gem = gem,
+					effect = effect,
+					lost = lost,
+					share = share,
+					not_calculated = ncLines,
+					nothing_calculated = ncAll,
+					condition_off = condOff,
+					dps_percent_if_met = dpsIfMet,
+					utility = isUtility or nil,
+					locked = locked,
+				}
 				supports[#supports + 1] = entry
-				-- a support PoB counts nothing for (utility, or a condition not ticked in Config) can't be judged by DPS
-				local measurable = lost > 0.0005 * base.dps
-				if measurable and (not weakest or lost < weakest.lost) then weakest = entry end
+				-- Lock utility, condition_off, and nothing_calculated sockets from automatic replacement.
+				if not locked and (not weakest or lost < weakest.lost) then weakest = entry end
 			end
 		end
-		weakest = weakest or supports[#supports]
 
 		local usedLineage = {}
 		for _, g in ipairs(build.skillsTab.socketGroupList) do
@@ -358,7 +1017,15 @@ function M.supports(args)
 			end
 		end
 
-		local found = {}
+		local skillName = active.activeEffect.grantedEffect.name
+		local skillTags = active.activeEffect.gemData and active.activeEffect.gemData.tagString or ""
+		local sockTextParts = {}
+		for _, s in ipairs(supports) do
+			sockTextParts[#sockTextParts + 1] = tostring(s.gem.nameSpec or "") .. " " .. tostring(s.effect.description or "")
+		end
+		local socketedText = table.concat(sockTextParts, " ")
+
+		local found, steadyPool, onlyCond = {}, {}, {}
 		for _, gemData in pairs(data.gems) do
 			local effect = gemData.grantedEffect
 			if effect and effect.support and not gemData.name:find("DNT", 1, true) and calcLib.canGrantedEffectSupportActiveSkill(effect, active)
@@ -368,20 +1035,164 @@ function M.supports(args)
 					if s.effect == effect then socketed = true
 					elseif sharesFamily(s.effect, effect) then replaced = s end
 				end
-				if not socketed then
+				if not socketed and replaced and not replaced.locked then
 					local gem = { nameSpec = gemData.name, level = gemData.naturalMaxLevel or 1, quality = 0, count = 1,
 						enabled = true, enableGlobal1 = true, enableGlobal2 = true }
-					found[#found + 1] = { name = gemData.name, replaces = replaced and replaced.gem.nameSpec or nil,
-						stats = measure(without(replaced and replaced.gem, gem)), lineage = effect.isLineage or false,
-						description = effect.description, tags = gemData.tagString }
+					local ncLines, ncAll = notCalculated(gemData)
+					local candMissing = missingConditions(collectGemMods(gemData), env, env.player and env.player.output)
+					local candCondNames
+					if #candMissing > 0 then
+						candCondNames = {}
+						for _, m in ipairs(candMissing) do candCondNames[#candCondNames + 1] = m.label end
+					end
+					local isCond = (candCondNames ~= nil and #candCondNames > 0) or isConditionalSupportDesc(effect.description)
+					local isMisfit = isMisfitSupportDesc(effect.description, gemData.tagString, skillName, skillTags, socketedText)
+					local st = measure(without(replaced.gem, gem))
+					local deltaPct = base.dps > 0 and ((st.dps - base.dps) / base.dps * 100) or 0
+					found[#found + 1] = { name = gemData.name, replaces = replaced.gem.nameSpec,
+						stats = st, lineage = effect.isLineage or false,
+						description = effect.description, tags = gemData.tagString,
+						not_calculated = ncLines, nothing_calculated = ncAll }
+					if isCond and not isMisfit and deltaPct > 0.1 then
+						onlyCond[#onlyCond + 1] = {
+							name = gemData.name,
+							replaces = replaced.gem.nameSpec,
+							dps_delta_pct = math.floor(deltaPct * 10 + 0.5) / 10,
+							conditions = candCondNames,
+						}
+					elseif not isCond and not isMisfit and not ncAll and deltaPct > 0 then
+						steadyPool[#steadyPool + 1] = {
+							gemData = gemData,
+							effect = effect,
+							deltaPct = deltaPct,
+							lineage = effect.isLineage or false,
+						}
+					end
+				elseif not socketed and not weakest then
+					-- All sockets are locked: still report candidates with replaces=nil so callers see options without auto-replacing locked sockets.
+					local ncLines, ncAll = notCalculated(gemData)
+					found[#found + 1] = { name = gemData.name, replaces = nil,
+						stats = base, lineage = effect.isLineage or false,
+						description = effect.description, tags = gemData.tagString,
+						not_calculated = ncLines, nothing_calculated = ncAll }
+				end
+			end
+		end
+
+		table.sort(onlyCond, function(a, b) return a.dps_delta_pct > b.dps_delta_pct end)
+		while #onlyCond > 10 do onlyCond[#onlyCond] = nil end
+
+		-- Bounded sequential greedy multi-swap pass across remaining open (unlocked) sockets.
+		local swaps, afterAllSwaps
+		if args.variants ~= false then
+			local openSockets = {}
+			for _, s in ipairs(supports) do
+				if not s.locked then openSockets[#openSockets + 1] = s end
+			end
+			table.sort(openSockets, function(a, b) return a.lost < b.lost end)
+			table.sort(steadyPool, function(a, b) return a.deltaPct > b.deltaPct end)
+			local poolLimit = math.min(#steadyPool, 25)
+			if #openSockets > 0 and poolLimit > 0 then
+				local curGems = {}
+				for i, g in ipairs(original) do curGems[i] = g end
+				local curStats = base
+				local curDps = base.dps
+				local t0 = os.clock()
+				local maxRounds = math.min(#openSockets, tonumber(args.maxSwaps) or #openSockets)
+				swaps = {}
+				for _ = 1, maxRounds do
+					if os.clock() - t0 > 6.0 then break end
+					local bestSwap
+					for openIdx, sock in ipairs(openSockets) do
+						if os.clock() - t0 > 6.0 then break end
+						for pIdx = 1, poolLimit do
+							local cand = steadyPool[pIdx]
+							-- Enforce uniqueness & family rules across current gem list
+							local conflict = false
+							for _, g in ipairs(curGems) do
+								local ge = g.gemData and g.gemData.grantedEffect
+								if ge and ge.support and g ~= sock.gem then
+									if ge == cand.effect or sharesFamily(ge, cand.effect) then
+										conflict = true; break
+									end
+								end
+							end
+							if not conflict and not (cand.lineage and usedLineage[cand.gemData.name]) then
+								local newGem = {
+									nameSpec = cand.gemData.name,
+									level = cand.gemData.naturalMaxLevel or 1,
+									quality = 0,
+									count = 1,
+									enabled = true,
+									enableGlobal1 = true,
+									enableGlobal2 = true,
+									gemData = cand.gemData,
+								}
+								local trial = without(sock.gem, newGem, curGems)
+								local st = measure(trial)
+								if isWearable(st, base) and st.dps > curDps * 1.005 then
+									if not bestSwap or st.dps > bestSwap.stats.dps then
+										bestSwap = {
+											openIdx = openIdx,
+											sock = sock,
+											cand = cand,
+											gem = newGem,
+											trial = trial,
+											stats = st,
+										}
+									end
+								end
+							end
+						end
+					end
+					if not bestSwap then break end
+					local dpsBefore = curDps
+					local dpsDeltaPct = dpsBefore > 0 and ((bestSwap.stats.dps - dpsBefore) / dpsBefore * 100) or 0
+					local ehpDeltaPct = curStats.ehp > 0 and ((bestSwap.stats.ehp - curStats.ehp) / curStats.ehp * 100) or 0
+					swaps[#swaps + 1] = {
+						from = bestSwap.sock.gem.nameSpec,
+						to = bestSwap.cand.gemData.name,
+						dps_before = dpsBefore,
+						dps_after = bestSwap.stats.dps,
+						dps_delta_pct = math.floor(dpsDeltaPct * 10 + 0.5) / 10,
+						ehp_delta_pct = math.floor(ehpDeltaPct * 10 + 0.5) / 10,
+					}
+					if bestSwap.cand.lineage then usedLineage[bestSwap.cand.gemData.name] = true end
+					curGems = bestSwap.trial
+					curStats = bestSwap.stats
+					curDps = bestSwap.stats.dps
+					table.remove(openSockets, bestSwap.openIdx)
+				end
+				if #swaps > 0 then
+					afterAllSwaps = curStats
+				else
+					swaps = nil
 				end
 			end
 		end
 
 		local current = {}
-		for _, s in ipairs(supports) do current[#current + 1] = { name = s.gem.nameSpec, dps_without = base.dps - s.lost } end
-		return { base = base, candidates = found, current = current, skill = active.activeEffect.grantedEffect.name,
-			skill_tags = active.activeEffect.gemData and active.activeEffect.gemData.tagString or nil }
+		for _, s in ipairs(supports) do
+			current[#current + 1] = {
+				name = s.gem.nameSpec,
+				dps_without = base.dps - s.lost,
+				not_calculated = s.not_calculated,
+				nothing_calculated = s.nothing_calculated,
+				condition_off = s.condition_off,
+				dps_percent_if_met = s.dps_percent_if_met,
+				utility = s.utility,
+			}
+		end
+		return {
+			base = base,
+			candidates = found,
+			current = current,
+			skill = active.activeEffect.grantedEffect.name,
+			skill_tags = active.activeEffect.gemData and active.activeEffect.gemData.tagString or nil,
+			swaps = swaps,
+			after_all_swaps = afterAllSwaps,
+			only_under_a_condition = (#onlyCond > 0) and onlyCond or nil,
+		}
 	end)
 	local okRestore = pcall(restore)
 	if not okRestore then loadedKey = nil end
@@ -404,12 +1215,19 @@ M.STATS = {
 
 local function optnum(v) if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then return v end return nil end
 
-function M.readStats(o)
+function M.readStats(o, includeBuildMeta)
 	local s = {}
 	for _, k in ipairs(M.STATS) do s[k] = optnum(o[k]) end
 	if o.Minion then s.MinionDPS = optnum(o.Minion.CombinedDPS) end
 	-- PoB's FullDPS needs skills ticked "include in full DPS"; without it use what PoB's own trade sort uses.
-	if not s.FullDPS or s.FullDPS == 0 then s.FullDPS = (optnum(o.CombinedDPS) or 0) + (s.MinionDPS or 0) end
+	local useFullDPS = s.FullDPS ~= nil and s.FullDPS > 0
+	if not useFullDPS then s.FullDPS = (optnum(o.CombinedDPS) or 0) + (s.MinionDPS or 0) end
+	if includeBuildMeta then
+		local ignored = ignoredResists(build, o)
+		if #ignored > 0 then s.ignored_resists = ignored end
+		local noBarrage = dpsNoBarrage(build, useFullDPS)
+		if noBarrage ~= nil then s.dps_without_barrage = noBarrage end
+	end
 	return s
 end
 
@@ -425,6 +1243,9 @@ local function buildWarnings()
 	local out = {}
 	local w = build.controls and build.controls.warnings and build.controls.warnings.lines or {}
 	for _, line in pairs(w) do if type(line) == "string" then out[#out + 1] = (line:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")) end end
+	for _, d in ipairs(loadedDroppedItems or {}) do
+		out[#out + 1] = string.format("Equipped item dropped silently during load: slot '%s' referenced itemId=%d which is missing from build.itemsTab.items", tostring(d.slot), d.item_id)
+	end
 	return out
 end
 
@@ -432,14 +1253,6 @@ local function gemInfo(g)
 	local ge = g.gemData and g.gemData.grantedEffect
 	return { name = g.nameSpec, level = g.level, quality = g.quality, enabled = g.enabled ~= false,
 		support = ge and ge.support or false, known = g.gemData ~= nil }
-end
-
-local function plain(s) return (tostring(s or ""):gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")) end
-
-local configList
-local function configOptions()
-	if not configList then configList = require("Modules.ConfigOptions") end
-	return configList
 end
 
 -- Only options set away from their defaults: those are the assumptions the numbers rest on.
@@ -484,9 +1297,10 @@ function M.summary()
 	return {
 		className = spec.curClassName, ascendancy = spec.curAscendClassName, level = build.characterLevel,
 		mainSkill = mainSkill and mainSkill.activeEffect and mainSkill.activeEffect.grantedEffect.name or nil,
-		stats = M.readStats(o), items = slots, skills = skills,
+		stats = M.readStats(o, true), items = slots, skills = skills,
 		passives = { points = points, notables = notables, keystones = keystones, ascendancy = ascendancy },
 		config = configDiff(), warnings = buildWarnings(),
+		dropped_items = (#loadedDroppedItems > 0) and loadedDroppedItems or nil,
 	}
 end
 
@@ -841,7 +1655,7 @@ function M.whatif(args)
 		end
 	end
 	local skip = args.skipSkillDps == true
-	local function snap() return { stats = M.readStats(output()), skills = skip and {} or skillDps() } end
+	local function snap() return { stats = M.readStats(output(), true), skills = skip and {} or skillDps() } end
 	local before = snap()
 	local allocatedWeaponSets = {}
 	local touchedItem = false
@@ -908,6 +1722,7 @@ function M.whatif(args)
 		after = after,
 		compared = compared,
 		warnings = warnings,
+		dropped_items = (#loadedDroppedItems > 0) and loadedDroppedItems or nil,
 		active_weapon_set = evalSet,
 		main_skill = mainSkillName(),
 		main_socket_group = build.mainSocketGroup,

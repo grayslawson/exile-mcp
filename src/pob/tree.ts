@@ -770,3 +770,209 @@ export async function rankNextTreeNodes(
     base_ehp: Math.round(raw.base.ehp),
   };
 }
+
+export interface FindShortestPassivePathInput {
+  start: string | number;
+  targets: Array<string | number>;
+  dataPath?: string;
+}
+
+export interface PassivePathLeg {
+  target_node_id: number;
+  target_name: string;
+  points_added: number;
+  path_node_ids: number[];
+  path_names: string[];
+}
+
+export interface FindShortestPassivePathResult {
+  start_node_id: number;
+  total_points_required: number;
+  allocated_node_ids: number[];
+  notables_and_keystones_passed: Array<{ id: number; name: string; kind: "notable" | "keystone" }>;
+  legs: PassivePathLeg[];
+}
+
+function resolveTreeNodeIdByRef(ref: string | number, pack: IndexedTreePack, role: "start" | "target"): number {
+  const { raw, smallIdSet } = pack;
+  if (typeof ref === "number" || /^\d+$/.test(String(ref).trim())) {
+    const id = typeof ref === "number" ? ref : Number(String(ref).trim());
+    if (Number.isInteger(id) && id > 0 && (raw.nodes[String(id)] || smallIdSet.has(id) || raw.adj?.[String(id)])) {
+      return id;
+    }
+    throw new Error(`Unresolved passive tree ${role} node ID: ${String(ref)}`);
+  }
+
+  const wanted = String(ref).trim().toLowerCase();
+  if (!wanted) {
+    throw new Error(`Unresolved passive tree ${role} node name: empty string`);
+  }
+
+  const classStartSet = new Set(raw.classStartIds ?? []);
+  let bestId: number | null = null;
+  let bestScore = -1;
+
+  for (const [idStr, node] of Object.entries(raw.nodes)) {
+    if (!node.n || node.n.trim().toLowerCase() !== wanted) continue;
+    const id = Number(idStr);
+    let score = 0;
+    if (role === "start" && classStartSet.has(id)) score += 100;
+    if (node.k !== "ascendancy" && !node.a) score += 20;
+    if (node.q !== 1) score += 10;
+    if (node.k === "keystone") score += 4;
+    else if (node.k === "notable") score += 3;
+    else if (node.k === "jewel") score += 2;
+    if (score > bestScore || (score === bestScore && (bestId === null || id < bestId))) {
+      bestId = id;
+      bestScore = score;
+    }
+  }
+
+  if (bestId === null) {
+    throw new Error(`Unresolved passive tree ${role} node name: "${String(ref)}"`);
+  }
+  return bestId;
+}
+
+/**
+ * Multi-target passive tree Steiner-approximation pathing via greedy multi-source BFS over
+ * `resolveTreePack()`'s `adj` graph. Blocks traversal through non-goal ascendancy nodes
+ * (`k === "ascendancy"` / `a`), quest nodes (`q === 1`), and other classes' start nodes.
+ */
+export function findShortestPassivePath(params: FindShortestPassivePathInput): FindShortestPassivePathResult {
+  const pack = resolveTreePack({ dataPath: params.dataPath });
+  const adj = pack.raw.adj;
+  if (!adj || Object.keys(adj).length === 0) {
+    throw new Error("Bundled tree-1.0.json.gz does not contain passive graph adjacency (`adj`). Run `npm run extract:tree`.");
+  }
+
+  const startId = resolveTreeNodeIdByRef(params.start, pack, "start");
+  const targetIds = params.targets.map((t) => resolveTreeNodeIdByRef(t, pack, "target"));
+  const uniqueTargetIds = [...new Set(targetIds)];
+  const classStartSet = new Set(pack.raw.classStartIds ?? []);
+
+  const nodeName = (id: number): string => {
+    const n = pack.raw.nodes[String(id)];
+    return n?.n?.trim() || `Small Passive #${id}`;
+  };
+  const isBlockedTransitNode = (id: number, node: BundledTreeNode | undefined): boolean => {
+    if (id === startId) return false;
+    if (classStartSet.has(id)) return true;
+    if (!node) return false;
+    return node.k === "ascendancy" || Boolean(node.a) || node.q === 1;
+  };
+
+  const treeSet = new Set<number>([startId]);
+  const remaining = new Set<number>(uniqueTargetIds.filter((id) => id !== startId));
+  const allocatedIds: number[] = [];
+  const legs: PassivePathLeg[] = [];
+
+  // Record a 0-point leg if the caller explicitly included the start node as a target.
+  if (uniqueTargetIds.includes(startId)) {
+    legs.push({
+      target_node_id: startId,
+      target_name: nodeName(startId),
+      points_added: 0,
+      path_node_ids: [],
+      path_names: [],
+    });
+  }
+
+  while (remaining.size > 0) {
+    const parent = new Map<number, number | null>();
+    const queue: number[] = [];
+    for (const id of treeSet) {
+      // Do not expand out of non-start ascendancy / quest / other-class-start nodes
+      if (id !== startId && isBlockedTransitNode(id, pack.raw.nodes[String(id)])) continue;
+      parent.set(id, null);
+      queue.push(id);
+    }
+
+    let head = 0;
+    let foundTarget: number | null = null;
+    while (head < queue.length && foundTarget === null) {
+      const cur = queue[head++]!;
+      const neighbors = adj[String(cur)] ?? [];
+      for (const nbr of neighbors) {
+        if (parent.has(nbr)) continue;
+        const nbrNode =
+          pack.raw.nodes[String(nbr)] ?? (pack.smallIdSet.has(nbr) ? ({ n: "Small Passive", k: "small" } as BundledTreeNode) : undefined);
+        if (!nbrNode) continue;
+
+        const isGoal = remaining.has(nbr);
+        if (!isGoal && isBlockedTransitNode(nbr, nbrNode)) continue;
+        // Other classes' start nodes can never be traversed even if something odd happens
+        if (classStartSet.has(nbr) && nbr !== startId && !isGoal) continue;
+
+        parent.set(nbr, cur);
+        if (isGoal) {
+          foundTarget = nbr;
+          break;
+        }
+        queue.push(nbr);
+      }
+    }
+
+    if (foundTarget === null) {
+      const unreachable = [...remaining].map((id) => `${nodeName(id)} (#${id})`).join(", ");
+      throw new Error(`No valid passive tree path from ${nodeName(startId)} (#${startId}) to target(s): ${unreachable}`);
+    }
+
+    // Reconstruct path from tree boundary (exclusive) to foundTarget (inclusive)
+    const revPath: number[] = [];
+    let cursor: number | null = foundTarget;
+    while (cursor !== null && !treeSet.has(cursor)) {
+      revPath.push(cursor);
+      cursor = parent.get(cursor) ?? null;
+    }
+    revPath.reverse();
+
+    for (const id of revPath) {
+      treeSet.add(id);
+      allocatedIds.push(id);
+    }
+    remaining.delete(foundTarget);
+
+    legs.push({
+      target_node_id: foundTarget,
+      target_name: nodeName(foundTarget),
+      points_added: revPath.length,
+      path_node_ids: revPath,
+      path_names: revPath.map(nodeName),
+    });
+
+    // If any other remaining target lay directly on this leg, mark it reached with 0 additional points.
+    for (const id of revPath) {
+      if (id !== foundTarget && remaining.has(id)) {
+        remaining.delete(id);
+        legs.push({
+          target_node_id: id,
+          target_name: nodeName(id),
+          points_added: 0,
+          path_node_ids: [],
+          path_names: [],
+        });
+      }
+    }
+  }
+
+  const notables_and_keystones_passed: FindShortestPassivePathResult["notables_and_keystones_passed"] = [];
+  for (const id of allocatedIds) {
+    const node = pack.raw.nodes[String(id)];
+    if (node && (node.k === "notable" || node.k === "keystone")) {
+      notables_and_keystones_passed.push({
+        id,
+        name: node.n,
+        kind: node.k,
+      });
+    }
+  }
+
+  return {
+    start_node_id: startId,
+    total_points_required: allocatedIds.length,
+    allocated_node_ids: allocatedIds,
+    notables_and_keystones_passed,
+    legs,
+  };
+}

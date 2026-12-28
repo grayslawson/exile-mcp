@@ -12,6 +12,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { escapeQuotedGtInXmlTags } from "./parser.js";
 import { withCampaignQuestRewards } from "./quests.js";
 import { readResponseJsonWithCap, readResponseTextWithCap } from "../net/httpLimits.js";
 
@@ -894,6 +895,7 @@ export async function runOp<T>(
   opts: { env?: Env; assumeQuestRewards?: boolean; fetchImpl?: typeof fetch } = {},
 ): Promise<T> {
   const campaignQuests = opts.assumeQuestRewards !== false;
+  xml = escapeQuotedGtInXmlTags(xml);
   if (campaignQuests) xml = withCampaignQuestRewards(xml);
   const o = { ...opts, campaignQuests };
   try {

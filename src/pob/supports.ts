@@ -171,7 +171,39 @@ export interface SupportSweepResult {
   calculation: "pob_engine" | "pob_engine_required";
   setup_hint?: string;
   /** Engine only: what each socketed support adds, per PoB. */
-  current_supports?: Array<{ name: string; dps_share_pct: number }>;
+  current_supports?: Array<{
+    name: string;
+    dps_share_pct: number;
+    not_calculated?: string[];
+    nothing_calculated?: true;
+    condition_off?: string[];
+    dps_percent_if_met?: number;
+    utility?: true;
+  }>;
+  /** Engine only: sequential greedy multi-swap plan across unlocked sockets. */
+  swaps?: Array<{
+    from: string;
+    to: string;
+    dps_before?: number;
+    dps_after?: number;
+    dps_delta_pct: number;
+    ehp_delta_pct?: number;
+  }>;
+  /** Engine only: resulting stats after applying all sequential swaps. */
+  after_all_swaps?: {
+    dps: number;
+    ehp: number;
+    dps_delta_pct: number;
+    ehp_delta_pct: number;
+  };
+  /** Engine only: supports whose DPS gain depends on a condition. */
+  only_under_a_condition?: Array<{
+    name: string;
+    dps_delta_pct: number;
+    replaces?: string;
+    conditions?: string[];
+    notes?: string;
+  }>;
   /** Engine only: supports PoB would rank as a DPS gain that do not fit this build. */
   excluded?: Array<{ name: string; dps_delta_pct: number; reason: string }>;
   recommendations: SupportRecommendation[];
@@ -192,6 +224,10 @@ export interface SupportRecommendation {
   replaces?: string;
   /** The DPS gain depends on something PoB assumes is always true. */
   conditional?: true;
+  /** Effect lines PoB2 has no calculation for (missing from set.statMap). */
+  not_calculated?: string[];
+  /** True when none of the support's described effects are calculated by PoB2. */
+  nothing_calculated?: true;
 }
 
 /** Spends a resource or depends on position: PoB counts the bonus as always on. */
@@ -512,6 +548,9 @@ interface EngineSupports {
   skill_tags?: string;
   current?: unknown;
   candidates?: unknown;
+  swaps?: unknown;
+  after_all_swaps?: { dps: number; ehp: number };
+  only_under_a_condition?: unknown;
 }
 
 interface EngineSupportCandidate {
@@ -521,6 +560,8 @@ interface EngineSupportCandidate {
   lineage: boolean;
   description?: string;
   tags?: string;
+  not_calculated?: string[];
+  nothing_calculated?: boolean;
 }
 
 const tierOf = (name: string, lineage: boolean): SupportGemCandidate["tier"] | undefined => {
@@ -535,7 +576,7 @@ const tierOf = (name: string, lineage: boolean): SupportGemCandidate["tier"] | u
  */
 export async function rankSupportGemsWithEngine(
   codeOrXml: string,
-  opts: { skill_name?: string; tags?: string[]; top?: number; env?: Record<string, string | undefined> } = {},
+  opts: { skill_name?: string; tags?: string[]; top?: number; variants?: boolean; env?: Record<string, string | undefined> } = {},
 ): Promise<SupportSweepResult> {
   const xml = decodePobCodeToXml(codeOrXml);
   const build = parsePobBuild(xml);
@@ -547,7 +588,12 @@ export async function rankSupportGemsWithEngine(
     raw = await runOp<EngineSupports>(
       "supports",
       xml,
-      { gems: group.gems.map((g) => g.name), source: group.source, skill: estimate.target_skill },
+      {
+        gems: group.gems.map((g) => g.name),
+        source: group.source,
+        skill: estimate.target_skill,
+        ...(opts.variants !== undefined ? { variants: opts.variants } : {}),
+      },
       { env: opts.env },
     );
   } catch (e) {
@@ -561,7 +607,15 @@ export async function rankSupportGemsWithEngine(
   }
 
   const tags = (raw.skill_tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
-  const current = list<{ name: string; dps_without: number }>(raw.current);
+  const current = list<{
+    name: string;
+    dps_without: number;
+    not_calculated?: string[];
+    nothing_calculated?: boolean;
+    condition_off?: string[];
+    dps_percent_if_met?: number;
+    utility?: boolean;
+  }>(raw.current);
   const candidates = list<EngineSupportCandidate>(raw.candidates);
   const socketedText = current.map((c) => `${c.name} ${candidates.find((x) => x.name === c.name)?.description ?? ""}`).join(" ");
   const profile = {
@@ -608,16 +662,120 @@ export async function rankSupportGemsWithEngine(
       ehp_delta_pct: c.ehp_delta_pct,
       ...(c.replaces ? { replaces: c.replaces } : {}),
       ...(CONDITIONAL_SUPPORT_RE.test(c.description ?? "") ? { conditional: true as const } : {}),
+      ...(c.not_calculated?.length ? { not_calculated: c.not_calculated } : {}),
+      ...(c.nothing_calculated ? { nothing_calculated: true as const } : {}),
     });
   }
   // Gains that hold without upkeep come first (the sort is stable, so each half stays in DPS order).
   recommendations.sort((a, b) => Number(a.conditional ?? false) - Number(b.conditional ?? false));
 
-  const shares = current.map((c) => ({ name: c.name, dps_share_pct: round1(-pctChange(c.dps_without, raw.base.dps)) || 0 }));
-  const unmeasured = shares.filter((c) => c.dps_share_pct === 0).map((c) => c.name);
+  const shares = current.map((c) => ({
+    name: c.name,
+    dps_share_pct: round1(-pctChange(c.dps_without, raw.base.dps)) || 0,
+    ...(c.not_calculated?.length ? { not_calculated: c.not_calculated } : {}),
+    ...(c.nothing_calculated ? { nothing_calculated: true as const } : {}),
+    ...(c.condition_off?.length ? { condition_off: c.condition_off } : {}),
+    ...(typeof c.dps_percent_if_met === "number" ? { dps_percent_if_met: round1(c.dps_percent_if_met) } : {}),
+    ...(c.utility ? { utility: true as const } : {}),
+  }));
+  const uncalculatedAll = shares.filter((c) => c.nothing_calculated).map((c) => c.name);
+  const uncalculatedPartial = shares.filter((c) => !c.nothing_calculated && c.not_calculated?.length).map((c) => c.name);
+  const condOffSupports = shares.filter((c) => c.condition_off?.length);
+  const utilitySupports = shares
+    .filter((c) => c.utility && !c.condition_off?.length && !c.nothing_calculated)
+    .map((c) => c.name);
+  const unmeasured = shares
+    .filter(
+      (c) =>
+        c.dps_share_pct === 0 &&
+        !c.nothing_calculated &&
+        !c.not_calculated?.length &&
+        !c.condition_off?.length &&
+        !c.utility,
+    )
+    .map((c) => c.name);
+
+  const excludedNames = new Set(excluded.map((e) => e.name.toLowerCase()));
+  const rawSwaps = list<{
+    from: string;
+    to: string;
+    dps_before?: number;
+    dps_after?: number;
+    dps_delta_pct: number;
+    ehp_delta_pct?: number;
+  }>(raw.swaps);
+  const swaps = rawSwaps
+    .filter(
+      (s) =>
+        s.from &&
+        s.to &&
+        !REMOVED_SUPPORT_SET_1_0.has(stripSupportSuffix(s.to)) &&
+        !excludedNames.has(s.to.toLowerCase()),
+    )
+    .map((s) => ({
+      from: s.from,
+      to: s.to,
+      ...(typeof s.dps_before === "number" ? { dps_before: s.dps_before } : {}),
+      ...(typeof s.dps_after === "number" ? { dps_after: s.dps_after } : {}),
+      dps_delta_pct: round1(s.dps_delta_pct),
+      ...(typeof s.ehp_delta_pct === "number" ? { ehp_delta_pct: round1(s.ehp_delta_pct) } : {}),
+    }));
+  const afterAllSwaps =
+    swaps.length > 0 && raw.after_all_swaps && swaps.length === rawSwaps.length
+      ? {
+          dps: raw.after_all_swaps.dps,
+          ehp: raw.after_all_swaps.ehp,
+          dps_delta_pct: round1(pctChange(raw.after_all_swaps.dps, raw.base.dps)),
+          ehp_delta_pct: round1(pctChange(raw.after_all_swaps.ehp, raw.base.ehp)),
+        }
+      : swaps.length > 0 && typeof swaps[swaps.length - 1]!.dps_after === "number"
+        ? {
+            dps: swaps[swaps.length - 1]!.dps_after!,
+            ehp: raw.base.ehp,
+            dps_delta_pct: round1(pctChange(swaps[swaps.length - 1]!.dps_after!, raw.base.dps)),
+            ehp_delta_pct: 0,
+          }
+        : undefined;
+
+  const rawOnlyCond = list<{
+    name: string;
+    dps_delta_pct: number;
+    replaces?: string;
+    conditions?: string[];
+    notes?: string;
+  }>(raw.only_under_a_condition);
+  const onlyUnderACondition = rawOnlyCond
+    .filter((c) => c.name && !REMOVED_SUPPORT_SET_1_0.has(stripSupportSuffix(c.name)))
+    .map((c) => ({
+      name: c.name,
+      dps_delta_pct: round1(c.dps_delta_pct),
+      ...(c.replaces ? { replaces: c.replaces } : {}),
+      ...(c.conditions?.length ? { conditions: c.conditions } : {}),
+      ...(c.notes ? { notes: c.notes } : {}),
+    }));
+
   const notes = [
     ...(raw.skill && raw.skill !== estimate.target_skill ? [`Path of Building calculated this group's ${raw.skill}.`] : []),
     "Ranked by PoB: each support is swapped in for the weakest socketed one (or the one of its family). PoB assumes a support's own condition (charges, range) is always met: those are marked conditional and listed last.",
+    ...(uncalculatedAll.length
+      ? [`PoB2 has no calculation for ${uncalculatedAll.join(", ")} (nothing_calculated: true): its true value is unknown — do NOT treat it as 0% DPS or safe to drop.`]
+      : []),
+    ...(uncalculatedPartial.length
+      ? [`PoB2 cannot calculate some effect(s) on ${uncalculatedPartial.join(", ")} (see not_calculated): its measured DPS share understates its full value.`]
+      : []),
+    ...(condOffSupports.length
+      ? [
+          `Unticked Config condition(s) affect ${condOffSupports
+            .map((c) => {
+              const ifMet = c.dps_percent_if_met !== undefined ? ` (up to ${c.dps_percent_if_met > 0 ? "+" : ""}${c.dps_percent_if_met}% DPS if met)` : "";
+              return `${c.name} [${c.condition_off!.join(", ")}]${ifMet}`;
+            })
+            .join("; ")} — locked from automatic replacement.`,
+        ]
+      : []),
+    ...(utilitySupports.length
+      ? [`${utilitySupports.join(", ")} flagged as utility (< 0.5% DPS share) — locked from automatic replacement.`]
+      : []),
     ...(unmeasured.length
       ? [`PoB counts no DPS for ${unmeasured.join(", ")} (utility, or a condition not ticked in Config), so it is not picked for replacement. Judge that slot yourself.`]
       : []),
@@ -633,6 +791,9 @@ export async function rankSupportGemsWithEngine(
     mechanics_notes: [...(baseEstimate.mechanics_notes ?? []), ...notes],
     ...(warnings.length > 0 ? { warnings } : {}),
     current_supports: shares,
+    ...(swaps.length > 0 ? { swaps } : {}),
+    ...(afterAllSwaps ? { after_all_swaps: afterAllSwaps } : {}),
+    ...(onlyUnderACondition.length > 0 ? { only_under_a_condition: onlyUnderACondition } : {}),
     ...(excluded.length ? { excluded: excluded.slice(0, 8) } : {}),
     recommendations: recommendations.slice(0, opts.top ?? 10),
   };

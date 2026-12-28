@@ -432,6 +432,7 @@ export interface RuneComparisonCandidate {
   price_ex: number | null;
   price_div: number | null;
   dps_pct_per_div: number | null;
+  cheaper_tiers?: Record<string, number | null>;
   notes: string[];
 }
 
@@ -448,6 +449,12 @@ export interface CompareRunesResult {
     existing_extra_ele_pct: number;
     weapon_phys_share: number;
     already_socketed_count: number;
+  };
+  /** Best multi-socket rune combination when it beats current by >= 0.5% and best single swap by >= 0.1%. */
+  best_damage_set?: {
+    runes: string[];
+    dps_delta_pct: number;
+    ehp_delta_pct: number;
   };
   candidates: RuneComparisonCandidate[];
   warnings: string[];
@@ -608,8 +615,79 @@ interface EngineRunesResult {
   empty_base?: EngineRuneStats;
   slot?: string;
   socket_index?: number;
+  socket_count?: number;
   replaced_rune?: string;
+  replaced_rune_bound?: boolean;
+  has_bound_rune?: boolean;
+  item_locked?: boolean;
   runes?: unknown;
+  combos?: unknown;
+  combos_skipped_reason?: string;
+}
+
+const CONDITIONAL_RUNE_MOD_RE =
+  /\bif you\b|\brecently\b|\bon kill\b|\bwhen you\b|\bwhile\b|\bfull life\b|\blow life\b|\bconsum\w+\b|\bcharges?\b|\bagainst\b/i;
+
+function isConditionalRuneStats(stats: readonly string[]): boolean {
+  return stats.some((s) => CONDITIONAL_RUNE_MOD_RE.test(s));
+}
+
+function generateRuneCombos(
+  pool: readonly string[],
+  socketCount: number,
+  maxCombos: number,
+  isValid: (combo: string[]) => boolean,
+): string[][] {
+  const out: string[][] = [];
+  const cur: string[] = [];
+  const dfs = (start: number) => {
+    if (out.length >= maxCombos) return;
+    if (cur.length === socketCount) {
+      if (isValid(cur)) out.push([...cur]);
+      return;
+    }
+    for (let i = start; i < pool.length; i++) {
+      cur.push(pool[i]!);
+      dfs(i);
+      cur.pop();
+      if (out.length >= maxCombos) return;
+    }
+  };
+  dfs(0);
+  return out;
+}
+
+function countItemSockets(item: ParsedPobBuild["items"][number] | undefined): number {
+  if (!item) return 0;
+  const runesLen = item.runes?.length ?? 0;
+  const sockMatch = item.raw.match(/^Sockets:\s*(.+)$/im);
+  const sockLen = sockMatch ? sockMatch[1]!.trim().split(/[\s-]+/).filter(Boolean).length : 0;
+  return Math.max(runesLen, sockLen);
+}
+
+function findEquippedItemForRuneSlot(build: ParsedPobBuild | null, pobSlot: string): ParsedPobBuild["items"][number] | undefined {
+  if (!build) return undefined;
+  const targetLower = pobSlot.toLowerCase();
+  const exact = build.items.find((i) => !i.isSwap && i.slot.toLowerCase() === targetLower);
+  if (exact) return exact;
+  if (targetLower === "weapon 1") {
+    const activeWeaponSet = build.activeWeaponSet ?? (build.useSecondWeaponSet ? 2 : 1);
+    const altSuffix = activeWeaponSet === 3 ? " set 3" : activeWeaponSet === 2 ? " swap" : null;
+    if (altSuffix) {
+      const alt = build.items.find((i) => !i.isSwap && i.slot.toLowerCase() === `weapon 1${altSuffix}`);
+      if (alt) return alt;
+    }
+  }
+  return undefined;
+}
+
+const RUNE_TIER_PREFIX_RE = /^(?:Lesser|Greater|Perfect)\s+/i;
+
+function runeTierRank(name: string): number {
+  if (/^Perfect\s+/i.test(name)) return 4;
+  if (/^Greater\s+/i.test(name)) return 3;
+  if (/^Lesser\s+/i.test(name)) return 1;
+  return 2;
 }
 
 /**
@@ -719,12 +797,17 @@ export async function compareRunes(
   }
 
   const engineRuneMap = new Map<string, EngineRuneStats>();
+  const engineRuneErrors = new Map<string, { error: string; bound?: boolean; blocked?: boolean }>();
   let engineRef: EngineRuneStats | null = null;
+  let engineBase: EngineRuneStats | null = null;
+  let engineSocketCount = 0;
+  let engineItemLocked = false;
+  let engineHasBoundRune = false;
+  const pobSlot = pobSlotNameForRuneQuery(params.slot ?? params.subslot, label);
   const setupHint = pobSetupCommand();
   const hasEngine = Boolean(xml && resolveEngine(params.env).mode !== "none");
   if (hasEngine && xml && matchedRunes.length > 0) {
     try {
-      const pobSlot = pobSlotNameForRuneQuery(params.slot ?? params.subslot, label);
       const raw = await runOp<EngineRunesResult>(
         "runes",
         xml,
@@ -735,9 +818,24 @@ export async function compareRunes(
         },
         { env: params.env },
       );
+      engineBase = raw.base;
       engineRef = raw.empty_base ?? raw.base;
-      for (const row of list<{ name?: string; stats?: EngineRuneStats; error?: string }>(raw.runes)) {
+      engineSocketCount = raw.socket_count ?? 0;
+      engineItemLocked = Boolean(raw.item_locked);
+      engineHasBoundRune = Boolean(raw.has_bound_rune || raw.replaced_rune_bound);
+      if (raw.replaced_rune_bound) {
+        warnings.push(
+          `Socketed rune "${raw.replaced_rune ?? "current"}" in ${raw.slot ?? pobSlot} is socket-bound and cannot be replaced.`,
+        );
+      }
+      if (raw.item_locked) {
+        warnings.push(
+          `Equipped item in ${raw.slot ?? pobSlot} is corrupted/sanctified/mirrored; only runes allowed in locked items can be socketed.`,
+        );
+      }
+      for (const row of list<{ name?: string; stats?: EngineRuneStats; error?: string; bound?: boolean; blocked?: boolean }>(raw.runes)) {
         if (row.name && row.stats) engineRuneMap.set(row.name, row.stats);
+        else if (row.name && row.error) engineRuneErrors.set(row.name, { error: row.error, bound: row.bound, blocked: row.blocked });
       }
     } catch (err) {
       warnings.push(`PoB2 engine required — rune simulation failed (${err instanceof Error ? err.message : String(err)}). Returning null DPS/EHP deltas. Setup: ${setupHint}`);
@@ -783,6 +881,7 @@ export async function compareRunes(
     }
 
     const pobStats = engineRef ? engineRuneMap.get(runeName) : undefined;
+    const pobError = engineRuneErrors.get(runeName);
     if (pobStats && engineRef) {
       estimationMethod = "pob_engine";
       dpsPct = Math.round((engineRef.dps > 0 ? pctChange(pobStats.dps, engineRef.dps) : 0) * 10) / 10;
@@ -800,6 +899,8 @@ export async function compareRunes(
       if (dFire !== 0 || dCold !== 0 || dLight !== 0 || dChaos !== 0) {
         resistsDelta = { fire: dFire, cold: dCold, lightning: dLight, chaos: dChaos };
       }
+    } else if (pobError) {
+      notes.push(pobError.error);
     } else {
       notes.push("PoB2 engine required for DPS/EHP deltas.");
     }
@@ -847,11 +948,143 @@ export async function compareRunes(
     const aPriced = a.price_ex !== null ? 1 : 0;
     const bPriced = b.price_ex !== null ? 1 : 0;
     if (aPriced !== bPriced) return bPriced - aPriced;
-    return a.name.localeCompare(b.name);
+    const aBase = a.name.replace(RUNE_TIER_PREFIX_RE, "").toLowerCase();
+    const bBase = b.name.replace(RUNE_TIER_PREFIX_RE, "").toLowerCase();
+    if (aBase !== bBase) return aBase.localeCompare(bBase);
+    return runeTierRank(b.name) - runeTierRank(a.name);
   });
 
+  // Deduplicate/group rune tiers (Lesser/Greater/Perfect) so 3 tiers of the same rune don't crowd out distinct alternatives.
+  const groupedCandidates: RuneComparisonCandidate[] = [];
+  const tierGroups = new Map<string, RuneComparisonCandidate>();
+  for (const cand of candidates) {
+    const familyKey = `${cand.blocked_by_limit ? "blocked" : "ok"}:${cand.name.replace(RUNE_TIER_PREFIX_RE, "").toLowerCase()}`;
+    const existing = tierGroups.get(familyKey);
+    if (existing) {
+      existing.cheaper_tiers = existing.cheaper_tiers ?? {};
+      existing.cheaper_tiers[cand.name] = cand.estimated_dps_delta_pct;
+    } else {
+      const copy: RuneComparisonCandidate = { ...cand };
+      tierGroups.set(familyKey, copy);
+      groupedCandidates.push(copy);
+    }
+  }
+
+  // Multi-socket rune combo optimization for >= 2-socket unlocked items with no socket-bound runes.
+  let bestDamageSet: CompareRunesResult["best_damage_set"];
+  const equippedItem = findEquippedItemForRuneSlot(build, pobSlot);
+  const socketCount = Math.max(engineSocketCount, countItemSockets(equippedItem));
+  const rawItemLocked =
+    engineItemLocked ||
+    Boolean(equippedItem && /\b(?:corrupted|sanctified|mirrored)\b/i.test(equippedItem.raw));
+  const equippedHasBoundRune =
+    engineHasBoundRune ||
+    Boolean(
+      equippedItem?.runes?.some((rawR) => {
+        const clean = normalizeSocketedRuneName(rawR);
+        const slotMap = pack.runes[clean];
+        return slotMap ? Object.values(slotMap).some((e) => e.isSocketBound) : false;
+      }),
+    );
+
+  if (hasEngine && xml && engineBase && engineBase.dps > 0 && socketCount >= 2 && !rawItemLocked && !equippedHasBoundRune) {
+    // Count limited runes on all OTHER equipped items (excluding the target slot being re-socketed).
+    const otherCounts = new Map<string, number>();
+    const otherLimitIdCounts = new Map<string, number>();
+    const otherRunesSource = params.already_socketed_runes
+      ? params.already_socketed_runes
+      : (build?.items ?? [])
+          .filter((i) => !i.isSwap && i !== equippedItem)
+          .flatMap((i) => i.runes ?? []);
+    for (const rawR of otherRunesSource) {
+      const clean = normalizeSocketedRuneName(rawR);
+      if (!clean) continue;
+      const lower = clean.toLowerCase();
+      otherCounts.set(lower, (otherCounts.get(lower) ?? 0) + 1);
+      const ids = limitIdsByRuneLower.get(lower);
+      if (ids) {
+        for (const lid of ids) otherLimitIdCounts.set(lid, (otherLimitIdCounts.get(lid) ?? 0) + 1);
+      }
+    }
+
+    const metaByName = new Map(matchedRunes.map((m) => [m.runeName, m.entry]));
+    const poolSize = socketCount === 2 ? 8 : socketCount === 3 ? 6 : 5;
+    const steadyDamagePool = groupedCandidates
+      .filter((c) => {
+        if (isRemovedRune(c.name) || c.is_socket_bound || c.blocked_by_limit) return false;
+        if (c.estimationMethod !== "pob_engine" || (c.estimated_dps_delta_pct ?? 0) <= 0) return false;
+        if (isConditionalRuneStats(c.stats)) return false;
+        const limit = c.limit ?? POE2_SOCKETABLE_LIMITS_LOWER.get(c.name.toLowerCase()) ?? null;
+        if (limit !== null) {
+          const used = otherCounts.get(c.name.toLowerCase()) ?? 0;
+          const lidUsed = c.limit_id ? (otherLimitIdCounts.get(c.limit_id) ?? 0) : 0;
+          if (Math.max(used, lidUsed) >= limit) return false;
+        }
+        return true;
+      })
+      .slice(0, poolSize)
+      .map((c) => c.name);
+
+    const isValidCombo = (combo: string[]): boolean => {
+      const localCounts = new Map<string, number>();
+      const localLimitIds = new Map<string, number>();
+      for (const rName of combo) {
+        const lower = rName.toLowerCase();
+        const entry = metaByName.get(rName);
+        const limit = entry?.limit ?? POE2_SOCKETABLE_LIMITS_LOWER.get(lower) ?? null;
+        const nextCount = (localCounts.get(lower) ?? 0) + 1;
+        localCounts.set(lower, nextCount);
+        if (limit !== null && (otherCounts.get(lower) ?? 0) + nextCount > limit) return false;
+        if (entry?.limitId) {
+          const nextLid = (localLimitIds.get(entry.limitId) ?? 0) + 1;
+          localLimitIds.set(entry.limitId, nextLid);
+          if (limit !== null && (otherLimitIdCounts.get(entry.limitId) ?? 0) + nextLid > limit) return false;
+        }
+      }
+      return true;
+    };
+
+    const combos = steadyDamagePool.length > 0 ? generateRuneCombos(steadyDamagePool, socketCount, 64, isValidCombo) : [];
+    if (combos.length > 0) {
+      try {
+        const comboRaw = await runOp<EngineRunesResult>(
+          "runes",
+          xml,
+          { slot: pobSlot, combos },
+          { env: params.env },
+        );
+        const comboRows = list<{ runes?: string[]; stats?: EngineRuneStats; error?: string }>(comboRaw.combos);
+        let bestSingleVsCurrent = -Infinity;
+        for (const st of engineRuneMap.values()) {
+          const pct = pctChange(st.dps, engineBase.dps);
+          if (pct > bestSingleVsCurrent) bestSingleVsCurrent = pct;
+        }
+        if (!Number.isFinite(bestSingleVsCurrent)) bestSingleVsCurrent = 0;
+
+        let bestCombo: { runes: string[]; dpsPct: number; ehpPct: number } | undefined;
+        for (const row of comboRows) {
+          if (!row.stats || !Array.isArray(row.runes) || row.runes.length === 0) continue;
+          const dpsPct = pctChange(row.stats.dps, engineBase.dps);
+          const ehpPct = engineBase.ehp > 0 ? pctChange(row.stats.ehp, engineBase.ehp) : 0;
+          if (!bestCombo || dpsPct > bestCombo.dpsPct) {
+            bestCombo = { runes: row.runes, dpsPct, ehpPct };
+          }
+        }
+        if (bestCombo && bestCombo.dpsPct >= 0.5 && bestCombo.dpsPct - bestSingleVsCurrent >= 0.1) {
+          bestDamageSet = {
+            runes: bestCombo.runes,
+            dps_delta_pct: Math.round(bestCombo.dpsPct * 10) / 10,
+            ehp_delta_pct: Math.round(bestCombo.ehpPct * 10) / 10,
+          };
+        }
+      } catch (err) {
+        warnings.push(`Multi-socket rune combo simulation skipped (${err instanceof Error ? err.message : String(err)}).`);
+      }
+    }
+  }
+
   const limitOut = Math.max(1, Math.min(200, params.limit ?? 15));
-  const overallMethod: "pob_engine" | "pob_engine_required" = candidates.some((c) => c.estimationMethod === "pob_engine")
+  const overallMethod: "pob_engine" | "pob_engine_required" = groupedCandidates.some((c) => c.estimationMethod === "pob_engine")
     ? "pob_engine"
     : "pob_engine_required";
   return {
@@ -868,7 +1101,8 @@ export async function compareRunes(
       weapon_phys_share: Math.round(physShare * 1000) / 1000,
       already_socketed_count: alreadySocketed.length,
     },
-    candidates: candidates.slice(0, limitOut),
+    ...(bestDamageSet ? { best_damage_set: bestDamageSet } : {}),
+    candidates: groupedCandidates.slice(0, limitOut),
     warnings,
   };
 }

@@ -9,7 +9,8 @@ import {
   hasGiantsBloodKeystone,
   isGiantsBloodOneHandableBase,
 } from "./audit.js";
-import { parsePobBuild } from "./parser.js";
+import { escapeQuotedGtInXmlTags, parsePobBuild } from "./parser.js";
+import { analyzeBuildPatchImpact } from "./patchImpact.js";
 
 describe("poe2_pob_audit summary_table", () => {
   it("reports raw vs sustainable values from PlayerStat, null deflect when absent", () => {
@@ -561,5 +562,285 @@ Implicits: 0
     expect(kalandraBn?.fix).toMatch(/T1 flat Physical\/Attack Speed/i);
     const jewel = audit.jewel_summary.find((j) => j.name === "Speed Jewel");
     expect(jewel?.flags).not.toEqual(expect.arrayContaining([expect.stringContaining("low_value_attack_speed_for_burst_skill")]));
+  });
+});
+
+describe("poe2_pob_audit Barrage inflation and ignored_resists", () => {
+  const mkDoryaniXml = (extraStats = "") => `<PathOfBuilding2>
+    <Build className="Witch" ascendClassName="Stormweaver" level="92"/>
+    <PlayerStat stat="CombinedDPS" value="500000"/>
+    <PlayerStat stat="TotalEHP" value="25000"/>
+    <PlayerStat stat="Life" value="1"/>
+    <PlayerStat stat="EnergyShield" value="6500"/>
+    <PlayerStat stat="FireResist" value="75"/>
+    <PlayerStat stat="ColdResist" value="75"/>
+    <PlayerStat stat="LightningResist" value="-150"/>
+    <PlayerStat stat="ChaosResist" value="-60"/>
+    ${extraStats}
+  </PathOfBuilding2>`;
+
+  it("treats ignored_resists and CI Chaos as capped so no false resist bottleneck is emitted", () => {
+    const audit = auditPobBuild(parsePobBuild(mkDoryaniXml()), {
+      ignoredResists: ["LightningResist"],
+    });
+    expect(audit.stats.ignored_resists).toEqual(expect.arrayContaining(["ChaosResist", "LightningResist"]));
+    expect(audit.bottlenecks.some((b) => /Uncapped Elemental Resistances/i.test(b.issue))).toBe(false);
+    expect(audit.bottlenecks.some((b) => /Chaos Resistance/i.test(b.issue))).toBe(false);
+  });
+
+  it("flags Barrage cooldown inflation when dps_without_barrage is below 98% of headline DPS", () => {
+    const audit = auditPobBuild(parsePobBuild(mkDoryaniXml()), {
+      dpsWithoutBarrage: 250000,
+    });
+    expect(audit.stats.dps_without_barrage).toBe(250000);
+    const flag = audit.inflation_flags.find((f) => f.flag === "barrage_cooldown_inflation");
+    expect(flag).toBeDefined();
+    expect(flag?.dps_discount_pct).toBe(50);
+    expect(flag?.reason).toMatch(/upper bound/i);
+    expect(audit.config_warnings?.some((w) => /Barrage cooldown upper bound/i.test(w))).toBe(true);
+
+    // No warning when within 2% of headline DPS
+    const tiny = auditPobBuild(parsePobBuild(mkDoryaniXml()), {
+      dpsWithoutBarrage: 495000,
+    });
+    expect(tiny.inflation_flags.some((f) => f.flag === "barrage_cooldown_inflation")).toBe(false);
+  });
+
+  it("propagates ignored_resists and dps_without_barrage from the live PoB2 engine", async () => {
+    clearAuditEngineCache();
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          ok: true,
+          result: {
+            before: {
+              stats: {
+                FullDPS: 400000,
+                CombinedDPS: 400000,
+                TotalEHP: 28000,
+                Life: 1,
+                EnergyShield: 7000,
+                FireResist: 75,
+                ColdResist: 75,
+                LightningResist: -120,
+                ChaosResist: 0,
+                ignored_resists: ["LightningResist", "ChaosResist"],
+                dps_without_barrage: 220000,
+              },
+            },
+            after: {
+              stats: {
+                FullDPS: 400000,
+                CombinedDPS: 400000,
+                TotalEHP: 28000,
+                Life: 1,
+                EnergyShield: 7000,
+                FireResist: 75,
+                ColdResist: 75,
+                LightningResist: -120,
+                ChaosResist: 0,
+                ignored_resists: ["LightningResist", "ChaosResist"],
+                dps_without_barrage: 220000,
+              },
+            },
+          },
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const addr = server.address() as { port: number };
+    try {
+      const result = await auditPobBuildWithEngine(mkDoryaniXml(), {
+        env: { POB_ENGINE_URL: `http://127.0.0.1:${addr.port}` },
+      });
+      expect(result.stats.dps_adjustment_method).toBe("pob_engine_pinnacle_boss");
+      expect(result.stats.ignored_resists).toEqual(expect.arrayContaining(["LightningResist", "ChaosResist"]));
+      expect(result.stats.dps_without_barrage).toBe(220000);
+      expect(result.bottlenecks.some((b) => /Uncapped Elemental Resistances/i.test(b.issue))).toBe(false);
+      expect(result.inflation_flags.some((f) => f.flag === "barrage_cooldown_inflation")).toBe(true);
+      expect(result.stats.dps_adjustment_note).toMatch(/Barrage cooldown upper bound/i);
+    } finally {
+      server.close();
+      clearAuditEngineCache();
+    }
+  });
+});
+
+describe("Wave 2A: XML resilience, anti-synergy, Darkness-vs-Rage, conditional padding & patch drift", () => {
+  it("escapeQuotedGtInXmlTags escapes bare > in quoted attributes while skipping comments, CDATA, and <Notes>", () => {
+    const input = [
+      '<!-- keep > inside comment -->',
+      '<PathOfBuilding2>',
+      '<Build label="DPS > 100k" note=\'a > b > c\'/>',
+      '<Notes>raw notes with tag="x > y" and > arrows</Notes>',
+      '<Notes/>',
+      '<Skill label="A > B"><![CDATA[raw > cdata]]></Skill>',
+      '</PathOfBuilding2>',
+    ].join("\n");
+    const out = escapeQuotedGtInXmlTags(input);
+    expect(out).toContain('<!-- keep > inside comment -->');
+    expect(out).toContain('<Build label="DPS &gt; 100k" note=\'a &gt; b &gt; c\'/>');
+    expect(out).toContain('<Notes>raw notes with tag="x > y" and > arrows</Notes>');
+    expect(out).toContain('<Skill label="A &gt; B"><![CDATA[raw > cdata]]></Skill>');
+
+    // Verify parsePobBuild parses attributes containing bare > cleanly
+    const parsed = parsePobBuild(
+      `<PathOfBuilding2><Build className="Ranger" ascendClassName="Deadeye" level="90"/><Config><Input name="customMods" string="+10% more Damage if Enemies > 2"/></Config></PathOfBuilding2>`,
+    );
+    expect(parsed.config.customMods).toBe("+10% more Damage if Enemies > 2");
+  });
+
+  it("checks Darkness-vs-Rage only on Darkness builds and distinguishes dormant Meginord's Girdle", () => {
+    // Non-Darkness build with Rage should NOT trigger Darkness-vs-Rage flags
+    const nonDarkness = auditPobBuild(
+      parsePobBuild(`<PathOfBuilding2>
+        <Build className="Warrior" ascendClassName="Titan" level="90"/>
+        <Config><Input name="multiplierRage" number="30"/></Config>
+        <PlayerStat stat="Str" value="150"/>
+        <PlayerStat stat="CombinedDPS" value="250000"/>
+      </PathOfBuilding2>`),
+    );
+    expect(nonDarkness.inflation_flags.some((f) => /darkness_rage/i.test(f.flag))).toBe(false);
+
+    // Darkness build with Str < 200 and Meginord's Girdle -> dormant trigger (medium), not high conflict
+    const dormant = auditPobBuild(
+      parsePobBuild(`<PathOfBuilding2>
+        <Build className="Monk" ascendClassName="Acolyte of Chayula" level="90"/>
+        <Items activeItemSet="1">
+          <Item id="1">Rarity: UNIQUE
+Meginord's Girdle
+Rawhide Belt
+Implicits: 0
+Gain 2 Rage on Hit while you have at least 200 Strength</Item>
+          <ItemSet id="1"><Slot name="Belt" itemId="1"/></ItemSet>
+        </Items>
+        <PlayerStat stat="Darkness" value="1000"/>
+        <PlayerStat stat="Str" value="120"/>
+        <PlayerStat stat="CombinedDPS" value="180000"/>
+      </PathOfBuilding2>`),
+    );
+    const dormantFlag = dormant.inflation_flags.find((f) => f.flag === "darkness_rage_dormant_trigger");
+    expect(dormantFlag).toBeDefined();
+    expect(dormantFlag?.severity).toBe("medium");
+    expect(dormantFlag?.dps_discount_pct).toBeNull();
+    expect(dormant.inflation_flags.some((f) => f.flag === "darkness_rage_conflict")).toBe(false);
+    expect(dormant.sheet_dps_unreliable).toBeUndefined();
+
+    // Darkness build with active multiplierRage > 0 -> high conflict & sheet_dps_unreliable
+    const active = auditPobBuild(
+      parsePobBuild(`<PathOfBuilding2>
+        <Build className="Monk" ascendClassName="Acolyte of Chayula" level="90"/>
+        <Config><Input name="multiplierRage" number="25"/></Config>
+        <PlayerStat stat="MaxDarkness" value="900"/>
+        <PlayerStat stat="CombinedDPS" value="220000"/>
+      </PathOfBuilding2>`),
+    );
+    const conflictFlag = active.inflation_flags.find((f) => f.flag === "darkness_rage_conflict");
+    expect(conflictFlag).toBeDefined();
+    expect(conflictFlag?.severity).toBe("high");
+    expect(conflictFlag?.dps_discount_pct).toBeNull();
+    expect(active.sheet_dps_unreliable).toBe(true);
+    expect(active.unmodeled_combo_factors).toContain("darkness_vs_rage_mutual_exclusion");
+  });
+
+  it("flags conditional-padding supports with null discount, unverified Low Life, resist-inversion anti-synergy, and Melting Maelstrom unblockable Chaos", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Sorceress" ascendClassName="Stormweaver" level="92" mainSocketGroup="1"/>
+      <Config>
+        <Input name="conditionLowLife" boolean="true"/>
+        <Input name="conditionEnemyFireExposure" boolean="true"/>
+      </Config>
+      <Skills>
+        <Skill enabled="true">
+          <Gem nameSpec="Spark" level="20" enabled="true"/>
+          <Gem nameSpec="Rageforged II" gemId="SupportRageforged" level="20" enabled="true"/>
+          <Gem nameSpec="Minion Pact" gemId="SupportMinionPact" level="20" enabled="true"/>
+          <Gem nameSpec="Find Weakness" gemId="SupportFindWeakness" level="20" enabled="true"/>
+          <Gem nameSpec="Execute" gemId="SupportExecute" level="20" enabled="true"/>
+          <Gem nameSpec="Hourglass" gemId="SupportHourglass" level="20" enabled="true"/>
+          <Gem nameSpec="Exploit Weakness" gemId="SupportExploitWeakness" level="20" enabled="true"/>
+          <Gem nameSpec="Close Combat" gemId="SupportCloseCombat" level="20" enabled="true"/>
+          <Gem nameSpec="Rakiata's Flow" gemId="SupportRakiatasFlow" level="20" enabled="true"/>
+          <Gem nameSpec="Elemental Penetration" gemId="SupportElementalPenetration" level="20" enabled="true"/>
+        </Skill>
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: UNIQUE
+Melting Maelstrom
+Ultimate Mana Flask
+Implicits: 0</Item>
+        <ItemSet id="1"><Slot name="Flask 2" itemId="1"/></ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="500000"/>
+      <PlayerStat stat="Life" value="2500"/>
+      <PlayerStat stat="LifeUnreserved" value="2500"/>
+      <PlayerStat stat="EnergyShield" value="1000"/>
+    </PathOfBuilding2>`;
+
+    const result = auditPobBuild(parsePobBuild(xml));
+    const condFlag = result.inflation_flags.find((f) => f.flag === "conditional_padding_support");
+    expect(condFlag).toBeDefined();
+    expect(condFlag?.dps_discount_pct).toBeNull();
+    for (const name of ["Rageforged", "Minion Pact", "Find Weakness", "Execute", "Hourglass", "Exploit Weakness", "Close Combat"]) {
+      expect(condFlag?.reason).toContain(name);
+    }
+
+    const llFlag = result.inflation_flags.find((f) => f.flag === "unverified_low_life");
+    expect(llFlag).toBeDefined();
+    expect(llFlag?.severity).toBe("high");
+    expect(llFlag?.dps_discount_pct).toBeNull();
+
+    const invertFlag = result.inflation_flags.find((f) => f.flag === "resist_inversion_anti_synergy");
+    expect(invertFlag).toBeDefined();
+    expect(invertFlag?.severity).toBe("high");
+    expect(invertFlag?.dps_discount_pct).toBeNull();
+
+    expect(result.sheet_dps_unreliable).toBe(true);
+    expect(result.unmodeled_combo_factors?.length).toBeGreaterThanOrEqual(4);
+    expect(result.gear_summary.notable_interactions.some((n) => /Melting Maelstrom.*unblockable Chaos/i.test(n))).toBe(true);
+
+    // Valid Low-Life enabler (<=35% unreserved life) must NOT trigger unverified_low_life
+    const validLL = auditPobBuild(
+      parsePobBuild(`<PathOfBuilding2>
+        <Build className="Witch" ascendClassName="Infernalist" level="90"/>
+        <Config><Input name="conditionLowLife" boolean="true"/></Config>
+        <PlayerStat stat="Life" value="2000"/>
+        <PlayerStat stat="LifeUnreserved" value="600"/>
+        <PlayerStat stat="CombinedDPS" value="300000"/>
+      </PathOfBuilding2>`),
+    );
+    expect(validLL.inflation_flags.some((f) => f.flag === "unverified_low_life")).toBe(false);
+  });
+
+  it("emits 1.0 drift warnings in analyzeBuildPatchImpact for Rakiata's Flow, Uhtred's Constellation, Brutality I/II, Muster, and Melting Maelstrom", () => {
+    const build = parsePobBuild(`<PathOfBuilding2>
+      <Build className="Witch" ascendClassName="Lich" level="90" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true">
+          <Gem nameSpec="Spark" level="20" enabled="true"/>
+          <Gem nameSpec="Rakiata's Flow" gemId="SupportRakiatasFlow" level="20" enabled="true"/>
+          <Gem nameSpec="Uhtred's Constellation" gemId="SupportUhtredsConstellation" level="20" enabled="true"/>
+          <Gem nameSpec="Brutality II" gemId="SupportBrutality" level="20" enabled="true"/>
+          <Gem nameSpec="Muster" gemId="SupportMuster" level="20" enabled="true"/>
+        </Skill>
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: UNIQUE
+Melting Maelstrom
+Ultimate Mana Flask
+Implicits: 0</Item>
+        <ItemSet id="1"><Slot name="Flask 2" itemId="1"/></ItemSet>
+      </Items>
+    </PathOfBuilding2>`);
+
+    const impact = analyzeBuildPatchImpact(build);
+    const subjects = impact.findings.map((f) => f.subject);
+    expect(subjects).toContain("Rakiata's Flow");
+    expect(subjects).toContain("Uhtred's Constellation");
+    expect(subjects.some((s) => /Brutality/i.test(s))).toBe(true);
+    expect(subjects).toContain("Muster");
+    const maelstrom = impact.findings.find((f) => f.subject === "Melting Maelstrom");
+    expect(maelstrom?.detail).toMatch(/unblockable Chaos/i);
   });
 });

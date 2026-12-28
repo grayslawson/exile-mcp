@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as engine from "./engine.js";
 import { resolveEngine } from "./engine.js";
 import { canSocketLimitedRune, compareRunes, isRemovedRune, POE2_REMOVED_RUNES, POE2_RUNES_AND_CORES, solveResistAndAttrGaps } from "./runes.js";
 import { loadRunesPack10 } from "../data/gamedata.js";
@@ -27,12 +28,15 @@ describe("poe2_rune_compare 1.0 Runes & Soul Cores comparator", () => {
     expect(res.setup_hint).toBeTruthy();
     expect(res.price_source).toBe("override");
     const perfIron = res.candidates.find((c) => c.name === "Perfect Iron Rune");
-    const greaterIron = res.candidates.find((c) => c.name === "Greater Iron Rune");
     const seske = res.candidates.find((c) => c.name === "Countess Seske's Rune of Archery");
     const saqawal = res.candidates.find((c) => c.name === "Saqawal's Rune of the Sky");
 
     expect(perfIron).toBeDefined();
-    expect(greaterIron).toBeDefined();
+    // Lower tiers of the same rune family are grouped under cheaper_tiers instead of crowding out distinct options
+    expect(res.candidates.find((c) => c.name === "Greater Iron Rune")).toBeUndefined();
+    expect(perfIron!.cheaper_tiers).toBeDefined();
+    expect("Greater Iron Rune" in perfIron!.cheaper_tiers!).toBe(true);
+    expect(perfIron!.cheaper_tiers!["Greater Iron Rune"]).toBeNull();
     expect(seske).toBeDefined();
     expect(saqawal).toBeDefined();
 
@@ -169,6 +173,20 @@ Implicits: 0
     expect(res.model_assumptions.existing_local_phys_pct).toBe(120);
   });
 
+  it("groups Lesser/Greater/Perfect tiers so 3 tiers of the same rune don't crowd out alternatives", async () => {
+    const res = await compareRunes({
+      slot: "bow",
+      execute: false,
+      limit: 200,
+    });
+    const ironMatches = res.candidates.filter((c) => /^(?:(?:Lesser|Greater|Perfect)\s+)?Iron Rune$/i.test(c.name));
+    expect(ironMatches).toHaveLength(1);
+    expect(ironMatches[0]!.name).toBe("Perfect Iron Rune");
+    expect(Object.keys(ironMatches[0]!.cheaper_tiers ?? {})).toEqual(
+      expect.arrayContaining(["Greater Iron Rune", "Iron Rune"]),
+    );
+  });
+
   it.skipIf(resolveEngine().mode === "none")(
     "uses batched M.runes PoB engine op when engine is available",
     { timeout: 60_000 },
@@ -188,4 +206,143 @@ Implicits: 0
       expect(perfIron!.estimated_dps_delta_pct).toBeGreaterThan(0);
     },
   );
+});
+
+describe("multi-socket rune combo optimization", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const TWO_SOCKET_BOW_XML = `<PathOfBuilding2>
+    <Build className="Ranger" ascendClassName="Deadeye" level="92"/>
+    <Items activeItemSet="1">
+      <Item id="1">Rarity: RARE
+Twin Bow
+Gemini Bow
+Sockets: S S
+Rune: Desert Rune
+Rune: Desert Rune
+Physical Dmg: 200-300
+Implicits: 0
+120% increased Physical Damage</Item>
+      <ItemSet id="1">
+        <Slot name="Weapon 1" itemId="1"/>
+      </ItemSet>
+    </Items>
+  </PathOfBuilding2>`;
+
+  it("attaches best_damage_set when a multi-socket combo beats current by >= 0.5% and best single swap by >= 0.1%", async () => {
+    vi.spyOn(engine, "resolveEngine").mockReturnValue({ mode: "local", luajit: "luajit", src: "." });
+    const runOpSpy = vi.spyOn(engine, "runOp").mockImplementation(async (_op, _xml, args) => {
+      if (args && Array.isArray((args as { combos?: unknown }).combos)) {
+        const combos = (args as { combos: string[][] }).combos;
+        return {
+          base: { dps: 100_000, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+          combos: combos.map((runes) => {
+            const isDoubleIron = runes.length === 2 && runes[0] === "Perfect Iron Rune" && runes[1] === "Perfect Iron Rune";
+            return {
+              runes,
+              stats: {
+                dps: isDoubleIron ? 108_000 : 103_000,
+                ehp: isDoubleIron ? 20_200 : 20_000,
+                fire: 75,
+                cold: 75,
+                lightning: 75,
+                chaos: 75,
+                spirit: 100,
+              },
+            };
+          }),
+        };
+      }
+      return {
+        base: { dps: 100_000, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+        empty_base: { dps: 96_000, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+        slot: "Weapon 1",
+        socket_index: 1,
+        socket_count: 2,
+        has_bound_rune: false,
+        item_locked: false,
+        runes: [
+          {
+            name: "Perfect Iron Rune",
+            stats: { dps: 104_000, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+          },
+          {
+            name: "Greater Iron Rune",
+            stats: { dps: 102_500, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+          },
+          {
+            name: "Saqawal's Rune of the Sky",
+            stats: { dps: 103_500, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+          },
+        ],
+      };
+    });
+
+    const res = await compareRunes({ code_or_xml: TWO_SOCKET_BOW_XML, slot: "bow", execute: false, limit: 10 });
+    expect(runOpSpy).toHaveBeenCalledTimes(2);
+    const secondCallArgs = runOpSpy.mock.calls[1]?.[2] as { combos?: string[][] };
+    expect(secondCallArgs.combos?.length).toBeGreaterThan(0);
+    // Limit: 1 rune must never appear twice in the same combo vector
+    expect(secondCallArgs.combos?.some((v) => v.filter((r) => r === "Saqawal's Rune of the Sky").length > 1)).toBe(false);
+    // Best combo (+8.0%) beats current (>= 0.5%) and best single swap (+4.0%, margin +4.0% >= 0.1%)
+    expect(res.best_damage_set).toEqual({
+      runes: ["Perfect Iron Rune", "Perfect Iron Rune"],
+      dps_delta_pct: 8,
+      ehp_delta_pct: 1,
+    });
+  });
+
+  it("omits best_damage_set when combo does not beat best single swap by >= 0.1%", async () => {
+    vi.spyOn(engine, "resolveEngine").mockReturnValue({ mode: "local", luajit: "luajit", src: "." });
+    vi.spyOn(engine, "runOp").mockImplementation(async (_op, _xml, args) => {
+      if (args && Array.isArray((args as { combos?: unknown }).combos)) {
+        return {
+          base: { dps: 100_000, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+          combos: (args as { combos: string[][] }).combos.map((runes) => ({
+            runes,
+            stats: { dps: 104_050, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+          })),
+        };
+      }
+      return {
+        base: { dps: 100_000, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+        empty_base: { dps: 96_000, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+        socket_count: 2,
+        has_bound_rune: false,
+        item_locked: false,
+        runes: [
+          {
+            name: "Perfect Iron Rune",
+            stats: { dps: 104_000, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+          },
+        ],
+      };
+    });
+
+    const res = await compareRunes({ code_or_xml: TWO_SOCKET_BOW_XML, slot: "bow", execute: false, limit: 10 });
+    expect(res.best_damage_set).toBeUndefined();
+  });
+
+  it("skips multi-socket combos on locked (corrupted) items and items with socket-bound runes", async () => {
+    vi.spyOn(engine, "resolveEngine").mockReturnValue({ mode: "local", luajit: "luajit", src: "." });
+    const runOpSpy = vi.spyOn(engine, "runOp").mockResolvedValue({
+      base: { dps: 100_000, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+      empty_base: { dps: 96_000, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+      socket_count: 2,
+      has_bound_rune: true,
+      item_locked: true,
+      runes: [
+        {
+          name: "Perfect Iron Rune",
+          stats: { dps: 104_000, ehp: 20_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+        },
+      ],
+    });
+
+    const res = await compareRunes({ code_or_xml: TWO_SOCKET_BOW_XML, slot: "bow", execute: false, limit: 10 });
+    expect(runOpSpy).toHaveBeenCalledTimes(1);
+    expect(res.best_damage_set).toBeUndefined();
+  });
 });

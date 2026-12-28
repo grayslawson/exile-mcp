@@ -6,6 +6,7 @@ import { explainBuildCalc } from "./explainCalc.js";
 import { simulateMapClear } from "./mapClear.js";
 import { parsePobBuild, type ParsedPobBuild } from "./parser.js";
 import { analyzeBuildPatchImpact } from "./patchImpact.js";
+import { estimateWeaponRawCleanQ20Dps, resistViolations } from "./simulator.js";
 
 const FIXTURE_PATH = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -454,5 +455,39 @@ describe("additional edge cases (keystones, KB scan, evasion/reflect hazards)", 
     expect(evadeBrick.verdict).toBe("brick");
     expect(evadeBrick.dangers.some((d) => /cannot Evade/i.test(d.mod) && d.severity === "brick")).toBe(true);
     expect(evadeBrick.dangers.some((d) => /reflect/i.test(d.mod) && d.severity === "brick")).toBe(true);
+  });
+});
+
+describe("simulator ignored resists and PoB2 Item.lua Q20 weapon math", () => {
+  it("ignores resistances listed in ignored_resists (e.g. Doryani's Prototype Lightning)", () => {
+    const before = { fire: 75, cold: 75, lightning: -120 };
+    const after = { fire: 70, cold: 75, lightning: -150 };
+    expect(resistViolations(before, after)).toEqual([
+      "fire resist drops below cap: 75% -> 70%",
+      "lightning resist drops below cap: -120% -> -150%",
+    ]);
+    expect(resistViolations(before, after, ["LightningResist"])).toEqual([
+      "fire resist drops below cap: 75% -> 70%",
+    ]);
+    expect(resistViolations({ fire: 75, cold: 75, lightning: -120 }, { fire: 75, cold: 75, lightning: -160 }, ["LightningResist"])).toEqual([]);
+  });
+
+  it("applies and inverts quality and local % phys as two separate multipliers matching Item.lua", () => {
+    // base dmg avg = 100, aps = 1.5, localPhys = 100%, runePhys = 20%, quality = 10%
+    // raw avg = 100 * (1 + 1.2) * 1.1 = 242 -> raw pdps = 363
+    // clean Q20 = 100 * (1 + 1.0) * 1.2 * 1.5 = 360
+    const res = estimateWeaponRawCleanQ20Dps({
+      slot: "Weapon 1",
+      name: "Test Bow",
+      base: "Dualstring Bow",
+      rarity: "rare",
+      quality: 10,
+      runes: ["Perfect Iron Rune"],
+      implicits: [],
+      explicits: ["100% increased Physical Damage"],
+      raw: "Physical Dmg: 242-242\nAttacks per Second: 1.5",
+    });
+    expect(res.pdps).toBe(360);
+    expect(res.dps).toBe(360);
   });
 });
