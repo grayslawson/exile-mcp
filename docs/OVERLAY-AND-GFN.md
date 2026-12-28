@@ -13,7 +13,17 @@ The overlay is strictly passive and read-only:
 - **Never** modifies game files
 - **Never** sends keyboard or mouse input to PoE 2
 
-It only reads clipboard text after **you** press `Ctrl+C` / `Ctrl+Alt+C` (or paste `Ctrl+V` into the page) and reads `logs/Client.txt` strictly read-only.
+It only reads clipboard text after **you** press `Ctrl+C` / `Ctrl+Alt+C` while Path of Exile 2 is the foreground window (or paste `Ctrl+V` into the page) and reads `logs/Client.txt` strictly read-only.
+
+### Privacy & UX protections
+
+- **Foreground-only PoE 2 clipboard watching:** On Windows, the `WM_CLIPBOARDUPDATE` listener (and its polling fallback) checks the active foreground window before touching the clipboard. Non-PoE clipboard contents such as passwords or chats are never read, logged, or sent anywhere.
+- **Dynamic PoE 2-only hotkeys:** `Ctrl+Shift+O` and `Ctrl+Shift+A` are registered only while Path of Exile 2 or the overlay window is focused and unregistered when you Alt-Tab out, so they never hijack shortcuts in other apps.
+- **Persistent window anchor & session:** The overlay saves its screen edge/position anchor to `~/.exile-mcp/overlay-window.json` and clamps it inside the active monitor's work area on restart. Session reports and preferences (`autoCompareClipboard`, `autoHideOutsidePoe2`, `opacity`) save atomically to `~/.exile-mcp/overlay-session.json`. Click-through mode is intentionally never persisted so you cannot get locked out across restarts.
+- **Guarded `POST /api/overlay/mark-equipped`:** Records an `equip` entry in your session reports only after passing freshness and build checks: rejects missing comparisons (`no_recent_comparison`), switched builds (`different_build`), comparisons older than 15 minutes (`comparison_too_old`), duplicate clicks (`already_equipped`), and dual-ring comparisons without an explicit `Ring 1` or `Ring 2` slot (`slot_required`).
+- **Multi-drive `Client.txt` auto-discovery:** Automatically parses Steam `libraryfolders.vdf` across Windows, Linux, and Flatpak Steam installs (plus common Windows `C:`–`G:` and macOS paths) and selects the most recently modified `Client.txt`.
+- **Locale-agnostic zone detection:** Tracks both English `You have entered ...` lines and `[LOADING SCREEN] (<zone>) Duration = ...` lines so zone and hideout tracking works across non-English game clients.
+- **Anti-spoofing log parsing:** System log lines (`zone`, `level_up`, `death`, `trade_complete`) require the leading `: ` client prefix so player chat messages cannot fake zone entries, deaths, level-ups, or completed trades.
 
 ## Requirements
 
@@ -55,16 +65,17 @@ The launcher automatically forwards `Ctrl+C` / `Ctrl+Alt+C` item copies to `http
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+C` / `Ctrl+Alt+C` (in PoE 2) | Copies item tooltip; Windows launcher inspects it automatically |
+| `Ctrl+C` / `Ctrl+Alt+C` (in PoE 2) | Copies item tooltip; Windows launcher inspects it automatically only when PoE 2 is focused |
 | `Ctrl+V` (in browser HUD) | Inspects pasted item immediately |
-| `Ctrl+Shift+O` (Windows launcher) | Show / hide the overlay window |
+| `Ctrl+Shift+O` (PoE 2 or overlay focused) | Show / hide the overlay window |
+| `Ctrl+Shift+A` (PoE 2 or overlay focused) | Ask the AI advisory sidecar for a verdict on the current item |
 | `` ` `` (backtick, HUD focused) or `—` | Collapse / expand the HUD into a compact zone/level bar |
 
 ### Optional overlay environment variables
 
 | Variable | Purpose |
 | --- | --- |
-| `EXILE_MCP_CLIENT_TXT` | Override path to PoE 2 `logs/Client.txt` (auto-discovered on standard Windows Steam & Standalone installs) |
+| `EXILE_MCP_CLIENT_TXT` | Override path to PoE 2 `logs/Client.txt` (auto-discovered via Steam `libraryfolders.vdf`, multi-drive Windows paths, macOS, Linux, and Flatpak) |
 | `EXILE_MCP_POB_BUILDS_DIR` | Override directory scanned for local PoB2 `.xml` builds |
 | `EXILE_MCP_LIVE_COMPS` | Set `0` to disable live Trade2 comp fetching when the live-comps toggle is enabled |
 
@@ -100,10 +111,10 @@ Because GeForce NOW streams PoE 2 from a cloud VM, a local clipboard watcher or 
 GeForce NOW cannot read custom `.filter` files from your local `Documents` folder or play custom local sound files. Generate or heal a filter using built-in PoE 2 sounds and compact formatting ready for GGG's cloud filter sync:
 
 ```sh
-# Generate a new GFN-safe PoE 2 1.0.0c loot filter
+# Generate a new GFN-safe PoE 2 1.0.1 loot filter
 npx -y exile-mcp@latest filter generate --strictness strict --theme obsidian_gold --gfn --compact --gfn-sound-mode builtin
 
-# Heal & convert an existing .filter for 1.0.0c + GeForce NOW
+# Heal & convert an existing .filter for 1.0.1 + GeForce NOW
 npx -y exile-mcp@latest filter restyle --filter @myfilter.filter --heal-deprecated --gfn --compact --gfn-sound-mode builtin
 ```
 

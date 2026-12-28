@@ -79,6 +79,15 @@ The first cold calculation for a build takes ~10 seconds; subsequent batched ops
 | `LUAJIT` | `luajit` on `PATH` (or Scoop/Winget/Choco) | Path to the `luajit` executable |
 | `POB_ENGINE_URL` | _(unset)_ | Optional HTTP `services/pob-engine` URL (`POST /op`) instead of local LuaJIT |
 
+## Built-in audit & simulation guards
+
+Whether you use static audits or the headless LuaJIT engine, `exile-mcp` applies several PoB2 `1.0.1` accuracy checks:
+
+- **Barrage cooldown upper-bound detection:** PoB2 counts `Barrage` repeats on every shot of your main skill and ignores its cooldown. The engine helper recalculates DPS with `Barrage` disabled (`dps_without_barrage`), and `poe2_pob_audit` flags `barrage_cooldown_inflation` whenever that value is below 98% of headline DPS so you know sustained DPS sits between the two.
+- **`ignored_resists` (CI / Doryani's):** Chaos Inoculation (`ChaosResist`) and resistance-ignoring setups such as Doryani's Prototype (`LightningResist`) are tracked in `ignored_resists` and treated as capped during audits so you do not get false resistance-gap warnings.
+- **Bound & corrupted rune guards:** Before simulating rune swaps, `ops.lua` checks `isSocketBound` and locked item states (`corrupted`, `sanctified`, `mirrored`). It refuses to replace socket-bound runes and blocks inserting runes into locked items unless the rune explicitly allows it (`canSocketInCorruptedSanctified`).
+- **XML load-resilience shields:** `escapeQuotedGtInXmlTags` escapes bare `>` inside quoted XML tag attributes (skipping comments, CDATA, and `<Notes>`) so labels like `label="DPS > 100k"` cannot prematurely close tags during parsing. After `loadBuildFromXML`, `findDroppedItems` compares the XML `<Items>` list against `build.itemsTab.items` and reports any items that PoB2 silently dropped.
+
 ## Supported build inputs
 
 PoB2 tools accept:

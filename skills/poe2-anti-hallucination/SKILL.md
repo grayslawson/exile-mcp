@@ -52,6 +52,13 @@ Before stating any PoE2 mechanic, crafting rule, or glossary term from memory, v
 - **Removed 1.0.0 Support Gems**: Never recommend removed or replaced supports from earlier patches — `Cold Penetration`, `Fire Penetration`, and `Lightning Penetration` were unified into **`Elemental Penetration`**; **`Glaciation`** was replaced by **`Freeze`**; **`Volatility`**, **`Ballistics`** (`ProjectileAccelerationSupportThree`), `Catharsis`, `Armour Break I–III`, `Bleed I–IV`, `Poison I–III`, `Pinpoint Critical`, `Inexorable Critical I–II`, `Alignment I–III`, `Admixture`, `Brutus' Brain`, `Catha's Brilliance`, `Syzygy`, `Blindside`, `Branching Fissures`, `Incision`, and `Rapid Attacks III` are removed.
 - **NEVER trust PoB2's local `Data/Gems.lua` to verify whether a gem exists in-game**: PoB2 retains removed/legacy gems in `Data/Gems.lua` for backwards compatibility with older build imports. **ALWAYS** verify support gems against `exile-mcp`'s `poe2_pob_supports` / `POE2_REMOVED_SUPPORTS_1_0` / `POE2_SUPPORT_CATALOG` before recommending any support gem.
 
+## PoE2 1.0.1 Calculation & Trade2 URL Guardrails
+
+- **Runic Ward**: Already counted in PoB2 EHP — NEVER add `Runic Ward` on top of EHP again.
+- **Barrage DPS**: PoB2 `Barrage` DPS ignores cooldown and repeats every shot — treat it as an upper bound, not sustained DPS.
+- **Uncalculated Mods & Supports**: Mods/supports marked `not_calculated` or `condition_off` must NEVER be called weak or zero-effect from their PoB2 delta alone; state the missing calculation or inactive condition.
+- **Trade2 URLs**: Copy `pathofexile.com/trade2` URLs verbatim from tool output — NEVER retype, shorten, decode, or edit `?q=`.
+
 ## Player-Natural Glossary Rules
 
 - Write currency amounts in lowercase short form after numbers: `12 div`, `340 ex`, `5 chaos`, `3 annuls`.

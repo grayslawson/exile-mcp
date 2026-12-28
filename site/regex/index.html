@@ -94,9 +94,9 @@
   <main id="main" class="tool-page">
     <div class="wrap">
       <div class="tool-head">
-        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0.1 · Zero-Backend Browser Compiler</p>
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0.1 · Browser Compiler</p>
         <h1>Waystone &amp; Tablet <span class="accent-gold">Regex Compiler</span></h1>
-        <p class="tool-sub">Runs the exact <code>exile-mcp</code> TypeScript compiler in your browser with <code>poe2.re</code>-compatible quoting (<code>"!tok1|tok2"</code>), 0-false-positive verification against Waystone headers, and shareable URL state.</p>
+        <p class="tool-sub">Runs the same <code>exile-mcp</code> TypeScript compiler in your browser with <code>poe2.re</code>-compatible quoting (<code>"!tok1|tok2"</code>), verifies 0 false positives against Waystone headers, and stores your settings in the URL.</p>
       </div>
 
       <div class="tool-grid">
@@ -150,7 +150,7 @@
                   <label class="check-pill"><input type="checkbox" id="ws-uncorr"> Uncorrupted</label>
                   <label class="check-pill"><input type="checkbox" id="ws-corr"> Corrupted</label>
                   <label class="check-pill"><input type="checkbox" id="ws-r10"> Round numbers down to 10</label>
-                  <label class="check-pill"><input type="checkbox" id="ws-opt" checked> Optimize tokens (0-FP)</label>
+                  <label class="check-pill"><input type="checkbox" id="ws-opt" checked> Optimize tokens (0 false positives)</label>
                 </div>
               </div>
 
@@ -211,7 +211,7 @@
         <div class="bezel-core cta-inner">
           <div>
             <h3>Run it inside Claude, Cursor, Codex, or your terminal</h3>
-            <p class="tool-sub" style="font-size:0.9rem;margin-top:0.3rem;">Plus mid-craft keeper protection, Trade2 comp receipts, and PoB2 upgrades — free &amp; GGG ToS-safe.</p>
+            <p class="tool-sub" style="font-size:0.9rem;margin-top:0.3rem;">Plus mid-craft keeper protection, live Trade2 comps, and PoB2 upgrades. Free and GGG ToS-safe.</p>
           </div>
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;">
             <span class="cta-cmd"><code>npx -y exile-mcp@latest init</code><button type="button" id="btn-copy-install">Copy</button></span>

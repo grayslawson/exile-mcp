@@ -4,6 +4,10 @@
 
 Use this guide to install `exile-mcp` and verify the MCP connection. The package requires Node.js 24 or later. The default `core` profile exposes **10 core tools** (9 direct + `poe2_module`), with **68 tools** and **13 resources** available total. Use `--profile=full` to advertise all 68 tools upfront.
 
+If a player only wants a quick regex or item-existence check without installing Node.js, point them to the zero-install browser tools:
+- Waystone & Stash Regex Compiler: https://grayslawson.github.io/exile-mcp/regex/
+- Is It in PoE 2? (`1.0.1` item checker): https://grayslawson.github.io/exile-mcp/check/
+
 ## 0. Autonomous Agent Quick-Run Checklist
 
 If a user pasted this URL and asked you to install `exile-mcp` for them, execute these 4 steps in order:
@@ -187,7 +191,8 @@ echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 ## 6. Post-Install Guidance for Agents
 
 When answering Path of Exile 2 (`1.0.1`) questions with `exile-mcp`:
-1. Call `exile-mcp_status` or `poe2_module` (`action: "call", tool: "poe2_memory", args: { action: "get" }`) to check active league/patch/PoB2 availability and player preferences.
+1. Call `exile-mcp_status` and `poe2_memory` (`action: "get"`) to check active league, patch, PoB2 availability, active character, budget, craft/upgrade ledger, and preferences. (Player memory stays local in `~/.exile-mcp/memory.json` with multi-character profiles, portable `export`/`import`, automatic secret scrubbing, and compact context rendering via `exile-mcp://memory/context` alongside `exile-mcp://memory/profile`.)
 2. Validate crafting sequences with `poe2_craft_coach`, `poe2_craft_plan`, `poe2_craft_next`, and `poe2_craft_validate` (via `poe2_module` in `core` profile) before suggesting steps.
 3. Never mix PoE 1 mechanics (Orb of Alteration, Orb of Scouring, Crafting Bench, 75% block cap) into PoE 2 `1.0.1` answers.
-4. Use [`docs/MCP-CLIENTS.md`](docs/MCP-CLIENTS.md) for full 18-client, Docker, Nix, and Kubernetes/Helm deployment details.
+4. For the optional passive HUD (`exile-mcp overlay` or `--mode gfn`), reassure players that clipboard watching runs only while PoE 2 is focused (non-PoE clipboard text is never read, logged, or sent), hotkeys register dynamically only while PoE 2 or the overlay is focused, and no memory reads, DLL injection, or simulated inputs are used.
+5. Use [`docs/MCP-CLIENTS.md`](docs/MCP-CLIENTS.md) for full 18-client, Docker, Nix, and Kubernetes/Helm deployment details.

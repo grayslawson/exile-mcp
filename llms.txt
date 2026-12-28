@@ -1,12 +1,17 @@
 # exile-mcp
 
-> Standalone, MIT-licensed Path of Exile 2 (1.0.1 — Conquerors of Wraeclast) MCP server (`v1.0.0`), CLI, and SDK adapter kit with 68 MCP tools (10 core + `poe2_module` progressive disclosure), 13 resources (8 data + 5 MCP App UI cards), 6 prompts, and zero runtime npm dependencies (`Node >=24`).
+> Standalone, MIT-licensed Path of Exile 2 (1.0.1, Conquerors of Wraeclast) MCP server (`v1.0.0`), CLI, and SDK adapter kit with 68 MCP tools (10 core + `poe2_module` progressive disclosure), 13 resources (8 data + 5 MCP App UI cards), 6 prompts, and zero runtime npm dependencies (`Node >=24`).
 
-`exile-mcp` provides deterministic PoE2 `1.0.1` Bellman SSP MDP crafting plans (`4t ssp_mdp + 5th-mod Desecrate`), `Ctrl+C` mid-craft coaching (`poe2_craft_coach` / `poe2_craft_next`), headless Path of Building 2 audits, stat weights, and Buy-vs-Craft upgrade roadmaps, 0-false-positive `poe2.re` regex compilation, `1.0.1` / GFN-safe loot filter generation and auditing, zero-rate-limit Trade2 URLs, rate-limit-safe Trade2 comp pricing, live `poe.ninja` / `poe2scout` meta and currency prices, and 52+ YouTube creator RSS feeds.
+`exile-mcp` handles PoE2 `1.0.1` crafting plans (`4t ssp_mdp + 5th-mod Desecrate`), `Ctrl+C` mid-craft coaching (`poe2_craft_coach` / `poe2_craft_next`), headless Path of Building 2 audits, stat weights, and Buy-vs-Craft upgrade roadmaps, clean `poe2.re` regexes (0 false positives), `1.0.1` and GeForce NOW loot filter generation and healing, Trade2 URL building and rate-limit-safe comp pricing, live `poe.ninja` / `poe2scout` meta and currency prices, and 52+ YouTube creator RSS feeds.
+
+## Zero-Install Browser Tools
+
+- [Waystone & Stash Regex Compiler](https://grayslawson.github.io/exile-mcp/regex/): Compile `poe2.re`-compatible regexes under PoE 2's character cap with 0 false positives. No account or CLI required.
+- [Is It in PoE 2?](https://grayslawson.github.io/exile-mcp/check/): Quickly check whether a currency, omen, essence, or bench still exists in PoE 2 `1.0.1` or was removed from PoE 1 / Early Access.
 
 ## Quickstart
 
-- Stdio MCP server (default `core` profile — 10 tools including `poe2_memory` and `poe2_module`): `npx -y exile-mcp@latest`
+- Stdio MCP server (default `core` profile, 10 tools including `poe2_memory` and `poe2_module`): `npx -y exile-mcp@latest`
 - Expose all 68 tools directly without progressive disclosure: `npx -y exile-mcp@latest --profile=full`
 - One-command client setup (Cline, Claude Code, Cursor, VS Code, Windsurf, Codex, Roo Code, Antigravity, T3 Code, etc.): `npx -y exile-mcp@latest init --cline` (or `--all`)
 - Streamable HTTP + OpenAPI 3.1.0 REST: `npx -y exile-mcp@latest --http --port=8091 --token=<secret>`
@@ -30,7 +35,7 @@
 - **Trade2 price checker & dump tabs:** *"What is this rare ring worth right now?"* → `poe2_price_item` / `poe2_price_batch` (seller-deduped Trade2 comps, dilution guard, zero fake prices — returns direct Trade2 links when comps are thin).
 - **Waystone regex & loot filter healer:** *"Give me a <=50 char CI Waystone regex"* → `poe2_regex` (0 false positives, `poe2.re` compatible), `poe2_filter_audit` / `poe2_filter_restyle` (heals `1.0.1` renamed/removed `BaseType`s, GFN cloud-safe).
 - **Path of Building (PoE2) upgrades:** *"What is my best upgrade under 100 div?"* → `poe2_pob_audit`, `poe2_upgrade_efficiency`, `poe2_pob_roadmap` (real LuaJIT engine deltas when configured; honest `unavailable` otherwise).
-- **GeForce NOW & cloud gaming:** Passive tokenized Steam Overlay (`Shift+Tab`) HUD via `exile-mcp overlay --mode gfn` + GFN-safe compact loot filter export.
+- **GeForce NOW & passive overlay:** Local HUD (`exile-mcp overlay`) with foreground-only PoE 2 clipboard watching (non-PoE clipboard text is never read, logged, or sent), dynamic PoE 2-only hotkeys, plus tokenized Steam Overlay (`Shift+Tab`) mode via `exile-mcp overlay --mode gfn` and GFN-safe compact loot filters.
 
 ## 68 MCP Tools (10 Core + `poe2_module` Progressive Disclosure)
 
@@ -46,7 +51,7 @@ By default (`--profile=core` / `EXILE_MCP_PROFILE=core`), `exile-mcp` exposes **
 - `poe2_pob_audit` — PoB2 dewatering audit (supports PoB code/XML, `pobb.in`/`pob.codes`/`poe.ninja-pob`/Maxroll URLs, local files), bottlenecks, and config flags
 - `poe2_price_item` — Live Trade2 comp pricer with dilution guard, outlier-stripped quartiles, live Currency Exchange conversion, and heuristic fallback
 - `poe2_trade_search` — Rate-limit-safe live PoE2 Trade2 search (`X-Rate-Limit-*` pacing, 10-item fetch batching, disk cache) with `clean_q20_dps` and `direct_url`
-- `poe2_memory` — 100% local PoE2 player memory (`~/.exile-mcp/memory.json`, never sent to telemetry) for league, PoB XML path, filter path, budget, goals, and preferences
+- `poe2_memory` — Local PoE2 player memory (`~/.exile-mcp/memory.json`, schema v2, never sent to telemetry): multi-character profiles (`switch_character`, `list_characters`), craft ledger (`record_craft`) and upgrade ledger (`record_upgrade`), portable `export`/`import` (optional `strip_paths`), and automatic secret scrubbing (`POESESSID`, `Bearer` tokens, credentials, bare 32+ hex tokens)
 - `poe2_module` — Progressive disclosure dispatcher (`action`: `list` | `search` | `describe` | `call` | `batch`) for discovering and invoking any of the 68 tools across 8 modules
 
 ### All 68 Tools under `poe2_module` by Module
@@ -62,7 +67,7 @@ By default (`--profile=core` / `EXILE_MCP_PROFILE=core`), `exile-mcp` exposes **
 
 ## 13 MCP Resources & 6 Prompts
 
-- **8 Data Resources:** `exile-mcp://mechanics/1.0`, `exile-mcp://rules/anti-hallucination`, `exile-mcp://glossary`, `exile-mcp://waystone-hazards`, `exile-mcp://mod-pools`, `exile-mcp://builds/1.0`, `exile-mcp://memory/profile`, `exile-mcp://tools/guide` (long-form tool notes moved out of `tools/list`)
+- **8 Data Resources:** `exile-mcp://mechanics/1.0`, `exile-mcp://rules/anti-hallucination`, `exile-mcp://glossary`, `exile-mcp://waystone-hazards`, `exile-mcp://mod-pools`, `exile-mcp://builds/1.0`, `exile-mcp://memory/profile` (with compact plain-text context helper `exile-mcp://memory/context` for multi-character profile, active crafts, recent upgrades, and notes), `exile-mcp://tools/guide` (long-form tool notes moved out of `tools/list`)
 - **5 MCP App UI Cards (`text/html;profile=mcp-app`):** `exile-mcp://ui/craft-card`, `exile-mcp://ui/price-card`, `exile-mcp://ui/batch-price-card`, `exile-mcp://ui/peer-diff-card`, `exile-mcp://ui/filter-diff-card`
 - **6 Guided Prompts:** `plan-craft`, `mid-craft-coach`, `audit-build`, `waystone-regex`, `league-start-plan`, `hype-breakout-scan`
 

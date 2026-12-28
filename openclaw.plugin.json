@@ -1,8 +1,8 @@
 {
   "id": "exile-mcp",
-  "name": "ExileMcp — PoE2 1.0 Intelligence",
+  "name": "exile-mcp — PoE 2 (1.0.1)",
   "version": "1.0.0",
-  "description": "Standalone Path of Exile 2 (1.0) crafting MDP solver, mid-craft Ctrl+C advisor, PoB2 build auditor & upgrade roadmap, verified 0-FP regex compiler, Trade2 URL builder, and live meta/price MCP plugin.",
+  "description": "Standalone Path of Exile 2 (1.0.1) MCP plugin (68 tools, 10 core): crafting calculator, mid-craft Ctrl+C coach, live Trade2 price checker, PoB2 build audits & upgrade roadmap, clean waystone regex (0 false positives), and loot filter healer.",
   "author": "Grayswandir",
   "license": "MIT",
   "homepage": "https://github.com/grayslawson/exile-mcp",

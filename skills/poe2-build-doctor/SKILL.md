@@ -16,14 +16,22 @@ Follow `poe2-anti-hallucination` for the full 1.0 mechanics table and copy rules
 ## Core Workflow
 
 1. **Pinnacle Boss Dewatering Audit & Passive Tree Decoding**:
+   - Check active character context with `poe2_memory({ action: "get" })` (switch via `switch_character` if auditing an alt); never log compared builds or candidate upgrades as owned gear.
    - Call `poe2_pob_audit` (accepts PoB2 codes, XML, `pobb.in`, `poe.ninja` URLs, or local `.pob`/`.xml` files) to surface inflation flags, `campaign_checklist` (+100 Spirit, +30% Ele Res, +20 Life, +24 Weapon Set points), and `config_warnings`.
+   - Explicitly inspect and report:
+     - `barrage_cooldown_inflation` (`dps_without_barrage`): PoB2 repeats `Barrage` on every shot and ignores cooldown; report raw Barrage DPS as an upper bound, not sustained DPS.
+     - `darkness_rage_conflict` / `darkness_rage_dormant_trigger`: Darkness disables or breaks active Rage setups.
+     - `resist_inversion_anti_synergy` (`ignored_resists`): penetration, exposure, or curses paired with resist inversion/ignore waste or invert DPS.
+     - `conditional_padding_support`: conditional-uptime supports receive a null discount and require PoB2 engine sim.
+     - `sheet_dps_unreliable`: surface whenever set, and never treat `Runic Ward` as bonus EHP beyond PoB2's existing EHP total.
    - Call `poe2_pob_tree` to decode Keystones, class-switchable Notables, Ascendancy points, and Jewel Sockets, plus `poe2_pob_tree_next` for ranked next nodes (Jewel Sockets and Keystones require global passive points, not Weapon Set branches; if `calculation: "pathing_only"`, report paths only).
-   - Call `poe2_anoint_plan` (if `calculation: "candidates_only"`, do not present as a DPS ranking; note `inherited_from_0_5_verify_in_game` provenance) and `poe2_rune_compare` for local-mod-aware Rune/Soul Core comparisons.
+   - Call `poe2_anoint_plan` (if `calculation: "candidates_only"`, do not present as a DPS ranking; note `inherited_from_0_5_verify_in_game` provenance) and `poe2_rune_compare` for local-mod-aware Rune/Soul Core comparisons. Check `replaced_rune_bound` (socket-bound runes cannot be overwritten) and `item_locked` (corrupted/sanctified/mirrored items restrict socketing).
    - Call `poe2_jewel_recommend` to audit socketed jewels (1.0-removed mods, dead Life on CI, Limited-to-1 conflicts) and simulate upgrades; call `poe2_whatif` to batch-test gear, passive, support, jewel, or config changes; call `poe2_meta_snapshot` (`code_or_xml`) to benchmark against ladder peers; call `poe2_upgrade_efficiency` for `% DPS / EHP per div` across slots.
-   - Compare raw sheet DPS vs `dewatered_dps` (explicitly noting `dewatered_dps` is a **heuristic config-discounted boss DPS estimate**, not a full PoB boss simulation) and present the top-5 ranked bottlenecks.
+   - Compare raw sheet DPS vs `dewatered_dps` (noting `dewatered_dps` is a **heuristic config-discounted boss DPS estimate**, not a full PoB boss simulation) and present the top-5 ranked bottlenecks.
 
 2. **Legal Support Gems & Spirit Optimization**:
    - Call `poe2_pob_supports` (pass `skill_name` such as `"Snipe"`, `"Herald of Ice"`, or `"Ice Shot"` for secondary skills) to check per-skill/same-family uniqueness and the **1-copy-per-character Lineage Support** cap (standard tiered supports work across multiple skills; `+5` Str/Dex/Int per support) and rank legal Tier 1–5 + Lineage upgrades.
+   - **Never call uncalculated supports "0% DPS" or "safe to drop"**: inspect `nothing_calculated`, `not_calculated`, and unticked/utility (`condition_off`) flags, and report what PoB2 could not compute.
    - **Herald of Ice + Elemental Focus**: `Herald of Ice` explosion cannot freeze in 1.0.0 -> **`Elemental Focus` (+25% more)** is optimal unless using `Polcirkeln` or `Herald of Thunder` shock-chaining.
    - **Auto-Scaled Granted Skills**: Ascendancy/weapon-granted skills (`Mirage Deadeye`, `Bow Shot`, `Shattering Spite`, `Elemental Storm`) scale sockets automatically with level and **CANNOT take Jeweller's Orbs**.
    - **Quiver `+1` Projectile Cap**: Quivers cap at **`+1` to Level of all Projectile Skills** (`+2` is unobtainable).
@@ -31,7 +39,7 @@ Follow `poe2-anti-hallucination` for the full 1.0 mechanics table and copy rules
    - Call `poe2_pob_spirit` with `code_or_xml` (`max_spirit`, `objective`: `balanced | dps | ehp`) to optimize Spirit reservations and find the next Spirit breakpoint.
 
 3. **Resistance/Attribute Gaps & Upgrade Roadmap**:
-   - Call `poe2_pob_fix_gaps` (minimal Runes/Soul Cores for 75% Ele Res, Chaos Res, and Str/Dex/Int), `poe2_pob_roadmap` (`0.5 div`, `2 div`, `10 div`, `50+ div`), `poe2_pob_compare` (including Gold respec cost), `poe2_trade_upgrade` / `poe2_trade_url` (handles Subterfuge Mask, CI, and Kalandra's Touch), and `poe2_filter_audit` (protects equipped crafting bases).
+   - Call `poe2_pob_fix_gaps` (minimal Runes/Soul Cores for 75% Ele Res, Chaos Res, and Str/Dex/Int), `poe2_pob_roadmap` (`0.5 div`, `2 div`, `10 div`, `50+ div`, reporting `budgetFitProb` and `conservativeCostDiv`), `poe2_pob_compare` (including Gold respec cost), `poe2_trade_upgrade` / `poe2_trade_url` (copy returned URLs verbatim; never edit `?q=`; handles Subterfuge Mask, CI, and Kalandra's Touch), and `poe2_filter_audit` (protects equipped crafting bases).
    - Offer `poe2_submit_feedback` (only when the user agrees) if a calculation hits a bug or 1.0 data gap.
 
 ## Build & Defence 1.0.0 Guardrails

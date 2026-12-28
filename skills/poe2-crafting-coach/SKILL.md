@@ -15,14 +15,17 @@ Follow `poe2-anti-hallucination` for the full 1.0 mechanics table and player-nat
 
 ## Core Workflow
 
-1. **Pre-craft planning**:
+1. **Pre-craft planning & active craft ledger**:
+   - Check `poe2_memory({ action: "get" })` (or `exile-mcp://memory/context`) for active crafts, character budget, and bailout limits; switch characters via `switch_character` if the user mentions an alt.
    - Call `poe2_craft_sweetspot` first to check if a lower item level avoids mod-pool dilution before recommending ilvl 82+ bases.
-   - Call `poe2_craft_plan` (`base`, `ilvl`, `targets`, optional `buy_exalted`) for the optimal MDP plan, `p10 / p50 / p80 / p95` cost quantiles in ex, `bailout_exalted`, and `CRAFT` / `BUY` / `BORDERLINE` verdict.
-   - Call `poe2_trade_url` for base and finished comparison links.
+   - Call `poe2_craft_plan` (`base`, `ilvl`, `targets`, optional `buy_exalted`) for the optimal MDP plan, `p10 / p50 / p80 / p95` cost quantiles in ex, `bailout_exalted`, 3-to-1 Reforging Bench recovery (`3 bricked bases -> 1 fresh base` net base cost), and `CRAFT` / `BUY` / `BORDERLINE` verdict.
+   - Call `poe2_trade_url` for base and finished comparison links, and copy returned URLs verbatim (never edit `?q=`).
+   - Record an active craft via `poe2_memory({ action: "record_craft", base, ilvl, target_mods, spent_div, bailout_div })` when the player starts crafting; update `add_spent_div` / `status` as they roll.
 
 2. **Mid-craft `Ctrl+C` coaching**:
-   - Call `poe2_parse_item` on pasted tooltip text to confirm rarity, ilvl, fractured/desecrated lines, and quality.
+   - Call `poe2_parse_item` on pasted tooltip text (automatically strips `\u200B` zero-width characters and normalizes thousands/decimal commas such as `1,234` and `1,29`) to confirm rarity, ilvl, fractured/desecrated lines, and quality.
    - Call `poe2_craft_next` for open affixes, matched vs missing targets, collateral risk, and bailout EV, or `poe2_craft_coach` for step-by-step rules-validated coaching with Greater vs Perfect Exalted Orb odds comparisons.
+   - When evaluating sunk-cost bailouts, factor in **3-to-1 Reforging Bench** recovery on bricked bases (enabled by default in recovery math) before recommending scrapping or buying finished gear.
    - Call `poe2_entity` to verify exact bundled base/mod-tier data, `poe2_craft_validate` before recommending any custom multi-step craft sequence, and `poe2_craft_odds` when comparing specific orbs (`exalt`, `exalt_greater`, `exalt_perfect`, `chaos_greater`, `chaos_perfect`) or Omens (`sinistral_exaltation`, `dextral_exaltation`, `greater_exaltation`, `sinistral_annulment`, `dextral_annulment`). In core mode, access non-core tools via `poe2_module`.
 
 ## Crafting-Specific 1.0.0 Guardrails
