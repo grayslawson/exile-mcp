@@ -39,7 +39,9 @@ export interface McpTaskMetadata {
   createdAt: string;
   lastUpdatedAt: string;
   ttl: number;
+  ttlMs: number;
   pollInterval: number;
+  pollIntervalMs: number;
   progress?: number;
 }
 
@@ -154,7 +156,9 @@ function toMetadata(entry: InternalTaskEntry): McpTaskMetadata {
     createdAt: entry.createdAt,
     lastUpdatedAt: entry.lastUpdatedAt,
     ttl: entry.ttl,
+    ttlMs: entry.ttl,
     pollInterval: entry.pollInterval,
+    pollIntervalMs: entry.pollInterval,
   };
   if (entry.progress !== undefined) {
     meta.progress = entry.progress;

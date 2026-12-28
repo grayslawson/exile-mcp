@@ -65,7 +65,19 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     expect(await handle({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 99 } })).toBeNull();
     expect(await handle({ jsonrpc: "2.0", method: "ping" })).toBeNull();
     const templates = await handle({ jsonrpc: "2.0", id: 9, method: "resources/templates/list" });
-    expect(templates).toEqual({ jsonrpc: "2.0", id: 9, result: { resourceTemplates: [] } });
+    expect(templates).toMatchObject({
+      jsonrpc: "2.0",
+      id: 9,
+      result: {
+        ttlMs: 300_000,
+        cacheScope: "global",
+        resourceTemplates: [
+          { uriTemplate: "exile-mcp://mod-pool/{base}", mimeType: "application/json" },
+          { uriTemplate: "exile-mcp://entity/{kind}/{query}", mimeType: "application/json" },
+          { uriTemplate: "exile-mcp://mechanic/{topic}", mimeType: "application/json" },
+        ],
+      },
+    });
   });
 
   it("lists all 68 MCP tools", async () => {
@@ -3048,6 +3060,278 @@ describe("schema token budgets, grouped-arg backward compat, and compact-by-defa
     } finally {
       if (prev === undefined) delete process.env.EXILE_MCP_MAX_BYTES;
       else process.env.EXILE_MCP_MAX_BYTES = prev;
+    }
+  });
+
+  it("supports server/discover with concise instructions, completions, and io.modelcontextprotocol/ui capability", async () => {
+    const handle = createExileMcpMcpHandler();
+    const discover = await handle({ jsonrpc: "2.0", id: "disc-1", method: "server/discover" });
+    const result = discover?.result as {
+      supportedVersions: string[];
+      protocolVersion: string;
+      serverInfo: { name: string; version: string };
+      capabilities: {
+        tools: Record<string, unknown>;
+        resources: Record<string, unknown>;
+        prompts: Record<string, unknown>;
+        completions: Record<string, unknown>;
+        extensions: Record<string, unknown>;
+      };
+      instructions: string;
+    };
+    expect(result.protocolVersion).toBe("2026-07-28");
+    expect(result.supportedVersions).toEqual(expect.arrayContaining(["2026-07-28", "2025-11-25", "2024-11-05"]));
+    expect(result.serverInfo).toEqual({ name: "exile-mcp", version: EXILE_MCP_VERSION });
+    expect(result.capabilities.completions).toEqual({});
+    expect(result.capabilities.extensions["io.modelcontextprotocol/ui"]).toEqual({
+      mimeTypes: ["text/html;profile=mcp-app"],
+    });
+    expect(result.instructions.length).toBeLessThanOrEqual(550);
+    expect(result.instructions).toContain("exile-mcp://rules/anti-hallucination");
+    expect(result.instructions).toContain("exile-mcp://tools/guide");
+    expect(result.instructions).toContain("update_available");
+    expect(result.instructions).toContain("poe2_memory({ action: 'get' })");
+    expect(result.instructions).toContain("say it is unverified");
+    expect(checkPoe2Copy(result.instructions)).toEqual({ ok: true, issues: [] });
+
+    const init = await handle({ jsonrpc: "2.0", id: "init-ui", method: "initialize" });
+    const initCaps = (init?.result as { capabilities: { completions: unknown; extensions: Record<string, unknown> } }).capabilities;
+    expect(initCaps.completions).toEqual({});
+    expect(initCaps.extensions["io.modelcontextprotocol/ui"]).toEqual({
+      mimeTypes: ["text/html;profile=mcp-app"],
+    });
+  });
+
+  it("rejects unsupported _meta protocolVersion with -32022 and honors stateless _meta clientCapabilities per request", async () => {
+    const handle = createExileMcpMcpHandler();
+    const badProto = await handle({
+      jsonrpc: "2.0",
+      id: "bad-proto",
+      method: "tools/list",
+      params: {
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "1999-01-01",
+        },
+      },
+    });
+    expect(badProto?.error?.code).toBe(-32022);
+    expect((badProto?.error?.data as { supportedVersions: string[] }).supportedVersions).toContain("2026-07-28");
+
+    // Stateless request with _meta clientCapabilities (no prior initialize) honors both elicitation and UI
+    const statelessWithCaps = await handle({
+      jsonrpc: "2.0",
+      id: "stateless-caps",
+      method: "tools/call",
+      params: {
+        name: "poe2_craft_plan",
+        arguments: { base: "Rings", ilvl: 82, targets: ["maximum Life"], sims: 100 },
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientCapabilities": {
+            elicitation: { form: {} },
+            extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } },
+          },
+        },
+      },
+    });
+    const res1 = statelessWithCaps?.result as {
+      content: Array<{ text: string }>;
+      structuredContent: { elicitation_hint?: { supported: boolean; request?: { method: string } } };
+    };
+    expect(res1.structuredContent.elicitation_hint?.supported).toBe(true);
+    expect(res1.structuredContent.elicitation_hint?.request?.method).toBe("elicitation/create");
+    expect(JSON.parse(res1.content[0]!.text)).toHaveProperty("ui_card");
+
+    // Subsequent request without _meta does NOT inherit stateless per-request capabilities
+    const followUp = await handle({
+      jsonrpc: "2.0",
+      id: "stateless-clean",
+      method: "tools/call",
+      params: {
+        name: "poe2_craft_plan",
+        arguments: { base: "Rings", ilvl: 82, targets: ["maximum Life"], sims: 100 },
+      },
+    });
+    const res2 = followUp?.result as {
+      content: Array<{ text: string }>;
+      structuredContent: { elicitation_hint?: unknown };
+    };
+    expect(res2.structuredContent.elicitation_hint).toBeUndefined();
+    expect(JSON.parse(res2.content[0]!.text)).not.toHaveProperty("ui_card");
+  });
+
+  it("returns string error text in tasks/result when an async task fails", async () => {
+    const handle = createExileMcpMcpHandler();
+    const created = await handle({
+      jsonrpc: "2.0",
+      id: "task-start",
+      method: "tools/call",
+      params: {
+        name: "nonexistent_async_tool",
+        arguments: {},
+        task: { ttl: 5000 },
+      },
+    });
+    const taskId = (created?.result as { task: { taskId: string } }).task.taskId;
+    const taskRes = await handle({
+      jsonrpc: "2.0",
+      id: "task-res",
+      method: "tasks/result",
+      params: { taskId, wait: true },
+    });
+    const out = taskRes?.result as { isError: boolean; content: Array<{ type: string; text: unknown }> };
+    expect(out.isError).toBe(true);
+    expect(typeof out.content[0]?.text).toBe("string");
+    expect(String(out.content[0]?.text)).toContain("Unknown tool: nonexistent_async_tool");
+  });
+
+  it("adds ttlMs and cacheScope hints to list responses", async () => {
+    const handle = createExileMcpMcpHandler();
+    for (const method of ["tools/list", "resources/list", "resources/templates/list", "prompts/list"]) {
+      const res = await handle({ jsonrpc: "2.0", id: `cache-${method}`, method });
+      expect(res?.result).toMatchObject({ ttlMs: 300_000, cacheScope: "global" });
+    }
+  });
+
+  it("routes all 3 parameterized resource templates in resources/read", async () => {
+    const handle = createExileMcpMcpHandler();
+
+    const poolRes = await handle({
+      jsonrpc: "2.0",
+      id: "tpl-pool",
+      method: "resources/read",
+      params: { uri: "exile-mcp://mod-pool/Breach%20Ring" },
+    });
+    const poolText = (poolRes?.result as { contents: Array<{ uri: string; mimeType: string; text: string }> }).contents[0]!;
+    expect(poolText.mimeType).toBe("application/json");
+    const poolJson = JSON.parse(poolText.text) as { resolved_class: string; mods: unknown[] };
+    expect(poolJson.resolved_class).toBeTruthy();
+    expect(Array.isArray(poolJson.mods)).toBe(true);
+
+    const entityRes = await handle({
+      jsonrpc: "2.0",
+      id: "tpl-entity",
+      method: "resources/read",
+      params: { uri: "exile-mcp://entity/gem/Spark" },
+    });
+    const entityJson = JSON.parse(
+      (entityRes?.result as { contents: Array<{ text: string }> }).contents[0]!.text,
+    ) as { results: Array<{ kind: string; name: string }> };
+    expect(entityJson.results.some((r) => r.kind === "gem" && r.name.toLowerCase().includes("spark"))).toBe(true);
+
+    const mechRes = await handle({
+      jsonrpc: "2.0",
+      id: "tpl-mech",
+      method: "resources/read",
+      params: { uri: "exile-mcp://mechanic/block-glancing-deflection" },
+    });
+    const mechJson = JSON.parse(
+      (mechRes?.result as { contents: Array<{ text: string }> }).contents[0]!.text,
+    ) as { mechanic: { id: string } };
+    expect(mechJson.mechanic.id).toBe("block-glancing-deflection");
+
+    const badEntity = await handle({
+      jsonrpc: "2.0",
+      id: "tpl-bad",
+      method: "resources/read",
+      params: { uri: "exile-mcp://entity/not_a_real_kind/Spark" },
+    });
+    expect(badEntity?.error?.code).toBe(-32602);
+
+    const badPool = await handle({
+      jsonrpc: "2.0",
+      id: "tpl-bad-pool",
+      method: "resources/read",
+      params: { uri: "exile-mcp://mod-pool/%E0%A4%A" },
+    });
+    expect(badPool?.error?.code).toBe(-32602);
+  });
+
+  it("handles completion/complete for prompt and resource template arguments with 20-item cap", async () => {
+    const handle = createExileMcpMcpHandler();
+
+    const stageRes = await handle({
+      jsonrpc: "2.0",
+      id: "cmp-stage",
+      method: "completion/complete",
+      params: {
+        ref: { type: "ref/prompt", name: "league-start-plan" },
+        argument: { name: "stage", value: "E" },
+      },
+    });
+    expect((stageRes?.result as { completion: { values: string[]; total: number; hasMore: boolean } }).completion).toEqual({
+      values: ["early_maps", "endgame"],
+      total: 2,
+      hasMore: false,
+    });
+
+    const baseRes = await handle({
+      jsonrpc: "2.0",
+      id: "cmp-base",
+      method: "completion/complete",
+      params: {
+        ref: { type: "ref/prompt", name: "plan-craft" },
+        argument: { name: "base", value: "" },
+      },
+    });
+    const baseCmp = (baseRes?.result as { completion: { values: string[]; total: number; hasMore: boolean } }).completion;
+    expect(baseCmp.values.length).toBeLessThanOrEqual(20);
+    expect(baseCmp.total).toBeGreaterThan(20);
+    expect(baseCmp.hasMore).toBe(true);
+
+    const kindRes = await handle({
+      jsonrpc: "2.0",
+      id: "cmp-kind",
+      method: "completion/complete",
+      params: {
+        ref: { type: "ref/resource", uri: "exile-mcp://entity/{kind}/{query}" },
+        argument: { name: "kind", value: "a" },
+      },
+    });
+    expect((kindRes?.result as { completion: { values: string[] } }).completion.values).toEqual([
+      "ascendancy",
+      "area",
+      "anoint",
+    ]);
+
+    const topicRes = await handle({
+      jsonrpc: "2.0",
+      id: "cmp-topic",
+      method: "completion/complete",
+      params: {
+        ref: { type: "ref/resource", uri: "exile-mcp://mechanic/{topic}" },
+        argument: { name: "topic", value: "block" },
+      },
+    });
+    expect((topicRes?.result as { completion: { values: string[] } }).completion.values.length).toBeGreaterThan(0);
+    expect(
+      (topicRes?.result as { completion: { values: string[] } }).completion.values.some((v) =>
+        v.toLowerCase().startsWith("block"),
+      ),
+    ).toBe(true);
+  });
+
+  it("emits Mcp-Method and Mcp-Name HTTP routing headers on /mcp requests", async () => {
+    const server = createExileMcpHttpServer({ profile: "full" });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const addr = server.address() as AddressInfo;
+    const base = `http://127.0.0.1:${addr.port}`;
+    try {
+      const res = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: "hdr-1",
+          method: "tools/call",
+          params: { name: "exile-mcp_status", arguments: {} },
+        }),
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("mcp-method")).toBe("tools/call");
+      expect(res.headers.get("mcp-name")).toBe("exile-mcp_status");
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
     }
   });
 });

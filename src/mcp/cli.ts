@@ -311,6 +311,41 @@ function isOriginAllowed(origin: string | undefined, allowedOrigins: Set<string>
   return isLoopbackOrigin(origin);
 }
 
+function copyToClipboard(text: string): boolean {
+  const tryCmd = (cmd: string, args: string[], input: string | Buffer, encoding?: BufferEncoding): boolean => {
+    const cp = spawnSync(cmd, args, encoding ? { input, encoding } : { input });
+    return !cp.error && cp.status === 0;
+  };
+  if (process.platform === "win32") {
+    return (
+      tryCmd(
+        "powershell",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())",
+        ],
+        text,
+        "utf8",
+      ) || tryCmd("clip", [], Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]))
+    );
+  }
+  if (process.platform === "darwin") {
+    return tryCmd("pbcopy", [], text, "utf8");
+  }
+  if (process.platform === "linux") {
+    if (process.env.WAYLAND_DISPLAY && tryCmd("wl-copy", [], text, "utf8")) {
+      return true;
+    }
+    return (
+      tryCmd("xclip", ["-selection", "clipboard"], text, "utf8") ||
+      tryCmd("xsel", ["--clipboard", "--input"], text, "utf8")
+    );
+  }
+  return false;
+}
+
 function setCorsHeaders(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -342,8 +377,8 @@ function setCorsHeaders(
     ALLOWED_MCP_PROTOCOL_VERSIONS.has(reqProto) ? reqProto : "2026-07-28",
   );
   if (sessionId) res.setHeader("Mcp-Session-Id", sessionId);
-  if (mcpMethod) res.setHeader("Mcp-Method", mcpMethod);
-  if (mcpName) res.setHeader("Mcp-Name", mcpName);
+  if (mcpMethod && !/[\x00-\x1f\x7f]/.test(mcpMethod)) res.setHeader("Mcp-Method", mcpMethod);
+  if (mcpName && !/[\x00-\x1f\x7f]/.test(mcpName)) res.setHeader("Mcp-Name", mcpName);
 }
 
 async function readBodyWithLimit(req: http.IncomingMessage, res: http.ServerResponse): Promise<Buffer | null> {
@@ -521,6 +556,15 @@ export function createExileMcpHttpServer(
 
       try {
         const payload = JSON.parse(rawBuf.toString("utf8")) as JsonRpcRequest;
+        const mcpMethod =
+          typeof payload.method === "string" && payload.method.trim() ? payload.method.trim() : undefined;
+        const mcpName =
+          typeof payload.params?.name === "string" && payload.params.name.trim()
+            ? payload.params.name.trim()
+            : undefined;
+        if (!res.headersSent) {
+          setCorsHeaders(req, res, allowedOrigins, sessionId, mcpMethod, mcpName);
+        }
         const out = await handle(payload);
         if (!out) {
           if (!res.headersSent && !res.writableEnded) {
@@ -1509,11 +1553,8 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         gfnSoundMode,
       });
       if (boolFlag(flags, "copy")) {
-        const clipCmd = process.platform === "win32" ? "clip" : process.platform === "darwin" ? "pbcopy" : "xclip";
-        const clipArgs = process.platform === "linux" ? ["-selection", "clipboard"] : [];
-        const cp = spawnSync(clipCmd, clipArgs, { input: out.filterText, encoding: "utf8" });
-        if (cp.status === 0) console.error("Copied filter text to clipboard.");
-        else console.error(`Could not copy to clipboard (${clipCmd} exited ${cp.status ?? "err"}).`);
+        if (copyToClipboard(out.filterText)) console.error("Copied filter text to clipboard.");
+        else console.error("Could not copy to clipboard.");
       }
       if (out.gfn && !asJson) {
         console.error(`[GFN] ready=${out.gfn.ready} (sound rewrites: ${out.gfn.soundRewrites}) — upload: ${out.gfn.uploadUrl}`);
@@ -1556,11 +1597,8 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         gfnSoundMode,
       });
       if (boolFlag(flags, "copy")) {
-        const clipCmd = process.platform === "win32" ? "clip" : process.platform === "darwin" ? "pbcopy" : "xclip";
-        const clipArgs = process.platform === "linux" ? ["-selection", "clipboard"] : [];
-        const cp = spawnSync(clipCmd, clipArgs, { input: out.filterText, encoding: "utf8" });
-        if (cp.status === 0) console.error("Copied filter text to clipboard.");
-        else console.error(`Could not copy to clipboard (${clipCmd} exited ${cp.status ?? "err"}).`);
+        if (copyToClipboard(out.filterText)) console.error("Copied filter text to clipboard.");
+        else console.error("Could not copy to clipboard.");
       }
       if (out.gfn && !asJson) {
         console.error(`[GFN] ready=${out.gfn.ready} (sound rewrites: ${out.gfn.soundRewrites}) — upload: ${out.gfn.uploadUrl}`);

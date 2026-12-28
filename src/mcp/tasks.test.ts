@@ -47,7 +47,9 @@ describe("MCP 2026-07-28 Async Tasks (src/mcp/tasks.ts)", () => {
     expect(created.createdAt).toBe("2026-07-28T12:00:00.000Z");
     expect(created.lastUpdatedAt).toBe("2026-07-28T12:00:00.000Z");
     expect(created.ttl).toBe(DEFAULT_TASK_TTL_MS);
+    expect(created.ttlMs).toBe(DEFAULT_TASK_TTL_MS);
     expect(created.pollInterval).toBe(250);
+    expect(created.pollIntervalMs).toBe(250);
 
     // Non-waiting result call returns working immediately
     const interim = await mgr.getTaskResult(created.taskId);
@@ -73,6 +75,8 @@ describe("MCP 2026-07-28 Async Tasks (src/mcp/tasks.ts)", () => {
 
     const polled = mgr.getTask(created.taskId);
     expect(polled?.status).toBe("completed");
+    expect(polled?.ttlMs).toBe(DEFAULT_TASK_TTL_MS);
+    expect(polled?.pollIntervalMs).toBe(250);
     expect(polled?.lastUpdatedAt).toBe("2026-07-28T12:00:01.500Z");
   });
 

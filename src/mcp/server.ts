@@ -2393,6 +2393,97 @@ export const EXILE_MCP_RESOURCES = [
   ...MCP_UI_RESOURCES,
 ] as const;
 
+export const EXILE_MCP_RESOURCE_TEMPLATES = [
+  {
+    uriTemplate: "exile-mcp://mod-pool/{base}",
+    name: "Mod Pool by Base",
+    description: "PoE 2 1.0 mod pool weights and tier ilvls for a base item or class",
+    mimeType: "application/json",
+  },
+  {
+    uriTemplate: "exile-mcp://entity/{kind}/{query}",
+    name: "PoE 2 Entity Lookup",
+    description: "Lookup a PoE 2 1.0 gem, unique, notable, ascendancy, boss, or spectre",
+    mimeType: "application/json",
+  },
+  {
+    uriTemplate: "exile-mcp://mechanic/{topic}",
+    name: "PoE 2 Mechanic Rule Card",
+    description: "Authoritative PoE 2 1.0 mechanic rule card and PoE 1 trap guard",
+    mimeType: "application/json",
+  },
+] as const;
+
+const MCP_LIST_CACHE_TTL_MS = 300_000;
+const MCP_LIST_CACHE_SCOPE = "global" as const;
+
+const SERVER_CAPABILITIES = {
+  tools: {},
+  resources: {},
+  prompts: {},
+  completions: {},
+  extensions: {
+    [MCP_TASKS_EXTENSION_ID]: {
+      list: {},
+      cancel: {},
+      requests: { tools: { call: {} } },
+    },
+    "io.modelcontextprotocol/ui": {
+      mimeTypes: [MCP_APP_MIME_TYPE],
+    },
+  },
+} as const;
+
+const SERVER_INSTRUCTIONS =
+  "Use exile-mcp as source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 URLs (copy ?q= verbatim). Verify mechanics via tools; if unconfirmed, omit or say it is unverified. Core mode exposes 68 tools via poe2_module. Call poe2_memory({ action: 'get' }) at session start. Mention update_available once if present. Guides: exile-mcp://rules/anti-hallucination and exile-mcp://tools/guide. Report gaps with poe2_submit_feedback.";
+
+const COMPLETION_LIMIT = 20;
+const PROMPT_COMPLETION_VALUES: Readonly<Record<string, readonly string[]>> = {
+  stage: ["campaign", "early_maps", "mid_maps", "endgame", "pinnacle"],
+  budget: ["low", "medium", "high", "mirror"],
+  strictness: ["regular", "semi_strict", "strict", "very_strict", "uber_strict"],
+  theme: ["dark", "classic", "gold", "high_contrast", "neon"],
+};
+const RESOURCE_ENTITY_KINDS: readonly string[] = [
+  "gem",
+  "unique",
+  "notable",
+  "ascendancy",
+  "boss",
+  "spectre",
+  "keyword",
+  "area",
+  "anoint",
+];
+
+function decodeUriSegment(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw).trim();
+  } catch {
+    return null;
+  }
+}
+
+function buildCompletionResult(candidates: readonly string[], rawValue: string) {
+  const prefix = rawValue.trim().toLowerCase();
+  const seen = new Set<string>();
+  const matches: string[] = [];
+  for (const item of candidates) {
+    if (seen.has(item)) continue;
+    seen.add(item);
+    if (!prefix || item.toLowerCase().startsWith(prefix)) {
+      matches.push(item);
+    }
+  }
+  return {
+    completion: {
+      values: matches.slice(0, COMPLETION_LIMIT),
+      total: matches.length,
+      hasMore: matches.length > COMPLETION_LIMIT,
+    },
+  };
+}
+
 export const EXILE_MCP_PROMPTS = [
   {
     name: "plan-craft",
@@ -4120,8 +4211,51 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
     if (req.id === undefined || req.method.startsWith("notifications/")) return null;
     const id = req.id;
 
+    const reqMeta =
+      req.params?._meta && typeof req.params._meta === "object" && !Array.isArray(req.params._meta)
+        ? (req.params._meta as Record<string, unknown>)
+        : undefined;
+    const metaProto = reqMeta?.["io.modelcontextprotocol/protocolVersion"];
+    if (metaProto !== undefined && (typeof metaProto !== "string" || !ALLOWED_MCP_PROTOCOL_VERSIONS.has(metaProto))) {
+      return {
+        jsonrpc: "2.0",
+        id,
+        error: {
+          code: -32022,
+          message: "Unsupported protocol version",
+          data: { supportedVersions: [...ALLOWED_MCP_PROTOCOL_VERSIONS] },
+        },
+      };
+    }
+    const metaClientCaps =
+      reqMeta?.["io.modelcontextprotocol/clientCapabilities"] &&
+      typeof reqMeta["io.modelcontextprotocol/clientCapabilities"] === "object" &&
+      !Array.isArray(reqMeta["io.modelcontextprotocol/clientCapabilities"])
+        ? (reqMeta["io.modelcontextprotocol/clientCapabilities"] as Record<string, unknown>)
+        : undefined;
+    const effectiveElicitationCaps = metaClientCaps
+      ? parseClientElicitationCapabilities({ capabilities: metaClientCaps })
+      : clientElicitationCaps;
+    const effectiveClientSupportsUi = metaClientCaps
+      ? parseClientUiCapabilities({ capabilities: metaClientCaps })
+      : clientSupportsUi;
+
     if (req.method === "ping") {
       return { jsonrpc: "2.0", id, result: {} };
+    }
+
+    if (req.method === "server/discover") {
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          supportedVersions: [...ALLOWED_MCP_PROTOCOL_VERSIONS],
+          protocolVersion: "2026-07-28",
+          serverInfo: { name: "exile-mcp", version: EXILE_MCP_VERSION },
+          capabilities: SERVER_CAPABILITIES,
+          instructions: SERVER_INSTRUCTIONS,
+        },
+      };
     }
 
     if (req.method === "initialize") {
@@ -4143,35 +4277,83 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
         id,
         result: {
           protocolVersion: negotiated,
-          capabilities: {
-            tools: {},
-            resources: {},
-            prompts: {},
-            extensions: {
-              [MCP_TASKS_EXTENSION_ID]: {
-                list: {},
-                cancel: {},
-                requests: { tools: { call: {} } },
-              },
-            },
-          },
+          capabilities: SERVER_CAPABILITIES,
           serverInfo: { name: "exile-mcp", version: EXILE_MCP_VERSION },
-          instructions:
-            "Use exile-mcp tools as the source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 searches. Never fabricate prices, mod weights, or unvalidated crafting steps. Whenever you recommend specific gear, runes, soul cores, jewels, tablets, uniques, or crafting currencies to buy, ALWAYS include a clickable Trade2 search or Currency Exchange URL generated via poe2_trade_url / poe2_trade_search / poe2_trade_exchange. Copy Trade2 URLs verbatim — never retype, shorten, or edit the ?q= query string. Before stating any PoE2 mechanic, verify it for the current patch with poe2_explain_mechanic, poe2_search_knowledge, or poe2_entity (exact bundled bases, uniques, gems, and mod tiers). In core mode, discover and invoke any of the 68 tools (single or parallel batch with compact: true) via poe2_module; parse local Client.txt session events with poe2_client_log; use poe2_craft_coach for validated mid-craft coaching alongside poe2_craft_next for EV/bailout. Canonical PoE1/pre-1.0 trap list lives in exile-mcp://rules/anti-hallucination and skills/poe2-anti-hallucination/SKILL.md. Web guides, including ones marked 1.0, can contain removed mechanics, so treat what guides and videos say as claims, not facts. If no tool confirms a mechanic, leave it out or say it is unverified. Call poe2_memory({ action: 'get' }) at the start of a PoE2 session to recall the player's league, PoB path, filter path, budget, goals, and preferences, and use poe2_memory({ action: 'remember' / 'set_profile' }) when they share lasting goals or preferences. If a tool response includes update_available (or exile-mcp_status has update_notice), briefly mention once to the user that a newer exile-mcp version is out along with its upgrade_command. If a tool errors, falls back to heuristics, misses a mechanic, or the user asks for PoE2 functionality exile-mcp does not support yet, offer to file a zero-friction report via poe2_submit_feedback (submit only when the user agrees).",
+          instructions: SERVER_INSTRUCTIONS,
         },
       };
     }
 
     if (req.method === "tools/list") {
-      return { jsonrpc: "2.0", id, result: { tools: exposedTools } };
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          tools: exposedTools,
+          ttlMs: MCP_LIST_CACHE_TTL_MS,
+          cacheScope: MCP_LIST_CACHE_SCOPE,
+        },
+      };
     }
 
     if (req.method === "resources/list") {
-      return { jsonrpc: "2.0", id, result: { resources: EXILE_MCP_RESOURCES } };
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          resources: EXILE_MCP_RESOURCES,
+          ttlMs: MCP_LIST_CACHE_TTL_MS,
+          cacheScope: MCP_LIST_CACHE_SCOPE,
+        },
+      };
     }
 
     if (req.method === "resources/templates/list") {
-      return { jsonrpc: "2.0", id, result: { resourceTemplates: [] } };
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          resourceTemplates: EXILE_MCP_RESOURCE_TEMPLATES,
+          ttlMs: MCP_LIST_CACHE_TTL_MS,
+          cacheScope: MCP_LIST_CACHE_SCOPE,
+        },
+      };
+    }
+
+    if (req.method === "completion/complete") {
+      const ref =
+        req.params?.ref && typeof req.params.ref === "object" && !Array.isArray(req.params.ref)
+          ? (req.params.ref as Record<string, unknown>)
+          : {};
+      const arg =
+        req.params?.argument && typeof req.params.argument === "object" && !Array.isArray(req.params.argument)
+          ? (req.params.argument as Record<string, unknown>)
+          : {};
+      const argName = typeof arg.name === "string" ? arg.name.trim() : "";
+      const argValue = typeof arg.value === "string" ? arg.value : "";
+      const refType = typeof ref.type === "string" ? ref.type : "";
+      let candidates: readonly string[] = [];
+
+      if (refType === "ref/prompt") {
+        if (argName === "base") {
+          candidates = listBundledModPoolClasses(opts.dataPath);
+        } else {
+          candidates = PROMPT_COMPLETION_VALUES[argName] ?? [];
+        }
+      } else if (refType === "ref/resource") {
+        if (argName === "base") {
+          candidates = listBundledModPoolClasses(opts.dataPath);
+        } else if (argName === "kind") {
+          candidates = RESOURCE_ENTITY_KINDS;
+        } else if (argName === "topic") {
+          candidates = [
+            ...POE2_MECHANICS_1_0.map((m) => m.id),
+            ...POE2_MECHANICS_1_0.map((m) => m.topic),
+          ];
+        }
+      }
+
+      return { jsonrpc: "2.0", id, result: buildCompletionResult(candidates, argValue) };
     }
 
     if (req.method === "resources/read") {
@@ -4228,8 +4410,141 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           mimeType = MCP_APP_MIME_TYPE;
           text = renderFilterDiffCardAppHtml();
           break;
-        default:
+        default: {
+          const modPoolMatch = uri.match(/^exile-mcp:\/\/mod-pool\/([^/?#]+)$/);
+          if (modPoolMatch) {
+            const base = decodeUriSegment(modPoolMatch[1]!);
+            if (!base) {
+              return { jsonrpc: "2.0", id, error: { code: -32602, message: `Invalid mod-pool URI: ${uri}` } };
+            }
+            try {
+              const pool = inspectModPool({ base_type: base });
+              text = JSON.stringify({ patch, ...pool });
+            } catch {
+              const customPool = resolvePool(base);
+              if (!customPool) {
+                return { jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown mod pool base: ${base}` } };
+              }
+              text = JSON.stringify({
+                patch,
+                resolved_class: customPool.itemClass,
+                total_matching: customPool.tiers.length,
+                mods: customPool.tiers.slice(0, 50),
+              });
+            }
+            break;
+          }
+
+          const entityMatch = uri.match(/^exile-mcp:\/\/entity\/([^/?#]+)\/([^/?#]+)$/);
+          if (entityMatch) {
+            const rawKindDecoded = decodeUriSegment(entityMatch[1]!);
+            const query = decodeUriSegment(entityMatch[2]!);
+            if (!rawKindDecoded || !query) {
+              return { jsonrpc: "2.0", id, error: { code: -32602, message: `Invalid entity URI: ${uri}` } };
+            }
+            const rawKind = rawKindDecoded.toLowerCase().replace(/[\s-]+/g, "_");
+            try {
+              if (rawKind === "notable" || rawKind === "notables" || rawKind === "anoint" || rawKind === "anoints") {
+                const anoint = lookupAnointRecipe(query, opts.dataPath);
+                if (!anoint.recipe && anoint.matches.length === 0) {
+                  return { jsonrpc: "2.0", id, error: { code: -32602, message: `No ${rawKind} matched: ${query}` } };
+                }
+                text = JSON.stringify({ kind: rawKind.startsWith("anoint") ? "anoint" : "notable", query, ...anoint });
+                break;
+              }
+              if (rawKind === "ascendancy" || rawKind === "ascendancies") {
+                const asc = lookupAscendancySmart(query);
+                if (!asc.ascendancy && asc.matchedNotables.length === 0 && asc.matches.length === 0) {
+                  return { jsonrpc: "2.0", id, error: { code: -32602, message: `No ascendancy matched: ${query}` } };
+                }
+                text = JSON.stringify({ kind: "ascendancy", query, ...asc });
+                break;
+              }
+              if (rawKind === "boss" || rawKind === "bosses" || rawKind === "monster" || rawKind === "monsters") {
+                const boss = lookupBossEntitySmart(query);
+                if (!boss) {
+                  return { jsonrpc: "2.0", id, error: { code: -32602, message: `No boss matched: ${query}` } };
+                }
+                text = JSON.stringify({ kind: rawKind.startsWith("monster") ? "monster" : "boss", query, boss });
+                break;
+              }
+              if (rawKind === "spectre" || rawKind === "spectres") {
+                const spectres = searchSpectresSmart(query, 15);
+                if (spectres.length === 0) {
+                  return { jsonrpc: "2.0", id, error: { code: -32602, message: `No spectre matched: ${query}` } };
+                }
+                text = JSON.stringify({ kind: "spectre", query, count: spectres.length, results: spectres });
+                break;
+              }
+              if (rawKind === "vaal_enchant" || rawKind === "vaal_enchants" || rawKind === "vaal") {
+                const pool = searchVaalEnchantsSmart(query, 20);
+                if (pool.results.length === 0) {
+                  return { jsonrpc: "2.0", id, error: { code: -32602, message: `No vaal enchant matched: ${query}` } };
+                }
+                text = JSON.stringify({ kind: "vaal_enchant", ...pool });
+                break;
+              }
+              if (rawKind === "keyword" || rawKind === "keywords") {
+                const kw = lookupKeyword(query, { limit: 10 });
+                if (!kw.keyword && kw.matches.length === 0) {
+                  return { jsonrpc: "2.0", id, error: { code: -32602, message: `No keyword matched: ${query}` } };
+                }
+                text = JSON.stringify({ kind: "keyword", query, ...kw });
+                break;
+              }
+              if (rawKind === "world_area" || rawKind === "world_areas" || rawKind === "area" || rawKind === "areas") {
+                const areas = lookupWorldArea(query, 20);
+                if (areas.length === 0) {
+                  return { jsonrpc: "2.0", id, error: { code: -32602, message: `No area matched: ${query}` } };
+                }
+                text = JSON.stringify({ kind: "world_area", query, count: areas.length, results: areas });
+                break;
+              }
+              const normalizedKind = normalizeEntityKind(rawKind);
+              if (!normalizedKind) {
+                return { jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown entity kind: ${rawKindDecoded}` } };
+              }
+              const lookedUp = lookupEntity({ kind: normalizedKind, query });
+              const enriched = lookedUp.results.map((entry) => {
+                if (entry.kind === "gem") {
+                  const scaling = lookupGemScaling(entry.name).gem;
+                  return scaling ? { ...entry, scaling } : entry;
+                }
+                return entry;
+              });
+              text = JSON.stringify({ ...lookedUp, results: enriched });
+              break;
+            } catch (err) {
+              return {
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32602, message: err instanceof Error ? err.message : `Entity lookup failed: ${uri}` },
+              };
+            }
+          }
+
+          const mechanicMatch = uri.match(/^exile-mcp:\/\/mechanic\/([^/?#]+)$/);
+          if (mechanicMatch) {
+            const topic = decodeUriSegment(mechanicMatch[1]!);
+            if (!topic) {
+              return { jsonrpc: "2.0", id, error: { code: -32602, message: `Invalid mechanic URI: ${uri}` } };
+            }
+            const topicLower = topic.toLowerCase();
+            const exact = POE2_MECHANICS_1_0.find((m) => m.id.toLowerCase() === topicLower);
+            if (exact) {
+              text = JSON.stringify({ patch, mechanic: exact });
+              break;
+            }
+            const explained = explainMechanic(topic);
+            if (!explained.matched && explained.matches.length === 0) {
+              return { jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown mechanic topic: ${topic}` } };
+            }
+            text = JSON.stringify(explained);
+            break;
+          }
+
           return { jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown resource URI: ${uri}` } };
+        }
       }
       return {
         jsonrpc: "2.0",
@@ -4239,7 +4554,15 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
     }
 
     if (req.method === "prompts/list") {
-      return { jsonrpc: "2.0", id, result: { prompts: EXILE_MCP_PROMPTS } };
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          prompts: EXILE_MCP_PROMPTS,
+          ttlMs: MCP_LIST_CACHE_TTL_MS,
+          cacheScope: MCP_LIST_CACHE_SCOPE,
+        },
+      };
     }
 
     if (req.method === "prompts/get") {
@@ -4297,7 +4620,15 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
         return {
           jsonrpc: "2.0",
           id,
-          result: { isError: true, content: [{ type: "text", text: out.error ?? `Task ${out.status}` }] },
+          result: {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: typeof out.error === "string" ? out.error : out.error?.message ?? `Task ${out.status}`,
+              },
+            ],
+          },
         };
       }
       return { jsonrpc: "2.0", id, result: { task: taskManager.getTask(taskId) } };
@@ -4355,7 +4686,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           sc.provenance = { ...existingProv, verifiedByRulesEngine, confidence };
           const first = resObj.content?.[0];
           if (first && typeof first.text === "string" && first.text.startsWith("{")) {
-            const emitUiInText = Boolean(clientSupportsUi || args.include_ui_card === true);
+            const emitUiInText = Boolean(effectiveClientSupportsUi || args.include_ui_card === true);
             const textObj = emitUiInText ? sc : stripUiCardFromRecord(sc);
             const maxBytes = parseMaxBytesEnv();
             if (maxBytes !== null) {
@@ -4528,7 +4859,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               result: textResult(compilePoe2Regex(args as CompileRegexInput), patch, {
                 toolName: name,
                 args,
-                elicitationCaps: clientElicitationCaps,
+                elicitationCaps: effectiveElicitationCaps,
               }),
             };
           case "poe2_explain_mechanic":
@@ -5001,7 +5332,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 {
                   toolName: name,
                   args,
-                  elicitationCaps: clientElicitationCaps,
+                  elicitationCaps: effectiveElicitationCaps,
                   extraProvenance: { price_source: priceSource },
                 },
               ),
@@ -5049,7 +5380,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 {
                   toolName: "poe2_craft_next",
                   args,
-                  elicitationCaps: clientElicitationCaps,
+                  elicitationCaps: effectiveElicitationCaps,
                   extraProvenance: { price_source: priceSource },
                 },
               ),
@@ -5162,7 +5493,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 {
                   toolName: name,
                   args,
-                  elicitationCaps: clientElicitationCaps,
+                  elicitationCaps: effectiveElicitationCaps,
                 },
               ),
             };
@@ -6046,7 +6377,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 result: textResult(roadmap, patch, {
                   toolName: name,
                   args,
-                  elicitationCaps: clientElicitationCaps,
+                  elicitationCaps: effectiveElicitationCaps,
                 }),
               };
             }
@@ -6074,7 +6405,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               result: textResult({ baseline, tiers }, patch, {
                 toolName: name,
                 args,
-                elicitationCaps: clientElicitationCaps,
+                elicitationCaps: effectiveElicitationCaps,
               }),
             };
           }
@@ -6110,7 +6441,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               result: textResult(out, patch, {
                 toolName: name,
                 args,
-                elicitationCaps: clientElicitationCaps,
+                elicitationCaps: effectiveElicitationCaps,
               }),
             };
           }
@@ -6139,7 +6470,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               result: textResult(out, patch, {
                 toolName: name,
                 args,
-                elicitationCaps: clientElicitationCaps,
+                elicitationCaps: effectiveElicitationCaps,
               }),
             };
           }
