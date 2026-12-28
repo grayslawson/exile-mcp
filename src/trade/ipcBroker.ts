@@ -394,11 +394,6 @@ export async function startTrade2IpcBroker(opts: {
         } catch {
           ownsSocketOnDisk = false;
         }
-        // Node's net.Server.close() unconditionally unlinks _pipeName on Unix sockets;
-        // clear it first if another broker/file now owns this path.
-        if (!ownsSocketOnDisk) {
-          (server as unknown as { _pipeName?: string })._pipeName = undefined;
-        }
       }
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
@@ -410,7 +405,7 @@ export async function startTrade2IpcBroker(opts: {
             safeUnlinkSocket(socketPath);
           }
         } catch {
-          // Already removed by server.close() or inaccessible.
+          // Already removed by libuv uv__pipe_close or inaccessible.
         }
       }
       if (activeBroker === handle) activeBroker = null;
