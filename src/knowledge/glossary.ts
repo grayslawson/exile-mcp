@@ -99,7 +99,7 @@ const BANNED_RULES: readonly BannedRule[] = [
   },
 ];
 
-const URL_IN_TEXT_RE = /https?:\/\/[^\s\)\]>\"']+/gi;
+const URL_IN_TEXT_RE = /https?:\/\/[^\s\)\]>"]+/gi;
 const TRADE2_HOST_RE = /^(?:www\.)?pathofexile\.com$/i;
 const TRADE2_PATH_RE = /^\/trade2(?:\/|$)/;
 
@@ -141,7 +141,7 @@ function findMalformedTrade2UrlsWithIndex(text: string): Array<GlossaryCopyIssue
   const seen = new Set<string>();
   URL_IN_TEXT_RE.lastIndex = 0;
   for (const m of text.matchAll(URL_IN_TEXT_RE)) {
-    const cleaned = m[0].replace(/[.,;)]+$/, "");
+    const cleaned = m[0].replace(/[.,;)'"]+$/, "");
     let parsed: URL;
     try {
       parsed = new URL(cleaned);

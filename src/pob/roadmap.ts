@@ -2415,8 +2415,8 @@ function truncateLabelAtWord(label: string, maxLen = 44): string {
 function compactCandidate(c: SlotCandidate, conciseLabel = false): SlotCandidate {
   return {
     id: c.id,
-    slot: c.slot,
-    label: conciseLabel ? truncateLabelAtWord(c.label) : c.label,
+    slot: conciseLabel ? truncateLabelAtWord(c.slot, 28) : c.slot,
+    label: conciseLabel ? truncateLabelAtWord(c.label, 36) : c.label,
     source: c.source,
     costDiv: c.costDiv,
     deltaDpsPct: c.deltaDpsPct,
@@ -2426,23 +2426,32 @@ function compactCandidate(c: SlotCandidate, conciseLabel = false): SlotCandidate
     ...(c.deltaInt !== undefined ? { deltaInt: c.deltaInt } : {}),
     ...(c.deltaRarity !== undefined ? { deltaRarity: c.deltaRarity } : {}),
     ...(c.deltaMoveSpeed !== undefined ? { deltaMoveSpeed: c.deltaMoveSpeed } : {}),
-    ...(c.notes !== undefined ? { notes: conciseLabel ? truncateLabelAtWord(c.notes, 100) : c.notes } : {}),
-    ...(c.tradeUrl !== undefined ? { tradeUrl: c.tradeUrl } : {}),
-    ...(c.craftHref !== undefined ? { craftHref: c.craftHref } : {}),
-    ...(c.estimationMethod !== undefined ? { estimationMethod: c.estimationMethod } : {}),
-    ...(c.p50Div !== undefined ? { p50Div: c.p50Div } : {}),
-    ...(c.p80Div !== undefined ? { p80Div: c.p80Div } : {}),
-    ...(c.p90Div !== undefined ? { p90Div: c.p90Div } : {}),
-    ...(c.varianceBadge !== undefined ? { varianceBadge: c.varianceBadge } : {}),
-    ...(c.constraintVerdict !== undefined ? { constraintVerdict: c.constraintVerdict } : {}),
-    ...(c.runeCompensation !== undefined ? { runeCompensation: conciseLabel ? truncateLabelAtWord(c.runeCompensation, 100) : c.runeCompensation } : {}),
+    ...(!conciseLabel && c.notes !== undefined ? { notes: truncateLabelAtWord(c.notes, 110) } : {}),
+    ...(!conciseLabel && c.tradeUrl !== undefined ? { tradeUrl: c.tradeUrl } : {}),
+    ...(!conciseLabel && c.craftHref !== undefined ? { craftHref: c.craftHref } : {}),
+    ...(!conciseLabel && c.estimationMethod !== undefined ? { estimationMethod: c.estimationMethod } : {}),
+    ...(!conciseLabel && c.p50Div !== undefined ? { p50Div: c.p50Div } : {}),
+    ...(!conciseLabel && c.p80Div !== undefined ? { p80Div: c.p80Div } : {}),
+    ...(!conciseLabel && c.p90Div !== undefined ? { p90Div: c.p90Div } : {}),
+    ...(!conciseLabel && c.varianceBadge !== undefined ? { varianceBadge: c.varianceBadge } : {}),
+    ...(c.constraintVerdict !== undefined && c.constraintVerdict !== "SAFE"
+      ? { constraintVerdict: c.constraintVerdict }
+      : {}),
+    ...(c.runeCompensation !== undefined
+      ? { runeCompensation: conciseLabel ? truncateLabelAtWord(c.runeCompensation, 64) : c.runeCompensation }
+      : {}),
   };
 }
 
 function compactBundle(b: JointUpgradeBundle, conciseLabel = false): JointUpgradeBundle {
+  const { constraintVerdict, resultingStats, ...rest } = b;
   return {
-    ...b,
-    candidates: b.candidates.map((c) => compactCandidate(c, conciseLabel)),
+    ...rest,
+    ...(!conciseLabel && resultingStats !== undefined ? { resultingStats } : {}),
+    ...(constraintVerdict !== undefined && (!conciseLabel || constraintVerdict !== "SAFE")
+      ? { constraintVerdict }
+      : {}),
+    candidates: b.candidates.map((c) => compactCandidate(c, true)),
   };
 }
 
@@ -2543,9 +2552,11 @@ function solveTierPlan(
   const fullFrontier = computeParetoFrontier(solved, opts.eleCap);
   const cappedFrontier = fullFrontier.filter((b) => b.capsFixed);
   const rawFrontier = cappedFrontier.length > 0 ? cappedFrontier : fullFrontier;
-  const bestBundle = solved[0] ? attachBudgetStats(compactBundle(solved[0]), maxBudgetDiv) : null;
-  const paretoFrontier = selectRepresentativeFrontier(rawFrontier, bestBundle, MAX_PARETO_FRONTIER_PER_TIER).map((b) =>
-    attachBudgetStats(b, maxBudgetDiv),
+  const bestBundle = solved[0] ? compactBundle(attachBudgetStats(solved[0], maxBudgetDiv), false) : null;
+  const paretoFrontier = selectRepresentativeFrontier(
+    rawFrontier,
+    bestBundle,
+    MAX_PARETO_FRONTIER_PER_TIER,
   );
   return {
     bestBundle,
@@ -2714,7 +2725,7 @@ export function planBuildRoadmap(
 
   return {
     baseline,
-    candidates,
+    candidates: candidates.map((c) => compactCandidate(c, false)),
     tiers,
     customBudgetPlan,
     estimationSummary: userSupplied ? "user_supplied_candidates" : "pob_engine_required",

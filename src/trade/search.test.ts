@@ -465,7 +465,7 @@ describe("trade/search live Trade2 search execution", () => {
     expect(first.provenance.cached).toBe(false);
 
     // Same query within 60s hits cache (0 extra fetch, 0 sleep)
-    fakeNow += 5_000;
+    fakeNow += 1_000;
     const cached = await searchTrade2(
       { base_type: "Sapphire Ring" },
       {
@@ -480,7 +480,8 @@ describe("trade/search live Trade2 search execution", () => {
     expect(fetchCount).toBe(1);
     expect(cached.provenance.cached).toBe(true);
 
-    // Different query immediately after ceiling sees polite wait from X-Rate-Limit-Ip-State (10s window - 5s elapsed = 5s)
+    // Different query immediately after ceiling sees polite wait from X-Rate-Limit-Ip-State
+    // (1 local + 4 external hits in 10s window, effective ceiling 4 -> 2 external hits unlock by +5s -> 4s wait at +1s)
     const secondQuery = await searchTrade2(
       { base_type: "Ruby Ring" },
       {
@@ -493,7 +494,7 @@ describe("trade/search live Trade2 search execution", () => {
       },
     );
     expect(fetchCount).toBe(2);
-    expect(slept).toEqual([5000]);
+    expect(slept).toEqual([4000]);
     expect(secondQuery.provenance.cached).toBe(false);
 
     // After >60s cache expires and refetches
