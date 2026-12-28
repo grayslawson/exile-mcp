@@ -202,7 +202,7 @@ export interface CraftingGuide {
   slug: string;
   title: string;
   subtitle: string;
-  category: 'Weapon Craft' | 'Jewellery Craft' | 'Armour Craft' | 'Jewel Craft' | 'Market Playbook';
+  category: 'Weapon Craft' | 'Jewellery Craft' | 'Armour Craft' | 'Jewel Craft' | 'Market Playbook' | 'Endgame Craft';
   accent: 'gold' | 'crimson' | 'teal' | 'amethyst' | 'jade';
   patch: string;
   updated: string;
@@ -309,6 +309,16 @@ export const CRAFTING_GUIDES: CraftingGuide[] = [
     patch: '1.0.1',
     updated: '2026-12-26',
     highlights: ['Essence of Horror Opt', 'Whittling Trap Visualizer', '1.0 Crit Rework'],
+  },
+  {
+    slug: 'precursor-tablets',
+    title: 'Precursor Tablet Crafting, Pricing & Regex Manual',
+    subtitle: 'All 8 tablet types (2P/2S architecture), live 1.0.1 rolling & Chaos vs 3-to-1 playbooks, interactive synergy pricer, 0-FP stash regex library, and combo regex builder.',
+    category: 'Endgame Craft',
+    accent: 'gold',
+    patch: '1.0.1',
+    updated: '2026-12-28',
+    highlights: ['Synergy Price Estimator', '8-Type 0-FP Regexes', 'Combo Regex Builder'],
   },
 ];
 
