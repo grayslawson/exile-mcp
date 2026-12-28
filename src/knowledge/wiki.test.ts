@@ -176,19 +176,32 @@ describe("selectMarkdownSections", () => {
     ].join("\n");
 
     const selected = selectMarkdownSections(md, 260, "frenzy tailwind");
-    expect(selected).not.toContain("![Icon]");
-    expect(selected).toContain("Intro paragraph about the build.");
-    expect(selected).toContain("## Gear Priorities");
-    expect(selected).toContain("## Ascendancy Path");
-    expect(selected.indexOf("## Gear Priorities")).toBeLessThan(selected.indexOf("## Ascendancy Path"));
-    expect(selected).not.toContain("## Lore and History");
-    expect(selected).toContain("[...section-filtered for token budget]");
-    expect(selected).not.toMatch(/\n{3,}/);
+    expect(selected.truncated).toBe(true);
+    expect(selected.markdown).not.toContain("![Icon]");
+    expect(selected.markdown).toContain("Intro paragraph about the build.");
+    expect(selected.markdown).toContain("## Gear Priorities");
+    expect(selected.markdown).toContain("## Ascendancy Path");
+    expect(selected.markdown.indexOf("## Gear Priorities")).toBeLessThan(selected.markdown.indexOf("## Ascendancy Path"));
+    expect(selected.markdown).not.toContain("## Lore and History");
+    expect(selected.markdown).toContain("[...section-filtered for token budget]");
+    expect(selected.markdown).not.toMatch(/\n{3,}/);
   });
 
-  it("returns cleaned markdown untouched when within budget", () => {
+  it("returns cleaned markdown untouched with truncated: false when within budget", () => {
     const md = "Intro\n![Banner](https://example.com/banner.png)\n\n\n\nBody";
-    expect(selectMarkdownSections(md, 500)).toBe("Intro\n\nBody");
+    expect(selectMarkdownSections(md, 500)).toEqual({ markdown: "Intro\n\nBody", truncated: false });
+  });
+
+  it("reports truncated: true even when the appended marker pushes length past original near maxChars", () => {
+    const md = "Intro text.\n\n## Details\n" + "X".repeat(20);
+    const res = selectMarkdownSections(md, md.length - 5);
+    expect(res.truncated).toBe(true);
+    expect(res.markdown.length).toBeGreaterThan(md.length);
+  });
+
+  it("handles non-finite maxChars safely in selectMarkdownSections", () => {
+    const md = "Short intro";
+    expect(selectMarkdownSections(md, Number.NaN)).toEqual({ markdown: "Short intro", truncated: false });
   });
 });
 
@@ -275,5 +288,20 @@ describe("Cargo helpers", () => {
     expect(calledUrl).toContain("action=cargoquery");
     expect(calledUrl).toContain("tables=items");
     expect(calledUrl).toContain("limit=5");
+  });
+
+  it("guards non-finite limit in queryPoe2WikiCargo and falls back to 8", async () => {
+    const f = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ cargoquery: [] }),
+    })) as unknown as typeof fetch;
+
+    await queryPoe2WikiCargo(
+      { tables: "items", fields: "name", limit: Number.NaN },
+      { fetchImpl: f },
+    );
+    const calledUrl = String((f as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0]);
+    expect(calledUrl).toContain("limit=8");
   });
 });

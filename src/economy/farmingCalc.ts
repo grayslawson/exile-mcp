@@ -705,7 +705,9 @@ function evaluateBuildFit(
 ): { fit: FarmingBuildFit; fitReasons: string[]; withinBudget: boolean } {
   let fit: FarmingBuildFit = "good";
   const fitReasons: string[] = [];
-  const withinBudget = budgetDiv === undefined || budgetDiv >= minBankrollDiv;
+  const validBudgetDiv =
+    typeof budgetDiv === "number" && Number.isFinite(budgetDiv) ? budgetDiv : undefined;
+  const withinBudget = validBudgetDiv === undefined || validBudgetDiv >= minBankrollDiv;
   const rp = spec.riskProfile;
 
   if (profile?.ehp !== undefined && Number.isFinite(profile.ehp) && profile.ehp < rp.minEhp) {
@@ -754,10 +756,10 @@ function evaluateBuildFit(
     );
   }
 
-  if (!withinBudget) {
+  if (!withinBudget && validBudgetDiv !== undefined) {
     fit = demoteFit(fit, "risky");
     fitReasons.push(
-      `Bankroll (${round2(budgetDiv!)} div) is below the recommended ${minBankrollDiv} div buy-in buffer (10x+ input cost).`,
+      `Bankroll (${round2(validBudgetDiv)} div) is below the recommended ${minBankrollDiv} div buy-in buffer (10x+ input cost).`,
     );
   }
 
@@ -811,6 +813,15 @@ export function computeLiveFarmingPlan(
   const matchedKeys = new Set<string>();
   const clearMult = CLEAR_SPEED_MULTIPLIER[input.buildProfile?.clearSpeed ?? "medium"];
 
+  const safeBudgetDiv =
+    typeof input.budgetDiv === "number" && Number.isFinite(input.budgetDiv)
+      ? input.budgetDiv
+      : undefined;
+  const safeAtlasPoints =
+    typeof input.atlasPoints === "number" && Number.isFinite(input.atlasPoints)
+      ? Math.max(0, Math.floor(input.atlasPoints))
+      : undefined;
+
   const { regex: waystoneRegex, chars: waystoneRegexChars } = compileBuildWaystoneRegex(
     input.buildProfile,
     input.minWaystoneTier,
@@ -848,8 +859,8 @@ export function computeLiveFarmingPlan(
       spec,
       input.buildProfile,
       minBankrollDiv,
-      input.budgetDiv,
-      input.atlasPoints,
+      safeBudgetDiv,
+      safeAtlasPoints,
     );
 
     const executionKit: FarmingExecutionKit = {

@@ -216,8 +216,6 @@ export function attributeItemModSources(
   const fracturedKeys = new Set((parsed.fracturedMods ?? []).map(normalizeLineKey));
   const desecratedKeys = new Set((parsed.desecrated ?? []).map(normalizeLineKey));
   const runeKeys = new Set((parsed.runes ?? []).map(normalizeLineKey));
-  const enchantKeys = new Set((parsed.enchants ?? []).map(normalizeLineKey));
-  const implicitKeys = new Set((parsed.implicits ?? []).map(normalizeLineKey));
 
   const seen = new Set<string>();
   const mods: AttributedModSource[] = [];
@@ -233,7 +231,7 @@ export function attributeItemModSources(
     const cleanForTier = line.replace(DOMAIN_TAG_RE, "").trim();
 
     let sourceKind: ModSourceKind = defaultKind;
-    if (RUNE_TAG_RE.test(line) || runeKeys.has(normalizeLineKey(line))) {
+    if (RUNE_TAG_RE.test(line) || (defaultKind === "rune" && runeKeys.has(normalizeLineKey(line)))) {
       sourceKind = BONDED_TAG_RE.test(line) ? "bonded" : "rune";
     } else if (BONDED_TAG_RE.test(line) && defaultKind === "explicit") {
       sourceKind = "bonded";
@@ -320,14 +318,8 @@ export function attributeItemModSources(
   };
 
   for (const l of parsed.runes ?? []) pushMod(l, BONDED_TAG_RE.test(l) ? "bonded" : "rune");
-  for (const l of parsed.enchants ?? []) {
-    if (!enchantKeys.has(normalizeLineKey(l))) continue;
-    pushMod(l, "enchant");
-  }
-  for (const l of parsed.implicits ?? []) {
-    if (!implicitKeys.has(normalizeLineKey(l))) continue;
-    pushMod(l, parsed.corrupted ? "corrupted" : "implicit");
-  }
+  for (const l of parsed.enchants ?? []) pushMod(l, "enchant");
+  for (const l of parsed.implicits ?? []) pushMod(l, parsed.corrupted ? "corrupted" : "implicit");
   for (const l of parsed.fracturedMods ?? []) pushMod(l, "fractured");
   for (const l of parsed.desecrated ?? []) pushMod(l, "desecrated");
   for (const l of parsed.explicits ?? []) {

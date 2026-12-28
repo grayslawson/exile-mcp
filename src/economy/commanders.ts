@@ -43,23 +43,30 @@ export interface CommanderDispatchPlan {
  * run manually (for dangerous/juiced maps where player piloting prevents Commander wipeouts), or sold.
  */
 export function planCommanderDispatch(input: CommanderDispatchInput): CommanderDispatchPlan {
-  const tier = Math.max(1, Math.min(16, Math.round(input.waystoneTier)));
-  const mods = Math.max(0, Math.min(8, Math.round(input.waystoneMods ?? 4)));
-  const tablets = Math.max(0, Math.min(3, Math.round(input.tabletCount ?? 1)));
-  const inputCost = Math.max(0, Number(input.inputCostEx) || 0);
-  const basePower = Math.max(1, Math.min(100, Math.round(input.commanderPower ?? 75)));
+  const tier = Math.max(1, Math.min(16, Math.round(Number.isFinite(input.waystoneTier) ? input.waystoneTier : 1)));
+  const mods = Math.max(0, Math.min(8, Math.round(Number.isFinite(input.waystoneMods) ? input.waystoneMods! : 4)));
+  const tablets = Math.max(0, Math.min(3, Math.round(Number.isFinite(input.tabletCount) ? input.tabletCount! : 1)));
+  const rawCost = Number(input.inputCostEx);
+  const inputCost = Number.isFinite(rawCost) ? Math.max(0, rawCost) : 0;
+  const basePower = Math.max(
+    1,
+    Math.min(100, Math.round(Number.isFinite(input.commanderPower) ? input.commanderPower! : 75)),
+  );
   const troopTier = input.troopTier ?? "standard";
   const troopPowerMult = troopTier === "elite" ? 2.0 : troopTier === "veteran" ? 1.5 : 1.0;
-  const power = Math.min(100, Math.round(basePower * troopPowerMult));
-  const hours = Math.max(1, Math.min(24, Number(input.offlineHours ?? 8)));
-  const commanders = Math.max(1, Math.min(3, Math.round(input.commanders ?? 3)));
+  const power = Math.round(basePower * troopPowerMult);
+  const hours = Math.max(1, Math.min(24, Number.isFinite(input.offlineHours) ? input.offlineHours! : 8));
+  const commanders = Math.max(
+    1,
+    Math.min(3, Math.round(Number.isFinite(input.commanders) ? input.commanders! : 3)),
+  );
   const stage = input.stage ?? "week1_2";
 
   // Base difficulty climbs steeply in T11-T16 and with lethal mods
   const difficulty = tier * 4.5 + mods * 3.5 + (input.hasLethalHazards ? 22 : 0) + tablets * 3;
   const powerGap = power - difficulty;
   const rawSuccess = 1 / (1 + Math.exp(-powerGap / 14));
-  const estimatedSuccessRate = Math.round(Math.max(0.15, Math.min(0.98, rawSuccess)) * 1000) / 1000;
+  const estimatedSuccessRate = Math.round(Math.max(0.05, Math.min(0.99, rawSuccess)) * 1000) / 1000;
 
   // Baseline loot EV per completed map (ex) scaled by Waystone tier, mod quantity, and tablets
   const stageMult = stage === "day1_3" ? 0.85 : stage === "week1_2" ? 1.0 : 1.35;

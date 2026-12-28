@@ -1,5 +1,6 @@
 import { WAYSTONE_MODS, type WaystoneMod } from "../data/waystone-mods.js";
 import { extractBuildDps, pickPositiveStat, pickStat, type ParsedPobBuild } from "./parser.js";
+import { analyzePobTree } from "./tree.js";
 
 export type MapClearVerdict = "smooth" | "manageable" | "dangerous" | "brick";
 
@@ -138,7 +139,7 @@ function parseWaystoneText(text: string): {
     if (!seenSeparatorOrItemLevel && !FREE_TEXT_MOD_HINT_RE.test(line)) {
       continue;
     }
-    if (FREE_TEXT_MOD_HINT_RE.test(line)) {
+    if (FREE_TEXT_MOD_HINT_RE.test(line) || (seenSeparatorOrItemLevel && matchWaystoneMod(line).known !== undefined)) {
       modLines.push(line);
     }
   }
@@ -184,10 +185,17 @@ export function simulateMapClear(
   opts: SimulateMapClearOptions = {},
 ): MapClearResult {
   const parsedWaystone = opts.waystoneText ? parseWaystoneText(opts.waystoneText) : { modLines: [] as string[] };
-  const rawTier = opts.tier ?? parsedWaystone.tier ?? 15;
+  const rawTier =
+    opts.tier !== undefined && Number.isFinite(opts.tier)
+      ? opts.tier
+      : parsedWaystone.tier ?? 15;
   const tier = Math.max(1, Math.min(16, Math.round(rawTier)));
   const monster_level = 64 + tier;
-  const tabletCount = Math.max(0, Math.min(3, Math.round(opts.tabletCount ?? 0)));
+  const rawTabletCount =
+    opts.tabletCount !== undefined && Number.isFinite(opts.tabletCount)
+      ? opts.tabletCount
+      : 0;
+  const tabletCount = Math.max(0, Math.min(3, Math.round(rawTabletCount)));
   const hardcore = Boolean(opts.hardcore);
 
   const combinedModLines = [
@@ -197,7 +205,7 @@ export function simulateMapClear(
   const matchedMods = combinedModLines.map(matchWaystoneMod);
   const revives_available = computePoE2Revives(
     matchedMods.length,
-    opts.mods?.length ? undefined : parsedWaystone.revives,
+    parsedWaystone.revives,
     hardcore,
   );
 
@@ -221,7 +229,17 @@ export function simulateMapClear(
   const lightOver = pickStat(s, "LightningResistOverCap");
   const spiritUnreserved = typeof s.SpiritUnreserved === "number" ? s.SpiritUnreserved : undefined;
 
-  const isCi = (life === 1 && es >= 500) || chaosRes >= 100;
+  let hasCiKeystone = (build.customMods ?? []).some((m) => /\bchaos\s+inoculation\b/i.test(m));
+  if (!hasCiKeystone && build.passiveNodeIds.length > 0) {
+    try {
+      hasCiKeystone = analyzePobTree(build).keystones.some((k) =>
+        /^chaos\s+inoculation$/i.test(k.name.trim()),
+      );
+    } catch {
+      hasCiKeystone = false;
+    }
+  }
+  const isCi = (life === 1 && es >= 500) || hasCiKeystone;
   const isEsPrimary = isCi || (es > 0 && es >= life * 0.6);
   const isEvasionPrimary = evasion >= 4000 || evadeChance >= 40;
   const minEleRes = Math.min(fireRes, coldRes, lightRes);

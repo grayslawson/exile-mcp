@@ -205,12 +205,12 @@ function scanGemsAndSupports(
     for (const gm of group.gems) {
       const rawName = gm.name.trim();
       if (!rawName) continue;
-      const cleanName = gm.isSupport ? stripSupportSuffix(rawName) : rawName;
+      const cleanName = stripSupportSuffix(rawName);
       const cleanLower = cleanName.toLowerCase();
       const disabledNote = !group.enabled || !gm.enabled ? " (currently disabled in PoB)" : "";
 
       if (/\bvolatility\b/i.test(cleanName)) {
-        volatilityConfigHit = false;
+        if (group.enabled && gm.enabled) volatilityConfigHit = false;
         addUniqueFinding(findings, seenKeys, {
           severity: "breaking",
           category: "support",
@@ -1019,8 +1019,9 @@ function scanMechanicsKb(
 
   for (const { category, name } of candidates) {
     const lower = name.toLowerCase();
-    // Skip if already covered by a curated finding mentioning this subject.
-    if ([...coveredSubjects].some((s) => s.includes(lower) || lower.includes(s))) continue;
+    // Skip if already covered by a curated finding mentioning this subject (exact or word-boundary match).
+    const lowerBoundaryRe = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(lower)}(?:$|[^a-z0-9])`, "i");
+    if ([...coveredSubjects].some((s) => s === lower || lowerBoundaryRe.test(s))) continue;
 
     const re = new RegExp(`\\b${escapeRegExp(name)}\\b`, "i");
     for (const entry of POE2_MECHANICS_1_0) {

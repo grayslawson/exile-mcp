@@ -352,6 +352,58 @@ function clampInt(value: number | undefined, fallback: number, min: number, max:
   return Math.max(min, Math.min(max, Math.floor(value)));
 }
 
+function compileKitWaystoneRegex(
+  avoidHazards: string[],
+  minWaystoneTier: number,
+  corruptedWaystones: boolean,
+): string {
+  const maxChars = 50;
+  const baseExcludeOnly = compilePoe2Regex({
+    domain: "waystone",
+    exclude: avoidHazards,
+    poe2_re_compatible: true,
+    optimize_tokens: true,
+    max_chars: maxChars,
+  });
+
+  const withFilters = compilePoe2Regex({
+    domain: "waystone",
+    exclude: avoidHazards,
+    min_tier: minWaystoneTier,
+    corrupted: corruptedWaystones ? true : undefined,
+    uncorrupted: corruptedWaystones ? undefined : true,
+    poe2_re_compatible: true,
+    optimize_tokens: true,
+    max_chars: maxChars,
+  });
+  if (
+    withFilters.regex.length <= maxChars &&
+    withFilters.false_positives === 0 &&
+    withFilters.omitted_clauses.length === 0
+  ) {
+    return withFilters.regex;
+  }
+
+  // Drop optional corrupted token before dropping tier or ever evicting `!` hazards.
+  const withTierOnly = compilePoe2Regex({
+    domain: "waystone",
+    exclude: avoidHazards,
+    min_tier: minWaystoneTier,
+    poe2_re_compatible: true,
+    optimize_tokens: true,
+    max_chars: maxChars,
+  });
+  if (
+    withTierOnly.regex.length <= maxChars &&
+    withTierOnly.false_positives === 0 &&
+    withTierOnly.omitted_clauses.length === 0
+  ) {
+    return withTierOnly.regex;
+  }
+
+  return baseExcludeOnly.regex;
+}
+
 /**
  * Generates a deterministic PoE2 1.0 one-shot farming kit containing:
  * - Trade2 Tablet search URL
@@ -387,14 +439,11 @@ export function generateFarmingKit(input: GenerateFarmingKitInput): FarmingKitRe
     exclude_stats: avoidHazards,
   });
 
-  const compiledRegex = compilePoe2Regex({
-    domain: "waystone",
-    exclude: avoidHazards,
-    min_tier: minWaystoneTier,
-    corrupted: corruptedWaystones ? true : undefined,
-    uncorrupted: corruptedWaystones ? undefined : true,
-    max_chars: 50,
-  });
+  const waystoneRegex = compileKitWaystoneRegex(
+    avoidHazards,
+    minWaystoneTier,
+    corruptedWaystones,
+  );
 
   return {
     preset: spec.id,
@@ -406,7 +455,7 @@ export function generateFarmingKit(input: GenerateFarmingKitInput): FarmingKitRe
     tablet_notes: [...spec.tabletNotes],
     tablet_trade_url: tabletTrade.url,
     waystone_trade_url: waystoneTrade.url,
-    waystone_regex: compiledRegex.regex,
+    waystone_regex: waystoneRegex,
     checklist: [...spec.checklist],
     conquerors: {
       castle_waystone_reward_scaling: CASTLE_WAYSTONE_REWARD_SCALING_STATUS,

@@ -432,7 +432,10 @@ function evaluateEquippedJewel(
   }
   for (const mod of mods) {
     for (const removed of REMOVED_JEWEL_MOD_PATTERNS) {
-      if (removed.re.test(mod)) flags.push(removed.label);
+      if (removed.re.test(mod)) {
+        flags.push(removed.label);
+        score -= 15;
+      }
     }
     if (/spell/i.test(mod) && profile.isAttack && !profile.isSpell) {
       flags.push(`off_profile_spell_mod: ${mod}`);
@@ -462,10 +465,11 @@ function evaluateEquippedJewel(
   }
 
   score = Math.max(0, Math.min(100, score));
+  const hasRemovedLegacyMod = flags.some((f) => f.endsWith("_removed_in_1_0"));
   const status: EvaluatedEquippedJewel["status"] =
     flags.includes("sinister_socket_rejects_unique") || flags.length >= 2 || score < 40
       ? "weak"
-      : score >= 72
+      : score >= 72 && !hasRemovedLegacyMod
         ? "strong"
         : "ok";
 
@@ -827,8 +831,16 @@ export async function recommendJewels(
   opts: FetcherOptions = {},
 ): Promise<JewelRecommendResult> {
   const league = params.league?.trim() || DEFAULT_POE2_LEAGUE;
-  let exPerDiv = Math.max(1, params.ex_per_div ?? DEFAULT_EX_PER_DIV);
-  const budgetDiv = typeof params.budget_div === "number" && params.budget_div > 0 ? params.budget_div : null;
+  let exPerDiv = Math.max(
+    1,
+    typeof params.ex_per_div === "number" && Number.isFinite(params.ex_per_div) && params.ex_per_div > 0
+      ? params.ex_per_div
+      : DEFAULT_EX_PER_DIV,
+  );
+  const budgetDiv =
+    typeof params.budget_div === "number" && Number.isFinite(params.budget_div) && params.budget_div > 0
+      ? params.budget_div
+      : null;
   const limit = Math.max(1, Math.min(15, params.limit ?? 6));
   const focus = params.focus ?? "balanced";
   const warnings: string[] = [];
@@ -926,7 +938,7 @@ export async function recommendJewels(
       const divineRow = (scoutCurrency?.items ?? []).find(
         (r) => r.name.toLowerCase() === "divine orb" && r.priceEx !== null && r.priceEx > 0,
       );
-      if (divineRow?.priceEx) {
+      if (divineRow?.priceEx && Number.isFinite(divineRow.priceEx)) {
         exPerDiv = Math.max(1, divineRow.priceEx);
       }
       scoutPrices = new Map<string, number>();
@@ -979,12 +991,14 @@ export async function recommendJewels(
     for (const { tpl, built, alreadyEquipped } of prepared) {
       if (alreadyEquipped) continue;
       if (tpl.rarity === "unique" && targetIsSinister) continue;
+      const uniqueSocketId =
+        params.target_node_id !== undefined ? params.target_node_id : defaultNormalTargetSocketId;
       const socketIds =
         tpl.id === "against-the-darkness" && params.target_node_id === undefined && normalAllocatedSocketIds.length > 0
           ? normalAllocatedSocketIds
           : tpl.rarity === "unique"
-            ? defaultNormalTargetSocketId !== null
-              ? [params.target_node_id ?? defaultNormalTargetSocketId]
+            ? uniqueSocketId !== null
+              ? [uniqueSocketId]
               : []
             : targetSocketId !== null
               ? [targetSocketId]

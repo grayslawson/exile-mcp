@@ -248,4 +248,46 @@ describe("clean-room MIT GameDB (gamedb-1.0.json.gz)", () => {
     expect(elapsedMs).toBeLessThan(10); // generous CI margin; typical <2 ms
     expect(timed.elapsedMs).toBeLessThan(10);
   });
+
+  it("guards non-finite limit params across all 7 search functions", () => {
+    expect(searchSpectres("", { limit: Number.NaN }).length).toBe(25);
+    expect(searchSpectres("", { limit: Number.POSITIVE_INFINITY }).length).toBe(25);
+    expect(searchVaalEnchants("", Number.NaN).results.length).toBe(50);
+    expect(lookupKeyword("a", { limit: Number.NaN }).matches.length).toBeGreaterThan(0);
+    expect(lookupKeyword("a", { limit: Number.NaN }).matches.length).toBeLessThanOrEqual(10);
+    expect(searchExtendedMods("", { limit: Number.NaN }).length).toBe(30);
+    expect(lookupBossSkills("", Number.NaN).length).toBeGreaterThan(0);
+    expect(lookupBossSkills("", Number.NaN).length).toBeLessThanOrEqual(20);
+    expect(lookupWorldArea("", Number.NaN).length).toBe(20);
+    expect(searchGameDb("fire", { limit: Number.NaN }).keywords.length).toBeLessThanOrEqual(5);
+    expect(searchGameDb("fire", { limit: Number.POSITIVE_INFINITY }).gems.length).toBeLessThanOrEqual(5);
+  });
+
+  it("resolves claw/claws and talisman/talismans aliases in searchVaalEnchants", () => {
+    const claw = searchVaalEnchants("claw");
+    expect(claw.resolvedSlot).toBe("claw");
+    expect(claw.results.length).toBeGreaterThan(0);
+
+    const claws = searchVaalEnchants("claws");
+    expect(claws.resolvedSlot).toBe("claw");
+    expect(claws.results.length).toBe(claw.results.length);
+
+    const talisman = searchVaalEnchants("talisman");
+    expect(talisman.resolvedSlot).toBe("talisman");
+    expect(talisman.results.length).toBeGreaterThan(0);
+
+    const talismans = searchVaalEnchants("talismans");
+    expect(talismans.resolvedSlot).toBe("talisman");
+    expect(talismans.results.length).toBe(talisman.results.length);
+  });
+
+  it("prefers statMatch.name for entityArea lookup in lookupBossEntity", () => {
+    const ashByShort = lookupBossEntity("Arbiter of Ash");
+    expect(ashByShort?.id).toBe("arbiter-of-ash");
+    expect(ashByShort?.arena).toMatch(/Burning Monolith/i);
+
+    const divByFull = lookupBossEntity("Arbiter of Divinity");
+    expect(divByFull?.id).toBe("arbiter-of-divinity");
+    expect(divByFull?.arena).toBeTruthy();
+  });
 });

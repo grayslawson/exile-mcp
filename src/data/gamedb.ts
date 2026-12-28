@@ -578,6 +578,11 @@ export function lookupGemScaling(query: string, dataPath?: string): GemScalingLo
   return { gem: matches[0] ?? null, matches };
 }
 
+function clampLimit(value: number | undefined, fallback: number, max: number): number {
+  const safe = typeof value === "number" && Number.isFinite(value) ? value : fallback;
+  return Math.max(1, Math.min(max, Math.trunc(safe)));
+}
+
 /**
  * Searches Bind Spectre monsters with exact numeric Spirit reservation costs.
  */
@@ -588,7 +593,7 @@ export function searchSpectres(
   const { pack } = getGameDbIndex(opts.dataPath);
   const q = query.trim().toLowerCase();
   const maxSpirit = typeof opts.maxSpirit === "number" && Number.isFinite(opts.maxSpirit) ? opts.maxSpirit : Infinity;
-  const limit = Math.max(1, Math.min(200, Math.trunc(opts.limit ?? 25)));
+  const limit = clampLimit(opts.limit, 25, 200);
   const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
 
   const matched: Array<{ entry: SpectreEntry; rank: number }> = [];
@@ -660,8 +665,12 @@ const SLOT_ALIASES: Record<string, string> = {
   sword: "sword",
   axe: "axe",
   dagger: "dagger",
+  claw: "claw",
+  claws: "claw",
   flail: "flail",
   spear: "spear",
+  talisman: "talisman",
+  talismans: "talisman",
   weapon: "weapon",
   weapons: "weapon",
   "1h": "one_hand_weapon",
@@ -687,8 +696,10 @@ const SLOT_PARENTS: Record<string, string[]> = {
   sword: ["weapon"],
   axe: ["weapon"],
   dagger: ["weapon", "one_hand_weapon"],
+  claw: ["weapon", "one_hand_weapon"],
   flail: ["weapon", "one_hand_weapon"],
   spear: ["weapon", "one_hand_weapon"],
+  talisman: ["weapon", "two_hand_weapon"],
   wand: ["weapon"],
   staff: ["weapon"],
   sceptre: ["weapon"],
@@ -706,7 +717,7 @@ export function searchVaalEnchants(
   const { pack } = getGameDbIndex(dataPath);
   const rawQ = slotOrQuery.trim();
   const q = rawQ.toLowerCase().replace(/\s+/g, " ");
-  const cap = Math.max(1, Math.min(200, Math.trunc(limit)));
+  const cap = clampLimit(limit, 50, 200);
 
   const normalizedSlot = q.replace(/[\s-]+/g, "_");
   const resolvedSlot =
@@ -714,10 +725,13 @@ export function searchVaalEnchants(
     SLOT_ALIASES[normalizedSlot] ??
     (pack.vaal_enchants.bySlot[normalizedSlot] ? normalizedSlot : null);
 
-  if (resolvedSlot && pack.vaal_enchants.bySlot[resolvedSlot]) {
+  const slotsToCheck = resolvedSlot
+    ? [resolvedSlot, ...(SLOT_PARENTS[resolvedSlot] ?? [])].filter((sl) => Boolean(pack.vaal_enchants.bySlot[sl]))
+    : [];
+
+  if (resolvedSlot && slotsToCheck.length > 0) {
     const seen = new Set<string>();
     const results: VaalEnchantSearchResult["results"] = [];
-    const slotsToCheck = [resolvedSlot, ...(SLOT_PARENTS[resolvedSlot] ?? [])];
     for (const sl of slotsToCheck) {
       for (const m of pack.vaal_enchants.bySlot[sl] ?? []) {
         if (seen.has(m.id)) continue;
@@ -878,12 +892,16 @@ export function lookupBossEntity(query: string): BossEntityLookupResult | null {
   let entityKeyItems: string[] = [];
   try {
     const entities = loadEntitiesPack10();
-    entityArea = entities.areas.find(
-      (a) =>
-        a.b.some((bn) => stripLeadingThe(bn).includes(normQ)) ||
-        stripLeadingThe(a.n).includes(normQ) ||
-        a.bm.some((bm) => bm.toLowerCase().includes(normQ)),
-    );
+    const matchEntityArea = (needle: string) =>
+      entities.areas.find(
+        (a) =>
+          a.b.some((bn) => stripLeadingThe(bn).includes(needle)) ||
+          stripLeadingThe(a.n).includes(needle) ||
+          a.bm.some((bm) => bm.toLowerCase().includes(needle)),
+      );
+    entityArea =
+      (statMatch ? matchEntityArea(stripLeadingThe(statMatch.name)) : undefined) ??
+      matchEntityArea(normQ);
     entityKeyItems = entities.keyItems
       .filter((k) => stripLeadingThe(k.n).includes(normQ) || (k.x || "").toLowerCase().includes(normQ))
       .map((k) => k.n)
@@ -959,7 +977,7 @@ export function lookupKeyword(
 ): KeywordLookupResult {
   const idx = getGameDbIndex(opts.dataPath);
   const rawQ = query.trim().toLowerCase();
-  const limit = Math.max(1, Math.min(50, Math.trunc(opts.limit ?? 10)));
+  const limit = clampLimit(opts.limit, 10, 50);
   if (!rawQ) return { keyword: null, matches: [] };
 
   const aliasTarget = KEYWORD_ALIASES[rawQ];
@@ -1024,7 +1042,7 @@ export function searchExtendedMods(
 ): ExtendedModEntry[] {
   const idx = getGameDbIndex(opts.dataPath);
   const q = query.trim().toLowerCase();
-  const limit = Math.max(1, Math.min(200, Math.trunc(opts.limit ?? 30)));
+  const limit = clampLimit(opts.limit, 30, 200);
   const srcFilter = opts.source?.trim().toLowerCase() || (EXTENDED_MOD_SOURCES.has(q) ? q : "");
   const slotFilter = opts.slot?.trim().toLowerCase() || "";
   const effectiveQ = srcFilter && q === srcFilter ? "" : q;
@@ -1062,7 +1080,7 @@ export function searchExtendedMods(
 export function lookupBossSkills(query: string, limit = 20, dataPath?: string): BossSkillEntry[] {
   const idx = getGameDbIndex(dataPath);
   const q = query.trim().toLowerCase();
-  const cap = Math.max(1, Math.min(100, Math.trunc(limit)));
+  const cap = clampLimit(limit, 20, 100);
   if (!q) return (idx.pack.boss_skills ?? []).slice(0, cap);
 
   const matched: Array<{ entry: BossSkillEntry; rank: number }> = [];
@@ -1084,7 +1102,7 @@ export function lookupBossSkills(query: string, limit = 20, dataPath?: string): 
 export function lookupWorldArea(query: string, limit = 20, dataPath?: string): WorldAreaEntry[] {
   const idx = getGameDbIndex(dataPath);
   const q = query.trim().toLowerCase();
-  const cap = Math.max(1, Math.min(100, Math.trunc(limit)));
+  const cap = clampLimit(limit, 20, 100);
   if (!q) return (idx.pack.world_areas ?? []).slice(0, cap);
 
   const matched: Array<{ entry: WorldAreaEntry; rank: number }> = [];
@@ -1124,7 +1142,7 @@ export function searchGameDb(
   const idx = getGameDbIndex(opts.dataPath);
   const t0 = performance.now();
   const q = query.trim().toLowerCase();
-  const perTable = Math.max(1, Math.min(25, Math.trunc(opts.limit ?? 5)));
+  const perTable = clampLimit(opts.limit, 5, 25);
 
   if (!q) {
     return {

@@ -396,8 +396,12 @@ export function htmlToWikiMarkdown(html: string): string {
  *   `2 * headingKeywordHits + 1 * intro400HintHits`
  * - Greedily fills the character budget, then restores original document order.
  */
-export function selectMarkdownSections(markdown: string, maxChars: number, focusHint?: string): string {
-  const limit = Math.max(0, Math.floor(maxChars));
+export function selectMarkdownSections(
+  markdown: string,
+  maxChars: number,
+  focusHint?: string,
+): { markdown: string; truncated: boolean } {
+  const limit = Number.isFinite(maxChars) ? Math.max(0, Math.floor(maxChars)) : DEFAULT_MAX_PAGE_CHARS;
   const filteredLines: string[] = [];
   for (const line of String(markdown ?? "").split(/\r?\n/)) {
     const stripped = line.trim();
@@ -407,11 +411,14 @@ export function selectMarkdownSections(markdown: string, maxChars: number, focus
     filteredLines.push(line);
   }
   const cleaned = filteredLines.join("\n").replace(EXCESS_BLANKS_RE, "\n\n").trim();
-  if (cleaned.length <= limit) return cleaned;
+  if (cleaned.length <= limit) return { markdown: cleaned, truncated: false };
 
   const sections = cleaned.split(/(?=\n#{1,3}\s)/);
   if (sections.length <= 1) {
-    return `${cleaned.slice(0, limit)}\n\n[...truncated for token budget]`;
+    return {
+      markdown: `${cleaned.slice(0, limit)}\n\n[...truncated for token budget]`,
+      truncated: true,
+    };
   }
 
   const hintWords = Array.from(
@@ -455,7 +462,10 @@ export function selectMarkdownSections(markdown: string, maxChars: number, focus
   chosen.sort((a, b) => a.idx - b.idx);
   const combined =
     chosen.length > 0 ? `${intro}\n\n${chosen.map((c) => c.sec).join("\n\n")}` : intro;
-  return `${combined.trim()}\n\n[...section-filtered for token budget]`;
+  return {
+    markdown: `${combined.trim()}\n\n[...section-filtered for token budget]`,
+    truncated: true,
+  };
 }
 
 /**
@@ -504,7 +514,10 @@ async function getJson<T>(url: string, f: typeof fetch, timeoutMs: number): Prom
 export async function fetchPoe2WikiPage(titleOrQuery: string, opts: FetchWikiOpts = {}): Promise<Poe2WikiPage | null> {
   const title = String(titleOrQuery ?? "").trim();
   if (!title) return null;
-  const maxChars = typeof opts.maxChars === "number" && opts.maxChars > 0 ? opts.maxChars : DEFAULT_MAX_PAGE_CHARS;
+  const maxChars =
+    typeof opts.maxChars === "number" && Number.isFinite(opts.maxChars) && opts.maxChars > 0
+      ? opts.maxChars
+      : DEFAULT_MAX_PAGE_CHARS;
   const key = title.toLowerCase();
 
   let base = lruGet(pageCache, key);
@@ -539,8 +552,8 @@ export async function fetchPoe2WikiPage(titleOrQuery: string, opts: FetchWikiOpt
   return {
     title: base.value.title,
     url: base.value.url,
-    markdown: selected,
-    truncated: selected.length < rawMarkdown.length,
+    markdown: selected.markdown,
+    truncated: selected.truncated,
   };
 }
 
@@ -558,7 +571,8 @@ export async function queryPoe2WikiCargo(
   const fields = String(params?.fields ?? "").trim();
   const where = String(params?.where ?? "").trim();
   if (!tables || !fields) return null;
-  const limit = Math.max(1, Math.min(Math.trunc(params.limit ?? 8), 15));
+  const rawLimit = typeof params.limit === "number" && Number.isFinite(params.limit) ? params.limit : 8;
+  const limit = Math.max(1, Math.min(Math.trunc(rawLimit), 15));
 
   const key = `${tables}|${fields}|${where}|${limit}`;
   const hit = lruGet(cargoCache, key);

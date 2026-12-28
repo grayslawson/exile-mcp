@@ -509,4 +509,110 @@ describe("unallocated jewel socket opportunity cost", () => {
       dps_per_point: 1.83,
     });
   });
+
+  it("simulates Unique jewels when params.target_node_id is explicitly provided even if defaultNormalTargetSocketId is null", async () => {
+    const sinisterOnlyXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92" mainSocketGroup="1"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" classId="3" ascendClassId="1" nodes="11184"/>
+      </Tree>
+      <Skills activeSkillSet="1">
+        <SkillSet id="1">
+          <Skill enabled="true" slot="Weapon 1">
+            <Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/>
+          </Skill>
+        </SkillSet>
+      </Skills>
+    </PathOfBuilding2>`;
+
+    vi.spyOn(engine, "resolveEngine").mockReturnValue({ mode: "local", luajit: "luajit", src: "." });
+    const runOpSpy = vi.spyOn(engine, "runOp").mockImplementation(async (op, _xml, args) => {
+      if (op === "items") {
+        const candidates = (args as { candidates?: Array<{ slot: string; raw: string }> }).candidates ?? [];
+        return {
+          base: { dps: 100_000, ehp: 20_000 },
+          items: candidates.map(() => ({ stats: { dps: 105_000, ehp: 20_500 } })),
+        };
+      }
+      return { base: { dps: 100_000, ehp: 20_000 } };
+    });
+
+    const res = await recommendJewels({
+      code_or_xml: sinisterOnlyXml,
+      target_node_id: 31683, // normal jewel socket passed explicitly while build only allocates Sinister #11184
+      execute: true,
+      live_prices: false,
+    });
+
+    const itemsCall = runOpSpy.mock.calls.find((c) => c[0] === "items");
+    expect(itemsCall).toBeDefined();
+    const candidates = (itemsCall![2] as { candidates: Array<{ slot: string; raw: string }> }).candidates;
+    expect(candidates.some((c) => c.slot === "Jewel 31683" && /Prism of Belief/i.test(c.raw))).toBe(true);
+    const prism = res.recommendations.find((r) => r.id === "prism-of-belief");
+    expect(prism?.calculation_method).toBe("pob_engine");
+  });
+
+  it("deducts score and caps status below 'strong' when an equipped jewel has a removed 1.0 mod", async () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92" mainSocketGroup="1"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" classId="3" ascendClassId="1" nodes="31683">
+          <Sockets>
+            <Socket nodeId="31683" itemId="1"/>
+          </Sockets>
+        </Spec>
+      </Tree>
+      <Skills activeSkillSet="1">
+        <SkillSet id="1">
+          <Skill enabled="true" slot="Weapon 1">
+            <Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/>
+          </Skill>
+        </SkillSet>
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">
+Rarity: UNIQUE
+Heart of the Well
+Diamond
+Item Level: 84
+Implicits: 0
+15% increased Cold Damage
+5% increased Attack Speed
+18% increased Critical Damage Bonus
+10% increased Critical Hit Chance
+        </Item>
+      </Items>
+    </PathOfBuilding2>`;
+
+    const res = await recommendJewels({ code_or_xml: xml, execute: false, live_prices: false });
+    const jewel = res.equipped_jewels[0]!;
+    expect(jewel.flags).toContain("legacy_crit_chance_removed_in_1_0");
+    expect(jewel.score).toBeLessThan(100);
+    expect(jewel.status).not.toBe("strong");
+  });
+
+  it("guards ex_per_div against NaN and Infinity without producing NaN costs", async () => {
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        items: [{ name: "Prism of Belief", currentPrice: 500 }],
+      }),
+    })) as unknown as typeof fetch;
+
+    const res = await recommendJewels(
+      {
+        ascendancy: "Deadeye",
+        skill: "Ice Shot",
+        ex_per_div: Number.NaN,
+        live_prices: true,
+        execute: false,
+      },
+      { fetchImpl },
+    );
+    expect(res.recommendations.length).toBeGreaterThan(0);
+    for (const r of [...res.recommendations, ...res.over_budget_alternatives]) {
+      expect(Number.isFinite(r.estimated_cost_div)).toBe(true);
+    }
+  });
 });

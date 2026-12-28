@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { WAYSTONE_MODS } from "../data/waystone-mods.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { compilePoe2Regex } from "../regex/compiler.js";
 import { buildTrade2SearchUrl } from "../trade/url.js";
@@ -238,5 +239,113 @@ describe("generateFarmingKit", () => {
     expect(check.unresolved_stats ?? []).toEqual([]);
     expect(check.warnings ?? []).toEqual([]);
     expect(generateFarmingKit({ strategy: "abyss_low" }).waystone_trade_url).toBe(check.url);
+  });
+
+  it("uses exclusion-first regex compilation for 4-6 avoid_hazards and guards bounds", () => {
+    const sixHazards = [
+      "temp chains",
+      "enfeeble",
+      "monster ailment threshold",
+      "ele pen",
+      "less recovery",
+      "extra chaos",
+    ];
+    const kit6 = generateFarmingKit({
+      strategy: "breach",
+      avoid_hazards: sixHazards,
+      min_waystone_tier: 16,
+      corrupted_waystones: true,
+    });
+    expect(kit6.waystone_regex.length).toBeGreaterThan(0);
+    expect(kit6.waystone_regex.length).toBeLessThanOrEqual(50);
+    // All 6 hazard tokens fit alongside tier/corrupted inside 50 chars
+    expect(kit6.waystone_regex).toContain("emp");
+    expect(kit6.waystone_regex).toContain("eble");
+    expect(kit6.waystone_regex).toContain("hre");
+    expect(kit6.waystone_regex).toContain("ates");
+    expect(kit6.waystone_regex).toContain("f l");
+    expect(kit6.waystone_regex).toContain("a ch");
+
+    // When 10 hazards exceed 50 chars with tier+corrupted, optional tier/corrupted tokens drop before hazards
+    const tenHazards = WAYSTONE_MODS.slice(0, 10).map((m) => m.id);
+    const kit10 = generateFarmingKit({
+      strategy: "breach",
+      avoid_hazards: tenHazards,
+      min_waystone_tier: 16,
+      corrupted_waystones: true,
+    });
+    expect(kit10.waystone_regex.length).toBeLessThanOrEqual(50);
+    const withFilters = compilePoe2Regex({
+      domain: "waystone",
+      exclude: tenHazards,
+      min_tier: 16,
+      corrupted: true,
+      poe2_re_compatible: true,
+      optimize_tokens: true,
+      max_chars: 50,
+    });
+    expect(withFilters.omitted_clauses.length).toBeGreaterThan(0);
+    const exclOnly = compilePoe2Regex({
+      domain: "waystone",
+      exclude: tenHazards,
+      poe2_re_compatible: true,
+      optimize_tokens: true,
+      max_chars: 50,
+    });
+    expect(exclOnly.omitted_clauses).toEqual([]);
+    expect(exclOnly.false_positives).toBe(0);
+    // Dropping optional `corr` lets all 10 hazards + tier 16 fit inside 50 chars with 0 omissions
+    expect(kit10.waystone_regex).not.toContain("corr");
+    expect(kit10.waystone_regex).toContain("er 16\\)");
+    expect(kit10.waystone_regex).toContain(exclOnly.regex);
+    expect(kit10.waystone_regex.length).toBeLessThanOrEqual(50);
+
+    const fourHazards = ["temp chains", "enfeeble", "ele pen", "less recovery"];
+    const kit4 = generateFarmingKit({
+      strategy: "ritual",
+      avoid_hazards: fourHazards,
+      min_waystone_tier: 15,
+      corrupted_waystones: true,
+    });
+    expect(kit4.waystone_regex.length).toBeLessThanOrEqual(50);
+    expect(kit4.waystone_regex).not.toContain('!"');
+    expect(kit4.waystone_regex).toContain("emp");
+    expect(kit4.waystone_regex).toContain("eble");
+    expect(kit4.waystone_regex).toContain("ates");
+    expect(kit4.waystone_regex).toContain("f l");
+
+    const noHazards = generateFarmingKit({
+      strategy: "delirium",
+      avoid_hazards: [],
+      min_waystone_tier: 15,
+      corrupted_waystones: true,
+    });
+    expect(noHazards.waystone_regex.length).toBeLessThanOrEqual(50);
+    const noHazardsPayload = decodeTrade2Payload(noHazards.waystone_trade_url);
+    expect(noHazardsPayload.query.stats.some((s) => s.type === "not")).toBe(false);
+
+    const negRarity = generateFarmingKit({
+      strategy: "breach",
+      min_monster_rarity: -5,
+    });
+    const negRarityPayload = decodeTrade2Payload(negRarity.waystone_trade_url);
+    expect(negRarityPayload.query.filters.map_filters?.filters).toEqual({
+      map_tier: { min: 16 },
+    });
+
+    const nanTier = generateFarmingKit({ strategy: "breach", min_waystone_tier: Number.NaN });
+    expect(decodeTrade2Payload(nanTier.waystone_trade_url).query.filters.map_filters?.filters).toMatchObject({
+      map_tier: { min: 16 },
+    });
+
+    const zeroTier = generateFarmingKit({ strategy: "breach", min_waystone_tier: 0 });
+    expect(decodeTrade2Payload(zeroTier.waystone_trade_url).query.filters.map_filters?.filters).toMatchObject({
+      map_tier: { min: 1 },
+    });
+
+    const highTier = generateFarmingKit({ strategy: "breach", min_waystone_tier: 99 });
+    expect(decodeTrade2Payload(highTier.waystone_trade_url).query.filters.map_filters?.filters).toMatchObject({
+      map_tier: { min: 16 },
+    });
   });
 });

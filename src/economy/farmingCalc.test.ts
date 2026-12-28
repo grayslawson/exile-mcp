@@ -221,4 +221,103 @@ describe("computeLiveFarmingPlan", () => {
     expect(rankFarmingStrategies().strategies.length).toBeGreaterThan(0);
     expect(generateFarmingKit({ strategy: "breach" }).preset).toBe("breach");
   });
+
+  it("guards budgetDiv and atlasPoints against NaN, Infinity, and negative values", () => {
+    const nanBudget = computeLiveFarmingPlan({ budgetDiv: Number.NaN, atlasPoints: Number.NaN });
+    expect(JSON.stringify(nanBudget)).not.toContain("NaN");
+    for (const s of nanBudget.strategies) {
+      expect(s.withinBudget).toBe(true);
+      expect(s.fitReasons.join(" ")).not.toMatch(/Bankroll \(NaN/i);
+      expect(s.fitReasons.join(" ")).not.toMatch(/Core Atlas points/i);
+    }
+
+    const infBudget = computeLiveFarmingPlan({
+      budgetDiv: Number.POSITIVE_INFINITY,
+      atlasPoints: Number.POSITIVE_INFINITY,
+    });
+    expect(infBudget.strategies.every((s) => s.withinBudget)).toBe(true);
+    expect(infBudget.strategies.every((s) => !s.fitReasons.join(" ").includes("Infinity"))).toBe(true);
+
+    const negAtlas = computeLiveFarmingPlan({ atlasPoints: -5 });
+    const exp = negAtlas.strategies.find((s) => s.id === "expedition-logbooks")!;
+    expect(exp.fitReasons.join(" ")).toContain("you have 0");
+
+    const partialAtlas = computeLiveFarmingPlan({ atlasPoints: 30 });
+    const exp30 = partialAtlas.strategies.find((s) => s.id === "expedition-logbooks")!;
+    const pinnacle30 = partialAtlas.strategies.find((s) => s.id === "conquerors-fortress-pinnacle")!;
+    expect(exp30.fitReasons.join(" ")).not.toMatch(/Requires 30 Core Atlas points/i);
+    expect(pinnacle30.fitReasons.join(" ")).toContain("you have 30");
+  });
+
+  it("ignores invalid liveRates, applies liveRatesEx precedence, and handles empty strategyIds", () => {
+    const baseline = computeLiveFarmingPlan({ strategyIds: [] });
+    expect(baseline.strategies.length).toBe(7);
+
+    const invalid = computeLiveFarmingPlan({
+      strategyIds: ["trial-sekhemas-chaos-rush"],
+      liveRates: {
+        "Djinn Barya": Number.NaN,
+        "Soul Core of Azcapa": -5,
+        "Soul Core of Zalatl": 0,
+        "Soul Core of Tacati": Number.POSITIVE_INFINITY,
+      },
+    });
+    expect(invalid.priceFreshness).toBe("baseline_estimate");
+    expect(invalid.liveRateKeysMatched).toEqual([]);
+
+    const precedence = computeLiveFarmingPlan({
+      strategyIds: ["trial-sekhemas-chaos-rush"],
+      divineInEx: 200,
+      liveRatesUnit: "div",
+      liveRates: {
+        "Djinn Barya": 9.9,
+      },
+      liveRatesEx: {
+        "djinn barya": 40, // 40 / 200 = 0.2 div overrides liveRates
+      },
+    });
+    expect(precedence.strategies[0]!.inputs[0]!.unitPriceDiv).toBeCloseTo(0.2, 4);
+    expect(precedence.strategies[0]!.inputs[0]!.priceSource).toBe("live");
+  });
+
+  it("preserves ! hazard exclusions over optional tier/corrupted filters under the 50-char regex limit", () => {
+    const fitPlan = computeLiveFarmingPlan({
+      buildProfile: {
+        ci: true,
+        brickMods: ["temp chains", "enfeeble", "minus max res"],
+      },
+      minWaystoneTier: 16,
+      corruptedWaystones: true,
+    });
+    expect(fitPlan.waystoneRegex.length).toBeLessThanOrEqual(50);
+    expect(fitPlan.waystoneRegex).not.toContain('!"');
+    expect(fitPlan.waystoneRegex).toContain("tes"); // ele pen ("ates")
+    expect(fitPlan.waystoneRegex).toContain("a ch"); // extra chaos
+    expect(fitPlan.waystoneRegex).toContain("f l"); // less recovery
+    expect(fitPlan.waystoneRegex).toContain("emp"); // temp chains
+    expect(fitPlan.waystoneRegex).toContain("eble"); // enfeeble
+    expect(fitPlan.waystoneRegex).toContain("% ma"); // minus max res
+
+    // When 10 hazards + tier + corrupted overflow 50 chars, optional tier/corrupted filters drop first.
+    const overflowPlan = computeLiveFarmingPlan({
+      buildProfile: {
+        ci: true,
+        brickMods: [
+          "ele_weakness",
+          "minus_max_res",
+          "monster_ailment_threshold",
+          "attack_cast_speed",
+          "monster_damage",
+          "monster_accuracy",
+          "monster_crit",
+        ],
+      },
+      minWaystoneTier: 16,
+      corruptedWaystones: true,
+    });
+    expect(overflowPlan.waystoneRegex.length).toBeLessThanOrEqual(50);
+    expect(overflowPlan.waystoneRegex).toMatch(/^"![^"]+"$/);
+    expect(overflowPlan.waystoneRegex).not.toContain("er 16");
+    expect(overflowPlan.waystoneRegex).not.toContain("corr");
+  });
 });
