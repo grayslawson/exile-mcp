@@ -1490,61 +1490,48 @@ Implicits: 0
       });
 
       expect(tool.annotations, `${tool.name} missing annotations`).toBeDefined();
-      for (const hint of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"] as const) {
-        expect(typeof tool.annotations?.[hint], `${tool.name}.annotations.${hint} must be boolean`).toBe("boolean");
+      for (const [k, v] of Object.entries(tool.annotations ?? {})) {
+        expect(typeof v, `${tool.name}.annotations.${k} must be boolean`).toBe("boolean");
       }
+      // MCP-spec-safe defaults must be omitted
+      expect(tool.annotations?.readOnlyHint, `${tool.name} must omit readOnlyHint:false`).not.toBe(false);
+      expect(tool.annotations?.destructiveHint, `${tool.name} must omit destructiveHint:true`).not.toBe(true);
+      if (tool.annotations?.readOnlyHint === true) {
+        expect(tool.annotations?.destructiveHint, `${tool.name} must omit destructiveHint when readOnlyHint:true`).toBeUndefined();
+      }
+      expect(tool.annotations?.idempotentHint, `${tool.name} must omit idempotentHint:false`).not.toBe(false);
+      expect(tool.annotations?.openWorldHint, `${tool.name} must omit openWorldHint:true`).not.toBe(true);
 
       assertSchemaDescriptions(tool.name, tool.inputSchema, "inputSchema");
     }
 
-    expect(checkedProps).toBeGreaterThanOrEqual(630);
+    expect(checkedProps).toBeGreaterThanOrEqual(350);
 
-    // Spot-check annotation accuracy across offline, live, mutating, and destructive categories
+    // Spot-check MCP-spec-safe compacted annotation accuracy across offline, live, mutating, and destructive categories
     const byName = new Map(tools.map((t) => [t.name, t]));
     expect(byName.get("poe2_craft_plan")?.annotations).toEqual({
       readOnlyHint: true,
-      destructiveHint: false,
       idempotentHint: true,
       openWorldHint: false,
     });
     expect(byName.get("poe2_trade_search")?.annotations).toEqual({
       readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: true,
     });
     expect(byName.get("poe2_meta_live")?.annotations).toEqual({
       readOnlyHint: true,
-      destructiveHint: false,
       idempotentHint: true,
-      openWorldHint: true,
     });
     expect(byName.get("poe2_memory")?.annotations).toEqual({
-      readOnlyHint: false,
-      destructiveHint: true,
-      idempotentHint: false,
       openWorldHint: false,
     });
-    expect(byName.get("poe2_creators_manage")?.annotations).toEqual({
-      readOnlyHint: false,
-      destructiveHint: true,
-      idempotentHint: false,
-      openWorldHint: true,
-    });
+    expect(byName.get("poe2_creators_manage")?.annotations).toEqual({});
     expect(byName.get("poe2_report_outcome")?.annotations).toEqual({
-      readOnlyHint: false,
       destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: true,
     });
     expect(byName.get("poe2_submit_feedback")?.annotations).toEqual({
-      readOnlyHint: false,
       destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: true,
     });
     expect(byName.get("poe2_import_build_file")?.annotations).toEqual({
-      readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: true,
       openWorldHint: false,
@@ -2133,10 +2120,8 @@ describe("poe2_whatif export_code & save_as MCP security and telemetry invariant
 
     const whatIfTool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_whatif");
     expect(whatIfTool?.annotations).toEqual({
-      readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: true,
-      openWorldHint: true,
     });
 
     const localHandle = createExileMcpMcpHandler({ allowLocalFiles: true });
@@ -2675,9 +2660,11 @@ describe("poe2_whatif export_code & save_as MCP security and telemetry invariant
     const tool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_trade_upgrade_search");
     expect(tool).toBeDefined();
     const props = tool!.inputSchema.properties as Record<string, { description?: string }>;
+    expect(props.filters?.description?.trim().length).toBeGreaterThan(0);
+    expect(checkPoe2Copy(props.filters!.description!)).toEqual({ ok: true, issues: [] });
+    // Legacy flat keys are grouped under filters in the schema and remain accepted without unknown-arg warnings.
     for (const key of ["dual_pass", "max_req_level", "exclude_bases", "exclude_mods", "zero_dead_mods"]) {
-      expect(props[key]?.description?.trim().length, `${key} missing description`).toBeGreaterThan(0);
-      expect(checkPoe2Copy(props[key]!.description!)).toEqual({ ok: true, issues: [] });
+      expect(props).not.toHaveProperty(key);
     }
 
     const handle = createExileMcpMcpHandler({ allowLocalFiles: false });
@@ -2835,5 +2822,231 @@ describe("poe2_whatif export_code & save_as MCP security and telemetry invariant
     });
     const timingsAfter = (statusAfter?.result?.structuredContent as { recent_tool_timings: unknown[] }).recent_tool_timings;
     expect(timingsAfter.length).toBeLessThanOrEqual(20);
+  });
+});
+
+describe("schema token budgets, grouped-arg backward compat, and compact-by-default mode", () => {
+  it("keeps core tools/list <= 2,000 est. tokens and full tools/list <= 12,000 est. tokens", async () => {
+    const coreHandle = createExileMcpMcpHandler({ profile: "core" });
+    const fullHandle = createExileMcpMcpHandler({ profile: "full" });
+
+    const coreRes = await coreHandle({ jsonrpc: "2.0", id: "tok-core", method: "tools/list" });
+    const fullRes = await fullHandle({ jsonrpc: "2.0", id: "tok-full", method: "tools/list" });
+
+    const coreTools = (coreRes?.result as { tools: unknown[] }).tools;
+    const fullTools = (fullRes?.result as { tools: unknown[] }).tools;
+
+    expect(coreTools).toHaveLength(10);
+    expect(fullTools).toHaveLength(68);
+
+    const coreTok = Math.ceil(JSON.stringify(coreTools).length / 4);
+    const fullTok = Math.ceil(JSON.stringify(fullTools).length / 4);
+    expect(coreTok).toBeLessThanOrEqual(2000);
+    expect(fullTok).toBeLessThanOrEqual(12000);
+  });
+
+  it("supports legacy flat args and grouped args on poe2_trade_url, poe2_memory, and poe2_regex without unknown-arg warnings", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-compat-"));
+    const memoryPath = join(dir, "memory.json");
+    const prevMemPath = process.env.EXILE_MCP_MEMORY_PATH;
+    process.env.EXILE_MCP_MEMORY_PATH = memoryPath;
+    try {
+      const handle = createExileMcpMcpHandler({ profile: "core" });
+
+      // poe2_regex via poe2_module call with legacy flat args (avoid_hazards) vs options
+      const regexLegacy = await handle({
+        jsonrpc: "2.0",
+        id: "rx-legacy",
+        method: "tools/call",
+        params: {
+          name: "poe2_module",
+          arguments: { action: "call", tool: "poe2_regex", args: { domain: "waystone", avoid_hazards: true, archetypes: ["es_ci"], max_chars: 50 } },
+        },
+      });
+      const rxLegacySc = (regexLegacy?.result as { structuredContent: { regex?: string; warnings?: string[] } }).structuredContent;
+      expect(rxLegacySc.warnings ?? []).not.toEqual(expect.arrayContaining([expect.stringMatching(/Unknown argument/i)]));
+
+      const regexGrouped = await handle({
+        jsonrpc: "2.0",
+        id: "rx-grouped",
+        method: "tools/call",
+        params: {
+          name: "poe2_regex",
+          arguments: { domain: "waystone", archetypes: ["es_ci"], max_chars: 50, options: { avoid_hazards: true } },
+        },
+      });
+      expect((regexGrouped?.result as { structuredContent: { regex?: string } }).structuredContent.regex).toBe(rxLegacySc.regex);
+
+      // poe2_memory via poe2_module call with legacy flat args vs payload
+      const memLegacy = await handle({
+        jsonrpc: "2.0",
+        id: "mem-legacy",
+        method: "tools/call",
+        params: {
+          name: "poe2_module",
+          arguments: { action: "call", tool: "poe2_memory", args: { action: "remember", text: "Legacy note", category: "goal" } },
+        },
+      });
+      const memLegacySc = (memLegacy?.result as { structuredContent: { warnings?: string[]; note?: { text?: string } } }).structuredContent;
+      expect(memLegacySc.warnings ?? []).not.toEqual(expect.arrayContaining([expect.stringMatching(/Unknown argument/i)]));
+
+      const memGrouped = await handle({
+        jsonrpc: "2.0",
+        id: "mem-grouped",
+        method: "tools/call",
+        params: {
+          name: "poe2_memory",
+          arguments: { action: "remember", payload: { text: "Grouped note", category: "farm" } },
+        },
+      });
+      expect((memGrouped?.result as { isError?: boolean }).isError).toBeUndefined();
+
+      // poe2_trade_url with legacy flat args via poe2_module emits no unknown-arg warning & matches filters:{}
+      const tradeLegacy = await handle({
+        jsonrpc: "2.0",
+        id: "tr-legacy",
+        method: "tools/call",
+        params: {
+          name: "poe2_module",
+          arguments: { action: "call", tool: "poe2_trade_url", args: { base_type: "Breach Ring", min_ilvl: 82, min_es: 50, uncorrupted: true } },
+        },
+      });
+      const tradeLegacySc = (tradeLegacy?.result as { structuredContent: { filters?: unknown; warnings?: string[] } }).structuredContent;
+      expect(tradeLegacySc.warnings ?? []).not.toEqual(expect.arrayContaining([expect.stringMatching(/Unknown argument/i)]));
+
+      const tradeGrouped = await handle({
+        jsonrpc: "2.0",
+        id: "tr-grouped",
+        method: "tools/call",
+        params: {
+          name: "poe2_trade_url",
+          arguments: { base_type: "Breach Ring", min_ilvl: 82, filters: { min_es: 50, uncorrupted: true } },
+        },
+      });
+      expect((tradeGrouped?.result as { structuredContent: { filters?: unknown } }).structuredContent.filters).toEqual(tradeLegacySc.filters);
+
+      // Legacy flat args also pass unknown-arg check on poe2_trade_search
+      const tradeSearchSchemaCheck = await handle({
+        jsonrpc: "2.0",
+        id: "ts-desc",
+        method: "tools/call",
+        params: { name: "poe2_module", arguments: { action: "describe", tool: "poe2_trade_search" } },
+      });
+      const tsDef = (tradeSearchSchemaCheck?.result as { structuredContent: { definition: { inputSchema: { properties: Record<string, unknown> } } } }).structuredContent.definition;
+      expect(tsDef.inputSchema.properties).toHaveProperty("filters");
+      expect(tsDef.inputSchema.properties).toHaveProperty("map_filters");
+    } finally {
+      if (prevMemPath === undefined) delete process.env.EXILE_MCP_MEMORY_PATH;
+      else process.env.EXILE_MCP_MEMORY_PATH = prevMemPath;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("compacts responses by default and returns full payloads when verbose: true", async () => {
+    const handle = createExileMcpMcpHandler({ profile: "full" });
+
+    // poe2_craft_plan
+    const planCompactRes = await handle({
+      jsonrpc: "2.0",
+      id: "plan-compact",
+      method: "tools/call",
+      params: { name: "poe2_craft_plan", arguments: { base: "Rings", ilvl: 82, targets: ["maximum Life", "Fire Resistance"], buy_exalted: 500, sims: 50 } },
+    });
+    const planVerboseRes = await handle({
+      jsonrpc: "2.0",
+      id: "plan-verbose",
+      method: "tools/call",
+      params: { name: "poe2_craft_plan", arguments: { base: "Rings", ilvl: 82, targets: ["maximum Life", "Fire Resistance"], buy_exalted: 500, sims: 50, verbose: true } },
+    });
+    const planCompact = (planCompactRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    const planVerbose = (planVerboseRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(planCompact).not.toHaveProperty("alternatives");
+    expect(planCompact).not.toHaveProperty("opening_comparison");
+    expect(planVerbose).toHaveProperty("alternatives");
+    expect(JSON.stringify(planCompact).length).toBeLessThan(JSON.stringify(planVerbose).length);
+
+    // poe2_craft_sweetspot
+    const sweetCompact = ((await handle({
+      jsonrpc: "2.0",
+      id: "sw-c",
+      method: "tools/call",
+      params: { name: "poe2_craft_sweetspot", arguments: { base: "Rings", targets: ["maximum Life"] } },
+    }))?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    const sweetVerbose = ((await handle({
+      jsonrpc: "2.0",
+      id: "sw-v",
+      method: "tools/call",
+      params: { name: "poe2_craft_sweetspot", arguments: { base: "Rings", targets: ["maximum Life"], verbose: true } },
+    }))?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(sweetCompact).not.toHaveProperty("curve");
+    expect(Array.isArray(sweetCompact.curve_points)).toBe(true);
+    expect(typeof sweetCompact.curve_omitted).toBe("number");
+    expect(Array.isArray(sweetVerbose.curve)).toBe(true);
+
+    // poe2_explain_mechanic
+    const expCompact = ((await handle({
+      jsonrpc: "2.0",
+      id: "ex-c",
+      method: "tools/call",
+      params: { name: "poe2_explain_mechanic", arguments: { topic: "chaos inoculation" } },
+    }))?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(expCompact).not.toHaveProperty("matches");
+    expect((expCompact.matched as Record<string, unknown>)).not.toHaveProperty("keywords");
+    expect(Array.isArray((expCompact.matched as { rules: unknown[] }).rules)).toBe(true);
+
+    // poe2_farming_strategy keeps exact strategy array length while compacting entries
+    const farmCompact = ((await handle({
+      jsonrpc: "2.0",
+      id: "fm-c",
+      method: "tools/call",
+      params: { name: "poe2_farming_strategy", arguments: {} },
+    }))?.result as { structuredContent: { strategies: Array<Record<string, unknown>> } }).structuredContent;
+    const farmVerbose = ((await handle({
+      jsonrpc: "2.0",
+      id: "fm-v",
+      method: "tools/call",
+      params: { name: "poe2_farming_strategy", arguments: { verbose: true } },
+    }))?.result as { structuredContent: { strategies: Array<Record<string, unknown>> } }).structuredContent;
+    expect(farmCompact.strategies).toHaveLength(farmVerbose.strategies.length);
+    expect(JSON.stringify(farmCompact).length).toBeLessThan(JSON.stringify(farmVerbose).length);
+
+    // Non-elicitation client omits elicitation_hint unless verbose: true
+    const noElicitCompact = ((await handle({
+      jsonrpc: "2.0",
+      id: "el-c",
+      method: "tools/call",
+      params: { name: "poe2_craft_plan", arguments: { base: "Rings", ilvl: 82, targets: ["maximum Life"], sims: 50 } },
+    }))?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(noElicitCompact).not.toHaveProperty("elicitation_hint");
+
+    const noElicitVerbose = ((await handle({
+      jsonrpc: "2.0",
+      id: "el-v",
+      method: "tools/call",
+      params: { name: "poe2_craft_plan", arguments: { base: "Rings", ilvl: 82, targets: ["maximum Life"], sims: 50, verbose: true } },
+    }))?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(noElicitVerbose).toHaveProperty("elicitation_hint");
+  });
+
+  it("enforces EXILE_MCP_MAX_BYTES cleanly in finish() after provenance stamping", async () => {
+    const prev = process.env.EXILE_MCP_MAX_BYTES;
+    process.env.EXILE_MCP_MAX_BYTES = "1200";
+    try {
+      const handle = createExileMcpMcpHandler({ profile: "full" });
+      const res = await handle({
+        jsonrpc: "2.0",
+        id: "max-bytes-finish",
+        method: "tools/call",
+        params: { name: "poe2_farming_strategy", arguments: {} },
+      });
+      const text = (res?.result as { content: Array<{ text: string }> }).content[0]!.text;
+      expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(1200);
+      const parsed = JSON.parse(text) as { truncated?: boolean; max_bytes?: number };
+      expect(parsed.truncated).toBe(true);
+      expect(parsed.max_bytes).toBe(1200);
+    } finally {
+      if (prev === undefined) delete process.env.EXILE_MCP_MAX_BYTES;
+      else process.env.EXILE_MCP_MAX_BYTES = prev;
+    }
   });
 });

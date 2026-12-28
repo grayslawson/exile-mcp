@@ -204,6 +204,7 @@ import {
   buildModuleDescribePayload,
   buildModuleListPayload,
   buildModuleSearchPayload,
+  compactAnnotations,
   getExposedToolsForProfile,
   resolveMcpProfile,
   type McpProfile,
@@ -253,10 +254,10 @@ export interface ExileMcpServerOptions {
 }
 
 export interface McpToolAnnotations {
-  readOnlyHint: boolean;
-  destructiveHint: boolean;
-  idempotentHint: boolean;
-  openWorldHint: boolean;
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint?: boolean;
 }
 
 export interface McpToolDefinition {
@@ -547,21 +548,297 @@ function searchVaalEnchantsSmart(query: string, limit: number) {
   return direct;
 }
 
-function mergeTradeMapFiltersArg(args: Record<string, unknown>): Record<string, unknown> {
+function mergeGroupedArg(args: Record<string, unknown>, groupKey: string): Record<string, unknown> {
   const nested =
-    args.map_filters && typeof args.map_filters === "object" && !Array.isArray(args.map_filters)
-      ? (args.map_filters as Record<string, unknown>)
+    args[groupKey] && typeof args[groupKey] === "object" && !Array.isArray(args[groupKey])
+      ? (args[groupKey] as Record<string, unknown>)
       : null;
   if (!nested) return args;
   const merged: Record<string, unknown> = { ...nested };
   for (const [k, v] of Object.entries(args)) {
-    if (k === "map_filters" || v === undefined) continue;
+    if (k === groupKey || v === undefined) continue;
     merged[k] = v;
   }
   return merged;
 }
 
-const GLOBAL_ALLOWED_TOOL_ARGS = new Set(["include_ui_card"]);
+function mergeTradeMapFiltersArg(args: Record<string, unknown>): Record<string, unknown> {
+  return mergeGroupedArg(mergeGroupedArg(args, "filters"), "map_filters");
+}
+
+const TOOL_GROUP_KEYS: Readonly<Record<string, readonly string[]>> = {
+  poe2_trade_url: ["filters", "map_filters"],
+  poe2_trade_search: ["filters", "map_filters"],
+  poe2_trade_bases: ["filters"],
+  poe2_trade_craft_snipe: ["filters"],
+  poe2_trade_craft_fix_snipe: ["filters"],
+  poe2_trade_upgrade: ["filters"],
+  poe2_trade_upgrade_search: ["filters"],
+  poe2_memory: ["payload"],
+  poe2_regex: ["options"],
+  poe2_craft_plan: ["options"],
+  poe2_craft_next: ["options"],
+  poe2_craft_coach: ["options"],
+  poe2_craft_odds: ["options"],
+  poe2_upgrade_efficiency: ["options"],
+  poe2_pob_roadmap: ["options"],
+  poe2_meta_snapshot: ["options"],
+  poe2_filter_generate: ["options"],
+  poe2_filter_restyle: ["options"],
+  poe2_filter_patch: ["options"],
+  poe2_trade_semi_finished: ["options"],
+  poe2_farming_strategy: ["options"],
+  poe2_commander_plan: ["options"],
+  poe2_bulk_craft: ["options"],
+  poe2_trade_joint_cart: ["options"],
+  poe2_ninja_builds: ["options"],
+  poe2_rune_compare: ["options"],
+  poe2_econ_arbitrage: ["options"],
+  poe2_whatif: ["options"],
+  poe2_pob_tree_next: ["options"],
+  poe2_entity: ["options"],
+};
+
+const TRADE_COMMON_LEGACY_ARGS = [
+  "max_ilvl",
+  "max_level_req",
+  "min_quality",
+  "min_sockets",
+  "min_rune_sockets",
+  "min_total_augment_sockets",
+  "min_dps",
+  "min_pdps",
+  "min_edps",
+  "min_armour",
+  "min_evasion",
+  "min_es",
+  "min_spirit",
+  "min_block",
+  "min_ward",
+  "min_charm_slots",
+  "open_prefixes",
+  "open_suffixes",
+  "open_affixes",
+  "any_stats",
+  "min_any_match",
+  "weighted_stats",
+  "min_weighted_sum",
+  "weight_mode",
+  "exclude_stats",
+  "corrupted",
+  "uncorrupted",
+  "twice_corrupted",
+  "fractured",
+  "mirrored",
+  "non_mirrored",
+  "desecrated",
+  "sanctified",
+  "unrevealed",
+  "exclude_locked_sockets",
+  "exclude_base_types",
+  "indexed",
+  "collapse",
+  "sale_type",
+  "status",
+  "sort",
+  "live",
+] as const;
+
+const LEGACY_GROUPED_TOOL_ARGS: Readonly<Record<string, readonly string[]>> = {
+  poe2_trade_url: [...TRADE_COMMON_LEGACY_ARGS, ...Object.keys(TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES)],
+  poe2_trade_search: [
+    ...TRADE_COMMON_LEGACY_ARGS,
+    ...Object.keys(TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES),
+    "max_wait_ms",
+    "soft_timeout_ms",
+    "drop_unresolved",
+    "zero_result_recovery",
+  ],
+  poe2_trade_bases: [
+    "category",
+    "target_ilvl",
+    "max_ilvl",
+    "use_sweetspot",
+    "exceptional",
+    "exceptional_mode",
+    "rarity",
+    "white_only",
+    "fractured_mod",
+    "uncorrupted",
+    "non_mirrored",
+    "sanctified",
+    "min_quality",
+    "min_rune_sockets",
+    "min_charm_slots",
+    "min_armour",
+    "min_evasion",
+    "min_es",
+    "indexed",
+    "status",
+    "sort",
+    "limit",
+    "max_wait_ms",
+    "live",
+  ],
+  poe2_trade_craft_snipe: [
+    "category",
+    "rarity",
+    "min_ilvl",
+    "optional_mods",
+    "min_optional_match",
+    "fractured_mod",
+    "open_prefixes",
+    "open_suffixes",
+    "open_affixes",
+    "fractured",
+    "desecrated",
+    "unrevealed",
+    "uncorrupted",
+    "non_mirrored",
+    "sanctified",
+    "exclude_mods",
+    "min_dps",
+    "min_pdps",
+    "min_es",
+    "min_spirit",
+    "min_rune_sockets",
+    "indexed",
+    "status",
+    "sort",
+    "limit",
+    "live",
+  ],
+  poe2_trade_craft_fix_snipe: [
+    "category",
+    "forgemark_tier",
+    "min_ilvl",
+    "max_ilvl",
+    "optional_mods",
+    "min_optional_match",
+    "junk_mods",
+    "target_replacement_mods",
+    "exclude_locked_sockets",
+    "exclude_base_types",
+    "min_dps",
+    "min_pdps",
+    "min_es",
+    "min_spirit",
+    "min_rune_sockets",
+    "indexed",
+    "status",
+    "sort",
+    "limit",
+    "live",
+  ],
+  poe2_trade_upgrade: [
+    "preset",
+    "defence_profile",
+    "include_resists",
+    "include_attributes",
+    "preserve_baseline",
+    "status",
+    "rarity",
+    "sort",
+    "limit",
+    "live",
+  ],
+  poe2_trade_upgrade_search: [
+    "defence_profile",
+    "strict_constraints",
+    "dual_pass",
+    "max_req_level",
+    "exclude_bases",
+    "exclude_mods",
+    "zero_dead_mods",
+    "swappable_rune_sockets",
+    "resist_overcap",
+  ],
+  poe2_memory: [
+    "profile",
+    "category",
+    "text",
+    "tags",
+    "id",
+    "query",
+    "limit",
+    "scope",
+    "status",
+    "provenance",
+    "include_archived",
+    "base",
+    "ilvl",
+    "target_mods",
+    "spent_div",
+    "add_spent_div",
+    "bailout_div",
+    "notes",
+    "slot",
+    "item_summary",
+    "price_div",
+    "dps_delta_pct",
+    "ehp_delta_pct",
+    "strip_paths",
+    "snapshot",
+  ],
+  poe2_regex: [
+    "avoid_hazards",
+    "build_preset",
+    "poe2_re_compatible",
+    "round10",
+    "optimize_tokens",
+    "must_match",
+    "any_match",
+    "wanted_mods",
+    "wanted_mods_match",
+    "min_tier",
+    "max_tier",
+    "min_revives",
+    "max_revives",
+    "rarity",
+    "corrupted",
+    "uncorrupted",
+    "min_pack_size",
+    "min_item_quantity",
+    "min_item_rarity",
+    "min_waystone_drop",
+    "min_monster_rarity",
+    "min_monster_effectiveness",
+    "delirious",
+    "tablet_types",
+    "min_uses",
+    "min_ilvl",
+    "max_ilvl",
+    "min_clvl",
+    "max_clvl",
+    "quality",
+    "sockets",
+    "diagnose_regex",
+    "test_items",
+  ],
+  poe2_craft_plan: ["buy_div", "divine_in_exalted", "sims", "include_essences", "prices"],
+  poe2_craft_next: ["base", "keep", "catalyst", "quality", "buy_div", "divine_in_exalted", "ssf", "prices"],
+  poe2_craft_coach: ["prices", "ex_per_div", "include_branching_guide", "finished_item_market_div", "bankroll_div", "render_svg", "svg_out_path"],
+  poe2_craft_odds: ["omens", "catalyst", "quality", "compare_levers", "levers", "live_prices", "prices", "ex_per_div", "existing_groups", "open_prefixes", "open_suffixes", "min_tier", "league"],
+  poe2_upgrade_efficiency: ["ex_per_div", "existing_extra_ele_pct", "existing_inc_as_pct", "candidate_items_override", "limit_per_slot", "assume_quest_rewards", "defence_profile"],
+  poe2_pob_roadmap: ["baseline", "candidates", "ele_cap", "ehp_weight", "beam_width"],
+  poe2_meta_snapshot: ["slug", "cache_dir", "class", "level_min", "level_max", "excluded_items", "peers", "ninja_characters", "code_or_xml", "fetch_live", "refresh", "min_peers", "ttl_hours", "mine"],
+  poe2_filter_generate: ["build", "extra_priority_bases", "show_exceptional", "min_waystone_tier", "include_inflation_guard", "gfn_safe", "compact", "gfn_sound_mode"],
+  poe2_filter_restyle: ["build", "heal_deprecated", "fix_grammar", "inject_build_bases", "extra_hide_below_ex", "gfn_safe", "compact", "gfn_sound_mode"],
+  poe2_filter_patch: ["unhide_unidentified_tiers", "rescue_crafting_bases", "show_splinters", "run_audit"],
+  poe2_trade_semi_finished: ["ex_per_div", "prices", "max_results"],
+  poe2_farming_strategy: ["build_profile", "live_rates", "maps_per_hour"],
+  poe2_commander_plan: ["waystone_mods", "has_lethal_hazards", "tablet_count", "commander_power", "troop_tier", "offline_hours", "commanders", "stage"],
+  poe2_bulk_craft: ["essence_name", "batch_size", "ex_per_div", "base_price_ex", "essence_price_ex", "hit_resale_div", "miss_resale_ex"],
+  poe2_trade_joint_cart: ["build", "ex_per_div", "max_carts", "include_unpriced", "candidatesBySlot", "budgetDiv"],
+  poe2_ninja_builds: ["include_uniques", "exclude_terms", "min_dps", "min_ehp", "min_level", "sync", "db_path"],
+  poe2_rune_compare: ["subslot", "existing_local_phys_pct", "existing_extra_ele_pct", "already_socketed_runes", "ex_per_div", "limit"],
+  poe2_econ_arbitrage: ["default_gold_fee"],
+  poe2_whatif: ["skill_dps", "export_code", "save_as"],
+  poe2_pob_tree_next: ["weapon_set", "main_skill", "config"],
+  poe2_entity: ["side", "influence", "base_type"],
+};
+
+const GLOBAL_ALLOWED_TOOL_ARGS = new Set(["include_ui_card", "verbose"]);
 
 function findUnknownModuleCallArgs(toolName: string, targetArgs: Record<string, unknown>): string[] {
   const def = EXILE_MCP_TOOLS.find((t) => t.name === toolName);
@@ -574,12 +851,9 @@ function findUnknownModuleCallArgs(toolName: string, targetArgs: Record<string, 
     allowed.add("pob_file");
     allowed.add("build_file");
   }
-  if (toolName === "poe2_trade_url" || toolName === "poe2_trade_search") {
-    for (const k of Object.keys(TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES)) allowed.add(k);
-  }
-  if (toolName === "poe2_trade_joint_cart") {
-    allowed.add("candidatesBySlot");
-    allowed.add("budgetDiv");
+  const legacyKeys = LEGACY_GROUPED_TOOL_ARGS[toolName];
+  if (legacyKeys) {
+    for (const k of legacyKeys) allowed.add(k);
   }
   return Object.keys(targetArgs).filter((k) => !allowed.has(k));
 }
@@ -713,44 +987,12 @@ const RAW_EXILE_MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        domain: { type: "string", enum: ["waystone", "vendor", "tablet", "relic", "stash", "item", "jewel"], description: "Search domain" },
-        avoid_hazards: { type: "boolean", description: "Avoid hazards" },
-        build_preset: { type: "string", description: "Build preset" },
-        poe2_re_compatible: { type: "boolean", description: "poe2.re syntax" },
-        round10: { type: "boolean", description: "Round down to 10s" },
-        optimize_tokens: { type: "boolean", description: "Shorten tokens" },
-        archetypes: { type: "array", items: { type: "string" }, description: "Build archetypes" },
-        exclude: { type: "array", items: { type: "string" }, description: "Exclude terms" },
+        domain: { type: "string", enum: ["waystone", "vendor", "tablet", "relic", "stash", "item", "jewel"], description: "Domain" },
+        archetypes: { type: "array", items: { type: "string" }, description: "Archetypes" },
         include: { type: "array", items: { type: "string" }, description: "Include terms" },
-        must_match: { type: "array", items: { type: "string" }, description: "AND terms" },
-        any_match: { type: "array", items: { type: "string" }, description: "OR terms" },
-        wanted_mods: { type: "array", items: { type: "string" }, description: "Wanted mods" },
-        wanted_mods_match: { type: "string", enum: ["any", "all"], description: "Wanted match mode" },
+        exclude: { type: "array", items: { type: "string" }, description: "Exclude terms" },
         max_chars: { type: "integer", description: "Char limit" },
-        min_tier: { type: "integer", description: "Min tier" },
-        max_tier: { type: "integer", description: "Max tier" },
-        min_revives: { type: "integer", description: "Min revives" },
-        max_revives: { type: "integer", description: "Max revives" },
-        rarity: { type: ["string", "array"], description: "Rarity" },
-        corrupted: { type: "boolean", description: "Corrupted" },
-        uncorrupted: { type: "boolean", description: "Uncorrupted" },
-        min_pack_size: { type: "integer", description: "Min pack size%" },
-        min_item_quantity: { type: "integer", description: "Min item qty%" },
-        min_item_rarity: { type: "integer", description: "Min item rarity%" },
-        min_waystone_drop: { type: "integer", description: "Min drop%" },
-        min_monster_rarity: { type: "integer", description: "Min mob rarity%" },
-        min_monster_effectiveness: { type: "integer", description: "Min mob eff%" },
-        delirious: { type: "boolean", description: "Delirious" },
-        tablet_types: { type: "array", items: { type: "string" }, description: "Tablet types" },
-        min_uses: { type: "integer", description: "Min uses" },
-        min_ilvl: { type: "integer", description: "Min ilvl" },
-        max_ilvl: { type: "integer", description: "Max ilvl" },
-        min_clvl: { type: "integer", description: "Min char lvl" },
-        max_clvl: { type: "integer", description: "Max char lvl" },
-        quality: { type: "boolean", description: "Quality%" },
-        sockets: { type: "boolean", description: "Has sockets" },
-        diagnose_regex: { type: "string", description: "Regex to diagnose" },
-        test_items: { type: "array", items: { type: "string" }, description: "Test tooltips" },
+        options: { type: "object", description: "Extra options" },
       },
     },
   },
@@ -833,21 +1075,9 @@ const RAW_EXILE_MCP_TOOLS = [
         base: { type: "string", description: "Base/class" },
         ilvl: { type: "integer", description: "Item level" },
         target: { type: "string", description: "Target mod" },
-        lever: { type: "string", description: "Crafting orb/lever" },
+        lever: { type: "string", description: "Orb/lever" },
         omen: { type: "string", description: "Omen name(s)" },
-        omens: { type: "array", items: { type: "string" }, description: "Omens list" },
-        catalyst: { type: "string", description: "Catalyst name" },
-        quality: { type: "number", description: "Quality%" },
-        compare_levers: { type: "boolean", description: "Compare orb tiers" },
-        levers: { type: "array", items: { type: "string" }, description: "Levers to compare" },
-        live_prices: { type: "boolean", description: "Use live prices" },
-        prices: { type: "object", description: "Price overrides (ex)" },
-        ex_per_div: { type: "number", description: "Ex per div" },
-        existing_groups: { type: "array", items: { type: "string" }, description: "Existing mod groups" },
-        open_prefixes: { type: "integer", description: "Open prefixes" },
-        open_suffixes: { type: "integer", description: "Open suffixes" },
-        min_tier: { type: "integer", description: "Min tier" },
-        league: { type: "string", description: "League" },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["base", "ilvl", "target"],
     },
@@ -876,31 +1106,17 @@ const RAW_EXILE_MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        base: { type: "string", description: "Base/class" },
+        base: { type: "string", description: "Base" },
         ilvl: { type: "integer", description: "Item level" },
-        targets: { type: "array", items: { type: "string" }, description: "Target mods" },
-        buy_exalted: { type: "number", description: "Market price (ex)" },
-        buy_div: { type: "number", description: "Market price (div)" },
-        divine_in_exalted: { type: "number", description: "Ex per div" },
-        sims: { type: "integer", description: "Sim count" },
-        include_essences: { type: "boolean", description: "Include Essences" },
+        targets: { type: "array", items: { type: "string" }, description: "Targets" },
+        buy_exalted: { type: "number", description: "Buy price (ex)" },
         include_forgemarks: { type: "boolean", description: "Provisional Forgemarks (Castle Treasury Reforging)" },
-        serle_triumph: { type: "boolean", description: "Serle's Triumph rules" },
+        serle_triumph: { type: "boolean", description: "Serle's Triumph" },
         astrid_creativity: { type: "boolean", description: "Astrid's Creativity" },
-        fractured_mods: {
-          type: "array",
-          items: { type: "string" },
-          description: "Fractured mods",
-        },
-        quality: {
-          type: "number",
-          description: "Quality%",
-        },
-        partial_hit_resale_ex: {
-          type: "number",
-          description: "Partial resale (ex)",
-        },
-        prices: { type: "object", description: "Price overrides (ex)" },
+        fractured_mods: { type: "array", items: { type: "string" }, description: "Fractured mods" },
+        quality: { type: "number", description: "Quality%" },
+        partial_hit_resale_ex: { type: "number", description: "Resale (ex)" },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["base", "ilvl", "targets"],
     },
@@ -913,17 +1129,10 @@ const RAW_EXILE_MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        item_text: { type: "string", description: "Ctrl+C item text" },
-        base: { type: "string", description: "Base/class" },
-        targets: { type: "array", items: { type: "string" }, description: "Target mods" },
-        keep: { type: "array", items: { type: "string" }, description: "Keep flag" },
-        catalyst: { type: "string", description: "Catalyst name" },
-        quality: { type: "number", description: "Quality%" },
-        buy_exalted: { type: "number", description: "Market price (ex)" },
-        buy_div: { type: "number", description: "Market price (div)" },
-        divine_in_exalted: { type: "number", description: "Ex per div" },
-        ssf: { type: "boolean", description: "SSF mode" },
-        prices: { type: "object", description: "Price overrides (ex)" },
+        item_text: { type: "string", description: "Item text" },
+        targets: { type: "array", items: { type: "string" }, description: "Targets" },
+        buy_exalted: { type: "number", description: "Buy price (ex)" },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["item_text", "targets"],
     },
@@ -936,15 +1145,9 @@ const RAW_EXILE_MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        item_text: { type: "string", description: "Ctrl+C item text" },
-        targets: { type: "array", items: { type: "string" }, description: "Target mods" },
-        prices: { type: "object", description: "Price overrides (ex)" },
-        ex_per_div: { type: "number", description: "Ex per div" },
-        include_branching_guide: { type: "boolean", description: "Add branching guide" },
-        finished_item_market_div: { type: "number", description: "Market price (div)" },
-        bankroll_div: { type: "number", description: "Bankroll (div)" },
-        render_svg: { type: "boolean", description: "Return SVG" },
-        svg_out_path: { type: "string", description: "SVG output path" },
+        item_text: { type: "string", description: "Item text" },
+        targets: { type: "array", items: { type: "string" }, description: "Targets" },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["item_text", "targets"],
     },
@@ -957,37 +1160,20 @@ const RAW_EXILE_MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        item_text: { type: "string", description: "Ctrl+C item text" },
+        item_text: { type: "string", description: "Item text" },
         item: {
           type: "object",
           description: "Structured item",
           properties: {
-            itemClass: { type: "string", description: "Item class" },
-            baseType: { type: "string", description: "Base type" },
+            itemClass: { type: "string", description: "Class" },
+            baseType: { type: "string", description: "Base" },
             ilvl: { type: "integer", description: "Item level" },
-            rarity: { type: "string", enum: ["normal", "magic", "rare", "Normal", "Magic", "Rare"], description: "Rarity" },
-            corrupted: { type: "boolean", description: "Corrupted" },
-            mirrored: { type: "boolean", description: "Mirrored" },
-            serle_triumph: { type: "boolean", description: "Serle's Triumph rules" },
-            mods: {
-              type: "array",
-              description: "Extra mods",
-              items: {
-                type: "object",
-                properties: {
-                  text: { type: "string", description: "Input text" },
-                  side: { type: "string", enum: ["prefix", "suffix", "unknown"], description: "Affix side" },
-                  fractured: { type: "boolean", description: "Fractured" },
-                  desecrated: { type: "boolean", description: "Desecrated" },
-                  keep: { type: "boolean", description: "Keep flag" },
-                },
-                required: ["text"],
-              },
-            },
+            rarity: { type: "string", description: "Rarity" },
+            mods: { type: "array", items: { type: "object", description: "Mod" }, description: "Mods" },
           },
         },
-        steps: { type: "array", items: { anyOf: [{ type: "string" }, { type: "object" }] }, description: "Ordered steps" },
-        keep: { type: "array", items: { type: "string" }, description: "Keep flag" },
+        steps: { type: "array", items: { anyOf: [{ type: "string" }, { type: "object" }] }, description: "Steps" },
+        keep: { type: "array", items: { type: "string" }, description: "Keep mods" },
       },
       required: ["steps"],
     },
@@ -1015,7 +1201,6 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
         changes: {
           type: "array",
           description: "Edits (equip_item, allocate w/ weapon_set, gem, config)",
@@ -1041,15 +1226,9 @@ const RAW_EXILE_MCP_TOOLS = [
           description: "Candidate items",
           items: {
             type: "object",
-            properties: {
-              slot: { type: "string", description: "Gear slot" },
-              item_text: { type: "string", description: "Ctrl+C item text" },
-              trade_item: { type: "object", description: "Trade2 listing" },
-            },
-            required: ["slot"],
+            description: "Candidate",
           },
         },
-        skill_dps: { type: "boolean", description: "All skills DPS" },
         active_weapon_set: {
           type: "integer",
           enum: [1, 2],
@@ -1059,16 +1238,7 @@ const RAW_EXILE_MCP_TOOLS = [
           type: ["string", "integer"],
           description: "Main skill",
         },
-        export_code: {
-          type: "boolean",
-          description:
-            "Export PoB2 code",
-        },
-        save_as: {
-          type: "string",
-          description:
-            "Save .xml filename",
-        },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["code_or_xml"],
     },
@@ -1082,7 +1252,6 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
         from: { type: "string", description: "BFS start node/class" },
         to: { type: "string", description: "BFS/branch target node" },
         targets: {
@@ -1105,7 +1274,6 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
         max_spirit: { type: "integer", description: "Spirit override" },
         assume_quest_rewards: { type: "boolean", description: "Assume quest rewards" },
         reserved_spirit: { type: "integer", description: "Reserved spirit" },
@@ -1142,7 +1310,6 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
         skill_name: { type: "string", description: "Skill name" },
         top: { type: "integer", description: "Top count" },
       },
@@ -1158,33 +1325,13 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        max_distance: { type: "integer", minimum: 1, maximum: 10, description: "Max point distance" },
-        focus: { type: "string", enum: ["balanced", "dps", "ehp", "jewel"], description: "Ranking focus" },
-        weapon_set: { type: "integer", enum: [0, 1, 2], description: "Weapon set (0/1/2)" },
+        max_distance: { type: "integer", minimum: 1, maximum: 10, description: "Max distance" },
+        focus: { type: "string", enum: ["balanced", "dps", "ehp", "jewel"], description: "Focus" },
         limit: { type: "integer", minimum: 1, maximum: 40, description: "Max results" },
-        main_skill: {
-          type: ["string", "integer"],
-          description: "Main skill",
-        },
-        config: {
-          type: "object",
-          additionalProperties: { type: ["string", "number", "boolean"] },
-          description: "PoB config overrides",
-        },
-        render_svg: {
-          type: "boolean",
-          description: "Return SVG",
-        },
-        svg_mode: {
-          type: "string",
-          enum: ["cluster", "overview"],
-          description: "SVG style",
-        },
-        svg_out_path: {
-          type: "string",
-          description: "SVG output path",
-        },
+        render_svg: { type: "boolean", description: "Return SVG" },
+        svg_mode: { type: "string", enum: ["cluster", "overview"], description: "SVG style" },
+        svg_out_path: { type: "string", description: "SVG output path" },
+        options: { type: "object", description: "Extra options" },
       },
     },
   },
@@ -1197,10 +1344,9 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        notable: { type: "string", description: "Single notable name for direct 3-Liquid-Emotion anoint recipe lookup (no PoB2 code needed)." },
+        notable: { type: "string", description: "Notable name" },
         league: { type: "string", description: "League" },
-        focus: { type: "string", enum: ["balanced", "dps", "ehp"], description: "Ranking focus" },
+        focus: { type: "string", enum: ["balanced", "dps", "ehp"], description: "Focus" },
         budget_ex: { type: "number", description: "Budget (ex)" },
         ex_per_div: { type: "number", description: "Ex per div" },
         execute: { type: "boolean", description: "Run live call" },
@@ -1217,16 +1363,10 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        slot: { type: "string", description: "Gear slot" },
-        subslot: { type: "string", description: "Weapon subslot" },
+        slot: { type: "string", description: "Slot" },
         league: { type: "string", description: "League" },
-        existing_local_phys_pct: { type: "number", description: "Local Phys%" },
-        existing_extra_ele_pct: { type: "number", description: "Extra Ele%" },
-        already_socketed_runes: { type: "array", items: { type: "string" }, description: "Socketed runes" },
-        ex_per_div: { type: "number", description: "Ex per div" },
         execute: { type: "boolean", description: "Run live call" },
-        limit: { type: "integer", minimum: 1, maximum: 40, description: "Max results" },
+        options: { type: "object", description: "Extra options" },
       },
     },
   },
@@ -1239,42 +1379,14 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        slots: { type: "array", items: { type: "string" }, description: "Gear slots" },
+        slots: { type: "array", items: { type: "string" }, description: "Slots" },
         budget_div: { type: "number", description: "Budget (div)" },
         league: { type: "string", description: "League" },
-        ex_per_div: { type: "number", description: "Ex per div" },
-        existing_extra_ele_pct: { type: "number", description: "Extra Ele%" },
-        existing_inc_as_pct: { type: "number", description: "Attack speed%" },
-        candidate_items_override: { type: "object", description: "Override items map" },
+        goal: { type: "string", enum: ["balanced", "bossing", "mapping", "mf_rarity"], description: "Goal" },
+        objective_weights: { type: "object", description: "Goal weights" },
+        include_craft_comparison: { type: "boolean", description: "Craft vs buy" },
         execute: { type: "boolean", description: "Run live call" },
-        limit_per_slot: { type: "integer", minimum: 1, maximum: 10, description: "Max per slot" },
-        assume_quest_rewards: { type: "boolean", description: "Assume quest rewards" },
-        defence_profile: {
-          type: "string",
-          enum: ["armour", "evasion", "es", "armour_evasion", "armour_es", "evasion_es", "armour_evasion_es", "any"],
-          description: "Defence profile",
-        },
-        goal: {
-          type: "string",
-          enum: ["balanced", "bossing", "mapping", "mf_rarity"],
-          description: "Ranking goal",
-        },
-        objective_weights: {
-          type: "object",
-          description: "Goal weights",
-          properties: {
-            dps: { type: "number", description: "DPS weight" },
-            ehp: { type: "number", description: "EHP weight" },
-            rarity: { type: "number", description: "Rarity" },
-            move_speed: { type: "number", description: "Move speed weight" },
-            chaos_res: { type: "number", description: "Chaos res%" },
-          },
-        },
-        include_craft_comparison: {
-          type: "boolean",
-          description: "Add craft vs buy",
-        },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["code_or_xml"],
     },
@@ -1288,9 +1400,6 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        pob_code: { type: "string", description: "code_or_xml alias" },
-        build_file: { type: "string", description: "code_or_xml alias" },
       },
     },
   },
@@ -1324,34 +1433,10 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         boss: { type: "string", description: "Boss name" },
-        character: {
-          type: "object",
-          description: "Character",
-        },
-        code_or_xml: {
-          type: "string",
-          description: "PoB2 code/XML/URL/path",
-        },
-        code_or_url: {
-          type: "string",
-          description: "code_or_xml alias",
-        },
-        pob_code: {
-          type: "string",
-          description: "code_or_xml alias",
-        },
-        build_file: {
-          type: "string",
-          description: "code_or_xml alias",
-        },
-        assume_quest_rewards: {
-          type: "boolean",
-          description: "Assume quest rewards",
-        },
-        record_outcome: {
-          type: "object",
-          description: "Log boss outcome",
-        },
+        character: { type: "object", description: "Character" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        assume_quest_rewards: { type: "boolean", description: "Assume quest rewards" },
+        record_outcome: { type: "object", description: "Log boss outcome" },
       },
       required: ["boss"],
     },
@@ -1364,28 +1449,10 @@ const RAW_EXILE_MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        stage: { type: "string", description: "League stage" },
+        stage: { type: "string", description: "Stage" },
         budget: { type: "string", description: "Budget tier" },
-        build_profile: {
-          type: "object",
-          description: "Build profile",
-          properties: {
-            ehp: { type: "number", description: "EHP weight" },
-            max_phys_hit: { type: "number", description: "Max phys hit" },
-            ci: { type: "boolean", description: "Chaos Inoculation" },
-            leech_dependent: { type: "boolean", description: "Uses leech" },
-            regen_dependent: { type: "boolean", description: "Uses regen" },
-            clear_speed: { type: "string", enum: ["slow", "medium", "fast"], description: "Clear speed" },
-            single_target_tier: { type: "string", enum: ["low", "medium", "high"], description: "Single-target tier" },
-            brick_mods: { type: "array", items: { type: "string" }, description: "Brick mods" },
-          },
-        },
-        live_rates: {
-          type: "object",
-          description: "Live price map",
-        },
         budget_div: { type: "number", description: "Budget (div)" },
-        maps_per_hour: { type: "number", description: "Maps/hr" },
+        options: { type: "object", description: "Extra options" },
       },
     },
   },
@@ -1422,107 +1489,10 @@ const RAW_EXILE_MCP_TOOLS = [
         category: { type: "string", description: "Category" },
         rarity: { type: "string", description: "Rarity" },
         min_ilvl: { type: "integer", description: "Min ilvl" },
-        max_ilvl: { type: "integer", description: "Max ilvl" },
-        max_level_req: { type: "integer", description: "Max req lvl" },
-        min_quality: { type: "integer", description: "Min quality%" },
-        min_sockets: { type: "integer", description: "Min sockets" },
-        min_rune_sockets: { type: "integer", description: "Min rune sockets" },
-        min_total_augment_sockets: { type: "integer", description: "Min augment sockets" },
-        min_dps: { type: "number", description: "Min DPS" },
-        min_pdps: { type: "number", description: "Min pDPS" },
-        min_edps: { type: "number", description: "Min eDPS" },
-        min_armour: { type: "number", description: "Min armour" },
-        min_evasion: { type: "number", description: "Min evasion" },
-        min_es: { type: "number", description: "Min ES" },
-        min_spirit: { type: "number", description: "Min spirit" },
-        min_block: { type: "number", description: "Min block%" },
-        min_ward: { type: "number", description: "Min ward" },
-        min_charm_slots: { type: "integer", description: "Min charm slots" },
-        open_prefixes: { type: "integer", description: "Open prefixes" },
-        open_suffixes: { type: "integer", description: "Open suffixes" },
-        open_affixes: { type: "integer", description: "Open affixes" },
-        map_filters: TRADE2_MAP_FILTERS_SCHEMA_PROPERTY,
-        stats: {
-          type: "array",
-          description: "AND stat filters",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-              fractured: { type: "boolean", description: "Fractured" },
-              desecrated: { type: "boolean", description: "Desecrated" },
-              implicit: { type: "boolean", description: "Implicit mod" },
-            },
-          },
-        },
-        any_stats: {
-          type: "array",
-          description: "OR stat filters",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-            },
-          },
-        },
-        min_any_match: { type: "integer", description: "Min OR hits" },
-        weighted_stats: {
-          type: "array",
-          description: "Weighted stats",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              weight: { type: "number", description: "Weight" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-            },
-          },
-        },
-        min_weighted_sum: { type: "number", description: "Min weight sum" },
-        weight_mode: { type: "string", enum: ["weight", "weight2"], description: "Weight mode" },
-        exclude_stats: {
-          type: "array",
-          description: "NOT stat filters",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-            },
-          },
-        },
-        corrupted: { type: "boolean", description: "Corrupted" },
-        uncorrupted: { type: "boolean", description: "Uncorrupted" },
-        twice_corrupted: { type: "boolean", description: "Twice corrupted" },
-        fractured: { type: "boolean", description: "Fractured" },
-        mirrored: { type: "boolean", description: "Mirrored" },
-        non_mirrored: { type: "boolean", description: "Non-mirrored" },
-        desecrated: { type: "boolean", description: "Desecrated" },
-        sanctified: { type: "boolean", description: "Sanctified" },
-        unrevealed: { type: "boolean", description: "Unrevealed" },
-        exclude_locked_sockets: { type: "boolean", description: "No bound runes" },
-        exclude_base_types: { type: "array", items: { type: "string" }, description: "Excluded bases" },
-        indexed: { type: "string", description: "Listing age" },
-        collapse: { type: "boolean", description: "Collapse seller" },
-        sale_type: { type: "string", enum: ["any", "priced_with_info", "unpriced"], description: "Sale type" },
         max_price: { type: "string", description: "Max price" },
-        status: { type: "string", description: "Status" },
-        sort: {
-          type: "string",
-          enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "edps_desc", "es_desc", "evasion_desc", "armour_desc", "weight_desc", "indexed_desc", "spirit_desc", "block_desc"],
-          description: "Sort order",
-        },
-        live: { type: "boolean", description: "Live URL" },
+        stats: { type: "array", description: "AND stat filters", items: { type: "object", description: "Stat filter" } },
+        map_filters: { type: "object", description: "Map/gem/misc filters" },
+        filters: { type: "object", description: "Extra Trade2 filters" },
       },
     },
   },
@@ -1537,135 +1507,14 @@ const RAW_EXILE_MCP_TOOLS = [
         league: { type: "string", description: "League" },
         base_type: { type: "string", description: "Base type" },
         unique_name: { type: "string", description: "Unique name" },
-        category: { type: "string", description: "Category ID" },
+        category: { type: "string", description: "Category" },
         rarity: { type: "string", description: "Rarity" },
         min_ilvl: { type: "integer", description: "Min ilvl" },
-        max_ilvl: { type: "integer", description: "Max ilvl" },
-        max_level_req: { type: "integer", description: "Max req lvl" },
-        min_quality: { type: "integer", description: "Min quality" },
-        min_sockets: { type: "integer", description: "Min sockets" },
-        min_rune_sockets: { type: "integer", description: "Min rune sockets" },
-        min_total_augment_sockets: { type: "integer", description: "Min augment sockets" },
-        min_dps: { type: "number", description: "Min DPS" },
-        min_pdps: { type: "number", description: "Min pDPS" },
-        min_edps: { type: "number", description: "Min eDPS" },
-        min_armour: { type: "number", description: "Min armour" },
-        min_evasion: { type: "number", description: "Min evasion" },
-        min_es: { type: "number", description: "Min ES" },
-        min_spirit: { type: "number", description: "Min spirit" },
-        min_block: { type: "number", description: "Min block%" },
-        min_ward: { type: "number", description: "Min ward" },
-        min_charm_slots: { type: "integer", description: "Min charm slots" },
-        open_prefixes: { type: "integer", description: "Open prefixes" },
-        open_suffixes: { type: "integer", description: "Open suffixes" },
-        open_affixes: { type: "integer", description: "Open affixes" },
-        map_filters: TRADE2_MAP_FILTERS_SCHEMA_PROPERTY,
-        stats: {
-          type: "array",
-          description: "AND stat filters",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-              fractured: { type: "boolean", description: "Fractured" },
-              desecrated: { type: "boolean", description: "Desecrated" },
-              implicit: { type: "boolean", description: "Implicit mod" },
-            },
-          },
-        },
-        any_stats: {
-          type: "array",
-          description: "OR stat filters",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-            },
-          },
-        },
-        min_any_match: { type: "integer", description: "Min OR hits" },
-        weighted_stats: {
-          type: "array",
-          description: "Weighted stats",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              weight: { type: "number", description: "Weight" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-            },
-          },
-        },
-        min_weighted_sum: { type: "number", description: "Min weight sum" },
-        weight_mode: { type: "string", enum: ["weight", "weight2"], description: "Weight mode" },
-        exclude_stats: {
-          type: "array",
-          description: "NOT stat filters",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-            },
-          },
-        },
-        corrupted: { type: "boolean", description: "Corrupted" },
-        uncorrupted: { type: "boolean", description: "Uncorrupted" },
-        twice_corrupted: { type: "boolean", description: "Twice corrupted" },
-        fractured: { type: "boolean", description: "Fractured" },
-        mirrored: { type: "boolean", description: "Mirrored" },
-        non_mirrored: { type: "boolean", description: "Non-mirrored" },
-        desecrated: { type: "boolean", description: "Desecrated" },
-        sanctified: { type: "boolean", description: "Sanctified" },
-        unrevealed: { type: "boolean", description: "Unrevealed" },
-        exclude_locked_sockets: { type: "boolean", description: "No bound runes" },
-        exclude_base_types: { type: "array", items: { type: "string" }, description: "Excluded bases" },
-        indexed: { type: "string", description: "Listing age" },
-        collapse: { type: "boolean", description: "Collapse seller" },
-        sale_type: { type: "string", enum: ["any", "priced_with_info", "unpriced"], description: "Sale type" },
         max_price: { type: "string", description: "Max price" },
-        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Status" },
-        sort: {
-          type: "string",
-          enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "edps_desc", "es_desc", "evasion_desc", "armour_desc", "weight_desc", "indexed_desc", "spirit_desc", "block_desc"],
-          description: "Sort order",
-        },
-        limit: {
-          type: "integer",
-          minimum: 1,
-          maximum: 10,
-          description: "Max results",
-        },
-        max_wait_ms: {
-          type: "integer",
-          minimum: 1000,
-          maximum: 25000,
-          description: "Rate-limit wait ms",
-        },
-        soft_timeout_ms: {
-          type: "integer",
-          minimum: 1000,
-          maximum: 25000,
-          description: "Soft timeout ms",
-        },
-        drop_unresolved: {
-          type: "boolean",
-          description: "Drop bad stats",
-        },
-        zero_result_recovery: {
-          type: "boolean",
-          description: "Relax empty search",
-        },
+        limit: { type: "integer", description: "Max results" },
+        stats: { type: "array", description: "AND stat filters", items: { type: "object", description: "Stat filter" } },
+        map_filters: { type: "object", description: "Map/gem/misc filters" },
+        filters: { type: "object", description: "Extra Trade2 filters" },
       },
     },
   },
@@ -1679,40 +1528,12 @@ const RAW_EXILE_MCP_TOOLS = [
       properties: {
         league: { type: "string", description: "League" },
         base_type: { type: "string", description: "Base type" },
-        category: { type: "string", description: "Category" },
-        slot: { type: "string", description: "Gear slot" },
-        target_ilvl: { type: "integer", description: "Target ilvl" },
+        slot: { type: "string", description: "Slot" },
         min_ilvl: { type: "integer", description: "Min ilvl" },
-        max_ilvl: { type: "integer", description: "Max ilvl" },
         target_mods: { type: "array", items: { type: "string" }, description: "Target mods" },
-        use_sweetspot: { type: "boolean", description: "Use sweetspot ilvl" },
-        exceptional: { type: "boolean", description: "Exceptional base" },
-        exceptional_mode: { type: "string", enum: ["sockets", "quality"], description: "Exceptional mode" },
-        rarity: { type: "string", enum: ["nonunique", "normal", "magic", "rare"], description: "Rarity" },
-        white_only: { type: "boolean", description: "Normal rarity only" },
-        fractured_mod: { type: "string", description: "Fractured mod" },
-        uncorrupted: { type: "boolean", description: "Uncorrupted" },
-        non_mirrored: { type: "boolean", description: "Non-mirrored" },
-        sanctified: { type: "boolean", description: "Sanctified" },
-        min_quality: { type: "integer", description: "Min quality%" },
-        min_rune_sockets: { type: "integer", description: "Min rune sockets" },
-        min_charm_slots: { type: "integer", description: "Min charm slots" },
-        min_armour: { type: "number", description: "Min armour" },
-        min_evasion: { type: "number", description: "Min evasion" },
-        min_es: { type: "number", description: "Min ES" },
         max_price: { type: "string", description: "Max price" },
-        indexed: { type: "string", description: "Listing age" },
-        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Status" },
-        sort: { type: "string", enum: ["price_asc", "price_desc", "es_desc", "evasion_desc", "armour_desc", "indexed_desc"], description: "Sort order" },
-        limit: { type: "integer", minimum: 1, maximum: 10, description: "Max results" },
-        max_wait_ms: {
-          type: "integer",
-          minimum: 1000,
-          maximum: 25000,
-          description: "Rate-limit wait ms",
-        },
         execute: { type: "boolean", description: "Run live call" },
-        live: { type: "boolean", description: "Live URL" },
+        filters: { type: "object", description: "Extra Trade2 filters" },
       },
     },
   },
@@ -1726,73 +1547,11 @@ const RAW_EXILE_MCP_TOOLS = [
       properties: {
         league: { type: "string", description: "League" },
         base_type: { type: "string", description: "Base type" },
-        category: { type: "string", description: "Category" },
-        slot: { type: "string", description: "Gear slot" },
-        rarity: { type: "string", enum: ["rare", "magic", "nonunique"], description: "Rarity" },
-        min_ilvl: { type: "integer", description: "Min ilvl" },
-        keeper_mods: {
-          type: "array",
-          description: "Keeper mods",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-              fractured: { type: "boolean", description: "Fractured" },
-            },
-          },
-        },
-        optional_mods: {
-          type: "array",
-          description: "Bonus mods",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-            },
-          },
-        },
-        min_optional_match: { type: "integer", description: "Min bonus hits" },
-        fractured_mod: { type: "string", description: "Fractured mod" },
-        open_prefixes: { type: "integer", description: "Open prefixes" },
-        open_suffixes: { type: "integer", description: "Open suffixes" },
-        open_affixes: { type: "integer", description: "Open affixes" },
-        fractured: { type: "boolean", description: "Fractured" },
-        desecrated: { type: "boolean", description: "Desecrated" },
-        unrevealed: { type: "boolean", description: "Unrevealed" },
-        uncorrupted: { type: "boolean", description: "Uncorrupted" },
-        non_mirrored: { type: "boolean", description: "Non-mirrored" },
-        sanctified: { type: "boolean", description: "Sanctified" },
-        exclude_mods: {
-          type: "array",
-          description: "Excluded mods",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-            },
-          },
-        },
-        min_dps: { type: "number", description: "Min DPS" },
-        min_pdps: { type: "number", description: "Min pDPS" },
-        min_es: { type: "number", description: "Min ES" },
-        min_spirit: { type: "number", description: "Min spirit" },
-        min_rune_sockets: { type: "integer", description: "Min rune sockets" },
+        slot: { type: "string", description: "Slot" },
+        keeper_mods: { type: "array", description: "Keeper mods", items: { type: "object", description: "Mod filter" } },
         max_price: { type: "string", description: "Max price" },
-        indexed: { type: "string", description: "Listing age" },
-        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Status" },
-        sort: { type: "string", enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "es_desc", "spirit_desc", "indexed_desc"], description: "Sort order" },
-        limit: { type: "integer", minimum: 1, maximum: 10, description: "Max results" },
         execute: { type: "boolean", description: "Run live call" },
-        live: { type: "boolean", description: "Live URL" },
+        filters: { type: "object", description: "Extra Trade2 filters" },
       },
     },
   },
@@ -1806,67 +1565,12 @@ const RAW_EXILE_MCP_TOOLS = [
       properties: {
         league: { type: "string", description: "League" },
         base_type: { type: "string", description: "Base type" },
-        category: { type: "string", description: "Category" },
-        slot: { type: "string", description: "Gear slot" },
+        slot: { type: "string", description: "Slot" },
         fix_method: { type: "string", enum: ["forgemark", "bloodvial", "any"], description: "Repair method" },
-        forgemark_tier: { type: "string", enum: ["standard", "greater", "perfect"], description: "Forgemark tier" },
-        min_ilvl: { type: "integer", description: "Min ilvl" },
-        max_ilvl: { type: "integer", description: "Max ilvl" },
-        keeper_mods: {
-          type: "array",
-          description: "Keeper mods",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-            },
-          },
-        },
-        optional_mods: {
-          type: "array",
-          description: "Bonus mods",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-            },
-          },
-        },
-        min_optional_match: { type: "integer", description: "Min bonus hits" },
-        junk_mods: {
-          type: "array",
-          description: "Junk mods",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              text: { type: "string", description: "Input text" },
-              min: { type: "number", description: "Min value" },
-              max: { type: "number", description: "Max value" },
-            },
-          },
-        },
-        target_replacement_mods: { type: "array", items: { type: "string" }, description: "Replacement mods" },
-        exclude_locked_sockets: { type: "boolean", description: "No bound runes" },
-        exclude_base_types: { type: "array", items: { type: "string" }, description: "Excluded bases" },
-        min_dps: { type: "number", description: "Min DPS" },
-        min_pdps: { type: "number", description: "Min pDPS" },
-        min_es: { type: "number", description: "Min ES" },
-        min_spirit: { type: "number", description: "Min spirit" },
-        min_rune_sockets: { type: "integer", description: "Min rune sockets" },
+        keeper_mods: { type: "array", description: "Keeper mods", items: { type: "object", description: "Mod filter" } },
         max_price: { type: "string", description: "Max price" },
-        indexed: { type: "string", description: "Listing age" },
-        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Status" },
-        sort: { type: "string", description: "Sort order" },
-        limit: { type: "integer", minimum: 1, maximum: 10, description: "Max results" },
         execute: { type: "boolean", description: "Run live call" },
-        live: { type: "boolean", description: "Live URL" },
+        filters: { type: "object", description: "Extra Trade2 filters" },
       },
     },
   },
@@ -1881,15 +1585,9 @@ const RAW_EXILE_MCP_TOOLS = [
         base_type: { type: "string", description: "Base type" },
         target_mods: { type: "array", items: { type: "string" }, description: "Target mods" },
         ilvl: { type: "integer", description: "Item level" },
-        essence_name: { type: "string", description: "Essence name" },
-        batch_size: { type: "integer", minimum: 1, maximum: 500, description: "Batch size" },
         league: { type: "string", description: "League" },
-        ex_per_div: { type: "number", description: "Ex per div" },
-        base_price_ex: { type: "number", description: "Base price (ex)" },
-        essence_price_ex: { type: "number", description: "Essence price (ex)" },
-        hit_resale_div: { type: "number", description: "Hit resale (div)" },
-        miss_resale_ex: { type: "number", description: "Miss resale (ex)" },
         execute: { type: "boolean", description: "Run live call" },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["base_type", "target_mods"],
     },
@@ -1931,74 +1629,15 @@ const RAW_EXILE_MCP_TOOLS = [
         slot: {
           type: "string",
           enum: ["ring", "belt", "boots", "gloves", "helmet", "body_armour", "amulet", "bow", "quiver"],
-          description: "Gear slot",
+          description: "Slot",
         },
         league: { type: "string", description: "League" },
         budget_div: { type: "number", description: "Budget (div)" },
-        character: {
-          type: "object",
-          description:
-            "Character",
-        },
-        current_item: {
-          description:
-            "Equipped item",
-        },
-        base_type: {
-          type: "string",
-          description: "Base type",
-        },
-        defence_profile: {
-          type: "string",
-          enum: ["armour", "evasion", "es", "armour_evasion", "armour_es", "evasion_es", "armour_evasion_es", "any"],
-          description:
-            "Defence profile",
-        },
-        preferences: {
-          type: "object",
-          description:
-            "Filter opts (min_rarity, min_move_speed, dry_run)",
-        },
-        strict_constraints: {
-          type: "boolean",
-          description: "Hard-reject misses",
-        },
-        dual_pass: {
-          type: "boolean",
-          description: "Run power pass",
-        },
-        max_req_level: {
-          type: "integer",
-          description: "Max req lvl",
-        },
-        exclude_bases: {
-          type: "array",
-          items: { type: "string" },
-          description: "Excluded bases",
-        },
-        exclude_mods: {
-          type: "array",
-          items: { type: "string" },
-          description: "Excluded mods",
-        },
-        zero_dead_mods: {
-          type: "boolean",
-          description: "Reject dead mods",
-        },
-        swappable_rune_sockets: {
-          type: "integer",
-          description: "Free rune sockets",
-        },
-        resist_overcap: {
-          type: "object",
-          description: "Resist overcaps",
-          properties: {
-            fire: { type: "number", description: "Fire overcap%" },
-            cold: { type: "number", description: "Cold overcap%" },
-            lightning: { type: "number", description: "Lightning overcap%" },
-            chaos: { type: "number", description: "Chaos overcap%" },
-          },
-        },
+        character: { type: "object", description: "Character" },
+        current_item: { description: "Equipped item" },
+        base_type: { type: "string", description: "Base type" },
+        preferences: { type: "object", description: "Filter opts (min_rarity, min_move_speed, dry_run)" },
+        filters: { type: "object", description: "Extra Trade2 filters" },
       },
       required: ["slot", "budget_div"],
     },
@@ -2012,33 +1651,11 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         action: { type: "string", enum: ["save", "get", "compare", "list", "ingest", "peers"], description: "Action" },
-        slug: { type: "string", description: "Snapshot slug" },
-        cache_dir: { type: "string", description: "Cache dir" },
         league: { type: "string", description: "League" },
-        class: { type: "string", description: "Base class" },
         ascendancy: { type: "string", description: "Ascendancy" },
         skill: { type: "string", description: "Main skill" },
-        level_min: { type: "integer", description: "Min level" },
-        level_max: { type: "integer", description: "Max level" },
-        excluded_items: { type: "array", items: { type: "string" }, description: "Excluded items" },
-        peers: {
-          type: "array",
-          description: "Peer builds",
-          items: { type: "object" },
-        },
-        ninja_characters: {
-          description: "poe.ninja JSON",
-        },
-        code_or_xml: {
-          type: "string",
-          description: "PoB2 code/XML/URL/path",
-        },
-        fetch_live: { type: "boolean", description: "Fetch live peers" },
-        refresh: { type: "boolean", description: "Force refresh" },
-        min_peers: { type: "integer", description: "Min cached peers" },
         limit: { type: "integer", description: "Max results" },
-        ttl_hours: { type: "number", description: "TTL hours" },
-        mine: { type: "object", description: "Your build" },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["action"],
     },
@@ -2074,35 +1691,12 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        pob_code: { type: "string", description: "code_or_xml alias" },
-        pob_file: { type: "string", description: "code_or_xml alias" },
-        slot: {
-          type: "string",
-          description: "Gear slot",
-        },
+        slot: { type: "string", description: "Slot" },
         budget_div: { type: "number", description: "Budget (div)" },
         max_price: { type: "string", description: "Max price" },
-        preset: {
-          type: "string",
-          enum: ["bow", "quiver", "subterfuge_helm", "spirit_hybrid_chest", "attack_ring", "amulet", "charm_belt", "jewel"],
-          description: "Preset",
-        },
-        defence_profile: {
-          type: "string",
-          enum: ["armour", "evasion", "es", "armour_evasion", "armour_es", "evasion_es", "armour_evasion_es", "any"],
-          description: "Defence profile",
-        },
         league: { type: "string", description: "League" },
-        include_resists: { type: "boolean", description: "Keep resist floors" },
-        include_attributes: { type: "boolean", description: "Keep attr floors" },
-        preserve_baseline: { type: "boolean", description: "Keep item baseline" },
-        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Status" },
-        rarity: { type: "string", enum: ["normal", "magic", "rare", "unique", "nonunique"], description: "Rarity" },
-        sort: { type: "string", enum: ["weight_desc", "price_asc", "es_desc", "dps_desc", "spirit_desc", "indexed_desc"], description: "Sort order" },
-        limit: { type: "integer", minimum: 1, maximum: 10, description: "Max results" },
         execute: { type: "boolean", description: "Run live call" },
-        live: { type: "boolean", description: "Live URL" },
+        filters: { type: "object", description: "Extra Trade2 filters" },
       },
       required: ["slot"],
     },
@@ -2129,25 +1723,10 @@ const RAW_EXILE_MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        quotes: {
-          type: "array",
-          description: "Bid/ask quotes",
-          items: {
-            type: "object",
-            properties: {
-              pair: { type: "string", description: "Pair label" },
-              base: { type: "string", description: "Base currency" },
-              quote: { type: "string", description: "Quote currency" },
-              bidEx: { type: "number", description: "Bid (ex)" },
-              askEx: { type: "number", description: "Ask (ex)" },
-              volume24h: { type: "number", description: "24h volume" },
-              goldFeePerUnit: { type: "number", description: "Gold fee/unit" },
-            },
-          },
-        },
+        quotes: { type: "array", description: "Bid/ask quotes", items: { type: "object", description: "Quote" } },
         min_spread_pct: { type: "number", description: "Min spread%" },
-        default_gold_fee: { type: "integer", description: "Fallback gold fee" },
         limit: { type: "integer", description: "Max results" },
+        options: { type: "object", description: "Extra options" },
       },
     },
   },
@@ -2187,19 +1766,8 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         waystone_tier: { type: "integer", minimum: 1, maximum: 16, description: "Waystone tier" },
-        waystone_mods: { type: "integer", minimum: 0, maximum: 8, description: "Explicit mod count" },
-        has_lethal_hazards: { type: "boolean", description: "Has lethal hazards" },
-        tablet_count: { type: "integer", minimum: 0, maximum: 3, description: "Tablet count" },
         input_cost_ex: { type: "number", description: "Input cost (ex)" },
-        commander_power: { type: "integer", minimum: 1, maximum: 100, description: "Commander power" },
-        troop_tier: {
-          type: "string",
-          enum: ["standard", "veteran", "elite"],
-          description: "Troop tier",
-        },
-        offline_hours: { type: "number", minimum: 1, maximum: 24, description: "Offline hours" },
-        commanders: { type: "integer", minimum: 1, maximum: 3, description: "Commanders" },
-        stage: { type: "string", enum: ["day1_3", "week1_2", "mid_late"], description: "League stage" },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["waystone_tier", "input_cost_ex"],
     },
@@ -2212,30 +1780,11 @@ const RAW_EXILE_MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        baseline: { type: "object", description: "Char baseline" },
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        candidates: { type: "array", items: { type: "object" }, description: "Candidate items" },
         budget_div: { type: "number", description: "Budget (div)" },
-        ele_cap: { type: "number", description: "Ele res cap%" },
-        ehp_weight: { type: "number", description: "EHP weight" },
-        beam_width: { type: "integer", description: "Beam width" },
-        goal: {
-          type: "string",
-          enum: ["balanced", "bossing", "mapping", "mf_rarity"],
-          description: "Ranking goal",
-        },
-        objective_weights: {
-          type: "object",
-          description: "Goal weights",
-          properties: {
-            dps: { type: "number", description: "DPS weight" },
-            ehp: { type: "number", description: "EHP weight" },
-            rarity: { type: "number", description: "Rarity" },
-            move_speed: { type: "number", description: "Move speed weight" },
-            chaos_res: { type: "number", description: "Chaos res%" },
-          },
-        },
+        goal: { type: "string", enum: ["balanced", "bossing", "mapping", "mf_rarity"], description: "Goal" },
+        objective_weights: { type: "object", description: "Goal weights" },
+        options: { type: "object", description: "Extra options" },
       },
     },
   },
@@ -2430,33 +1979,9 @@ const RAW_EXILE_MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        filter_text: { type: "string", description: ".filter text or path" },
+        filter_text: { type: "string", description: ".filter text/path" },
         unhide_basetypes: { type: "array", items: { type: "string" }, description: "BaseTypes to unhide" },
-        unhide_unidentified_tiers: {
-          type: "array",
-          description: "Unid tiers to show",
-          items: {
-            type: "object",
-            properties: {
-              rarity: { type: "string", enum: ["Magic", "Rare"], description: "Rarity" },
-              min_tier: { type: "integer", description: "Min tier" },
-              base_tier: { type: "string", enum: ["a", "b", "j", "all"], description: "Base tier" },
-            },
-            required: ["rarity", "min_tier"],
-          },
-        },
-        rescue_crafting_bases: {
-          type: "object",
-          description: "Rescue base rule",
-          properties: {
-            min_ilvl: { type: "integer", description: "Min ilvl" },
-            max_rarity: { type: "string", enum: ["Normal", "Magic", "Rare"], description: "Max rarity" },
-            base_types: { type: "array", items: { type: "string" }, description: "BaseTypes" },
-          },
-          required: ["base_types"],
-        },
-        show_splinters: { type: "array", items: { type: "string" }, description: "Unhide splinters" },
-        run_audit: { type: "boolean", description: "Audit patched output" },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["filter_text"],
     },
@@ -2540,97 +2065,9 @@ const RAW_EXILE_MCP_TOOLS = [
           ],
           description: "Action",
         },
-        profile: {
-          type: "object",
-          description: "Profile fields",
-        },
-        character: {
-          type: "string",
-          description: "Character",
-        },
-        category: {
-          type: "string",
-          enum: ["goal", "preference", "gear", "craft", "farm", "general"],
-          description: "Category",
-        },
-        text: { type: "string", description: "Input text" },
-        tags: { type: "array", items: { type: "string" }, description: "Tags" },
-        id: { type: "string", description: "ID" },
-        query: { type: "string", description: "Search query" },
-        limit: { type: "number", description: "Max results" },
-        scope: { type: "string", enum: ["all", "profile", "notes"], description: "Reset scope" },
-        confirm: { type: "boolean", description: "Confirm action" },
-        status: {
-          type: "string",
-          enum: ["active", "completed", "abandoned", "archived"],
-          description: "Status",
-        },
-        provenance: {
-          type: "string",
-          enum: ["user_stated", "client_log", "pob_sync", "overlay_equip"],
-          description: "Entry source",
-        },
-        include_archived: {
-          type: "boolean",
-          description: "Include archived",
-        },
-        base: {
-          type: "string",
-          description: "Base/class",
-        },
-        ilvl: {
-          type: "number",
-          description: "Item level",
-        },
-        target_mods: {
-          type: "array",
-          items: { type: "string" },
-          description: "Target mods",
-        },
-        spent_div: {
-          type: "number",
-          description: "Total spent (div)",
-        },
-        add_spent_div: {
-          type: "number",
-          description: "Added spend (div)",
-        },
-        bailout_div: {
-          type: ["number", "null"],
-          description: "Bailout (div)",
-        },
-        notes: {
-          type: "string",
-          description: "Notes",
-        },
-        slot: {
-          type: "string",
-          description: "Gear slot",
-        },
-        item_summary: {
-          type: "string",
-          description: "Item summary",
-        },
-        price_div: {
-          type: "number",
-          description: "Price paid (div)",
-        },
-        dps_delta_pct: {
-          type: "number",
-          description: "DPS delta%",
-        },
-        ehp_delta_pct: {
-          type: "number",
-          description: "EHP delta%",
-        },
-        strip_paths: {
-          type: "boolean",
-          description: "Strip local paths",
-        },
-        snapshot: {
-          type: ["object", "string"],
-          description: "Memory snapshot",
-        },
+        payload: { type: "object", description: "Action fields" },
+        character: { type: "string", description: "Character" },
+        confirm: { type: "boolean", description: "Confirm" },
       },
       required: ["action"],
     },
@@ -2646,27 +2083,9 @@ const RAW_EXILE_MCP_TOOLS = [
         league: { type: "string", description: "League" },
         ascendancy: { type: "string", description: "Ascendancy" },
         main_skill: { type: "string", description: "Main skill" },
-        include_uniques: {
-          type: "array",
-          items: { type: "string" },
-          description: "Required uniques",
-        },
-        exclude_terms: {
-          type: "array",
-          items: { type: "string" },
-          description: "Excluded terms",
-        },
-        min_dps: { type: "number", description: "Min DPS" },
-        min_ehp: { type: "number", description: "Min EHP" },
-        min_level: { type: "integer", description: "Min level" },
-        preset: {
-          type: "string",
-          enum: ["sleeper", "dps", "tanky", "fast"],
-          description: "Preset",
-        },
+        preset: { type: "string", enum: ["sleeper", "dps", "tanky", "fast"], description: "Preset" },
         limit: { type: "integer", description: "Max results" },
-        sync: { type: "boolean", description: "Sync DB first" },
-        db_path: { type: "string", description: "SQLite path" },
+        options: { type: "object", description: "Extra options" },
       },
     },
   },
@@ -2679,9 +2098,6 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        pob_code: { type: "string", description: "code_or_xml alias" },
-        pob_file: { type: "string", description: "code_or_xml alias" },
         build: { type: "object", description: "Parsed PoB2 build" },
         patch: { type: "string", description: "Patch label" },
       },
@@ -2696,17 +2112,10 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        pob_code: { type: "string", description: "code_or_xml alias" },
-        pob_file: { type: "string", description: "code_or_xml alias" },
         build: { type: "object", description: "Parsed PoB2 build" },
         waystone_text: { type: "string", description: "Waystone text/path" },
         tier: { type: "integer", description: "Waystone tier" },
-        mods: {
-          type: "array",
-          items: { type: "string" },
-          description: "Extra mods",
-        },
+        mods: { type: "array", items: { type: "string" }, description: "Extra mods" },
         tablet_count: { type: "integer", description: "Tablet count" },
         hardcore: { type: "boolean", description: "Hardcore rules" },
       },
@@ -2721,9 +2130,6 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        pob_code: { type: "string", description: "code_or_xml alias" },
-        pob_file: { type: "string", description: "code_or_xml alias" },
         build: { type: "object", description: "Parsed PoB2 build" },
         stat: { type: "string", description: "Stat name" },
       },
@@ -2739,23 +2145,10 @@ const RAW_EXILE_MCP_TOOLS = [
       type: "object",
       properties: {
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        pob_code: { type: "string", description: "code_or_xml alias" },
-        pob_file: { type: "string", description: "code_or_xml alias" },
-        build: { type: "object", description: "Parsed PoB2 build" },
-        candidates_by_slot: {
-          type: "object",
-          description: "Candidates by slot",
-        },
+        candidates_by_slot: { type: "object", description: "Candidates by slot" },
         budget_div: { type: "number", description: "Budget (div)" },
-        ex_per_div: { type: "number", description: "Ex per div" },
-        goal: {
-          type: "string",
-          enum: ["balanced", "dps", "ehp", "mf_rarity"],
-          description: "Ranking goal",
-        },
-        max_carts: { type: "integer", description: "Max carts" },
-        include_unpriced: { type: "boolean", description: "Include unpriced" },
+        goal: { type: "string", enum: ["balanced", "dps", "ehp", "mf_rarity"], description: "Goal" },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["candidates_by_slot", "budget_div"],
     },
@@ -2768,41 +2161,10 @@ const RAW_EXILE_MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        finished_listings: {
-          type: "array",
-          description: "Finished listings",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              label: { type: "string", description: "Label" },
-              priceEx: { type: "number", description: "Price (ex)" },
-              url: { type: "string", description: "Listing URL" },
-            },
-          },
-        },
-        semi_finished_listings: {
-          type: "array",
-          description: "Semi-finished items",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "ID" },
-              label: { type: "string", description: "Label" },
-              priceEx: { type: "number", description: "Price (ex)" },
-              rawText: { type: "string", description: "Ctrl+C item text" },
-              url: { type: "string", description: "Listing URL" },
-            },
-          },
-        },
-        targets: {
-          type: "array",
-          items: { type: "string" },
-          description: "Target mods",
-        },
-        ex_per_div: { type: "number", description: "Ex per div" },
-        prices: { type: "object", description: "Price overrides (ex)" },
-        max_results: { type: "integer", description: "Max results" },
+        finished_listings: { type: "array", description: "Finished listings", items: { type: "object", description: "Listing" } },
+        semi_finished_listings: { type: "array", description: "Semi-finished items", items: { type: "object", description: "Listing" } },
+        targets: { type: "array", items: { type: "string" }, description: "Target mods" },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["finished_listings", "semi_finished_listings", "targets"],
     },
@@ -2815,32 +2177,10 @@ const RAW_EXILE_MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        strictness: {
-          type: "string",
-          enum: ["regular", "semi_strict", "strict", "very_strict", "uber_strict"],
-          description: "Filter strictness",
-        },
-        theme: {
-          type: "string",
-          enum: ["obsidian_gold", "arcane_violet", "crimson_iron", "clean_minimal", "colorblind_safe"],
-          description: "Color theme",
-        },
+        strictness: { type: "string", enum: ["regular", "semi_strict", "strict", "very_strict", "uber_strict"], description: "Strictness" },
+        theme: { type: "string", enum: ["obsidian_gold", "arcane_violet", "crimson_iron", "clean_minimal", "colorblind_safe"], description: "Theme" },
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        pob_code: { type: "string", description: "code_or_xml alias" },
-        pob_file: { type: "string", description: "code_or_xml alias" },
-        build: { type: "object", description: "Parsed PoB2 build" },
-        extra_priority_bases: {
-          type: "array",
-          items: { type: "string" },
-          description: "Extra priority bases",
-        },
-        show_exceptional: { type: "boolean", description: "Show Exceptional" },
-        min_waystone_tier: { type: "integer", description: "Min Waystone tier" },
-        include_inflation_guard: { type: "boolean", description: "Guard 1.0.1 valuables" },
-        gfn_safe: { type: "boolean", description: "GFN-safe output" },
-        compact: { type: "boolean", description: "Compact output" },
-        gfn_sound_mode: { type: "string", enum: ["optional", "builtin"], description: "GFN sound mode" },
+        options: { type: "object", description: "Extra options" },
       },
     },
   },
@@ -2852,24 +2192,10 @@ const RAW_EXILE_MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        filter_text: { type: "string", description: ".filter text or path" },
-        theme: {
-          type: "string",
-          enum: ["obsidian_gold", "arcane_violet", "crimson_iron", "clean_minimal", "colorblind_safe"],
-          description: "Color theme",
-        },
+        filter_text: { type: "string", description: ".filter text/path" },
+        theme: { type: "string", enum: ["obsidian_gold", "arcane_violet", "crimson_iron", "clean_minimal", "colorblind_safe"], description: "Theme" },
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        pob_code: { type: "string", description: "code_or_xml alias" },
-        pob_file: { type: "string", description: "code_or_xml alias" },
-        build: { type: "object", description: "Parsed PoB2 build" },
-        heal_deprecated: { type: "boolean", description: "Heal removed bases" },
-        fix_grammar: { type: "boolean", description: "Fix filter grammar" },
-        inject_build_bases: { type: "boolean", description: "Highlight PoB bases" },
-        extra_hide_below_ex: { type: "number", description: "Hide below (ex)" },
-        gfn_safe: { type: "boolean", description: "GFN-safe output" },
-        compact: { type: "boolean", description: "Compact output" },
-        gfn_sound_mode: { type: "string", enum: ["optional", "builtin"], description: "GFN sound mode" },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["filter_text"],
     },
@@ -2920,37 +2246,12 @@ const RAW_EXILE_MCP_TOOLS = [
             "synergy",
             "all",
           ],
-          description: "Entity kind",
+          description: "Kind",
         },
-        query: {
-          type: "string",
-          description: "Search query",
-        },
-        ilvl: {
-          type: "integer",
-          minimum: 1,
-          description: "Item level",
-        },
-        side: {
-          type: "string",
-          enum: ["prefix", "suffix", "all"],
-          description: "Affix side",
-        },
-        influence: {
-          type: "string",
-          enum: ["all", "base", "desecrated", "kurgal", "amanamu", "ulaman"],
-          description: "Influence/lineage",
-        },
-        limit: {
-          type: "integer",
-          minimum: 1,
-          maximum: 200,
-          description: "Max results",
-        },
-        base_type: {
-          type: "string",
-          description: "Base type",
-        },
+        query: { type: "string", description: "Query" },
+        ilvl: { type: "integer", minimum: 1, description: "Item level" },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Max results" },
+        options: { type: "object", description: "Extra options" },
       },
       required: ["query"],
     },
@@ -3031,6 +2332,7 @@ export const EXILE_MCP_TOOL_TITLES = {
 export const EXILE_MCP_TOOLS: readonly McpToolDefinition[] = RAW_EXILE_MCP_TOOLS.map((tool) => ({
   ...tool,
   title: EXILE_MCP_TOOL_TITLES[tool.name],
+  annotations: compactAnnotations(tool.annotations),
 }));
 
 export const EXILE_MCP_RESOURCES = [
@@ -3817,6 +3119,395 @@ function applyResponseByteBudget(
   return { payload: out, json: jsonByteLength(out).json, truncated: true };
 }
 
+function isVerboseMode(args?: Record<string, unknown>): boolean {
+  return args?.verbose === true || process.env.EXILE_MCP_VERBOSE === "1";
+}
+
+function stripItemNoise(rawItem: unknown): unknown {
+  if (!rawItem || typeof rawItem !== "object" || Array.isArray(rawItem)) return rawItem;
+  const copy = { ...(rawItem as Record<string, unknown>) };
+  delete copy.raw;
+  delete copy.affixHints;
+  delete copy.affixGroupIds;
+  return copy;
+}
+
+function sampleGemScaling(rawScaling: unknown): unknown {
+  if (!rawScaling || typeof rawScaling !== "object") return rawScaling;
+  const pickKeys = (obj: Record<string, unknown>): Record<string, unknown> => {
+    const keys = Object.keys(obj);
+    if (keys.length <= 8) return obj;
+    const numeric = keys.filter((k) => /^\d+$/.test(k)).sort((a, b) => Number(a) - Number(b));
+    if (numeric.length <= 8) return obj;
+    const maxKey = numeric[numeric.length - 1]!;
+    const wanted = new Set(["1", "10", "20", "21", maxKey]);
+    const out: Record<string, unknown> = {};
+    for (const k of numeric) {
+      if (wanted.has(k)) out[k] = obj[k];
+    }
+    return out;
+  };
+  const pickArr = (arr: unknown[]): unknown[] => {
+    if (arr.length <= 8) return arr;
+    const wantedLevels = new Set([1, 10, 20, 21]);
+    const last = arr[arr.length - 1];
+    const picked = arr.filter((entry, idx) => {
+      const lvl =
+        entry && typeof entry === "object" && "level" in entry
+          ? Number((entry as { level?: unknown }).level)
+          : idx + 1;
+      return wantedLevels.has(lvl) || entry === last;
+    });
+    return picked.length > 0 ? picked : arr.slice(0, 5);
+  };
+  if (Array.isArray(rawScaling)) return pickArr(rawScaling);
+  const sc = rawScaling as Record<string, unknown>;
+  if (sc.levels && Array.isArray(sc.levels) && sc.levels.length > 8) {
+    return { ...sc, levels: pickArr(sc.levels) };
+  }
+  if (sc.levels && typeof sc.levels === "object" && !Array.isArray(sc.levels)) {
+    const lvls = sc.levels as Record<string, unknown>;
+    if (Object.keys(lvls).length > 8) {
+      return { ...sc, levels: pickKeys(lvls) };
+    }
+  }
+  return pickKeys(sc);
+}
+
+function compactToolPayload(toolName: string, data: unknown): unknown {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return data;
+  const rec = data as Record<string, unknown>;
+
+  switch (toolName) {
+    case "poe2_craft_plan": {
+      const out: Record<string, unknown> = { ...rec };
+      delete out.alternatives;
+      delete out.opening_comparison;
+
+      if (out.finisher_summary && typeof out.finisher_summary === "object" && !Array.isArray(out.finisher_summary)) {
+        const fs = out.finisher_summary as Record<string, unknown>;
+        const aux = fs.auxiliary && typeof fs.auxiliary === "object" ? (fs.auxiliary as Record<string, unknown>) : null;
+        const qual = aux?.quality && typeof aux.quality === "object" ? (aux.quality as Record<string, unknown>) : null;
+        const sock = aux?.sockets && typeof aux.sockets === "object" ? (aux.sockets as Record<string, unknown>) : null;
+        const vaal = fs.vaal && typeof fs.vaal === "object" ? (fs.vaal as Record<string, unknown>) : null;
+        const sanct = fs.sanctification && typeof fs.sanctification === "object" ? (fs.sanctification as Record<string, unknown>) : null;
+        out.finisher_summary = {
+          ...(qual ? { quality: `${qual.targetQuality ?? 20}% via ${qual.orbsNeeded ?? 0}x ${qual.currencyName ?? "Catalyst"}` } : {}),
+          ...(sock ? { sockets: `${sock.effectiveMaxSockets ?? sock.standardMaxSockets ?? 0} max (${sock.artificerOrbsNeeded ?? 0} Artificer)` } : {}),
+          ...(typeof aux?.totalCostEx === "number" ? { aux_cost_ex: aux.totalCostEx } : {}),
+          ...(typeof vaal?.actionCostEx === "number" ? { vaal_cost_ex: Math.round(vaal.actionCostEx * 10) / 10 } : {}),
+          ...(typeof sanct?.actionCostEx === "number" ? { sanctification_cost_ex: Math.round(sanct.actionCostEx * 10) / 10 } : {}),
+        };
+      }
+
+      if (Array.isArray(out.steps)) {
+        const slimSteps = out.steps.map((s) => {
+          if (!s || typeof s !== "object" || Array.isArray(s)) return s;
+          const copy = { ...(s as Record<string, unknown>) };
+          delete copy.rejected_alternatives;
+          delete copy.price_breakdown;
+          delete copy.matching_weight;
+          delete copy.total_pool_weight;
+          return copy;
+        });
+        out.steps = slimSteps;
+
+        if (out.prices_used && typeof out.prices_used === "object" && !Array.isArray(out.prices_used)) {
+          const stepsBlob = JSON.stringify(slimSteps).toLowerCase();
+          const allPrices = out.prices_used as Record<string, unknown>;
+          const kept: Record<string, unknown> = {};
+          const PRICE_KEY_TOKENS: Record<string, string[]> = {
+            baseEx: ["base"],
+            transmuteEx: ["transmut"],
+            augEx: ["augment"],
+            regalEx: ["regal"],
+            greaterRegalEx: ["greater regal"],
+            perfectRegalEx: ["perfect regal"],
+            alchemyEx: ["alchemy"],
+            exaltEx: ["exalt"],
+            greaterExaltEx: ["greater exalt"],
+            perfectExaltEx: ["perfect exalt"],
+            sinistralExaltEx: ["sinistral exalt"],
+            dextralExaltEx: ["dextral exalt"],
+            greaterExaltOmenEx: ["greater exaltation"],
+            annulEx: ["annul"],
+            sinistralAnnulEx: ["sinistral annul"],
+            dextralAnnulEx: ["dextral annul"],
+            chaosEx: ["chaos"],
+            greaterChaosEx: ["greater chaos"],
+            perfectChaosEx: ["perfect chaos"],
+            whittlingEx: ["whittling"],
+            divineEx: ["divine"],
+            vaalEx: ["vaal"],
+            fractureEx: ["fractur"],
+            forgemarkEx: ["forgemark"],
+            bloodvialEx: ["bloodvial"],
+            blazingFluxEx: ["blazing flux"],
+            freezingFluxEx: ["freezing flux"],
+            sparkingFluxEx: ["sparking flux"],
+            putrefactionEx: ["putrefaction"],
+            sanctificationEx: ["sanctification"],
+          };
+          for (const [k, v] of Object.entries(allPrices)) {
+            if (k === "baseEx" || k === "exaltEx") {
+              kept[k] = v;
+              continue;
+            }
+            const tokens = PRICE_KEY_TOKENS[k];
+            if (tokens && tokens.some((tok) => stepsBlob.includes(tok))) {
+              kept[k] = v;
+            }
+          }
+          out.prices_used = kept;
+        }
+      }
+      return out;
+    }
+
+    case "poe2_price_item": {
+      const out: Record<string, unknown> = { ...rec };
+      if ("item" in out) out.item = stripItemNoise(out.item);
+      if (out.pricingMethod === "live_comps") {
+        delete out.heuristicEstimate;
+      }
+      delete out.feedback_hint;
+      if (Array.isArray(out.metaDemandBuilds) && out.metaDemandBuilds.length > 3) {
+        out.metaDemandBuilds = out.metaDemandBuilds.slice(0, 3);
+      }
+      if (out.comps && typeof out.comps === "object" && !Array.isArray(out.comps)) {
+        const comps = { ...(out.comps as Record<string, unknown>) };
+        if (comps.searchUrl && comps.searchUrl === out.compSearchUrl) {
+          delete comps.searchUrl;
+        }
+        if (Array.isArray(comps.listings)) {
+          comps.listings = comps.listings.slice(0, 3).map((l) => {
+            if (!l || typeof l !== "object" || Array.isArray(l)) return l;
+            const item = l as Record<string, unknown>;
+            return {
+              ...(item.price !== undefined ? { price: item.price } : {}),
+              ...(item.exEquivalent !== undefined ? { exEquivalent: item.exEquivalent } : {}),
+              ...(item.chaosEquivalent !== undefined ? { chaosEquivalent: item.chaosEquivalent } : {}),
+              ...(item.ilvl !== undefined ? { ilvl: item.ilvl } : {}),
+              ...(Array.isArray(item.keyRolls) ? { keyRolls: item.keyRolls.slice(0, 3) } : {}),
+              ...(item.ageLabel !== undefined ? { ageLabel: item.ageLabel } : {}),
+              ...(item.directUrl !== undefined ? { directUrl: item.directUrl } : {}),
+            };
+          });
+        }
+        if (out.priceStatus === "live_verified") {
+          delete comps.levels;
+        }
+        out.comps = comps;
+      }
+      return out;
+    }
+
+    case "poe2_explain_mechanic": {
+      const out: Record<string, unknown> = { ...rec };
+      if (Array.isArray(out.matches) && out.matches.length <= 1) {
+        delete out.matches;
+      }
+      if (out.matched && typeof out.matched === "object" && !Array.isArray(out.matched)) {
+        const m = { ...(out.matched as Record<string, unknown>) };
+        delete m.keywords;
+        out.matched = m;
+      }
+      if (Array.isArray(out.related)) {
+        out.related = out.related.map((r) => {
+          if (!r || typeof r !== "object" || Array.isArray(r)) return r;
+          const entry = r as Record<string, unknown>;
+          return {
+            ...(entry.id !== undefined ? { id: entry.id } : {}),
+            ...(entry.topic !== undefined ? { topic: entry.topic } : {}),
+          };
+        });
+      }
+      return out;
+    }
+
+    case "poe2_search_knowledge": {
+      const out: Record<string, unknown> = { ...rec };
+      if (Array.isArray(out.results)) {
+        out.results = out.results.map((r, idx) => {
+          if (!r || typeof r !== "object" || Array.isArray(r)) return r;
+          const entry = r as Record<string, unknown>;
+          const rules = Array.isArray(entry.rules) ? (idx === 0 ? entry.rules : entry.rules.slice(0, 2)) : undefined;
+          return {
+            ...(entry.id !== undefined ? { id: entry.id } : {}),
+            ...(entry.topic !== undefined ? { topic: entry.topic } : {}),
+            ...(entry.summary !== undefined ? { summary: entry.summary } : {}),
+            ...(rules !== undefined ? { rules } : {}),
+          };
+        });
+      }
+      if (out.vaal_enchants && typeof out.vaal_enchants === "object" && !Array.isArray(out.vaal_enchants)) {
+        const ve = { ...(out.vaal_enchants as Record<string, unknown>) };
+        if (Array.isArray(ve.results)) {
+          ve.results = ve.results.map((e) => {
+            if (!e || typeof e !== "object" || Array.isArray(e)) return e;
+            const item = e as Record<string, unknown>;
+            return { mod: item.mod, weight: item.weight };
+          });
+        }
+        out.vaal_enchants = ve;
+      }
+      if (Array.isArray(out.spectres)) {
+        out.spectres = out.spectres.map((s) => {
+          if (!s || typeof s !== "object" || Array.isArray(s)) return s;
+          const entry = s as Record<string, unknown>;
+          const slim: Record<string, unknown> = {};
+          for (const k of ["name", "spiritCost", "spirit", "lifeMult", "damageMult", "category", "damageTypes", "skillNames"] as const) {
+            if (entry[k] !== undefined) slim[k] = entry[k];
+          }
+          return slim;
+        });
+      }
+      return out;
+    }
+
+    case "poe2_farming_strategy": {
+      const out: Record<string, unknown> = { ...rec };
+      if (Array.isArray(out.strategies)) {
+        out.strategies = out.strategies.map((s) => {
+          if (!s || typeof s !== "object" || Array.isArray(s)) return s;
+          const item = s as Record<string, unknown>;
+          const slim: Record<string, unknown> = {};
+          for (const k of [
+            "id",
+            "name",
+            "stage",
+            "budget",
+            "atlasPointsNeeded",
+            "estDivPerHour",
+            "estDivPerHourLow",
+            "estDivPerHourHigh",
+            "mechanics",
+            "summary",
+            "entryCost",
+          ] as const) {
+            if (item[k] !== undefined) slim[k] = item[k];
+          }
+          return slim;
+        });
+      }
+      if (Array.isArray(out.antiRecommendations)) {
+        out.antiRecommendations = out.antiRecommendations.map((a) => {
+          if (!a || typeof a !== "object" || Array.isArray(a)) return a;
+          const item = a as Record<string, unknown>;
+          return {
+            ...(item.id !== undefined ? { id: item.id } : {}),
+            ...(item.name !== undefined ? { name: item.name } : {}),
+            ...(item.reason !== undefined ? { reason: item.reason } : {}),
+          };
+        });
+      }
+      return out;
+    }
+
+    case "poe2_craft_coach": {
+      const out: Record<string, unknown> = { ...rec };
+      if ("item" in out) out.item = stripItemNoise(out.item);
+      if (Array.isArray(out.alternatives)) {
+        out.alternatives = out.alternatives.slice(0, 3).map((a) => {
+          if (!a || typeof a !== "object" || Array.isArray(a)) return a;
+          const copy = { ...(a as Record<string, unknown>) };
+          if (copy.validation && typeof copy.validation === "object" && !Array.isArray(copy.validation)) {
+            const v = { ...(copy.validation as Record<string, unknown>) };
+            delete v.reasons;
+            delete v.risks;
+            copy.validation = v;
+          }
+          return copy;
+        });
+      }
+      if (out.odds && typeof out.odds === "object" && !Array.isArray(out.odds)) {
+        const odds = out.odds as Record<string, unknown>;
+        const slimOdds: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(odds)) {
+          if (v && typeof v === "object" && !Array.isArray(v)) {
+            const sub = { ...(v as Record<string, unknown>) };
+            delete sub.matchedTiers;
+            slimOdds[k] = sub;
+          } else {
+            slimOdds[k] = v;
+          }
+        }
+        out.odds = slimOdds;
+      }
+      return out;
+    }
+
+    case "poe2_craft_next": {
+      const out: Record<string, unknown> = { ...rec };
+      if ("item" in out) out.item = stripItemNoise(out.item);
+      if (Array.isArray(out.alternatives) && out.alternatives.length > 3) {
+        out.alternatives = out.alternatives.slice(0, 3);
+      }
+      return out;
+    }
+
+    case "poe2_craft_sweetspot": {
+      const out: Record<string, unknown> = { ...rec };
+      if (Array.isArray(out.curve) && out.curve.length > 3) {
+        const curve = out.curve as Array<Record<string, unknown>>;
+        const bestIlvl = out.bestIlvl;
+        const bestPt = curve.find((p) => p.ilvl === bestIlvl);
+        const ilvl82Pt = curve.find((p) => p.ilvl === 82);
+        // First point after bestIlvl where hitProbability drops below bestHitProbability
+        const bestHit = typeof out.bestHitProbability === "number" ? out.bestHitProbability : undefined;
+        const breakpointPt =
+          bestHit !== undefined
+            ? curve.find((p) => typeof p.ilvl === "number" && p.ilvl > Number(bestIlvl ?? 0) && typeof p.hitProbability === "number" && p.hitProbability < bestHit)
+            : undefined;
+        const seen = new Set<unknown>();
+        const pts: Array<Record<string, unknown>> = [];
+        for (const pt of [bestPt, breakpointPt, ilvl82Pt]) {
+          if (pt && !seen.has(pt.ilvl)) {
+            seen.add(pt.ilvl);
+            pts.push(pt);
+          }
+        }
+        out.curve_points = pts;
+        out.curve_omitted = curve.length - pts.length;
+        delete out.curve;
+      }
+      return out;
+    }
+
+    case "poe2_entity": {
+      const out: Record<string, unknown> = { ...rec };
+      if (out.boss && Array.isArray(out.results) && out.results.length > 0) {
+        const bossName =
+          typeof out.boss === "object" && out.boss !== null && "name" in out.boss
+            ? String((out.boss as { name?: unknown }).name ?? "")
+            : "";
+        const inResults = out.results.some((r) => {
+          if (!r || typeof r !== "object") return false;
+          const rName = String((r as { name?: unknown }).name ?? "");
+          return !bossName || rName === bossName;
+        });
+        if (inResults) {
+          delete out.boss;
+        }
+      }
+      if (Array.isArray(out.results)) {
+        out.results = out.results.map((r) => {
+          if (!r || typeof r !== "object" || Array.isArray(r)) return r;
+          const entry = r as Record<string, unknown>;
+          if ("scaling" in entry) {
+            return { ...entry, scaling: sampleGemScaling(entry.scaling) };
+          }
+          return entry;
+        });
+      }
+      return out;
+    }
+
+    default:
+      return data;
+  }
+}
+
 function textResult(
   data: unknown,
   patch: string,
@@ -3828,6 +3519,7 @@ function textResult(
     extraProvenance?: Record<string, unknown>;
   },
 ) {
+  const verbose = isVerboseMode(metaOpts?.args);
   const includeWiki = metaOpts?.args?.include_wiki === true;
   const stamped = stampProvenance(data, patch, metaOpts?.toolName, { includeWiki }, metaOpts?.extraProvenance);
   const ui = metaOpts?.toolName ? buildToolUiMeta(metaOpts.toolName, stamped) : null;
@@ -3839,7 +3531,9 @@ function textResult(
   const enriched: Record<string, unknown> = {
     ...stamped,
     ...(ui ? { ui_card: ui.card } : {}),
-    ...(elicitation?.request ? { elicitation_hint: elicitation } : {}),
+    ...(elicitation?.request && (elicitation.supported || elicitation.url_supported || verbose)
+      ? { elicitation_hint: elicitation }
+      : {}),
   };
 
   const emitUiInText = Boolean(metaOpts?.clientSupportsUi || metaOpts?.args?.include_ui_card === true);
@@ -4593,7 +4287,13 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
 
     if (req.method === "tools/call") {
       const name = String(req.params?.name ?? "");
-      const args = (req.params?.arguments ?? {}) as Record<string, unknown>;
+      let args = (req.params?.arguments ?? {}) as Record<string, unknown>;
+      const groupKeys = TOOL_GROUP_KEYS[name];
+      if (groupKeys) {
+        for (const key of groupKeys) {
+          args = mergeGroupedArg(args, key);
+        }
+      }
       const wantsAsyncTask = Boolean(req.params?.task) && args._syncTaskExec !== true;
       if (wantsAsyncTask) {
         const task = taskManager.createTask(name, async () => {
@@ -4620,9 +4320,13 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           | undefined;
         const effectiveOk = ok && !response.error && resObj?.isError !== true;
 
-        // Enforce allowlist-by-default provenance, confidence tier, and UI-capability gating on content[0].text.
+        // Enforce compact-by-default projection, allowlist-by-default provenance, confidence tier, UI-capability gating, and EXILE_MCP_MAX_BYTES on content[0].text.
         if (effectiveOk && resObj?.structuredContent && typeof resObj.structuredContent === "object" && !Array.isArray(resObj.structuredContent)) {
-          const sc = resObj.structuredContent;
+          const compacted = isVerboseMode(args)
+            ? resObj.structuredContent
+            : (compactToolPayload(name, resObj.structuredContent) as Record<string, unknown>);
+          resObj.structuredContent = compacted;
+          const sc = compacted;
           const includeWiki = args.include_wiki === true;
           const verifiedByRulesEngine = isRulesEngineVerified(sc, name, { includeWiki });
           const confidence = computeProvenanceConfidence(sc, name, verifiedByRulesEngine, { includeWiki });
@@ -4634,7 +4338,17 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           const first = resObj.content?.[0];
           if (first && typeof first.text === "string" && first.text.startsWith("{")) {
             const emitUiInText = Boolean(clientSupportsUi || args.include_ui_card === true);
-            first.text = JSON.stringify(emitUiInText ? sc : stripUiCardFromRecord(sc));
+            const textObj = emitUiInText ? sc : stripUiCardFromRecord(sc);
+            const maxBytes = parseMaxBytesEnv();
+            if (maxBytes !== null) {
+              const budgeted = applyResponseByteBudget(textObj, maxBytes);
+              first.text = budgeted.json;
+              if (budgeted.truncated) {
+                resObj.structuredContent = budgeted.payload;
+              }
+            } else {
+              first.text = JSON.stringify(textObj);
+            }
           }
         }
 

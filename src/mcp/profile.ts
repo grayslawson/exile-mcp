@@ -185,11 +185,44 @@ export function classifyToolModule(toolName: string): ExileMcpModule {
   return "meta";
 }
 
+/**
+ * Omits MCP-spec default annotation booleans to keep tools/list payloads lean:
+ * - readOnlyHint defaults to false (emit only true)
+ * - destructiveHint defaults to true (emit false only when readOnlyHint !== true)
+ * - idempotentHint defaults to false (emit only true)
+ * - openWorldHint defaults to true (emit only false)
+ */
+export function compactAnnotations<
+  T extends {
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint?: boolean;
+  },
+>(ann: T): {
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint?: boolean;
+} {
+  const out: {
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint?: boolean;
+  } = {};
+  if (ann.readOnlyHint === true) out.readOnlyHint = true;
+  if (ann.readOnlyHint !== true && ann.destructiveHint === false) out.destructiveHint = false;
+  if (ann.idempotentHint === true) out.idempotentHint = true;
+  if (ann.openWorldHint === false) out.openWorldHint = false;
+  return out;
+}
+
 export const POE2_MODULE_TOOL_DEF: McpToolDefinition = {
   name: "poe2_module",
   description:
     "List, search, describe, or call exile-mcp tools (list, search, describe, call, batch). See exile-mcp://tools/guide.",
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  annotations: compactAnnotations({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }),
   inputSchema: {
     type: "object",
     properties: {

@@ -116,9 +116,8 @@ describe("MCP profile (core vs full) & poe2_module dispatcher", () => {
   it("validates POE2_MODULE_TOOL_DEF annotations, property descriptions, and glossary-clean copy", () => {
     expect(POE2_MODULE_TOOL_DEF.name).toBe("poe2_module");
     expect(checkPoe2Copy(POE2_MODULE_TOOL_DEF.description)).toEqual({ ok: true, issues: [] });
-    for (const hint of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"] as const) {
-      expect(typeof POE2_MODULE_TOOL_DEF.annotations[hint]).toBe("boolean");
-    }
+    // MCP-spec-safe annotation omission: readOnlyHint=false, idempotentHint=false, openWorldHint=true omitted
+    expect(POE2_MODULE_TOOL_DEF.annotations).toEqual({ destructiveHint: false });
     for (const [key, prop] of Object.entries(POE2_MODULE_TOOL_DEF.inputSchema.properties)) {
       const desc = (prop as { description?: string }).description;
       expect(typeof desc, `Missing description on ${key}`).toBe("string");

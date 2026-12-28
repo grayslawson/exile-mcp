@@ -29,7 +29,7 @@ describe("poe2_client_log tool", () => {
     const tool = EXILE_MCP_TOOLS.find((t) => t.name === "poe2_client_log");
     expect(tool).toBeDefined();
     expect(tool?.annotations?.readOnlyHint).toBe(true);
-    expect(tool?.annotations?.destructiveHint).toBe(false);
+    expect(tool?.annotations?.destructiveHint).toBeUndefined();
     expect(tool?.inputSchema?.type).toBe("object");
     expect(typeof tool?.inputSchema?.properties?.text?.description).toBe("string");
     expect(typeof tool?.inputSchema?.properties?.path?.description).toBe("string");

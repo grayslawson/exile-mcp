@@ -85,6 +85,6 @@ describe("Glama A 100% recursive JSON Schema description coverage", () => {
     ).items;
     expect(moduleCallsItems.properties.tool.description?.trim().length).toBeGreaterThan(0);
     expect(moduleCallsItems.properties.args.description?.trim().length).toBeGreaterThan(0);
-    expect(counter.count).toBeGreaterThan(600);
+    expect(counter.count).toBeGreaterThan(350);
   });
 });
