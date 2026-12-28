@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fubgun's Ritual Jackpot Fishing Guide (PoE 2 1.0.1) — exile-mcp</title>
+  <meta name="description" content="Complete Path of Exile 2 (1.0.1, Conquerors of Wraeclast) Ritual farming guide based on Fubgun's Mageblood & Headhunter fishing strategy: Freedom of Faith tablets, live Omen payout table, Atlas setup, deferral discipline, and 1.0.1 Crimson Wildwood pairing.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="canonical" href="https://grayslawson.github.io/exile-mcp/blog/ritual-jackpot-fishing-1-0-1.html">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://grayslawson.github.io/exile-mcp/blog/ritual-jackpot-fishing-1-0-1.html">
+  <meta property="og:title" content="Fubgun's Ritual Jackpot Fishing Guide — PoE 2 1.0.1">
+  <meta property="og:description" content="How to farm Ritual in Conquerors of Wraeclast (1.0.1) for Mageblood, Headhunter, and high-tier Omens using Freedom of Faith + +3 reroll tablets, backed by live poe2scout pricing.">
+  <meta property="og:image" content="https://grayslawson.github.io/exile-mcp/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="article:published_time" content="2026-12-27T00:00:00Z">
+  <meta property="article:tag" content="Path of Exile 2">
+  <meta property="article:tag" content="Ritual">
+  <meta property="article:tag" content="Farming Guide">
+  <meta property="article:tag" content="1.0.1">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Fubgun's Ritual Jackpot Fishing Guide — PoE 2 1.0.1">
+  <meta name="twitter:description" content="Freedom of Faith + +3 reroll Ritual Tablets, live Omen payout table, deferral discipline, and 1.0.1 Crimson Wildwood pairing.">
+  <meta name="twitter:image" content="https://grayslawson.github.io/exile-mcp/og-card.png">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Fubgun's Ritual Jackpot Fishing Guide (PoE 2 1.0.1 — Conquerors of Wraeclast)",
+    "description": "Complete Path of Exile 2 (1.0.1) Ritual farming guide covering Freedom of Faith tablets, +2/+3 additional reroll Ritual Tablets, Atlas setup, deferral discipline, and live Omen payouts.",
+    "url": "https://grayslawson.github.io/exile-mcp/blog/ritual-jackpot-fishing-1-0-1.html",
+    "mainEntityOfPage": "https://grayslawson.github.io/exile-mcp/blog/ritual-jackpot-fishing-1-0-1.html",
+    "datePublished": "2026-12-27",
+    "dateModified": "2026-12-27",
+    "author": {
+      "@type": "Organization",
+      "name": "exile-mcp"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": "exile-mcp",
+      "url": "https://github.com/grayslawson/exile-mcp"
+    },
+    "image": "https://grayslawson.github.io/exile-mcp/og-card.png"
+  }
+  </script>
+  <style>
+    .article-shell {
+      padding-block: 7.25rem 4.75rem;
+      width: min(100% - 2.5rem, 50rem);
+      margin-inline: auto;
+    }
+    .article-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--stone);
+      text-decoration: none;
+      margin-bottom: 1.5rem;
+    }
+    .article-back:hover { color: var(--gold-bright); }
+    .article-head {
+      margin-bottom: 2.25rem;
+      padding-bottom: 1.75rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .article-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--stone);
+      margin-bottom: 1.15rem;
+    }
+    .article-head h1 {
+      font-size: clamp(1.95rem, 4vw, 2.8rem);
+      line-height: 1.14;
+      letter-spacing: -0.015em;
+      margin-bottom: 1rem;
+    }
+    .article-deck {
+      margin: 0;
+      font-size: 1.06rem;
+      line-height: 1.65;
+      color: var(--parchment-dim);
+    }
+    .toc-box {
+      margin: 0 0 2.25rem;
+      padding: 1.15rem 1.35rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline);
+    }
+    .toc-title {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--gold-bright);
+      margin-bottom: 0.55rem;
+    }
+    .toc-box ol {
+      margin: 0;
+      padding-left: 1.25rem;
+      display: grid;
+      gap: 0.25rem;
+    }
+    .toc-box a {
+      color: var(--parchment-dim);
+      text-decoration: none;
+      font-size: 0.92rem;
+    }
+    .toc-box a:hover { color: var(--gold-bright); }
+    .prose h2 {
+      font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+      margin: 2.4rem 0 0.85rem;
+      color: var(--parchment);
+    }
+    .prose h3 {
+      font-size: 1.08rem;
+      margin: 1.4rem 0 0.55rem;
+      color: var(--gold-bright);
+      font-family: var(--font-sans);
+      font-weight: 600;
+    }
+    .prose p, .prose li {
+      color: var(--parchment-dim);
+      font-size: 0.98rem;
+      line-height: 1.72;
+    }
+    .prose ul, .prose ol {
+      padding-left: 1.35rem;
+      display: grid;
+      gap: 0.45rem;
+      margin: 0.65rem 0 1.2rem;
+    }
+    .prose strong { color: var(--parchment); }
+    .prose a { color: var(--gold-bright); }
+    .callout {
+      margin: 1.4rem 0;
+      padding: 1.1rem 1.3rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline);
+      border-left: 3px solid var(--gold-bright);
+    }
+    .callout-warn {
+      border-left-color: #d96b52;
+    }
+    .callout p { margin: 0; }
+    .table-wrap {
+      overflow-x: auto;
+      margin: 1.25rem 0 1.5rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline);
+      background: var(--surface-core);
+    }
+    table.guide-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    table.guide-table th, table.guide-table td {
+      padding: 0.72rem 0.95rem;
+      text-align: left;
+      border-bottom: 1px solid var(--hairline);
+    }
+    table.guide-table th {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--gold-bright);
+    }
+    table.guide-table tr:last-child td { border-bottom: none; }
+    table.guide-table td.num, table.guide-table th.num {
+      text-align: right;
+      font-family: var(--font-mono);
+    }
+    .code-block {
+      margin: 1rem 0 1.35rem;
+      padding: 1rem 1.2rem;
+      border-radius: var(--radius-md);
+      background: #0b0b12;
+      border: 1px solid var(--hairline);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--parchment);
+      overflow-x: auto;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-nav">
+    <div class="nav-island">
+      <a class="brand" href="../">
+        <img src="../mark.svg" width="28" height="28" alt="">
+        <span>exile-mcp</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="../">Home</a>
+        <a href="../regex/">Regex Tool</a>
+        <a href="../bench/">Benchmarks</a>
+        <a href="./" aria-current="page">Blog</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <a class="nav-cta" href="../#install">
+        <span>Get Started</span>
+        <span class="cta-circle" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main" class="article-shell" tabindex="-1">
+    <a class="article-back" href="./">← Back to Blog &amp; Guides</a>
+
+    <header class="article-head">
+      <div class="article-meta">
+        <span class="tag tag-gold">Farming Guide · 1.0.1</span>
+        <time datetime="2026-12-27">2026-12-27</time>
+        <span>Conquerors of Wraeclast</span>
+        <span>~383 ex per div snapshot</span>
+      </div>
+      <h1>Fubgun's Ritual Jackpot Fishing Guide (PoE 2 1.0.1)</h1>
+      <p class="article-deck">Verified directly from Fubgun's 1.0 Ritual guide: exact 3-tablet setup (<strong>Freedom of Faith</strong> + 1x <strong>+3 additional rerolls</strong> + 1x <strong>50%+ Omen / 26–30% reduced reroll cost</strong>), <strong>Head of the King</strong> 6-map Caer Tarth chains, boss-first Ritual order, and live <code>poe2scout</code> pricing.</p>
+    </header>
+
+    <nav class="toc-box" aria-label="Table of contents">
+      <span class="toc-title">On this page</span>
+      <ol>
+        <li><a href="#overview">Strategy Goal &amp; Core Loop</a></li>
+        <li><a href="#tablets">Exact 3-Tablet Setup &amp; Live Market Arbitrage</a></li>
+        <li><a href="#waystones">Waystone Rolling (Pack Size Only)</a></li>
+        <li><a href="#head-of-the-king">Head of the King 6-Map Caer Tarth Chain</a></li>
+        <li><a href="#execution">Boss-First Execution, Summoning Circles &amp; Deferral Rules</a></li>
+        <li><a href="#atlas">Atlas Tree &amp; Master (Jado)</a></li>
+        <li><a href="#payouts">Live Ritual Payout Cheat Sheet</a></li>
+        <li><a href="#wildwood">Optional 1.0.1 Hybrid: Crimson Wildwood / Hunting Grounds</a></li>
+        <li><a href="#exile-mcp">Running This Strategy with exile-mcp</a></li>
+      </ol>
+    </nav>
+
+    <article class="prose">
+      <h2 id="overview">1. Strategy Goal &amp; Core Loop</h2>
+      <p>Verified directly from Fubgun's 1.0 Ritual guide (<a href="https://www.youtube.com/watch?v=YeWhDxU3HnU" target="_blank" rel="noopener noreferrer">YouTube</a>), the core idea is to <strong>maximize Ritual shop pages and Tribute per map</strong> with a lean 3-tablet setup plus <strong>Head of the King</strong> chains. Every extra reroll multiplies your shots at multi-hundred-div jackpots (<strong>Mageblood</strong> at ~458 div, <strong>Headhunter</strong> at ~290 div, <strong>Raven-Touched Shard</strong> at ~170 div), while high-tier Omens and guaranteed Head of the King rewards pay for your investment and deliver steady profit.</p>
+
+      <h2 id="tablets">2. Exact 3-Tablet Setup &amp; Live Market Arbitrage</h2>
+      <p>Fubgun runs <strong>3 Ritual Tablets</strong> on normal Atlas maps (Cities are no longer required after the Atlas nerf — if you happen to run a 4-tablet City map, you can add a second <code>+3 additional rerolls</code> tablet):</p>
+      <ol>
+        <li><strong>Slot 1 — Freedom of Faith (Unique Ritual Tablet, 1–5 ex live)</strong>: <em>"Can Reroll Favours at Ritual Altars in your Maps twice as many times"</em>. Doubles the extra rerolls from your rare tablet and Atlas passives.</li>
+        <li><strong>Slot 2 — 1x <code>+3 additional rerolls</code> Ritual Tablet</strong>: <code>Ritual Altars in Map allow rerolling Favours 3 additional times</code> (<code>explicit.stat_120737942</code>). Try to get <code>+1</code> useful secondary modifier here (reduced reroll cost, cheaper deferral, or Omen chance) if budget allows.</li>
+        <li><strong>Slot 3 — 1x 2-Mod Omen + Reduced Reroll Cost Ritual Tablet</strong>:
+          <ul>
+            <li><code>50%+</code> increased chance for Ritual Favours to be Omens (aim for <code>50–55%+</code>)</li>
+            <li><code>26–30%</code> reduced Tribute cost for rerolling Favours at Ritual Altars in Map</li>
+          </ul>
+        </li>
+      </ol>
+
+      <div class="callout">
+        <p><strong>Live Market Tip (Dec 27, 2026):</strong> You only need <strong>one</strong> <code>+3 additional rerolls</code> tablet for normal 3-tablet maps. Don't spend 3–4 div Divining a <code>+1</code> reroll tablet up to <code>+3</code> — on live Trade2 right now, finished <code>+3 additional reroll</code> Ritual Tablets trade for <strong>10 ex to 10 chaos</strong>.</p>
+      </div>
+
+      <h2 id="waystones">3. Waystone Rolling (Pack Size Only)</h2>
+      <ul>
+        <li><strong>4–5 mod Waystones</strong>: Run 4–5 mod maps for your 3-tablet setup — you do not need bricked 6-mod rippy maps.</li>
+        <li><strong>Only stat that matters is Pack Size</strong>: Pack Size directly increases the monster count inside every Ritual circle, which drives your Ritual Tribute/Favour pool.</li>
+        <li><strong>Player Rarity</strong>: Keep <strong>100%+ Increased Rarity of Items found</strong> on gear for map drops alongside Ritual rewards.</li>
+        <li><strong>Deadly mods to regex out</strong>: Filter out build-bricking mods (<code>less Recovery Rate</code>, <code>Cannot Leech</code>, stacked <code>-Max Res</code>) using the <a href="../regex/">exile-mcp 0-FP Regex Compiler</a>.</li>
+      </ul>
+
+      <h2 id="head-of-the-king">4. Head of the King 6-Map Caer Tarth Chain</h2>
+      <p>While not strictly mandatory to start Ritual, Fubgun strongly recommends running <strong>Head of the King</strong> (~2.6 div live) continuously because the guaranteed rewards alone usually pay back the entry cost:</p>
+      <ol>
+        <li>Complete the Ritual questline to unlock <strong>Caer Tarth</strong>.</li>
+        <li>Enter Caer Tarth with a <strong>Head of the King</strong> in your inventory and attach it to the altar.</li>
+        <li>Select a <strong>6-map chain</strong> on your Atlas. Each node in the chain grants powerful Ritual bonuses — including <strong>extra rerolls</strong>, <strong>+20% increased number of Favours</strong>, <strong>+25% increased Tribute</strong>, and <strong>guaranteed Ritual rewards</strong> (raw div, high-tier Omens, and even Mageblood/Headhunter shots).</li>
+      </ol>
+
+      <div class="callout callout-warn">
+        <p><strong>Fog of War Warning:</strong> Do not path your 6-map Head of the King chain into unexplored Fog of War unless you plan to unlock that area — you cannot finish the chain if a selected map is locked in fog.</p>
+      </div>
+
+      <h2 id="execution">5. Boss-First Execution, Summoning Circles &amp; Deferral Rules</h2>
+      <ol>
+        <li><strong>Rush the Map Boss first</strong>: Find and kill the map boss, and <strong>do the boss Ritual altar FIRST</strong>. Because monsters slain in earlier altars respawn in later altars, doing the boss Ritual first resummons the boss in every subsequent altar for massive Tribute.</li>
+        <li><strong>Summoning Circle 2nd</strong>: If one of your Rituals has a <strong>Summoning Circle</strong>, run that altar <strong>2nd</strong>.</li>
+        <li><strong>Clear the remaining Rituals</strong> before spending your Tribute pool.</li>
+        <li><strong>Deferral threshold (~0.5+ div)</strong>: Only defer high-value rewards (roughly <strong>0.5 div or more</strong>, depending on the Tribute cost to defer). Skip cheap filler to cycle more reroll pages.</li>
+        <li><strong>One deferral per map is enough</strong>: Once you defer an item once, <strong>it cannot leave the Ritual window until the next map</strong>. Keep a Tribute reserve before clicking Reroll so you never hit a jackpot with zero Tribute left.</li>
+        <li><strong>Watch for the red outline</strong>: A previously deferred item that is about to disappear permanently will have a <strong>red outline</strong> — always re-defer red-outlined items immediately.</li>
+      </ol>
+
+      <h2 id="atlas">6. Atlas Tree &amp; Master (Jado)</h2>
+      <ul>
+        <li><strong>Atlas Master</strong>: <strong>Jado</strong> (Ritual).</li>
+        <li><strong>Core Atlas Priority</strong>: The single best Core Atlas stat for this strategy is <strong>Tablet Effect</strong>, scaling your Freedom of Faith, <code>+3 rerolls</code>, <code>50%+ Omen chance</code>, and <code>26–30% reduced reroll cost</code> tablets.</li>
+        <li><strong>Unexpected Mission</strong>: Great optional Core Atlas notable for bonus random maps and <code>+1 map mod</code>.</li>
+        <li><strong>Ritual Sub-Tree</strong> (3 points per Pinnacle tier from <em>The King in the Mists</em> in 1.0): Prioritize extra rerolls, reduced reroll/deferral cost, Wildwood monster packs in Rituals, and Omen weighting.</li>
+      </ul>
+
+      <h2 id="payouts">7. Live Ritual Payout Cheat Sheet</h2>
+      <p>Snapshot from <code>poe2scout</code> (<em>Conquerors of Wraeclast</em>, <code>2026-12-27</code>, <code>~383 ex per div</code>). Verify live prices in-session with <code>poe2_prices_live</code>.</p>
+
+      <div class="table-wrap">
+        <table class="guide-table">
+          <thead>
+            <tr>
+              <th>Tier</th>
+              <th>Item</th>
+              <th class="num">Live Price</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Jackpot</td><td><strong>Mageblood</strong> / <strong>Headhunter</strong></td><td class="num">~458 div / ~290 div</td><td>Always defer (keep reserve)</td></tr>
+            <tr><td>Jackpot</td><td><strong>Raven-Touched Shard</strong></td><td class="num">~170 div (65,224 ex)</td><td>Always buy / defer</td></tr>
+            <tr><td>High</td><td><strong>Omen of the Hunt</strong></td><td class="num">~22.3 div (8,547 ex)</td><td>Buy / defer</td></tr>
+            <tr><td>High</td><td><strong>Omen of Light</strong></td><td class="num">~18.2 div (6,976 ex)</td><td>Buy / defer</td></tr>
+            <tr><td>High</td><td><strong>Omen of Secret Compartments</strong></td><td class="num">~11.9 div (4,562 ex)</td><td>Buy / defer</td></tr>
+            <tr><td>High</td><td><strong>Omen of Chance</strong></td><td class="num">~9.2 div (3,526 ex)</td><td>Buy / defer</td></tr>
+            <tr><td>Mid-High</td><td><strong>Omen of Sinistral Annulment / Erasure</strong></td><td class="num">7.0 div / 6.6 div</td><td>Buy / defer</td></tr>
+            <tr><td>Mid-High</td><td><strong>Omen of Dextral Annulment / Erasure</strong></td><td class="num">5.8 div / 5.7 div</td><td>Buy / defer</td></tr>
+            <tr><td>Mid</td><td><strong>Omen of Whittling</strong></td><td class="num">~4.9 div (1,880 ex)</td><td>Buy / defer</td></tr>
+            <tr><td>Mid</td><td><strong>Idol of Greust</strong> / <strong>Head of the King</strong></td><td class="num">2.8 div / 2.6 div</td><td>Buy / defer</td></tr>
+            <tr><td>Mid</td><td><strong>Omen of Abyssal Echoes</strong></td><td class="num">~1.9 div (732 ex)</td><td>Buy / defer</td></tr>
+            <tr><td>Skip</td><td>Low-value Omens (<code>Sanctification</code>, <code>Bartering</code>, etc.)</td><td class="num">&lt; 0.5 div</td><td>Skip — save Tribute for rerolls</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout callout-warn">
+        <p><strong>1.0 Purity Reminder:</strong> <code>Omen of Chaotic Rarity</code>, <code>Omen of Chaotic Quantity</code>, <code>Omen of Chaotic Monsters</code>, and <code>Omen of Chaotic Effectiveness</code> were removed from active 1.0 drop pools and will not appear in Ritual windows.</p>
+      </div>
+
+      <h2 id="wildwood">8. Optional 1.0.1 Hybrid: Crimson Wildwood / Hunting Grounds</h2>
+      <p>Because your <strong>Ritual sub-tree</strong> is separate from Conquerors progression, you can path onto <strong>Hunting Grounds / Crimson Wildwood</strong> Atlas nodes while slotting Ritual Tablets to double-dip <strong>Bat Idol</strong> and <strong>Sanguar / Bloodbound Essences</strong> alongside Ritual jackpots. Bring Corrupted Blood mitigation for Sanguar monsters and exiles inside tight Ritual circles, and verify tablet-slot eligibility on any special pre-rolled Crimson Wildwood Waystones.</p>
+
+      <h2 id="exile-mcp">9. Running This Strategy with exile-mcp</h2>
+      <p>This strategy is indexed directly inside <code>exile-mcp</code> (<code>id: "fubgun-ritual-jackpot-fishing"</code>) so any AI agent can pull live Omen prices, tablet links, and Waystone regexes automatically:</p>
+      <div class="code-block"># Pull live Ritual Omen prices in Conquerors of Wraeclast
+poe2_prices_live({ category: "ritual", league: "Conquerors of Wraeclast" })
+
+# Fetch the Ritual farming kit &amp; tablet links
+poe2_farming_kit({ strategy: "ritual", league: "Conquerors of Wraeclast" })
+
+# Search live +2/+3 additional reroll Ritual Tablets
+poe2_trade_search({
+  base_type: "Ritual Tablet",
+  stats: [{ id: "explicit.stat_120737942", min: 2 }],
+  sort: "price_asc"
+})</div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>Independent MIT open-source project. Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="../">Home</a>
+        <a href="../bench/">Benchmarks</a>
+        <a href="../regex/">Regex</a>
+        <a href="./">Blog</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

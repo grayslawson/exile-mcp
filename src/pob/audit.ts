@@ -16,6 +16,14 @@ import {
   type SkillSlotCapacityInfo,
 } from "./parser.js";
 import { isBurstOrNonAsScalingSkill } from "./jewels.js";
+import {
+  classifyDamageCadence,
+  computeSlotConstraints,
+  detectBuildInteractions,
+  type BuildInteractionSummary,
+  type BuildScalingProfile,
+  type SlotConstraintLedger,
+} from "./buildIntelligence.js";
 import { isAutoScaledGrantedSkill, POE2_REMOVED_SUPPORTS_1_0 } from "./supports.js";
 import { analyzePobTree } from "./tree.js";
 
@@ -182,6 +190,9 @@ export interface PobAuditResult {
   total_bottlenecks_found: number;
   omitted_count: number;
   verdict: string;
+  scaling_profile?: BuildScalingProfile;
+  build_interactions?: BuildInteractionSummary;
+  slot_constraints?: SlotConstraintLedger;
 }
 
 export interface PobCompareResult {
@@ -2095,6 +2106,34 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     );
   }
 
+  const scaling_profile = classifyDamageCadence(build, {
+    damage_breakdown,
+    raw_stats: s,
+  });
+  const build_interactions = detectBuildInteractions(build, tree);
+  const slot_constraints = computeSlotConstraints(
+    build,
+    {
+      fire_res: fireRes,
+      cold_res: coldRes,
+      lightning_res: lightRes,
+      chaos_res: chaosRes,
+      fire_res_overcap: fireResInfo.overcap,
+      cold_res_overcap: coldResInfo.overcap,
+      lightning_res_overcap: lightResInfo.overcap,
+      chaos_res_overcap: chaosResInfo.overcap,
+      fire_res_uncapped: fireResInfo.uncapped,
+      cold_res_uncapped: coldResInfo.uncapped,
+      lightning_res_uncapped: lightResInfo.uncapped,
+      chaos_res_uncapped: chaosResInfo.uncapped,
+      spirit,
+      spirit_unreserved: spiritUnreserved,
+      is_ci,
+      raw_stats: s,
+    },
+    build_interactions,
+  );
+
   return {
     build: {
       className: build.className,
@@ -2181,6 +2220,9 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     total_bottlenecks_found,
     omitted_count,
     verdict,
+    scaling_profile,
+    build_interactions,
+    slot_constraints,
   };
 }
 

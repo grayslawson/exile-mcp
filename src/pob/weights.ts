@@ -25,7 +25,11 @@ export interface PerturbationStats {
   physMaxHit?: number;
   eleMaxHit?: number;
   chaosMaxHit?: number;
+  averageDamage?: number;
+  totalDotDps?: number;
 }
+
+export type StatWeightObjective = "combined_dps" | "average_hit" | "dot_dps";
 
 export interface StatWeightEntry {
   id: string;
@@ -36,8 +40,11 @@ export interface StatWeightEntry {
   unit_label: string;
   delta_dps: number;
   delta_dps_pct: number;
+  delta_avg_hit?: number;
+  delta_avg_hit_pct?: number;
   delta_ehp: number;
   delta_ehp_pct: number;
+  delta_phys_max_hit_pct?: number;
   dps_pct_per_unit: number;
   ehp_pct_per_unit: number;
   normalized_dps_weight: number;
@@ -56,15 +63,20 @@ export type StatWeightsResult =
   | {
       method: "pob_engine";
       main_skill: string | null;
+      primary_metric: StatWeightObjective;
+      cadence_note: string;
       baseline: {
         dps: number;
         ehp: number;
         physMaxHit: number;
         eleMaxHit: number;
         chaosMaxHit: number;
+        averageDamage?: number;
+        totalDotDps?: number;
       };
       weights: StatWeightEntry[];
       top_dps_vectors: StatWeightEntry[];
+      top_avg_hit_vectors: StatWeightEntry[];
       top_ehp_vectors: StatWeightEntry[];
       trade2_weighted_stats: Trade2WeightedStat[];
       elapsed_ms: number;
@@ -83,6 +95,8 @@ export interface ComputeStatWeightsOptions {
   fetchImpl?: typeof fetch;
   /** Relative EHP vs DPS weight for combined ranking and Trade2 weighted stats (default 0.5). */
   ehpWeight?: number;
+  /** Optimization objective (default "auto", which selects average_hit for burst/retaliation/cooldown skills). */
+  objective?: "auto" | StatWeightObjective;
   /** Optional path to bundled data directory. */
   dataPath?: string;
   /** Optional perturbation runner callback (used by unit tests without LuaJIT). */
@@ -91,6 +105,11 @@ export interface ComputeStatWeightsOptions {
     baselineXml: string,
   ) => Promise<{ baseline: PerturbationStats; results: Record<string, PerturbationStats> }>;
 }
+
+const BURST_SKILL_RE =
+  /\b(?:eviscerate|hammer of the gods|perfect strike|seismic cry|infernal cry|ancestral cry|rallying cry|fortifying cry|plasma blast|supercharged slam|furious slam|rolling slam|sunder|crushing fist|vengeful cry|retaliation|counterattack|snipe|guillotine|greentusk|parry)\b/i;
+const SPEED_PERTURBATION_IDS = new Set(["inc_attack_speed", "inc_cast_speed"]);
+const SPEED_BURST_DISCOUNT = 0.25;
 
 const TRAILING_ITEM_FLAGS = /^(?:corrupted|twice corrupted|mirrored|sanctified|split|unidentified|note:)/i;
 const EMPTY_PROBE_BASES: Record<string, string> = {
@@ -494,6 +513,45 @@ function extractMaxHitSummary(stats: Record<string, number | undefined>): {
   return { physMaxHit, eleMaxHit, chaosMaxHit };
 }
 
+function detectBurstSkill(build: ParsedPobBuild, mainSkill: string | null): string | null {
+  for (const name of [mainSkill ?? "", build.mainSkill ?? ""]) {
+    if (name && BURST_SKILL_RE.test(name)) return name.trim();
+  }
+  const activeGroup =
+    (build.mainSkillGroup != null ? build.skillGroups[build.mainSkillGroup] : undefined) ??
+    build.skillGroups.find((g) => g.enabled && g.gems.some((gm) => gm.name === (mainSkill ?? build.mainSkill)));
+  if (activeGroup) {
+    for (const gm of activeGroup.gems) {
+      if (gm.enabled && BURST_SKILL_RE.test(gm.name)) return gm.name;
+    }
+  }
+  for (const item of build.items) {
+    if (item.isSwap) continue;
+    if (/\bgreentusk\b/i.test(`${item.name} ${item.base} ${item.raw}`)) {
+      return "Greentusk parry-consume";
+    }
+  }
+  return null;
+}
+
+function resolvePrimaryMetric(
+  requested: "auto" | StatWeightObjective,
+  build: ParsedPobBuild,
+  mainSkill: string | null,
+  baselineDps: number,
+  baselineTotalDotDps: number,
+): { metric: StatWeightObjective; burstReason: string | null } {
+  if (requested === "combined_dps") return { metric: "combined_dps", burstReason: null };
+  const burstReason = detectBurstSkill(build, mainSkill);
+  if (requested === "average_hit") return { metric: "average_hit", burstReason };
+  if (requested === "dot_dps") return { metric: "dot_dps", burstReason: null };
+  if (burstReason) return { metric: "average_hit", burstReason };
+  if (baselineTotalDotDps > 0 && baselineDps > 0 && baselineTotalDotDps / baselineDps >= 0.55) {
+    return { metric: "dot_dps", burstReason: null };
+  }
+  return { metric: "combined_dps", burstReason: null };
+}
+
 /**
  * Computes exact build-specific stat weights via a single batched PoB2 LuaJIT perturbation pass.
  * Refuses cleanly with `{ method: "unavailable", error }` when no headless PoB2 engine is configured
@@ -514,6 +572,7 @@ export async function computePobStatWeights(
 
   const assumeQuestRewards = opts.assumeQuestRewards !== false;
   const ehpWeight = opts.ehpWeight ?? 0.5;
+  const requestedObjective = opts.objective ?? "auto";
   const xml = decodePobCodeToXml(codeOrXml);
   const build = parsePobBuild(xml, { assumeQuestRewards });
   const orientation = resolveSkillOrientation(build, opts.dataPath);
@@ -521,6 +580,8 @@ export async function computePobStatWeights(
 
   let baselineDps = 0;
   let baselineEhp = 0;
+  let baselineAvgHit = 0;
+  let baselineTotalDotDps = 0;
   let physMaxHit = 0;
   let eleMaxHit = 0;
   let chaosMaxHit = 0;
@@ -531,6 +592,8 @@ export async function computePobStatWeights(
     const mocked = await opts.runPerturbation(specs, xml);
     baselineDps = mocked.baseline.dps;
     baselineEhp = mocked.baseline.ehp;
+    baselineAvgHit = mocked.baseline.averageDamage ?? 0;
+    baselineTotalDotDps = mocked.baseline.totalDotDps ?? 0;
     const xmlMaxHits = extractMaxHitSummary(build.stats);
     physMaxHit = mocked.baseline.physMaxHit ?? xmlMaxHits.physMaxHit;
     eleMaxHit = mocked.baseline.eleMaxHit ?? xmlMaxHits.eleMaxHit;
@@ -554,12 +617,22 @@ export async function computePobStatWeights(
     baselineDps = batchRes.base.dps;
     baselineEhp = batchRes.base.ehp;
     mainSkill = batchRes.main_skill ?? build.mainSkill;
+    const xmlAvgHit = pickStat(build.stats, "AverageDamage", "AverageHit");
+    const xmlDotDps = pickStat(build.stats, "TotalDotDPS", "FullDotDPS", "TotalDot");
+    if (xmlAvgHit > 0) baselineAvgHit = xmlAvgHit;
+    if (xmlDotDps > 0) baselineTotalDotDps = xmlDotDps;
 
-    const itemResults = list<{ stats?: { dps: number; ehp: number } }>(batchRes.items);
+    const itemResults = list<{ stats?: PerturbationStats }>(batchRes.items);
     specs.forEach((spec, idx) => {
       const r = itemResults[idx];
       if (r?.stats) {
-        perSpecStats.set(spec.id, { dps: r.stats.dps, ehp: r.stats.ehp });
+        perSpecStats.set(spec.id, {
+          dps: r.stats.dps,
+          ehp: r.stats.ehp,
+          ...(r.stats.physMaxHit !== undefined ? { physMaxHit: r.stats.physMaxHit } : {}),
+          ...(r.stats.averageDamage !== undefined ? { averageDamage: r.stats.averageDamage } : {}),
+          ...(r.stats.totalDotDps !== undefined ? { totalDotDps: r.stats.totalDotDps } : {}),
+        });
       }
     });
 
@@ -592,6 +665,18 @@ export async function computePobStatWeights(
     }
   }
 
+  const { metric: primary_metric, burstReason } = resolvePrimaryMetric(
+    requestedObjective,
+    build,
+    mainSkill,
+    baselineDps,
+    baselineTotalDotDps,
+  );
+  const hasAvgHitData =
+    baselineAvgHit > 0 && specs.some((s) => perSpecStats.get(s.id)?.averageDamage !== undefined);
+  const hasDotData =
+    baselineTotalDotDps > 0 && specs.some((s) => perSpecStats.get(s.id)?.totalDotDps !== undefined);
+
   const rawEntries = specs.map((spec) => {
     const measured = perSpecStats.get(spec.id);
     const nextDps = measured?.dps ?? baselineDps;
@@ -600,22 +685,51 @@ export async function computePobStatWeights(
     const deltaEhp = nextEhp - baselineEhp;
     const deltaDpsPct = pctChange(nextDps, baselineDps);
     const deltaEhpPct = pctChange(nextEhp, baselineEhp);
+
+    const hasSpecAvgHit = hasAvgHitData && measured?.averageDamage !== undefined;
+    const deltaAvgHit = hasSpecAvgHit ? measured!.averageDamage! - baselineAvgHit : undefined;
+    const deltaAvgHitPct = hasSpecAvgHit ? pctChange(measured!.averageDamage!, baselineAvgHit) : undefined;
+
+    const hasSpecDot = hasDotData && measured?.totalDotDps !== undefined;
+    const deltaDotDpsPct = hasSpecDot ? pctChange(measured!.totalDotDps!, baselineTotalDotDps) : undefined;
+
+    const deltaPhysMaxHitPct =
+      measured?.physMaxHit !== undefined && physMaxHit > 0
+        ? pctChange(measured.physMaxHit, physMaxHit)
+        : undefined;
+
+    let baseOffencePct = deltaDpsPct;
+    if (primary_metric === "average_hit") {
+      baseOffencePct = deltaAvgHitPct !== undefined ? deltaAvgHitPct : deltaDpsPct;
+      if (SPEED_PERTURBATION_IDS.has(spec.id)) {
+        baseOffencePct *= SPEED_BURST_DISCOUNT;
+      }
+    } else if (primary_metric === "dot_dps" && deltaDotDpsPct !== undefined) {
+      baseOffencePct = deltaDotDpsPct;
+    }
+
     const dpsPctPerUnit = deltaDpsPct / Math.max(1, spec.unitAmount);
+    const primaryPctPerUnit = baseOffencePct / Math.max(1, spec.unitAmount);
     const ehpPctPerUnit = deltaEhpPct / Math.max(1, spec.unitAmount);
-    const combinedScore = Math.max(0, deltaDpsPct) + ehpWeight * Math.max(0, deltaEhpPct);
+    const combinedScore = Math.max(0, baseOffencePct) + ehpWeight * Math.max(0, deltaEhpPct);
     return {
       spec,
       deltaDps,
       deltaDpsPct,
+      deltaAvgHit,
+      deltaAvgHitPct,
       deltaEhp,
       deltaEhpPct,
+      deltaPhysMaxHitPct,
+      baseOffencePct,
       dpsPctPerUnit,
+      primaryPctPerUnit,
       ehpPctPerUnit,
       combinedScore,
     };
   });
 
-  const maxPosDpsPct = Math.max(0, ...rawEntries.map((e) => e.deltaDpsPct));
+  const maxPosOffencePct = Math.max(0, ...rawEntries.map((e) => e.baseOffencePct));
   const maxPosEhpPct = Math.max(0, ...rawEntries.map((e) => e.deltaEhpPct));
 
   const weights: StatWeightEntry[] = rawEntries
@@ -628,12 +742,15 @@ export async function computePobStatWeights(
       unit_label: e.spec.unitLabel,
       delta_dps: round(e.deltaDps, 1),
       delta_dps_pct: round(e.deltaDpsPct, 3),
+      ...(e.deltaAvgHit !== undefined ? { delta_avg_hit: round(e.deltaAvgHit, 1) } : {}),
+      ...(e.deltaAvgHitPct !== undefined ? { delta_avg_hit_pct: round(e.deltaAvgHitPct, 3) } : {}),
       delta_ehp: round(e.deltaEhp, 1),
       delta_ehp_pct: round(e.deltaEhpPct, 3),
+      ...(e.deltaPhysMaxHitPct !== undefined ? { delta_phys_max_hit_pct: round(e.deltaPhysMaxHitPct, 3) } : {}),
       dps_pct_per_unit: round(e.dpsPctPerUnit, 4),
       ehp_pct_per_unit: round(e.ehpPctPerUnit, 4),
       normalized_dps_weight:
-        maxPosDpsPct > 0 && e.deltaDpsPct > 0 ? round((e.deltaDpsPct / maxPosDpsPct) * 100, 2) : 0,
+        maxPosOffencePct > 0 && e.baseOffencePct > 0 ? round((e.baseOffencePct / maxPosOffencePct) * 100, 2) : 0,
       normalized_ehp_weight:
         maxPosEhpPct > 0 && e.deltaEhpPct > 0 ? round((e.deltaEhpPct / maxPosEhpPct) * 100, 2) : 0,
       combined_score: round(e.combinedScore, 3),
@@ -646,6 +763,11 @@ export async function computePobStatWeights(
     .sort((a, b) => b.delta_dps_pct - a.delta_dps_pct)
     .slice(0, 8);
 
+  const top_avg_hit_vectors = [...weights]
+    .filter((w) => (w.delta_avg_hit_pct ?? 0) > 0)
+    .sort((a, b) => (b.delta_avg_hit_pct ?? 0) - (a.delta_avg_hit_pct ?? 0))
+    .slice(0, 8);
+
   const top_ehp_vectors = [...weights]
     .filter((w) => w.delta_ehp_pct > 0)
     .sort((a, b) => b.delta_ehp_pct - a.delta_ehp_pct)
@@ -654,7 +776,7 @@ export async function computePobStatWeights(
   const trade2Raw = new Map<string, { stat: string; label: string; unitScore: number }>();
   for (const e of rawEntries) {
     if (!e.spec.trade2StatId) continue;
-    const unitScore = Math.max(0, e.dpsPctPerUnit) + ehpWeight * Math.max(0, e.ehpPctPerUnit);
+    const unitScore = Math.max(0, e.primaryPctPerUnit) + ehpWeight * Math.max(0, e.ehpPctPerUnit);
     if (unitScore <= 0) continue;
     const existing = trade2Raw.get(e.spec.trade2StatId);
     if (!existing || unitScore > existing.unitScore) {
@@ -678,18 +800,37 @@ export async function computePobStatWeights(
           .sort((a, b) => b.weight - a.weight)
       : [];
 
+  let cadence_note: string;
+  if (primary_metric === "average_hit") {
+    const trigger = burstReason ? ` (${burstReason})` : "";
+    cadence_note = hasAvgHitData
+      ? `Burst/per-hit objective active${trigger}: ranked by Average Hit delta instead of sustained DPS, with Attack/Cast Speed discounted so Trade2 weights do not overvalue speed.`
+      : `Burst/per-hit objective active${trigger}, but perturbations lacked averageDamage; Attack/Cast Speed perturbations are discounted so Trade2 weights do not overvalue speed.`;
+  } else if (primary_metric === "dot_dps") {
+    cadence_note = hasDotData
+      ? "DoT objective active: ranked by total DoT DPS delta instead of combined hit DPS."
+      : "DoT objective active, but perturbations lacked totalDotDps; falling back to combined DPS delta.";
+  } else {
+    cadence_note = "Standard sustained Combined DPS ranking.";
+  }
+
   return {
     method: "pob_engine",
     main_skill: mainSkill,
+    primary_metric,
+    cadence_note,
     baseline: {
       dps: Math.round(baselineDps),
       ehp: Math.round(baselineEhp),
       physMaxHit,
       eleMaxHit,
       chaosMaxHit,
+      ...(baselineAvgHit > 0 ? { averageDamage: Math.round(baselineAvgHit) } : {}),
+      ...(baselineTotalDotDps > 0 ? { totalDotDps: Math.round(baselineTotalDotDps) } : {}),
     },
     weights,
     top_dps_vectors,
+    top_avg_hit_vectors,
     top_ehp_vectors,
     trade2_weighted_stats,
     elapsed_ms: Math.max(0, Date.now() - startedAt),

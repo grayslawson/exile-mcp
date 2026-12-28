@@ -10,6 +10,7 @@ import { baseDefenceProfile, lookupBase, type DefenceOverride } from "../trade/d
 import { findPobUpgrades } from "../trade/toolkit.js";
 import type { CraftPrices } from "../types.js";
 import { auditPobBuild } from "./audit.js";
+import { verifyPobBuildInvariants, type BuildVerificationReport } from "./buildVerifier.js";
 import { list, pctChange, pobSetupCommand, resolveEngine, runOp } from "./engine.js";
 import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
 import {
@@ -146,6 +147,7 @@ export interface UpgradeEfficiencyResult {
   setup_hint?: string;
   ranked_upgrades: EvaluatedUpgradeCandidate[];
   violating_count?: number;
+  build_health?: BuildVerificationReport;
   slot_reports: SlotUpgradeEfficiencyReport[];
   warnings: string[];
   provenance: {
@@ -984,6 +986,22 @@ export async function simulateUpgradeEfficiency(
     ? "pob_engine"
     : "pob_engine_required";
 
+  const buildHealthStats: Record<string, number | undefined> | undefined = engineBase
+    ? {
+        FireResist: engineBase.fire,
+        ColdResist: engineBase.cold,
+        LightningResist: engineBase.lightning,
+        ...(engineBase.chaos !== undefined ? { ChaosResist: engineBase.chaos } : {}),
+        ...(engineBase.Str !== undefined ? { Str: engineBase.Str } : {}),
+        ...(engineBase.ReqStr !== undefined ? { ReqStr: engineBase.ReqStr } : {}),
+        ...(engineBase.Dex !== undefined ? { Dex: engineBase.Dex } : {}),
+        ...(engineBase.ReqDex !== undefined ? { ReqDex: engineBase.ReqDex } : {}),
+        ...(engineBase.Int !== undefined ? { Int: engineBase.Int } : {}),
+        ...(engineBase.ReqInt !== undefined ? { ReqInt: engineBase.ReqInt } : {}),
+      }
+    : undefined;
+  const build_health = verifyPobBuildInvariants(build, buildHealthStats);
+
   return {
     build: {
       className: audit.build.className,
@@ -1010,6 +1028,7 @@ export async function simulateUpgradeEfficiency(
     ...(calculation === "pob_engine_required" ? { setup_hint: setupHint } : {}),
     ranked_upgrades: allCandidates.slice(0, 15),
     violating_count: totalViolatingCount,
+    build_health,
     slot_reports: slotReports,
     warnings,
     provenance: {

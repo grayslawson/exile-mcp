@@ -140,6 +140,14 @@ jobs:
           fi
 
           echo "Using PoB2 data directory: $POB_DIR"
+          rm -rf /tmp/patch-data-before
+          mkdir -p /tmp/patch-data-before
+          for f in entities-1.0.json.gz runes-1.0.json bases-1.0.json live-catalog-1.0.json; do
+            if [ -f "data/$f" ]; then
+              cp "data/$f" "/tmp/patch-data-before/$f"
+            fi
+          done
+
           npm run extract:gamedata -- --pob-dir "$POB_DIR"
 
           if [ -f "$POB_DIR/TreeData/1_0/tree.lua" ]; then
@@ -225,6 +233,13 @@ jobs:
           appendFileSync(process.env.GITHUB_OUTPUT, `changed_files=${meaningful.join(", ")}\n`);
           EOF
 
+      - name: Update patch manifest and generate Patch Diff Brief
+        if: steps.diff.outputs.has_data_changes == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/sync-patch.mjs --skip-extract --before-dir /tmp/patch-data-before --brief-out /tmp/patch-diff-brief.md
+
       - name: Verify typecheck and test suite
         if: steps.diff.outputs.has_data_changes == 'true'
         run: |
@@ -264,6 +279,9 @@ jobs:
           Review the diff and mark ready for review once verified.
           EOF
           )
+          if [ -f /tmp/patch-diff-brief.md ]; then
+            BODY="${BODY}"$'\n\n'"$(cat /tmp/patch-diff-brief.md)"
+          fi
 
           EXISTING_PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // ""')
           if [ -n "$EXISTING_PR" ]; then

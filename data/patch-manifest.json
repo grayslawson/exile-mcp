@@ -1,0 +1,12 @@
+{
+  "gamePatches": ["1.0.0", "1.0.0B", "1.0.0C", "1.0.1"],
+  "defaultPatch": "1.0.1",
+  "pobDataVersion": "0.28.1",
+  "neverSinkFilterReference": "1.0.3a",
+  "updatedAt": "2026-12-27",
+  "sources": {
+    "pob2Repo": "PathOfBuildingCommunity/PathOfBuilding-PoE2",
+    "neverSinkRepo": "NeverSinkDev/NeverSink-Filter-for-PoE2",
+    "poe2ScoutLeague": "Conquerors of Wraeclast"
+  }
+}

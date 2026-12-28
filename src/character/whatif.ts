@@ -2,6 +2,7 @@
 import { EngineError, runOp, resolveEngine, NoEngineError } from "../pob/engine.js";
 import { saveLocalPobBuild, validateLocalPobSaveName } from "../pob/localDiscovery.js";
 import { encodeXmlToPobCode, itemExtraSkillSlots, parsePobBuild, POE2_BASE_SKILL_SLOTS } from "../pob/parser.js";
+import { verifyPobBuildInvariants } from "../pob/buildVerifier.js";
 import { tradeItemText, type SearchListingItem, type TradeItem } from "../pob/tradeItem.js";
 import type { Character, CharacterStats, SkillDps } from "./model.js";
 import { characterFromXml } from "./model.js";
@@ -318,8 +319,11 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Ru
       raw.main_skill.toLowerCase() !== character.mainSkill!.toLowerCase());
   const saved = character.computed?.stats.CombinedDPS, now = raw.before.stats.CombinedDPS;
   if (!switchedWeaponSet && !switchedMainSkill && saved && now !== undefined && Math.abs(now - saved) / saved > 0.05) report.warnings.push(`Engine baseline DPS (${Math.round(now)}) differs ${Math.round((Math.abs(now - saved) / saved) * 100)}% from the DPS saved in the PoB export (${Math.round(saved)}): the engine's PoB version/tree differs from the exporter's, or config differs. Trust deltas more than absolutes.`);
+  const postBuild = typeof raw.xml === "string" && raw.xml.trim() ? parsePobBuild(raw.xml) : parsePobBuild(build.xml);
+  const build_health = verifyPobBuildInvariants(postBuild, raw.after.stats as Record<string, number>);
   return {
     ...report,
+    build_health,
     ...(typeof raw.active_weapon_set === "number" ? { active_weapon_set: raw.active_weapon_set } : {}),
     ...(typeof raw.main_socket_group === "number" ? { main_socket_group: raw.main_socket_group } : {}),
     ...(exportedCode !== undefined ? { export_code: exportedCode } : {}),
