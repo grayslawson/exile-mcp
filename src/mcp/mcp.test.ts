@@ -2990,7 +2990,8 @@ describe("schema token budgets, grouped-arg backward compat, and compact-by-defa
       method: "tools/call",
       params: { name: "poe2_explain_mechanic", arguments: { topic: "chaos inoculation" } },
     }))?.result as { structuredContent: Record<string, unknown> }).structuredContent;
-    expect(expCompact).not.toHaveProperty("matches");
+    expect(Array.isArray(expCompact.matches)).toBe(true);
+    expect((expCompact.matches as Array<Record<string, unknown>>)[0]).not.toHaveProperty("rules");
     expect((expCompact.matched as Record<string, unknown>)).not.toHaveProperty("keywords");
     expect(Array.isArray((expCompact.matched as { rules: unknown[] }).rules)).toBe(true);
 

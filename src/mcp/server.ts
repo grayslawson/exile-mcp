@@ -3304,8 +3304,15 @@ function compactToolPayload(toolName: string, data: unknown): unknown {
 
     case "poe2_explain_mechanic": {
       const out: Record<string, unknown> = { ...rec };
-      if (Array.isArray(out.matches) && out.matches.length <= 1) {
-        delete out.matches;
+      if (Array.isArray(out.matches)) {
+        out.matches = out.matches.map((m) => {
+          if (!m || typeof m !== "object" || Array.isArray(m)) return m;
+          const entry = m as Record<string, unknown>;
+          return {
+            ...(entry.id !== undefined ? { id: entry.id } : {}),
+            ...(entry.topic !== undefined ? { topic: entry.topic } : {}),
+          };
+        });
       }
       if (out.matched && typeof out.matched === "object" && !Array.isArray(out.matched)) {
         const m = { ...(out.matched as Record<string, unknown>) };
@@ -3337,6 +3344,7 @@ function compactToolPayload(toolName: string, data: unknown): unknown {
             ...(entry.topic !== undefined ? { topic: entry.topic } : {}),
             ...(entry.summary !== undefined ? { summary: entry.summary } : {}),
             ...(rules !== undefined ? { rules } : {}),
+            ...(Array.isArray(entry.poe1Traps) ? { poe1Traps: entry.poe1Traps } : {}),
           };
         });
       }
@@ -3440,8 +3448,18 @@ function compactToolPayload(toolName: string, data: unknown): unknown {
     case "poe2_craft_next": {
       const out: Record<string, unknown> = { ...rec };
       if ("item" in out) out.item = stripItemNoise(out.item);
-      if (Array.isArray(out.alternatives) && out.alternatives.length > 3) {
-        out.alternatives = out.alternatives.slice(0, 3);
+      if (Array.isArray(out.alternatives)) {
+        out.alternatives = out.alternatives.map((a) => {
+          if (!a || typeof a !== "object" || Array.isArray(a)) return a;
+          const entry = a as Record<string, unknown>;
+          return {
+            ...(entry.action !== undefined ? { action: entry.action } : {}),
+            ...(entry.cost_exalted !== undefined ? { cost_exalted: entry.cost_exalted } : {}),
+            ...(entry.hit_prob !== undefined ? { hit_prob: entry.hit_prob } : {}),
+            ...(entry.expected_remaining_exalted !== undefined ? { expected_remaining_exalted: entry.expected_remaining_exalted } : {}),
+            ...(entry.ev_exalted !== undefined ? { ev_exalted: entry.ev_exalted } : {}),
+          };
+        });
       }
       return out;
     }

@@ -753,9 +753,21 @@ Show # PoE2 1.0.0c Sanguar Forgemarks
 
 Show # Chase Socketables
     Class == "Augment"
-    BaseType == "Countess Seske's Rune of Archery" "Farrul's Rune of the Chase" "Idol of Sirrius"
+    BaseType == "Countess Seske's Rune of Archery" "Farrul's Rune of the Chase" "Idol of Sirrius" "Serle's Triumph" "Astrid's Creativity" "Aldur's Legacy" "Soul Core of Azcapa" "Soul Core of Tacati" "Soul Core of Citaqualotl"
     SetFontSize 45
     PlayAlertSound 6 300
+
+Show # PoE2 1.0 Crafting Currency (Essences, Catalysts, Liquid Emotions, Bones, Fluxes)
+    BaseType "Greater Essence" "Perfect Essence" "Catalyst" "Liquid " "Ancient Jawbone" "Preserved Jawbone" "Void Flux"
+    SetFontSize 40
+
+Show # Endgame Keys & Tablets
+    Class "Tablet"
+    SetFontSize 42
+
+Show # Endgame Run Keys
+    BaseType == "Expedition Logbook" "Djinn Barya" "Inscribed Ultimatum"
+    SetFontSize 42
 
 Show # Unique Jewels (Heart of the Well, etc.)
     Class == "Jewels"
@@ -783,7 +795,7 @@ Show # Pinnacle Keys
     Class == "Pinnacle Keys"
     SetFontSize 45
 
-Minimal # Mid Currency
+Show # Mid Currency
     Class == "Stackable Currency"
     BaseType == "Exalted Orb" "Chaos Orb" "Vaal Orb"
     SetFontSize 34
