@@ -2415,8 +2415,8 @@ function truncateLabelAtWord(label: string, maxLen = 44): string {
 function compactCandidate(c: SlotCandidate, conciseLabel = false): SlotCandidate {
   return {
     id: c.id,
-    slot: conciseLabel ? truncateLabelAtWord(c.slot, 28) : c.slot,
-    label: conciseLabel ? truncateLabelAtWord(c.label, 36) : c.label,
+    slot: conciseLabel ? truncateLabelAtWord(c.slot, 22) : c.slot,
+    label: conciseLabel ? truncateLabelAtWord(c.label, 28) : truncateLabelAtWord(c.label, 60),
     source: c.source,
     costDiv: c.costDiv,
     deltaDpsPct: c.deltaDpsPct,
@@ -2426,7 +2426,7 @@ function compactCandidate(c: SlotCandidate, conciseLabel = false): SlotCandidate
     ...(c.deltaInt !== undefined ? { deltaInt: c.deltaInt } : {}),
     ...(c.deltaRarity !== undefined ? { deltaRarity: c.deltaRarity } : {}),
     ...(c.deltaMoveSpeed !== undefined ? { deltaMoveSpeed: c.deltaMoveSpeed } : {}),
-    ...(!conciseLabel && c.notes !== undefined ? { notes: truncateLabelAtWord(c.notes, 110) } : {}),
+    ...(!conciseLabel && c.notes !== undefined ? { notes: truncateLabelAtWord(c.notes, 72) } : {}),
     ...(!conciseLabel && c.tradeUrl !== undefined ? { tradeUrl: c.tradeUrl } : {}),
     ...(!conciseLabel && c.craftHref !== undefined ? { craftHref: c.craftHref } : {}),
     ...(!conciseLabel && c.estimationMethod !== undefined ? { estimationMethod: c.estimationMethod } : {}),
