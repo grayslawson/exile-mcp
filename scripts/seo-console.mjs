@@ -17,10 +17,15 @@
  *   INDEXNOW_KEY              IndexNow verification key (default: 4e7a9c2f8b1d6053a4e8c1f92d7b5a06)
  */
 
-import { createSign } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { createSign, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+export const DEFAULT_GSC_OAUTH_CLIENT_PATH = join(homedir(), ".exile-mcp", "gsc-oauth-client.json");
+export const DEFAULT_GSC_OAUTH_TOKEN_PATH = join(homedir(), ".exile-mcp", "gsc-oauth-token.json");
 
 export const DEFAULT_HOST = "exilemcp.com";
 export const DEFAULT_SITE_ORIGIN = `https://${DEFAULT_HOST}`;
@@ -183,19 +188,37 @@ function loadGscCredentials(env, readFileImpl) {
     const contents = readFileImpl(filePath, "utf8");
     return JSON.parse(contents);
   }
+  const oauthTokenPath = env.GSC_OAUTH_TOKEN_FILE?.trim() || DEFAULT_GSC_OAUTH_TOKEN_PATH;
+  if (oauthTokenPath && existsSync(oauthTokenPath)) {
+    try {
+      const parsed = JSON.parse(readFileImpl(oauthTokenPath, "utf8"));
+      if (parsed?.refresh_token && parsed?.client_id && parsed?.client_secret) {
+        return { type: "oauth_refresh", ...parsed };
+      }
+    } catch {
+      // ignore unreadable token file
+    }
+  }
   return null;
 }
 
 async function fetchGoogleAccessToken(credentials, { fetchImpl, nowImpl }) {
   const tokenUrl = credentials.token_uri || GOOGLE_OAUTH_TOKEN_URL;
-  const assertion = createGoogleServiceAccountJwt(credentials, {
-    audience: tokenUrl,
-    nowSeconds: Math.floor(nowImpl().getTime() / 1000),
-  });
-  const body = new URLSearchParams({
-    grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-    assertion,
-  });
+  const body =
+    credentials.type === "oauth_refresh"
+      ? new URLSearchParams({
+          grant_type: "refresh_token",
+          client_id: credentials.client_id,
+          client_secret: credentials.client_secret,
+          refresh_token: credentials.refresh_token,
+        })
+      : new URLSearchParams({
+          grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+          assertion: createGoogleServiceAccountJwt(credentials, {
+            audience: tokenUrl,
+            nowSeconds: Math.floor(nowImpl().getTime() / 1000),
+          }),
+        });
   const res = await fetchImpl(tokenUrl, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -218,6 +241,8 @@ function parseCliArgs(argv) {
   const flags = {
     sitemap: DEFAULT_SITEMAP_PATH,
     url: undefined,
+    client: undefined,
+    token: undefined,
     days: 28,
     limit: 20,
     dryRun: false,
@@ -227,6 +252,14 @@ function parseCliArgs(argv) {
     const arg = argv[i];
     if (arg === "--dry-run") {
       flags.dryRun = true;
+    } else if (arg === "--client" && i + 1 < argv.length) {
+      flags.client = argv[++i];
+    } else if (arg.startsWith("--client=")) {
+      flags.client = arg.slice("--client=".length);
+    } else if (arg === "--token" && i + 1 < argv.length) {
+      flags.token = argv[++i];
+    } else if (arg.startsWith("--token=")) {
+      flags.token = arg.slice("--token=".length);
     } else if (arg === "--sitemap" && i + 1 < argv.length) {
       flags.sitemap = argv[++i];
     } else if (arg.startsWith("--sitemap=")) {
@@ -642,6 +675,103 @@ export async function runSeoConsole(argv = [], deps = {}) {
     }
 
     return result;
+  }
+
+  if (command === "auth-gsc") {
+    const clientPath = flags.client || env.GSC_OAUTH_CLIENT_FILE?.trim() || DEFAULT_GSC_OAUTH_CLIENT_PATH;
+    const tokenOutPath = flags.token || env.GSC_OAUTH_TOKEN_FILE?.trim() || DEFAULT_GSC_OAUTH_TOKEN_PATH;
+    const raw = JSON.parse(readFileImpl(clientPath, "utf8"));
+    const cfg = raw.installed || raw.web || raw;
+    if (!cfg?.client_id || !cfg?.client_secret) {
+      throw new Error(`Invalid OAuth client JSON at ${clientPath}: missing client_id/client_secret.`);
+    }
+    const state = randomBytes(16).toString("hex");
+    const authUri = cfg.auth_uri || "https://accounts.google.com/o/oauth2/auth";
+    const tokenUri = cfg.token_uri || GOOGLE_OAUTH_TOKEN_URL;
+
+    const { code, redirectUri } = await new Promise((resolveAuth, rejectAuth) => {
+      const server = createServer((req, res) => {
+        try {
+          const reqUrl = new URL(req.url || "/", `http://127.0.0.1`);
+          if (reqUrl.pathname !== "/callback") {
+            res.writeHead(404);
+            res.end("Not found");
+            return;
+          }
+          const returnedState = reqUrl.searchParams.get("state");
+          const returnedCode = reqUrl.searchParams.get("code");
+          const returnedErr = reqUrl.searchParams.get("error");
+          if (returnedErr || !returnedCode || returnedState !== state) {
+            res.writeHead(400, { "content-type": "text/html; charset=utf-8" });
+            res.end("<h2>Google OAuth failed. You can close this tab.</h2>");
+            server.close();
+            rejectAuth(new Error(`Google OAuth error: ${returnedErr || "invalid state/code"}`));
+            return;
+          }
+          res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+          res.end("<h2>exile-mcp GSC authorized! You can close this tab.</h2>");
+          const addr = server.address();
+          const port = typeof addr === "object" && addr ? addr.port : 0;
+          server.close();
+          resolveAuth({ code: returnedCode, redirectUri: `http://127.0.0.1:${port}/callback` });
+        } catch (err) {
+          server.close();
+          rejectAuth(err);
+        }
+      });
+      server.listen(0, "127.0.0.1", () => {
+        const addr = server.address();
+        const port = typeof addr === "object" && addr ? addr.port : 0;
+        const cb = `http://127.0.0.1:${port}/callback`;
+        const params = new URLSearchParams({
+          client_id: cfg.client_id,
+          redirect_uri: cb,
+          response_type: "code",
+          scope: GOOGLE_WEBMASTERS_SCOPE,
+          access_type: "offline",
+          prompt: "consent",
+          state,
+        });
+        log(`Open this URL in your browser to authorize Google Search Console:\n${authUri}?${params.toString()}`);
+      });
+    });
+
+    const tokenRes = await fetchImpl(tokenUri, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: cfg.client_id,
+        client_secret: cfg.client_secret,
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+      }).toString(),
+    });
+    if (!tokenRes.ok) {
+      throw new Error(`OAuth code exchange failed (HTTP ${tokenRes.status}): ${(await tokenRes.text()).slice(0, 300)}`);
+    }
+    const tokenData = await tokenRes.json();
+    if (!tokenData?.refresh_token) {
+      throw new Error("Google OAuth response did not include refresh_token.");
+    }
+    mkdirSync(dirname(tokenOutPath), { recursive: true, mode: 0o700 });
+    writeFileSync(
+      tokenOutPath,
+      JSON.stringify(
+        {
+          type: "oauth_refresh",
+          client_id: cfg.client_id,
+          client_secret: cfg.client_secret,
+          refresh_token: tokenData.refresh_token,
+          token_uri: tokenUri,
+        },
+        null,
+        2,
+      ),
+      { mode: 0o600 },
+    );
+    log(`Saved GSC OAuth refresh token -> ${tokenOutPath}`);
+    return { ok: true, command, tokenOutPath };
   }
 
   throw new Error(`Unknown command: "${command}"\n${formatUsage()}`);
