@@ -1,4 +1,4 @@
-import type { McpToolDefinition } from "./server.js";
+import type { McpToolDefinition } from "./schemas.js";
 import { EXILE_MCP_TOOL_LONG_DESCRIPTIONS, TOOL_GUIDE_RESOURCE_URI } from "./toolNotes.js";
 
 export type McpProfile = "core" | "full";

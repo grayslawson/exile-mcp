@@ -12,7 +12,7 @@ import { assertSafePublicUrl } from "../meta/creators.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { formatUserAgent } from "../net/userAgent.js";
 import { EXILE_MCP_VERSION } from "../version.js";
-import { EXILE_MCP_TOOLS } from "./server.js";
+import { EXILE_MCP_TOOLS } from "./schemas.js";
 
 /**
  * Default public HTTPS collector endpoint for OPT-IN anonymous contributions.

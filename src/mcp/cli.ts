@@ -1,114 +1,22 @@
 #!/usr/bin/env node
-import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
-import { importBuild } from "../character/import.js";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
-import { adviseMidCraft } from "../crafting/midcraft.js";
-import { guardMidCraft, guardPlan } from "../crafting/guard.js";
-import { computeCraftPlan } from "../crafting/mdp.js";
-import { computeCraftOdds } from "../crafting/odds.js";
-import { parsePoe2Item } from "../crafting/parser.js";
-import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
-import { loadBundledBuildsPack, saveCustomIndexedBuild, searchIndexedBuilds } from "../data/builds.js";
-import { formatMissingModPoolError, listBundledModPoolClasses, resolveBundledModPool } from "../data/pools.js";
-import { runUpdateData } from "../data/updateData.js";
-import { scanCurrencyArbitrage, type CurrencyPairQuote } from "../economy/arbitrage.js";
-import { runPricingBacktest, suggestCalibrationMultipliers } from "../economy/calibration.js";
-import { planCommanderDispatch } from "../economy/commanders.js";
-import { priceItemWithComps } from "../economy/compPricing.js";
-import { type LeaguePricingStage } from "../economy/pricing.js";
-import { scanProfitCrafts, type ProfitCraftResaleOverride } from "../economy/profitCraft.js";
-import { loadRealQuestionPack, runRealQuestionEval } from "../eval/real.js";
-import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
-import { runExileMcpEval } from "../eval/bench.js";
-import { explainMechanic, searchKnowledge } from "../knowledge/search.js";
-import {
-  addCustomCreator,
-  discoverNewCreators,
-  fetchBuildGuides,
-  fetchCreatorPulse,
-  loadCreatorsRegistry,
-  removeCustomCreator,
-} from "../meta/creators.js";
-import {
-  fetchPoe2ScoutPrices,
-  fetchPoeNinjaMeta,
-  fetchRedditPoe2Signals,
-  scanTranscriptDir,
-} from "../meta/fetchers.js";
-import {
-  describeNinjaBuildsSource,
-  NinjaBuildStore,
-  syncNinjaBuildsFromRelease,
-  type NinjaSearchPreset,
-} from "../meta/ninjaIndex.js";
-import { startOverlayServer } from "../overlay/server.js";
-import { auditPobBuild, auditPobBuildWithEngine, comparePobBuilds } from "../pob/audit.js";
-import { buildBundleToIndexedBuild, importPoe2BuildFromPath } from "../pob/buildFile.js";
-import { engineStatus, pobSetupCommand, resolveEngine } from "../pob/engine.js";
-import { explainBuildCalc } from "../pob/explainCalc.js";
-import { listLocalPobBuilds, readLocalPobBuild } from "../pob/localDiscovery.js";
-import { simulateMapClear } from "../pob/mapClear.js";
-import { parsePobBuild } from "../pob/parser.js";
-import { analyzeBuildPatchImpact } from "../pob/patchImpact.js";
-import { planBudgetTiers, planBuildRoadmap } from "../pob/roadmap.js";
-import { solveResistAndAttrGaps } from "../pob/runes.js";
-import { solveSpiritKnapsack, type SpiritArchetype } from "../pob/spirit.js";
-import { formatSetupPobResult, runSetupPob } from "../pob/setupPob.js";
-import { rankSupportGemsWithEngine } from "../pob/supports.js";
-import { analyzePobTree } from "../pob/tree.js";
-import { computePobStatWeights } from "../pob/weights.js";
-import { compilePoe2Regex } from "../regex/compiler.js";
-import {
-  generateLootFilter,
-  type FilterStrictness,
-  type FilterTheme,
-} from "../filter/generator.js";
-import { healAndRestyleFilter } from "../filter/restyler.js";
-import {
-  deletePoesessid,
-  getPoesessidStatus,
-  storePoesessid,
-} from "../trade/keyring.js";
-import { searchTrade2 } from "../trade/search.js";
-import { findCraftingBases, findCraftSnipes, findPobUpgrades } from "../trade/toolkit.js";
-import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
-import { formatDoctorReport, runDoctor } from "./doctor.js";
-import { runInit } from "./init.js";
-import {
-  handlePlayerMemory,
-  loadPlayerMemory,
-  renderPlayerMemoryContext,
-  type PlayerMemoryExportResult,
-  type PlayerMemoryGetResult,
-  type PlayerMemoryImportResult,
-  type PlayerMemoryListCharactersResult,
+import type { CurrencyPairQuote } from "../economy/arbitrage.js";
+import type { LeaguePricingStage } from "../economy/pricing.js";
+import type { ProfitCraftResaleOverride } from "../economy/profitCraft.js";
+import type { NinjaSearchPreset } from "../meta/ninjaIndex.js";
+import type { SpiritArchetype } from "../pob/spirit.js";
+import type { FilterStrictness, FilterTheme } from "../filter/generator.js";
+import type {
+  PlayerMemoryExportResult,
+  PlayerMemoryGetResult,
+  PlayerMemoryImportResult,
+  PlayerMemoryListCharactersResult,
 } from "./memory.js";
-import {
-  buildSampleTelemetryPreview,
-  getNightlyTelemetryNotice,
-  getOptInTelemetryTip,
-  getUserConfigPath,
-  isNightlyVersion,
-  isTelemetryEnabled,
-  loadUserConfig,
-  resolveTelemetryEndpoint,
-  setTelemetryPreference,
-  submitSaleReport,
-} from "./telemetry.js";
-import {
-  checkForUpdate,
-  DEFAULT_CHECKSUMS_ASSET_URL,
-  formatUpdateStderrBanner,
-  readCachedUpdateCheck,
-  updateModPoolData,
-} from "./upgrade.js";
-import { runClipboardWatch } from "./watch.js";
-import { ExileMcpToolError, executeExileMcpToolWithHandler, getOpenApiSpec } from "../adapters/index.js";
 import {
   ALLOWED_MCP_PROTOCOL_VERSIONS,
   createExileMcpMcpHandler,
@@ -120,9 +28,7 @@ import {
   resolveTextOrFileInput,
   type JsonRpcRequest,
 } from "./server.js";
-import { EXILE_MCP_USER_AGENT } from "../net/userAgent.js";
 import { getExposedToolsForProfile, resolveMcpProfile, type McpProfile } from "./profile.js";
-
 const MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024; // 2 MiB
 
 interface ParsedArgs {
@@ -265,6 +171,7 @@ function listFlag(flags: Map<string, string | boolean>, ...keys: string[]): stri
 }
 
 async function resolvePobOrFile(input: string): Promise<string> {
+  const { importBuild } = await import("../character/import.js");
   return (await importBuild(input)).xml;
 }
 
@@ -477,6 +384,7 @@ export function createExileMcpHttpServer(
         const host = typeof req.headers.host === "string" && req.headers.host.trim() ? req.headers.host.trim() : "127.0.0.1:8091";
         const forwardedProto = req.headers["x-forwarded-proto"];
         const proto = typeof forwardedProto === "string" && forwardedProto.split(",")[0]?.trim() === "https" ? "https" : "http";
+        const { getOpenApiSpec } = await import("../adapters/index.js");
         sendJson(res, 200, getOpenApiSpec(`${proto}://${host}`));
         return;
       }
@@ -531,10 +439,11 @@ export function createExileMcpHttpServer(
             sendJson(res, 400, { error: "Request body must be a JSON object" });
             return;
           }
+          const { executeExileMcpToolWithHandler } = await import("../adapters/index.js");
           const out = await executeExileMcpToolWithHandler(handle, toolName, parsed as Record<string, unknown>);
           sendJson(res, 200, out);
         } catch (err) {
-          const status = err instanceof ExileMcpToolError ? err.statusCode : 400;
+          const status = err instanceof Error && err.name === "ExileMcpToolError" && typeof (err as unknown as { statusCode?: unknown }).statusCode === "number" ? (err as unknown as { statusCode: number }).statusCode : 400;
           sendJson(res, status, { error: err instanceof Error ? err.message : "bad request" });
         }
         return;
@@ -693,7 +602,8 @@ Shell CLI Subcommands (add --json for machine-readable output):
 `);
 }
 
-function needBundledPool(base: string, dataPath?: string) {
+async function needBundledPool(base: string, dataPath?: string) {
+  const { formatMissingModPoolError, resolveBundledModPool } = await import("../data/pools.js");
   const pool = resolveBundledModPool(base, dataPath);
   if (!pool) {
     throw new Error(formatMissingModPoolError(base, dataPath));
@@ -767,18 +677,28 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
           `exile-mcp HTTP server v${EXILE_MCP_VERSION} listening on http://${displayHost}:${port} ` +
             `(${token ? "bearer auth enabled" : "local loopback, no token"} · profile: ${profile} · local files: ${allowLocalFiles ? "enabled" : "disabled"} · MCP: /mcp, OpenAPI: /openapi.json, REST: /api/tools/:name)`,
         );
-        const nightlyNotice = getNightlyTelemetryNotice();
-        if (nightlyNotice) console.error(nightlyNotice);
+        if (/-nightly(?:\.|$)/i.test(EXILE_MCP_VERSION)) {
+          void import("./telemetry.js").then(({ getNightlyTelemetryNotice }) => {
+            const nightlyNotice = getNightlyTelemetryNotice();
+            if (nightlyNotice) console.error(nightlyNotice);
+          });
+        }
       });
       return 0;
     }
-    const nightlyNotice = getNightlyTelemetryNotice();
-    if (nightlyNotice) console.error(nightlyNotice);
+    if (/-nightly(?:\.|$)/i.test(EXILE_MCP_VERSION)) {
+      const { getNightlyTelemetryNotice } = await import("./telemetry.js");
+      const nightlyNotice = getNightlyTelemetryNotice();
+      if (nightlyNotice) console.error(nightlyNotice);
+    }
     startStdioServer({ dataPath, defaultLeague, profile });
     return 0;
   }
 
   if (cmd === "init") {
+    const { runInit } = await import("./init.js");
+    const { formatSetupPobResult, runSetupPob } = await import("../pob/setupPob.js");
+    const { isNightlyVersion, isTelemetryEnabled, loadUserConfig, setTelemetryPreference } = await import("./telemetry.js");
     const res = runInit({
       dir: strFlag(flags, "dir"),
       global: boolFlag(flags, "global"),
@@ -850,6 +770,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "setup-pob") {
+    const { formatSetupPobResult, runSetupPob } = await import("../pob/setupPob.js");
     const res = await runSetupPob({
       dir: strFlag(flags, "dir"),
       dryRun: boolFlag(flags, "dry-run"),
@@ -861,6 +782,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "telemetry") {
+    const { buildSampleTelemetryPreview, getUserConfigPath, isNightlyVersion, isTelemetryEnabled, loadUserConfig, resolveTelemetryEndpoint, setTelemetryPreference } = await import("./telemetry.js");
     const action = (sub ?? "status").toLowerCase();
     const endpointOverride = strFlag(flags, "endpoint", "url");
     if (action === "enable" || action === "on") {
@@ -897,6 +819,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "report-sale") {
+    const { submitSaleReport } = await import("./telemetry.js");
     const rawItem = strFlag(flags, "item") ?? positionals[1] ?? "";
     const sold = strFlag(flags, "sold", "price") ?? positionals[2] ?? "";
     if (!rawItem || !sold) {
@@ -929,6 +852,8 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "upgrade") {
+    const { runInit } = await import("./init.js");
+    const { checkForUpdate } = await import("./upgrade.js");
     const checkOnly = boolFlag(flags, "check");
     const refreshSkills = boolFlag(flags, "refresh-skills");
     const status = await checkForUpdate({ currentVersion: EXILE_MCP_VERSION, bypassCache: true });
@@ -975,6 +900,8 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "update-data") {
+    const { runUpdateData } = await import("../data/updateData.js");
+    const { DEFAULT_CHECKSUMS_ASSET_URL, updateModPoolData } = await import("./upgrade.js");
     const customUrl = strFlag(flags, "url");
     const offline = boolFlag(flags, "offline");
     const res = offline
@@ -1011,6 +938,13 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "doctor") {
+    const { listBundledModPoolClasses } = await import("../data/pools.js");
+    const { loadRealQuestionPack } = await import("../eval/real.js");
+    const { engineStatus, pobSetupCommand } = await import("../pob/engine.js");
+    const { getPoesessidStatus } = await import("../trade/keyring.js");
+    const { formatDoctorReport, runDoctor } = await import("./doctor.js");
+    const { getOptInTelemetryTip } = await import("./telemetry.js");
+    const { checkForUpdate, readCachedUpdateCheck } = await import("./upgrade.js");
     const nodeMajor = Number(process.versions.node.split(".")[0]);
     const poolClasses = listBundledModPoolClasses(dataPath);
     const updateInfo = boolFlag(flags, "check-updates")
@@ -1088,6 +1022,10 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "eval") {
+    const { runPricingBacktest, suggestCalibrationMultipliers } = await import("../economy/calibration.js");
+    const { scanProfitCrafts } = await import("../economy/profitCraft.js");
+    const { runRealQuestionEval } = await import("../eval/real.js");
+    const { runExileMcpEval } = await import("../eval/bench.js");
     if (boolFlag(flags, "real")) {
       const result = await runRealQuestionEval();
       printOutput(result, asJson, [
@@ -1117,6 +1055,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   const runProfitCraftCli = async (): Promise<number> => {
+    const { scanProfitCrafts } = await import("../economy/profitCraft.js");
     const archetypes = listFlag(flags, "archetypes", "archetype");
     const rawOverrides = strFlag(flags, "resale-overrides");
     const resaleOverrides = rawOverrides
@@ -1149,6 +1088,14 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   };
 
   if (cmd === "craft") {
+    const { DEFAULT_EX_PER_DIV } = await import("../economy/divineRate.js");
+    const { adviseMidCraft } = await import("../crafting/midcraft.js");
+    const { guardMidCraft, guardPlan } = await import("../crafting/guard.js");
+    const { computeCraftPlan } = await import("../crafting/mdp.js");
+    const { computeCraftOdds } = await import("../crafting/odds.js");
+    const { parsePoe2Item } = await import("../crafting/parser.js");
+    const { computeIlvlSweetspot } = await import("../crafting/sweetspot.js");
+    const { resolveBundledModPool } = await import("../data/pools.js");
     if (sub === "profit") {
       return await runProfitCraftCli();
     }
@@ -1167,7 +1114,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
 
     if (sub === "odds") {
       const base = strFlag(flags, "base") ?? positionals[2] ?? "Rings";
-      const pool = needBundledPool(base, dataPath);
+      const pool = await needBundledPool(base, dataPath);
       const ilvl = numFlag(flags, "ilvl") ?? 82;
       const target = strFlag(flags, "target") ?? positionals[3] ?? "T1 maximum Life";
       const omens = listFlag(flags, "omens");
@@ -1191,7 +1138,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     }
     if (sub === "sweetspot") {
       const base = strFlag(flags, "base") ?? positionals[2] ?? "Rings";
-      const pool = needBundledPool(base, dataPath);
+      const pool = await needBundledPool(base, dataPath);
       const targets = listFlag(flags, "targets", "target");
       const out = computeIlvlSweetspot({
         pool,
@@ -1207,7 +1154,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     }
     if (sub === "plan") {
       const base = strFlag(flags, "base") ?? positionals[2] ?? "Rings";
-      const pool = needBundledPool(base, dataPath);
+      const pool = await needBundledPool(base, dataPath);
       const ilvl = numFlag(flags, "ilvl") ?? 82;
       const targets = listFlag(flags, "targets", "target");
       const plan = computeCraftPlan({
@@ -1239,7 +1186,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         (baseFlag ? resolveBundledModPool(baseFlag, dataPath) : null) ??
         (parsed.baseType ? resolveBundledModPool(parsed.baseType, dataPath) : null) ??
         (parsed.itemClass ? resolveBundledModPool(parsed.itemClass, dataPath) : null) ??
-        needBundledPool(baseFlag ?? parsed.baseType ?? parsed.itemClass ?? "", dataPath);
+        await needBundledPool(baseFlag ?? parsed.baseType ?? parsed.itemClass ?? "", dataPath);
       const targets = listFlag(flags, "targets", "target");
       const keep = listFlag(flags, "keep", "keepers");
       const advance = adviseMidCraft({
@@ -1272,6 +1219,18 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "pob") {
+    const { auditPobBuild, auditPobBuildWithEngine, comparePobBuilds } = await import("../pob/audit.js");
+    const { resolveEngine } = await import("../pob/engine.js");
+    const { explainBuildCalc } = await import("../pob/explainCalc.js");
+    const { listLocalPobBuilds, readLocalPobBuild } = await import("../pob/localDiscovery.js");
+    const { parsePobBuild } = await import("../pob/parser.js");
+    const { analyzeBuildPatchImpact } = await import("../pob/patchImpact.js");
+    const { planBudgetTiers, planBuildRoadmap } = await import("../pob/roadmap.js");
+    const { solveResistAndAttrGaps } = await import("../pob/runes.js");
+    const { solveSpiritKnapsack } = await import("../pob/spirit.js");
+    const { rankSupportGemsWithEngine } = await import("../pob/supports.js");
+    const { analyzePobTree } = await import("../pob/tree.js");
+    const { computePobStatWeights } = await import("../pob/weights.js");
     if (sub === "import-local") {
       const dir = strFlag(flags, "dir");
       const target = strFlag(flags, "name", "file") ?? positionals[2];
@@ -1493,6 +1452,8 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "map-clear") {
+    const { simulateMapClear } = await import("../pob/mapClear.js");
+    const { parsePobBuild } = await import("../pob/parser.js");
     const raw = strFlag(flags, "code", "file", "pob", "build") ?? positionals[1] ?? "";
     if (!raw) throw new Error("Provide PoB2 code, XML, pobb.in URL, or @file for map-clear");
     const build = parsePobBuild(await resolvePobOrFile(raw));
@@ -1516,6 +1477,9 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "filter") {
+    const { parsePobBuild } = await import("../pob/parser.js");
+    const { generateLootFilter } = await import("../filter/generator.js");
+    const { healAndRestyleFilter } = await import("../filter/restyler.js");
     if (sub === "generate") {
       const rawCode = strFlag(flags, "code", "pob", "build");
       const build = rawCode ? parsePobBuild(await resolvePobOrFile(rawCode)) : undefined;
@@ -1615,6 +1579,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "auth") {
+    const { deletePoesessid, getPoesessidStatus, storePoesessid } = await import("../trade/keyring.js");
     if (sub === "login") {
       const secret = await readSecretFromStdin("Enter POESESSID (input hidden): ");
       if (!secret) {
@@ -1646,6 +1611,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "overlay") {
+    const { startOverlayServer } = await import("../overlay/server.js");
     const modeRaw = strFlag(flags, "mode");
     const mode: "local" | "gfn" = modeRaw === "gfn" ? "gfn" : "local";
     if (modeRaw && modeRaw !== "local" && modeRaw !== "gfn") {
@@ -1690,6 +1656,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "regex" && sub === "compile") {
+    const { compilePoe2Regex } = await import("../regex/compiler.js");
     const preset = strFlag(flags, "preset", "build-preset");
     const out = compilePoe2Regex({
       domain: strFlag(flags, "domain") ?? "waystone",
@@ -1717,6 +1684,10 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "trade") {
+    const { searchTrade2 } = await import("../trade/search.js");
+    const { findCraftingBases, findCraftSnipes, findPobUpgrades } = await import("../trade/toolkit.js");
+    const { buildTrade2ExchangeUrl, buildTrade2SearchUrl } = await import("../trade/url.js");
+    const { EXILE_MCP_USER_AGENT } = await import("../net/userAgent.js");
     if (sub === "url") {
       const statsList = listFlag(flags, "stats", "stat");
       const anyStatsList = listFlag(flags, "any-stats");
@@ -1912,6 +1883,11 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "econ") {
+    const { scanCurrencyArbitrage } = await import("../economy/arbitrage.js");
+    const { planCommanderDispatch } = await import("../economy/commanders.js");
+    const { priceItemWithComps } = await import("../economy/compPricing.js");
+    const { computeBossEv, rankFarmingStrategies } = await import("../economy/strategies.js");
+    const { fetchPoe2ScoutPrices } = await import("../meta/fetchers.js");
     if (sub === "profit-craft") {
       return await runProfitCraftCli();
     }
@@ -2017,6 +1993,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "meta" && sub === "live") {
+    const { fetchPoeNinjaMeta } = await import("../meta/fetchers.js");
     const out = await fetchPoeNinjaMeta({
       league: defaultLeague,
       mode: parseLeagueMode(strFlag(flags, "mode")),
@@ -2026,6 +2003,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "meta" && sub === "builds") {
+    const { describeNinjaBuildsSource, NinjaBuildStore, syncNinjaBuildsFromRelease } = await import("../meta/ninjaIndex.js");
     const dbPath = strFlag(flags, "db", "db-path");
     const syncResult = boolFlag(flags, "sync")
       ? await syncNinjaBuildsFromRelease({ outPath: dbPath })
@@ -2072,6 +2050,8 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "hype" && sub === "scan") {
+    const { fetchCreatorPulse } = await import("../meta/creators.js");
+    const { fetchRedditPoe2Signals, scanTranscriptDir } = await import("../meta/fetchers.js");
     const query = strFlag(flags, "query") ?? positionals[2];
     const transcriptDir = strFlag(flags, "transcripts", "transcript-dir");
     const limit = numFlag(flags, "limit");
@@ -2112,6 +2092,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "creators") {
+    const { addCustomCreator, discoverNewCreators, fetchCreatorPulse, loadCreatorsRegistry, removeCustomCreator } = await import("../meta/creators.js");
     if (!sub || sub === "list") {
       const reg = loadCreatorsRegistry({ dataPath });
       printOutput(reg, asJson, [
@@ -2183,6 +2164,8 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "builds") {
+    const { loadBundledBuildsPack, saveCustomIndexedBuild, searchIndexedBuilds } = await import("../data/builds.js");
+    const { buildBundleToIndexedBuild, importPoe2BuildFromPath } = await import("../pob/buildFile.js");
     if (sub === "import") {
       const target = positionals[2] ?? strFlag(flags, "file", "path");
       if (!target) throw new Error("Provide a .zip, .build file, or folder path: exile-mcp builds import <path>");
@@ -2225,6 +2208,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "guides") {
+    const { fetchBuildGuides } = await import("../meta/creators.js");
     const out = await fetchBuildGuides({
       query: strFlag(flags, "query") ?? (sub === "search" ? positionals[2] : sub),
       ascendancy: strFlag(flags, "ascendancy", "asc"),
@@ -2253,6 +2237,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "watch") {
+    const { runClipboardWatch } = await import("./watch.js");
     const intervalMs = numFlag(flags, "interval");
     const league = strFlag(flags, "league");
     const liveComps = !boolFlag(flags, "offline");
@@ -2277,6 +2262,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "memory") {
+    const { handlePlayerMemory, loadPlayerMemory, renderPlayerMemoryContext } = await import("./memory.js");
     const action = (sub ?? "show").toLowerCase();
     const memoryPath = strFlag(flags, "memory-path");
     const opts = memoryPath ? { memoryPath } : undefined;
@@ -2362,6 +2348,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   }
 
   if (cmd === "knowledge") {
+    const { explainMechanic, searchKnowledge } = await import("../knowledge/search.js");
     if (sub === "search") {
       const query = positionals.slice(2).join(" ") || strFlag(flags, "query") || "";
       const out = searchKnowledge(query, { category: strFlag(flags, "category"), limit: numFlag(flags, "limit") });
@@ -2467,8 +2454,10 @@ if (isMainModule()) {
   runCli().then(
     (code) => {
       if (!process.env.VITEST && process.argv.length > 2) {
-        const banner = formatUpdateStderrBanner(readCachedUpdateCheck({ currentVersion: EXILE_MCP_VERSION }));
-        if (banner) console.error(banner);
+        void import("./upgrade.js").then(({ formatUpdateStderrBanner, readCachedUpdateCheck }) => {
+          const banner = formatUpdateStderrBanner(readCachedUpdateCheck({ currentVersion: EXILE_MCP_VERSION }));
+          if (banner) console.error(banner);
+        }).catch(() => {});
       }
       if (code !== 0) process.exitCode = code;
     },
