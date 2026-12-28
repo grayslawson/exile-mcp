@@ -1,7 +1,8 @@
 import type { ModPoolSpec, SweetspotPoint, SweetspotResult } from "../types.js";
 import { computeCraftOdds } from "./odds.js";
 
-export interface SweetspotResultWithProvenance extends SweetspotResult {
+export interface SweetspotResultWithProvenance extends Omit<SweetspotResult, "dilutionRatio"> {
+  dilutionRatio: number | null;
   provenance: string;
 }
 
@@ -24,11 +25,12 @@ export function computeIlvlSweetspot(input: {
   for (let ilvl = minIlvl; ilvl <= maxIlvl; ilvl++) {
     let combinedProb = 1;
     let totalW = 0;
-    let targetW = 0;
+    let singleTargetW = 0;
     const existingGroups: string[] = [];
     let openP = input.pool.maxPrefixes ?? 3;
     let openS = input.pool.maxSuffixes ?? 3;
-    for (const target of input.targets) {
+    for (let i = 0; i < input.targets.length; i++) {
+      const target = input.targets[i]!;
       const r = computeCraftOdds({
         pool: input.pool,
         ilvl,
@@ -40,8 +42,10 @@ export function computeIlvlSweetspot(input: {
         openSuffixes: openS,
       });
       combinedProb *= r.hitProbability;
-      if (totalW === 0) totalW = r.totalPoolWeight;
-      targetW += r.targetWeight;
+      if (i === 0) {
+        totalW = r.totalPoolWeight;
+        singleTargetW = r.targetWeight;
+      }
       const first = r.matchedTiers[0];
       if (first) {
         existingGroups.push(first.group);
@@ -49,6 +53,12 @@ export function computeIlvlSweetspot(input: {
         else openS = Math.max(0, openS - 1);
       }
     }
+    const targetW =
+      input.targets.length === 1
+        ? singleTargetW
+        : totalW > 0
+          ? Math.round(combinedProb * totalW * 100) / 100
+          : 0;
     curve.push({
       ilvl,
       hitProbability: combinedProb,
@@ -63,18 +73,21 @@ export function computeIlvlSweetspot(input: {
     if (pt.hitProbability > best.hitProbability) best = pt;
   }
 
-  const at82 = curve.find((c) => c.ilvl === 82) ?? curve.at(-1)!;
-  const dilutionRatio = at82.hitProbability > 0 ? Math.round((best.hitProbability / at82.hitProbability) * 100) / 100 : 1;
-
+  const at82 = curve.find((c) => c.ilvl === 82) ?? null;
   const hasAnyHit = best.hitProbability > 0;
+  const dilutionRatio =
+    hasAnyHit && at82 != null && at82.hitProbability > 0
+      ? Math.round((best.hitProbability / at82.hitProbability) * 100) / 100
+      : null;
+
   return {
     base: input.pool.itemClass,
     targets: input.targets,
     lever,
     bestIlvl: hasAnyHit ? best.ilvl : null,
     bestHitProbability: best.hitProbability,
-    ilvl82HitProbability: at82.hitProbability,
-    dilutionRatio: hasAnyHit ? dilutionRatio : null as unknown as number,
+    ilvl82HitProbability: at82?.hitProbability ?? 0,
+    dilutionRatio,
     curve,
     provenance: hasAnyHit
       ? "exile-mcp ilvl sweetspot sweep (community-estimate mod weights)"

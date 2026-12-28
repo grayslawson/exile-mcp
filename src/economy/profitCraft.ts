@@ -1,4 +1,6 @@
+import { findFluxByName } from "../crafting/flux.js";
 import { computeCraftPlan, type CraftPlanExtendedInput, type CraftPlanResultExtended, type CraftPlanStepExtended } from "../crafting/mdp.js";
+import { resolveCatalystSpec } from "../crafting/odds.js";
 import { DEFAULT_EX_PER_DIV } from "./divineRate.js";
 import { DEFAULT_CRAFT_PRICES, type CraftPricesWithExtras, type ExtendedCraftPrices } from "../crafting/ssp.js";
 import { matchesTargetMod } from "../crafting/targetMatch.js";
@@ -95,7 +97,7 @@ export interface ProfitCraftOpportunity {
 }
 
 export interface ScanProfitCraftsResult {
-  patch: "1.0.0c";
+  patch: "1.0.1";
   league: string;
   ex_per_div: number;
   price_source: "live" | "override" | "offline_fallback";
@@ -260,8 +262,17 @@ const UNPRICED_RESALE_WARNING =
 
 const SCOUT_DIRECT_PRICE_MAP: ReadonlyArray<{
   pattern: RegExp;
-  key: Exclude<keyof ExtendedCraftPrices, "catalystPrices" | "essencePrices">;
+  key: Exclude<keyof ExtendedCraftPrices, "catalystPrices" | "essencePrices" | "fluxPrices" | "alloyPrices">;
 }> = [
+  { pattern: /^orb of transmutation$/i, key: "transmuteEx" },
+  { pattern: /^greater orb of transmutation$/i, key: "greaterTransmuteEx" },
+  { pattern: /^perfect orb of transmutation$/i, key: "perfectTransmuteEx" },
+  { pattern: /^orb of augmentation$/i, key: "augmentEx" },
+  { pattern: /^greater orb of augmentation$/i, key: "greaterAugmentEx" },
+  { pattern: /^perfect orb of augmentation$/i, key: "perfectAugmentEx" },
+  { pattern: /^regal orb$/i, key: "regalEx" },
+  { pattern: /^greater regal orb$/i, key: "greaterRegalEx" },
+  { pattern: /^perfect regal orb$/i, key: "perfectRegalEx" },
   { pattern: /^exalted orb$/i, key: "exaltEx" },
   { pattern: /^greater exalted orb$/i, key: "greaterExaltEx" },
   { pattern: /^perfect exalted orb$/i, key: "perfectExaltEx" },
@@ -270,6 +281,13 @@ const SCOUT_DIRECT_PRICE_MAP: ReadonlyArray<{
   { pattern: /^greater chaos orb$/i, key: "greaterChaosEx" },
   { pattern: /^perfect chaos orb$/i, key: "perfectChaosEx" },
   { pattern: /^orb of annulment$/i, key: "annulEx" },
+  { pattern: /^fracturing orb$/i, key: "fracturingOrbEx" },
+  { pattern: /^hinekora's lock$/i, key: "hinekoraLockEx" },
+  { pattern: /^vaal orb$/i, key: "vaalEx" },
+  { pattern: /^artificer's orb$/i, key: "artificerOrbEx" },
+  { pattern: /^orb of chance$/i, key: "chanceOrbEx" },
+  { pattern: /^omen of chance$/i, key: "omenOfChanceEx" },
+  { pattern: /^omen of sanctification$/i, key: "sanctificationEx" },
   { pattern: /^omen of whittling$/i, key: "whittlingEx" },
   { pattern: /^omen of sinistral exaltation$/i, key: "sinistralExaltEx" },
   { pattern: /^omen of dextral exaltation$/i, key: "dextralExaltEx" },
@@ -285,6 +303,10 @@ const SCOUT_DIRECT_PRICE_MAP: ReadonlyArray<{
   { pattern: /^omen of dextral necromancy$/i, key: "dextralNecromancyEx" },
   { pattern: /^omen of sinistral crystallisation$/i, key: "sinistralCrystallisationEx" },
   { pattern: /^omen of dextral crystallisation$/i, key: "dextralCrystallisationEx" },
+  { pattern: /^omen of the sovereign$/i, key: "sovereignOmenEx" },
+  { pattern: /^omen of the liege$/i, key: "liegeOmenEx" },
+  { pattern: /^omen of the blackblooded$/i, key: "blackbloodedOmenEx" },
+  { pattern: /^omen of putrefaction$/i, key: "putrefactionEx" },
   { pattern: /^preserved collarbone$/i, key: "preservedCollarboneEx" },
   { pattern: /^preserved rib$/i, key: "preservedRibEx" },
   { pattern: /^preserved jawbone$/i, key: "preservedJawboneEx" },
@@ -444,10 +466,12 @@ async function fetchLiveScoutCraftPrices(
   const warnings: string[] = [];
   const prices: Partial<ExtendedCraftPrices> & CraftPricesWithExtras = {};
   const essencePrices: Record<string, number> = {};
+  const catalystPrices: Record<string, number> = {};
+  const fluxPrices: Record<string, number> = {};
   let exPerDiv = Math.max(1, explicitExPerDiv ?? DEFAULT_EX_PER_DIV);
   let sawLive = false;
 
-  const categories = ["currency", "essences", "ritual", "abyss"] as const;
+  const categories = ["currency", "essences", "ritual", "abyss", "breach", "expedition"] as const;
   const settled = await Promise.allSettled(
     categories.map((category) =>
       fetchPoe2ScoutPrices({
@@ -476,7 +500,7 @@ async function fetchLiveScoutCraftPrices(
   }
 
   if (!anySuccess) {
-    warnings.push("Could not reach poe2scout for live currency/essence/omen/bone prices; using offline 1.0.0c fallback estimates.");
+    warnings.push("Could not reach poe2scout for live currency/essence/omen/bone prices; using offline 1.0.1 fallback estimates.");
     return { prices, exPerDiv, sawLive: false, warnings };
   }
 
@@ -494,6 +518,7 @@ async function fetchLiveScoutCraftPrices(
       if (explicitExPerDiv === undefined) {
         exPerDiv = Math.max(1, priceEx);
       }
+      prices.divineEx = priceEx;
       sawLive = true;
       continue;
     }
@@ -502,12 +527,33 @@ async function fetchLiveScoutCraftPrices(
     for (const entry of SCOUT_DIRECT_PRICE_MAP) {
       if (entry.pattern.test(item.name)) {
         (prices as Record<string, number>)[entry.key] = priceEx;
+        if (entry.key === "fracturingOrbEx") {
+          prices.fractureOrbEx = priceEx;
+        }
         sawLive = true;
         matchedDirect = true;
         break;
       }
     }
     if (matchedDirect) continue;
+
+    if (/\bcatalyst\b/i.test(item.name) && !/^refined\s+/i.test(lower)) {
+      const catSpec = resolveCatalystSpec(item.name);
+      if (catSpec?.isRealCatalyst) {
+        catalystPrices[catSpec.id] = priceEx;
+        sawLive = true;
+        continue;
+      }
+    }
+
+    if (/\bflux\b/i.test(item.name)) {
+      const fluxSpec = findFluxByName(item.name);
+      if (fluxSpec) {
+        fluxPrices[fluxSpec.id] = priceEx;
+        sawLive = true;
+        continue;
+      }
+    }
 
     if (/\bessence\b/i.test(item.name)) {
       essencePrices[item.name] = priceEx;
@@ -519,6 +565,12 @@ async function fetchLiveScoutCraftPrices(
     }
   }
 
+  if (Object.keys(catalystPrices).length > 0) {
+    prices.catalystPrices = catalystPrices;
+  }
+  if (Object.keys(fluxPrices).length > 0) {
+    prices.fluxPrices = fluxPrices;
+  }
   if (Object.keys(essencePrices).length > 0) {
     prices.essencePrices = essencePrices;
   }
@@ -1013,6 +1065,92 @@ export async function scanProfitCrafts(
   if (tradeRateLimited) {
     warnings.push("Trade2 comp rate limit encountered; some archetypes were left unpriced.");
   }
+  if (priceSource === "live") {
+    const missingLive = new Set<string>();
+    const liveCats = baseCraftPrices.catalystPrices ?? {};
+    const liveFlux = baseCraftPrices.fluxPrices ?? {};
+    const liveEss = baseCraftPrices.essencePrices ?? {};
+    const hasPriceKey = (k: string): boolean => {
+      const v = (baseCraftPrices as Record<string, unknown>)[k];
+      return typeof v === "number" && Number.isFinite(v) && v > 0;
+    };
+    const referencedLabelChecks: ReadonlyArray<{ re: RegExp; keys: readonly string[]; label: string }> = [
+      { re: /\bgreater\s+exalted\s+orb\b/i, keys: ["greaterExaltEx"], label: "Greater Exalted Orb" },
+      { re: /\bperfect\s+exalted\s+orb\b/i, keys: ["perfectExaltEx"], label: "Perfect Exalted Orb" },
+      { re: /\bexalted\s+orb\b/i, keys: ["exaltEx"], label: "Exalted Orb" },
+      { re: /\bperfect\s+chaos\s+orb\b/i, keys: ["perfectChaosEx"], label: "Perfect Chaos Orb" },
+      { re: /\bgreater\s+chaos\s+orb\b/i, keys: ["greaterChaosEx"], label: "Greater Chaos Orb" },
+      { re: /\bchaos\s+orb\b/i, keys: ["chaosEx"], label: "Chaos Orb" },
+      { re: /\borb\s+of\s+alchemy\b/i, keys: ["alchemyEx"], label: "Orb of Alchemy" },
+      { re: /\borb\s+of\s+annulment\b/i, keys: ["annulEx"], label: "Orb of Annulment" },
+      { re: /\bfracturing\s+orb\b/i, keys: ["fracturingOrbEx", "fractureOrbEx"], label: "Fracturing Orb" },
+      { re: /\bomen\s+of\s+whittling\b/i, keys: ["whittlingEx"], label: "Omen of Whittling" },
+      { re: /\bomen\s+of\s+sinistral\s+exaltation\b/i, keys: ["sinistralExaltEx"], label: "Omen of Sinistral Exaltation" },
+      { re: /\bomen\s+of\s+dextral\s+exaltation\b/i, keys: ["dextralExaltEx"], label: "Omen of Dextral Exaltation" },
+      { re: /\bomen\s+of\s+greater\s+exaltation\b/i, keys: ["greaterExaltOmenEx"], label: "Omen of Greater Exaltation" },
+      { re: /\bomen\s+of\s+catalysing\s+exaltation\b/i, keys: ["catalysingEx"], label: "Omen of Catalysing Exaltation" },
+      { re: /\bomen\s+of\s+sinistral\s+annulment\b/i, keys: ["sinistralAnnulEx"], label: "Omen of Sinistral Annulment" },
+      { re: /\bomen\s+of\s+dextral\s+annulment\b/i, keys: ["dextralAnnulEx"], label: "Omen of Dextral Annulment" },
+      { re: /\bomen\s+of\s+sinistral\s+erasure\b/i, keys: ["sinistralErasureEx"], label: "Omen of Sinistral Erasure" },
+      { re: /\bomen\s+of\s+dextral\s+erasure\b/i, keys: ["dextralErasureEx"], label: "Omen of Dextral Erasure" },
+      { re: /\bomen\s+of\s+light\b/i, keys: ["omenOfLightEx"], label: "Omen of Light" },
+      { re: /\bomen\s+of\s+abyssal\s+echoes\b/i, keys: ["abyssalEchoesEx"], label: "Omen of Abyssal Echoes" },
+      { re: /\bomen\s+of\s+sinistral\s+necromancy\b/i, keys: ["sinistralNecromancyEx"], label: "Omen of Sinistral Necromancy" },
+      { re: /\bomen\s+of\s+dextral\s+necromancy\b/i, keys: ["dextralNecromancyEx"], label: "Omen of Dextral Necromancy" },
+      { re: /\bomen\s+of\s+the\s+sovereign\b/i, keys: ["sovereignOmenEx", "sovereignEx"], label: "Omen of the Sovereign" },
+      { re: /\bomen\s+of\s+the\s+liege\b/i, keys: ["liegeOmenEx", "liegeEx"], label: "Omen of the Liege" },
+      { re: /\bomen\s+of\s+the\s+blackblooded\b/i, keys: ["blackbloodedOmenEx", "blackbloodedEx"], label: "Omen of the Blackblooded" },
+      { re: /\bpreserved\s+collarbone\b/i, keys: ["preservedCollarboneEx"], label: "Preserved Collarbone" },
+      { re: /\bpreserved\s+rib\b/i, keys: ["preservedRibEx"], label: "Preserved Rib" },
+      { re: /\bpreserved\s+jawbone\b/i, keys: ["preservedJawboneEx"], label: "Preserved Jawbone" },
+      { re: /\bancient\s+collarbone\b/i, keys: ["ancientCollarboneEx"], label: "Ancient Collarbone" },
+      { re: /\bancient\s+rib\b/i, keys: ["ancientRibEx"], label: "Ancient Rib" },
+      { re: /\bancient\s+jawbone\b/i, keys: ["ancientJawboneEx"], label: "Ancient Jawbone" },
+    ];
+    for (const opp of opportunities) {
+      for (const step of opp.steps) {
+        const action = step.action;
+        for (const check of referencedLabelChecks) {
+          if (check.re.test(action) && !check.keys.some(hasPriceKey)) {
+            missingLive.add(check.label);
+          }
+        }
+        const catMatches = action.match(/(?:Refined\s+)?(?:Uul-Netol's|Xoph's|Tul's|Esh's|Chayula's|Flesh|Neural|Carapace|Reaver|Sibilant|Skittering|Adaptive)\s+Catalyst/gi);
+        if (catMatches) {
+          for (const cm of catMatches) {
+            const spec = resolveCatalystSpec(cm);
+            if (spec?.isRealCatalyst && !(spec.id in liveCats)) {
+              missingLive.add(spec.name);
+            }
+          }
+        }
+        const fluxMatches = action.match(/(?:Blazing|Chilling|Crackling|Void|Perfect)\s+Flux/gi);
+        if (fluxMatches) {
+          for (const fm of fluxMatches) {
+            const spec = findFluxByName(fm);
+            if (spec && !(spec.id in liveFlux)) {
+              missingLive.add(spec.name);
+            }
+          }
+        }
+        const essMatches = action.match(/\b(?:(?:Lesser|Greater|Perfect)\s+)?Essence\s+of\s+(?:the\s+)?[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?/g);
+        if (essMatches) {
+          for (const em of essMatches) {
+            const trimmed = em.trim();
+            if (!(trimmed in liveEss) && !hasPriceKey("greaterEssenceEx") && !hasPriceKey("perfectEssenceEx")) {
+              missingLive.add(trimmed);
+            }
+          }
+        }
+      }
+    }
+    if (missingLive.size > 0) {
+      const list = [...missingLive].sort();
+      const preview = list.slice(0, 8).join(", ");
+      const more = list.length > 8 ? ` (+${list.length - 8} more)` : "";
+      warnings.push(`Some live prices were unavailable and fell back to defaults: ${preview}${more}.`);
+    }
+  }
 
   opportunities.sort((a, b) => {
     const aPriced = a.roi_pct !== null;
@@ -1034,7 +1172,7 @@ export async function scanProfitCrafts(
       : opportunities;
 
   return {
-    patch: "1.0.0c",
+    patch: "1.0.1",
     league,
     ex_per_div: exPerDiv,
     price_source: priceSource,

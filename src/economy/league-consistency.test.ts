@@ -281,7 +281,7 @@ Item Level: 82
     expect(ev.bosses.find((b) => b.boss === "The Trialmaster (Trial of Chaos)")?.provenance).toBe(
       "provisional_pre_launch_estimates",
     );
-    expect(ev.patch).toBe("1.0.0");
+    expect(ev.patch).toBe("1.0.1");
     expect(ev.provenance).toBe("mixed_community_sample_and_provisional");
     expect(ev.provenance_by_boss.kulemak).toBe("community_sample_100_runs");
     expect(

@@ -349,7 +349,17 @@ export interface ClassifiedModEntry {
   desecrated: boolean;
 }
 
-export interface MidCraftResultWithClassifiedMods extends MidCraftResult {
+export interface WhittlingTargetInfo {
+  line: string;
+  ilvl: number;
+  side: AffixSide;
+  is_keeper: boolean;
+  tied_candidates?: Array<{ line: string; ilvl: number; side: AffixSide; is_keeper: boolean }>;
+  has_unknown_ilvl_non_fractured?: boolean;
+}
+
+export interface MidCraftResultWithClassifiedMods extends Omit<MidCraftResult, "whittling_target"> {
+  whittling_target?: WhittlingTargetInfo | null;
   classified_mods: ClassifiedModEntry[];
   provenance: string;
 }
@@ -817,16 +827,32 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   }
 
   // Determine exact Omen of Whittling target (lowest required mod ilvl among non-fractured mods)
-  const whittlable = analyzed
-    .filter((a) => !a.isFractured && a.ilvl != null)
+  const nonFracturedMods = analyzed.filter((a) => !a.isFractured);
+  const unknownIlvlNonFracturedMods = nonFracturedMods.filter((a) => a.ilvl == null);
+  const hasUnknownNonFracturedIlvl = unknownIlvlNonFracturedMods.length > 0;
+  const whittlable = nonFracturedMods
+    .filter((a) => a.ilvl != null)
     .sort((a, b) => (a.ilvl ?? 999) - (b.ilvl ?? 999));
-  const whittlingCandidate = whittlable[0] ?? null;
-  const whittling_target = whittlingCandidate
+  const lowestIlvl = whittlable[0]?.ilvl ?? null;
+  const tied = lowestIlvl != null ? whittlable.filter((a) => a.ilvl === lowestIlvl) : [];
+  const whittlingCandidate = tied.find((a) => a.isKeeper) ?? whittlable[0] ?? null;
+  const whittling_target: WhittlingTargetInfo | null = whittlingCandidate
     ? {
         line: whittlingCandidate.line,
-        ilvl: whittlingCandidate.ilvl!,
+        ilvl: lowestIlvl!,
         side: whittlingCandidate.side,
-        is_keeper: whittlingCandidate.isKeeper,
+        is_keeper: tied.some((a) => a.isKeeper),
+        ...(tied.length > 1
+          ? {
+              tied_candidates: tied.map((a) => ({
+                line: a.line,
+                ilvl: a.ilvl!,
+                side: a.side,
+                is_keeper: a.isKeeper,
+              })),
+            }
+          : {}),
+        ...(hasUnknownNonFracturedIlvl ? { has_unknown_ilvl_non_fractured: true } : {}),
       }
     : null;
 
@@ -1303,11 +1329,25 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     );
   }
   if (whittling_target) {
-    strategic_notes.push(
-      whittling_target.is_keeper
-        ? `WARNING: Omen of Whittling currently targets KEEPER mod "${whittling_target.line}" (mod ilvl ${whittling_target.ilvl})! Do NOT use Whittling — even after adding a junk mod, Whittling ONLY hits the junk if that junk mod's required ilvl is strictly < ${whittling_target.ilvl} (otherwise Whittling deletes "${whittling_target.line}").`
-        : `Omen of Whittling safely targets non-keeper "${whittling_target.line}" (lowest mod ilvl ${whittling_target.ilvl}).`,
-    );
+    const isTied = Boolean(whittling_target.tied_candidates && whittling_target.tied_candidates.length > 1);
+    const tiedList = isTied
+      ? whittling_target.tied_candidates!.map((c) => `"${c.line}"`).join(", ")
+      : "";
+    if (isTied && whittling_target.is_keeper) {
+      strategic_notes.push(
+        `WARNING: Omen of Whittling has a lowest-ilvl TIE at mod ilvl ${whittling_target.ilvl} across ${tiedList}, including KEEPER mod "${whittling_target.line}"! Do NOT use Whittling — it can delete "${whittling_target.line}".`,
+      );
+    } else if (isTied) {
+      strategic_notes.push(
+        `Note: Omen of Whittling has a lowest-ilvl tie at mod ilvl ${whittling_target.ilvl} across non-keeper mods ${tiedList} — any one of them may be removed.`,
+      );
+    } else {
+      strategic_notes.push(
+        whittling_target.is_keeper
+          ? `WARNING: Omen of Whittling currently targets KEEPER mod "${whittling_target.line}" (mod ilvl ${whittling_target.ilvl})! Do NOT use Whittling — even after adding a junk mod, Whittling ONLY hits the junk if that junk mod's required ilvl is strictly < ${whittling_target.ilvl} (otherwise Whittling deletes "${whittling_target.line}").`
+          : `Omen of Whittling safely targets non-keeper "${whittling_target.line}" (lowest mod ilvl ${whittling_target.ilvl}).`,
+      );
+    }
     if (whittling_target.is_keeper) {
       const higherIlvlNonKeepers = analyzed.filter(
         (a) => !a.isKeeper && !a.isFractured && a.ilvl != null && a.ilvl >= whittling_target.ilvl,
@@ -1316,10 +1356,17 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         strategic_notes.push(
           `Whittling Trap: Non-keeper mod(s) ${higherIlvlNonKeepers
             .map((j) => `"${j.line}" (mod ilvl ${j.ilvl})`)
-            .join(", ")} have mod ilvl >= ${whittling_target.ilvl}, so Omen of Whittling would remove keeper "${whittling_target.line}" (mod ilvl ${whittling_target.ilvl}) instead.`,
+            .join(", ")} have mod ilvl >= ${whittling_target.ilvl}, so Omen of Whittling ${isTied ? "can remove" : "would remove"} keeper "${whittling_target.line}" (mod ilvl ${whittling_target.ilvl}) instead.`,
         );
       }
     }
+  }
+  if (hasUnknownNonFracturedIlvl) {
+    strategic_notes.push(
+      `WARNING: ${unknownIlvlNonFracturedMods.length} non-fractured mod(s) have unknown mod ilvl (${unknownIlvlNonFracturedMods
+        .map((m) => `"${m.line}"`)
+        .join(", ")}) — Omen of Whittling is UNSAFE because it could hit an unrecognized mod (possibly a keeper).`,
+    );
   }
 
   const nextTarget = missing_targets[0]!;
@@ -2700,7 +2747,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     } else {
       // Full 6-mod rare OR target's required affix side is already full (0 open prefixes/suffixes):
       // evaluate Omen of Whittling ONLY when whittling target is NOT a keeper (and on the full side when one side is open)!
-      const whittleUnsafe = whittling_target?.is_keeper === true;
+      const whittleUnsafe = whittling_target?.is_keeper === true || hasUnknownNonFracturedIlvl;
       const requiredSide: AffixSide | null =
         targetSideFull && (open_prefixes > 0 || open_suffixes > 0)
           ? targetHasPrefix && !targetHasSuffix
@@ -2719,7 +2766,11 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       });
 
       const whittleHitsRequiredSide =
-        !requiredSide || !whittling_target || whittling_target.side === requiredSide;
+        !requiredSide ||
+        !whittling_target ||
+        (whittling_target.tied_candidates
+          ? whittling_target.tied_candidates.every((c) => c.side === requiredSide)
+          : whittling_target.side === requiredSide);
       if (!whittleUnsafe && whittleHitsRequiredSide && whittle.hitProbability > 0) {
         alternatives.push({
           action: whittling_target
@@ -2780,7 +2831,9 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           cost_exalted: prices.annulEx,
           brickProb: 1 - plainAnnulSafeRate,
           risk: whittleUnsafe
-            ? `High (Whittling is UNSAFE because it hits keeper "${whittling_target!.line}" ilvl ${whittling_target!.ilvl}; blind Annul has ${Math.round((1 - plainAnnulSafeRate) * 100)}% chance to brick a keeper)`
+            ? whittling_target?.is_keeper
+              ? `High (Whittling is UNSAFE because it ${whittling_target.tied_candidates ? "can hit tied" : "hits"} keeper "${whittling_target.line}" ilvl ${whittling_target.ilvl}; blind Annul has ${Math.round((1 - plainAnnulSafeRate) * 100)}% chance to brick a keeper)`
+              : `High (Whittling is UNSAFE because non-fractured mod(s) have unknown mod ilvl; blind Annul has ${Math.round((1 - plainAnnulSafeRate) * 100)}% chance to brick a keeper)`
             : "High (risks removing a keeper mod unless side-targeted or protected by Fracture)",
         });
       }

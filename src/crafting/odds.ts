@@ -354,6 +354,8 @@ export function resolveCatalystSpec(raw?: string | null): CatalystSpec | null {
   // Support tooltip labels like "Quality (Fire Modifiers)" -> "Fire Modifiers"
   const qWrap = cleaned.match(QUALITY_WRAP_RE);
   if (qWrap) cleaned = qWrap[1]!.trim();
+  // Support PoE2 1.0 "Refined <X> Catalyst" items -> "<X> Catalyst"
+  cleaned = cleaned.replace(/^refined\s+/i, "").trim();
 
   const norm = normalizeToken(cleaned);
   if (!norm) return null;
@@ -961,22 +963,50 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
 
   const maxP = input.maxPrefixes ?? input.pool.maxPrefixes ?? 3;
   const maxS = input.maxSuffixes ?? input.pool.maxSuffixes ?? 3;
-  const openP = input.openPrefixes ?? maxP;
-  const openS = input.openSuffixes ?? maxS;
-  const usedP = input.usedPrefixes ?? Math.max(0, maxP - openP);
-  const usedS = input.usedSuffixes ?? Math.max(0, maxS - openS);
+  const usedP = input.usedPrefixes ?? (input.openPrefixes !== undefined ? Math.max(0, maxP - input.openPrefixes) : 0);
+  const usedS = input.usedSuffixes ?? (input.openSuffixes !== undefined ? Math.max(0, maxS - input.openSuffixes) : 0);
+  const openP = input.openPrefixes ?? Math.max(0, maxP - usedP);
+  const openS = input.openSuffixes ?? Math.max(0, maxS - usedS);
   const remP = Math.max(0, input.removablePrefixes ?? 0);
   const remS = Math.max(0, input.removableSuffixes ?? 0);
 
-  const hasSinistral = omens.some((o) => o.includes("sinistral"));
-  const hasDextral = omens.some((o) => o.includes("dextral"));
+  const hasSinistralRemoval = omens.some(
+    (o) => o.includes("sinistral_erasure") || o.includes("sinistral_annul"),
+  );
+  const hasDextralRemoval = omens.some(
+    (o) => o.includes("dextral_erasure") || o.includes("dextral_annul"),
+  );
+  const hasSinistralAddition = omens.some(
+    (o) =>
+      o.includes("sinistral_exalt") ||
+      o.includes("sinistral_necromancy") ||
+      (o.includes("sinistral") &&
+        !o.includes("sinistral_erasure") &&
+        !o.includes("sinistral_annul") &&
+        !o.includes("sinistral_crystallis")),
+  );
+  const hasDextralAddition = omens.some(
+    (o) =>
+      o.includes("dextral_exalt") ||
+      o.includes("dextral_necromancy") ||
+      (o.includes("dextral") &&
+        !o.includes("dextral_erasure") &&
+        !o.includes("dextral_annul") &&
+        !o.includes("dextral_crystallis")),
+  );
   const hasGreaterExaltation = omens.some((o) => /(?:^|_)greater_exalt(?:ation)?(?:$|_)/.test(o));
   const hasCatalysing = omens.some((o) => o.includes("catalys") || o.includes("catalyz"));
   const hasAbyssalEchoes = omens.some((o) => o.includes("abyssal_echo"));
   const lineageOmen = isDesecrate ? parseAbyssalLineageOmen(omens) : null;
 
   const isChaosLever = /(?:^|_)chaos(?:_|$)/.test(lever) && !lever.includes("chaotic");
-  const useTwoStepChaos = isChaosLever && remP + remS > 0 && !hasSinistral && !hasDextral;
+  const useTwoStepChaos =
+    isChaosLever &&
+    remP + remS > 0 &&
+    !hasSinistralRemoval &&
+    !hasDextralRemoval &&
+    !hasSinistralAddition &&
+    !hasDextralAddition;
 
   const chaosBranches: Array<{ removed: AffixSide; prob: number; openSides: Set<AffixSide> }> = [];
   if (useTwoStepChaos) {
@@ -1000,9 +1030,19 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     for (const b of chaosBranches) {
       for (const s of b.openSides) allowedSides.add(s);
     }
-  } else if (hasSinistral && !hasDextral) {
+  } else if (isChaosLever && hasSinistralRemoval && !hasDextralRemoval) {
+    const postOpenP = Math.min(maxP, openP + 1);
+    const postOpenS = openS;
+    if (postOpenP > 0) allowedSides.add("prefix");
+    if (postOpenS > 0) allowedSides.add("suffix");
+  } else if (isChaosLever && hasDextralRemoval && !hasSinistralRemoval) {
+    const postOpenS = Math.min(maxS, openS + 1);
+    const postOpenP = openP;
+    if (postOpenP > 0) allowedSides.add("prefix");
+    if (postOpenS > 0) allowedSides.add("suffix");
+  } else if (hasSinistralAddition && !hasDextralAddition) {
     if (openP > 0) allowedSides.add("prefix");
-  } else if (hasDextral && !hasSinistral) {
+  } else if (hasDextralAddition && !hasSinistralAddition) {
     if (openS > 0) allowedSides.add("suffix");
   } else {
     if (openP > 0) allowedSides.add("prefix");
@@ -1519,7 +1559,11 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
 
   // Omen of Greater Exaltation performs 2 sequential draws without replacement on the same group
   const effectiveOpenSlots =
-    hasSinistral && !hasDextral ? openP : hasDextral && !hasSinistral ? openS : openP + openS;
+    hasSinistralAddition && !hasDextralAddition
+      ? openP
+      : hasDextralAddition && !hasSinistralAddition
+        ? openS
+        : openP + openS;
   if (hasGreaterExaltation && hitProb > 0 && hitProb < 1 && effectiveOpenSlots >= 2) {
     const matchedIds = new Set(matched.map((t) => t.id));
     const groupTotals = new Map<string, { side: AffixSide; total: number; target: number }>();

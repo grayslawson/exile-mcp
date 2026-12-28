@@ -1709,7 +1709,7 @@ async function resolveCompExchangeRates(league: string, opts: Trade2SearchOption
   }
 
   try {
-    const scout = await fetchPoe2ScoutPrices({ league, category: "currency", fetchImpl: opts.fetchImpl });
+    const scout = await fetchPoe2ScoutPrices({ league, category: "currency", fetchImpl: opts.fetchImpl, userAgent: opts.userAgent });
     const divEx = scout.items.find((i) => /^divine orb$/i.test(i.name))?.priceEx ?? null;
     const chaosEx = scout.items.find((i) => /^chaos orb$/i.test(i.name))?.priceEx ?? null;
     if (divEx && divEx > 0 && chaosEx && chaosEx > 0) {

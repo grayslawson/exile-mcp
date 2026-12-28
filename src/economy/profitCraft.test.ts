@@ -8,7 +8,7 @@ describe("PoE 2 1.0.0c Profit-Craft Scanner (profitCraft.ts)", () => {
 
     const res = await scanProfitCrafts({ execute: false, sims: 400 });
 
-    expect(res.patch).toBe("1.0.0c");
+    expect(res.patch).toBe("1.0.1");
     expect(res.executed).toBe(false);
     expect(res.price_source).toBe("offline_fallback");
     expect(res.archetypes_evaluated).toBe(12);
@@ -316,6 +316,91 @@ describe("PoE 2 1.0.0c Profit-Craft Scanner (profitCraft.ts)", () => {
     expect(opp.roi_pct).toBeNull();
     expect(opp.verdict).toBe("NEEDS_RESALE_PRICE");
     expect(opp.break_even_resale_div).toBeGreaterThan(0);
+    expect(checkPoe2Copy(JSON.stringify(res))).toEqual({ ok: true, issues: [] });
+  });
+
+  it("fetches breach and expedition scout categories, maps extended currency/omen keys, ignores Refined catalysts over base, and warns on missing live fallbacks", async () => {
+    const requestedCategories: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("api.poe2scout.com")) {
+        const u = new URL(url);
+        const cat = u.searchParams.get("category") ?? "";
+        requestedCategories.push(cat);
+        if (cat === "currency") {
+          return new Response(
+            JSON.stringify({
+              items: [
+                { text: "Divine Orb", currentPrice: 300 },
+                { text: "Exalted Orb", currentPrice: 1 },
+                { text: "Chaos Orb", currentPrice: 10 },
+                { text: "Orb of Transmutation", currentPrice: 0.1 },
+                { text: "Orb of Augmentation", currentPrice: 0.1 },
+                { text: "Regal Orb", currentPrice: 1.5 },
+                { text: "Fracturing Orb", currentPrice: 450 },
+                { text: "Hinekora's Lock", currentPrice: 5000 },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (cat === "ritual") {
+          return new Response(
+            JSON.stringify({
+              items: [
+                { text: "Omen of the Sovereign", currentPrice: 4 },
+                { text: "Omen of the Liege", currentPrice: 6 },
+                { text: "Omen of the Blackblooded", currentPrice: 20 },
+                { text: "Omen of Putrefaction", currentPrice: 15 },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (cat === "breach") {
+          return new Response(
+            JSON.stringify({
+              items: [
+                { text: "Flesh Catalyst", currentPrice: 4.5 },
+                { text: "Refined Flesh Catalyst", currentPrice: 99 },
+                { text: "Chayula's Catalyst", currentPrice: 11 },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (cat === "expedition") {
+          return new Response(
+            JSON.stringify({
+              items: [
+                { text: "Blazing Flux", currentPrice: 5 },
+                { text: "Chilling Flux", currentPrice: 4 },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const res = await scanProfitCrafts(
+      {
+        archetypes: ["armour_life_boots"],
+        execute: true,
+        price_comps: false,
+        sims: 200,
+      },
+      { fetchImpl: mockFetch },
+    );
+
+    expect(res.patch).toBe("1.0.1");
+    expect(res.price_source).toBe("live");
+    expect(requestedCategories).toContain("breach");
+    expect(requestedCategories).toContain("expedition");
+    // Missing referenced live prices (e.g. Greater/Perfect orbs or omens not in mock response) produce a concise warning
+    expect(res.warnings.some((w) => /fell back to defaults/i.test(w))).toBe(true);
     expect(checkPoe2Copy(JSON.stringify(res))).toEqual({ ok: true, issues: [] });
   });
 });

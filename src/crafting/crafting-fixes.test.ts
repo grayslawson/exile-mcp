@@ -785,6 +785,7 @@ Allocates Stormcharged (enchant)
       ilvl: 54,
       side: "prefix",
       is_keeper: true,
+      has_unknown_ilvl_non_fractured: true,
     });
     // Must warn that junk Evasion (ilvl 77) >= +50 Spirit (ilvl 54)
     expect(res.strategic_notes?.some((n) => /57% increased Evasion Rating.*ilvl 77/i.test(n))).toBe(true);
@@ -1744,7 +1745,9 @@ describe("odds.ts Wave 3A fixes", () => {
       removablePrefixes: 2,
       removableSuffixes: 2,
     });
-    expect(withOmen.hitProbability).toBeCloseTo(0.25, 8);
+    // Omen of Sinistral Erasure removes a prefix (postOpenP=2, postOpenS=1);
+    // Chaos Orb adds a mod to any open side (prefix or suffix): 1000 / (4000 + 4000) = 0.125.
+    expect(withOmen.hitProbability).toBeCloseTo(0.125, 8);
   });
 
   it("discloses partialWeights and incompletePool when eligible tiers lack known positive weights", () => {

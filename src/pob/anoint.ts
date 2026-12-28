@@ -1,7 +1,7 @@
 import { loadEmotionsPack10, type NotableRecipeEntry10 } from "../data/gamedata.js";
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
-import { buildTrade2SearchUrl, registerTrade2AllocateStats } from "../trade/url.js";
+import { buildTrade2SearchUrl, DEFAULT_POE2_LEAGUE, registerTrade2AllocateStats } from "../trade/url.js";
 import { list, pctChange, runOp } from "./engine.js";
 import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild } from "./parser.js";
 import { analyzePobTree } from "./tree.js";
@@ -107,7 +107,7 @@ export async function planAmuletAnoint(
 
   const focus = params.focus ?? "balanced";
   const limit = Math.max(1, Math.min(25, params.limit ?? 10));
-  const league = params.league?.trim() || "Conquerors of Wraeclast";
+  const league = params.league?.trim() || DEFAULT_POE2_LEAGUE;
   const warnings: string[] = [];
 
   // Build lookup maps for Liquid Emotions

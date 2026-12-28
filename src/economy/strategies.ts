@@ -184,7 +184,7 @@ export function computeBossEv(priceOverrides: Record<string, number> = {}): Boss
     "Per-row provenance: Vessel of Kulemak drop rates are a 100-run community sample (Farm of Exile) and its default prices are that page's Current Value column read 2026-12-22 (div quotes at 266 ex/div, Chaos Orb quotes at 11.79 ex/chaos); the other four pinnacle bosses still use provisional pre-launch drop rates and prices. Pass live priceOverrides from poe2scout for current ROI.";
 
   return {
-    patch: "1.0.0",
+    patch: "1.0.1",
     provenance,
     provenance_by_boss: provenanceByBoss,
     caveat,

@@ -1,6 +1,7 @@
 import { loadRunesPack10, type RuneSlotEntry10 } from "../data/gamedata.js";
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
+import { DEFAULT_POE2_LEAGUE } from "../trade/url.js";
 import { list, pctChange, pobSetupCommand, resolveEngine, runOp } from "./engine.js";
 import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild } from "./parser.js";
 
@@ -736,7 +737,7 @@ export async function compareRunes(
     }
   }
 
-  const league = params.league?.trim() || "Conquerors of Wraeclast";
+  const league = params.league?.trim() || DEFAULT_POE2_LEAGUE;
   const warnings: string[] = [];
   const priceMap = new Map<string, number>();
   let priceSource: CompareRunesResult["price_source"] = "none";

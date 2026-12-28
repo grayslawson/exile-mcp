@@ -1743,4 +1743,75 @@ Item Level: 80
       expect(live.raw_per_hit_ev_ex).toBeDefined();
     }
   });
+
+  it("P0: treats Omen of Whittling as UNSAFE on lowest-ilvl junk+keeper tie and on unknown-ilvl non-fractured mods", () => {
+    const tiePool: ModPoolSpec = {
+      itemClass: "Rings",
+      maxPrefixes: 3,
+      maxSuffixes: 3,
+      tiers: [
+        { id: "Life1", group: "Life", name: "Healthy", text: "+# to maximum Life", side: "prefix", ilvl: 30, weight: 1000, tier: 1 },
+        { id: "Mana1", group: "Mana", name: "Azure", text: "+# to maximum Mana", side: "prefix", ilvl: 30, weight: 1000, tier: 1 },
+        { id: "Armour1", group: "Armour", name: "Stout", text: "+# to Armour", side: "prefix", ilvl: 60, weight: 1000, tier: 1 },
+        { id: "Fire1", group: "FireRes", name: "Magma", text: "+#% to Fire Resistance", side: "suffix", ilvl: 50, weight: 1000, tier: 1 },
+        { id: "Cold1", group: "ColdRes", name: "Ice", text: "+#% to Cold Resistance", side: "suffix", ilvl: 50, weight: 1000, tier: 1 },
+        { id: "Light1", group: "LightRes", name: "Storm", text: "+#% to Lightning Resistance", side: "suffix", ilvl: 50, weight: 1000, tier: 1 },
+        { id: "Chaos1", group: "ChaosRes", name: "Chaos", text: "+#% to Chaos Resistance", side: "suffix", ilvl: 65, weight: 500, tier: 1 },
+      ],
+    };
+
+    const tiedRing = `Item Class: Rings
+Rarity: Rare
+Fate Coil
+Sapphire Ring
+--------
+Item Level: 82
+--------
++24% to Cold Resistance (implicit)
+--------
++80 to maximum Life
++50 to maximum Mana
++120 to Armour
++35% to Fire Resistance
++35% to Cold Resistance
++35% to Lightning Resistance`;
+
+    const tiedAdvice = adviseMidCraft({
+      item_text: tiedRing,
+      pool: tiePool,
+      targets: ["+# to maximum Life", "+#% to Chaos Resistance"],
+    });
+    expect(tiedAdvice.whittling_target).not.toBeNull();
+    expect(tiedAdvice.whittling_target!.is_keeper).toBe(true);
+    expect(tiedAdvice.whittling_target!.tied_candidates).toHaveLength(2);
+    expect((tiedAdvice.strategic_notes ?? []).some((n) => /TIE/i.test(n) && /Do NOT use Whittling/i.test(n))).toBe(true);
+    expect(tiedAdvice.alternatives.some((a) => /Omen of Whittling/i.test(a.action))).toBe(false);
+
+    // Unknown-ilvl non-fractured mod on a full 6-mod ring
+    const unknownRing = `Item Class: Rings
+Rarity: Rare
+Mystery Band
+Sapphire Ring
+--------
+Item Level: 82
+--------
++24% to Cold Resistance (implicit)
+--------
++80 to maximum Life
++123 to Unmapped Custom Stat
++120 to Armour
++35% to Fire Resistance
++35% to Cold Resistance
++35% to Lightning Resistance`;
+
+    const unknownAdvice = adviseMidCraft({
+      item_text: unknownRing,
+      pool: tiePool,
+      targets: ["+# to maximum Life", "+#% to Chaos Resistance"],
+    });
+    expect(unknownAdvice.whittling_target).not.toBeNull();
+    expect(unknownAdvice.whittling_target!.has_unknown_ilvl_non_fractured).toBe(true);
+    expect((unknownAdvice.strategic_notes ?? []).some((n) => /unknown mod ilvl/i.test(n) && /UNSAFE/i.test(n))).toBe(true);
+    expect(unknownAdvice.alternatives.some((a) => /Omen of Whittling/i.test(a.action))).toBe(false);
+  });
 });

@@ -82,6 +82,8 @@ export const DEFAULT_CATALYST_PRICES_EX: Record<string, number> = {
   carapace: 5.22,
   flesh: 3.78,
   adaptive: 4.56,
+  uul_netol: 8.5,
+  chayula: 12.0,
 };
 
 export const UNKNOWN_CATALYST_PRICE_EX = 15;
