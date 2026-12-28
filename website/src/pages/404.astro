@@ -1,0 +1,25 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const base = import.meta.env.BASE_URL;
+const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
+---
+
+<BaseLayout title="404 — Lost in the Atlas" indexable={false}>
+  <section class="sec">
+    <div class="container" style="text-align:center;padding:4rem 0;">
+      <span class="pill crimson" style="margin-bottom:1rem;">404 · Waystone Not Found</span>
+      <h1 style="font-family:var(--font-display);font-size:clamp(2rem,5vw,3.4rem);margin:0 0 0.75rem;">
+        This Route Doesn't Exist on the Atlas
+      </h1>
+      <p style="color:var(--ash);max-width:50ch;margin:0 auto 2rem;">
+        The page you're looking for may have moved. Try searching with <kbd class="mono">Ctrl+K</kbd> or jump back to the Field Manuals.
+      </p>
+      <div style="display:flex;justify-content:center;gap:0.75rem;flex-wrap:wrap;">
+        <a class="btn btn-primary" href={base}>Return Home</a>
+        <a class="btn btn-ghost" href={href('docs/')}>Docs Wiki</a>
+        <a class="btn btn-crimson" href={href('farming/')}>Farming Manuals</a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

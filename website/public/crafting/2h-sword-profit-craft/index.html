@@ -1,0 +1,1732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2H Sword Profit Craft Field Manual — PoE2 1.0.1 Conquerors of Wraeclast</title>
+  <meta name="description" content="Complete PoE2 1.0.1 2H Sword profit-crafting field manual with interactive EV calculator, ilvl sweetspot table, mid-craft decision tree, verified stash regexes, Trade2 links, and live-catalog-checked levers." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --forge-deep: #0e0e18;
+      --obsidian-hull: #131320;
+      --obsidian-raised: #1a1a2c;
+      --seam-edge: #2a2a42;
+      --seam-bright: #3f3d5e;
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --amber: #f0a848;
+      --amber-bright: #ffc875;
+      --amber-dim: rgba(240, 168, 72, 0.14);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --coral: #f07167;
+      --coral-dim: rgba(240, 113, 103, 0.14);
+      --steel: #8cb4ff;
+      --steel-dim: rgba(140, 180, 255, 0.12);
+      --parchment: #f3ecdd;
+      --ash: #a5a0b8;
+      --muted: #7d7894;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.62;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      padding-bottom: 5rem;
+      background:
+        radial-gradient(ellipse 80% 42% at 18% -6%, rgba(240, 168, 72, 0.11), transparent 58%),
+        radial-gradient(ellipse 70% 40% at 86% 12%, rgba(214, 173, 96, 0.08), transparent 55%),
+        radial-gradient(ellipse 65% 45% at 50% 62%, rgba(88, 214, 163, 0.04), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffebc0; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 8, 14, 0.9);
+      border-bottom: 1px solid var(--seam-edge);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.85rem;
+      font-size: 0.78rem;
+      font-weight: 500;
+    }
+    .nav-links a {
+      color: var(--ash);
+      padding: 0.2rem 0;
+      border-bottom: 1px solid transparent;
+    }
+    .nav-links a:hover { color: var(--gold-bright); border-bottom-color: var(--amber); }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid rgba(88, 214, 163, 0.45);
+      background: var(--jade-dim);
+      color: var(--jade);
+      white-space: nowrap;
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px solid var(--seam-edge);
+    }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(180deg, rgba(8, 8, 14, 0.28) 0%, rgba(8, 8, 14, 0.78) 62%, rgba(8, 8, 14, 0.99) 100%),
+        radial-gradient(circle at 76% 32%, rgba(240, 168, 72, 0.22) 0%, rgba(214, 173, 96, 0.08) 28%, transparent 56%),
+        radial-gradient(circle at 22% 72%, rgba(88, 214, 163, 0.11) 0%, transparent 45%),
+        repeating-linear-gradient(135deg, rgba(214, 173, 96, 0.025) 0 1px, transparent 1px 28px),
+        linear-gradient(125deg, #10101b 0%, #0b0b13 55%, #17120f 100%);
+    }
+    .hero-inner {
+      position: relative;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 4.1rem 1.25rem 3rem;
+    }
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1.15rem;
+    }
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 0.28rem 0.72rem;
+      border-radius: 999px;
+      border: 1px solid rgba(214, 173, 96, 0.45);
+      background: rgba(8, 8, 14, 0.75);
+      color: var(--gold-bright);
+    }
+    .kicker.jade {
+      border-color: rgba(88, 214, 163, 0.45);
+      color: var(--jade);
+      background: rgba(88, 214, 163, 0.08);
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.1rem, 4.3vw, 3.55rem);
+      font-weight: 800;
+      line-height: 1.07;
+      letter-spacing: 0.02em;
+      margin: 0 0 0.95rem;
+      max-width: 19ch;
+      color: #fcf6ea;
+      text-shadow: 0 8px 34px rgba(0, 0, 0, 0.75);
+    }
+    .hero-sub {
+      font-size: 1.03rem;
+      color: #ded7c8;
+      max-width: 66ch;
+      margin: 0 0 1.65rem;
+    }
+    .hero-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 2.3rem;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.87rem;
+      font-weight: 600;
+      padding: 0.65rem 1.15rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      font-family: var(--font-body);
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #f3b359 0%, #c6872e 100%);
+      color: #161006;
+      border-color: #ffd799;
+      box-shadow: 0 4px 22px rgba(240, 168, 72, 0.28);
+    }
+    .btn-primary:hover { color: #0e0a03; filter: brightness(1.06); }
+    .btn-ghost {
+      background: rgba(19, 19, 32, 0.86);
+      color: var(--parchment);
+      border-color: var(--seam-bright);
+    }
+    .btn-ghost:hover { border-color: var(--gold); color: var(--gold-bright); }
+    .btn-sm { padding: 0.42rem 0.78rem; font-size: 0.78rem; }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 0.85rem;
+    }
+    .kpi-card {
+      background: rgba(14, 14, 24, 0.84);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius);
+      padding: 0.95rem 1.1rem;
+      backdrop-filter: blur(8px);
+    }
+    .kpi-label {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ash);
+      margin-bottom: 0.25rem;
+    }
+    .kpi-val {
+      font-family: var(--font-display);
+      font-size: 1.55rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+      line-height: 1.15;
+    }
+    .kpi-val.jade { color: var(--jade); }
+    .kpi-val.amber { color: var(--amber-bright); }
+    .kpi-note { font-size: 0.76rem; color: var(--muted); margin-top: 0.2rem; }
+
+    /* Main layout */
+    main {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem 2rem;
+    }
+    section { margin-bottom: 3.4rem; scroll-margin-top: 4.8rem; }
+    .sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 0.75rem 1.25rem;
+      border-bottom: 1px solid var(--seam-edge);
+      padding-bottom: 0.7rem;
+      margin-bottom: 1.35rem;
+    }
+    .sec-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--amber);
+      display: block;
+      margin-bottom: 0.2rem;
+    }
+    .sec-head h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.38rem, 2.5vw, 1.9rem);
+      margin: 0;
+      color: #fbf4e6;
+      letter-spacing: 0.02em;
+    }
+    .sec-sub { font-size: 0.88rem; color: var(--ash); max-width: 58ch; margin: 0; }
+
+    /* Panels & Grids */
+    .panel {
+      background: linear-gradient(180deg, rgba(22, 22, 36, 0.94) 0%, rgba(15, 15, 25, 0.96) 100%);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius);
+      padding: 1.25rem;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    @media (max-width: 960px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: var(--radius);
+      padding: 1rem 1.15rem;
+      border: 1px solid var(--seam-edge);
+      background: var(--obsidian-hull);
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+    }
+    .callout.gold { border-left: 3px solid var(--gold); background: rgba(214, 173, 96, 0.06); }
+    .callout.jade { border-left: 3px solid var(--jade); background: rgba(88, 214, 163, 0.06); }
+    .callout.coral { border-left: 3px solid var(--coral); background: rgba(240, 113, 103, 0.07); }
+    .callout strong { color: #fff8ea; }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius);
+      background: var(--obsidian-hull);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    thead th {
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+      background: rgba(26, 26, 44, 0.9);
+      padding: 0.75rem 0.9rem;
+      border-bottom: 1px solid var(--seam-bright);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 0.72rem 0.9rem;
+      border-bottom: 1px solid rgba(42, 42, 66, 0.65);
+      vertical-align: top;
+      color: var(--parchment);
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(214, 173, 96, 0.04); }
+    .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    /* Badges */
+    .tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      padding: 0.16rem 0.5rem;
+      border-radius: 999px;
+      border: 1px solid var(--seam-bright);
+      color: var(--ash);
+      white-space: nowrap;
+    }
+    .tag-jade { border-color: rgba(88, 214, 163, 0.45); color: var(--jade); background: var(--jade-dim); }
+    .tag-gold { border-color: rgba(214, 173, 96, 0.45); color: var(--gold-bright); background: var(--gold-dim); }
+    .tag-amber { border-color: rgba(240, 168, 72, 0.48); color: var(--amber-bright); background: var(--amber-dim); }
+    .tag-coral { border-color: rgba(240, 113, 103, 0.48); color: var(--coral); background: var(--coral-dim); }
+    .tag-steel { border-color: rgba(140, 180, 255, 0.42); color: var(--steel); background: var(--steel-dim); }
+
+    /* Calculator */
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1.1rem;
+    }
+    .preset-btn {
+      background: var(--obsidian-raised);
+      color: var(--parchment);
+      border: 1px solid var(--seam-bright);
+      border-radius: 999px;
+      padding: 0.36rem 0.85rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .preset-btn:hover, .preset-btn.active {
+      border-color: var(--amber);
+      background: var(--amber-dim);
+      color: var(--amber-bright);
+    }
+    .calc-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 1.1rem;
+      align-items: start;
+    }
+    @media (max-width: 980px) { .calc-grid { grid-template-columns: 1fr; } }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.76rem;
+      color: var(--ash);
+      margin-bottom: 0.28rem;
+    }
+    .field label span.unit {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--gold);
+    }
+    .field input[type="number"] {
+      width: 100%;
+      background: #0b0b13;
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.5rem 0.68rem;
+      color: var(--parchment);
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+    }
+    .field input[type="number"]:focus { border-color: var(--amber); }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin-top: 0.85rem;
+      padding: 0.6rem 0.8rem;
+      border-radius: var(--radius-sm);
+      background: rgba(8, 8, 14, 0.6);
+      border: 1px solid var(--seam-edge);
+      font-size: 0.82rem;
+    }
+    .toggle-row input { accent-color: var(--amber); width: 16px; height: 16px; }
+    .calc-out-card {
+      background: #0b0b13;
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius);
+      padding: 1.15rem;
+    }
+    .verdict-banner {
+      border-radius: var(--radius-sm);
+      padding: 0.75rem 0.95rem;
+      margin-bottom: 1rem;
+      font-weight: 700;
+      font-size: 0.92rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
+    .verdict-craft { background: var(--jade-dim); border: 1px solid rgba(88, 214, 163, 0.5); color: var(--jade); }
+    .verdict-marginal { background: var(--amber-dim); border: 1px solid rgba(240, 168, 72, 0.5); color: var(--amber-bright); }
+    .verdict-buy { background: var(--coral-dim); border: 1px solid rgba(240, 113, 103, 0.5); color: var(--coral); }
+    .stat-list { display: grid; gap: 0.52rem; }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 0.48rem;
+      border-bottom: 1px solid rgba(42, 42, 66, 0.55);
+      font-size: 0.85rem;
+    }
+    .stat-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .stat-row .k { color: var(--ash); }
+    .stat-row .v { font-family: var(--font-mono); font-weight: 600; color: var(--parchment); }
+    .stat-row .v.jade { color: var(--jade); }
+    .stat-row .v.coral { color: var(--coral); }
+    .stat-row .v.gold { color: var(--gold-bright); }
+    .bar-track {
+      height: 10px;
+      background: #171726;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--seam-edge);
+      margin-top: 0.35rem;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    /* Decision Tree */
+    .coach-shell {
+      background: linear-gradient(180deg, rgba(20, 20, 34, 0.96), rgba(11, 11, 19, 0.98));
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius);
+      padding: 1.35rem;
+    }
+    .coach-progress {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-bottom: 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+    }
+    .crumb {
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      background: rgba(214, 173, 96, 0.1);
+      border: 1px solid rgba(214, 173, 96, 0.32);
+      color: var(--gold-bright);
+    }
+    .coach-question {
+      font-family: var(--font-display);
+      font-size: 1.3rem;
+      color: #fcf5e7;
+      margin: 0 0 0.5rem;
+    }
+    .coach-body { font-size: 0.92rem; color: #ddd6c7; margin: 0 0 1.15rem; max-width: 72ch; }
+    .coach-choices {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 0.75rem;
+    }
+    .choice-card {
+      text-align: left;
+      background: var(--obsidian-raised);
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+      cursor: pointer;
+      color: var(--parchment);
+      font-family: var(--font-body);
+      transition: all 0.15s ease;
+    }
+    .choice-card:hover {
+      border-color: var(--amber);
+      background: rgba(240, 168, 72, 0.09);
+      transform: translateY(-1px);
+    }
+    .choice-card .c-title { display: block; font-weight: 700; font-size: 0.9rem; color: var(--gold-bright); margin-bottom: 0.25rem; }
+    .choice-card .c-sub { display: block; font-size: 0.79rem; color: var(--ash); }
+    .coach-threshold {
+      margin-top: 1rem;
+      padding: 0.7rem 0.95rem;
+      border-radius: var(--radius-sm);
+      background: rgba(8, 8, 14, 0.75);
+      border: 1px dashed rgba(214, 173, 96, 0.4);
+      font-size: 0.82rem;
+      color: #e6dec9;
+    }
+
+    /* Step cards */
+    .step-card {
+      background: var(--obsidian-hull);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius);
+      padding: 1.15rem 1.25rem;
+      margin-bottom: 0.9rem;
+    }
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.55rem;
+    }
+    .step-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.82rem;
+      background: var(--gold-dim);
+      border: 1px solid var(--gold);
+      color: var(--gold-bright);
+      flex: none;
+    }
+    .step-header h3 {
+      font-family: var(--font-display);
+      font-size: 1.08rem;
+      margin: 0;
+      color: #fcf4e5;
+    }
+
+    /* Regex & Trade */
+    .regex-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      background: #08080e;
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.58rem 0.75rem;
+    }
+    .regex-str {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--jade);
+      word-break: break-all;
+    }
+    .copy-btn {
+      background: var(--obsidian-raised);
+      border: 1px solid var(--gold);
+      color: var(--gold-bright);
+      border-radius: 6px;
+      padding: 0.34rem 0.72rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .copy-btn:hover { background: var(--gold-dim); }
+    .copy-btn.copied { border-color: var(--jade); color: var(--jade); background: var(--jade-dim); }
+    .trade-card {
+      background: var(--obsidian-hull);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.85rem 1rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.65rem;
+    }
+    .trade-card h4 { margin: 0 0 0.2rem; font-size: 0.9rem; color: #fcf5e7; }
+    .trade-card p { margin: 0; font-size: 0.78rem; color: var(--ash); }
+    .trade-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+      padding: 0.42rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid var(--seam-bright);
+      background: #0d0d17;
+    }
+    .trade-link.gold { border-color: rgba(214, 173, 96, 0.45); color: var(--gold-bright); }
+    .trade-link.jade { border-color: rgba(88, 214, 163, 0.42); color: var(--jade); }
+    .trade-link:hover { filter: brightness(1.12); }
+
+    /* Checklist */
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      padding: 0.72rem 0.85rem;
+      border-radius: var(--radius-sm);
+      background: rgba(11, 11, 19, 0.72);
+      border: 1px solid var(--seam-edge);
+      margin-bottom: 0.5rem;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+    .check-item:hover { border-color: var(--gold); }
+    .check-item input { margin-top: 0.22rem; accent-color: var(--jade); width: 17px; height: 17px; flex: none; }
+    .check-item.done { opacity: 0.65; border-color: rgba(88, 214, 163, 0.35); }
+    .check-item.done .ci-title { text-decoration: line-through; color: var(--jade); }
+    .ci-title { display: block; font-weight: 600; font-size: 0.88rem; color: var(--parchment); }
+    .ci-desc { display: block; font-size: 0.78rem; color: var(--ash); margin-top: 0.1rem; }
+
+    /* Traps */
+    .trap-card {
+      background: rgba(240, 113, 103, 0.05);
+      border: 1px solid rgba(240, 113, 103, 0.3);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .trap-card h4 { margin: 0 0 0.28rem; font-size: 0.89rem; color: #ffb3ad; }
+    .trap-card p { margin: 0; font-size: 0.82rem; color: #dfd6d0; }
+
+    footer {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem 0.5rem;
+      border-top: 1px solid var(--seam-edge);
+      color: var(--muted);
+      font-size: 0.78rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover {
+      color: #f3ecdd;
+      background: rgba(214, 173, 96, 0.1);
+    }
+    #exile-global-topbar .egb-nav a.egb-active {
+      color: #f2c977;
+      background: rgba(214, 173, 96, 0.14);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/" class="egb-active" aria-current="page">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" stroke="#d6ad60" stroke-width="1.6" fill="rgba(240,168,72,0.18)"/>
+          <circle cx="12" cy="12" r="2.2" fill="#f0a848"/>
+        </svg>
+        <span>2H Sword Profit Craft</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#market">Market</a>
+        <a href="#calculator">EV Calculator</a>
+        <a href="#ilvl">ilvl Sweetspots</a>
+        <a href="#coach">Mid-Craft Coach</a>
+        <a href="#steps">Step-by-Step</a>
+        <a href="#regex">Regex &amp; Trade2</a>
+        <a href="#checklist">Checklist</a>
+        <a href="#traps">Traps</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.1 Verified</span>
+    </div>
+  </header>
+
+  <section class="hero" id="top">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="hero-badges">
+        <span class="kicker">Conquerors of Wraeclast · Crafting Field Manual</span>
+        <span class="kicker jade">Live-Catalog Audited · 0 Removed Items</span>
+      </div>
+      <h1>2H Sword Profit Craft:<br />T1 %Phys +3 Attack Skills</h1>
+      <p class="hero-sub">
+        The creator-converged Path of Exile 2 (1.0 / 1.0.1) deterministic route for building <strong>750–820+ pDPS rare 2H swords</strong>
+        with <strong>T1 % Physical Damage</strong>, crafted <strong>flat physical</strong>, a <strong>desecrated hybrid phys/accuracy prefix</strong>,
+        and <strong>+3 to Level of all Attack Skills</strong>. Snapshot anchored to <strong>317 ex per div</strong> (re-check live Trade2 before buying).
+      </p>
+      <div class="hero-cta-row">
+        <a href="#calculator" class="btn btn-primary">Open EV &amp; ROI Calculator</a>
+        <a href="#coach" class="btn btn-ghost">Launch Mid-Craft Decision Tree</a>
+        <a href="#regex" class="btn btn-ghost">Copy Base-Hunting Regex</a>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Recommended Base</div>
+          <div class="kpi-val">13–15 div</div>
+          <div class="kpi-note">Magic Tyrant Blade / Balanced Longsword, T1 170%+ %phys</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Core Kit Cost</div>
+          <div class="kpi-val amber">~14.3 div</div>
+          <div class="kpi-note">All-in ~28 div (budget self-use kit ~3.2 div)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">750+ w/ AS% Ask</div>
+          <div class="kpi-val jade">35–50 div</div>
+          <div class="kpi-note">+7 to +22 div profit vs ~28 div all-in</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">820+ Jackpot Tier</div>
+          <div class="kpi-val jade">57–70 div</div>
+          <div class="kpi-note">+29 to +40 div profit (T1/T2 hybrid + high flat)</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <!-- 1. Market Benchmarks -->
+    <section id="market">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">Section 01 · Live Market Anchor</span>
+          <h2>Is It Profitable Right Now?</h2>
+        </div>
+        <p class="sec-sub">Profit sits strictly in the top pDPS tiers. Do not buy a base until you know the bailout floor below 750 pDPS.</p>
+      </div>
+
+      <div class="callout gold">
+        <strong>Why this route beats the old solver scan:</strong> An earlier solver scan floated "+61 div" using an Essence of Haste + fishing for +3 melee route.
+        In live 1.0 play, every major 2H sword guide (Arkk, ronarray, Diztoh, cArn_, Ghosded) converged on the cheaper, far more deterministic
+        <strong>T1 %phys Magic base → Greater Essence of Abrasion → Desecrate prefix → Astrid's Creativity → Perfect Essence of Battle</strong> route below.
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <h3 style="font-family:var(--font-display);font-size:1.05rem;margin:0 0 0.65rem;color:var(--gold-bright);">Finished Rare 2H Swords (+3 Attack Skills)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Finished pDPS</th>
+                  <th>Listings</th>
+                  <th>Cheapest Asks</th>
+                  <th>Verdict</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="num">550–699</td>
+                  <td class="num">5,065</td>
+                  <td class="num">~1 div</td>
+                  <td><span class="tag tag-coral">Brick / Self-Use</span></td>
+                </tr>
+                <tr>
+                  <td class="num">700–749 (junk suffixes)</td>
+                  <td class="num">895</td>
+                  <td class="num">20–25 div</td>
+                  <td><span class="tag tag-amber">Break-even / −3 to −8 div</span></td>
+                </tr>
+                <tr>
+                  <td class="num">750+ w/ ≥15% Attack Speed</td>
+                  <td class="num">315</td>
+                  <td class="num">35–50 div</td>
+                  <td><span class="tag tag-jade">Profit (+7 to +22 div)</span></td>
+                </tr>
+                <tr>
+                  <td class="num"><strong>820+</strong></td>
+                  <td class="num">286</td>
+                  <td class="num"><strong>57–70 div</strong></td>
+                  <td><span class="tag tag-jade">Jackpot (+29 to +40 div)</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <h3 style="font-family:var(--font-display);font-size:1.05rem;margin:0 0 0.65rem;color:var(--gold-bright);">Magic Base Comparison (ilvl 80+, T1 170%+ %Phys)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Base</th>
+                  <th>Cheapest Asks</th>
+                  <th>Notes &amp; Recommendation</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Tyrant Blade</strong></td>
+                  <td class="num">13–18 div</td>
+                  <td><span class="tag tag-jade">Best EV</span> Intimidate implicit; over-represented in 820+ tier.</td>
+                </tr>
+                <tr>
+                  <td><strong>Balanced Longsword</strong></td>
+                  <td class="num">14–19 div</td>
+                  <td><span class="tag tag-jade">Best EV</span> Built-in Parry; 3 rune sockets. Dominates 820+ tier.</td>
+                </tr>
+                <tr>
+                  <td>Holy Longsword</td>
+                  <td class="num">19–30 div</td>
+                  <td><span class="tag tag-amber">Pricey</span> 1.25 APS "fast" base; tighter margin for resale.</td>
+                </tr>
+                <tr>
+                  <td>Greatsword</td>
+                  <td class="num">28–34 div</td>
+                  <td><span class="tag tag-coral">Skip for Profit</span> Highest base phys/crit (7.5%), but ~2× base cost.</td>
+                </tr>
+                <tr>
+                  <td>Any T3 (135–157% %phys)</td>
+                  <td class="num">1–2 div</td>
+                  <td><span class="tag tag-steel">Self-Use Only</span> Ends at 550–700 pDPS (~1 div resale).</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Interactive EV Calculator -->
+    <section id="calculator">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">Section 02 · Interactive Economics</span>
+          <h2>Craft Cost, Hit-Odds &amp; Expected Profit Calculator</h2>
+        </div>
+        <p class="sec-sub">Edit live currency, omen, base, and sell prices in <code>ex</code> or <code>div</code>. Every number recomputes instantly.</p>
+      </div>
+
+      <div class="preset-row" role="group" aria-label="Calculator presets">
+        <button class="preset-btn active" type="button" onclick="applyPreset('endgame', this)">Tyrant / Balanced Endgame (750+)</button>
+        <button class="preset-btn" type="button" onclick="applyPreset('jackpot', this)">High-Roll 820+ Target</button>
+        <button class="preset-btn" type="button" onclick="applyPreset('repair', this)">With Omen of Light Redo</button>
+        <button class="preset-btn" type="button" onclick="applyPreset('budget', this)">Budget Self-Use (T3 Base)</button>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel">
+          <div class="form-grid">
+            <div class="field">
+              <label for="exPerDiv">Exchange Rate <span class="unit">ex / div</span></label>
+              <input id="exPerDiv" type="number" step="1" min="1" value="317" oninput="recalc()" />
+            </div>
+            <div class="field">
+              <label for="baseDiv">Magic Base Price <span class="unit">div</span></label>
+              <input id="baseDiv" type="number" step="0.5" min="0" value="14" oninput="recalc()" />
+            </div>
+            <div class="field">
+              <label for="jawboneEx">Ancient Jawbone <span class="unit">ex</span></label>
+              <input id="jawboneEx" type="number" step="1" min="0" value="1354" oninput="recalc()" />
+            </div>
+            <div class="field">
+              <label for="echoesEx">Omen of Abyssal Echoes <span class="unit">ex</span></label>
+              <input id="echoesEx" type="number" step="1" min="0" value="763" oninput="recalc()" />
+            </div>
+            <div class="field">
+              <label for="astridEx">Astrid's Creativity <span class="unit">ex</span></label>
+              <input id="astridEx" type="number" step="1" min="0" value="705" oninput="recalc()" />
+            </div>
+            <div class="field">
+              <label for="necroEx">Omen of Sinistral Necromancy <span class="unit">ex</span></label>
+              <input id="necroEx" type="number" step="1" min="0" value="104" oninput="recalc()" />
+            </div>
+            <div class="field">
+              <label for="crystEx">Omen of Dextral Crystallisation <span class="unit">ex</span></label>
+              <input id="crystEx" type="number" step="1" min="0" value="86" oninput="recalc()" />
+            </div>
+            <div class="field">
+              <label for="battleEx">Perfect Essence of Battle <span class="unit">ex</span></label>
+              <input id="battleEx" type="number" step="1" min="0" value="55" oninput="recalc()" />
+            </div>
+            <div class="field">
+              <label for="exaltEx">Perfect Exalted Orb <span class="unit">ex</span></label>
+              <input id="exaltEx" type="number" step="1" min="0" value="668" oninput="recalc()" />
+            </div>
+            <div class="field">
+              <label for="ironRuneEx">2× Perfect Iron Rune (each) <span class="unit">ex</span></label>
+              <input id="ironRuneEx" type="number" step="1" min="0" value="382" oninput="recalc()" />
+            </div>
+            <div class="field">
+              <label for="targetDiv">Target Sell Price (Hit) <span class="unit">div</span></label>
+              <input id="targetDiv" type="number" step="1" min="0" value="44" oninput="recalc()" />
+            </div>
+            <div class="field">
+              <label for="bailoutDiv">Bailout Sell Price (Miss) <span class="unit">div</span></label>
+              <input id="bailoutDiv" type="number" step="1" min="0" value="22" oninput="recalc()" />
+            </div>
+            <div class="field">
+              <label for="hitPct">Hit Probability <span class="unit">%</span></label>
+              <input id="hitPct" type="number" step="1" min="1" max="100" value="48" oninput="recalc()" />
+            </div>
+            <div class="field">
+              <label for="lightDiv">Omen of Light (Repair) <span class="unit">div</span></label>
+              <input id="lightDiv" type="number" step="0.5" min="0" value="15.8" oninput="recalc()" />
+            </div>
+          </div>
+          <label class="toggle-row">
+            <input id="includeRepair" type="checkbox" onchange="recalc()" />
+            <span>Include <strong>1× Omen of Light + Desecration Redo</strong> (+~23 div) in cost basis (only do this if Attack Speed suffix already exists!)</span>
+          </label>
+          <p style="font-size:0.74rem;color:var(--muted);margin:0.65rem 0 0;">
+            Also automatically adds <strong>Greater Essence of Abrasion</strong> (4 ex) and <strong>Omen of Greater Exaltation</strong> (6 ex) into the core kit total.
+          </p>
+        </div>
+
+        <div class="calc-out-card">
+          <div id="verdictBanner" class="verdict-banner verdict-craft">
+            <span id="verdictText">CRAFT — Positive EV</span>
+            <span id="verdictBadge" class="mono">+0.0 div</span>
+          </div>
+
+          <div class="stat-list">
+            <div class="stat-row"><span class="k">Core Kit Total</span><span class="v" id="outKit">14.25 div</span></div>
+            <div class="stat-row"><span class="k">All-In Cost / Attempt</span><span class="v gold" id="outAllIn">28.25 div</span></div>
+            <div class="stat-row"><span class="k">Expected Sell Value</span><span class="v" id="outEVSell">32.56 div</span></div>
+            <div class="stat-row"><span class="k">Expected Profit / Craft</span><span class="v jade" id="outEVProfit">+4.31 div</span></div>
+            <div class="stat-row"><span class="k">Expected ROI</span><span class="v jade" id="outROI">+15.3%</span></div>
+            <div class="stat-row"><span class="k">Break-Even Hit Odds</span><span class="v" id="outBE">28.4%</span></div>
+            <div class="stat-row"><span class="k">Est. Cost per Hit (net bailout)</span><span class="v gold" id="outCostPerHit">35.0 div</span></div>
+          </div>
+
+          <div style="margin-top:1.1rem;">
+            <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--ash);">
+              <span>Net Cost / Hit vs. Market Buy Price</span>
+              <span class="mono" id="outGapLabel">vs 44 div</span>
+            </div>
+            <div class="bar-track" aria-label="Expected cost vs target market price">
+              <div id="outBar" class="bar-fill" style="width:72%;background:linear-gradient(90deg,var(--gold),var(--jade));"></div>
+            </div>
+          </div>
+          <p id="outNote" style="font-size:0.78rem;color:var(--ash);margin:0.8rem 0 0;"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Item Level Sweetspot & Mod-Pool Dilution Table -->
+    <section id="ilvl">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">Section 03 · 1.0 Game Data</span>
+          <h2>Item Level (ilvl) Sweetspot &amp; Mod-Pool Dilution</h2>
+        </div>
+        <p class="sec-sub">In PoE2 1.0, <strong>T1 is always the best tier</strong>. Buying exact ilvl 80–82 bases unlocks endgame phys/skill tiers without overpaying or pulling junk high-level suffixes.</p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Base ilvl</th>
+              <th>What Unlocks <code>[1.0 game data]</code></th>
+              <th>Mod-Pool / Dilution Effect</th>
+              <th>Verdict for Profit Craft</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="num">ilvl 75–77</td>
+              <td>Mid-tier hybrid %phys/acc &amp; lower flat phys ceilings; misses top-end T1 %phys</td>
+              <td>Smaller pool, but hard-caps peak pDPS under ~700–740 even on great rolls</td>
+              <td><span class="tag tag-coral">Skip for Resale</span> (Budget T3 self-use only)</td>
+            </tr>
+            <tr>
+              <td class="num">ilvl 78–79</td>
+              <td>Better flat phys &amp; attack speed tiers, still risks missing T1 %phys roll floor</td>
+              <td>Slightly tighter suffix pool, but cannot match ilvl 80+ 820+ pDPS ceiling</td>
+              <td><span class="tag tag-amber">Self-Use Only</span></td>
+            </tr>
+            <tr>
+              <td class="num"><strong>ilvl 80–81</strong></td>
+              <td><strong>Sweetspot entry</strong> for T1 170%+ %phys magic bases + top desecrated hybrid phys/acc</td>
+              <td>Avoids overpaying for ilvl 83+ bases while keeping the full 750–820+ pDPS ceiling</td>
+              <td><span class="tag tag-jade">Primary Sweetspot</span> (13–15 div Tyrant / Balanced)</td>
+            </tr>
+            <tr>
+              <td class="num"><strong>ilvl 82</strong></td>
+              <td>Full access to top Attack Speed / Crit suffixes alongside T1 %phys</td>
+              <td>Minimal dilution when using <code>Omen of Sinistral Necromancy</code> + <code>Ancient Jawbone</code></td>
+              <td><span class="tag tag-jade">Ideal If Same Price</span></td>
+            </tr>
+            <tr>
+              <td class="num">ilvl 83+</td>
+              <td>Unlocks highest-level affix brackets (including harder-to-whittle suffix levels)</td>
+              <td>Makes <code>Omen of Whittling</code> less clean if high-ilvl filler rolls; higher base price</td>
+              <td><span class="tag tag-amber">Don't Overpay</span> (Only buy at ≤ ilvl 81 ask)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-3" style="margin-top:1rem;">
+        <div class="panel" style="padding:0.95rem 1.05rem;">
+          <strong style="color:var(--gold-bright);font-size:0.86rem;">Skill Level Cap (2H Weapons)</strong>
+          <p style="font-size:0.8rem;color:var(--ash);margin:0.35rem 0 0;">
+            2H weapons cap at <strong>+5 to Melee Skills</strong>. This profit recipe deterministically lands
+            <strong>+3 to Level of all Attack Skills</strong> via <code>Perfect Essence of Battle</code> + <code>Omen of Dextral Crystallisation</code>.
+          </p>
+        </div>
+        <div class="panel" style="padding:0.95rem 1.05rem;">
+          <strong style="color:var(--gold-bright);font-size:0.86rem;">Multiplicative Quality (50% Cap)</strong>
+          <p style="font-size:0.8rem;color:var(--ash);margin:0.35rem 0 0;">
+            Weapon quality is <strong>multiplicative</strong> up to a <strong>50% hard cap</strong>. Standard craft finishes at 20% via
+            <code>Blacksmith's Whetstone</code>; <code>Essence of the Breach</code> adds a fractured <strong>+20% max quality</strong> on high-end pushes.
+          </p>
+        </div>
+        <div class="panel" style="padding:0.95rem 1.05rem;">
+          <strong style="color:var(--gold-bright);font-size:0.86rem;">Fracturing Orb 1.0 Rule</strong>
+          <p style="font-size:0.8rem;color:var(--ash);margin:0.35rem 0 0;">
+            <code>Fracturing Orb</code> requires <strong>4+ non-Desecrated fracturable mods</strong>. Because this sword holds a Desecrated prefix and crafted essence mods, do <em>not</em> plan around fracturing mid-craft.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Interactive Mid-Craft Decision Tree -->
+    <section id="coach">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">Section 04 · Interactive Mid-Craft Coach</span>
+          <h2>Step-by-Step Branching Decision Tree</h2>
+        </div>
+        <p class="sec-sub">Click what actually hit on your sword to get the exact next lever and bailout threshold.</p>
+      </div>
+
+      <div class="coach-shell">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.8rem;">
+          <div id="coachCrumbs" class="coach-progress" aria-live="polite"></div>
+          <div style="display:flex;gap:0.45rem;">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="coachBack()">&#8592; Back</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="coachReset()">Restart Tree</button>
+          </div>
+        </div>
+        <h3 id="coachTitle" class="coach-question"></h3>
+        <p id="coachBody" class="coach-body"></p>
+        <div id="coachChoices" class="coach-choices"></div>
+        <div id="coachThreshold" class="coach-threshold"></div>
+      </div>
+    </section>
+
+    <!-- 5. Step-by-Step Recipe -->
+    <section id="steps">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">Section 05 · Complete Field Execution</span>
+          <h2>The 6-Step Craft Walkthrough</h2>
+        </div>
+        <p class="sec-sub">Target layout — <strong>Prefixes:</strong> T1 %phys / flat phys (essence) / desecrated hybrid phys+acc. <strong>Suffixes:</strong> +3 attack skills (essence) / 2 strong rolls.</p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">1</span><h3>Upgrade to Rare: Greater Essence of Abrasion</h3></div>
+        <p style="margin:0;font-size:0.9rem;color:#e4ddd0;">
+          Apply <strong>Greater Essence of Abrasion</strong> (4 ex) to your magic ilvl 80+ T1 %phys (170%+) <strong>Tyrant Blade</strong> or <strong>Balanced Longsword</strong>.
+          It upgrades to rare and adds <strong>flat physical damage</strong> as a light-blue crafted mod. Verify the base is not fractured, corrupted, sanctified, or a bejewelled variant (no rune sockets).
+        </p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">2</span><h3>Desecrate the 3rd Prefix at the Well of Souls</h3></div>
+        <p style="margin:0 0 0.5rem;font-size:0.9rem;color:#e4ddd0;">
+          1) Activate <strong>Omen of Sinistral Necromancy</strong> (forces prefix). 2) Apply <strong>Ancient Jawbone</strong> (1,354 ex / 4.3 div; budget swap: <strong>Preserved Jawbone</strong>, 4 ex).
+          3) Bring the sword to the <strong>Well of Souls</strong>, activate <strong>Omen of Abyssal Echoes</strong> (763 ex / 2.4 div), and reveal — you get <strong>3 choices + a reroll to 3 more</strong>.
+        </p>
+        <p style="margin:0;font-size:0.86rem;color:var(--ash);">
+          <strong style="color:var(--gold-bright);">Pick order:</strong> (1) T1/T2 <strong>hybrid % Physical + Accuracy</strong> (most common good hit per cArn_), (2) T1/T2 flat <strong>Lightning</strong> or <strong>Fire</strong>, or T1 flat <strong>Cold</strong>, (3) anything else is a miss.
+          On a miss, <strong>only</strong> use <strong>Omen of Light</strong> (15.8 div) + <strong>Orb of Annulment</strong> if the sword already has an Attack Speed suffix. Omen of Light removes <em>only</em> the Desecrated mod, guaranteed.
+        </p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">3</span><h3>Socket Astrid's Creativity &amp; Add +3 Attack Skills</h3></div>
+        <p style="margin:0;font-size:0.9rem;color:#e4ddd0;">
+          The essence flat phys already occupies your single crafted-mod slot, so socket <strong>Astrid's Creativity</strong> (705 ex / 2.2 div) first to allow a <strong>2nd crafted mod</strong>.
+          It is <strong>permanent once socketed</strong> and you can only equip <strong>ONE</strong> item with it.
+          If the base's existing suffix is junk (mana on kill, stun buildup, light radius), run <strong>Omen of Dextral Crystallisation</strong> (86 ex) + <strong>Perfect Essence of Battle</strong> (55 ex) <em>now</em> to overwrite the junk suffix with <strong>+3 to Level of all Attack Skills</strong>.
+          If the suffix is good (Attack Speed, Crit Damage Bonus, Crit Chance), skip to Step 4 first and accept a ~1/3 risk later.
+        </p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">4</span><h3>Fill Suffixes: Omen of Greater Exaltation + Perfect Exalted Orb</h3></div>
+        <p style="margin:0;font-size:0.9rem;color:#e4ddd0;">
+          Activate <strong>Omen of Greater Exaltation</strong> (6 ex), then apply a <strong>Perfect Exalted Orb</strong> (668 ex / 2.1 div; budget swap: <strong>Greater Exalted Orb</strong>, 8.5 ex) to add 2 suffixes.
+          Priority suffixes: <strong>Attack Speed &gt; Crit Damage Bonus ≈ Crit Chance &gt; Physical Leech, Max Rage</strong>.
+          <strong>Reduced Attribute Requirements</strong> is a keeper for dual-wield 2H Master at Arms setups (Diztoh, cArn_).
+          If you skipped Battle in Step 3, run <strong>Omen of Dextral Crystallisation</strong> + <strong>Perfect Essence of Battle</strong> now.
+        </p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">5</span><h3>Suffix Repair (Only If Fewer Than 2 Good Suffixes)</h3></div>
+        <ul style="margin:0;padding-left:1.2rem;font-size:0.88rem;color:#e4ddd0;display:grid;gap:0.4rem;">
+          <li><strong>Omen of Whittling + Greater Chaos Orb</strong> (~3.9 div/try): rerolls the non-fractured mod with the <strong>lowest mod level</strong> (not lowest tier). <strong>Hover first</strong> — stop if it highlights a prefix or +3! Use <em>Greater</em> Chaos, not Perfect, so the new mod stays low-level and whittle-able again.</li>
+          <li><strong>Omen of Dextral Annulment + Orb of Annulment + Perfect Exalted Orb</strong> (~7.8 div): removes a random suffix and refills it. If it deletes +3, restore with Dextral Crystallisation + Perfect Essence of Battle.</li>
+          <li><strong>Bloodvial of Komaki</strong> (last step only; 1 reforge per item): reforges one chosen suffix into a fractured blood mark. For Eviscerate, <em>"Your Sand Disks are Vampiric" / "Trigger Blood Pool when your Sand Disks expire"</em> adds ~+10 div resale (ronarray).</li>
+        </ul>
+      </div>
+
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">6</span><h3>Finish Quality, Runes &amp; Divine Rolls</h3></div>
+        <p style="margin:0;font-size:0.9rem;color:#e4ddd0;">
+          Apply <strong>Blacksmith's Whetstone</strong> to reach 20% quality (up to 50% hard cap if pushing high-end with <code>Essence of the Breach</code>).
+          Socket <strong>2× Perfect Iron Rune</strong> (382 ex each; budget: <strong>Greater Iron Rune</strong>, 4 ex). Balanced Longsword gets a 3rd rune socket for Parry.
+          Use <strong>Divine Orb</strong> rolls only if %phys or flat phys rolled low on an 800+ candidate.
+        </p>
+      </div>
+
+      <div class="callout jade" style="margin-top:1rem;">
+        <strong>Dual-Wield Eviscerate Note:</strong> Only <strong>one</strong> equipped weapon can hold <strong>Astrid's Creativity</strong>.
+        For your second sword, skip <code>Greater Essence of Abrasion</code> so +3 is your sole crafted mod:
+        Magic base → <strong>Regal Orb</strong> (or Greater Regal Orb) → Step 2 (Desecrate) → Step 4 (fill suffixes) → <strong>Omen of Dextral Crystallisation</strong> + <strong>Perfect Essence of Battle</strong>.
+        If buying strictly for personal use, a 700+ pDPS +3 sword costs <strong>20–25 div</strong> on Trade2 — cheaper than crafting one on a Holy Longsword or Greatsword.
+      </div>
+    </section>
+
+    <!-- 6. Verified Regexes & Trade2 Links -->
+    <section id="regex">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">Section 06 · 0-False-Positive Tooling</span>
+          <h2>Verified Base-Hunting Stash Regex &amp; Trade2 Links</h2>
+        </div>
+        <p class="sec-sub">One-click copy regexes for stash/vendor sweeps plus direct Trade2 search and Currency Exchange URLs (Conquerors of Wraeclast).</p>
+      </div>
+
+      <div class="grid-2" id="regexGrid" style="margin-bottom:1.4rem;"></div>
+
+      <h3 style="font-family:var(--font-display);font-size:1.05rem;margin:0 0 0.7rem;color:var(--gold-bright);">Direct Trade2 Base Searches</h3>
+      <div class="grid-3" id="baseLinks" style="margin-bottom:1.4rem;"></div>
+
+      <h3 style="font-family:var(--font-display);font-size:1.05rem;margin:0 0 0.7rem;color:var(--jade);">Currency Exchange Levers (Live-Catalog Verified)</h3>
+      <div class="grid-3" id="exchangeLinks"></div>
+    </section>
+
+    <!-- 7. Checklist & Traps -->
+    <section id="checklist">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">Section 07 · Execution Safety</span>
+          <h2>Interactive Craft Session Checklist</h2>
+        </div>
+        <p class="sec-sub">Saved automatically in <code>localStorage</code> so you never brick a 28 div sword mid-session.</p>
+      </div>
+
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:0.85rem;">
+          <div>
+            <strong id="checkSummary" style="color:var(--gold-bright);font-size:0.9rem;">0 / 9 Complete</strong>
+            <div class="bar-track" style="width:220px;max-width:60vw;"><div id="checkBar" class="bar-fill" style="width:0%;background:var(--jade);"></div></div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="resetChecklist()">Reset Checklist</button>
+        </div>
+        <div id="checklistBody"></div>
+      </div>
+    </section>
+
+    <section id="traps">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">Section 08 · Protect Your Currency</span>
+          <h2>Common 1.0 Crafting Traps to Avoid</h2>
+        </div>
+        <p class="sec-sub">Every one of these mistakes routinely costs players 10–30 div on a single sword.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="trap-card">
+          <h4>1. Buying a Bejewelled / Fractured / Corrupted Base</h4>
+          <p>Bejewelled 2H sword variants have jewel sockets instead of rune sockets — you cannot socket <strong>Astrid's Creativity</strong> or <strong>Perfect Iron Rune</strong>. Always check Fractured: No, Corrupted: No, Sanctified: No.</p>
+        </div>
+        <div class="trap-card">
+          <h4>2. Using Omen of Light Without Attack Speed</h4>
+          <p>At ~15.8 div for <strong>Omen of Light</strong> plus ~7 div to re-desecrate (~23 div redo), repairing a sword with junk suffixes loses EV badly. Bail out and sell at 20–25 div or keep for Eviscerate.</p>
+        </div>
+        <div class="trap-card">
+          <h4>3. Using Perfect Chaos with Omen of Whittling</h4>
+          <p>Always pair <strong>Omen of Whittling</strong> with <strong>Greater Chaos Orb</strong> (not Perfect Chaos Orb) so a missed replacement stays low-level and remains the whittle target. And <strong>hover first</strong> — Whittling targets lowest <em>mod level</em>, not lowest tier.</p>
+        </div>
+        <div class="trap-card">
+          <h4>4. Dual-Wielding Two Astrid's Creativity Swords</h4>
+          <p><strong>Astrid's Creativity</strong> is permanent once socketed and strictly limited to <strong>one equipped item</strong>. Use the Regal Orb route on your off-hand Eviscerate sword.</p>
+        </div>
+        <div class="trap-card">
+          <h4>5. Trying to Fracturing Orb Too Early</h4>
+          <p>In PoE2 1.0, <strong>Fracturing Orb</strong> requires <strong>4+ non-Desecrated fracturable mods</strong>. Desecrated prefixes do not count, so this sword rarely qualifies mid-craft.</p>
+        </div>
+        <div class="trap-card">
+          <h4>6. Overpaying for a Greatsword Base</h4>
+          <p>Greatsword bases sit around 28–34 div (~2× a Tyrant Blade or Balanced Longsword). The finished resale gap does not recover the extra ~15 div base cost.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. Validation Sources -->
+    <section id="sources">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">Section 09 · Provenance</span>
+          <h2>Validation Sources (PoE2 1.0 / Dec 2026)</h2>
+        </div>
+        <p class="sec-sub">Cross-checked across 5 creator guides, live poe2scout / Trade2 prices, and the exile-mcp 1.0.0c rules engine.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Source</th>
+              <th>What It Validates</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><a href="https://www.youtube.com/watch?v=-Z25r_cGWcA" target="_blank" rel="noopener noreferrer">Arkk — "How To Craft Endgame 2-Hand Sword 750+ Damage and +3 Melee Skills"</a></td>
+              <td>Full endgame recipe, base ranking, Omen of Light repair, Whittling/Annul fixes, Astrid's warnings (~30 div non-Greatsword)</td>
+            </tr>
+            <tr>
+              <td><a href="https://www.youtube.com/watch?v=B-oH1AELjzM" target="_blank" rel="noopener noreferrer">ronarray — "How to Craft SWORD for Cyclone Duelist… 1.0"</a></td>
+              <td>Order confirmation; Omen of Light only with Attack Speed; ~1/3 Battle overwrite risk; Bloodvial of Komaki resale premium</td>
+            </tr>
+            <tr>
+              <td><a href="https://www.youtube.com/watch?v=2mrbDno6WT8" target="_blank" rel="noopener noreferrer">Diztoh — "How to Craft: 2H Swords in POE 2"</a></td>
+              <td>Battle-first on junk suffix, suffix filling, forged blood marks, reduced attribute requirements for dual 2H</td>
+            </tr>
+            <tr>
+              <td><a href="https://www.youtube.com/watch?v=kojdIeVmnG8" target="_blank" rel="noopener noreferrer">cArn_ — "How to Craft the BiS Sword for Eviscerate Duelist Build"</a></td>
+              <td>Eviscerate priority; hybrid %phys/acc is the easiest desecration hit; never start without a %phys base</td>
+            </tr>
+            <tr>
+              <td><a href="https://www.youtube.com/watch?v=eyBRx-0FBi4" target="_blank" rel="noopener noreferrer">Ghosded — "How To Budget Craft Early: 2H Sword Edition"</a></td>
+              <td>Budget T3 route, Preserved Jawbone swap, Eviscerate DPS comparison</td>
+            </tr>
+            <tr>
+              <td><code>exile-mcp</code> rules engine (1.0.0c) &amp; <code>data/live-catalog-1.0.json</code></td>
+              <td>Omen of Light removes only desecrated mods; Crystallisation picks the side; Whittling hits lowest mod level &amp; skips fractured; Fracturing Orb needs 4+ non-desecrated mods</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Exile MCP · PoE2 1.0.1 Conquerors of Wraeclast Field Manual · Live snapshot 2026-12-21 (317 ex per div)</span>
+    <span>Prices move fast — verify on Trade2 before buying bases or high-value omens.</span>
+  </footer>
+
+  <script>
+    // ---------- 1. Calculator ----------
+    const PRESETS = {
+      endgame: { exPerDiv: 317, baseDiv: 14, jawboneEx: 1354, echoesEx: 763, astridEx: 705, necroEx: 104, crystEx: 86, battleEx: 55, exaltEx: 668, ironRuneEx: 382, targetDiv: 44, bailoutDiv: 22, hitPct: 48, lightDiv: 15.8, includeRepair: false },
+      jackpot: { exPerDiv: 317, baseDiv: 14, jawboneEx: 1354, echoesEx: 763, astridEx: 705, necroEx: 104, crystEx: 86, battleEx: 55, exaltEx: 668, ironRuneEx: 382, targetDiv: 63, bailoutDiv: 25, hitPct: 24, lightDiv: 15.8, includeRepair: false },
+      repair:  { exPerDiv: 317, baseDiv: 14, jawboneEx: 1354, echoesEx: 763, astridEx: 705, necroEx: 104, crystEx: 86, battleEx: 55, exaltEx: 668, ironRuneEx: 382, targetDiv: 46, bailoutDiv: 22, hitPct: 72, lightDiv: 15.8, includeRepair: true },
+      budget:  { exPerDiv: 317, baseDiv: 1.5, jawboneEx: 4, echoesEx: 0, astridEx: 705, necroEx: 104, crystEx: 86, battleEx: 55, exaltEx: 8.5, ironRuneEx: 4, targetDiv: 1, bailoutDiv: 1, hitPct: 100, lightDiv: 15.8, includeRepair: false }
+    };
+
+    function val(id) {
+      const n = parseFloat(document.getElementById(id).value);
+      return Number.isFinite(n) ? Math.max(0, n) : 0;
+    }
+
+    function applyPreset(name, btn) {
+      const p = PRESETS[name];
+      if (!p) return;
+      document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      Object.entries(p).forEach(([k, v]) => {
+        const el = document.getElementById(k);
+        if (!el) return;
+        if (el.type === 'checkbox') el.checked = Boolean(v);
+        else el.value = v;
+      });
+      recalc();
+    }
+
+    function recalc() {
+      const exPerDiv = Math.max(1, val('exPerDiv'));
+      const baseDiv = val('baseDiv');
+      const jawboneEx = val('jawboneEx');
+      const echoesEx = val('echoesEx');
+      const astridEx = val('astridEx');
+      const necroEx = val('necroEx');
+      const crystEx = val('crystEx');
+      const battleEx = val('battleEx');
+      const exaltEx = val('exaltEx');
+      const ironRuneEx = val('ironRuneEx');
+      const targetDiv = val('targetDiv');
+      const bailoutDiv = val('bailoutDiv');
+      const hitPct = Math.min(100, Math.max(1, val('hitPct')));
+      const p = hitPct / 100;
+      const lightDiv = val('lightDiv');
+      const includeRepair = document.getElementById('includeRepair').checked;
+
+      // Include Greater Essence of Abrasion (4 ex) + Omen of Greater Exaltation (6 ex)
+      const coreKitEx = 4 + 6 + jawboneEx + echoesEx + astridEx + necroEx + crystEx + battleEx + exaltEx + (ironRuneEx * 2);
+      const coreKitDiv = coreKitEx / exPerDiv;
+      const repairDiv = includeRepair ? (lightDiv + (jawboneEx + echoesEx + necroEx) / exPerDiv) : 0;
+      const allInDiv = baseDiv + coreKitDiv + repairDiv;
+
+      const evSell = p * targetDiv + (1 - p) * bailoutDiv;
+      const evProfit = evSell - allInDiv;
+      const roi = allInDiv > 0 ? (evProfit / allInDiv) * 100 : 0;
+      const spread = targetDiv - bailoutDiv;
+      const beOdds = spread > 0 ? ((allInDiv - bailoutDiv) / spread) * 100 : 100;
+      const costPerHit = (allInDiv - (1 - p) * bailoutDiv) / p;
+
+      document.getElementById('outKit').textContent = `${coreKitDiv.toFixed(2)} div (${Math.round(coreKitEx).toLocaleString()} ex)`;
+      document.getElementById('outAllIn').textContent = `${allInDiv.toFixed(2)} div`;
+      document.getElementById('outEVSell').textContent = `${evSell.toFixed(2)} div`;
+
+      const profEl = document.getElementById('outEVProfit');
+      profEl.textContent = `${evProfit >= 0 ? '+' : ''}${evProfit.toFixed(2)} div`;
+      profEl.className = `v ${evProfit >= 2 ? 'jade' : evProfit >= -1 ? 'gold' : 'coral'}`;
+
+      const roiEl = document.getElementById('outROI');
+      roiEl.textContent = `${roi >= 0 ? '+' : ''}${roi.toFixed(1)}%`;
+      roiEl.className = `v ${roi >= 8 ? 'jade' : roi >= -4 ? 'gold' : 'coral'}`;
+
+      document.getElementById('outBE').textContent = spread <= 0 ? 'N/A' : `${Math.max(0, Math.min(100, beOdds)).toFixed(1)}%`;
+      document.getElementById('outCostPerHit').textContent = `${costPerHit.toFixed(1)} div`;
+      document.getElementById('outGapLabel').textContent = `vs ${targetDiv.toFixed(0)} div ask`;
+
+      const ratio = targetDiv > 0 ? Math.min(100, Math.max(8, (costPerHit / targetDiv) * 100)) : 100;
+      const bar = document.getElementById('outBar');
+      bar.style.width = `${ratio}%`;
+      bar.style.background = evProfit >= 2
+        ? 'linear-gradient(90deg, var(--gold), var(--jade))'
+        : evProfit >= -1
+        ? 'linear-gradient(90deg, var(--amber), var(--gold))'
+        : 'linear-gradient(90deg, var(--coral), #ff9c94)';
+
+      const banner = document.getElementById('verdictBanner');
+      const vText = document.getElementById('verdictText');
+      const vBadge = document.getElementById('verdictBadge');
+      if (evProfit >= 2) {
+        banner.className = 'verdict-banner verdict-craft';
+        vText.textContent = 'CRAFT — Positive EV';
+      } else if (evProfit >= -1) {
+        banner.className = 'verdict-banner verdict-marginal';
+        vText.textContent = 'MARGINAL — Shop Cheaper Base';
+      } else {
+        banner.className = 'verdict-banner verdict-buy';
+        vText.textContent = 'BUY — Better Than Crafting';
+      }
+      vBadge.textContent = `${evProfit >= 0 ? '+' : ''}${evProfit.toFixed(1)} div/craft`;
+
+      document.getElementById('outNote').textContent = evProfit >= 2
+        ? `At ${hitPct}% hit odds, you need only ${Math.max(0, beOdds).toFixed(1)}% to break even. Keep Tyrant/Balanced base purchases ≤ 15 div.`
+        : targetDiv <= 5
+        ? `Budget self-use craft: great for T15 leveling/Eviscerate, but do not craft for resale (finished market is ~1 div).`
+        : `At these inputs, buying the finished sword directly at ${targetDiv} div beats expected crafting cost (${costPerHit.toFixed(1)} div/hit).`;
+    }
+
+    // ---------- 2. Mid-Craft Decision Tree ----------
+    const COACH_NODES = {
+      start: {
+        crumb: 'Base Check',
+        title: 'Do you have a clean magic ilvl 80+ T1 %phys (170%+) Tyrant Blade or Balanced Longsword?',
+        body: 'Verify: Rarity Magic, not Fractured, not Corrupted, not Sanctified, and NOT a bejewelled (jewel-socket) variant. Apply Greater Essence of Abrasion (4 ex) to upgrade it to rare with crafted flat phys.',
+        threshold: 'Bailout Rule: Do NOT pay more than 15–18 div for Tyrant / Balanced, and skip Greatsword (28–34 div) for profit crafting.',
+        choices: [
+          { title: 'Yes — Rare with T1 %phys + flat phys', sub: 'Move to Step 2: Desecrate the 3rd prefix', next: 'desecrate' },
+          { title: 'No — I only have a T3 (135–157%) base', sub: 'Check the budget self-use branch', next: 'budget_end' }
+        ]
+      },
+      desecrate: {
+        crumb: 'Step 2 · Well of Souls',
+        title: 'After Sinistral Necromancy + Ancient Jawbone + Abyssal Echoes (6 choices), what did you hit?',
+        body: 'Pick priority: (1) T1/T2 hybrid % Physical + Accuracy, (2) T1/T2 flat Lightning or Fire, or T1 flat Cold. Anything else is a miss.',
+        threshold: 'Budget check: Total invested so far is ~21 div (base 14 div + Abrasion + Necromancy + Ancient Jawbone + Echoes).',
+        choices: [
+          { title: 'Hit T1–T2 Hybrid Phys or T1–T2 Flat Ele!', sub: 'Prefix trio locked — proceed to suffixes', next: 'suffix_check' },
+          { title: 'Missed / Low-tier Desecration', sub: 'Decide: Omen of Light redo vs bailout', next: 'miss_check' }
+        ]
+      },
+      miss_check: {
+        crumb: 'Repair vs Bailout',
+        title: 'Does the sword ALREADY have a good Attack Speed suffix?',
+        body: 'Omen of Light (~15.8 div) + Orb of Annulment + re-desecration costs ~23 div. It is only worth repairing a missed prefix when you already hold an Attack Speed suffix.',
+        threshold: 'Hard Bailout Threshold: If NO Attack Speed suffix exists, STOP. Finish cheaply with Greater Exalted Orb and list at 20–25 div (or keep for Eviscerate).',
+        choices: [
+          { title: 'Yes — Attack Speed suffix is already present', sub: 'Omen of Light + Annulment removes ONLY desecrated mod', next: 'repair_end' },
+          { title: 'No — Suffix is junk or missing', sub: 'Bail out & protect your remaining div', next: 'bailout_end' }
+        ]
+      },
+      suffix_check: {
+        crumb: 'Step 3 · Astrid + Battle',
+        title: 'Is the sword’s existing suffix junk (mana on kill, stun buildup, light radius) or good?',
+        body: 'Socket Astrid’s Creativity (705 ex) first to unlock a 2nd crafted mod. Permanent once socketed; max 1 equipped item with it.',
+        threshold: 'Risk check: Doing Perfect Essence of Battle FIRST on a junk suffix guarantees +3 Attack Skills with 0% risk to good suffixes.',
+        choices: [
+          { title: 'Junk suffix', sub: 'Run Dextral Crystallisation + Perfect Essence of Battle NOW', next: 'fill_suffixes' },
+          { title: 'Good suffix (AS% / Crit Multi / Crit)', sub: 'Skip Battle for now; fill suffixes first (~1/3 overwrite risk later)', next: 'fill_suffixes_late' }
+        ]
+      },
+      fill_suffixes: {
+        crumb: 'Step 4 · Exalt Suffixes',
+        title: 'Activate Omen of Greater Exaltation + Perfect Exalted Orb. Did you land ≥ 1–2 strong suffixes?',
+        body: 'Good suffixes: Attack Speed > Crit Damage Bonus ≈ Crit Chance > Physical Leech, Max Rage, or Reduced Attribute Requirements (for dual-wield 2H).',
+        threshold: 'Checkpoint: If you hit Attack Speed + solid Crit/Rage, finish immediately — you are in the 35–70 div bracket.',
+        choices: [
+          { title: 'Yes — Strong suffixes landed!', sub: 'Finish Whetstones + 2× Perfect Iron Rune', next: 'win_end' },
+          { title: 'Dead suffix(es) — want to fix', sub: 'Choose Whittling, Dextral Annul, or Bloodvial of Komaki', next: 'fix_suffix' }
+        ]
+      },
+      fill_suffixes_late: {
+        crumb: 'Step 4b · Late Battle',
+        title: 'Fill suffixes with Greater Exaltation + Perfect Exalted Orb, then run Dextral Crystallisation + Perfect Essence of Battle.',
+        body: 'Accept the ~1/3 chance Battle replaces your good suffix. Afterward, inspect the 2 remaining suffixes.',
+        threshold: 'Profit check: If Battle keeps Attack Speed, list at 35–50 div (or 57–70 div if 820+ pDPS).',
+        choices: [
+          { title: 'Kept good suffix(es)!', sub: 'Finish Whetstones + Runes & price-check', next: 'win_end' },
+          { title: 'Ate the good suffix / dead roll', sub: 'See safe suffix repair options', next: 'fix_suffix' }
+        ]
+      },
+      fix_suffix: {
+        crumb: 'Step 5 · Suffix Repair',
+        title: 'Pick your suffix repair lever based on mod levels and budget:',
+        body: '1) Omen of Whittling + Greater Chaos Orb (~3.9 div/try) — ALWAYS hover first! Never use Perfect Chaos. 2) Omen of Dextral Annulment + Orb of Annulment + Perfect Exalted Orb (~7.8 div). 3) Bloodvial of Komaki (last step only; 1 reforge per item, fractured blood mark).',
+        threshold: 'Stop Rule: Cap suffix repairs at 2–3 tries max unless the weapon is already 800+ pDPS potential.',
+        choices: [
+          { title: 'Fixed! Ready to finish', sub: 'Quality + Iron Runes + Divine Orb check', next: 'win_end' },
+          { title: 'Missed repair budget', sub: 'Bail out at 20–25 div floor', next: 'bailout_end' }
+        ]
+      },
+      win_end: {
+        crumb: 'Finish & Sell',
+        title: 'Craft Complete — Quality, Runes & Price Check',
+        body: 'Apply Blacksmith’s Whetstone to 20% quality, socket 2× Perfect Iron Rune (3rd socket Parry on Balanced Longsword), Divine Orb low %phys/flat rolls if 800+ capable, and list in the 35–50 div (750+ w/ AS%) or 57–70 div (820+) bracket.',
+        threshold: 'Expected profit: +7 to +40 div over ~28 div all-in cost.',
+        choices: [{ title: 'Start another sword', sub: 'Reset decision tree', next: 'start' }]
+      },
+      repair_end: {
+        crumb: 'Redo Desecration',
+        title: 'Use Omen of Light + Orb of Annulment, then repeat Step 2',
+        body: 'Omen of Light guarantees only the Desecrated mod is removed. Re-apply Omen of Sinistral Necromancy + Ancient Jawbone + Omen of Abyssal Echoes at the Well of Souls.',
+        threshold: 'Cost added: ~23 div. Only do once — if it misses a second time, bail out.',
+        choices: [{ title: 'Back to Step 2 Reveal', sub: 'Evaluate the new 6 reveal choices', next: 'desecrate' }]
+      },
+      bailout_end: {
+        crumb: 'Bailout',
+        title: 'Bail Out — Cut Losses Cleanly',
+        body: 'Skip Omen of Light, finish suffixes cheaply with Greater Exalted Orb (8.5 ex) and Greater Iron Rune (4 ex), and list around 20–25 div (700–749 pDPS) or keep for your own Eviscerate character.',
+        threshold: 'Discipline saves bankroll: refusing bad 23 div redos is what keeps this craft +EV long term.',
+        choices: [{ title: 'Restart Tree', sub: 'Evaluate next base', next: 'start' }]
+      },
+      budget_end: {
+        crumb: 'Budget Self-Use',
+        title: 'Budget Leveling Route (~4 div total, 550–650 pDPS)',
+        body: 'Greater Essence of Abrasion → Omen of Sinistral Necromancy + Preserved Jawbone (4 ex) → Omen of Greater Exaltation + Greater Exalted Orb (8.5 ex). Plenty for T15 maps.',
+        threshold: 'Do NOT craft T3 bases for resale — finished market is ~1 div.',
+        choices: [{ title: 'Restart Tree', sub: 'Switch to T1 profit craft', next: 'start' }]
+      }
+    };
+
+    let coachHistory = ['start'];
+    function renderCoach() {
+      const id = coachHistory[coachHistory.length - 1];
+      const node = COACH_NODES[id];
+      document.getElementById('coachCrumbs').innerHTML = coachHistory.map(k => `<span class="crumb">${COACH_NODES[k].crumb}</span>`).join('');
+      document.getElementById('coachTitle').textContent = node.title;
+      document.getElementById('coachBody').textContent = node.body;
+      document.getElementById('coachThreshold').textContent = node.threshold;
+      document.getElementById('coachChoices').innerHTML = node.choices.map(c => `
+        <button type="button" class="choice-card" onclick="coachGo('${c.next}')">
+          <span class="c-title">${c.title}</span>
+          <span class="c-sub">${c.sub}</span>
+        </button>
+      `).join('');
+    }
+    function coachGo(next) {
+      if (next === 'start' && coachHistory.length > 1) coachHistory = ['start'];
+      else coachHistory.push(next);
+      renderCoach();
+    }
+    function coachBack() {
+      if (coachHistory.length > 1) { coachHistory.pop(); renderCoach(); }
+    }
+    function coachReset() { coachHistory = ['start']; renderCoach(); }
+
+    // ---------- 3. Regex & Trade2 Links ----------
+    const REGEXES = [
+      { label: 'Stash: Magic T1 %Phys 2H Sword Bases', meta: 'High-tier hunt · check 170%+', rx: '"Tyrant Blade|Balanced Longsword" "1[7-9]\\d% increased Physical"' },
+      { label: 'Exclude Corrupted / Fractured / Sanctified', meta: 'Safety check regex', rx: '"!Corrupted|Fractured|Sanctified|Bejewelled"' },
+      { label: 'Highlight +3 Attack Skills Finished Swords', meta: 'Resale & comp scan', rx: '"\\+3 to Level of all Attack Skills"' },
+      { label: 'Stash: Core Craft Kit Omen Sweep', meta: 'Quick tab grab', rx: '"Necromancy|Abyssal Echoes|Crystallisation|Greater Exaltation|Whittling|Omen of Light"' }
+    ];
+
+    function renderRegexes() {
+      document.getElementById('regexGrid').innerHTML = REGEXES.map((r, i) => `
+        <div class="panel" style="padding:0.95rem 1.05rem;">
+          <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-bottom:0.42rem;">
+            <strong style="font-size:0.86rem;color:#fbf3e6;">${r.label}</strong>
+            <span class="tag tag-jade">${r.meta}</span>
+          </div>
+          <div class="regex-box">
+            <code class="regex-str" id="rx-${i}"></code>
+            <button type="button" class="copy-btn" onclick="copyText(${i}, this)">Copy</button>
+          </div>
+        </div>
+      `).join('');
+      REGEXES.forEach((r, i) => { document.getElementById(`rx-${i}`).textContent = r.rx; });
+    }
+
+    function copyText(i, btn) {
+      const txt = REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove();
+      });
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
+    const BASE_LINKS = [
+      { title: 'Magic 2H Sword, T1 170%+ %Phys', desc: 'Filter: Magic, Fractured No, Corrupted No, Sanctified No.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22weapon.twosword%22%7D%2C%22rarity%22%3A%7B%22option%22%3A%22magic%22%7D%2C%22ilvl%22%3A%7B%22min%22%3A80%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%2C%22fractured_item%22%3A%7B%22option%22%3A%22false%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Tyrant Blade (Magic, ilvl 80+)', desc: 'Target ≤ 15 div. Intimidate implicit; strong 820+ base.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Tyrant%20Blade%22%2C%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22rarity%22%3A%7B%22option%22%3A%22magic%22%7D%2C%22ilvl%22%3A%7B%22min%22%3A80%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%2C%22fractured_item%22%3A%7B%22option%22%3A%22false%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Balanced Longsword (Magic, ilvl 80+)', desc: 'Target ≤ 15–16 div. Built-in Parry & 3 rune sockets.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22type%22%3A%22Balanced%20Longsword%22%2C%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22rarity%22%3A%7B%22option%22%3A%22magic%22%7D%2C%22ilvl%22%3A%7B%22min%22%3A80%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%2C%22fractured_item%22%3A%7B%22option%22%3A%22false%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' }
+    ];
+
+    const EXCHANGE_LINKS = [
+      { title: 'Ancient Jawbone ↔ div', desc: '~1,354 ex (4.3 div)', slug: 'ancient-jawbone', have: 'divine' },
+      { title: 'Omen of Abyssal Echoes ↔ div', desc: '~763 ex (2.4 div)', slug: 'omen-of-abyssal-echoes', have: 'divine' },
+      { title: "Astrid's Creativity ↔ div", desc: '~705 ex (2.2 div)', slug: 'astrids-creativity', have: 'divine' },
+      { title: 'Omen of Light ↔ div', desc: '~15.8 div (repair only w/ AS%)', slug: 'omen-of-light', have: 'divine' },
+      { title: 'Perfect Exalted Orb ↔ div', desc: '~668 ex (2.1 div)', slug: 'perfect-exalted-orb', have: 'divine' },
+      { title: 'Perfect Iron Rune ↔ ex', desc: '~382 ex each (need 2×)', slug: 'perfect-iron-rune', have: 'exalted' },
+      { title: 'Omen of Sinistral Necromancy ↔ ex', desc: '~104 ex (forces prefix)', slug: 'omen-of-sinistral-necromancy', have: 'exalted' },
+      { title: 'Omen of Dextral Crystallisation ↔ ex', desc: '~86 ex (replaces suffix)', slug: 'omen-of-dextral-crystallisation', have: 'exalted' },
+      { title: 'Perfect Essence of Battle ↔ ex', desc: '~55 ex (+3 Attack Skills)', slug: 'perfect-essence-of-battle', have: 'exalted' },
+      { title: 'Omen of Whittling ↔ div', desc: 'Lowest mod level reroll', slug: 'omen-of-whittling', have: 'divine' },
+      { title: 'Omen of Dextral Annulment ↔ div', desc: 'Suffix annul repair kit', slug: 'omen-of-dextral-annulment', have: 'divine' },
+      { title: 'Essence of the Breach ↔ ex', desc: '+20% max quality (50% cap)', slug: 'essence-of-the-breach', have: 'exalted' }
+    ].map(item => ({
+      title: item.title,
+      desc: item.desc,
+      url: `https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=${encodeURIComponent(JSON.stringify({ exchange: { status: { option: 'online' }, want: [item.slug], have: [item.have] } }))}`
+    }));
+
+    function renderLinks(id, list, cls) {
+      document.getElementById(id).innerHTML = list.map(it => `
+        <div class="trade-card">
+          <div>
+            <h4>${it.title}</h4>
+            <p>${it.desc}</p>
+          </div>
+          <a class="trade-link ${cls}" href="${it.url}" target="_blank" rel="noopener noreferrer">
+            <span>Open on Trade2</span><span aria-hidden="true">&#8599;</span>
+          </a>
+        </div>
+      `).join('');
+    }
+
+    // ---------- 4. Checklist (localStorage) ----------
+    const CHECK_KEY = 'exile_mcp_2h_sword_checklist_v1';
+    const CHECK_ITEMS = [
+      { title: '1. Verify clean Magic base (ilvl 80+, T1 170%+ %phys)', desc: 'Tyrant Blade or Balanced Longsword, Fractured: No, Corrupted: No, NOT bejewelled.' },
+      { title: '2. Upgrade to Rare with Greater Essence of Abrasion', desc: 'Locks crafted flat physical prefix alongside T1 %phys.' },
+      { title: '3. Activate Omen of Sinistral Necromancy + Ancient Jawbone', desc: 'Forces the Desecrated mod onto your 3rd prefix slot.' },
+      { title: '4. Reveal at Well of Souls with Omen of Abyssal Echoes', desc: 'Inspect all 6 choices. Pick T1–T2 hybrid %phys/acc or T1–T2 flat fire/lightning (or T1 cold).' },
+      { title: '5. On miss: check Attack Speed suffix before spending Omen of Light', desc: 'No AS%? Bail out at 20–25 div floor.' },
+      { title: '6. Socket Astrid’s Creativity before Battle Essence', desc: 'Permanent, max 1 equipped item with it. Allows 2nd crafted mod.' },
+      { title: '7. Fill suffixes (Greater Exaltation + Perfect Exalted Orb)', desc: 'Battle FIRST if suffix is junk; Battle LAST if base suffix is AS%/Crit.' },
+      { title: '8. Repair only if needed (hover before Whittling!)', desc: 'Use Greater Chaos Orb (never Perfect) with Omen of Whittling. Bloodvial of Komaki strictly last.' },
+      { title: '9. Whetstones to 20% quality + 2× Perfect Iron Rune + price-check', desc: 'Compare finished pDPS & AS% against Section 1 tiers before listing.' }
+    ];
+
+    function loadChecks() {
+      try { return JSON.parse(localStorage.getItem(CHECK_KEY) || '{}'); } catch { return {}; }
+    }
+    function saveChecks(state) {
+      try { localStorage.setItem(CHECK_KEY, JSON.stringify(state)); } catch {}
+    }
+    function renderChecklist() {
+      const state = loadChecks();
+      const doneCount = CHECK_ITEMS.filter((_, i) => state[i]).length;
+      document.getElementById('checkSummary').textContent = `${doneCount} / ${CHECK_ITEMS.length} Complete`;
+      document.getElementById('checkBar').style.width = `${(doneCount / CHECK_ITEMS.length) * 100}%`;
+      document.getElementById('checklistBody').innerHTML = CHECK_ITEMS.map((it, i) => `
+        <label class="check-item ${state[i] ? 'done' : ''}">
+          <input type="checkbox" ${state[i] ? 'checked' : ''} onchange="toggleCheck(${i}, this.checked)" />
+          <span><span class="ci-title">${it.title}</span><span class="ci-desc">${it.desc}</span></span>
+        </label>
+      `).join('');
+    }
+    function toggleCheck(i, checked) {
+      const state = loadChecks();
+      state[i] = checked;
+      saveChecks(state);
+      renderChecklist();
+    }
+    function resetChecklist() {
+      saveChecks({});
+      renderChecklist();
+    }
+
+    // Boot
+    recalc();
+    renderCoach();
+    renderRegexes();
+    renderLinks('baseLinks', BASE_LINKS, 'gold');
+    renderLinks('exchangeLinks', EXCHANGE_LINKS, 'jade');
+    renderChecklist();
+  </script>
+
+</body>
+</html>

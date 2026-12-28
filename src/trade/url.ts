@@ -644,6 +644,8 @@ export interface Trade2StatDictionaryEntry {
   sanctumId?: string;
   text: string;
   aliases?: readonly string[];
+  /** Aliases whose wording has the opposite sign from `text` (e.g. "fewer" vs "additional"); `min`/`max` are swapped and negated. */
+  negatedAliases?: readonly string[];
 }
 
 /**
@@ -2033,6 +2035,12 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     text: "Projectiles have #% chance for an additional Projectile when Forking",
     aliases: ["chance for an additional projectile when forking", "additional projectile when forking"],
   },
+  {
+    id: "explicit.stat_2267564181",
+    text: "Require # additional enemies to be Surrounded",
+    aliases: ["require additional enemies to be surrounded"],
+    negatedAliases: ["require # fewer enemies to be surrounded", "fewer enemies to be surrounded"],
+  },
 ];
 
 const TRADE2_STAT_ID_RE =
@@ -2074,6 +2082,7 @@ function tokenizeStat(folded: string): string[] {
 
 const EXACT_STAT_MAP = new Map<string, Trade2StatDictionaryEntry>();
 const ALIAS_STAT_MAP = new Map<string, Trade2StatDictionaryEntry>();
+const NEGATED_ALIAS_STAT_MAP = new Map<string, Trade2StatDictionaryEntry>();
 const STAT_TOKENS: Array<{ entry: Trade2StatDictionaryEntry; folded: string; tokens: Set<string> }> = [];
 
 for (const entry of POE2_TRADE2_STAT_ENTRIES) {
@@ -2086,6 +2095,12 @@ for (const entry of POE2_TRADE2_STAT_ENTRIES) {
     const foldedAlias = foldStatText(alias);
     if (!ALIAS_STAT_MAP.has(foldedAlias)) {
       ALIAS_STAT_MAP.set(foldedAlias, entry);
+    }
+  }
+  for (const alias of entry.negatedAliases ?? []) {
+    const foldedAlias = foldStatText(alias);
+    if (!NEGATED_ALIAS_STAT_MAP.has(foldedAlias)) {
+      NEGATED_ALIAS_STAT_MAP.set(foldedAlias, entry);
     }
   }
 }
@@ -2412,6 +2427,8 @@ export interface StatResolutionResult {
   text: string;
   matchType: "id" | "exact" | "alias" | "fuzzy";
   scope?: "local" | "global";
+  /** True when matched via an opposite-sign alias so callers swap/negate min, max, and weight bounds. */
+  negated?: boolean;
 }
 
 /**
@@ -2506,6 +2523,14 @@ export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): Stat
     const id = applyStatDomainOverride(baseId, domain);
     const scope = resolveCritScope(alias, baseId, trimmed, ctx);
     return { id, text: alias.text, matchType: "alias", ...(scope ? { scope } : {}) };
+  }
+
+  const negatedAlias = NEGATED_ALIAS_STAT_MAP.get(folded);
+  if (negatedAlias) {
+    const baseId = pickEntryId(negatedAlias, trimmed, ctx);
+    const id = applyStatDomainOverride(baseId, domain);
+    const scope = resolveCritScope(negatedAlias, baseId, trimmed, ctx);
+    return { id, text: negatedAlias.text, matchType: "alias", ...(scope ? { scope } : {}), negated: true };
   }
 
   const dynamicHits = DYNAMIC_STATS_MAP.get(folded);
@@ -2696,9 +2721,13 @@ function toStatFilter(
   }
 
   const nestedVal = e.value && typeof e.value === "object" ? (e.value as Record<string, unknown>) : undefined;
-  const min = parseFiniteNum(e.min ?? nestedVal?.min) ?? optionStatMinFromText(resolved, rawIdentifier);
-  const max = parseFiniteNum(e.max ?? nestedVal?.max);
-  const weight = parseFiniteNum(e.weight ?? nestedVal?.weight);
+  const rawMin = parseFiniteNum(e.min ?? nestedVal?.min) ?? optionStatMinFromText(resolved, rawIdentifier);
+  const rawMax = parseFiniteNum(e.max ?? nestedVal?.max);
+  const rawWeight = parseFiniteNum(e.weight ?? nestedVal?.weight);
+  const neg = (n: number) => (n === 0 ? 0 : -n);
+  const min = resolved.negated ? (rawMax !== undefined ? neg(rawMax) : undefined) : rawMin;
+  const max = resolved.negated ? (rawMin !== undefined ? neg(rawMin) : undefined) : rawMax;
+  const weight = resolved.negated ? (rawWeight !== undefined ? neg(rawWeight) : undefined) : rawWeight;
 
   const value: Record<string, number> = {};
   if (min !== undefined) value.min = min;

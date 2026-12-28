@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { lookupEntity, type EntityLookupInput } from "./entities.js";
+import {
+  lookupEntity,
+  normalizeEntityKind,
+  type EntityLookupInput,
+} from "./entities.js";
 import { KnowledgeQueryError } from "./search.js";
 
 const baseInput: EntityLookupInput = { kind: "base", query: "wand" };
@@ -133,9 +137,12 @@ describe("lookupEntity errors", () => {
   });
 
   it("rejects unknown kind", () => {
-    expect(() => lookupEntity({ kind: "item" as any, query: "ring" })).toThrow(
-      KnowledgeQueryError,
-    );
+    expect(() =>
+      lookupEntity({ kind: "flask_recipe" as any, query: "ring" }),
+    ).toThrow(KnowledgeQueryError);
+    expect(() =>
+      lookupEntity({ kind: "flask_recipe" as any, query: "ring" }),
+    ).toThrow(/base, unique, gem, mod, or all/);
   });
 
   it("throws instead of returning an arbitrary slice on no match", () => {
@@ -148,5 +155,96 @@ describe("lookupEntity errors", () => {
     expect(() =>
       lookupEntity({ kind: "gem", query: "__definitely_not_a_gem__" }),
     ).toThrow(KnowledgeQueryError);
+    expect(() =>
+      lookupEntity({ kind: "all", query: "__definitely_not_anything__" }),
+    ).toThrow(/base_type/);
+  });
+});
+
+describe("normalizeEntityKind and aliases", () => {
+  it("normalizes plurals, whitespace, case, and common LLM synonyms", () => {
+    expect(normalizeEntityKind("BASE")).toBe("base");
+    expect(normalizeEntityKind("  bases  ")).toBe("base");
+    expect(normalizeEntityKind("base_item")).toBe("base");
+    expect(normalizeEntityKind("base-type")).toBe("base");
+    expect(normalizeEntityKind("basetype")).toBe("base");
+    expect(normalizeEntityKind("item")).toBe("base");
+    expect(normalizeEntityKind("item_base")).toBe("base");
+
+    expect(normalizeEntityKind("uniques")).toBe("unique");
+    expect(normalizeEntityKind("Unique Item")).toBe("unique");
+
+    expect(normalizeEntityKind("gems")).toBe("gem");
+    expect(normalizeEntityKind("skill")).toBe("gem");
+    expect(normalizeEntityKind("skills")).toBe("gem");
+    expect(normalizeEntityKind("support")).toBe("gem");
+    expect(normalizeEntityKind("supports")).toBe("gem");
+    expect(normalizeEntityKind("support_gem")).toBe("gem");
+    expect(normalizeEntityKind("skill_gem")).toBe("gem");
+    expect(normalizeEntityKind("active_gem")).toBe("gem");
+
+    expect(normalizeEntityKind("mods")).toBe("mod");
+    expect(normalizeEntityKind("modifier")).toBe("mod");
+    expect(normalizeEntityKind("modifiers")).toBe("mod");
+    expect(normalizeEntityKind("affix")).toBe("mod");
+    expect(normalizeEntityKind("affixes")).toBe("mod");
+    expect(normalizeEntityKind("stat")).toBe("mod");
+    expect(normalizeEntityKind("stats")).toBe("mod");
+  });
+
+  it("maps omitted, empty, all, and any to 'all'", () => {
+    expect(normalizeEntityKind(undefined)).toBe("all");
+    expect(normalizeEntityKind(null)).toBe("all");
+    expect(normalizeEntityKind("")).toBe("all");
+    expect(normalizeEntityKind("   ")).toBe("all");
+    expect(normalizeEntityKind("all")).toBe("all");
+    expect(normalizeEntityKind("ANY")).toBe("all");
+  });
+
+  it("returns undefined for genuinely unrecognized or non-string kinds", () => {
+    expect(normalizeEntityKind("flask_recipe")).toBeUndefined();
+    expect(normalizeEntityKind(123)).toBeUndefined();
+    expect(normalizeEntityKind({})).toBeUndefined();
+  });
+
+  it("supports alias lookups end-to-end", () => {
+    const out = lookupEntity({ kind: "item" as any, query: "adherent bow" });
+    expect(out.kind).toBe("base");
+    expect(out.results[0].name).toBe("Adherent Bow");
+
+    const gemOut = lookupEntity({
+      kind: "active_gem" as any,
+      query: "abyssal apparition",
+    });
+    expect(gemOut.kind).toBe("gem");
+    expect(gemOut.results[0].name).toBe("Abyssal Apparition");
+
+    const modOut = lookupEntity({
+      kind: "affixes" as any,
+      base_type: "Body Armours (DEX)",
+      query: "dexterity",
+      side: "suffix",
+      limit: 1,
+    });
+    expect(modOut.kind).toBe("mod");
+    expect(modOut.count).toBe(1);
+  });
+
+  it("searches across base, unique, and gem when kind is omitted or 'all'", () => {
+    const out = lookupEntity({ query: "ring", limit: 50 });
+    expect(out.kind).toBe("all");
+    const kinds = new Set(out.results.map((r) => r.kind));
+    expect(kinds.has("base") || kinds.has("unique")).toBe(true);
+    expect(out.count).toBeGreaterThan(0);
+
+    const withMod = lookupEntity({
+      kind: "all",
+      base_type: "Body Armours (DEX)",
+      query: "dexterity",
+      limit: 20,
+    });
+    expect(withMod.kind).toBe("all");
+    expect(withMod.results.some((r) => r.kind === "mod")).toBe(true);
+    expect(withMod.provenance).toContain("mod-pools-1.0.json.gz");
   });
 });

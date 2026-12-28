@@ -8,6 +8,63 @@ import { validateSupportGemTier } from "./supportTiers.js";
 
 export type EntityKind = "base" | "unique" | "gem" | "mod";
 
+export type EntityKindQuery = EntityKind | "all";
+
+const ENTITY_KIND_ALIASES: Record<string, EntityKindQuery> = {
+  base: "base",
+  bases: "base",
+  base_item: "base",
+  base_items: "base",
+  base_type: "base",
+  base_types: "base",
+  basetype: "base",
+  basetypes: "base",
+  item: "base",
+  items: "base",
+  item_base: "base",
+  item_bases: "base",
+  unique: "unique",
+  uniques: "unique",
+  unique_item: "unique",
+  unique_items: "unique",
+  gem: "gem",
+  gems: "gem",
+  skill: "gem",
+  skills: "gem",
+  support: "gem",
+  supports: "gem",
+  support_gem: "gem",
+  support_gems: "gem",
+  skill_gem: "gem",
+  skill_gems: "gem",
+  active_gem: "gem",
+  active_gems: "gem",
+  mod: "mod",
+  mods: "mod",
+  modifier: "mod",
+  modifiers: "mod",
+  affix: "mod",
+  affixes: "mod",
+  stat: "mod",
+  stats: "mod",
+  all: "all",
+  any: "all",
+};
+
+/**
+ * Normalizes a raw `kind` argument into a canonical `EntityKind` or `"all"`.
+ * Accepts case-insensitive plurals, whitespace/hyphen variants, and common
+ * synonyms. Omitted/empty values map to `"all"`. Returns `undefined` when the
+ * value is genuinely unrecognized.
+ */
+export function normalizeEntityKind(raw: unknown): EntityKindQuery | undefined {
+  if (raw === undefined || raw === null) return "all";
+  if (typeof raw !== "string") return undefined;
+  const key = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (key === "") return "all";
+  return ENTITY_KIND_ALIASES[key];
+}
+
 export type EntityInfluenceFilter =
   | "all"
   | "base"
@@ -17,7 +74,7 @@ export type EntityInfluenceFilter =
   | "ulaman";
 
 export interface EntityLookupInput {
-  kind: EntityKind;
+  kind?: EntityKindQuery;
   query: string;
   ilvl?: number;
   side?: "prefix" | "suffix" | "all";
@@ -76,7 +133,7 @@ export interface ModLookup {
 export type EntityLookup = BaseLookup | UniqueLookup | GemLookup | ModLookup;
 
 export interface EntityLookupOutput {
-  kind: EntityKind;
+  kind: EntityKindQuery;
   query: string;
   count: number;
   total: number;
@@ -169,7 +226,13 @@ const MOD_POOLS_PROVENANCE =
  * nothing matches.
  */
 export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
-  const { kind, query, ilvl, side, influence, limit, base_type } = input;
+  const { query, ilvl, side, influence, limit, base_type } = input;
+  const kind = normalizeEntityKind(input.kind);
+  if (!kind) {
+    throw new KnowledgeQueryError(
+      `poe2_entity: unknown kind "${String(input.kind)}". Must be one of base, unique, gem, mod, or all (aliases like bases, uniques, gems, mods, item, skill, support, affix, modifier, stat are also accepted).`,
+    );
+  }
   const tokens = tokenize(query);
   if (tokens.length === 0) {
     throw new KnowledgeQueryError("poe2_entity: query must not be empty.");
@@ -202,15 +265,17 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
 
   const pack = loadEntitiesPack10();
   let matches: EntityLookup[] = [];
+  let includedMods = false;
 
-  if (kind === "base") {
+  if (kind === "base" || kind === "all") {
     for (const b of pack.bases) {
       const haystack = `${b.n} ${b.c}`.toLowerCase();
       if (!matchesAll(haystack, tokens)) continue;
       if (ilvl !== undefined && b.l > ilvl) continue;
       matches.push(mapBase(b));
     }
-  } else if (kind === "unique") {
+  }
+  if (kind === "unique" || kind === "all") {
     for (const u of pack.uniques) {
       const haystack = `${u.n} ${u.b ?? ""} ${u.c ?? ""} ${u.m.join(" ")}`
         .toLowerCase();
@@ -218,16 +283,31 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
       if (ilvl !== undefined && u.l !== undefined && u.l > ilvl) continue;
       matches.push(mapUnique(u));
     }
-  } else if (kind === "gem") {
+  }
+  if (kind === "gem" || kind === "all") {
     for (const g of pack.gems) {
       const haystack = `${g.n} ${g.t} ${g.g.join(" ")}`.toLowerCase();
       if (!matchesAll(haystack, tokens)) continue;
       matches.push(mapGem(g));
     }
-  } else {
-    throw new KnowledgeQueryError(
-      `poe2_entity: unknown kind "${kind}". Use base, unique, gem, or mod.`,
-    );
+  }
+  if (kind === "all" && base_type) {
+    try {
+      const modResult = inspectModPool({
+        base_type,
+        side: side === "all" ? undefined : side,
+        ilvl,
+        influence,
+        query,
+        limit: maxResults,
+      });
+      if (modResult.mods.length > 0) {
+        includedMods = true;
+        matches.push(...modResult.mods.map(mapMod));
+      }
+    } catch {
+      // Ignore mod-pool errors during cross-kind search so base/unique/gem matches still return.
+    }
   }
 
   matches.sort((a, b) =>
@@ -235,6 +315,13 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
   );
   const results = matches.slice(0, maxResults);
   if (results.length === 0) {
+    if (kind === "all") {
+      throw new KnowledgeQueryError(
+        base_type
+          ? `poe2_entity: no base, unique, gem, or mod matched query "${query}".`
+          : `poe2_entity: no base, unique, or gem matched query "${query}". (Pass base_type to also search mod tiers.)`,
+      );
+    }
     throw new KnowledgeQueryError(
       `poe2_entity: no ${kind} matched query "${query}".`,
     );
@@ -245,6 +332,8 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
     count: results.length,
     total: matches.length,
     results,
-    provenance: ENTITIES_PROVENANCE,
+    provenance: includedMods
+      ? `${ENTITIES_PROVENANCE} ${MOD_POOLS_PROVENANCE}`
+      : ENTITIES_PROVENANCE,
   };
 }

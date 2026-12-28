@@ -5,7 +5,7 @@
   "description": "MIT Path of Exile 2 (1.0.1) MCP server & CLI: crafting calculator, live Trade2 price checker, 0-FP waystone regex, loot filter healer, PoB2 LuaJIT math & GeForce NOW overlay.",
   "license": "MIT",
   "author": "Grayswandir",
-  "homepage": "https://github.com/grayslawson/exile-mcp#readme",
+  "homepage": "https://exilemcp.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/grayslawson/exile-mcp.git"

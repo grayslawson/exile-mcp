@@ -1,0 +1,18 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/media/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/pagefind/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/farming/*/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/data/live-prices.json
+  Cache-Control: public, max-age=300, stale-while-revalidate=600

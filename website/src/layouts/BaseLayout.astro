@@ -1,0 +1,80 @@
+---
+import '../styles/field-manual.css';
+import NavDock from '../components/NavDock.astro';
+import SearchModal from '../components/SearchModal.astro';
+import Footer from '../components/Footer.astro';
+
+interface Props {
+  title: string;
+  description?: string;
+  currentPath?: string;
+  indexable?: boolean;
+}
+
+const {
+  title,
+  description = 'MIT Path of Exile 2 (1.0.1) MCP server, CLI, deterministic crafting calculator, live Trade2 price checker, interactive tools, docs wiki, and juiced farming field manuals.',
+  currentPath = Astro.url.pathname,
+  indexable = true,
+} = Astro.props;
+
+const base = import.meta.env.BASE_URL;
+const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
+const fullTitle = title.includes('exile-mcp') ? title : `${title} — exile-mcp`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#08080e" />
+    <link rel="icon" href={href('mark.svg')} type="image/svg+xml" />
+    <link rel="alternate" type="text/plain" title="llms.txt" href={href('llms.txt')} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="exile-mcp" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL(href('og-card.png'), Astro.site).toString()} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <NavDock currentPath={currentPath} />
+    <SearchModal />
+    <main id="main-content" data-pagefind-body={indexable ? '' : undefined}>
+      <slot />
+    </main>
+    <Footer />
+
+    <script is:inline>
+      (() => {
+        const els = document.querySelectorAll('.reveal');
+        if (!els.length) return;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+          els.forEach((el) => el.classList.add('is-visible'));
+          return;
+        }
+        const io = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add('is-visible');
+                io.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
+        );
+        els.forEach((el) => io.observe(el));
+      })();
+    </script>
+  </body>
+</html>

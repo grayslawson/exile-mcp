@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Minion Sceptres, +2 Minion Helmets &amp; High-ES Foci Field Manual — PoE2 1.0.1</title>
+  <meta name="description" content="Complete PoE2 1.0.1 Minion Sceptre, +2 Minion Helmet &amp; High-ES Focus crafting field manual with interactive Minion Gem-Level &amp; Spirit Breakpoint Craft Planner, Greater/Perfect Essence of Command + Omen of Dextral Crystallisation, Essence of Hysteria, Focus +1 Spell / +2 Minion caps, and Omen of Whittling keeper guard." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --forge-deep: #0e0e18;
+      --obsidian-hull: #131320;
+      --obsidian-raised: #1a1a2c;
+      --seam-edge: #2a2a42;
+      --seam-bright: #3f3d5e;
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --amber: #f0a848;
+      --amber-bright: #ffc875;
+      --amber-dim: rgba(240, 168, 72, 0.14);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --coral: #f07167;
+      --coral-dim: rgba(240, 113, 103, 0.14);
+      --steel: #8cb4ff;
+      --steel-dim: rgba(140, 180, 255, 0.12);
+      --parchment: #f3ecdd;
+      --ash: #a5a0b8;
+      --muted: #7d7894;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; background: var(--void-ink); color: var(--parchment); font-family: var(--font-body); line-height: 1.62; -webkit-font-smoothing: antialiased; }
+    body {
+      margin: 0; padding-bottom: 5rem;
+      background:
+        radial-gradient(ellipse 80% 42% at 18% -6%, rgba(88, 214, 163, 0.11), transparent 58%),
+        radial-gradient(ellipse 70% 40% at 86% 12%, rgba(214, 173, 96, 0.08), transparent 55%),
+        radial-gradient(ellipse 65% 45% at 50% 62%, rgba(140, 180, 255, 0.04), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+    }
+    a { color: var(--gold-bright); text-decoration: none; }
+    a:hover { color: #ffebc0; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar { position: sticky; top: 40px; z-index: 40; backdrop-filter: blur(14px); background: rgba(8, 8, 14, 0.9); border-bottom: 1px solid var(--seam-edge); }
+    .topbar-inner { max-width: var(--max-w); margin: 0 auto; padding: 0.7rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .brand { display: flex; align-items: center; gap: 0.65rem; font-family: var(--font-display); font-weight: 700; letter-spacing: 0.06em; font-size: 0.92rem; color: var(--parchment); white-space: nowrap; }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 0.25rem 0.85rem; font-size: 0.78rem; font-weight: 500; }
+    .nav-links a { color: var(--ash); padding: 0.2rem 0; border-bottom: 1px solid transparent; }
+    .nav-links a:hover { color: var(--gold-bright); border-bottom-color: var(--amber); }
+    .patch-pill { font-family: var(--font-mono); font-size: 0.7rem; padding: 0.25rem 0.6rem; border-radius: 999px; border: 1px solid rgba(88, 214, 163, 0.45); background: var(--jade-dim); color: var(--jade); white-space: nowrap; }
+
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--seam-edge); }
+    .hero-bg {
+      position: absolute; inset: 0;
+      background:
+        linear-gradient(180deg, rgba(8, 8, 14, 0.26) 0%, rgba(8, 8, 14, 0.8) 62%, rgba(8, 8, 14, 0.99) 100%),
+        radial-gradient(circle at 76% 30%, rgba(88, 214, 163, 0.18) 0%, rgba(214, 173, 96, 0.09) 30%, transparent 56%),
+        repeating-linear-gradient(135deg, rgba(88, 214, 163, 0.025) 0 1px, transparent 1px 28px),
+        linear-gradient(125deg, #0c1615 0%, #0b0b13 55%, #16140f 100%);
+    }
+    .hero-inner { position: relative; max-width: var(--max-w); margin: 0 auto; padding: 4.1rem 1.25rem 3rem; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.15rem; }
+    .kicker { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; padding: 0.28rem 0.72rem; border-radius: 999px; border: 1px solid rgba(214, 173, 96, 0.45); background: rgba(8, 8, 14, 0.75); color: var(--gold-bright); }
+    .kicker.jade { border-color: rgba(88, 214, 163, 0.45); color: var(--jade); background: rgba(88, 214, 163, 0.08); }
+    .hero h1 { font-family: var(--font-display); font-size: clamp(2.05rem, 4.2vw, 3.4rem); font-weight: 800; line-height: 1.07; letter-spacing: 0.02em; margin: 0 0 0.95rem; max-width: 22ch; color: #fcf6ea; text-shadow: 0 8px 34px rgba(0, 0, 0, 0.75); }
+    .hero-sub { font-size: 1.03rem; color: #ded7c8; max-width: 68ch; margin: 0 0 1.65rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.3rem; }
+    .btn { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.87rem; font-weight: 600; padding: 0.65rem 1.15rem; border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer; font-family: var(--font-body); }
+    .btn-primary { background: linear-gradient(180deg, #f3b359 0%, #c6872e 100%); color: #161006; border-color: #ffd799; }
+    .btn-ghost { background: rgba(19, 19, 32, 0.86); color: var(--parchment); border-color: var(--seam-bright); }
+    .btn-sm { padding: 0.42rem 0.78rem; font-size: 0.78rem; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 0.85rem; }
+    .kpi-card { background: rgba(14, 14, 24, 0.84); border: 1px solid var(--seam-edge); border-radius: var(--radius); padding: 0.95rem 1.1rem; }
+    .kpi-label { font-family: var(--font-mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ash); margin-bottom: 0.25rem; }
+    .kpi-val { font-family: var(--font-display); font-size: 1.48rem; font-weight: 700; color: var(--gold-bright); line-height: 1.15; }
+    .kpi-val.jade { color: var(--jade); }
+    .kpi-val.amber { color: var(--amber-bright); }
+    .kpi-note { font-size: 0.76rem; color: var(--muted); margin-top: 0.2rem; }
+
+    main { max-width: var(--max-w); margin: 0 auto; padding: 2.5rem 1.25rem 2rem; }
+    section { margin-bottom: 3.4rem; scroll-margin-top: 4.8rem; }
+    .sec-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1.25rem; border-bottom: 1px solid var(--seam-edge); padding-bottom: 0.7rem; margin-bottom: 1.35rem; }
+    .sec-kicker { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--amber); display: block; margin-bottom: 0.2rem; }
+    .sec-head h2 { font-family: var(--font-display); font-size: clamp(1.38rem, 2.5vw, 1.9rem); margin: 0; color: #fbf4e6; letter-spacing: 0.02em; }
+    .sec-sub { font-size: 0.88rem; color: var(--ash); max-width: 58ch; margin: 0; }
+
+    .panel { background: linear-gradient(180deg, rgba(22, 22, 36, 0.94) 0%, rgba(15, 15, 25, 0.96) 100%); border: 1px solid var(--seam-edge); border-radius: var(--radius); padding: 1.25rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    @media (max-width: 960px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .nav-links { display: none; } }
+
+    .callout { border-radius: var(--radius); padding: 1rem 1.15rem; border: 1px solid var(--seam-edge); background: var(--obsidian-hull); margin-bottom: 1rem; font-size: 0.9rem; }
+    .callout.gold { border-left: 3px solid var(--gold); background: rgba(214, 173, 96, 0.06); }
+    .callout.jade { border-left: 3px solid var(--jade); background: rgba(88, 214, 163, 0.06); }
+    .callout.coral { border-left: 3px solid var(--coral); background: rgba(240, 113, 103, 0.07); }
+    .callout strong { color: #fff8ea; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--seam-edge); border-radius: var(--radius); background: var(--obsidian-hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    thead th { text-align: left; font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--gold); background: rgba(26, 26, 44, 0.9); padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--seam-bright); white-space: nowrap; }
+    tbody td { padding: 0.72rem 0.9rem; border-bottom: 1px solid rgba(42, 42, 66, 0.65); vertical-align: top; color: var(--parchment); }
+    tbody tr:last-child td { border-bottom: none; }
+    .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    .tag { display: inline-block; font-family: var(--font-mono); font-size: 0.67rem; padding: 0.16rem 0.5rem; border-radius: 999px; border: 1px solid var(--seam-bright); color: var(--ash); white-space: nowrap; }
+    .tag-jade { border-color: rgba(88, 214, 163, 0.45); color: var(--jade); background: var(--jade-dim); }
+    .tag-gold { border-color: rgba(214, 173, 96, 0.45); color: var(--gold-bright); background: var(--gold-dim); }
+    .tag-amber { border-color: rgba(240, 168, 72, 0.48); color: var(--amber-bright); background: var(--amber-dim); }
+    .tag-coral { border-color: rgba(240, 113, 103, 0.48); color: var(--coral); background: var(--coral-dim); }
+
+    .calc-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 1.1rem; align-items: start; }
+    @media (max-width: 980px) { .calc-grid { grid-template-columns: 1fr; } }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+    .field label { display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; color: var(--ash); margin-bottom: 0.28rem; }
+    .field input[type="number"], .field select { width: 100%; background: #0b0b13; border: 1px solid var(--seam-bright); border-radius: var(--radius-sm); padding: 0.5rem 0.68rem; color: var(--parchment); font-family: var(--font-mono); font-size: 0.86rem; }
+    .toggle-row { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.75rem; padding: 0.58rem 0.8rem; border-radius: var(--radius-sm); background: rgba(8, 8, 14, 0.6); border: 1px solid var(--seam-edge); font-size: 0.82rem; }
+    .toggle-row input { accent-color: var(--amber); width: 16px; height: 16px; }
+    .calc-out-card { background: #0b0b13; border: 1px solid var(--seam-bright); border-radius: var(--radius); padding: 1.15rem; }
+    .stat-row { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 0.48rem; border-bottom: 1px solid rgba(42, 42, 66, 0.55); font-size: 0.85rem; }
+    .stat-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .stat-row .k { color: var(--ash); }
+    .stat-row .v { font-family: var(--font-mono); font-weight: 600; color: var(--parchment); }
+    .stat-row .v.jade { color: var(--jade); }
+    .stat-row .v.gold { color: var(--gold-bright); }
+    .stat-row .v.coral { color: var(--coral); }
+    .bar-track { height: 10px; background: #171726; border-radius: 999px; overflow: hidden; border: 1px solid var(--seam-edge); }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    .step-card { background: var(--obsidian-hull); border: 1px solid var(--seam-edge); border-radius: var(--radius); padding: 1.15rem 1.25rem; margin-bottom: 0.9rem; }
+    .step-header { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.55rem; }
+    .step-num { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-mono); font-weight: 700; font-size: 0.82rem; background: var(--gold-dim); border: 1px solid var(--gold); color: var(--gold-bright); flex: none; }
+    .step-header h3 { font-family: var(--font-display); font-size: 1.08rem; margin: 0; color: #fcf4e5; }
+
+    .regex-box { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; background: #08080e; border: 1px solid var(--seam-bright); border-radius: var(--radius-sm); padding: 0.58rem 0.75rem; }
+    .regex-str { font-family: var(--font-mono); font-size: 0.8rem; color: var(--jade); word-break: break-all; }
+    .copy-btn { background: var(--obsidian-raised); border: 1px solid var(--gold); color: var(--gold-bright); border-radius: 6px; padding: 0.34rem 0.72rem; font-family: var(--font-mono); font-size: 0.72rem; cursor: pointer; white-space: nowrap; }
+    .copy-btn.copied { border-color: var(--jade); color: var(--jade); background: var(--jade-dim); }
+    .trade-card { background: var(--obsidian-hull); border: 1px solid var(--seam-edge); border-radius: var(--radius-sm); padding: 0.85rem 1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.65rem; }
+    .trade-card h4 { margin: 0 0 0.2rem; font-size: 0.9rem; color: #fcf5e7; }
+    .trade-card p { margin: 0; font-size: 0.78rem; color: var(--ash); }
+    .trade-link { display: inline-flex; align-items: center; justify-content: space-between; padding: 0.42rem 0.75rem; border-radius: 6px; font-size: 0.78rem; font-weight: 600; border: 1px solid rgba(88, 214, 163, 0.42); color: var(--jade); background: #0d0d17; }
+
+    .check-item { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.72rem 0.85rem; border-radius: var(--radius-sm); background: rgba(11, 11, 19, 0.72); border: 1px solid var(--seam-edge); margin-bottom: 0.5rem; cursor: pointer; }
+    .check-item input { margin-top: 0.22rem; accent-color: var(--jade); width: 17px; height: 17px; flex: none; }
+    .check-item.done { opacity: 0.65; border-color: rgba(88, 214, 163, 0.35); }
+    .check-item.done .ci-title { text-decoration: line-through; color: var(--jade); }
+    .ci-title { display: block; font-weight: 600; font-size: 0.88rem; color: var(--parchment); }
+    .ci-desc { display: block; font-size: 0.78rem; color: var(--ash); margin-top: 0.1rem; }
+
+    .trap-card { background: rgba(240, 113, 103, 0.05); border: 1px solid rgba(240, 113, 103, 0.3); border-radius: var(--radius-sm); padding: 0.9rem 1rem; }
+    .trap-card h4 { margin: 0 0 0.28rem; font-size: 0.89rem; color: #ffb3ad; }
+    .trap-card p { margin: 0; font-size: 0.82rem; color: #dfd6d0; }
+
+    footer { max-width: var(--max-w); margin: 0 auto; padding: 1.5rem 1.25rem 0.5rem; border-top: 1px solid var(--seam-edge); color: var(--muted); font-size: 0.78rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar { position: sticky; top: 0; z-index: 100; height: 40px; width: 100%; background: rgba(7, 7, 11, 0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(214, 173, 96, 0.24); font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; }
+    #exile-global-topbar .egb-inner { max-width: 1240px; height: 100%; margin: 0 auto; padding: 0 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    #exile-global-topbar .egb-brand { display: inline-flex; align-items: center; gap: 0.45rem; color: #f3ecdd; text-decoration: none; font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.08em; white-space: nowrap; flex: none; }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav { display: flex; align-items: center; gap: 0.15rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -ms-overflow-style: none; }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a { display: inline-flex; align-items: center; padding: 0.24rem 0.58rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500; color: #a7a2b8; text-decoration: none; transition: color 0.15s ease, background-color 0.15s ease; }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/" class="egb-active" aria-current="page">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" stroke="#58d6a3" stroke-width="1.6" fill="rgba(88,214,163,0.16)"/>
+          <circle cx="12" cy="12" r="2.2" fill="#d6ad60"/>
+        </svg>
+        <span>Minion Sceptres, Helms &amp; Foci</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#caps">Slot Caps</a>
+        <a href="#planner">Gem &amp; Spirit Planner</a>
+        <a href="#ilvl">Helmet ilvl 65 vs 82+</a>
+        <a href="#steps">Step-by-Step</a>
+        <a href="#regex">Regex &amp; Trade2</a>
+        <a href="#checklist">Checklist</a>
+        <a href="#traps">Whittling Guard</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.1 Verified</span>
+    </div>
+  </header>
+
+  <section class="hero" id="top">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="hero-badges">
+        <span class="kicker jade">Greater / Perfect Essence of Command</span>
+        <span class="kicker">Omen of Dextral Crystallisation</span>
+        <span class="kicker">Essence of Hysteria · Omen of Whittling</span>
+      </div>
+      <h1>Minion Sceptres, +2 Minion Helmets &amp; High-ES Foci</h1>
+      <p class="hero-sub">
+        Build your full PoE 2 (1.0.1) summoner gear triad with zero wasted div: lock Minion Spirit &amp; Ally Damage on <strong>Rattling / Omen / Shrine Sceptres</strong> using <code>Greater Essence of Command</code> or <code>Perfect Essence of Command</code> + <code>Omen of Dextral Crystallisation</code>, nail the <strong>+2 Minion Helmet</strong> at <code>ilvl 65</code> vs <code>82+</code>, respect the <strong>Focus +1 Spell / +2 Minion cap</strong>, and protect keeper mods with the <code>Omen of Whittling</code> guard.
+      </p>
+      <div class="hero-cta-row">
+        <a href="#planner" class="btn btn-primary">Open Minion &amp; Spirit Planner</a>
+        <a href="#steps" class="btn btn-ghost">Step-by-Step Recipes</a>
+        <a href="/crafting/" class="btn btn-ghost">All Crafting Manuals</a>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Sceptre Command Lever</div>
+          <div class="kpi-val jade">Essence of Command</div>
+          <div class="kpi-note">Pair Greater/Perfect with Omen of Dextral Crystallisation</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Helmet Minion Ceiling</div>
+          <div class="kpi-val">+2 Minion Skills</div>
+          <div class="kpi-note">ilvl 65 hits +2 cheaply; ilvl 82+ adds T1 ES &amp; resists</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Focus Gem-Level Cap</div>
+          <div class="kpi-val amber">+1 Spell / +2 Minion</div>
+          <div class="kpi-note">High-ES Foci scale Spirit &amp; eHP without hunting dead caps</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Keeper Guard</div>
+          <div class="kpi-val">Omen of Whittling</div>
+          <div class="kpi-note">Hover highlighted lowest-level mod before Greater Chaos Orb</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <div class="callout jade">
+      <strong>1.0.1 Focus &amp; Helmet Cap Check:</strong> On rare <strong>Foci</strong>, remember the realistic gem-level caps (<strong>+1 Spell Skills</strong> / <strong>+2 Minion Skills</strong> when targeting summoner variants) while prioritizing massive flat + % Energy Shield. On <strong>Helmets</strong>, <code>ilvl 65</code> already opens the <strong>+2 Minion Skills</strong> bracket for budget crafts, whereas <code>ilvl 82+</code> unlocks T1 Energy Shield and top-tier resistances.
+    </div>
+
+    <section id="caps">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">01 · Gear Triad Matrix</span>
+          <h2>Sceptre, Helmet &amp; Focus Crafting Targets</h2>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Slot</th>
+              <th>Preferred Bases</th>
+              <th>Min ilvl</th>
+              <th>Core Essence / Omen</th>
+              <th>Gem / Spirit Priority</th>
+              <th>Est. Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="tag tag-jade">Minion Sceptre</span></td>
+              <td>Rattling / Omen / Shrine Sceptre</td>
+              <td class="num">ilvl 80+</td>
+              <td><code>Greater/Perfect Essence of Command</code> + <code>Omen of Dextral Crystallisation</code></td>
+              <td>%Spirit / Flat Spirit, +Minion Skill Levels, Allies Deal % Increased Damage / Attack Speed</td>
+              <td class="num">8–28 div</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-gold">+2 Minion Helm</span></td>
+              <td>ES / ES-EV Tiara, Circlet, Crown</td>
+              <td class="num">ilvl 65 (budget) / 82+ (T1 ES)</td>
+              <td><code>Omen of Sinistral Exaltation</code> + <code>Omen of Whittling</code> guard</td>
+              <td>+2 to Level of all Minion Skills, high flat/% ES, Resistances</td>
+              <td class="num">2–22 div</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-amber">High-ES Focus</span></td>
+              <td>Crystal / Sacred / Tonal / Engraved Focus</td>
+              <td class="num">ilvl 81–82+</td>
+              <td><code>Essence of Hysteria</code> (or Sorcery) + <code>Omen of Sinistral Necromancy</code></td>
+              <td>+1 Spell / +2 Minion cap, T1 Flat + %ES, Cast Speed / Resistances</td>
+              <td class="num">6–24 div</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="planner">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">02 · Interactive Tool</span>
+          <h2>Minion Gem-Level &amp; Spirit Breakpoint Craft Planner</h2>
+        </div>
+        <p class="sec-sub">Combine your planned Sceptre, Helmet, and Focus rolls to verify Spirit headroom for extra spectres/skeletons and estimate total crafting cost.</p>
+      </div>
+      <div class="panel">
+        <div class="calc-grid">
+          <div>
+            <div class="form-grid">
+              <div class="field">
+                <label>Sceptre Base Spirit</label>
+                <input type="number" id="mBaseSpirit" min="80" max="200" step="10" value="100" oninput="recalcMinion()" />
+              </div>
+              <div class="field">
+                <label>Sceptre % Increased Spirit Roll</label>
+                <input type="number" id="mPctSpirit" min="0" max="100" step="5" value="45" oninput="recalcMinion()" />
+              </div>
+              <div class="field">
+                <label>Sceptre Flat Spirit Bonus</label>
+                <input type="number" id="mFlatSpirit" min="0" max="100" step="5" value="35" oninput="recalcMinion()" />
+              </div>
+              <div class="field">
+                <label>Sceptre +Minion Gem Levels</label>
+                <select id="mScepLvl" onchange="recalcMinion()">
+                  <option value="2">+2 Minion Skills (Budget)</option>
+                  <option value="3" selected>+3 Minion Skills (Mid-High)</option>
+                  <option value="4">+4 Minion Skills (Endgame)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Helmet Craft Tier</label>
+                <select id="mHelmTier" onchange="recalcMinion()">
+                  <option value="65">ilvl 65 Budget (+2 Minion, ~2 div)</option>
+                  <option value="82" selected>ilvl 82+ T1 ES (+2 Minion, ~14 div)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Focus Variant</label>
+                <select id="mFocusTier" onchange="recalcMinion()">
+                  <option value="spell">+1 Spell + High ES (~9 div)</option>
+                  <option value="minion" selected>+2 Minion + High ES (~14 div)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Command Essence Tier</label>
+                <select id="mCommand" onchange="recalcMinion()">
+                  <option value="greater">Greater Essence of Command</option>
+                  <option value="perfect" selected>Perfect Essence of Command</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Reservation Cost per Minion</label>
+                <input type="number" id="mResCost" min="15" max="100" step="1" value="36" oninput="recalcMinion()" />
+              </div>
+            </div>
+            <label class="toggle-row">
+              <input type="checkbox" id="mWhittle" checked onchange="recalcMinion()" />
+              <span>Reserve 1× <code>Omen of Whittling</code> keeper guard (~3.9 div w/ Greater Chaos Orb)</span>
+            </label>
+          </div>
+
+          <div class="calc-out-card">
+            <div class="stat-row"><span class="k">Total Sceptre Spirit Output</span><span class="v jade" id="mTotalSpirit">0 Spirit</span></div>
+            <div class="stat-row"><span class="k">Extra Minions Supported (Sceptre)</span><span class="v gold" id="mMinionCount">0 minions</span></div>
+            <div class="stat-row"><span class="k">Combined +Minion Gem Levels</span><span class="v jade" id="mTotalLevels">+7 Levels</span></div>
+            <div class="stat-row"><span class="k">Next Minion Spirit Gap</span><span class="v" id="mSpiritGap">0 Spirit</span></div>
+            <div class="stat-row"><span class="k">Estimated Triad Craft Cost</span><span class="v gold" id="mTriadCost">0.0 div</span></div>
+            <div style="margin-top:0.85rem;">
+              <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--ash);margin-bottom:0.25rem;">
+                <span>Progress to Next Extra Minion</span>
+                <span class="mono" id="mBarPct">0%</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" id="mBar" style="width:0%;background:linear-gradient(90deg,var(--gold),var(--jade));"></div></div>
+            </div>
+            <p id="mNote" style="font-size:0.79rem;color:var(--ash);margin:0.85rem 0 0;"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ilvl">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">03 · Helmet Sweetspot</span>
+          <h2>+2 Minion Helmet: ilvl 65 vs. ilvl 82+</h2>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <h3 style="font-family:var(--font-display);color:var(--gold-bright);margin:0 0 0.45rem;">ilvl 65 Budget Route (Narrower Pool)</h3>
+          <p style="font-size:0.87rem;color:#ddd6c7;margin:0;">At <strong>ilvl 65</strong>, you already unlock <strong>+2 to Level of all Minion Skills</strong> while dodging high-level suffix clutter. Great for early league and alt summoners when raw +2 gem levels outweigh T1 Energy Shield.</p>
+        </div>
+        <div class="panel">
+          <h3 style="font-family:var(--font-display);color:var(--jade);margin:0 0 0.45rem;">ilvl 82+ Endgame ES Route</h3>
+          <p style="font-size:0.87rem;color:#ddd6c7;margin:0;">At <strong>ilvl 82+</strong>, you pay slightly more for the base and roll inside a wider mod pool — but you gain access to <strong>T1 Flat &amp; % Energy Shield</strong> and top-tier resistances alongside +2 Minion Skills.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="steps">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">04 · Step-by-Step Blueprints</span>
+          <h2>Minion Sceptre, Helmet &amp; Focus Order</h2>
+        </div>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">1</span><h3>Sceptre Core: Greater / Perfect Essence of Command + Dextral Crystallisation</h3></div>
+        <p>Start with an ilvl 80+ Rattling, Omen, or Shrine Sceptre that already holds strong Spirit (%Spirit + Flat Spirit). Activate <code>Omen of Dextral Crystallisation</code> and apply <code>Perfect Essence of Command</code> (or <code>Greater Essence of Command</code> on mid budgets) to cleanly target a suffix without risking your Spirit prefixes.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">2</span><h3>Sceptre Desecration &amp; Keeper Guard</h3></div>
+        <p>Use <code>Omen of Abyssal Echoes</code> at the <code>Well of Souls</code> to steer toward minion/ally damage or Spirit synergy. If a single low-level filler mod remains, activate <code>Omen of Whittling</code>, <strong>hover to confirm it highlights the junk mod</strong>, and only then click a <code>Greater Chaos Orb</code>.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">3</span><h3>+2 Minion Helmet &amp; High-ES Focus Polish</h3></div>
+        <p>Push your ES Helmet prefix core with <code>Omen of Sinistral Exaltation</code> + <code>Perfect Exalted Orb</code>. On High-ES Foci, pair <code>Essence of Hysteria</code> (or Sorcery) with <code>Omen of Sinistral Necromancy</code> + <code>Ancient Collarbone</code> to stack ES and respect the <strong>+1 Spell / +2 Minion cap</strong>. Finish sockets with <code>Artificer's Orb</code> and <code>Armourer's Scrap</code> to 20% quality.</p>
+      </div>
+    </section>
+
+    <section id="regex">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">05 · Stash &amp; Trade2</span>
+          <h2>Copyable Stash Regexes &amp; Exchange Links</h2>
+        </div>
+      </div>
+      <div class="grid-2" id="mRegexGrid" style="margin-bottom:1.4rem;"></div>
+      <div class="grid-3" id="mExchangeLinks"></div>
+    </section>
+
+    <section id="checklist">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">06 · Persistent Tracker</span>
+          <h2>Live Craft Checklist</h2>
+        </div>
+      </div>
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:0.85rem;">
+          <strong class="mono" style="font-size:0.86rem;color:var(--gold-bright);" id="mCheckSummary">0 / 6 Complete</strong>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="mResetChecks()">Reset Checklist</button>
+        </div>
+        <div class="bar-track" style="margin-bottom:1rem;"><div class="bar-fill" id="mCheckBar" style="width:0%;background:linear-gradient(90deg,var(--gold),var(--jade));"></div></div>
+        <div id="mChecklistBody"></div>
+      </div>
+    </section>
+
+    <section id="traps">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">07 · Failure Prevention</span>
+          <h2>Omen of Whittling Keeper Guard &amp; Minion Traps</h2>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="trap-card">
+          <h4>Trap 1: Clicking Greater Chaos Orb Without Hovering Whittling</h4>
+          <p><code>Omen of Whittling</code> targets the lowest modifier level — which can accidentally delete a mid-tier +Minion or Spirit mod! Always hover first and verify the highlighted line.</p>
+        </div>
+        <div class="trap-card">
+          <h4>Trap 2: Overpaying for ilvl 82+ When You Only Need +2 Minion</h4>
+          <p>If your budget is tight, an <code>ilvl 65</code> helmet rolls +2 Minion Skills with a narrower dilution pool. Upgrade to <code>ilvl 82+</code> when you want T1 ES &amp; resists.</p>
+        </div>
+        <div class="trap-card">
+          <h4>Trap 3: Ignoring Focus Caps (+1 Spell / +2 Minion)</h4>
+          <p>Do not chase unreachable gem-level rolls on rare Foci — invest instead in massive flat + % Energy Shield and Cast Speed/Resists.</p>
+        </div>
+        <div class="trap-card">
+          <h4>Trap 4: Skipping Dextral Crystallisation With Essence of Command</h4>
+          <p>Pairing <code>Greater/Perfect Essence of Command</code> with <code>Omen of Dextral Crystallisation</code> protects your hard-won Spirit prefixes on endgame sceptres.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Exile-MCP Field Manual · Patch 1.0.1 Conquerors of Wraeclast · Verified against <code>data/live-catalog-1.0.json</code> &amp; <code>VERIFIED_NON_EXCHANGE_1_0</code>.</span>
+    <span>All prices in <code>div</code> / <code>ex</code> are editable estimates.</span>
+  </footer>
+
+  <script>
+    function mVal(id) { return parseFloat(document.getElementById(id).value) || 0; }
+    function recalcMinion() {
+      const baseSpirit = mVal('mBaseSpirit');
+      const pctSpirit = mVal('mPctSpirit');
+      const flatSpirit = mVal('mFlatSpirit');
+      const scepLvl = parseInt(document.getElementById('mScepLvl').value, 10) || 2;
+      const helmTier = document.getElementById('mHelmTier').value;
+      const focusTier = document.getElementById('mFocusTier').value;
+      const cmdTier = document.getElementById('mCommand').value;
+      const resCost = Math.max(1, mVal('mResCost'));
+      const useWhittle = document.getElementById('mWhittle').checked;
+
+      const totalSpirit = Math.floor((baseSpirit + flatSpirit) * (1 + pctSpirit / 100));
+      const minions = Math.floor(totalSpirit / resCost);
+      const remainder = totalSpirit % resCost;
+      const gap = remainder === 0 ? resCost : (resCost - remainder);
+      const pctToNext = (remainder / resCost) * 100;
+
+      const helmLvls = 2;
+      const focusLvls = focusTier === 'minion' ? 2 : 0;
+      const totalLvls = scepLvl + helmLvls + focusLvls;
+
+      const scepCost = (cmdTier === 'perfect' ? 14 : 7) + (scepLvl >= 4 ? 10 : scepLvl === 3 ? 4 : 0);
+      const helmCost = helmTier === '82' ? 14 : 2;
+      const focusCost = focusTier === 'minion' ? 14 : 9;
+      const whittleCost = useWhittle ? 3.9 : 0;
+      const triadCost = scepCost + helmCost + focusCost + whittleCost;
+
+      document.getElementById('mTotalSpirit').textContent = `${totalSpirit} Spirit`;
+      document.getElementById('mMinionCount').textContent = `${minions} minions (@ ${resCost} ea)`;
+      document.getElementById('mTotalLevels').textContent = `+${totalLvls} Minion Levels`;
+      document.getElementById('mSpiritGap').textContent = `+${gap} Spirit needed`;
+      document.getElementById('mTriadCost').textContent = `${triadCost.toFixed(1)} div`;
+      document.getElementById('mBarPct').textContent = `${pctToNext.toFixed(0)}%`;
+      document.getElementById('mBar').style.width = `${pctToNext}%`;
+      document.getElementById('mNote').textContent = focusTier === 'spell'
+        ? 'Focus set to +1 Spell / High-ES hybrid. Switch to +2 Minion Focus if scaling pure minion gem levels.'
+        : `Combined triad adds +${totalLvls} Minion Skill Levels and ${totalSpirit} sceptre Spirit. Always hover before Omen of Whittling.`;
+    }
+
+    const M_REGEXES = [
+      { label: 'Stash: +2/+3/+4 Minion Skills Gear', meta: 'Sceptre / Helm / Focus', rx: '"\\+[2-4] to Level of all Minion Skills"' },
+      { label: 'Stash: High Spirit Sceptres', meta: 'Breakpoint hunt', rx: '"(?:1[4-9]\\d|2\\d\\d) Spirit"' },
+      { label: 'Stash: Command & Hysteria Essences', meta: 'Tab grab', rx: '"Essence of (?:Command|Hysteria)"' },
+      { label: 'Stash: Crystallisation / Whittling / Echoes', meta: 'Minion omen kit', rx: '"Omen of (?:Dextral Crystallisation|Whittling|Abyssal Echoes|Sinistral Necromancy)"' }
+    ];
+    document.getElementById('mRegexGrid').innerHTML = M_REGEXES.map((r, i) => `
+      <div class="panel" style="padding:0.95rem 1.05rem;">
+        <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-bottom:0.42rem;">
+          <strong style="font-size:0.86rem;color:#fbf3e6;">${r.label}</strong>
+          <span class="tag tag-jade">${r.meta}</span>
+        </div>
+        <div class="regex-box"><code class="regex-str" id="mrx-${i}"></code><button type="button" class="copy-btn" onclick="copyMRx(${i}, this)">Copy</button></div>
+      </div>
+    `).join('');
+    M_REGEXES.forEach((r, i) => { document.getElementById(`mrx-${i}`).textContent = r.rx; });
+    function copyMRx(i, btn) {
+      const txt = M_REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); });
+      btn.textContent = 'Copied!'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
+    const M_EXCH = [
+      { title: 'Perfect Essence of Command ↔ ex', desc: 'Endgame sceptre craft', slug: 'perfect-essence-of-command', have: 'exalted' },
+      { title: 'Greater Essence of Command ↔ ex', desc: 'Mid-budget sceptre craft', slug: 'greater-essence-of-command', have: 'exalted' },
+      { title: 'Omen of Dextral Crystallisation ↔ ex', desc: 'Protects Spirit prefixes', slug: 'omen-of-dextral-crystallisation', have: 'exalted' },
+      { title: 'Essence of Hysteria ↔ ex', desc: 'High-ES / Focus crafting', slug: 'essence-of-hysteria', have: 'exalted' },
+      { title: 'Omen of Whittling ↔ div', desc: 'Hover keeper guard reroll', slug: 'omen-of-whittling', have: 'divine' },
+      { title: 'Omen of Abyssal Echoes ↔ div', desc: 'Double Well of Souls reveal', slug: 'omen-of-abyssal-echoes', have: 'divine' }
+    ].map(it => ({
+      title: it.title, desc: it.desc,
+      url: `https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=${encodeURIComponent(JSON.stringify({ exchange: { status: { option: 'online' }, want: [it.slug], have: [it.have] } }))}`
+    }));
+    document.getElementById('mExchangeLinks').innerHTML = M_EXCH.map(it => `
+      <div class="trade-card">
+        <div><h4>${it.title}</h4><p>${it.desc}</p></div>
+        <a class="trade-link" href="${it.url}" target="_blank" rel="noopener noreferrer"><span>Open on Trade2</span><span aria-hidden="true">&#8599;</span></a>
+      </div>
+    `).join('');
+
+    const M_CHECK_KEY = 'exile_mcp_minion_sceptres_helms_v1';
+    const M_CHECKS = [
+      { title: '1. Choose ilvl 80+ Spirit Sceptre base', desc: 'Rattling, Omen, or Shrine Sceptre with strong %Spirit / Flat Spirit.' },
+      { title: '2. Pair Essence of Command + Omen of Dextral Crystallisation', desc: 'Protects prefixes while rolling minion suffix.' },
+      { title: '3. Helmet sweetspot: ilvl 65 (budget) vs ilvl 82+ (T1 ES)', desc: 'Both roll +2 Minion Skills.' },
+      { title: '4. Focus cap check (+1 Spell / +2 Minion)', desc: 'Prioritize T1 flat + % Energy Shield alongside gem levels.' },
+      { title: '5. Hover EVERY time before Omen of Whittling', desc: 'Use Greater Chaos Orb — never delete a keeper mod blindly.' },
+      { title: '6. Finish 20% quality & sockets (Armourer’s Scrap / Artificer’s Orb)', desc: 'Check total Spirit vs extra minion reservation breakpoint.' }
+    ];
+    function mLoad() { try { return JSON.parse(localStorage.getItem(M_CHECK_KEY) || '{}'); } catch { return {}; } }
+    function mSave(s) { try { localStorage.setItem(M_CHECK_KEY, JSON.stringify(s)); } catch {} }
+    function renderMChecks() {
+      const s = mLoad();
+      const done = M_CHECKS.filter((_, i) => s[i]).length;
+      document.getElementById('mCheckSummary').textContent = `${done} / ${M_CHECKS.length} Complete`;
+      document.getElementById('mCheckBar').style.width = `${(done / M_CHECKS.length) * 100}%`;
+      document.getElementById('mChecklistBody').innerHTML = M_CHECKS.map((it, i) => `
+        <label class="check-item ${s[i] ? 'done' : ''}">
+          <input type="checkbox" ${s[i] ? 'checked' : ''} onchange="mToggle(${i}, this.checked)" />
+          <span><span class="ci-title">${it.title}</span><span class="ci-desc">${it.desc}</span></span>
+        </label>
+      `).join('');
+    }
+    function mToggle(i, c) { const s = mLoad(); s[i] = c; mSave(s); renderMChecks(); }
+    function mResetChecks() { mSave({}); renderMChecks(); }
+
+    recalcMinion();
+    renderMChecks();
+  </script>
+</body>
+</html>

@@ -21,15 +21,23 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   REMOVED_OR_LEGACY_ITEMS,
   VERIFIED_NON_EXCHANGE_1_0,
 } from "./audit-live-catalog.mjs";
 
+function parseOutDir(argv) {
+  const idx = argv.indexOf("--out");
+  if (idx !== -1 && argv[idx + 1]) {
+    return resolve(ROOT, argv[idx + 1]);
+  }
+  return join(ROOT, "site");
+}
+
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
-const SITE_DIR = join(ROOT, "site");
+const SITE_DIR = parseOutDir(process.argv.slice(2));
 const REGEX_LIB_DIR = join(SITE_DIR, "regex", "lib");
 const CHECK_DIR = join(SITE_DIR, "check");
 const BENCH_DIR = join(SITE_DIR, "bench");
@@ -80,7 +88,7 @@ function buildRegexBrowserEsm() {
       lib: ["ES2022"],
       types: [],
       outDir: ".",
-      rootDir: "../../../src",
+      rootDir: relative(REGEX_LIB_DIR, join(ROOT, "src")).replace(/\\/g, "/"),
       strict: true,
       skipLibCheck: true,
       declaration: false,

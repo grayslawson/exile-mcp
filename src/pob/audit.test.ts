@@ -5,6 +5,7 @@ import {
   auditPobBuild,
   auditPobBuildWithEngine,
   clearAuditEngineCache,
+  comparePobBuilds,
   GIANTS_BLOOD_NODE_ID,
   hasGiantsBloodKeystone,
   isGiantsBloodOneHandableBase,
@@ -399,6 +400,119 @@ Implicits: 2
     // Low-value filler lines should be dropped first (tie-broken by original order)
     expect(amulet?.key_mods.some((m) => /Stun and Block Recovery/i.test(m))).toBe(false);
     expect(amulet?.key_mods.some((m) => /Flask Charges gained/i.test(m))).toBe(false);
+  });
+});
+
+describe("Unset Ring skill-slot capacity, weapon swap sets, and secondary quality/socket checks", () => {
+  const mkTenSkillXml = (opts: {
+    ringBase?: string;
+    ringImplicit?: string;
+    weaponSetAttr?: string;
+    sandWeaponSetAttr?: string;
+    activeItemSetWeaponSet?: number;
+    set3Nodes?: string;
+  }) => {
+    const ringBase = opts.ringBase ?? "Unset Ring";
+    const ringImplicit = opts.ringImplicit ?? "Grants +1 to Skill Slots";
+    const skillTags = Array.from({ length: 10 }, (_, i) => {
+      const name = i === 0 ? "Eviscerate" : i === 1 ? "Infernal Cry" : `Skill ${i + 1}`;
+      const q = i === 1 ? 0 : 20;
+      const ws = i === 1 && opts.weaponSetAttr ? ` ${opts.weaponSetAttr}` : "";
+      return `<Skill enabled="true"${ws}><Gem nameSpec="${name}" level="20" quality="${q}" enabled="true"/></Skill>`;
+    }).join("\n");
+    const sandWs = opts.sandWeaponSetAttr ? ` ${opts.sandWeaponSetAttr}` : "";
+    return `<PathOfBuilding2>
+      <Build className="Warrior" ascendClassName="Warbringer" level="92" mainSocketGroup="1"/>
+      <Skills>
+        ${skillTags}
+        <Skill enabled="true" source="Tree:999"${sandWs}>
+          <Gem nameSpec="Sand of the Dunes" level="20" quality="0" enabled="true"/>
+          <Gem nameSpec="Execute II" gemId="Metadata/Items/Gems/SupportGemExecute" level="1" quality="0" enabled="true"/>
+          <Gem nameSpec="Eroding Sands" gemId="Metadata/Items/Gems/SupportGemErodingSands" level="1" quality="0" enabled="true"/>
+          <Gem nameSpec="Sandstorm" gemId="Metadata/Items/Gems/SupportGemSandstorm" level="1" quality="0" enabled="true"/>
+        </Skill>
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Viper Whorl
+${ringBase}
+Implicits: 1
+${ringImplicit}
++98 to maximum Life</Item>
+        <Item id="2">Rarity: UNIQUE
+Svalinn
+Crucible Tower Shield
+Quality: +0%
+Implicits: 0
++20% to Block Chance</Item>
+        <Item id="3">Rarity: RARE
+Loath Fang
+Greatsword
+Implicits: 0</Item>
+        <ItemSet id="1"${opts.activeItemSetWeaponSet ? ` weaponSet="${opts.activeItemSetWeaponSet}"` : ""}>
+          <Slot name="Ring 1" itemId="1"/>
+          <Slot name="Weapon 2" itemId="2"/>
+          <Slot name="Weapon 1 Set 3" itemId="3"/>
+        </ItemSet>
+      </Items>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" classId="1" ascendClassId="2" nodes="100,101,102">
+          <WeaponSet1 nodes="101"/>
+          <WeaponSet2 nodes="102"/>
+          <WeaponSet3 nodes="${opts.set3Nodes ?? "103"}"/>
+        </Spec>
+      </Tree>
+      <PlayerStat stat="CombinedDPS" value="500000"/>
+      <PlayerStat stat="TotalEHP" value="30000"/>
+      <PlayerStat stat="Life" value="3015"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="71"/>
+    </PathOfBuilding2>`;
+  };
+
+  it("tracks Unset Ring extra skill slots, multi-weapon-set warning, empty granted-skill sockets, and 0% quality secondary/shield gear", () => {
+    const okBuild = parsePobBuild(mkTenSkillXml({ sandWeaponSetAttr: 'weaponSet="1,2,3"' }));
+    expect(okBuild.skillGroups.find((g) => g.label === "Sand of the Dunes")?.weaponSets).toEqual([1, 2, 3]);
+    expect(okBuild.weaponSet3NodeIds).toEqual([103]);
+
+    const okAudit = auditPobBuild(okBuild);
+    expect(okAudit.skill_slot_summary).toMatchObject({ base_slots: 9, extra_slots: 1, capacity: 10, used: 10, over_capacity: false });
+    expect(okAudit.gear_summary.notable_interactions.some((n) => /Unset Ring equipped/i.test(n))).toBe(true);
+    expect(okAudit.gear_summary.notable_interactions.some((n) => /Multi-weapon-set build.*Sand of the Dunes/i.test(n))).toBe(true);
+    expect(okAudit.bottlenecks.some((b) => /Skill slots exceed capacity/i.test(b.issue))).toBe(false);
+    expect(okAudit.bottlenecks.some((b) => /Sand of the Dunes.*2 empty support socket/i.test(b.issue))).toBe(true);
+    expect(okAudit.bottlenecks.some((b) => /0% quality.*Infernal Cry/i.test(b.issue))).toBe(true);
+    expect(okAudit.bottlenecks.some((b) => /0% quality.*Svalinn/i.test(b.issue))).toBe(true);
+
+    const overAudit = auditPobBuild(parsePobBuild(mkTenSkillXml({ ringBase: "Ruby Ring", ringImplicit: "+28% to Fire Resistance" })));
+    expect(overAudit.skill_slot_summary?.over_capacity).toBe(true);
+    expect(overAudit.bottlenecks.some((b) => /Skill slots exceed capacity.*10\/9/i.test(b.issue))).toBe(true);
+  });
+
+  it("reports weapon_set_diffs and Unset Ring skill-slot regression in comparePobBuilds", () => {
+    const a = parsePobBuild(mkTenSkillXml({ sandWeaponSetAttr: 'weaponSet="1,2,3"', activeItemSetWeaponSet: 1, set3Nodes: "103" }));
+    const b = parsePobBuild(
+      mkTenSkillXml({
+        ringBase: "Ruby Ring",
+        ringImplicit: "+28% to Fire Resistance",
+        sandWeaponSetAttr: 'enableSet1="true" enableSet2="false" enableSet3="false"',
+        activeItemSetWeaponSet: 3,
+        set3Nodes: "103,104",
+      }),
+    );
+    const cmp = comparePobBuilds(a, b);
+    expect(cmp.weapon_set_diffs).toEqual({
+      active_weapon_set_a: 1,
+      active_weapon_set_b: 3,
+      set1_passive_diff_count: 0,
+      set2_passive_diff_count: 0,
+      set3_passive_diff_count: 1,
+      skill_binding_diffs: [{ skill: "Sand of the Dunes", build_a: "Set 1+2+3", build_b: "Set 1" }],
+    });
+    expect(cmp.notes?.some((n) => /Skill-slot regression.*Unset Ring/i.test(n))).toBe(true);
+    expect(cmp.notes?.some((n) => /Sand of the Dunes.*Set 1\+2\+3 -> Set 1/i.test(n))).toBe(true);
   });
 });
 

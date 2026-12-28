@@ -1,0 +1,2099 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Juiced Expedition Farming Guide — PoE2 1.0.0c Field Manual</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --abyss-ink: #0b1218;
+      --pelagic-deep: #0e1821;
+      --slate-hull: #13202b;
+      --slate-raised: #192938;
+      --fjord-edge: #243849;
+      --fjord-bright: #345068;
+      --verisium-gold: #d4a24c;
+      --verisium-glow: #f2cb7d;
+      --verisium-dim: rgba(212, 162, 76, 0.14);
+      --seafoam-teal: #46b5a7;
+      --seafoam-dim: rgba(70, 181, 167, 0.14);
+      --frost-blue: #7ab8df;
+      --bone-parchment: #eae2d3;
+      --muted-drift: #8fa2b2;
+      --dim-slate: #647888;
+      --ember-warn: #e06d53;
+      --ember-dim: rgba(224, 109, 83, 0.14);
+      --ok-sage: #6cc28a;
+      --ok-dim: rgba(108, 194, 138, 0.13);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--abyss-ink);
+      color: var(--bone-parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse 90% 45% at 50% -10%, rgba(212, 162, 76, 0.09), transparent 65%),
+        radial-gradient(ellipse 70% 50% at 85% 30%, rgba(70, 181, 167, 0.06), transparent 60%),
+        var(--abyss-ink);
+      min-height: 100vh;
+    }
+
+    a {
+      color: var(--verisium-glow);
+      text-decoration: none;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+    a:hover { color: #ffe6ad; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--verisium-glow);
+      outline-offset: 2px;
+    }
+
+    img { display: block; max-width: 100%; }
+
+    code, .mono { font-family: var(--font-mono); }
+
+    /* Top Sticky Navigation */
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(11, 18, 24, 0.86);
+      border-bottom: 1px solid var(--fjord-edge);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.95rem;
+      color: var(--bone-parchment);
+      white-space: nowrap;
+    }
+    .brand-mark {
+      width: 22px;
+      height: 22px;
+      flex: none;
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.9rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+    .nav-links a {
+      color: var(--muted-drift);
+      padding: 0.2rem 0;
+      border-bottom: 1px solid transparent;
+    }
+    .nav-links a:hover {
+      color: var(--verisium-glow);
+      border-bottom-color: var(--verisium-gold);
+    }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid rgba(70, 181, 167, 0.45);
+      background: var(--seafoam-dim);
+      color: var(--seafoam-teal);
+      white-space: nowrap;
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px solid var(--fjord-edge);
+    }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(180deg, rgba(11, 18, 24, 0.38) 0%, rgba(11, 18, 24, 0.72) 58%, rgba(11, 18, 24, 0.98) 100%),
+        linear-gradient(90deg, rgba(11, 18, 24, 0.92) 0%, rgba(11, 18, 24, 0.48) 55%, rgba(11, 18, 24, 0.82) 100%),
+        url("assets/hero-expedition.jpg") center/cover no-repeat;
+      transform: scale(1.01);
+    }
+    .hero-inner {
+      position: relative;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 4.5rem 1.25rem 3.25rem;
+    }
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--verisium-glow);
+      padding: 0.3rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid rgba(212, 162, 76, 0.45);
+      background: rgba(11, 18, 24, 0.72);
+      margin-bottom: 1.15rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.15rem, 4.4vw, 3.6rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: 0.02em;
+      margin: 0 0 1rem;
+      max-width: 18ch;
+      color: #f8f2e4;
+      text-shadow: 0 6px 32px rgba(0, 0, 0, 0.6);
+    }
+    .hero-sub {
+      font-size: 1.05rem;
+      color: #d6cebe;
+      max-width: 60ch;
+      margin: 0 0 1.75rem;
+    }
+    .hero-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 2.5rem;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 0.65rem 1.15rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #e0b15b 0%, #c08c37 100%);
+      color: #141008;
+      border-color: #f3d28f;
+      box-shadow: 0 4px 20px rgba(212, 162, 76, 0.28);
+    }
+    .btn-primary:hover { color: #0c0904; filter: brightness(1.06); }
+    .btn-ghost {
+      background: rgba(19, 32, 43, 0.82);
+      color: var(--bone-parchment);
+      border-color: var(--fjord-bright);
+    }
+    .btn-ghost:hover {
+      border-color: var(--verisium-gold);
+      color: var(--verisium-glow);
+    }
+
+    /* Hero KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.85rem;
+    }
+    .kpi-card {
+      background: rgba(14, 24, 33, 0.84);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--fjord-edge);
+      border-top: 2px solid var(--verisium-gold);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .kpi-card.teal { border-top-color: var(--seafoam-teal); }
+    .kpi-card.frost { border-top-color: var(--frost-blue); }
+    .kpi-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted-drift);
+      margin-bottom: 0.35rem;
+    }
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: var(--verisium-glow);
+    }
+    .kpi-card.teal .kpi-val { color: #7ae0d3; }
+    .kpi-card.frost .kpi-val { color: #a7d5f2; }
+    .kpi-note {
+      font-size: 0.76rem;
+      color: var(--muted-drift);
+      margin-top: 0.25rem;
+    }
+
+    /* Layout Containers & Section Headers */
+    .container {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 1.25rem;
+    }
+    section {
+      padding: 3.4rem 0;
+      border-bottom: 1px solid rgba(36, 56, 73, 0.65);
+    }
+    section:last-of-type { border-bottom: none; }
+    .sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1rem;
+      margin-bottom: 1.75rem;
+    }
+    .sec-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--seafoam-teal);
+      margin-bottom: 0.35rem;
+    }
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.55rem, 2.7vw, 2.2rem);
+      font-weight: 700;
+      margin: 0;
+      color: #f6efe1;
+      letter-spacing: 0.02em;
+    }
+    h3 {
+      font-family: var(--font-display);
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin: 0 0 0.5rem;
+      color: var(--verisium-glow);
+      letter-spacing: 0.02em;
+    }
+    .sec-desc {
+      color: var(--muted-drift);
+      max-width: 66ch;
+      margin: 0.45rem 0 0;
+      font-size: 0.95rem;
+    }
+
+    /* Provenance Tags */
+    .prov {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 600;
+      padding: 0.14rem 0.45rem;
+      border-radius: 4px;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .prov-live {
+      background: var(--seafoam-dim);
+      color: #7ee2d5;
+      border: 1px solid rgba(70, 181, 167, 0.35);
+    }
+    .prov-data {
+      background: var(--verisium-dim);
+      color: var(--verisium-glow);
+      border: 1px solid rgba(212, 162, 76, 0.35);
+    }
+    .prov-comm {
+      background: rgba(122, 184, 223, 0.12);
+      color: #a9d5f2;
+      border: 1px solid rgba(122, 184, 223, 0.3);
+    }
+    .prov-warn {
+      background: var(--ember-dim);
+      color: #f4a492;
+      border: 1px solid rgba(224, 109, 83, 0.38);
+    }
+    .prov-ok {
+      background: var(--ok-dim);
+      color: #9de1b5;
+      border: 1px solid rgba(108, 194, 138, 0.35);
+    }
+
+    /* Grids & Panels */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem;
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.9rem;
+    }
+    @media (max-width: 960px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+
+    .panel {
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1.35rem;
+    }
+    .panel-gold {
+      border-color: rgba(212, 162, 76, 0.42);
+      background: linear-gradient(180deg, rgba(212, 162, 76, 0.06) 0%, var(--slate-hull) 48%);
+    }
+    .panel-warn {
+      border-color: rgba(224, 109, 83, 0.42);
+      background: linear-gradient(180deg, rgba(224, 109, 83, 0.08) 0%, var(--slate-hull) 45%);
+    }
+    .panel ul {
+      margin: 0.5rem 0 0;
+      padding-left: 1.15rem;
+      color: #d9d0be;
+      font-size: 0.92rem;
+    }
+    .panel li { margin-bottom: 0.42rem; }
+    .panel li strong { color: #f6efe1; }
+
+    /* Visual Art Frames */
+    .art-split {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 1.35rem;
+      align-items: center;
+    }
+    @media (max-width: 900px) {
+      .art-split { grid-template-columns: 1fr; }
+    }
+    .art-frame {
+      position: relative;
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid rgba(212, 162, 76, 0.38);
+      background: var(--abyss-ink);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+    .art-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .art-caption {
+      position: absolute;
+      inset: auto 0 0 0;
+      padding: 0.65rem 0.9rem;
+      background: linear-gradient(180deg, transparent 0%, rgba(11, 18, 24, 0.92) 100%);
+      font-size: 0.78rem;
+      color: #dcd3c1;
+    }
+
+    /* Callout Bar */
+    .loop-steps {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.65rem;
+      margin-top: 1.25rem;
+    }
+    @media (max-width: 960px) {
+      .loop-steps { grid-template-columns: 1fr; }
+    }
+    .step-box {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem;
+      position: relative;
+    }
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--verisium-gold);
+      margin-bottom: 0.3rem;
+      display: block;
+    }
+    .step-box h4 {
+      margin: 0 0 0.3rem;
+      font-size: 0.93rem;
+      color: #f6efe1;
+    }
+    .step-box p {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--muted-drift);
+    }
+
+    /* Interactive Explosive Chain Simulator */
+    .sim-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    .chip-btn {
+      font-family: var(--font-body);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.42rem 0.85rem;
+      border-radius: 999px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--pelagic-deep);
+      color: var(--bone-parchment);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .chip-btn:hover { border-color: var(--verisium-gold); color: var(--verisium-glow); }
+    .chip-btn.active {
+      background: var(--verisium-dim);
+      border-color: var(--verisium-gold);
+      color: var(--verisium-glow);
+    }
+    .chip-btn.danger.active {
+      background: var(--ember-dim);
+      border-color: var(--ember-warn);
+      color: #ffb19f;
+    }
+    .chain-stage {
+      background:
+        radial-gradient(circle at 50% 50%, rgba(212, 162, 76, 0.06), transparent 65%),
+        var(--abyss-ink);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1rem;
+      overflow-x: auto;
+    }
+    .chain-metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+    .metric-mini {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.75rem 0.9rem;
+    }
+    .metric-mini .lbl {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted-drift);
+    }
+    .metric-mini .val {
+      font-family: var(--font-mono);
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-top: 0.2rem;
+    }
+    .chain-node { cursor: pointer; transition: transform 0.15s ease; }
+    .chain-node:hover { filter: brightness(1.12); }
+
+    /* Atlas Choice Cards */
+    .atlas-choice-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-top: 0.65rem;
+    }
+    .atlas-opt {
+      flex: 1 1 120px;
+      font-size: 0.78rem;
+      padding: 0.45rem 0.65rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--fjord-edge);
+      background: var(--pelagic-deep);
+      color: var(--muted-drift);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.14s ease;
+    }
+    .atlas-opt strong { display: block; color: var(--bone-parchment); font-size: 0.8rem; }
+    .atlas-opt.active {
+      border-color: var(--verisium-gold);
+      background: var(--verisium-dim);
+      color: #f4dfae;
+    }
+    .atlas-opt.active strong { color: var(--verisium-glow); }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      background: var(--slate-hull);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    th, td {
+      padding: 0.72rem 0.9rem;
+      text-align: left;
+      border-bottom: 1px solid rgba(36, 56, 73, 0.72);
+      vertical-align: middle;
+    }
+    th {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted-drift);
+      background: var(--pelagic-deep);
+      position: sticky;
+      top: 0;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(36, 56, 73, 0.25); }
+    .num { font-family: var(--font-mono); text-align: right; white-space: nowrap; }
+
+    /* Filter Input */
+    .search-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    .input, select {
+      background: var(--pelagic-deep);
+      color: var(--bone-parchment);
+      border: 1px solid var(--fjord-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.55rem 0.85rem;
+      font-family: var(--font-body);
+      font-size: 0.88rem;
+    }
+    .input { min-width: 240px; flex: 1 1 260px; }
+
+    /* ROI Calculator */
+    .calc-grid {
+      display: grid;
+      grid-template-columns: 0.95fr 1.05fr;
+      gap: 1.25rem;
+      align-items: start;
+    }
+    @media (max-width: 900px) { .calc-grid { grid-template-columns: 1fr; } }
+    .field {
+      margin-bottom: 0.9rem;
+    }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: #d6cebe;
+      margin-bottom: 0.3rem;
+    }
+    .field label span.mono { color: var(--verisium-glow); }
+    .field input[type="range"] {
+      width: 100%;
+      accent-color: var(--verisium-gold);
+      cursor: pointer;
+    }
+    .bar-row {
+      margin-bottom: 0.7rem;
+    }
+    .bar-lbl {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      margin-bottom: 0.25rem;
+      color: #d8d0bf;
+    }
+    .bar-track {
+      height: 11px;
+      border-radius: 999px;
+      background: var(--abyss-ink);
+      border: 1px solid var(--fjord-edge);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    /* Trade2 Link Cards */
+    .trade-card {
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem 1.05rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.7rem;
+      transition: border-color 0.14s ease, transform 0.14s ease;
+    }
+    .trade-card:hover {
+      border-color: var(--verisium-gold);
+      transform: translateY(-1px);
+    }
+    .trade-card h4 {
+      margin: 0 0 0.25rem;
+      font-size: 0.94rem;
+      color: #f6efe1;
+    }
+    .trade-card p {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--muted-drift);
+    }
+    .trade-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 0.45rem 0.75rem;
+      border-radius: 6px;
+      background: var(--verisium-dim);
+      border: 1px solid rgba(212, 162, 76, 0.4);
+      color: var(--verisium-glow);
+    }
+    .trade-link.teal {
+      background: var(--seafoam-dim);
+      border-color: rgba(70, 181, 167, 0.4);
+      color: #7ee2d5;
+    }
+    .trade-link:hover { filter: brightness(1.12); }
+
+    /* Regex Box */
+    .regex-box {
+      background: var(--abyss-ink);
+      border: 1px solid var(--fjord-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.85rem 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+    .regex-str {
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      color: #a9e5dc;
+      word-break: break-all;
+      flex: 1 1 280px;
+    }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 0.42rem 0.8rem;
+      border-radius: 6px;
+      border: 1px solid var(--verisium-gold);
+      background: var(--verisium-dim);
+      color: var(--verisium-glow);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .copy-btn.copied {
+      background: var(--ok-dim);
+      border-color: var(--ok-sage);
+      color: #a5e6bc;
+    }
+
+    /* Boss Showcase Banner */
+    .boss-banner {
+      position: relative;
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid rgba(122, 184, 223, 0.35);
+      margin-bottom: 1.35rem;
+    }
+    .boss-banner img {
+      width: 100%;
+      height: 290px;
+      object-fit: cover;
+      object-position: center 25%;
+    }
+    .boss-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(11, 18, 24, 0.94) 0%, rgba(11, 18, 24, 0.56) 55%, rgba(11, 18, 24, 0.25) 100%);
+      padding: 2rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      max-width: 60ch;
+    }
+
+    /* Tier Badges */
+    .tier {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.74rem;
+      padding: 0.16rem 0.5rem;
+      border-radius: 4px;
+      display: inline-block;
+    }
+    .tier-s { background: rgba(242, 203, 125, 0.2); color: #ffe094; border: 1px solid #d4a24c; }
+    .tier-a { background: var(--seafoam-dim); color: #83e6d9; border: 1px solid var(--seafoam-teal); }
+    .tier-b { background: rgba(122, 184, 223, 0.15); color: #aad5f3; border: 1px solid rgba(122, 184, 223, 0.45); }
+    .tier-c { background: rgba(143, 162, 178, 0.14); color: #b7c4cf; border: 1px solid rgba(143, 162, 178, 0.35); }
+    .tier-x { background: var(--ember-dim); color: #ffad99; border: 1px solid var(--ember-warn); }
+
+    footer {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 2.2rem 1.25rem 3.5rem;
+      font-size: 0.8rem;
+      color: var(--muted-drift);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover {
+      color: #f3ecdd;
+      background: rgba(214, 173, 96, 0.1);
+    }
+    #exile-global-topbar .egb-nav a.egb-active {
+      color: #f2c977;
+      background: rgba(214, 173, 96, 0.14);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Sticky Topbar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+          <polygon points="14,2 26,14 14,26 2,14" fill="none" stroke="#d4a24c" stroke-width="2" />
+          <polygon points="14,7 21,14 14,21 7,14" fill="rgba(212,162,76,0.28)" stroke="#46b5a7" stroke-width="1.4" />
+          <circle cx="14" cy="14" r="2.2" fill="#f2cb7d" />
+        </svg>
+        <span>Grand Expedition</span>
+      </div>
+      <nav class="nav-links" aria-label="Guide sections">
+        <a href="#overview">Loop</a>
+        <a href="#chains">Remnant Chain</a>
+        <a href="#atlas">Atlas Tree</a>
+        <a href="#tablets">Tablets</a>
+        <a href="#calculator">ROI Calc</a>
+        <a href="#rumours">Rumours &amp; Bosses</a>
+        <a href="#market">Live Market</a>
+        <a href="#trade">Trade2 Links</a>
+        <a href="#regex">Regexes</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.0c · Live 2026-12-25</span>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="hero" style="padding:0;">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="hero-kicker">Conquerors of Wraeclast · Verified 1.0.0c Field Manual</div>
+      <h1>Juiced Grand Expedition Farming Guide</h1>
+      <p class="hero-sub">
+        The complete Path of Exile 2 1.0 strategy for chaining golden-border <strong>Verisium Remnants</strong>,
+        stacking real 1.0.0c <strong>Expedition Precursor Tablets</strong>, routing <strong>Uncharted Waters</strong>
+        Rumours &amp; Saga Omens, and hunting <strong>Perfect Flux</strong> jackpots — backed by live
+        <code>poe2scout</code> pricing and zero-cost official Trade2 links.
+      </p>
+      <div class="hero-cta-row">
+        <a href="#trade" class="btn btn-primary">Open Trade2 Command Center</a>
+        <a href="#chains" class="btn btn-ghost">Interactive Chain Simulator</a>
+        <a href="#calculator" class="btn btn-ghost">Live ROI Calculator</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Community Benchmark</span><span class="prov prov-comm">Community estimate</span></div>
+          <div class="kpi-val">30 – 45 div/hr</div>
+          <div class="kpi-note">Farm of Exile tracks juiced Grand Expedition at ~40.9 div/hr (dated sample)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Perfect Flux (Live)</span><span class="prov prov-live">Live Trade2</span></div>
+          <div class="kpi-val">26.53 div</div>
+          <div class="kpi-note">9,556 ex · 922 listed on poe2scout (main jackpot spike)</div>
+        </div>
+        <div class="kpi-card teal">
+          <div class="kpi-label"><span>Expedition Logbook</span><span class="prov prov-live">Live Trade2</span></div>
+          <div class="kpi-val">25.4 ex</div>
+          <div class="kpi-note">~14.2 logbooks per div · 15,898 stock (high liquidity)</div>
+        </div>
+        <div class="kpi-card frost">
+          <div class="kpi-label"><span>Exchange Rate</span><span class="prov prov-live">Live Trade2</span></div>
+          <div class="kpi-val">360.2 ex / div</div>
+          <div class="kpi-note">Chaos Orb: 14.0 ex (~25.7 chaos per div) · Conquerors 1.0.0c</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. Overview & Anti-Bait Rules -->
+  <section id="overview">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Core Architecture</div>
+          <h2>The Two-Phase 1.0 Expedition Loop</h2>
+          <p class="sec-desc">
+            Unlike PoE 1, PoE 2 1.0 separates <strong>Logbook generation</strong> (ordinary map Expeditions with Precursor Tablets)
+            from <strong>Grand Expeditions</strong> (massive full-map ocean nodes opened with Logbooks at Uncharted Waters).
+          </p>
+        </div>
+        <span class="prov prov-data">1.0 game data + community</span>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:1.25rem;">
+        <div class="panel panel-gold">
+          <h3>Lane A: Juiced Grand Expedition (Ocean Loop) <span class="prov prov-comm">Community</span></h3>
+          <ul>
+            <li><strong>Entry:</strong> Carry an <code>Expedition Logbook</code> (~25.4 ex), clear a map touching the Atlas ocean edge, and click an <strong>Uncharted Waters</strong> boat icon (starts south-east at <em>Ruins of Kingsmarch</em>).</li>
+            <li><strong>Map layout:</strong> One giant Expedition covering the entire island with <strong>no native monsters</strong> — only Runic Remnants. Community guides report <strong>15+ explosive charges</strong> and a <strong>Tier 6+ Waystone</strong> threshold.</li>
+            <li><strong>Scaling:</strong> Remnant count rises with Waystone tier; run T15/T16 Rare or 6+ mod Corrupted Waystones for maximum Remnant density and ilvl 81+ crafting bases.</li>
+            <li><strong>Primary Payouts:</strong> <code>Perfect Flux</code> (26.53 div), <code>Void / Blazing / Chilling / Crackling Flux</code>, currency chests, Saga boss uniques, and <code>Shattered Triskelion</code> (Olroth).</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <h3>Lane B: In-Map Tablet &amp; Buried Strongbox Farm <span class="prov prov-data">1.0 game data</span></h3>
+          <ul>
+            <li><strong>Why run it:</strong> <strong>Logbooks do NOT drop inside Grand Expeditions.</strong> They drop from Runic Monsters and chests in ordinary map Expeditions (and guaranteed from boss <strong>Styrn</strong>).</li>
+            <li><strong>Real 1.0.0c Tablet synergy:</strong> Stack <code>Expeditions contain 1 buried Strongbox</code> + <code>Surpassing chance to Duplicate Runic Monsters</code> + <code>additional Runic Modifier</code> + <code>Logbook Quantity</code>.</li>
+            <li><strong>Atlas synergy:</strong> With <code>Gaining Traction</code> (+50% Monster Rarity per completed Remnant), clearing every Remnant first skyrockets rarity before popping buried Strongboxes and final Runic packs.</li>
+            <li><strong>Atlas progression:</strong> Core Atlas is <strong>75 points</strong>; Expedition’s own progression tree is <strong>unchanged in 1.0.0</strong> (not reduced to 3 points like other League Pinnacle trees).</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 5-Step Execution Strip -->
+      <div class="loop-steps">
+        <div class="step-box">
+          <span class="step-num">STEP 01 · PREP</span>
+          <h4>Stock Logbooks &amp; Sagas</h4>
+          <p>Buy bulk Logbooks (~14.2 per div). Optionally activate a Saga Omen to lock a boss island onto the next Uncharted Waters reveal.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 02 · REVEAL</span>
+          <h4>Check 3 Island Rumours</h4>
+          <p>Hover the boat icon before launching. Prioritize <em>Fallen stars</em> (10-rune Moor), <em>Unknown ruins</em> (free Tower reveal), or your target boss Saga.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 03 · SCOUT</span>
+          <h4>Walk Before You Blast</h4>
+          <p>Never place bombs blind. Scout every Verisium Remnant first, locate gold-bordered propagation runes (especially <strong>Opulent</strong>), and flag build-bricking mods.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 04 · CHAIN</span>
+          <h4>Front-Load Multipliers</h4>
+          <p>Place early charges on <strong>Power</strong> / <strong>Opulent</strong> / <strong>Death</strong> gold-border remnants so effects cascade onto every later pack, amplified by <em>Gaining Traction</em>.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 05 · LIQUIDATE</span>
+          <h4>Price &amp; Bulk-Sell</h4>
+          <p>Liquidate <code>Perfect Flux</code>, boss Sagas, and bulk Logbooks in div terms. Check <code>poe2scout</code> live spreads before running pinnacle keys.</p>
+        </div>
+      </div>
+
+      <!-- Anti-Hallucination & Stale-Guide Box -->
+      <div class="panel panel-warn" style="margin-top:1.25rem;">
+        <h3 style="color:#ffab96;">1.0.0c Anti-Bait Checklist — Traps Still Floating Around Web Guides <span class="prov prov-warn">Verified traps</span></h3>
+        <div class="grid-3" style="margin-top:0.5rem;">
+          <div style="font-size:0.84rem;color:#e8d3cd;">
+            <strong style="color:#ffd0c4;">PoE 1 NPC Vendor Myths</strong><br/>
+            Ignore any guide telling you to run Logbooks for <em>Dannig, Rog, Tujen,</em> or <em>Gwennen</em>, or mentioning <em>Scarabs / Stacked Decks</em>. PoE 2 1.0 uses Farrow, Liquid Verisium, and Runic Remnants.
+          </div>
+          <div style="font-size:0.84rem;color:#e8d3cd;">
+            <strong style="color:#ffd0c4;">Removed Ritual Omens &amp; Aldur's Saga</strong><br/>
+            <code>Omen of Chaotic Rarity / Quantity / Monsters / Effectiveness</code> are unobtainable in 1.0.0 (ghost qty=1 listings still linger on trackers). <em>Aldur's Saga</em> belonged to the old league and does not drop.
+          </div>
+          <div style="font-size:0.84rem;color:#e8d3cd;">
+            <strong style="color:#ffd0c4;">Logbooks &amp; Fragment Rules</strong><br/>
+            Logbooks do <strong>not</strong> drop inside Grand Expeditions. Also, Pinnacle Boss Fragments scale with <em>Waystone Drop Chance on the Waystone</em>, never Tablet Waystone modifiers.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Remnant Mechanics & Interactive Chain Simulator -->
+  <section id="chains">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">The Core Puzzle</div>
+          <h2>Verisium Remnants &amp; Explosive Chain Simulator</h2>
+          <p class="sec-desc">
+            A rune with a <strong>golden border</strong> transfers its modifier forward to every subsequent Remnant and monster wave
+            in your explosive chain. Front-loading multipliers turns an ordinary 15-charge Grand Expedition into a rarity explosion.
+          </p>
+        </div>
+        <span class="prov prov-comm">Community mechanics</span>
+      </div>
+
+      <div class="art-split" style="margin-bottom:1.5rem;">
+        <div class="panel">
+          <h3>How Runic Propagation Works</h3>
+          <ul>
+            <li><strong>Gold-border transfer:</strong> Detonating a Remnant early passes its golden-bordered rune forward to every later Remnant in the chain. Chain order is everything.</li>
+            <li><strong>Liquid Verisium rerolls:</strong> Unlocked by allocating <em>Feeling Lucky?</em> (bought from <strong>Farrow</strong> using regular Verisium). Apply it to a dead Remnant to reroll its runes and reward once — saving scuffed layouts.</li>
+            <li><strong><code>Gaining Traction</code> compounding:</strong> Grants <strong>+50% increased Monster Rarity per Remnant completed</strong> in the area. Finishing 10 Remnants before your biggest reward pillar adds +500% Monster Rarity on top of Waystone &amp; rune buffs.</li>
+            <li><strong><code>Oath</code> + <code>Bond</code> warning:</strong> Oath propagates immortal-style add waves inheriting modifiers. Chaining Oath blindly can endlessly waste clear time on mobs that drop zero extra loot.</li>
+          </ul>
+        </div>
+        <div class="art-frame" style="max-height:310px;">
+          <img src="assets/verisium-remnant.jpg" alt="Glowing diamond-shaped Verisium Remnant pillar surrounded by a golden rune propagation halo" />
+          <div class="art-caption">Verisium Remnant concept art — golden-bordered runes propagate forward along the explosive sequence.</div>
+        </div>
+      </div>
+
+      <!-- Interactive Simulator -->
+      <div class="panel panel-gold">
+        <div class="sim-toolbar" role="group" aria-label="Chain presets">
+          <span class="mono" style="font-size:0.74rem;color:var(--muted-drift);margin-right:0.35rem;">PRESET CHAIN:</span>
+          <button class="chip-btn active" data-preset="optimal" onclick="loadChainPreset('optimal', this)">S-Tier: Power → Opulent Cascade</button>
+          <button class="chip-btn" data-preset="reversed" onclick="loadChainPreset('reversed', this)">Bad Order: Opulent Placed Last</button>
+          <button class="chip-btn danger" data-preset="oath_brick" onclick="loadChainPreset('oath_brick', this)">Trap: Early Oath + Immunity Brick</button>
+          <span style="margin-left:auto;font-size:0.76rem;color:var(--muted-drift);">Click any pillar to toggle it ON/OFF in the chain</span>
+        </div>
+
+        <div class="chain-stage">
+          <svg id="chainSvg" viewBox="0 0 1080 210" width="100%" style="min-width:740px;display:block;" role="img" aria-label="Interactive Verisium Remnant Explosive Chain Diagram"></svg>
+        </div>
+
+        <div class="chain-metrics" id="chainMetrics"></div>
+        <p id="chainVerdict" style="margin:0.85rem 0 0;font-size:0.88rem;color:#e5dac5;"></p>
+      </div>
+
+      <!-- Rune Tier List -->
+      <div style="margin-top:1.5rem;">
+        <h3 style="margin-bottom:0.75rem;">Grand Expedition Rune Priority List <span class="prov prov-comm">Community estimate</span></h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tier</th>
+                <th>Rune Name</th>
+                <th>Chain Role</th>
+                <th>Effect &amp; Placement Rule</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="tier tier-s">S</span></td>
+                <td><strong>Opulent</strong></td>
+                <td>Propagate Early</td>
+                <td>Massive item rarity &amp; currency boost. If golden-bordered, put this in charges 1–3 so every later wave inherits Opulent.</td>
+              </tr>
+              <tr>
+                <td><span class="tier tier-s">S</span></td>
+                <td><strong>Power</strong></td>
+                <td>Combo Opener</td>
+                <td>Empowers monsters &amp; upgrades modifiers. Chaining <code>Power → Opulent</code> supercharges payout density dramatically.</td>
+              </tr>
+              <tr>
+                <td><span class="tier tier-a">A</span></td>
+                <td><strong>Death</strong></td>
+                <td>Mid-Chain Juice</td>
+                <td>Slain monsters respawn with higher rarity — huge multiplier for raw drops when stacked under Opulent.</td>
+              </tr>
+              <tr>
+                <td><span class="tier tier-b">B</span></td>
+                <td><strong>Rebirth / Time</strong></td>
+                <td>Situational Juice</td>
+                <td>Extra monster waves &amp; pacing modifiers. Worth taking if your build melts dense packs fast without dying.</td>
+              </tr>
+              <tr>
+                <td><span class="tier tier-c">C</span></td>
+                <td><strong>Soul / Life</strong></td>
+                <td>Filler</td>
+                <td>Low payout impact compared to Opulent/Power; only hit incidentally to keep <em>Gaining Traction</em> count climbing.</td>
+              </tr>
+              <tr>
+                <td><span class="tier tier-x">TRAP</span></td>
+                <td><strong>Oath + Bond</strong></td>
+                <td>Do NOT Propagate</td>
+                <td>Causes enemies to spawn immortal-style waves inheriting modifiers. Time sink with poor loot-per-minute; skip early Oath.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Atlas Tree -->
+  <section id="atlas">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">24-Node Expedition Sub-Tree</div>
+          <h2>Expedition Atlas Passives &amp; Choice Toggles</h2>
+          <p class="sec-desc">
+            Several Expedition nodes are toggleable choice menus. Click your preferred stance below to inspect the live synergy readout
+            and recommended build profile.
+          </p>
+        </div>
+        <span class="prov prov-data">PoE2DB + 1.0 game data</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Calculated Investment <span class="prov prov-data">Keystone</span></h3>
+          <p style="margin:0;font-size:0.86rem;color:var(--muted-drift);">Choose one scaling mode per Runic Modifier:</p>
+          <div class="atlas-choice-row" data-group="calc">
+            <button class="atlas-opt active" data-val="quantity" onclick="pickAtlas('calc','quantity',this)"><strong>Quantity</strong>+1% Item Quant per Runic Mod</button>
+            <button class="atlas-opt" data-val="power" onclick="pickAtlas('calc','power',this)"><strong>Power</strong>25% chance count as Power Rune</button>
+            <button class="atlas-opt" data-val="xp" onclick="pickAtlas('calc','xp',this)"><strong>Experience</strong>+5% XP per Runic Mod</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Steady Development <span class="prov prov-data">Keystone</span></h3>
+          <p style="margin:0;font-size:0.86rem;color:var(--muted-drift);">Extra target density vs. extra explosive pathing:</p>
+          <div class="atlas-choice-row" data-group="steady">
+            <button class="atlas-opt active" data-val="remnant" onclick="pickAtlas('steady','remnant',this)"><strong>+1 Remnant</strong>Best for optimized chains</button>
+            <button class="atlas-opt" data-val="explosive" onclick="pickAtlas('steady','explosive',this)"><strong>+1 Explosive</strong>Best while learning layouts</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Double or Nothing <span class="prov prov-data">Keystone</span></h3>
+          <p style="margin:0;font-size:0.86rem;color:var(--muted-drift);">Risk/reward toggle for Runic Modifier proliferation:</p>
+          <div class="atlas-choice-row" data-group="double">
+            <button class="atlas-opt active" data-val="double" onclick="pickAtlas('double','double',this)"><strong>Double</strong>25% chance extra Runic Mod</button>
+            <button class="atlas-opt" data-val="default" onclick="pickAtlas('double','default',this)"><strong>Default</strong>Always 1 Runic Mod</button>
+            <button class="atlas-opt" data-val="nothing" onclick="pickAtlas('double','nothing',this)"><strong>Nothing</strong>Adds 0 Runic Mods (safe)</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Expanding Territory <span class="prov prov-data">Keystone</span></h3>
+          <p style="margin:0;font-size:0.86rem;color:var(--muted-drift);">Bias regular map spawns toward more Remnants or Encounters:</p>
+          <div class="atlas-choice-row" data-group="expand">
+            <button class="atlas-opt active" data-val="remnant_chance" onclick="pickAtlas('expand','remnant_chance',this)"><strong>+10% Remnant</strong>Extra Verisium Remnant Encounter</button>
+            <button class="atlas-opt" data-val="exp_chance" onclick="pickAtlas('expand','exp_chance',this)"><strong>+25% Expedition</strong>More Expedition Encounters</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:1rem;">
+        <div class="panel panel-gold">
+          <h3>Always-Take Core Notables</h3>
+          <ul>
+            <li><strong>Gaining Traction:</strong> <code>Verisium Remnants have +50% increased Monster Rarity per Remnant Completed in Area</code>. The single strongest rarity engine in Expedition — makes chain length scale exponentially.</li>
+            <li><strong>Feeling Lucky?:</strong> Unlocks <strong>Liquid Verisium</strong> at <strong>Farrow</strong> (traded for regular Verisium), letting you reroll bad Runic Remnants once per pillar to chase Opulent / Power / currency payouts.</li>
+          </ul>
+        </div>
+        <div class="panel" id="atlasSummaryBox">
+          <h3>Your Selected Atlas Stance</h3>
+          <p id="atlasSummaryText" style="margin:0;font-size:0.9rem;color:#e4dac7;"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Real 1.0.0c Expedition Precursor Tablet Mod Pool -->
+  <section id="tablets">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Bundled 1.0.0c Mod Pool · Zero Hallucination</div>
+          <h2>Expedition Precursor Tablet Affixes</h2>
+          <p class="sec-desc">
+            Every suffix below is pulled directly from <code>exile-mcp</code>'s bundled <code>1.0.0c</code> mod pool
+            (<code>37 total mods</code> for <em>Expedition Tablet</em>). Pair top suffixes with global prefixes like
+            <code>Map has # additional random Modifier</code>, <code>#% increased Rarity of Items</code>, or <code>#% increased Pack Size</code>.
+          </p>
+        </div>
+        <span class="prov prov-data">1.0 game data</span>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel panel-gold">
+          <h3>Juice &amp; Payout Suffixes</h3>
+          <ul>
+            <li><strong>Buried Strongbox:</strong> <code>Expeditions contain 1 buried Strongbox in Map</code> <span class="tier tier-s">META</span></li>
+            <li><strong>Duplicate Runic Monsters:</strong> <code>+#% Surpassing chance to Duplicate Runic Monsters</code> <span class="tier tier-s">META</span></li>
+            <li><strong>Additional Runic Mod:</strong> <code>Verisium Remnants have +#% chance to add an additional Runic Modifier</code> <span class="tier tier-s">META</span></li>
+            <li><strong>Extra Verisium Remnant:</strong> <code>+#% Surpassing chance to contain an additional Verisium Remnant</code> <span class="tier tier-a">GREAT</span></li>
+            <li><strong>Expedition Monster Rarity:</strong> <code>#% increased Expedition Monster Rarity in Map</code> <span class="tier tier-a">GREAT</span></li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Logbook Sustain &amp; Boss Suffixes</h3>
+          <ul>
+            <li><strong>Logbook Quantity:</strong> <code>#% increased Quantity of Expedition Logbooks dropped by Runic Monsters</code> <span class="tier tier-a">SUSTAIN</span></li>
+            <li><strong>Runic Monster Markers:</strong> <code>Map contains #% increased number of Runic Monster Markers</code> <span class="tier tier-a">SUSTAIN</span></li>
+            <li><strong>Boss Encased in Ice:</strong> <code>Expeditions contain 1 Additional Boss encased in ice in Map</code></li>
+            <li><strong>Verisium Sentry:</strong> <code>Expeditions contain 1 Additional Verisium Sentry in Map</code></li>
+            <li><strong>Vaal Relic:</strong> <code>Expeditions contain 1 Vaal Relic in Map</code></li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Utility &amp; Top Global Prefixes</h3>
+          <ul>
+            <li><strong>Explosive AoE:</strong> <code>#% increased Expedition Explosive Area of Effect in Map</code></li>
+            <li><strong>Unearthed Rare:</strong> <code>The first unearthed Runic Monster will be a Rare Monster</code></li>
+            <li><strong>Verisium Drops:</strong> <code>Monsters from Verisium Remnants drop #% increased Verisium</code></li>
+            <li><strong>Global Prefix — Extra Map Mod:</strong> <code>Map has # additional random Modifier</code></li>
+            <li><strong>Global Prefix — Rarity / Pack Size / Effectiveness:</strong> Boosts every Runic pack &amp; Strongbox in the map.</li>
+          </ul>
+        </div>
+      </div>
+
+      <p style="margin:0.9rem 0 0;font-size:0.82rem;color:var(--muted-drift);">
+        <span class="prov prov-warn">Note on Unique Tablet</span>
+        <em>Forgotten By Time</em> (Expedition Monsters spawn at half Life; Runic Monsters are Duplicated) has been drop-disabled/legacy in several 1.0 league snapshots — check live availability before planning around it.
+      </p>
+    </div>
+  </section>
+
+  <!-- 5. Interactive Profit & ROI Calculator -->
+  <section id="calculator">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Live-Seeded Economy Model</div>
+          <h2>Interactive Grand Expedition ROI Calculator</h2>
+          <p class="sec-desc">
+            Pre-loaded with live <code>poe2scout</code> quotes from <strong>Conquerors of Wraeclast</strong>
+            (<code>360.2 ex per div</code>). Tune your clear speed, overhead, Saga Omen, and expected
+            <code>Perfect Flux</code> drop rate to see real break-even math.
+          </p>
+        </div>
+        <span class="prov prov-comm">Interactive estimate</span>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel">
+          <div class="field">
+            <label for="exDivRate"><span>Live exchange rate (ex per div)</span><span class="mono" id="exDivRateVal">360.2 ex/div</span></label>
+            <input id="exDivRate" class="input" type="number" min="50" max="2000" step="0.1" value="360.2" style="width:100%;min-width:0;" oninput="updateCalc(); renderMarket();" />
+          </div>
+          <div class="field">
+            <label for="runsHr"><span>Grand Expeditions per hour</span><span class="mono" id="runsHrVal">8 runs/hr</span></label>
+            <input id="runsHr" type="range" min="2" max="16" step="1" value="8" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="logbookCost"><span>Logbook cost (live: 25.4 ex)</span><span class="mono" id="logbookCostVal">25.4 ex</span></label>
+            <input id="logbookCost" type="range" min="10" max="80" step="0.5" value="25.4" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="overheadCost"><span>Waystone + Tablet overhead / run</span><span class="mono" id="overheadCostVal">180 ex</span></label>
+            <input id="overheadCost" type="range" min="20" max="600" step="10" value="180" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="sagaSelect"><span>Active Saga Omen (live poe2scout)</span><span class="mono" id="sagaCostVal">0 ex</span></label>
+            <select id="sagaSelect" style="width:100%;" onchange="updateCalc()">
+              <option value="0">None — Pure Remnant / Flux Focus (0 ex)</option>
+              <option value="24.09">Vorana's Saga (24.1 ex)</option>
+              <option value="77.97">Medved's Saga (78.0 ex)</option>
+              <option value="120.17">Olroth's Saga (120.2 ex)</option>
+              <option value="154.37">Uhtred's Saga (154.4 ex)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fluxRate"><span>Perfect Flux drop rate (per 10 runs)</span><span class="mono" id="fluxRateVal">1.2 / 10 runs</span></label>
+            <input id="fluxRate" type="range" min="0" max="3" step="0.1" value="1.2" oninput="updateCalc()" />
+          </div>
+          <div class="field">
+            <label for="baseLoot"><span>Base currency / lesser Flux / bases / run</span><span class="mono" id="baseLootVal">900 ex</span></label>
+            <input id="baseLoot" type="range" min="200" max="2500" step="50" value="900" oninput="updateCalc()" />
+          </div>
+        </div>
+
+        <div class="panel panel-gold">
+          <h3 style="margin-bottom:0.85rem;">Projected Breakdown</h3>
+          <div class="chain-metrics" style="margin-top:0;margin-bottom:1.15rem;">
+            <div class="metric-mini">
+              <div class="lbl">Net Profit / Hr</div>
+              <div class="val" id="calcNetHr" style="color:var(--ok-sage);">0.0 div/hr</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">Net Profit / Run</div>
+              <div class="val" id="calcNetRun" style="color:var(--verisium-glow);">0 ex</div>
+            </div>
+            <div class="metric-mini">
+              <div class="lbl">ROI %</div>
+              <div class="val" id="calcRoi" style="color:#7ee2d5;">0%</div>
+            </div>
+          </div>
+
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Perfect Flux EV (26.53 div ea.)</span><span class="mono" id="barFluxTxt">0 ex/run</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barFlux" style="width:0%;background:linear-gradient(90deg,#d4a24c,#f2cb7d);"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Base Currency, Lesser Flux &amp; Bases</span><span class="mono" id="barBaseTxt">0 ex/run</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barBase" style="width:0%;background:linear-gradient(90deg,#308b80,#46b5a7);"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-lbl"><span>Total Input Cost (Logbook + Prep + Saga)</span><span class="mono" id="barCostTxt">0 ex/run</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barCost" style="width:0%;background:linear-gradient(90deg,#a84c39,#e06d53);"></div></div>
+          </div>
+
+          <p style="margin:1rem 0 0;font-size:0.79rem;color:var(--muted-drift);">
+            <strong>Variance note:</strong> Actual drop rates of <code>Perfect Flux</code> are not officially published by GGG;
+            adjust the slider to test conservative (<code>0.5/10</code>) vs. Farm of Exile's high-juice pace (<code>~40.9 div/hr</code> sample).
+            Click <em>Boss EV comparison</em> context: recall <strong>Vessel of Kulemak</strong> runs ~+27.7% ROI (100-run sample),
+            while <strong>The Arbiter of Ash</strong> (~-42.6%) and <strong>The Raven Trickster</strong> (~-52 div/hr sample) are traps at recent entry prices.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Island Rumour Decoder & Saga Bosses -->
+  <section id="rumours">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Uncharted Waters Navigation</div>
+          <h2>Island Rumour Decoder &amp; Saga Bosses</h2>
+          <p class="sec-desc">
+            Hover any Uncharted Waters boat icon to inspect its three text <strong>Rumours</strong> before spending a Logbook.
+            Activating a named <strong>Saga Omen</strong> guarantees that specific boss island spawns in the revealed region.
+          </p>
+        </div>
+        <span class="prov prov-comm">Community + 1.0 game data</span>
+      </div>
+
+      <!-- Bespoke Boss Showcase -->
+      <div class="boss-banner">
+        <img src="assets/expedition-boss.jpg" alt="Spectral Kalguuran Expedition boss standing atop coastal ruins amid storm waves" />
+        <div class="boss-overlay">
+          <div class="sec-eyebrow" style="color:#9ad1f5;margin-bottom:0.3rem;">Pinnacle Gateway · Obscure Island</div>
+          <h3 style="font-size:1.55rem;color:#f7f1e3;margin-bottom:0.45rem;">Olroth, Origin of the Fall</h3>
+          <p style="margin:0 0 0.85rem;font-size:0.9rem;color:#dde5ec;">
+            Always drops the <strong>Shattered Triskelion</strong> — Runeforge it into <strong>The Triskelion Reforged</strong>
+            to fight <strong>The Aberration</strong> (lv 79, Ruins of Kingsmarch). Lock Olroth guaranteed with <code>Olroth's Saga</code> (120.2 ex live).
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
+            <span class="prov prov-data">Heavy Cold + Phys</span>
+            <span class="prov prov-live">Olroth's Resolve: 13.5 ex</span>
+            <span class="prov prov-live">Olroth's Saga: 120.2 ex</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 Boss Saga Cards -->
+      <div class="grid-4" style="margin-bottom:1.35rem;">
+        <div class="panel">
+          <div class="kpi-label"><span>Medved's Saga</span><span class="prov prov-live">78.0 ex</span></div>
+          <h4 style="margin:0 0 0.25rem;color:#f6efe1;">Medved, the Fallen Seer</h4>
+          <p style="margin:0;font-size:0.8rem;color:var(--muted-drift);"><strong>Sprawling Jungle</strong> · Rumour: <em>"End of the circle..."</em> · Drops Medved uniques (<em>Medved's Felling</em> / <em>Tending</em>).</p>
+        </div>
+        <div class="panel panel-gold">
+          <div class="kpi-label"><span>Olroth's Saga</span><span class="prov prov-live">120.2 ex</span></div>
+          <h4 style="margin:0 0 0.25rem;color:#f6efe1;">Olroth, Origin of the Fall</h4>
+          <p style="margin:0;font-size:0.8rem;color:var(--muted-drift);"><strong>Obscure Island</strong> · Rumour: <em>"Origin of the fall..."</em> · Always drops <strong>Shattered Triskelion</strong> + Olroth flask/uniques.</p>
+        </div>
+        <div class="panel">
+          <div class="kpi-label"><span>Uhtred's Saga</span><span class="prov prov-live">154.4 ex</span></div>
+          <h4 style="margin:0 0 0.25rem;color:#f6efe1;">Uhtred, the Stardrinker</h4>
+          <p style="margin:0;font-size:0.8rem;color:var(--muted-drift);"><strong>Secluded Temple</strong> · Rumour: <em>"Stardrinker..."</em> · Highest Saga demand — <em>Uhtred's Chalice</em> (65.1 ex) &amp; Uhtred Lineage gems.</p>
+        </div>
+        <div class="panel">
+          <div class="kpi-label"><span>Vorana's Saga</span><span class="prov prov-live">24.1 ex</span></div>
+          <h4 style="margin:0 0 0.25rem;color:#f6efe1;">Vorana, Last to Fall</h4>
+          <p style="margin:0;font-size:0.8rem;color:var(--muted-drift);"><strong>Mournful Cliffside</strong> · Rumour: <em>"The last to fall..."</em> · Cheapest Saga (~24 ex); good for fast quest completion &amp; Vorana uniques.</p>
+        </div>
+      </div>
+
+      <!-- Searchable Rumour Table -->
+      <div class="search-bar">
+        <input id="rumourSearch" class="input" type="search" placeholder="Search rumours, islands, or rewards (e.g. gold, mirrored, 10-rune, tower)..." oninput="filterRumours()" />
+        <select id="rumourCat" onchange="filterRumours()">
+          <option value="all">All Categories</option>
+          <option value="jackpot">Jackpot / Priority</option>
+          <option value="boss">Boss Islands</option>
+          <option value="unique">Unique Maps</option>
+          <option value="skip">Avoid for Pure div/hr</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table id="rumourTable">
+          <thead>
+            <tr>
+              <th>Rumour Text</th>
+              <th>Revealed Island / Map</th>
+              <th>Type</th>
+              <th>Why Take or Skip</th>
+            </tr>
+          </thead>
+          <tbody id="rumourBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. Live Market Board -->
+  <section id="market">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">poe2scout Snapshot · 2026-12-25 17:28 UTC</div>
+          <h2>Live Expedition Economy &amp; Prices</h2>
+          <p class="sec-desc">
+            Authoritative snapshot from <code>exile-mcp</code> <code>poe2_prices_live</code> (<strong>Conquerors of Wraeclast</strong>,
+            <code>360.2 ex per div</code>). Note that <code>Omen of Light</code> (13.62 div) and chase Ancient Augments like
+            <code>Carved Majesty</code> (17.40 div) are shown for context against Flux drops.
+          </p>
+        </div>
+        <span class="prov prov-live">Live Trade2</span>
+      </div>
+
+      <div class="search-bar">
+        <input id="marketSearch" class="input" type="search" placeholder="Filter item name (e.g. Flux, Saga, Logbook, Olroth)..." oninput="renderMarket()" />
+        <select id="marketCat" onchange="renderMarket()">
+          <option value="all">All Categories</option>
+          <option value="Flux">Fluxes</option>
+          <option value="Saga">Saga Omens</option>
+          <option value="Logbook">Logbooks &amp; Flasks</option>
+          <option value="Augment">Chase Augments (Idols/Runes)</option>
+          <option value="Ref">Reference Benchmarks</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Item Name</th>
+              <th>Group</th>
+              <th class="num">Price (ex)</th>
+              <th class="num">Price (div)</th>
+              <th class="num">Listed Stock</th>
+              <th>Liquidity Note</th>
+            </tr>
+          </thead>
+          <tbody id="marketBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. Trade2 Command Center -->
+  <section id="trade">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Zero Rate-Limit Official URLs</div>
+          <h2>Trade2 &amp; Currency Exchange Command Center</h2>
+          <p class="sec-desc">
+            Every link below was compiled deterministically by <code>exile-mcp</code> (<code>poe2_trade_url</code> /
+            <code>poe2_trade_exchange</code>) for <strong>Conquerors of Wraeclast</strong>.
+          </p>
+        </div>
+        <span class="prov prov-data">Exact stat IDs verified</span>
+      </div>
+
+      <h3 style="margin-bottom:0.75rem;">1. Currency Exchange Bulk Links (Fastest Way to Buy/Sell)</h3>
+      <div class="grid-4" id="exchangeCards" style="margin-bottom:1.65rem;"></div>
+
+      <h3 style="margin-bottom:0.75rem;">2. Juiced Expedition Tablet Combo Searches (High-EV)</h3>
+      <div class="grid-3" id="comboCards" style="margin-bottom:1.65rem;"></div>
+
+      <h3 style="margin-bottom:0.75rem;">3. Single-Mod Tablet, Waystone &amp; Boss Unique Searches</h3>
+      <div class="grid-3" id="singleCards"></div>
+    </div>
+  </section>
+
+  <!-- 9. Verified poe2.re Regexes -->
+  <section id="regex">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">0 False Positives · 0 False Negatives</div>
+          <h2>Verified In-Game Stash &amp; Waystone Regexes</h2>
+          <p class="sec-desc">
+            Compiled by <code>poe2_regex</code> using PoE 2's required inside-quotes negation syntax
+            (<code>"!term1|term2"</code>, matching <code>poe2.re</code>). Never hand-edit negated quotes.
+          </p>
+        </div>
+        <span class="prov prov-ok">0 FP / 0 FN verified</span>
+      </div>
+
+      <div id="regexList"></div>
+    </div>
+  </section>
+
+  <footer>
+    <div>
+      Built locally for <strong>Path of Exile 2 Patch 1.0.0c (Conquerors of Wraeclast)</strong> using
+      <code>exile-mcp v1.1.0</code> bundled 1.0.0c game data, verified Trade2 stat IDs, and live
+      <code>poe2scout</code> prices fetched <code>2026-12-25T17:28 UTC</code>.
+    </div>
+    <div>
+      All 3 artwork assets generated locally in <code>assets/</code>. Community drop-rate claims are explicitly tagged.
+    </div>
+  </footer>
+
+  <script>
+    // ---------- 1. Interactive Explosive Chain Simulator ----------
+    const CHAIN_PRESETS = {
+      optimal: [
+        { name: "POWER", sub: "Gold Border", tier: "s", prop: true, enabled: true, desc: "Empowers all future waves" },
+        { name: "OPULENT", sub: "Gold Border", tier: "s", prop: true, enabled: true, desc: "Huge rarity & currency mult" },
+        { name: "DEATH", sub: "Gold Border", tier: "a", prop: true, enabled: true, desc: "Respawns w/ higher rarity" },
+        { name: "CURRENCY", sub: "4-Rune Pillar", tier: "a", prop: false, enabled: true, desc: "Perfect Flux jackpot roll" },
+        { name: "CURRENCY", sub: "5-Rune Pillar", tier: "s", prop: false, enabled: true, desc: "Inherits Power+Opulent+Death" },
+        { name: "BASES / FLUX", sub: "6-Rune Finale", tier: "s", prop: false, enabled: true, desc: "Peak Gaining Traction!" }
+      ],
+      reversed: [
+        { name: "SOUL", sub: "Filler", tier: "c", prop: false, enabled: true, desc: "Minimal scaling" },
+        { name: "LIFE", sub: "Filler", tier: "c", prop: false, enabled: true, desc: "Minimal scaling" },
+        { name: "CURRENCY", sub: "4-Rune Pillar", tier: "a", prop: false, enabled: true, desc: "ZERO multipliers active!" },
+        { name: "CURRENCY", sub: "5-Rune Pillar", tier: "a", prop: false, enabled: true, desc: "Missed Opulent & Power!" },
+        { name: "POWER", sub: "Too Late", tier: "s", prop: true, enabled: true, desc: "Only buffs 1 pillar left" },
+        { name: "OPULENT", sub: "Wasted End", tier: "s", prop: true, enabled: true, desc: "Nothing after it to buff!" }
+      ],
+      oath_brick: [
+        { name: "OATH", sub: "GOLD TRAP!", tier: "x", prop: true, enabled: true, desc: "Immortal add waves propagated" },
+        { name: "BOND", sub: "Links Oath", tier: "x", prop: true, enabled: true, desc: "Monsters absorb stacked mods" },
+        { name: "IMMUNE", sub: "Build Brick!", tier: "x", prop: true, enabled: true, desc: "No damage = dead map" },
+        { name: "OPULENT", sub: "Blocked", tier: "s", prop: true, enabled: true, desc: "Unkillable rare mobs" },
+        { name: "CURRENCY", sub: "Stalled", tier: "a", prop: false, enabled: true, desc: "Time wasted fighting adds" },
+        { name: "BASES", sub: "Bricked", tier: "c", prop: false, enabled: true, desc: "Portal/death risk sky-high" }
+      ]
+    };
+
+    let currentChain = JSON.parse(JSON.stringify(CHAIN_PRESETS.optimal));
+
+    function loadChainPreset(key, btn) {
+      currentChain = JSON.parse(JSON.stringify(CHAIN_PRESETS[key]));
+      document.querySelectorAll('.sim-toolbar .chip-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderChain();
+    }
+
+    function toggleNode(idx) {
+      currentChain[idx].enabled = !currentChain[idx].enabled;
+      renderChain();
+    }
+
+    function renderChain() {
+      const svg = document.getElementById('chainSvg');
+      const ns = 'http://www.w3.org/2000/svg';
+      svg.innerHTML = '';
+
+      const defs = document.createElementNS(ns, 'defs');
+      defs.innerHTML = `
+        <linearGradient id="goldArc" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0%" stop-color="#f2cb7d" />
+          <stop offset="100%" stop-color="#46b5a7" />
+        </linearGradient>
+        <marker id="arrowGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#f2cb7d"/>
+        </marker>
+        <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#e06d53"/>
+        </marker>
+      `;
+      svg.appendChild(defs);
+
+      const startX = 92;
+      const gap = 178;
+      const cy = 104;
+
+      // Active chain connections
+      let prevIdx = -1;
+      let propagatedBuffs = 0;
+      let propagatedTraps = 0;
+      let hasBrick = false;
+      let activeCount = 0;
+      let rarityBonus = 0;
+      let totalValueScore = 0;
+
+      currentChain.forEach((n, i) => {
+        if (!n.enabled) return;
+        const x = startX + i * gap;
+        if (prevIdx !== -1) {
+          const px = startX + prevIdx * gap;
+          const line = document.createElementNS(ns, 'line');
+          line.setAttribute('x1', px + 52);
+          line.setAttribute('y1', cy);
+          line.setAttribute('x2', x - 52);
+          line.setAttribute('y2', cy);
+          line.setAttribute('stroke', propagatedTraps > 0 ? '#e06d53' : (propagatedBuffs > 0 ? 'url(#goldArc)' : '#3d586e'));
+          line.setAttribute('stroke-width', propagatedBuffs > 0 || propagatedTraps > 0 ? '3.5' : '2');
+          line.setAttribute('stroke-dasharray', propagatedBuffs > 0 ? '0' : '6 5');
+          line.setAttribute('marker-end', propagatedTraps > 0 ? 'url(#arrowRed)' : (propagatedBuffs > 0 ? 'url(#arrowGold)' : ''));
+          svg.appendChild(line);
+        }
+
+        // Update state
+        const localRarity = activeCount * 50; // Gaining Traction
+        rarityBonus = localRarity;
+        const mult = 1 + propagatedBuffs * 0.85;
+        if (n.name.includes('CURRENCY') || n.name.includes('BASES')) {
+          totalValueScore += Math.round(100 * mult * (1 + localRarity / 250));
+        } else if (n.tier === 's' || n.tier === 'a') {
+          totalValueScore += Math.round(35 * mult);
+        }
+        if (n.prop && (n.name === 'POWER' || n.name === 'OPULENT' || n.name === 'DEATH')) {
+          propagatedBuffs++;
+        }
+        if (n.prop && (n.name === 'OATH' || n.name === 'BOND')) {
+          propagatedTraps++;
+        }
+        if (n.name === 'IMMUNE') hasBrick = true;
+
+        activeCount++;
+        prevIdx = i;
+      });
+
+      // Draw nodes
+      let activeOrder = 0;
+      let runningBuffs = 0;
+      let runningTraps = 0;
+      currentChain.forEach((n, i) => {
+        const x = startX + i * gap;
+        const g = document.createElementNS(ns, 'g');
+        g.setAttribute('class', 'chain-node');
+        g.setAttribute('transform', `translate(${x},${cy})`);
+        g.setAttribute('opacity', n.enabled ? '1' : '0.32');
+        g.onclick = () => toggleNode(i);
+
+        const isDanger = n.tier === 'x';
+        const stroke = isDanger ? '#e06d53' : (n.prop ? '#f2cb7d' : '#46b5a7');
+        const fill = isDanger ? 'rgba(224,109,83,0.16)' : (n.prop ? 'rgba(212,162,76,0.16)' : 'rgba(70,181,167,0.12)');
+
+        // Diamond pillar
+        const poly = document.createElementNS(ns, 'polygon');
+        poly.setAttribute('points', '0,-48 50,0 0,48 -50,0');
+        poly.setAttribute('fill', fill);
+        poly.setAttribute('stroke', stroke);
+        poly.setAttribute('stroke-width', n.prop ? '3' : '1.8');
+        g.appendChild(poly);
+
+        if (n.prop && n.enabled) {
+          const ring = document.createElementNS(ns, 'polygon');
+          ring.setAttribute('points', '0,-56 58,0 0,56 -58,0');
+          ring.setAttribute('fill', 'none');
+          ring.setAttribute('stroke', isDanger ? 'rgba(224,109,83,0.5)' : 'rgba(242,203,125,0.42)');
+          ring.setAttribute('stroke-width', '1.2');
+          ring.setAttribute('stroke-dasharray', '4 4');
+          g.appendChild(ring);
+        }
+
+        const tName = document.createElementNS(ns, 'text');
+        tName.setAttribute('y', '-4');
+        tName.setAttribute('text-anchor', 'middle');
+        tName.setAttribute('fill', isDanger ? '#ffb19f' : '#f8f2e4');
+        tName.setAttribute('font-size', '11');
+        tName.setAttribute('font-weight', '700');
+        tName.setAttribute('font-family', 'JetBrains Mono, monospace');
+        tName.textContent = n.name;
+        g.appendChild(tName);
+
+        const tSub = document.createElementNS(ns, 'text');
+        tSub.setAttribute('y', '13');
+        tSub.setAttribute('text-anchor', 'middle');
+        tSub.setAttribute('fill', isDanger ? '#f2937e' : (n.prop ? '#f2cb7d' : '#7ee2d5'));
+        tSub.setAttribute('font-size', '9.5');
+        tSub.setAttribute('font-family', 'Inter, sans-serif');
+        tSub.textContent = n.sub;
+        g.appendChild(tSub);
+
+        // Top badge: sequence # + Gaining Traction
+        if (n.enabled) {
+          const top = document.createElementNS(ns, 'text');
+          top.setAttribute('y', '-68');
+          top.setAttribute('text-anchor', 'middle');
+          top.setAttribute('fill', '#8fa2b2');
+          top.setAttribute('font-size', '10');
+          top.setAttribute('font-family', 'JetBrains Mono, monospace');
+          top.textContent = `#${activeOrder + 1} · +${activeOrder * 50}% IIR`;
+          g.appendChild(top);
+
+          const bot = document.createElementNS(ns, 'text');
+          bot.setAttribute('y', '74');
+          bot.setAttribute('text-anchor', 'middle');
+          bot.setAttribute('fill', runningTraps > 0 ? '#f2937e' : (runningBuffs > 0 ? '#f2cb7d' : '#647888'));
+          bot.setAttribute('font-size', '9.5');
+          bot.setAttribute('font-family', 'JetBrains Mono, monospace');
+          bot.textContent = runningTraps > 0
+            ? `INHERITS ${runningTraps} TRAP`
+            : (runningBuffs > 0 ? `INHERITS ${runningBuffs} BUFF` : 'BASE PACK');
+          g.appendChild(bot);
+
+          if (n.prop && (n.name === 'POWER' || n.name === 'OPULENT' || n.name === 'DEATH')) runningBuffs++;
+          if (n.prop && (n.name === 'OATH' || n.name === 'BOND')) runningTraps++;
+          activeOrder++;
+        } else {
+          const bot = document.createElementNS(ns, 'text');
+          bot.setAttribute('y', '74');
+          bot.setAttribute('text-anchor', 'middle');
+          bot.setAttribute('fill', '#647888');
+          bot.setAttribute('font-size', '9.5');
+          bot.setAttribute('font-family', 'JetBrains Mono, monospace');
+          bot.textContent = 'SKIPPED';
+          g.appendChild(bot);
+        }
+
+        svg.appendChild(g);
+      });
+
+      const metricsEl = document.getElementById('chainMetrics');
+      metricsEl.innerHTML = `
+        <div class="metric-mini">
+          <div class="lbl">Active Remnants</div>
+          <div class="val" style="color:var(--bone-parchment);">${activeCount} / ${currentChain.length}</div>
+        </div>
+        <div class="metric-mini">
+          <div class="lbl">Peak Gaining Traction</div>
+          <div class="val" style="color:var(--seafoam-teal);">+${rarityBonus}% IIR</div>
+        </div>
+        <div class="metric-mini">
+          <div class="lbl">Propagated Good Runes</div>
+          <div class="val" style="color:var(--verisium-glow);">${propagatedBuffs}</div>
+        </div>
+        <div class="metric-mini">
+          <div class="lbl">Simulated Payout Index</div>
+          <div class="val" style="color:${hasBrick || propagatedTraps > 0 ? '#e06d53' : '#6cc28a'};">${hasBrick ? 'BRICKED' : totalValueScore}</div>
+        </div>
+      `;
+
+      const verdict = document.getElementById('chainVerdict');
+      if (hasBrick) {
+        verdict.innerHTML = `<strong style="color:#ffad99;">Build-brick warning:</strong> Click the <code>IMMUNE</code> pillar to skip it — detonating an immunity remnant propagates damage immunity across the rest of your chain.`;
+      } else if (propagatedTraps > 0) {
+        verdict.innerHTML = `<strong style="color:#ffad99;">Oath/Bond trap active:</strong> Try toggling <code>OATH</code> and <code>BOND</code> off! Propagating Oath spawns endless low-value waves that tank your div/hr.`;
+      } else if (totalValueScore >= 850) {
+        verdict.innerHTML = `<strong style="color:#9de1b5;">Optimal cascade!</strong> Every reward pillar sits downstream of your gold-bordered multipliers and captures peak <em>Gaining Traction</em> rarity.`;
+      } else {
+        verdict.innerHTML = `<strong style="color:#f2cb7d;">Sub-optimal order:</strong> Because <code>Power</code> and <code>Opulent</code> appear too late (or are skipped), your biggest reward pillars miss out on multiplier propagation.`;
+      }
+    }
+
+    // ---------- 2. Atlas Stance Selector ----------
+    const atlasState = {
+      calc: 'quantity',
+      steady: 'remnant',
+      double: 'double',
+      expand: 'remnant_chance'
+    };
+    const ATLAS_NOTES = {
+      calc: {
+        quantity: 'Quantity (+1% Item Quant per Runic Mod) is the community default for steady div/hr.',
+        power: 'Power (25% Power Rune chance) adds huge ceiling spikes on tanky high-DPS builds.',
+        xp: 'Experience (+5% XP per Runic Mod) is great for pushing level 95–100 while mapping.'
+      },
+      steady: {
+        remnant: '+1 Verisium Remnant maximizes payout ceilings once your explosive routing is dialed in.',
+        explosive: '+1 Explosive smooths awkward layouts and helps while still learning chain placement.'
+      },
+      double: {
+        double: 'Double (25% extra Runic Mod) is maximum EV — only run if your build survives spiked packs cleanly.',
+        default: 'Default keeps risk predictable without sacrificing Runic Modifier progression.',
+        nothing: 'Nothing prevents deadly mod spikes while you gear up (lowest loot ceiling).'
+      },
+      expand: {
+        remnant_chance: '+10% Verisium Remnant Encounter deepens your in-map rarity/Logbook scaling.',
+        exp_chance: '+25% Expedition Encounter maximizes raw Logbook sustain frequency across regular maps.'
+      }
+    };
+    function pickAtlas(group, val, btn) {
+      atlasState[group] = val;
+      btn.parentElement.querySelectorAll('.atlas-opt').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      updateAtlasSummary();
+    }
+    function updateAtlasSummary() {
+      const box = document.getElementById('atlasSummaryText');
+      box.innerHTML = `
+        <strong>Calculated Investment:</strong> ${ATLAS_NOTES.calc[atlasState.calc]}<br/>
+        <strong>Steady Development:</strong> ${ATLAS_NOTES.steady[atlasState.steady]}<br/>
+        <strong>Double or Nothing:</strong> ${ATLAS_NOTES.double[atlasState.double]}<br/>
+        <strong>Expanding Territory:</strong> ${ATLAS_NOTES.expand[atlasState.expand]}
+      `;
+    }
+
+    // ---------- 3. Live ROI Calculator ----------
+    const EX_PER_DIV = 360.22153;
+    const PERFECT_FLUX_EX = 9555.915;
+
+    function getExPerDiv() {
+      const el = document.getElementById('exDivRate');
+      const v = el ? parseFloat(el.value) : EX_PER_DIV;
+      return Number.isFinite(v) && v > 0 ? v : EX_PER_DIV;
+    }
+
+    function updateCalc() {
+      const exPerDiv = getExPerDiv();
+      const runsHr = Number(document.getElementById('runsHr').value);
+      const logbook = Number(document.getElementById('logbookCost').value);
+      const overhead = Number(document.getElementById('overheadCost').value);
+      const saga = Number(document.getElementById('sagaSelect').value);
+      const fluxPer10 = Number(document.getElementById('fluxRate').value);
+      const baseLoot = Number(document.getElementById('baseLoot').value);
+
+      const rateLbl = document.getElementById('exDivRateVal');
+      if (rateLbl) rateLbl.textContent = `${exPerDiv.toFixed(1)} ex/div`;
+      document.getElementById('runsHrVal').textContent = `${runsHr} runs/hr`;
+      document.getElementById('logbookCostVal').textContent = `${logbook.toFixed(1)} ex`;
+      document.getElementById('overheadCostVal').textContent = `${overhead} ex`;
+      document.getElementById('sagaCostVal').textContent = `${saga.toFixed(1)} ex`;
+      document.getElementById('fluxRateVal').textContent = `${fluxPer10.toFixed(1)} / 10 runs`;
+      document.getElementById('baseLootVal').textContent = `${baseLoot} ex`;
+
+      const fluxEvRun = (fluxPer10 / 10) * PERFECT_FLUX_EX;
+      const grossRun = fluxEvRun + baseLoot;
+      const costRun = logbook + overhead + saga;
+      const netRun = grossRun - costRun;
+      const netHrDiv = (netRun * runsHr) / exPerDiv;
+      const roi = costRun > 0 ? ((netRun / costRun) * 100) : 0;
+
+      document.getElementById('calcNetHr').textContent = `${netHrDiv.toFixed(1)} div/hr`;
+      document.getElementById('calcNetHr').style.color = netHrDiv >= 0 ? '#6cc28a' : '#e06d53';
+      document.getElementById('calcNetRun').textContent = `${Math.round(netRun).toLocaleString()} ex`;
+      document.getElementById('calcRoi').textContent = `${roi >= 0 ? '+' : ''}${Math.round(roi)}%`;
+
+      const maxBar = Math.max(grossRun, costRun, 1);
+      document.getElementById('barFluxTxt').textContent = `${Math.round(fluxEvRun).toLocaleString()} ex/run`;
+      document.getElementById('barFlux').style.width = `${Math.min(100, (fluxEvRun / maxBar) * 100)}%`;
+      document.getElementById('barBaseTxt').textContent = `${Math.round(baseLoot).toLocaleString()} ex/run`;
+      document.getElementById('barBase').style.width = `${Math.min(100, (baseLoot / maxBar) * 100)}%`;
+      document.getElementById('barCostTxt').textContent = `${Math.round(costRun).toLocaleString()} ex/run`;
+      document.getElementById('barCost').style.width = `${Math.min(100, (costRun / maxBar) * 100)}%`;
+    }
+
+    // ---------- 4. Rumour Decoder ----------
+    const RUMOURS = [
+      { text: 'Fallen stars...', island: 'Moor of Fallen Skies', cat: 'jackpot', badge: 'S-TIER', note: 'Heavily buffed Grand Expedition featuring massive 10-rune remnants. Highest payout ceiling in the ocean.' },
+      { text: 'Unknown ruins...', island: 'Exhumed Ruins', cat: 'jackpot', badge: 'FREE REVEAL', note: 'Blast three leylines to activate a Precursor Tower and reveal a free Atlas region — pays for its own Logbook.' },
+      { text: 'Origin of the fall...', island: 'Obscure Island', cat: 'boss', badge: 'BOSS', note: 'Guaranteed Olroth, Origin of the Fall. Always drops Shattered Triskelion (key to The Aberration).' },
+      { text: 'Stardrinker...', island: 'Secluded Temple', cat: 'boss', badge: 'BOSS', note: 'Guaranteed Uhtred, the Stardrinker. High-demand Uhtred\'s Chalice (65.1 ex) & Lineage gems.' },
+      { text: 'End of the circle...', island: 'Sprawling Jungle', cat: 'boss', badge: 'BOSS', note: 'Guaranteed Medved, the Fallen Seer. Solid boss loot & Medved uniques.' },
+      { text: 'The last to fall...', island: 'Mournful Cliffside', cat: 'boss', badge: 'BOSS', note: 'Guaranteed Vorana, Last to Fall. Low-cost Saga target for quest progression.' },
+      { text: 'Crazed Chieftain...', island: 'The Jade Isles', cat: 'unique', badge: 'FAIL-ON-DEATH', note: 'Boss Manoki with potential Lineage Support drops. Warning: fails on death, cannot retry!' },
+      { text: 'A good fellow...', island: 'Moment of Zen', cat: 'unique', badge: 'MERCHANT', note: 'Travelling merchant (The Nameless Seer) offering a free unique item selection.' },
+      { text: 'Almost paradise...', island: 'Untainted Paradise', cat: 'unique', badge: 'XP ONLY', note: '200–400% increased Experience, but monsters drop NO items. Great for leveling, skip for currency.' },
+      { text: 'All that glitters...', island: 'Castaway', cat: 'skip', badge: 'GOLD ONLY', note: '500–1000% increased Gold but converts ALL items to Gold. Great when starved for Gold; avoid for pure div/hr.' },
+      { text: 'Reflective waters...', island: 'The Fractured Lake', cat: 'skip', badge: 'SKIP FOR DIV/HR', note: 'Contains Fragmented Mirror with mirrored rares. Community guides recommend skipping when chasing pure div/hr.' }
+    ];
+
+    function filterRumours() {
+      const q = (document.getElementById('rumourSearch').value || '').toLowerCase();
+      const cat = document.getElementById('rumourCat').value;
+      const body = document.getElementById('rumourBody');
+      const rows = RUMOURS.filter(r => {
+        const matchCat = cat === 'all' || r.cat === cat;
+        const matchQ = !q || `${r.text} ${r.island} ${r.note} ${r.badge}`.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+      body.innerHTML = rows.map(r => {
+        const cls = r.cat === 'jackpot' ? 'tier-s' : (r.cat === 'boss' ? 'tier-a' : (r.cat === 'skip' ? 'tier-x' : 'tier-b'));
+        return `<tr>
+          <td><em style="color:var(--verisium-glow);">"${r.text}"</em></td>
+          <td><strong>${r.island}</strong></td>
+          <td><span class="tier ${cls}">${r.badge}</span></td>
+          <td style="color:#d6cebe;">${r.note}</td>
+        </tr>`;
+      }).join('') || `<tr><td colspan="4" style="color:var(--muted-drift);text-align:center;">No rumours match that filter.</td></tr>`;
+    }
+
+    // ---------- 5. Live Market Data ----------
+    const MARKET_ITEMS = [
+      { name: 'Perfect Flux', group: 'Flux', ex: 9555.92, qty: 922, note: 'Primary Grand Expedition jackpot (upgrades item skill to Lv 20)' },
+      { name: 'Carved Majesty', group: 'Augment', ex: 6266.54, qty: 50, note: 'Chase Idol (+3 Spirit per Idol socketed; thin stock)' },
+      { name: 'Emergent Vigour', group: 'Augment', ex: 5654.29, qty: 63, note: 'Chase Ancient Augment (Armour/Str → Life/ES)' },
+      { name: 'Omen of Light', group: 'Ref', ex: 4907.05, qty: 6538, note: 'Benchmark reference (clears Desecrated mods; high liquidity)' },
+      { name: 'Emergent Protection', group: 'Augment', ex: 3870.15, qty: 111, note: 'Low-life Endurance Charge / Banner tech Augment' },
+      { name: 'Emergent Possibility', group: 'Augment', ex: 2098.87, qty: 52, note: 'Extra damage as random element Augment' },
+      { name: 'Carved Tenacity', group: 'Augment', ex: 657.64, qty: 184, note: 'Mid-tier Carved Idol' },
+      { name: 'Carved Cunning', group: 'Augment', ex: 293.16, qty: 31, note: 'Niche Carved Idol (thin stock)' },
+      { name: "Uhtred's Saga", group: 'Saga', ex: 154.37, qty: 3493, note: 'Most expensive Saga — locks Secluded Temple boss' },
+      { name: 'Thaumaturgic Flux (Lv 15)', group: 'Flux', ex: 126.18, qty: 1, note: 'Thin stock (qty=1) — verify comps before pricing' },
+      { name: "Olroth's Saga", group: 'Saga', ex: 120.17, qty: 2171, note: 'Locks Obscure Island → Shattered Triskelion' },
+      { name: "Medved's Saga", group: 'Saga', ex: 77.97, qty: 2740, note: 'Locks Sprawling Jungle boss' },
+      { name: "Uhtred's Chalice", group: 'Logbook', ex: 65.05, qty: 3676, note: 'Unique Transcendent Mana Flask (Uhtred drop)' },
+      { name: 'Thaumaturgic Flux (Lv 20)', group: 'Flux', ex: 31.38, qty: 92, note: 'Decent side-currency payout' },
+      { name: 'Void Flux', group: 'Flux', ex: 30.70, qty: 1385, note: 'Chaos/elemental Flux crafting currency' },
+      { name: 'Expedition Logbook', group: 'Logbook', ex: 25.43, qty: 15898, note: '~14.2 logbooks per div — primary entry fuel' },
+      { name: 'Blazing Flux', group: 'Flux', ex: 25.20, qty: 2845, note: 'Fire Flux crafting currency' },
+      { name: "Vorana's Saga", group: 'Saga', ex: 24.09, qty: 1272, note: 'Cheapest Saga — locks Mournful Cliffside boss' },
+      { name: 'Chilling Flux', group: 'Flux', ex: 23.39, qty: 2719, note: 'Cold Flux crafting currency' },
+      { name: 'Crackling Flux', group: 'Flux', ex: 22.58, qty: 3118, note: 'Lightning Flux crafting currency' },
+      { name: 'Chaos Orb', group: 'Ref', ex: 14.02, qty: 19915676, note: '~25.7 chaos per div benchmark' },
+      { name: "Olroth's Resolve", group: 'Logbook', ex: 13.49, qty: 991, note: 'Unique Ultimate Life Flask (Olroth drop)' }
+    ];
+
+    function renderMarket() {
+      const q = (document.getElementById('marketSearch').value || '').toLowerCase();
+      const cat = document.getElementById('marketCat').value;
+      const body = document.getElementById('marketBody');
+      const rows = MARKET_ITEMS.filter(m => {
+        const matchCat = cat === 'all' || m.group === cat;
+        const matchQ = !q || `${m.name} ${m.note} ${m.group}`.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+      const exPerDiv = getExPerDiv();
+      body.innerHTML = rows.map(m => {
+        const div = m.ex / exPerDiv;
+        const thin = m.qty < 20 ? 'color:#f4a492;' : 'color:var(--muted-drift);';
+        return `<tr>
+          <td><strong>${m.name}</strong></td>
+          <td><span class="prov ${m.group === 'Flux' ? 'prov-data' : (m.group === 'Saga' ? 'prov-live' : 'prov-comm')}">${m.group}</span></td>
+          <td class="num">${m.ex.toLocaleString(undefined, { maximumFractionDigits: 1 })} ex</td>
+          <td class="num" style="color:var(--verisium-glow);">${div.toFixed(2)} div</td>
+          <td class="num" style="${thin}">${m.qty.toLocaleString()}</td>
+          <td style="font-size:0.81rem;color:#c9d3dc;">${m.note}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    // ---------- 6. Verified Trade2 & Currency Exchange Links ----------
+    const EXCHANGE_LINKS = [
+      { title: 'Perfect Flux ↔ div', desc: 'Bulk buy/sell jackpot Perfect Flux (26.53 div live)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22perfect-flux%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Expedition Logbook ↔ ex', desc: 'Bulk buy entry fuel (~25.4 ex ea.)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22expedition-logbook%22%5D%2C%22have%22%3A%5B%22exalted%22%5D%7D%7D' },
+      { title: 'Expedition Logbook ↔ div', desc: 'Bulk swap ~14.2 logbooks per div', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22expedition-logbook%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: "Olroth's Saga ↔ ex", desc: 'Force Obscure Island / Triskelion (120.2 ex)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22olroths-saga%22%5D%2C%22have%22%3A%5B%22exalted%22%5D%7D%7D' },
+      { title: "Uhtred's Saga ↔ div", desc: 'Force Secluded Temple boss (154.4 ex)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22uhtreds-saga%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: "Medved's Saga ↔ div", desc: 'Force Sprawling Jungle boss (78.0 ex)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22medveds-saga%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: "Vorana's Saga ↔ ex", desc: 'Force Mournful Cliffside boss (24.1 ex)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22voranas-saga%22%5D%2C%22have%22%3A%5B%22exalted%22%5D%7D%7D' },
+      { title: 'Void / Ele Fluxes ↔ div', desc: 'Liquidate Void Flux (~30.7 ex)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22void-flux%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Blazing Flux ↔ div', desc: 'Fire Flux (~25.2 ex)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22blazing-flux%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Chilling Flux ↔ div', desc: 'Cold Flux (~23.4 ex)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22chilling-flux%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Crackling Flux ↔ div', desc: 'Lightning Flux (~22.6 ex)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22crackling-flux%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Carved Majesty ↔ div', desc: 'Chase Idol (~17.40 div live)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22carved-majesty%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' }
+    ];
+
+    const COMBO_LINKS = [
+      { title: 'Buried Strongbox + Extra Map Mod', desc: 'Peak crossover tablet — extra mod multiplier + buried strongbox popped after clearing Remnants.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_181823691%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%2C%7B%22id%22%3A%22explicit.stat_588512487%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Duplicate Runic + Extra Runic Mod', desc: 'Double rare density stacked with extra Verisium Remnant modifier propagation.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_779964546%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%2C%7B%22id%22%3A%22explicit.stat_3871299443%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Logbook Quant + Runic Markers', desc: 'Best Lane B sustain tablet for printing Expedition Logbooks inside ordinary maps.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_1083387327%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%2C%7B%22id%22%3A%22explicit.stat_1640965354%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Extra Remnant + Buried Strongbox', desc: 'Feeds extra Gaining Traction rarity stacks directly into the buried Strongbox.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_3653794255%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%2C%7B%22id%22%3A%22explicit.stat_181823691%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Global Item Rarity + Pack Size', desc: 'Clean raw-drop amplifier prefix pair on any Expedition Tablet.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_2306002879%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%2C%7B%22id%22%3A%22explicit.stat_2017682521%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Irradiated Tablet (+Random Map Mod)', desc: 'Classic side-slot juice tablet paired with Grand Expedition & T15/T16 maps.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_588512487%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Irradiated%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' }
+    ];
+
+    const SINGLE_LINKS = [
+      { title: 'T15+ Corrupted Waystones (6+ mod, 30%+ IIR)', desc: 'Ready-to-run juiced Grand Expedition fuel.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22pseudo.pseudo_number_of_affix_mods%22%2C%22value%22%3A%7B%22min%22%3A6%7D%7D%5D%7D%5D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22map.waystone%22%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22true%22%7D%7D%7D%2C%22map_filters%22%3A%7B%22filters%22%3A%7B%22map_tier%22%3A%7B%22min%22%3A15%7D%2C%22map_rare_monsters%22%3A%7B%22min%22%3A30%7D%7D%7D%2C%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'T15+ Uncorrupted Waystones (6+ mod)', desc: 'Roll safely then Vaal Orb yourself for 8-mod juice.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22pseudo.pseudo_number_of_affix_mods%22%2C%22value%22%3A%7B%22min%22%3A6%7D%7D%5D%7D%5D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22map.waystone%22%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%7D%7D%2C%22map_filters%22%3A%7B%22filters%22%3A%7B%22map_tier%22%3A%7B%22min%22%3A15%7D%7D%7D%2C%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Tablet: Additional Ice Boss', desc: '1 Additional Boss encased in ice inside Expeditions.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_1183698646%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Tablet: Vaal Relic', desc: 'Adds 1 Vaal Relic encounter to your Expedition.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_2852112245%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Tablet: Explosive AoE', desc: 'Wider explosive blast radius to link awkward pillars.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_3039133122%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Tablet: Verisium Sentry', desc: 'Adds 1 Additional Verisium Sentry in Map.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_1109460697%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: 'Tablet: Expedition Monster Rarity', desc: 'Direct rarity scaling on Expedition monsters.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_2905096233%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: "Unique: Olroth's Resolve", desc: 'Ultimate Life Flask drop from Olroth (~13.5 ex live).', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22name%22%3A%22Olroth\'s%20Resolve%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' },
+      { title: "Unique: Uhtred's Chalice", desc: 'Transcendent Mana Flask drop from Uhtred (~65.1 ex live).', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22name%22%3A%22Uhtred\'s%20Chalice%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D' }
+    ];
+
+    function renderTradeGroup(containerId, items, isTeal) {
+      document.getElementById(containerId).innerHTML = items.map(it => `
+        <div class="trade-card">
+          <div>
+            <h4>${it.title}</h4>
+            <p>${it.desc}</p>
+          </div>
+          <a class="trade-link ${isTeal ? 'teal' : ''}" href="${it.url}" target="_blank" rel="noopener noreferrer">
+            <span>Open on Trade2</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      `).join('');
+    }
+
+    // ---------- 7. Verified Regex Cards ----------
+    const REGEXES = [
+      {
+        label: 'Safe T15–T16 Waystones (Universal ≤50 char limit)',
+        meta: '46 chars · 0 FP / 0 FN · Excludes 8 top lethal hazards (less recovery, pen, ele weakness, -max res, extra chaos, stun, crit, ignited ground)',
+        rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[56]\\)"'
+      },
+      {
+        label: 'Juiced T15–T16 Waystones (40%+ Monster Rarity & 20%+ Pack Size)',
+        meta: '92 chars · 0 FP / 0 FN · Uses PoE2 client 250-char cap; excludes all 8 hazards + filters high juice',
+        rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[56]\\)" "r rar.*([4-9].|\\d..)%" "k s.*([2-9].|\\d..)%"'
+      },
+      {
+        label: 'Stash Filter: Expedition Tablets with Buried Strongbox',
+        meta: '10 chars · 0 FP / 0 FN · Instantly highlights your meta crossover tablets',
+        rx: '"xped" bur'
+      },
+      {
+        label: 'Stash Filter: All Expedition Tablets',
+        meta: '6 chars · 0 FP / 0 FN',
+        rx: '"xped"'
+      }
+    ];
+
+    function renderRegexes() {
+      document.getElementById('regexList').innerHTML = REGEXES.map((r, i) => `
+        <div class="panel" style="padding:1rem 1.2rem;margin-bottom:0.85rem;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:0.5rem;margin-bottom:0.45rem;">
+            <strong style="color:#f6efe1;font-size:0.94rem;">${r.label}</strong>
+            <span class="prov prov-ok">${r.meta}</span>
+          </div>
+          <div class="regex-box" style="margin-bottom:0;">
+            <code class="regex-str" id="rx-${i}"></code>
+            <button class="copy-btn" onclick="copyRegex(${i}, this)">Copy regex</button>
+          </div>
+        </div>
+      `).join('');
+      REGEXES.forEach((r, i) => {
+        document.getElementById(`rx-${i}`).textContent = r.rx;
+      });
+    }
+
+    function copyRegex(i, btn) {
+      const txt = REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      });
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => {
+        btn.textContent = 'Copy regex';
+        btn.classList.remove('copied');
+      }, 1500);
+    }
+
+    // Boot
+    renderChain();
+    updateAtlasSummary();
+    updateCalc();
+    filterRumours();
+    renderMarket();
+    renderTradeGroup('exchangeCards', EXCHANGE_LINKS, true);
+    renderTradeGroup('comboCards', COMBO_LINKS, false);
+    renderTradeGroup('singleCards', SINGLE_LINKS, false);
+    renderRegexes();
+  </script>
+
+</body>
+</html>
+
+

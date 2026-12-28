@@ -35,7 +35,64 @@ export class NinjaCharacterUrlError extends Error {
 
 export const characterCacheDir = (cacheDir?: string) => join(cacheDir ?? process.env.EXILE_MCP_CACHE_DIR ?? join(homedir(), ".exile-mcp", "cache"), "characters");
 
-const NINJA_CHARACTER_URL = /^https?:\/\/(?:www\.)?poe\.ninja\/(?:poe2\/)?(?:builds\/[^?#]*\/character\/|profile\/|characters?\/)/i;
+const NINJA_CHARACTER_URL = /^https?:\/\/(?:www\.)?poe2?\.ninja\/(?:poe2\/)?(?:builds\/[^?#]*\/character\/|profile\/|characters?\/)/i;
+const NINJA_POB_URL = /^https?:\/\/(?:www\.)?poe2?\.ninja\/(?:poe2\/)?pob\/([A-Za-z0-9_-]+)/i;
+const NINJA_ANY_URL = /^https?:\/\/(?:www\.)?poe2?\.ninja\b/i;
+const MAXROLL_POB_URL = /^https?:\/\/(?:www\.)?maxroll\.gg\/poe2\/pob\/([A-Za-z0-9_-]+)/i;
+const MAXROLL_ANY_URL = /^https?:\/\/(?:www\.)?maxroll\.gg\b/i;
+const MOBALYTICS_ANY_URL = /^https?:\/\/(?:www\.)?mobalytics\.gg\b/i;
+const SHARE_URL_IN_TEXT = /https?:\/\/(?:www\.)?(?:pobb\.in|pob\.codes|maxroll\.gg|mobalytics\.gg|poe2?\.ninja)[^\s<>()"'\]`]+/i;
+const MARKDOWN_LINK_URL = /\[[^\]]*\]\((https?:\/\/[^\s)]+)\)/i;
+
+const SUPPORTED_INPUT_HINT =
+  'Pass a PoB2 export code (base64 starting with "eN..."), raw <PathOfBuilding2> XML, ' +
+  "a supported share URL (pobb.in, pob.codes, poe.ninja/poe2/pob/<id>, maxroll.gg/poe2/pob/<id>), " +
+  "a local .pob/.xml file path, or raw poe.ninja character JSON.";
+
+function stripInputWrappers(raw: string): string {
+  let s = raw.trim();
+  for (let i = 0; i < 4; i++) {
+    const prev = s;
+    const fence = s.match(/^```[^\r\n]*\r?\n([\s\S]*?)\r?\n?```$/);
+    if (fence) {
+      s = fence[1]!.trim();
+    } else if (s.startsWith("```") && s.endsWith("```") && s.length > 6) {
+      s = s.slice(3, -3).trim();
+    } else if (s.startsWith("`") && s.endsWith("`") && s.length > 2) {
+      s = s.slice(1, -1).trim();
+    } else if (
+      (s.startsWith('"') && s.endsWith('"') && s.length > 2) ||
+      (s.startsWith("'") && s.endsWith("'") && s.length > 2)
+    ) {
+      s = s.slice(1, -1).trim();
+    } else if (/^<https?:\/\/[^>\s]+>$/i.test(s)) {
+      s = s.slice(1, -1).trim();
+    }
+    if (s === prev) break;
+  }
+  return s;
+}
+
+function cleanTrailingUrlPunctuation(url: string): string {
+  return url.replace(/[.,;:!?)\]>]+$/, "");
+}
+
+function extractShareUrl(s: string): string | null {
+  if (/^https?:\/\//i.test(s)) return cleanTrailingUrlPunctuation(s);
+  // Do not scan inside XML or JSON payloads for embedded URLs, while still allowing
+  // inputs that start with a markdown link like "[label](https://pobb.in/id)".
+  const looksLikeJsonArray = /^\[\s*(?:[\{"\d\-]|true\b|false\b|null\b|\]|\])/i.test(s);
+  if (s.startsWith("<") || s.startsWith("{") || looksLikeJsonArray) return null;
+  const md = s.match(MARKDOWN_LINK_URL);
+  if (md) {
+    const url = cleanTrailingUrlPunctuation(md[1]!);
+    if (SHARE_URL_IN_TEXT.test(url)) return url;
+  }
+  if (s.startsWith("[")) return null;
+  const match = s.match(SHARE_URL_IN_TEXT);
+  if (match) return cleanTrailingUrlPunctuation(match[0]!);
+  return null;
+}
 
 function safeUnlink(filePath: string): void {
   try {
@@ -98,13 +155,24 @@ function pruneCharacterCache(dir: string, nowMs = Date.now()): void {
 
 function kindOfUrl(u: string): CharacterSource["kind"] {
   if (/pob\.codes/i.test(u)) return "pob.codes";
-  if (/poe\.ninja/i.test(u)) return "poe.ninja-pob";
+  if (/poe2?\.ninja/i.test(u)) return "poe.ninja-pob";
   if (/maxroll/i.test(u)) return "maxroll";
   return "pobb.in";
 }
 
+function formatInvalidInputError(t: string): string {
+  if (t.length <= 120 && !/[<>]/.test(t) && (/\s/.test(t) || t.length < 32)) {
+    const preview = t.replace(/\s+/g, " ").slice(0, 80);
+    return (
+      `Input "${preview}" looks like a build name or plain text, not a PoB2 export code, XML, share link, file path, or poe.ninja character JSON. ` +
+      `${SUPPORTED_INPUT_HINT} (To browse meta builds by name, use poe2_meta_live or poe2_ninja_builds.)`
+    );
+  }
+  return `Input is not a PoB2 export code, XML, share link, file path, or poe.ninja character JSON. ${SUPPORTED_INPUT_HINT}`;
+}
+
 function fromText(text: string, source: CharacterSource): ImportedBuild {
-  const t = text.trim();
+  const t = stripInputWrappers(text);
   if (t.startsWith("{") || t.startsWith("[")) {
     let json: unknown;
     try { json = JSON.parse(t); } catch { throw new Error("Input looks like JSON but does not parse."); }
@@ -113,17 +181,40 @@ function fromText(text: string, source: CharacterSource): ImportedBuild {
     return { xml, source: { kind: "poe.ninja-json" }, generated: true, calculable: /<Spec\b[^>]*\bclassId="\d+"/i.test(xml), cached: false };
   }
   let xml: string;
-  try { xml = decodePobCodeToXml(t); } catch { throw new Error("Input is not a PoB2 export code, XML, share link, file path, or poe.ninja character JSON."); }
-  if (!/<PathOfBuilding2?\b/i.test(xml)) throw new Error("Decoded input is not a Path of Building build.");
+  try { xml = decodePobCodeToXml(t); } catch { throw new Error(formatInvalidInputError(t)); }
+  if (!/<PathOfBuilding2?\b/i.test(xml)) throw new Error(`Decoded input is not a Path of Building build. ${SUPPORTED_INPUT_HINT}`);
   return { xml, source, generated: false, calculable: true, cached: false };
 }
 
 export async function importBuild(raw: string, opts: ImportOptions = {}): Promise<ImportedBuild> {
-  let s = raw.trim();
+  const s = stripInputWrappers(raw);
   if (!s) throw new Error("Empty build input.");
-  if (/^https?:\/\//i.test(s)) {
-    if (NINJA_CHARACTER_URL.test(s)) throw new NinjaCharacterUrlError(s);
-    return fromUrl(s, opts);
+  const extractedUrl = extractShareUrl(s);
+  if (extractedUrl) {
+    if (NINJA_CHARACTER_URL.test(extractedUrl)) throw new NinjaCharacterUrlError(extractedUrl);
+    if (MOBALYTICS_ANY_URL.test(extractedUrl)) {
+      throw new Error(
+        `Mobalytics URLs (${extractedUrl}) cannot be fetched directly for PoB2 import. ` +
+        `Export or copy the PoB2 code, raw <PathOfBuilding2> XML, or a pobb.in link from the build page and pass that instead.`,
+      );
+    }
+    if (MAXROLL_ANY_URL.test(extractedUrl) && !MAXROLL_POB_URL.test(extractedUrl)) {
+      throw new Error(
+        `Maxroll guide/planner URLs (${extractedUrl}) are not direct PoB2 export links. ` +
+        `Open the Maxroll page, copy the PoB export code (or share a https://maxroll.gg/poe2/pob/<id> or pobb.in link), and pass that instead.`,
+      );
+    }
+    if (NINJA_ANY_URL.test(extractedUrl) && !NINJA_POB_URL.test(extractedUrl)) {
+      throw new Error(
+        `poe.ninja URL (${extractedUrl}) is not a direct PoB2 export link. ` +
+        `Open a specific character and click "Export to PoB" (or pass a https://poe.ninja/poe2/pob/<id> link, or raw character JSON). ` +
+        `To browse ladder builds, use poe2_ninja_builds or poe2_meta_live.`,
+      );
+    }
+    const fetchUrl = NINJA_POB_URL.test(extractedUrl)
+      ? extractedUrl.replace(/\/\/(?:www\.)?poe2\.ninja/i, "//poe.ninja")
+      : extractedUrl;
+    return fromUrl(fetchUrl, opts);
   }
   if (s.length <= 512 && !s.includes("\n")) {
     const path = s.startsWith("@") ? s.slice(1).trim() : s;

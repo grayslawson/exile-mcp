@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { importBuild, importCharacter, NinjaCharacterUrlError } from "./import.js";
 import { modsFromItemText } from "./model.js";
 import { ninjaJsonToXml, resolveNinjaClassIds } from "./ninja.js";
-import { toEngineChanges, whatIfWarnings, runWhatIf, computeCharacter, type WhatIfChange } from "./whatif.js";
+import { toEngineChanges, whatIfGearChangeWarnings, whatIfWarnings, runWhatIf, computeCharacter, type WhatIfChange } from "./whatif.js";
 import { buildEngineLuaCpath, EngineError, findLuajit, NoEngineError, resolveEngine, resolvePobSrc, runOp, shutdownEngine } from "../pob/engine.js";
 import { decodePobCodeToXml, parsePobBuild } from "../pob/parser.js";
 
@@ -90,10 +90,63 @@ describe("character import", () => {
     for (const url of [
       "https://poe.ninja/poe2/builds/forbiddenrites/character/acct-1234/Name",
       "https://poe.ninja/poe2/profile/acct-1234/character/Name",
+      "https://poe2.ninja/poe2/builds/forbiddenrites/character/acct-1234/Name",
     ]) {
       await expect(importBuild(url)).rejects.toThrow(NinjaCharacterUrlError);
       await expect(importBuild(url)).rejects.toThrow(/Export to PoB/);
     }
+  });
+
+  it("strips markdown fences, backticks, quotes, and whitespace from PoB codes and XML", async () => {
+    const xml = (await importBuild(pobCode)).xml.trim();
+    const wrappedInputs = [
+      `\`\`\`\n${pobCode}\n\`\`\``,
+      `\`\`\`pob\n  ${pobCode}  \n\`\`\``,
+      `\`${pobCode}\``,
+      `"${pobCode}"`,
+      `'${pobCode}'`,
+      `  "\`${pobCode}\`"  \n`,
+      `\`\`\`xml\n${xml}\n\`\`\``,
+    ];
+    for (const input of wrappedInputs) {
+      const res = await importBuild(input);
+      expect(res.xml.trim()).toBe(xml);
+      expect(res.generated).toBe(false);
+    }
+  });
+
+  it("extracts share URLs from markdown links, prose, punctuation, and wrappers", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "chr-wrap-"));
+    const fetchImpl = (async () => new Response(`<html><textarea>${pobCode}</textarea></html>`, { status: 200 })) as unknown as typeof fetch;
+    for (const input of [
+      "Check out [my Deadeye](https://pobb.in/WrapTest1) please!",
+      "Here is the build: https://pobb.in/WrapTest2.",
+      "`https://pobb.in/WrapTest3`",
+      "<https://pobb.in/WrapTest4>",
+      "\"https://pobb.in/WrapTest5\"",
+    ]) {
+      const res = await importBuild(input, { fetchImpl, cacheDir: dir });
+      expect(res.source.kind).toBe("pobb.in");
+      expect(res.calculable).toBe(true);
+    }
+  });
+
+  it("normalizes poe2.ninja PoB links and gives actionable errors for unsupported URLs and plain-text names", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "chr-ninja-pob-"));
+    let requestedUrl = "";
+    const fetchImpl = (async (url: string | URL | Request) => {
+      requestedUrl = String(url);
+      return new Response(`<html><div>${pobCode}</div></html>`, { status: 200 });
+    }) as unknown as typeof fetch;
+    const res = await importBuild("https://poe2.ninja/poe2/pob/AbCdEf12", { fetchImpl, cacheDir: dir });
+    expect(requestedUrl).toBe("https://poe.ninja/poe2/pob/AbCdEf12");
+    expect(res.source.kind).toBe("poe.ninja-pob");
+
+    await expect(importBuild("https://mobalytics.gg/poe-2/builds/deadeye-lightning-arrow")).rejects.toThrow(/Mobalytics URLs.*pobb\.in/i);
+    await expect(importBuild("[guide](https://mobalytics.gg/poe-2/builds/spark)")).rejects.toThrow(/Mobalytics URLs/i);
+    await expect(importBuild("https://maxroll.gg/poe2/build-guides/lightning-arrow-deadeye")).rejects.toThrow(/Maxroll guide\/planner URLs.*maxroll\.gg\/poe2\/pob\//i);
+    await expect(importBuild("https://poe.ninja/poe2/builds/dawn")).rejects.toThrow(/poe\.ninja URL.*Export to PoB.*poe2_ninja_builds/i);
+    await expect(importBuild("Lightning Arrow Deadeye")).rejects.toThrow(/looks like a build name or plain text.*poe2_meta_live/i);
   });
 
   it("fetches pobb.in links once and serves the cache afterwards", async () => {
@@ -152,6 +205,7 @@ describe("character import", () => {
     expect(build.xml).toContain('<WeaponSet3 nodes="3001"/>');
     expect(character.passives.weaponSet1NodeIds).toEqual([1001, 1002]);
     expect(character.passives.weaponSet2NodeIds).toEqual([2001]);
+    expect(character.passives.weaponSet3NodeIds).toEqual([3001]);
 
     // Runes/Soul Cores/Talismans/Idols must NEVER appear as <Gem> inside <Skill>
     const allGemNames = character.skills.flatMap((s) => s.gems.map((g) => g.name));
@@ -223,6 +277,46 @@ describe("what-if change mapping and warnings", () => {
     const w = whatIfWarnings({ Dex: 170, ReqDex: 163, FireResist: 75, Life: 1000 }, { Dex: 150, ReqDex: 163, FireResist: 60, Life: 1000 });
     expect(w.join("\n")).toMatch(/Dexterity requirement not met: 150 of 163.*breaks it/);
     expect(w.join("\n")).toMatch(/Fire resistance drops to 60%/);
+  });
+
+  it("warns when replacing an Unset Ring over skill-slot capacity or removing flat Lightning with Herald of Thunder", () => {
+    const char = {
+      schema: 1 as const,
+      source: { kind: "pob-xml" as const },
+      className: "Warrior",
+      ascendancy: "Warbringer",
+      level: 92,
+      mainSkill: "Eviscerate",
+      items: [
+        {
+          slot: "Ring 1",
+          name: "Viper Whorl",
+          base: "Unset Ring",
+          rarity: "rare",
+          corrupted: false,
+          runes: [],
+          mods: {
+            implicit: ["Grants +1 to Skill Slots"],
+            explicit: ["Adds 3 to 49 Lightning damage to Attacks", "+98 to maximum Life"],
+            fractured: [], desecrated: [], crafted: [], enchant: [], rune: [],
+          },
+        },
+      ],
+      skills: Array.from({ length: 10 }, (_, i) => ({
+        label: i === 0 ? "Herald of Thunder" : `Skill ${i + 1}`,
+        enabled: true,
+        main: i === 1,
+        gems: [{ name: i === 0 ? "Herald of Thunder" : `Skill ${i + 1}`, level: 20, quality: 20, enabled: true, support: false }],
+      })),
+      passives: { nodeIds: [], weaponSet1NodeIds: [], weaponSet2NodeIds: [], attributeOverrides: { str: [], dex: [], int: [] } },
+      jewels: [],
+      config: {},
+    };
+    const w = whatIfGearChangeWarnings(char, [
+      { type: "equip_item", slot: "Ring 1", item_text: "Rarity: RARE\nPlain Ring\nRuby Ring\nImplicits: 1\n+28% to Fire Resistance\n+90 to maximum Life" },
+    ]);
+    expect(w.some((msg) => /drops the \+1 Skill Slot implicit/i.test(msg))).toBe(true);
+    expect(w.some((msg) => /removes flat Lightning damage to Attacks.*Herald of Thunder/i.test(msg))).toBe(true);
   });
 });
 

@@ -1244,4 +1244,53 @@ describe("pricing 1.0.0 rules, synergy buckets, and legacy warnings", () => {
       clearTrade2DynamicStatsRegistry();
     }
   });
+
+  it("maps 'Require # fewer enemies to be Surrounded' to explicit.stat_2267564181 with negated bounds", () => {
+    const resolved = resolveTrade2StatId("Require # fewer enemies to be Surrounded");
+    expect(resolved?.id).toBe("explicit.stat_2267564181");
+    expect(resolved?.negated).toBe(true);
+
+    const resolvedWithNum = resolveTrade2StatId("Require 4 fewer enemies to be Surrounded");
+    expect(resolvedWithNum?.id).toBe("explicit.stat_2267564181");
+    expect(resolvedWithNum?.negated).toBe(true);
+
+    // min: 4 fewer enemies => Trade2 max: -4 additional enemies
+    const minOnly = buildTrade2SearchUrl({
+      unique_name: "Constricting Command",
+      stats: [{ text: "Require # fewer enemies to be Surrounded", min: 4 }],
+    });
+    expect(minOnly.unresolved_stats ?? []).toEqual([]);
+    expect(minOnly.resolved_stats?.[0]?.id).toBe("explicit.stat_2267564181");
+    expect(minOnly.resolved_stats?.[0]?.max).toBe(-4);
+    expect(minOnly.resolved_stats?.[0]?.min).toBeUndefined();
+    const minOnlyFilters = (minOnly.query.query as { stats: Array<{ filters: Array<Record<string, unknown>> }> }).stats[0]!.filters;
+    expect(minOnlyFilters).toEqual([{ id: "explicit.stat_2267564181", value: { max: -4 } }]);
+
+    // min: 4, max: 5 fewer enemies => Trade2 min: -5, max: -4 additional enemies
+    const rangeRes = buildTrade2SearchUrl({
+      unique_name: "Constricting Command",
+      stats: [{ text: "Require # fewer enemies to be Surrounded", min: 4, max: 5 }],
+    });
+    expect(rangeRes.unresolved_stats ?? []).toEqual([]);
+    const rangeFilters = (rangeRes.query.query as { stats: Array<{ filters: Array<Record<string, unknown>> }> }).stats[0]!.filters;
+    expect(rangeFilters).toEqual([{ id: "explicit.stat_2267564181", value: { min: -5, max: -4 } }]);
+
+    // Positive Trade2 phrasing stays un-negated
+    const posRes = buildTrade2SearchUrl({
+      unique_name: "Constricting Command",
+      stats: [{ text: "Require # additional enemies to be Surrounded", max: -4 }],
+    });
+    expect(posRes.unresolved_stats ?? []).toEqual([]);
+    const posFilters = (posRes.query.query as { stats: Array<{ filters: Array<Record<string, unknown>> }> }).stats[0]!.filters;
+    expect(posFilters).toEqual([{ id: "explicit.stat_2267564181", value: { max: -4 } }]);
+
+    // Plain string phrasing resolves without value
+    const strRes = buildTrade2SearchUrl({
+      unique_name: "Constricting Command",
+      stats: ["Require # fewer enemies to be Surrounded"],
+    });
+    expect(strRes.unresolved_stats ?? []).toEqual([]);
+    const strFilters = (strRes.query.query as { stats: Array<{ filters: Array<Record<string, unknown>> }> }).stats[0]!.filters;
+    expect(strFilters).toEqual([{ id: "explicit.stat_2267564181" }]);
+  });
 });

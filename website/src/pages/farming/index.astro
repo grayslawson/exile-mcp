@@ -1,0 +1,111 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { FARMING_GUIDES } from '../../data/guides';
+
+const base = import.meta.env.BASE_URL;
+const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
+const mechanics = ['All', 'Conquerors', 'Breach', 'Expedition', 'Tablets', 'Sekhemas', 'Ultimatum', 'Vaal Temple', 'Boss Rush', 'Abyss', 'Ritual', 'Delirium', 'Strongboxes'];
+---
+
+<BaseLayout
+  title="Juiced Farming Field Manuals"
+  description="Rich interactive Path of Exile 2 (1.0) farming strategy field manuals covering Breach, Expedition, Precursor Tablets, Abyss, Ritual, and Delirium."
+  currentPath="/farming"
+>
+  <section class="sec">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Wraeclast Field Manuals</div>
+          <h1 class="sec-title" style="font-size:clamp(2rem,4vw,3rem);">Juiced Farming Strategies</h1>
+          <p class="sec-lead">
+            Every strategy includes Atlas passive routing, Precursor Tablet roll priorities, stash regexes, and live trade links—built for Patch 1.0+.
+          </p>
+        </div>
+        <a class="btn btn-ghost" href={href('regex/')}>Open Waystone Regex Compiler →</a>
+      </div>
+
+      <div class="filter-bar" role="tablist" aria-label="Filter farming strategies by mechanic">
+        {mechanics.map((m, idx) => (
+          <button type="button" class={`filter-pill ${idx === 0 ? 'active' : ''}`} data-mechanic={m}>
+            {m}
+          </button>
+        ))}
+      </div>
+
+      <div class="card-grid" id="farming-grid">
+        {FARMING_GUIDES.map((g) => (
+          <a class="fm-card" href={href(`farming/${g.slug}/`)} data-mechanic={g.mechanic}>
+            <div class="fm-card-media">
+              {g.heroImage ? (
+                <img src={href(g.heroImage)} alt={g.title} loading="lazy" />
+              ) : (
+                <div class="fm-card-media-placeholder">
+                  <span>{g.mechanic.toUpperCase()}</span>
+                  <span class="mono" style="font-size:0.74rem;color:var(--gold);">{g.format}</span>
+                </div>
+              )}
+            </div>
+            <div class="fm-card-body">
+              <div class="fm-card-meta">
+                <span class={`pill ${g.accent}`}>{g.mechanic}</span>
+                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Patch {g.patch} · {g.updated}</span>
+              </div>
+              <h3>{g.title}</h3>
+              <p>{g.subtitle}</p>
+              <div class="fm-chip-row">
+                {g.highlights.map((h) => <span class="fm-chip">{h}</span>)}
+              </div>
+            </div>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.75rem;
+  }
+  .filter-pill {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    padding: 0.42rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--hairline-strong);
+    background: rgba(16, 17, 26, 0.75);
+    color: var(--ash);
+    transition: all 0.16s ease;
+  }
+  .filter-pill:hover {
+    border-color: var(--seam-bright);
+    color: var(--parchment);
+  }
+  .filter-pill.active {
+    background: var(--crimson-dim);
+    border-color: var(--crimson);
+    color: var(--crimson-bright);
+  }
+</style>
+
+<script is:inline>
+  (() => {
+    const pills = document.querySelectorAll('.filter-pill');
+    const cards = document.querySelectorAll('#farming-grid .fm-card');
+    pills.forEach((pill) => {
+      pill.addEventListener('click', () => {
+        pills.forEach((p) => p.classList.remove('active'));
+        pill.classList.add('active');
+        const mech = pill.getAttribute('data-mechanic');
+        cards.forEach((card) => {
+          const match = mech === 'All' || card.getAttribute('data-mechanic') === mech;
+          card.style.display = match ? '' : 'none';
+        });
+      });
+    });
+  })();
+</script>

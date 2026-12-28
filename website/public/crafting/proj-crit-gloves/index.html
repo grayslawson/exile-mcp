@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>+2 Skill / Crit-Chance Gloves (1.0 Crit Rework + Essence of Horror) — PoE 2 1.0.1 Field Manual</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1) crafting field manual for Crit-Chance Gloves using the 1.0 Crit Rework (Crit Damage Bonus dropped, Crit Chance added), 2-Socket Essence of Horror (+60% socketed augment effect), ilvl 65 vs 75+ sweetspots, 1-in-4 Fracturing Orb gate, and live Omen of Whittling ilvl-danger visualizer." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --deep: #0e0e18;
+      --hull: #141422;
+      --raised: #1b1b2d;
+      --seam: #2b2b44;
+      --seam-bright: #414166;
+      --crimson: #e04f7f;
+      --crimson-rose: #ff8eb5;
+      --crimson-dim: rgba(224, 79, 127, 0.14);
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --teal: #5ad2c5;
+      --teal-bright: #95e9df;
+      --teal-dim: rgba(90, 210, 197, 0.13);
+      --parchment: #f0ecf5;
+      --muted: #9e9bb5;
+      --danger: #f06565;
+      --danger-dim: rgba(240, 101, 101, 0.14);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1260px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; background: var(--void-ink); color: var(--parchment); font-family: var(--font-body); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+    body {
+      margin: 0; padding-bottom: 5.5rem;
+      background:
+        radial-gradient(ellipse 80% 45% at 12% -6%, rgba(224, 79, 127, 0.14), transparent 58%),
+        radial-gradient(ellipse 70% 42% at 88% 8%, rgba(214, 173, 96, 0.11), transparent 58%),
+        radial-gradient(ellipse 65% 45% at 50% 62%, rgba(90, 210, 197, 0.06), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffe9b8; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar { position: sticky; top: 40px; z-index: 40; backdrop-filter: blur(14px); background: rgba(8, 8, 14, 0.9); border-bottom: 1px solid var(--seam); }
+    .topbar-inner { max-width: var(--max-w); margin: 0 auto; padding: 0.72rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 0.6rem; font-family: var(--font-display); font-weight: 700; letter-spacing: 0.06em; font-size: 0.92rem; color: var(--parchment); white-space: nowrap; }
+    .brand-gem { width: 14px; height: 14px; border-radius: 3px; transform: rotate(45deg); background: linear-gradient(135deg, var(--crimson) 0%, var(--gold) 55%, var(--teal) 100%); box-shadow: 0 0 14px rgba(224, 79, 127, 0.55); flex: none; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 0.25rem 0.95rem; font-size: 0.8rem; font-weight: 500; }
+    .nav-links a { color: var(--muted); padding: 0.2rem 0; border-bottom: 1px solid transparent; }
+    .nav-links a:hover { color: var(--crimson-rose); border-bottom-color: var(--crimson); }
+    .patch-pill { font-family: var(--font-mono); font-size: 0.71rem; padding: 0.25rem 0.62rem; border-radius: 999px; border: 1px solid rgba(90, 210, 197, 0.5); background: var(--teal-dim); color: var(--teal-bright); white-space: nowrap; font-weight: 600; }
+
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--seam); }
+    .hero::before {
+      content: ""; position: absolute; inset: 0;
+      background:
+        repeating-linear-gradient(135deg, rgba(224, 79, 127, 0.028) 0px, rgba(224, 79, 127, 0.028) 1px, transparent 1px, transparent 22px),
+        radial-gradient(circle at 82% 28%, rgba(224, 79, 127, 0.2), transparent 42%),
+        radial-gradient(circle at 18% 72%, rgba(214, 173, 96, 0.14), transparent 44%),
+        linear-gradient(180deg, rgba(8, 8, 14, 0.2) 0%, rgba(8, 8, 14, 0.92) 100%);
+      pointer-events: none;
+    }
+    .hero-inner { position: relative; max-width: var(--max-w); margin: 0 auto; padding: 4.1rem 1.25rem 3rem; }
+    .hero-kicker { display: inline-flex; align-items: center; gap: 0.5rem; font-family: var(--font-mono); font-size: 0.73rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--crimson-rose); padding: 0.3rem 0.75rem; border-radius: 999px; border: 1px solid rgba(224, 79, 127, 0.48); background: rgba(8, 8, 14, 0.78); margin-bottom: 1rem; }
+    .hero h1 { font-family: var(--font-display); font-size: clamp(2.05rem, 4.2vw, 3.35rem); font-weight: 800; line-height: 1.08; letter-spacing: 0.02em; margin: 0 0 0.95rem; max-width: 22ch; color: #fbf7fc; text-shadow: 0 6px 32px rgba(0, 0, 0, 0.72); }
+    .hero h1 .accent-crimson { color: var(--crimson-rose); }
+    .hero h1 .accent-gold { color: var(--gold-bright); }
+    .hero-sub { font-size: 1.02rem; color: #dbd5e6; max-width: 68ch; margin: 0 0 1.65rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.2rem; }
+    .btn { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.87rem; font-weight: 600; padding: 0.64rem 1.15rem; border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer; transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease; }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: linear-gradient(180deg, #ef5d8e 0%, #bd3363 100%); color: #fff7fa; border-color: #ff9ec0; box-shadow: 0 4px 22px rgba(224, 79, 127, 0.34); }
+    .btn-ghost { background: rgba(20, 20, 34, 0.86); color: var(--parchment); border-color: var(--seam-bright); }
+    .btn-ghost:hover { border-color: var(--gold); color: var(--gold-bright); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+    .kpi-card { background: rgba(14, 14, 24, 0.86); backdrop-filter: blur(8px); border: 1px solid var(--seam); border-top: 2px solid var(--crimson); border-radius: var(--radius-sm); padding: 0.92rem 1rem; }
+    .kpi-card.gold { border-top-color: var(--gold); }
+    .kpi-card.teal { border-top-color: var(--teal); }
+    .kpi-card.danger { border-top-color: var(--danger); }
+    .kpi-label { display: flex; justify-content: space-between; align-items: center; font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 0.32rem; gap: 0.4rem; }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.38rem; font-weight: 700; color: var(--crimson-rose); }
+    .kpi-card.gold .kpi-val { color: var(--gold-bright); }
+    .kpi-card.teal .kpi-val { color: var(--teal-bright); }
+    .kpi-card.danger .kpi-val { color: #ff9c9c; }
+    .kpi-note { font-size: 0.76rem; color: var(--muted); margin-top: 0.25rem; }
+
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.2rem 0; border-bottom: 1px solid rgba(43, 43, 68, 0.72); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1.55rem; }
+    .sec-eyebrow { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--teal); margin-bottom: 0.35rem; }
+    h2 { font-family: var(--font-display); font-size: clamp(1.5rem, 2.7vw, 2.12rem); font-weight: 700; margin: 0; color: #faf5fc; letter-spacing: 0.02em; }
+    h3 { font-family: var(--font-display); font-size: 1.06rem; font-weight: 700; margin: 0 0 0.45rem; color: var(--gold-bright); letter-spacing: 0.02em; }
+    .sec-desc { color: var(--muted); max-width: 74ch; margin: 0.42rem 0 0; font-size: 0.94rem; }
+
+    .panel { background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius); padding: 1.25rem; }
+    .panel.raised { background: var(--raised); }
+    .panel-crimson { border-left: 3px solid var(--crimson); }
+    .panel-gold { border-left: 3px solid var(--gold); }
+    .panel-teal { border-left: 3px solid var(--teal); }
+    .panel-danger { border-left: 3px solid var(--danger); background: rgba(34, 15, 22, 0.72); border-color: rgba(240, 101, 101, 0.35); }
+
+    .badge { display: inline-flex; align-items: center; font-family: var(--font-mono); font-size: 0.67rem; font-weight: 600; padding: 0.16rem 0.5rem; border-radius: 999px; letter-spacing: 0.04em; white-space: nowrap; }
+    .badge-teal { background: var(--teal-dim); color: var(--teal-bright); border: 1px solid rgba(90, 210, 197, 0.4); }
+    .badge-gold { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.4); }
+    .badge-crimson { background: var(--crimson-dim); color: var(--crimson-rose); border: 1px solid rgba(224, 79, 127, 0.42); }
+    .badge-danger { background: var(--danger-dim); color: #ff9c9c; border: 1px solid rgba(240, 101, 101, 0.45); }
+
+    .tab-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .tab-btn { font-family: var(--font-body); font-size: 0.84rem; font-weight: 600; padding: 0.5rem 0.95rem; border-radius: var(--radius-sm); border: 1px solid var(--seam-bright); background: var(--deep); color: var(--muted); cursor: pointer; transition: all 0.14s ease; }
+    .tab-btn:hover { color: var(--parchment); border-color: var(--gold); }
+    .tab-btn.active { background: var(--crimson-dim); border-color: var(--crimson); color: var(--crimson-rose); }
+
+    .calc-grid { display: grid; grid-template-columns: 1.06fr 0.94fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 920px) { .calc-grid { grid-template-columns: 1fr; } }
+    .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.85rem; margin-top: 1rem; }
+    .field label { display: block; font-size: 0.74rem; font-weight: 600; color: var(--muted); margin-bottom: 0.28rem; }
+    .field input, .field select { width: 100%; background: var(--void-ink); border: 1px solid var(--seam-bright); border-radius: 6px; padding: 0.5rem 0.65rem; color: var(--parchment); font-family: var(--font-mono); font-size: 0.88rem; }
+    .field input:focus, .field select:focus { border-color: var(--teal); outline: none; }
+    .field .hint { font-size: 0.69rem; color: #7e7a96; margin-top: 0.2rem; }
+
+    .out-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; margin-top: 0.85rem; }
+    @media (max-width: 520px) { .out-grid { grid-template-columns: 1fr; } }
+    .out-box { background: var(--void-ink); border: 1px solid var(--seam); border-radius: var(--radius-sm); padding: 0.78rem 0.9rem; }
+    .out-box .lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+    .out-box .val { font-family: var(--font-mono); font-size: 1.3rem; font-weight: 700; margin-top: 0.15rem; }
+    .out-box .sub { font-size: 0.72rem; color: var(--muted); margin-top: 0.12rem; }
+    .val-gold { color: var(--gold-bright); }
+    .val-teal { color: var(--teal-bright); }
+    .val-crimson { color: var(--crimson-rose); }
+    .val-danger { color: #ff9c9c; }
+
+    .whittle-list { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.85rem; }
+    .whittle-row {
+      display: grid; grid-template-columns: auto 1fr auto auto; gap: 0.75rem; align-items: center;
+      background: var(--void-ink); border: 1px solid var(--seam); border-radius: var(--radius-sm); padding: 0.62rem 0.85rem;
+    }
+    .whittle-row.target-hit { border-color: var(--danger); background: rgba(240, 101, 101, 0.12); box-shadow: 0 0 18px rgba(240, 101, 101, 0.16); }
+    .whittle-row.safe { border-color: rgba(90, 210, 197, 0.3); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(265px, 1fr)); gap: 1rem; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--seam); border-radius: var(--radius); background: var(--hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { padding: 0.7rem 0.86rem; text-align: left; border-bottom: 1px solid rgba(43, 43, 68, 0.7); vertical-align: top; }
+    th { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--gold); background: rgba(8, 8, 14, 0.65); white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+
+    .regex-box { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; background: var(--void-ink); border: 1px solid var(--seam-bright); border-radius: 6px; padding: 0.52rem 0.7rem; margin-top: 0.45rem; }
+    .regex-str { font-family: var(--font-mono); font-size: 0.79rem; color: var(--teal-bright); word-break: break-all; }
+    .copy-btn { font-family: var(--font-mono); font-size: 0.72rem; font-weight: 600; padding: 0.32rem 0.68rem; border-radius: 6px; border: 1px solid var(--gold); background: var(--gold-dim); color: var(--gold-bright); cursor: pointer; white-space: nowrap; flex: none; }
+    .copy-btn.copied { border-color: var(--teal); background: var(--teal-dim); color: var(--teal-bright); }
+
+    .trade-card { background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius-sm); padding: 0.9rem 1rem; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+    .trade-card h4 { margin: 0 0 0.18rem; font-size: 0.88rem; color: var(--parchment); }
+    .trade-card p { margin: 0; font-size: 0.75rem; color: var(--muted); }
+    .trade-link { font-family: var(--font-mono); font-size: 0.73rem; font-weight: 600; padding: 0.4rem 0.72rem; border-radius: 6px; border: 1px solid rgba(224, 79, 127, 0.48); background: var(--crimson-dim); color: var(--crimson-rose); white-space: nowrap; }
+    .trade-link.gold { border-color: rgba(214, 173, 96, 0.5); background: var(--gold-dim); color: var(--gold-bright); }
+    .trade-link.teal { border-color: rgba(90, 210, 197, 0.5); background: var(--teal-dim); color: var(--teal-bright); }
+
+    .check-item { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.68rem 0.82rem; border-radius: var(--radius-sm); border: 1px solid var(--seam); background: var(--void-ink); cursor: pointer; }
+    .check-item:hover { border-color: var(--gold); }
+    .check-item.done { border-color: rgba(90, 210, 197, 0.42); background: rgba(90, 210, 197, 0.06); }
+    .check-item.done span.txt { text-decoration: line-through; color: #7e9a98; }
+    .check-item input[type="checkbox"] { accent-color: var(--teal); margin-top: 0.22rem; width: 15px; height: 15px; flex: none; }
+    .progress-track { height: 8px; border-radius: 999px; background: var(--void-ink); border: 1px solid var(--seam); overflow: hidden; margin-top: 0.5rem; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--crimson), var(--gold), var(--teal)); width: 0%; transition: width 0.25s ease; }
+
+    footer { max-width: var(--max-w); margin: 0 auto; padding: 2rem 1.25rem 1rem; font-size: 0.78rem; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; }
+    .small { font-size: 0.8rem; color: var(--muted); }
+    ul.clean { margin: 0.45rem 0 0; padding-left: 1.15rem; font-size: 0.86rem; color: #d6d1e3; }
+    ul.clean li { margin-bottom: 0.35rem; }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar { position: sticky; top: 0; z-index: 100; height: 40px; width: 100%; background: rgba(7, 7, 11, 0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(214, 173, 96, 0.24); font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; }
+    #exile-global-topbar .egb-inner { max-width: 1240px; height: 100%; margin: 0 auto; padding: 0 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    #exile-global-topbar .egb-brand { display: inline-flex; align-items: center; gap: 0.45rem; color: #f3ecdd; text-decoration: none; font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.08em; white-space: nowrap; flex: none; }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav { display: flex; align-items: center; gap: 0.15rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -ms-overflow-style: none; }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a { display: inline-flex; align-items: center; padding: 0.24rem 0.58rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500; color: #a7a2b8; text-decoration: none; transition: color 0.15s ease, background-color 0.15s ease; }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/" class="egb-active" aria-current="page">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <span class="brand-gem" aria-hidden="true"></span>
+        <span>EXILE MCP · CRIT GLOVES</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#horror-opt">Horror Optimizer</a>
+        <a href="#whittling-viz">Whittling Visualizer</a>
+        <a href="#crit-rework">1.0 Crit Rework</a>
+        <a href="#regex-trade">Regex &amp; Trade2</a>
+        <a href="#checklist">Checklist</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.1 Verified</span>
+    </div>
+  </header>
+
+  <section id="top" class="hero">
+    <div class="hero-inner">
+      <div class="hero-kicker">PoE 2 · Conquerors of Wraeclast · 1.0 Crit Rework + Essence of Horror</div>
+      <h1><span class="accent-crimson">+2 Skill / Crit-Chance</span> Gloves &amp; <span class="accent-gold">Essence of Horror</span></h1>
+      <p class="hero-sub">
+        Navigate PoE 2 1.0's Glove overhaul: normal Glove affix pools <strong>dropped Critical Damage Bonus</strong> and
+        <strong>gained Critical Hit Chance</strong> (<code>30–34%</code> T1, <code>i58</code>, <code>w=250</code>).
+        Compare 2-socket <code>Essence of Horror</code> (<code>+60%</code> socketed augment effect) against standard
+        Crit + Res suffixes, pick the exact <code>ilvl 65</code> vs <code>75+</code> sweetspot, and avoid deleting low-ilvl
+        T1 keepers with <code>Omen of Whittling</code>.
+      </p>
+      <div class="hero-cta-row">
+        <a href="#horror-opt" class="btn btn-primary">Open Horror Optimizer</a>
+        <a href="#whittling-viz" class="btn btn-ghost">Whittling Danger Visualizer</a>
+        <a href="#crit-rework" class="btn btn-ghost">1.0 Crit Rework Rules</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>1.0 Glove Crit Rework</span><span class="badge badge-crimson">Changed</span></div>
+          <div class="kpi-val">Crit Chance Only</div>
+          <div class="kpi-note">Normal 1.0 Glove affix pools dropped <strong>Crit Damage Bonus</strong> and gained <code>30–34%</code> Crit Chance (i58, w=250).</div>
+        </div>
+        <div class="kpi-card gold">
+          <div class="kpi-label"><span>Essence of Horror</span><span class="badge badge-gold">2-Socket Scale</span></div>
+          <div class="kpi-val">+60% Augment</div>
+          <div class="kpi-note">Amplifies 2 socketed Runes / Soul Cores / Idols (massive Attack Speed / Crit / Res scaling).</div>
+        </div>
+        <div class="kpi-card teal">
+          <div class="kpi-label"><span>Fracturing Orb Gate</span><span class="badge badge-teal">1-in-4 Min</span></div>
+          <div class="kpi-val">4+ Non-Desecrated</div>
+          <div class="kpi-note">Desecrated mods cannot be fractured and do not count toward the 4-mod floor.</div>
+        </div>
+        <div class="kpi-card danger">
+          <div class="kpi-label"><span>Whittling Trap Alert</span><span class="badge badge-danger">Low-ilvl T1</span></div>
+          <div class="kpi-val">+2 Melee = i41</div>
+          <div class="kpi-note">T1 <code>+2 Melee Skills</code> is mod-ilvl <code>41</code>, Crit Chance <code>i58</code>, AS/Life <code>i60</code> — Whittling eats them first!</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="container">
+    <!-- 1. Interactive 2-Socket Essence of Horror Optimizer -->
+    <section id="horror-opt">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 01 · Interactive Scaling Optimizer</div>
+          <h2>2-Socket <code>Essence of Horror</code> vs Standard Suffixes Optimizer</h2>
+          <p class="sec-desc">
+            Compare the real socketed output of <strong>2-Socket <code>Essence of Horror</code> (+60% augment effect)</strong>
+            against standard 1.0 Glove suffixes (T1 Crit Chance <code>30–34%</code>, T1 Attack Speed <code>14–16%</code>,
+            T1 Res <code>41–45%</code>), plus <code>ilvl 65</code> vs <code>75+</code> vs <code>82</code> base sweetspots.
+          </p>
+        </div>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel panel-crimson">
+          <h3>Glove Setup &amp; Socket Configuration</h3>
+          <div class="field-grid">
+            <div class="field" style="grid-column: 1 / -1;">
+              <label for="optBaseIlvl">Target Base Item Level Sweetspot</label>
+              <select id="optBaseIlvl" onchange="calcHorror()">
+                <option value="65">ilvl 65 (Clean Crit/AS/Life pool — blocks i75 flat &amp; i82 res dilution)</option>
+                <option value="75" selected>ilvl 75 (Unlocks T1 Flat Phys/Fire/Cold/Lightning Attack prefixes)</option>
+                <option value="82">ilvl 82 (Unlocks T1 41–45% Ele Res &amp; 24–27% Chaos Res suffixes)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="optSockets">Corrupted / Artificer Sockets</label>
+              <select id="optSockets" onchange="calcHorror()">
+                <option value="1">1 Socket</option>
+                <option value="2" selected>2 Sockets (Optimal Horror Setup)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="optAugValue">Base Stat per Socketed Augment</label>
+              <input id="optAugValue" type="number" min="1" max="60" step="0.5" value="12" oninput="calcHorror()" />
+              <div class="hint">e.g. 12% Crit/Res or flat value per Rune/Core</div>
+            </div>
+            <div class="field">
+              <label for="optAugLabel">Augment Stat Label</label>
+              <select id="optAugLabel" onchange="calcHorror()">
+                <option value="% Res / Ele">% Elemental Resistance</option>
+                <option value="% Crit / Dmg">% Crit / Attack Scaling</option>
+                <option value="% Attack Speed">% Attack Speed</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="optHorrorEx">Essence of Horror Cost (ex)</label>
+              <input id="optHorrorEx" type="number" min="0" value="320" oninput="calcHorror()" />
+              <div class="hint">Live Currency Exchange quote</div>
+            </div>
+            <div class="field">
+              <label for="optExPerDiv">Rate (ex per div)</label>
+              <input id="optExPerDiv" type="number" min="1" value="180" oninput="calcHorror()" />
+              <div class="hint">e.g. 180 ex per div</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel panel-gold">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3 style="margin:0;">Effective Output Comparison</h3>
+            <span class="badge badge-teal" id="optBadge">HORROR WINS</span>
+          </div>
+          <div class="out-grid">
+            <div class="out-box">
+              <div class="lbl">Standard Sockets (No Horror)</div>
+              <div class="val val-gold" id="outStdVal">24.0</div>
+              <div class="sub" id="outStdSub">2 sockets × 1.00× effect</div>
+            </div>
+            <div class="out-box">
+              <div class="lbl">Horror-Scaled Sockets (+60%)</div>
+              <div class="val val-teal" id="outHorVal">38.4</div>
+              <div class="sub" id="outHorSub">2 sockets × 1.60× effect</div>
+            </div>
+            <div class="out-box">
+              <div class="lbl">Net Bonus from Horror</div>
+              <div class="val val-crimson" id="outBonusVal">+14.4</div>
+              <div class="sub" id="outBonusNote">Extra value gained for 1 suffix slot</div>
+            </div>
+            <div class="out-box">
+              <div class="lbl">Horror Price in div</div>
+              <div class="val val-gold" id="outHorrorDiv">1.78 div</div>
+              <div class="sub">Cost per Essence of Horror slam</div>
+            </div>
+          </div>
+          <div class="panel raised" style="margin-top:1rem;padding:0.85rem 1rem;">
+            <div class="small" id="optSweetspotNote"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Live Omen of Whittling ilvl-Danger Visualizer -->
+    <section id="whittling-viz">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 02 · Interactive Trap Radar</div>
+          <h2>Live <code>Omen of Whittling</code> ilvl-Danger Visualizer</h2>
+          <p class="sec-desc">
+            <code>Omen of Whittling</code> + <code>Chaos Orb</code> targets the <strong>lowest required mod-ilvl</strong>
+            non-fractured modifier on the item. Toggle which modifiers are currently on your Gloves to see instantly
+            which keeper mod Whittling will DELETE first!
+          </p>
+        </div>
+      </div>
+
+      <div class="panel panel-danger">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.6rem;">
+          <h3 style="margin:0;">Select Active Glove Modifiers (Sorted by Mod-ilvl)</h3>
+          <span class="badge badge-danger" id="whittleSummary">DANGER: +2 Melee Skills (i41)</span>
+        </div>
+        <div class="whittle-list" id="whittleList"></div>
+        <p class="small" style="margin:0.85rem 0 0;">
+          <strong>Safe fix:</strong> Never blindly click <code>Omen of Whittling</code> when T1 <code>+2 Melee Skills</code>
+          (<code>i41</code>), T1 Crit Chance (<code>i58</code>), T1 Attack Speed (<code>i60</code>), or T1 Life
+          (<code>i60</code>) is unfractured. Use <code>Omen of Sinistral Erasure</code> or
+          <code>Omen of Dextral Erasure</code> (+ <code>Chaos Orb</code>) to restrict the removal side!
+        </p>
+      </div>
+    </section>
+
+    <!-- 3. 1.0 Crit Rework Reference -->
+    <section id="crit-rework">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 03 · Verified Patch 1.0 Fact Check</div>
+          <h2>1.0 Glove Crit Rework &amp; Mod-Pool Grounding</h2>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="panel panel-danger">
+          <h3>What Was Removed / Changed in 1.0</h3>
+          <ul class="clean">
+            <li>Normal 1.0 Glove affix pools <strong>can NO LONGER roll Critical Damage Bonus</strong>. Do not waste currency trying to slam or Whittling-hunt Crit Damage Bonus on newly dropped 1.0 Gloves.</li>
+            <li>Normal 1.0 Glove affix pools <strong>GAINED Critical Hit Chance</strong> (<code>30–34%</code> T1, suffix, <code>ilvl 58</code>, weight <code>250</code>).</li>
+            <li>In <code>data/mod-pools-1.0.json.gz</code>, the normal Glove skill suffix is <code>+# to Level of all Melee Skills</code> (<code>+2</code>, <code>ilvl 41</code>, <code>w=250</code>) — while <code>+3 Projectile Skills</code> lives on Amulets (<code>i75</code>, <code>w=100</code>).</li>
+          </ul>
+        </div>
+        <div class="panel panel-teal">
+          <h3>Fracturing Orb &amp; Key T1 Breakpoints</h3>
+          <ul class="clean">
+            <li><code>T1 +# to maximum Life</code>: prefix, <code>ilvl 60</code>, <code>w=1000</code>, <code>140–159</code></li>
+            <li><code>T1 #% increased Attack Speed</code>: suffix, <code>ilvl 60</code>, <code>w=500</code>, <code>14–16%</code></li>
+            <li><code>T1 Flat Attack Damage</code> (Phys/Fire/Cold/Light): prefix, <code>ilvl 75</code>, <code>w=200–400</code></li>
+            <li><code>T1 Elemental Resistance</code>: suffix, <code>ilvl 82</code>, <code>w=1000</code>, <code>41–45%</code></li>
+            <li><code>Fracturing Orb</code> requires <strong>4+ non-Desecrated modifiers</strong> (1-in-4 minimum).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Regex & Trade2 -->
+    <section id="regex-trade">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 04 · Stash Regex &amp; Live Trade2 Exchange</div>
+          <h2>Glove Base-Hunting Regexes &amp; Currency Links</h2>
+        </div>
+      </div>
+      <div class="grid-2" id="regexGrid"></div>
+      <div class="grid-3" id="tradeGrid" style="margin-top:1rem;"></div>
+    </section>
+
+    <!-- 5. Checklist -->
+    <section id="checklist">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 05 · Pre-Slam Checklist</div>
+          <h2>Crit-Chance &amp; Horror Gloves Checklist</h2>
+        </div>
+        <button type="button" class="btn btn-ghost" onclick="resetChecklist()">Reset Progress</button>
+      </div>
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="mono" style="font-size:0.84rem;" id="checkProgressText">0 / 7 Complete</span>
+          <span class="badge badge-teal" id="checkPctBadge">0%</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="checkProgressBar"></div></div>
+        <div class="grid-2" id="checklistGrid" style="margin-top:1rem;"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Exile MCP · PoE 2 1.0 / 1.0.1 Crit Gloves Field Manual · Grounded in <code>data/mod-pools-1.0.json.gz</code> &amp; <code>data/live-catalog-1.0.json</code></span>
+    <span>1.0 Gloves dropped Critical Damage Bonus and gained Critical Hit Chance · Always check Whittling mod-ilvl first.</span>
+  </footer>
+
+  <script>
+    function calcHorror() {
+      const ilvl = Number(document.getElementById('optBaseIlvl').value);
+      const sockets = Number(document.getElementById('optSockets').value);
+      const augVal = Math.max(0, Number(document.getElementById('optAugValue').value) || 0);
+      const augLabel = document.getElementById('optAugLabel').value;
+      const horrorEx = Math.max(0, Number(document.getElementById('optHorrorEx').value) || 0);
+      const exPerDiv = Math.max(1, Number(document.getElementById('optExPerDiv').value) || 180);
+
+      const stdTotal = sockets * augVal;
+      const horTotal = sockets * augVal * 1.6;
+      const bonus = horTotal - stdTotal;
+
+      document.getElementById('outStdVal').textContent = `${stdTotal.toFixed(1)} ${augLabel.split(' ')[0]}`;
+      document.getElementById('outStdSub').textContent = `${sockets} socket(s) × 1.00× effect`;
+      document.getElementById('outHorVal').textContent = `${horTotal.toFixed(1)} ${augLabel.split(' ')[0]}`;
+      document.getElementById('outHorSub').textContent = `${sockets} socket(s) × 1.60× effect`;
+      document.getElementById('outBonusVal').textContent = `+${bonus.toFixed(1)} ${augLabel.split(' ')[0]}`;
+      document.getElementById('outBonusNote').textContent = sockets === 2 ? 'Optimal 2-socket Horror scaling' : 'Upgrade to 2 sockets before using Horror!';
+      document.getElementById('outHorrorDiv').textContent = `${(horrorEx / exPerDiv).toFixed(2)} div`;
+
+      const badge = document.getElementById('optBadge');
+      if (sockets === 2 && bonus >= 12) { badge.textContent = 'HORROR WINS'; badge.className = 'badge badge-teal'; }
+      else if (sockets === 2) { badge.textContent = 'SITUATIONAL'; badge.className = 'badge badge-gold'; }
+      else { badge.textContent = 'WAIT FOR 2S'; badge.className = 'badge badge-crimson'; }
+
+      const notes = {
+        65: '<strong>ilvl 65 Sweetspot:</strong> Keeps the affix pool tight so T1 Crit Chance (i58), T1 Attack Speed (i60), T1 Life (i60), and T1 +2 Melee (i41) roll without i75 flat-attack or i82 resist dilution.',
+        75: '<strong>ilvl 75 Sweetspot:</strong> Unlocks T1 Flat Physical/Fire/Cold/Lightning Attack Damage prefixes (w=200–400) while avoiding top-tier i82 resist tiers.',
+        82: '<strong>ilvl 82 Endgame:</strong> Full pool including T1 41–45% Ele Res (i82, w=1000) and T1 24–27% Chaos Res (i81, w=250). Highest ceiling and highest rolling variance.'
+      };
+      document.getElementById('optSweetspotNote').innerHTML = notes[ilvl];
+    }
+
+    const WHITTLE_MODS = [
+      { id: 'melee', active: true, frac: false, side: 'suffix', name: 'T1 +# to Level of all Melee Skills (+2)', ilvl: 41, keeper: true },
+      { id: 'crit', active: true, frac: false, side: 'suffix', name: 'T1 #% increased Critical Hit Chance (30–34%)', ilvl: 58, keeper: true },
+      { id: 'as', active: false, frac: false, side: 'suffix', name: 'T1 #% increased Attack Speed (14–16%)', ilvl: 60, keeper: true },
+      { id: 'life', active: true, frac: false, side: 'prefix', name: 'T1 +# to maximum Life (140–159)', ilvl: 60, keeper: true },
+      { id: 'junk66', active: true, frac: false, side: 'suffix', name: 'Junk Mid-Tier Suffix (e.g. Accuracy / Regen)', ilvl: 66, keeper: false },
+      { id: 'flat75', active: true, frac: false, side: 'prefix', name: 'T1 Flat Attack Damage Prefix', ilvl: 75, keeper: true },
+      { id: 'res82', active: false, frac: false, side: 'suffix', name: 'T1 +#% to Fire/Cold/Lightning Res (41–45%)', ilvl: 82, keeper: true }
+    ];
+
+    function toggleWhittleMod(id, field) {
+      const m = WHITTLE_MODS.find(x => x.id === id);
+      if (m) m[field] = !m[field];
+      renderWhittle();
+    }
+
+    function renderWhittle() {
+      const eligible = WHITTLE_MODS.filter(m => m.active && !m.frac).sort((a, b) => a.ilvl - b.ilvl);
+      const victim = eligible[0] || null;
+      const summary = document.getElementById('whittleSummary');
+      if (!victim) {
+        summary.textContent = 'No eligible non-fractured mod';
+        summary.className = 'badge badge-gold';
+      } else if (victim.keeper) {
+        summary.textContent = `DANGER: Eats ${victim.name.split(' (')[0]} (i${victim.ilvl})`;
+        summary.className = 'badge badge-danger';
+      } else {
+        summary.textContent = `SAFE: Eats ${victim.name.split(' (')[0]} (i${victim.ilvl})`;
+        summary.className = 'badge badge-teal';
+      }
+
+      document.getElementById('whittleList').innerHTML = WHITTLE_MODS.map(m => {
+        const isVictim = victim && victim.id === m.id;
+        return `
+          <div class="whittle-row ${isVictim ? 'target-hit' : (m.active ? 'safe' : '')}">
+            <input type="checkbox" ${m.active ? 'checked' : ''} onchange="toggleWhittleMod('${m.id}','active')" aria-label="Toggle ${m.name}" />
+            <div>
+              <strong style="font-size:0.84rem;color:${m.active ? '#faf5fc' : '#7d7994'};">${m.name}</strong>
+              <span class="badge ${m.side === 'prefix' ? 'badge-gold' : 'badge-crimson'}" style="margin-left:0.4rem;">${m.side}</span>
+              ${isVictim ? `<span class="badge ${m.keeper ? 'badge-danger' : 'badge-teal'}" style="margin-left:0.35rem;">${m.keeper ? 'WHITTLING VICTIM!' : 'TARGETED'}</span>` : ''}
+            </div>
+            <label class="small mono" style="cursor:pointer;white-space:nowrap;">
+              <input type="checkbox" ${m.frac ? 'checked' : ''} onchange="toggleWhittleMod('${m.id}','frac')" style="accent-color:var(--gold);vertical-align:middle;" /> Frac
+            </label>
+            <span class="mono" style="font-size:0.8rem;color:var(--teal-bright);">i${m.ilvl}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    const REGEXES = [
+      { label: 'Stash: T1 Crit Chance Gloves (30–34%)', meta: '1.0 Crit Rework', rx: '"(3[0-4])% increased critical hit chance"' },
+      { label: 'Stash: +2 Melee Skills Gloves', meta: 'i41 T1 Suffix', rx: '"\\+2 to level of all melee skills"' },
+      { label: 'Stash: T1 Attack Speed Gloves (14–16%)', meta: 'i60 T1 Suffix', rx: '"1[4-6]% increased attack speed"' },
+      { label: 'Stash: Clean ilvl 65 / 75+ Gloves', meta: 'Sweetspot', rx: '"gloves" "level: (6[5-9]|7[5-9]|8[0-4])"' }
+    ];
+
+    const TRADE_LINKS = [
+      { title: 'Essence of Horror ↔ div', desc: '+60% socketed augment effect', cls: '', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22essence-of-horror%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Fracturing Orb ↔ div', desc: '1-in-4 min (4+ non-Desecrated)', cls: 'gold', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22fracturing-orb%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Omen of Whittling ↔ div', desc: 'Check mod-ilvl stack first!', cls: 'teal', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22omen-of-whittling%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Omen of Sinistral Erasure ↔ div', desc: 'Chaos Orb prefix cleanup', cls: '', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22omen-of-sinistral-erasure%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' }
+    ];
+
+    function renderRegexAndTrade() {
+      document.getElementById('regexGrid').innerHTML = REGEXES.map((r, i) => `
+        <div class="panel" style="padding:0.9rem 1rem;">
+          <div style="display:flex;justify-content:space-between;gap:0.5rem;">
+            <strong style="font-size:0.86rem;color:#faf5fc;">${r.label}</strong>
+            <span class="badge badge-crimson">${r.meta}</span>
+          </div>
+          <div class="regex-box">
+            <code class="regex-str" id="rx-${i}"></code>
+            <button type="button" class="copy-btn" onclick="copyRx(${i}, this)">Copy</button>
+          </div>
+        </div>
+      `).join('');
+      REGEXES.forEach((r, i) => { document.getElementById(`rx-${i}`).textContent = r.rx; });
+
+      document.getElementById('tradeGrid').innerHTML = TRADE_LINKS.map(t => `
+        <div class="trade-card">
+          <div><h4>${t.title}</h4><p>${t.desc}</p></div>
+          <a class="trade-link ${t.cls}" href="${t.url}" target="_blank" rel="noopener noreferrer">Trade2 ↗</a>
+        </div>
+      `).join('');
+    }
+
+    function copyRx(i, btn) {
+      const txt = REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove();
+      });
+      btn.textContent = 'Copied!'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
+    const CHECK_KEY = 'exile_mcp_proj_crit_gloves_checklist_v1';
+    const CHECK_ITEMS = [
+      'Confirm target Gloves are rolled under 1.0 Crit Rework rules (Crit Chance suffix, NO Crit Damage Bonus).',
+      'Select exact ilvl sweetspot: i65 (tight Crit/AS/Life pool), i75 (flat attack), or i82 (T1 res).',
+      'Socket 2 sockets via Artificer\'s Orb / Vaal Orb outcome check BEFORE investing Essence of Horror.',
+      'Verify 4+ non-Desecrated mods exist before attempting a Fracturing Orb (1-in-4 min).',
+      'Check the Omen of Whittling Visualizer before clicking — protect i41 +2 Melee, i58 Crit, i60 AS/Life.',
+      'Use Omen of Sinistral / Dextral Erasure (+ Chaos Orb) instead of Whittling when low-ilvl keepers exist.',
+      'Verify live Trade2 Exchange quotes (ex / div) before committing bankroll.'
+    ];
+
+    function getChecked() { try { return JSON.parse(localStorage.getItem(CHECK_KEY) || '{}'); } catch { return {}; } }
+    function saveChecked(obj) { try { localStorage.setItem(CHECK_KEY, JSON.stringify(obj)); } catch {} }
+    function renderChecklist() {
+      const state = getChecked();
+      let done = 0;
+      document.getElementById('checklistGrid').innerHTML = CHECK_ITEMS.map((txt, i) => {
+        const isDone = Boolean(state[i]);
+        if (isDone) done++;
+        return `<label class="check-item ${isDone ? 'done' : ''}"><input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleCheck(${i}, this.checked)" /><span class="txt small" style="color:${isDone ? '#7e9a98' : '#e6e1f0'};">${txt}</span></label>`;
+      }).join('');
+      const pct = Math.round((done / CHECK_ITEMS.length) * 100);
+      document.getElementById('checkProgressText').textContent = `${done} / ${CHECK_ITEMS.length} Complete`;
+      document.getElementById('checkPctBadge').textContent = `${pct}%`;
+      document.getElementById('checkProgressBar').style.width = `${pct}%`;
+    }
+    function toggleCheck(i, checked) { const s = getChecked(); s[i] = checked; saveChecked(s); renderChecklist(); }
+    function resetChecklist() { saveChecked({}); renderChecklist(); }
+
+    calcHorror();
+    renderWhittle();
+    renderRegexAndTrade();
+    renderChecklist();
+  </script>
+</body>
+</html>

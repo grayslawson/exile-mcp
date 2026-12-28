@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 1.0 Loot Filter Healer &amp; Restyler — exile-mcp</title>
+  <meta name="description" content="Zero-backend Path of Exile 2 (1.0) loot filter healer. Fix legacy Expert base prefixes, Distilled to Liquid emotion renames, removed PoE 1 items, invalid PlayAlertSound IDs, and restyle in Obsidian/Gold.">
+  <meta name="theme-color" content="#08080e">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    :root {
+      --bg-obsidian: #08080e;
+      --bg-panel: #10111a;
+      --brass: #d6ad60;
+      --brass-bright: #f2c977;
+      --desecrated: #5ad2c5;
+      --danger: #e04f7f;
+      --safe: #58d6a3;
+    }
+    body { background-color: var(--bg-obsidian); }
+    .tool-page { padding-block: 7rem 4rem; }
+    .tool-head { max-width: 58rem; margin-bottom: 1.5rem; }
+    .tool-sub { color: var(--parchment-dim); font-size: 1.02rem; margin: 0.9rem 0 0; }
+    .panel { background: var(--bg-panel); border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); padding: 1.2rem; }
+    .panel-gold { border-color: var(--gold-line); }
+    .panel h2 { font-family: var(--font-display); font-size: 1.1rem; color: var(--brass-bright); margin: 0 0 0.7rem; }
+    .drop-zone {
+      border: 1.5px dashed var(--gold-line-strong); border-radius: var(--radius-sm);
+      padding: 0.75rem 1rem; background: rgba(214,173,96,0.05); text-align: center;
+      font-size: 0.84rem; color: var(--parchment-dim); cursor: pointer; margin-bottom: 0.7rem;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .drop-zone.is-drag { background: rgba(214,173,96,0.16); border-color: var(--brass-bright); color: var(--brass-bright); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; align-items: start; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+    textarea.filter-box {
+      width: 100%; min-height: 290px; resize: vertical; padding: 0.85rem;
+      border-radius: var(--radius-sm); border: 1px solid var(--gold-line);
+      background: #06070c; color: var(--parchment); font-family: var(--font-mono); font-size: 0.79rem; line-height: 1.48;
+    }
+    .controls-row { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: flex-end; margin-bottom: 0.9rem; }
+    .field label { display: block; font-family: var(--font-mono); font-size: 0.68rem; color: var(--stone); margin-bottom: 0.25rem; }
+    .field select {
+      padding: 0.48rem 0.7rem; border-radius: var(--radius-sm); border: 1px solid var(--hairline-strong);
+      background: #06070c; color: var(--parchment); font-family: var(--font-mono); font-size: 0.82rem;
+    }
+    .primary-btn {
+      padding: 0.56rem 1.15rem; border-radius: 999px; border: 1px solid var(--brass);
+      background: linear-gradient(135deg, rgba(214,173,96,0.24), rgba(242,201,119,0.12));
+      color: var(--brass-bright); font-size: 0.83rem; font-weight: 700; cursor: pointer;
+    }
+    .chip {
+      padding: 0.42rem 0.82rem; border-radius: 999px; border: 1px solid var(--hairline-strong);
+      background: rgba(8, 8, 14, 0.65); color: var(--parchment-dim); font-size: 0.8rem; font-weight: 500; cursor: pointer;
+    }
+    .chip:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.55rem; margin-bottom: 1rem; }
+    .kpi { padding: 0.6rem 0.75rem; border-radius: var(--radius-sm); background: #070810; border: 1px solid var(--hairline); }
+    .kpi-label { font-family: var(--font-mono); font-size: 0.65rem; color: var(--stone-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-val { font-family: var(--font-mono); font-size: 1rem; font-weight: 700; color: var(--parchment); margin-top: 0.12rem; }
+    .diff-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.42rem; max-height: 290px; overflow-y: auto; }
+    .diff-item {
+      padding: 0.5rem 0.72rem; border-radius: var(--radius-sm); background: #070810; border: 1px solid var(--hairline);
+      font-family: var(--font-mono); font-size: 0.76rem; line-height: 1.45;
+    }
+    .diff-old { color: var(--danger); text-decoration: line-through; opacity: 0.88; }
+    .diff-new { color: var(--safe); }
+    .diff-meta { color: var(--brass-bright); font-size: 0.69rem; margin-bottom: 0.18rem; display: flex; justify-content: space-between; }
+    .nav-links a[aria-current="page"] { color: var(--gold-bright); background: rgba(214, 173, 96, 0.12); }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#main">Skip to loot filter healer</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/regex/" role="menuitem">
+              <strong>Waystone Regex Compiler</strong>
+              <span>0-FP PoE 2 1.0 mod filter builder</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Fracturing legality, Whittling &amp; EV</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit &amp; Rune Solver</strong>
+              <span>0/1 knapsack DP &amp; resist gaps</span>
+            </a>
+            <a href="/filter/" role="menuitem" class="active" aria-current="page">
+              <strong>Loot Filter Healer</strong>
+              <span>Fix legacy bases &amp; restyle 1.0 filters</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>30/30 Player Benchmark</strong>
+              <span>Live scorecard &amp; honesty telemetry</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-cta-unified" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav">
+          Menu
+        </button>
+      </div>
+    </div>
+  </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        toggle.addEventListener('click', () => {
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+      }
+    })();
+  </script>
+
+  <main id="main" class="tool-page">
+    <div class="wrap">
+      <div class="tool-head">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0 · Zero-Backend Filter Tool</p>
+        <h1>PoE 2 1.0 Loot Filter <span class="accent-gold">Healer &amp; Restyler</span></h1>
+        <p class="tool-sub">Drop or paste any <code>.filter</code> file to automatically fix legacy <strong>"Expert …"</strong> base prefixes, renamed <strong>"Distilled …" → "Liquid …"</strong> emotions, removed PoE 1 / EA items, and invalid <code>PlayAlertSound</code> IDs.</p>
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi"><div class="kpi-label">Issues Detected</div><div class="kpi-val" id="k-issues" style="color:var(--danger);">0</div></div>
+        <div class="kpi"><div class="kpi-label">Lines Healed</div><div class="kpi-val" id="k-healed" style="color:var(--safe);">0</div></div>
+        <div class="kpi"><div class="kpi-label">Removed Blocked</div><div class="kpi-val" id="k-removed" style="color:var(--brass-bright);">0</div></div>
+        <div class="kpi"><div class="kpi-label">Sound Fixes</div><div class="kpi-val" id="k-sounds" style="color:var(--desecrated);">0</div></div>
+      </div>
+
+      <div class="panel panel-gold" style="margin-bottom:1.1rem;">
+        <div class="controls-row" style="margin-bottom:0;justify-content:space-between;">
+          <div style="display:flex;flex-wrap:wrap;gap:0.65rem;align-items:flex-end;">
+            <div class="field">
+              <label for="opt-theme">Restyle Theme</label>
+              <select id="opt-theme">
+                <option value="none">Keep Original Colors</option>
+                <option value="obsidian">Obsidian &amp; Gold</option>
+                <option value="contrast">High-Contrast Emerald / Ruby</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="opt-strict">1.0 Safety Rescue Block</label>
+              <select id="opt-strict">
+                <option value="safe">Prepend High-Value Rescue Block</option>
+                <option value="uber">Endgame Strict (Div / Fracture / T1 Liquid)</option>
+                <option value="none">None (Heal Lines Only)</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
+            <button type="button" class="chip" id="btn-sample">Load Sample Broken Filter</button>
+            <button type="button" class="primary-btn" id="btn-heal">Heal Filter</button>
+            <button type="button" class="chip" id="btn-copy">1-Click Copy</button>
+            <button type="button" class="chip" id="btn-download">Download .filter</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Input .filter</h2>
+          <div class="drop-zone" id="drop-zone">
+            Drag &amp; drop a <code>.filter</code> file here, or click to pick one
+            <input type="file" id="file-input" accept=".filter,.txt" style="display:none;">
+          </div>
+          <label class="sr-only" for="filter-input">Raw loot filter text</label>
+          <textarea id="filter-input" class="filter-box" spellcheck="false" placeholder="Paste your PoE 2 .filter file here..."></textarea>
+        </div>
+
+        <div class="panel">
+          <h2>Healed 1.0 Output</h2>
+          <label class="sr-only" for="filter-output">Healed loot filter text</label>
+          <textarea id="filter-output" class="filter-box" spellcheck="false" readonly placeholder="Healed filter output appears here..."></textarea>
+        </div>
+      </div>
+
+      <section class="panel" style="margin-top:1.1rem;" aria-label="Healed diff summary">
+        <h2>Line-by-Line Heal Summary</h2>
+        <ul class="diff-list" id="diff-list">
+          <li class="diff-item" style="color:var(--stone);">Load a sample or drop a filter file to inspect changes.</li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../regex/">Regex Compiler</a>
+        <a href="../check/">Item Checker</a>
+        <a href="../craft/">Mid-Craft Coach</a>
+        <a href="../spirit/">Spirit Solver</a>
+        <a href="../filter/">Filter Healer</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+
+      const SAMPLE_BROKEN = `# Legacy Early Access PoE 2 Filter (has 1.0 breaks!)
+Show
+    BaseType == "Expert Dualstring Bow" "Expert Hexer's Robe" "Advanced Steel Plate"
+    Rarity >= Rare
+    SetFontSize 42
+    PlayAlertSound 24 350
+
+Show
+    BaseType == "Distilled Despair" "Distilled Isolation" "Distilled Greed" "Distilled Fear"
+    SetFontSize 44
+    SetTextColor 255 215 110 255
+    PlayAlertSound 6 300
+
+Show
+    BaseType == "Orb of Alteration" "Orb of Scouring" "Omen of Corruption" "Expedition Recombinator"
+    SetFontSize 40
+    PlayAlertSound 2 250
+
+Show
+    Class == "Labyrinth" "Heist Blueprints" "Currency"
+    BaseType == "Chromatic Orb" "Blessed Orb" "Divine Orb"
+    SetFontSize 45
+    SetBackgroundColor 255 255 255 255
+    PlayAlertSound 99 400`;
+
+      const EMOTION_MAP = [
+        ['Distilled Greed', 'Diluted Liquid Greed'],
+        ['Distilled Guilt', 'Diluted Liquid Guilt'],
+        ['Distilled Ire', 'Diluted Liquid Ire'],
+        ['Distilled Paranoia', 'Liquid Paranoia'],
+        ['Distilled Envy', 'Liquid Envy'],
+        ['Distilled Disgust', 'Liquid Disgust'],
+        ['Distilled Despair', 'Liquid Despair'],
+        ['Distilled Fear', 'Concentrated Liquid Fear'],
+        ['Distilled Suffering', 'Concentrated Liquid Suffering'],
+        ['Distilled Isolation', 'Concentrated Liquid Isolation'],
+        ['Distilled Contempt', 'Potent Liquid Contempt'],
+        ['Distilled Ferocity', 'Potent Liquid Ferocity'],
+        ['Distilled Melancholy', 'Potent Liquid Melancholy']
+      ];
+
+      const REMOVED_ITEMS = [
+        'Orb of Alteration', 'Orb of Scouring', 'Orb of Regret',
+        'Chromatic Orb', 'Blessed Orb', 'Omen of Corruption',
+        'Omen of Recombination', 'Expedition Recombinator', 'Crafting Bench'
+      ];
+
+      const REMOVED_CLASSES = ['Labyrinth', 'Heist Blueprints', 'Heist Contracts', 'Synthesis'];
+
+      const RESCUE_SAFE = `# === EXILE-MCP 1.0 SAFE RESCUE BLOCK ===
+Show
+    BaseType == "Divine Orb" "Fracturing Orb" "Mirror of Kalandra" "Perfect Jeweller's Orb" "Hinekora's Lock"
+    SetFontSize 45
+    SetTextColor 242 201 119 255
+    SetBorderColor 214 173 96 255
+    SetBackgroundColor 16 17 26 250
+    PlayAlertSound 6 300
+    MinimapIcon 0 Yellow Star
+    PlayEffect Yellow
+
+`;
+      const RESCUE_UBER = `# === EXILE-MCP 1.0 ENDGAME STRICT RESCUE BLOCK ===
+Show
+    BaseType == "Divine Orb" "Fracturing Orb" "Mirror of Kalandra" "Perfect Jeweller's Orb" "Hinekora's Lock" "Omen of Whittling" "Omen of Light" "Concentrated Liquid Isolation" "Concentrated Liquid Suffering"
+    SetFontSize 45
+    SetTextColor 242 201 119 255
+    SetBorderColor 214 173 96 255
+    SetBackgroundColor 16 17 26 250
+    PlayAlertSound 6 300
+    MinimapIcon 0 Yellow Star
+    PlayEffect Yellow
+
+`;
+
+      function healFilter() {
+        const raw = $('filter-input').value.replace(/\r/g, '');
+        const theme = $('opt-theme').value;
+        const strict = $('opt-strict').value;
+        const lines = raw.split('\n');
+        const outLines = [];
+        const diffs = [];
+        let issues = 0, healed = 0, removedCount = 0, soundFixes = 0;
+
+        for (let i = 0; i < lines.length; i++) {
+          const orig = lines[i];
+          let line = orig;
+          const reasons = [];
+
+          // 1) Legacy "Expert " / "Advanced " base prefixes
+          if (/\b(?:Expert|Advanced)\s+[A-Z]/.test(line)) {
+            line = line.replace(/\b(?:Expert|Advanced)\s+([A-Z])/g, '$1');
+            reasons.push('Stripped legacy EA base prefix');
+            issues++;
+          }
+
+          // 2) Distilled -> Liquid emotions
+          for (const [oldName, newName] of EMOTION_MAP) {
+            if (line.includes(oldName)) {
+              line = line.split(oldName).join(newName);
+              reasons.push(`${oldName} → ${newName}`);
+              issues++;
+            }
+          }
+          // Generic fallback if another Distilled emotion appears
+          if (/\bDistilled\s+([A-Z][a-z]+)/.test(line)) {
+            line = line.replace(/\bDistilled\s+([A-Z][a-z]+)/g, 'Liquid $1');
+            reasons.push('Renamed Distilled → Liquid');
+            issues++;
+          }
+
+          // 3) Remove PoE 1 / EA removed items from quoted lists
+          for (const rem of REMOVED_ITEMS) {
+            const quoted = `"${rem}"`;
+            if (line.includes(quoted)) {
+              line = line.split(quoted).join('').replace(/\s{2,}/g, ' ').trimEnd();
+              reasons.push(`Removed legacy item: ${rem}`);
+              issues++; removedCount++;
+            }
+          }
+
+          // 4) Remove PoE 1 classes
+          for (const cls of REMOVED_CLASSES) {
+            const quoted = `"${cls}"`;
+            if (line.includes(quoted)) {
+              line = line.split(quoted).join('').replace(/\s{2,}/g, ' ').trimEnd();
+              reasons.push(`Removed PoE 1 class: ${cls}`);
+              issues++; removedCount++;
+            }
+          }
+
+          // 5) Comment out empty BaseType / Class lines left after removing all items
+          if (/^\s*(BaseType|Class)\s*(==|=|!=)?\s*$/.test(line)) {
+            line = `# [EXILE-MCP REMOVED EMPTY RULE] ${orig.trim()}`;
+            reasons.push('Commented empty rule after removals');
+          }
+
+          // 6) Validate PlayAlertSound ID (1..16) and volume (0..300)
+          const sndMatch = line.match(/^(\s*PlayAlertSound(?:Positional)?\s+)(\d+)(\s+(\d+))?(.*)$/);
+          if (sndMatch) {
+            let sid = parseInt(sndMatch[2], 10);
+            let vol = sndMatch[4] !== undefined ? parseInt(sndMatch[4], 10) : 250;
+            let changed = false;
+            if (sid < 1 || sid > 16) { sid = Math.max(1, Math.min(16, (sid % 16) || 6)); changed = true; }
+            if (vol < 0 || vol > 300) { vol = Math.max(0, Math.min(300, vol)); changed = true; }
+            if (changed) {
+              line = `${sndMatch[1]}${sid} ${vol}${sndMatch[5] || ''}`;
+              reasons.push(`Clamped PlayAlertSound to ID ${sid} vol ${vol}`);
+              issues++; soundFixes++;
+            }
+          }
+
+          // 7) Optional theme restyling
+          if (theme === 'obsidian') {
+            if (/^\s*SetBackgroundColor\s+/.test(line)) {
+              line = line.replace(/SetBackgroundColor\s+.*/, 'SetBackgroundColor 12 13 20 245');
+              reasons.push('Restyled Obsidian background');
+            } else if (/^\s*SetTextColor\s+/.test(line)) {
+              line = line.replace(/SetTextColor\s+.*/, 'SetTextColor 242 201 119 255');
+              reasons.push('Restyled Gold text');
+            } else if (/^\s*SetBorderColor\s+/.test(line)) {
+              line = line.replace(/SetBorderColor\s+.*/, 'SetBorderColor 214 173 96 255');
+              reasons.push('Restyled Brass border');
+            }
+          } else if (theme === 'contrast') {
+            if (/^\s*SetBackgroundColor\s+/.test(line)) {
+              line = line.replace(/SetBackgroundColor\s+.*/, 'SetBackgroundColor 8 18 16 248');
+              reasons.push('Restyled high-contrast bg');
+            } else if (/^\s*SetTextColor\s+/.test(line)) {
+              line = line.replace(/SetTextColor\s+.*/, 'SetTextColor 88 214 163 255');
+              reasons.push('Restyled Emerald text');
+            } else if (/^\s*SetBorderColor\s+/.test(line)) {
+              line = line.replace(/SetBorderColor\s+.*/, 'SetBorderColor 224 79 127 255');
+              reasons.push('Restyled Ruby border');
+            }
+          }
+
+          if (line !== orig) {
+            healed++;
+            diffs.push({ lineNo: i + 1, orig, next: line, reasons });
+          }
+          outLines.push(line);
+        }
+
+        const prefix = strict === 'safe' ? RESCUE_SAFE : strict === 'uber' ? RESCUE_UBER : '';
+        $('filter-output').value = prefix + outLines.join('\n');
+
+        $('k-issues').textContent = issues;
+        $('k-healed').textContent = healed;
+        $('k-removed').textContent = removedCount;
+        $('k-sounds').textContent = soundFixes;
+
+        const diffEl = $('diff-list');
+        if (diffs.length === 0) {
+          diffEl.innerHTML = `<li class="diff-item" style="color:var(--safe);">No broken lines detected — filter looks clean for PoE 2 1.0!</li>`;
+        } else {
+          diffEl.innerHTML = diffs.map(d => `<li class="diff-item">
+            <div class="diff-meta"><span>Line ${d.lineNo}</span><span>${d.reasons.join(' · ')}</span></div>
+            <div class="diff-old">${escapeHtml(d.orig)}</div>
+            <div class="diff-new">${escapeHtml(d.next)}</div>
+          </li>`).join('');
+        }
+      }
+
+      function escapeHtml(s) {
+        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      // Drag & drop
+      const dz = $('drop-zone');
+      const fi = $('file-input');
+      dz.addEventListener('click', () => fi.click());
+      dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('is-drag'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('is-drag'));
+      dz.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dz.classList.remove('is-drag');
+        const file = e.dataTransfer.files[0];
+        if (file) file.text().then(txt => { $('filter-input').value = txt; healFilter(); });
+      });
+      fi.addEventListener('change', () => {
+        const file = fi.files[0];
+        if (file) file.text().then(txt => { $('filter-input').value = txt; healFilter(); });
+      });
+
+      $('btn-sample').addEventListener('click', () => { $('filter-input').value = SAMPLE_BROKEN; healFilter(); });
+      $('btn-heal').addEventListener('click', healFilter);
+      $('opt-theme').addEventListener('change', healFilter);
+      $('opt-strict').addEventListener('change', healFilter);
+
+      $('btn-copy').addEventListener('click', async () => {
+        const txt = $('filter-output').value;
+        if (!txt) return;
+        try {
+          await navigator.clipboard.writeText(txt);
+          const btn = $('btn-copy');
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = '1-Click Copy'; }, 1400);
+        } catch {
+          $('filter-output').select();
+          document.execCommand('copy');
+        }
+      });
+
+      $('btn-download').addEventListener('click', () => {
+        const txt = $('filter-output').value;
+        if (!txt) return;
+        const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'exile-mcp-healed-1.0.filter';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      // Preload sample for immediate showcase
+      $('filter-input').value = SAMPLE_BROKEN;
+      healFilter();
+    })();
+  </script>
+</body>
+</html>

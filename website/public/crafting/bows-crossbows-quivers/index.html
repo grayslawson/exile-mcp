@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Endgame Bows, Crossbows &amp; +1 Quivers Field Manual — PoE2 1.0.1 Conquerors of Wraeclast</title>
+  <meta name="description" content="Complete PoE2 1.0.1 Bow, Crossbow &amp; Quiver crafting field manual with interactive EV &amp; Breakpoint Calculator, Perfect Essence of Battle (+2 Bow vs +3 Crossbow), Celestial Alloy, Essence of Hysteria Quivers, Omen of the Liege unveils, Sovereign Iron Forgemark, and Bloodvial of Komaki." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --forge-deep: #0e0e18;
+      --obsidian-hull: #131320;
+      --obsidian-raised: #1a1a2c;
+      --seam-edge: #2a2a42;
+      --seam-bright: #3f3d5e;
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --amber: #f0a848;
+      --amber-bright: #ffc875;
+      --amber-dim: rgba(240, 168, 72, 0.14);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --coral: #f07167;
+      --coral-dim: rgba(240, 113, 103, 0.14);
+      --steel: #8cb4ff;
+      --steel-dim: rgba(140, 180, 255, 0.12);
+      --parchment: #f3ecdd;
+      --ash: #a5a0b8;
+      --muted: #7d7894;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; background: var(--void-ink); color: var(--parchment); font-family: var(--font-body); line-height: 1.62; -webkit-font-smoothing: antialiased; }
+    body {
+      margin: 0; padding-bottom: 5rem;
+      background:
+        radial-gradient(ellipse 80% 42% at 18% -6%, rgba(88, 214, 163, 0.10), transparent 58%),
+        radial-gradient(ellipse 70% 40% at 86% 12%, rgba(214, 173, 96, 0.09), transparent 55%),
+        radial-gradient(ellipse 65% 45% at 50% 62%, rgba(240, 168, 72, 0.04), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffebc0; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar { position: sticky; top: 40px; z-index: 40; backdrop-filter: blur(14px); background: rgba(8, 8, 14, 0.9); border-bottom: 1px solid var(--seam-edge); }
+    .topbar-inner { max-width: var(--max-w); margin: 0 auto; padding: 0.7rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .brand { display: flex; align-items: center; gap: 0.65rem; font-family: var(--font-display); font-weight: 700; letter-spacing: 0.06em; font-size: 0.92rem; color: var(--parchment); white-space: nowrap; }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 0.25rem 0.85rem; font-size: 0.78rem; font-weight: 500; }
+    .nav-links a { color: var(--ash); padding: 0.2rem 0; border-bottom: 1px solid transparent; }
+    .nav-links a:hover { color: var(--gold-bright); border-bottom-color: var(--amber); }
+    .patch-pill { font-family: var(--font-mono); font-size: 0.7rem; padding: 0.25rem 0.6rem; border-radius: 999px; border: 1px solid rgba(88, 214, 163, 0.45); background: var(--jade-dim); color: var(--jade); white-space: nowrap; }
+
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--seam-edge); }
+    .hero-bg {
+      position: absolute; inset: 0;
+      background:
+        linear-gradient(180deg, rgba(8, 8, 14, 0.26) 0%, rgba(8, 8, 14, 0.8) 62%, rgba(8, 8, 14, 0.99) 100%),
+        radial-gradient(circle at 76% 30%, rgba(88, 214, 163, 0.19) 0%, rgba(214, 173, 96, 0.08) 30%, transparent 56%),
+        radial-gradient(circle at 22% 72%, rgba(240, 168, 72, 0.10) 0%, transparent 45%),
+        repeating-linear-gradient(135deg, rgba(88, 214, 163, 0.025) 0 1px, transparent 1px 28px),
+        linear-gradient(125deg, #0d1614 0%, #0b0b13 55%, #16130f 100%);
+    }
+    .hero-inner { position: relative; max-width: var(--max-w); margin: 0 auto; padding: 4.1rem 1.25rem 3rem; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.15rem; }
+    .kicker { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; padding: 0.28rem 0.72rem; border-radius: 999px; border: 1px solid rgba(214, 173, 96, 0.45); background: rgba(8, 8, 14, 0.75); color: var(--gold-bright); }
+    .kicker.jade { border-color: rgba(88, 214, 163, 0.45); color: var(--jade); background: rgba(88, 214, 163, 0.08); }
+    .hero h1 { font-family: var(--font-display); font-size: clamp(2.05rem, 4.2vw, 3.45rem); font-weight: 800; line-height: 1.07; letter-spacing: 0.02em; margin: 0 0 0.95rem; max-width: 21ch; color: #fcf6ea; text-shadow: 0 8px 34px rgba(0, 0, 0, 0.75); }
+    .hero-sub { font-size: 1.03rem; color: #ded7c8; max-width: 68ch; margin: 0 0 1.65rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.3rem; }
+    .btn { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.87rem; font-weight: 600; padding: 0.65rem 1.15rem; border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer; font-family: var(--font-body); transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease; }
+    .btn-primary { background: linear-gradient(180deg, #f3b359 0%, #c6872e 100%); color: #161006; border-color: #ffd799; box-shadow: 0 4px 22px rgba(240, 168, 72, 0.28); }
+    .btn-primary:hover { color: #0e0a03; filter: brightness(1.06); }
+    .btn-ghost { background: rgba(19, 19, 32, 0.86); color: var(--parchment); border-color: var(--seam-bright); }
+    .btn-ghost:hover { border-color: var(--gold); color: var(--gold-bright); }
+    .btn-sm { padding: 0.42rem 0.78rem; font-size: 0.78rem; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 0.85rem; }
+    .kpi-card { background: rgba(14, 14, 24, 0.84); border: 1px solid var(--seam-edge); border-radius: var(--radius); padding: 0.95rem 1.1rem; backdrop-filter: blur(8px); }
+    .kpi-label { font-family: var(--font-mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ash); margin-bottom: 0.25rem; }
+    .kpi-val { font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; color: var(--gold-bright); line-height: 1.15; }
+    .kpi-val.jade { color: var(--jade); }
+    .kpi-val.amber { color: var(--amber-bright); }
+    .kpi-note { font-size: 0.76rem; color: var(--muted); margin-top: 0.2rem; }
+
+    main { max-width: var(--max-w); margin: 0 auto; padding: 2.5rem 1.25rem 2rem; }
+    section { margin-bottom: 3.4rem; scroll-margin-top: 4.8rem; }
+    .sec-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1.25rem; border-bottom: 1px solid var(--seam-edge); padding-bottom: 0.7rem; margin-bottom: 1.35rem; }
+    .sec-kicker { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--amber); display: block; margin-bottom: 0.2rem; }
+    .sec-head h2 { font-family: var(--font-display); font-size: clamp(1.38rem, 2.5vw, 1.9rem); margin: 0; color: #fbf4e6; letter-spacing: 0.02em; }
+    .sec-sub { font-size: 0.88rem; color: var(--ash); max-width: 58ch; margin: 0; }
+
+    .panel { background: linear-gradient(180deg, rgba(22, 22, 36, 0.94) 0%, rgba(15, 15, 25, 0.96) 100%); border: 1px solid var(--seam-edge); border-radius: var(--radius); padding: 1.25rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    @media (max-width: 960px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .nav-links { display: none; } }
+
+    .callout { border-radius: var(--radius); padding: 1rem 1.15rem; border: 1px solid var(--seam-edge); background: var(--obsidian-hull); margin-bottom: 1rem; font-size: 0.9rem; }
+    .callout.gold { border-left: 3px solid var(--gold); background: rgba(214, 173, 96, 0.06); }
+    .callout.jade { border-left: 3px solid var(--jade); background: rgba(88, 214, 163, 0.06); }
+    .callout.coral { border-left: 3px solid var(--coral); background: rgba(240, 113, 103, 0.07); }
+    .callout strong { color: #fff8ea; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--seam-edge); border-radius: var(--radius); background: var(--obsidian-hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    thead th { text-align: left; font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--gold); background: rgba(26, 26, 44, 0.9); padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--seam-bright); white-space: nowrap; }
+    tbody td { padding: 0.72rem 0.9rem; border-bottom: 1px solid rgba(42, 42, 66, 0.65); vertical-align: top; color: var(--parchment); }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(214, 173, 96, 0.04); }
+    .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    .tag { display: inline-block; font-family: var(--font-mono); font-size: 0.67rem; padding: 0.16rem 0.5rem; border-radius: 999px; border: 1px solid var(--seam-bright); color: var(--ash); white-space: nowrap; }
+    .tag-jade { border-color: rgba(88, 214, 163, 0.45); color: var(--jade); background: var(--jade-dim); }
+    .tag-gold { border-color: rgba(214, 173, 96, 0.45); color: var(--gold-bright); background: var(--gold-dim); }
+    .tag-amber { border-color: rgba(240, 168, 72, 0.48); color: var(--amber-bright); background: var(--amber-dim); }
+    .tag-coral { border-color: rgba(240, 113, 103, 0.48); color: var(--coral); background: var(--coral-dim); }
+
+    .preset-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.1rem; }
+    .preset-btn { background: var(--obsidian-raised); color: var(--parchment); border: 1px solid var(--seam-bright); border-radius: 999px; padding: 0.36rem 0.85rem; font-size: 0.78rem; font-weight: 600; cursor: pointer; transition: all 0.15s ease; }
+    .preset-btn:hover, .preset-btn.active { border-color: var(--amber); background: var(--amber-dim); color: var(--amber-bright); }
+    .calc-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 1.1rem; align-items: start; }
+    @media (max-width: 980px) { .calc-grid { grid-template-columns: 1fr; } }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+    .field label { display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; color: var(--ash); margin-bottom: 0.28rem; }
+    .field label span.unit { font-family: var(--font-mono); font-size: 0.68rem; color: var(--gold); }
+    .field input[type="number"], .field select { width: 100%; background: #0b0b13; border: 1px solid var(--seam-bright); border-radius: var(--radius-sm); padding: 0.5rem 0.68rem; color: var(--parchment); font-family: var(--font-mono); font-size: 0.86rem; }
+    .toggle-row { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.75rem; padding: 0.58rem 0.8rem; border-radius: var(--radius-sm); background: rgba(8, 8, 14, 0.6); border: 1px solid var(--seam-edge); font-size: 0.82rem; }
+    .toggle-row input { accent-color: var(--amber); width: 16px; height: 16px; }
+    .calc-out-card { background: #0b0b13; border: 1px solid var(--seam-bright); border-radius: var(--radius); padding: 1.15rem; }
+    .verdict-banner { border-radius: var(--radius-sm); padding: 0.75rem 0.95rem; margin-bottom: 1rem; font-weight: 700; font-size: 0.9rem; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+    .verdict-craft { background: var(--jade-dim); border: 1px solid rgba(88, 214, 163, 0.5); color: var(--jade); }
+    .verdict-marginal { background: var(--amber-dim); border: 1px solid rgba(240, 168, 72, 0.5); color: var(--amber-bright); }
+    .verdict-buy { background: var(--coral-dim); border: 1px solid rgba(240, 113, 103, 0.5); color: var(--coral); }
+    .stat-list { display: grid; gap: 0.52rem; }
+    .stat-row { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 0.48rem; border-bottom: 1px solid rgba(42, 42, 66, 0.55); font-size: 0.85rem; }
+    .stat-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .stat-row .k { color: var(--ash); }
+    .stat-row .v { font-family: var(--font-mono); font-weight: 600; color: var(--parchment); }
+    .stat-row .v.jade { color: var(--jade); }
+    .stat-row .v.coral { color: var(--coral); }
+    .stat-row .v.gold { color: var(--gold-bright); }
+    .bar-track { height: 10px; background: #171726; border-radius: 999px; overflow: hidden; border: 1px solid var(--seam-edge); margin-top: 0.35rem; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    .coach-shell { background: linear-gradient(180deg, rgba(20, 20, 34, 0.96), rgba(11, 11, 19, 0.98)); border: 1px solid var(--seam-bright); border-radius: var(--radius); padding: 1.35rem; }
+    .coach-progress { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem; font-family: var(--font-mono); font-size: 0.72rem; }
+    .crumb { padding: 0.2rem 0.55rem; border-radius: 999px; background: rgba(214, 173, 96, 0.1); border: 1px solid rgba(214, 173, 96, 0.32); color: var(--gold-bright); }
+    .coach-question { font-family: var(--font-display); font-size: 1.3rem; color: #fcf5e7; margin: 0 0 0.5rem; }
+    .coach-body { font-size: 0.92rem; color: #ddd6c7; margin: 0 0 1.15rem; max-width: 72ch; }
+    .coach-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.75rem; }
+    .choice-card { text-align: left; background: var(--obsidian-raised); border: 1px solid var(--seam-bright); border-radius: var(--radius-sm); padding: 0.9rem 1rem; cursor: pointer; color: var(--parchment); font-family: var(--font-body); transition: all 0.15s ease; }
+    .choice-card:hover { border-color: var(--amber); background: rgba(240, 168, 72, 0.09); transform: translateY(-1px); }
+    .choice-card .c-title { display: block; font-weight: 700; font-size: 0.9rem; color: var(--gold-bright); margin-bottom: 0.25rem; }
+    .choice-card .c-sub { display: block; font-size: 0.79rem; color: var(--ash); }
+    .coach-threshold { margin-top: 1rem; padding: 0.7rem 0.95rem; border-radius: var(--radius-sm); background: rgba(8, 8, 14, 0.75); border: 1px dashed rgba(214, 173, 96, 0.4); font-size: 0.82rem; color: #e6dec9; }
+
+    .step-card { background: var(--obsidian-hull); border: 1px solid var(--seam-edge); border-radius: var(--radius); padding: 1.15rem 1.25rem; margin-bottom: 0.9rem; }
+    .step-header { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.55rem; }
+    .step-num { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-mono); font-weight: 700; font-size: 0.82rem; background: var(--gold-dim); border: 1px solid var(--gold); color: var(--gold-bright); flex: none; }
+    .step-header h3 { font-family: var(--font-display); font-size: 1.08rem; margin: 0; color: #fcf4e5; }
+
+    .regex-box { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; background: #08080e; border: 1px solid var(--seam-bright); border-radius: var(--radius-sm); padding: 0.58rem 0.75rem; }
+    .regex-str { font-family: var(--font-mono); font-size: 0.8rem; color: var(--jade); word-break: break-all; }
+    .copy-btn { background: var(--obsidian-raised); border: 1px solid var(--gold); color: var(--gold-bright); border-radius: 6px; padding: 0.34rem 0.72rem; font-family: var(--font-mono); font-size: 0.72rem; cursor: pointer; white-space: nowrap; transition: all 0.15s ease; }
+    .copy-btn:hover { background: var(--gold-dim); }
+    .copy-btn.copied { border-color: var(--jade); color: var(--jade); background: var(--jade-dim); }
+    .trade-card { background: var(--obsidian-hull); border: 1px solid var(--seam-edge); border-radius: var(--radius-sm); padding: 0.85rem 1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.65rem; }
+    .trade-card h4 { margin: 0 0 0.2rem; font-size: 0.9rem; color: #fcf5e7; }
+    .trade-card p { margin: 0; font-size: 0.78rem; color: var(--ash); }
+    .trade-link { display: inline-flex; align-items: center; justify-content: space-between; gap: 0.45rem; padding: 0.42rem 0.75rem; border-radius: 6px; font-size: 0.78rem; font-weight: 600; border: 1px solid var(--seam-bright); background: #0d0d17; }
+    .trade-link.gold { border-color: rgba(214, 173, 96, 0.45); color: var(--gold-bright); }
+    .trade-link.jade { border-color: rgba(88, 214, 163, 0.42); color: var(--jade); }
+
+    .check-item { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.72rem 0.85rem; border-radius: var(--radius-sm); background: rgba(11, 11, 19, 0.72); border: 1px solid var(--seam-edge); margin-bottom: 0.5rem; cursor: pointer; }
+    .check-item:hover { border-color: var(--gold); }
+    .check-item input { margin-top: 0.22rem; accent-color: var(--jade); width: 17px; height: 17px; flex: none; }
+    .check-item.done { opacity: 0.65; border-color: rgba(88, 214, 163, 0.35); }
+    .check-item.done .ci-title { text-decoration: line-through; color: var(--jade); }
+    .ci-title { display: block; font-weight: 600; font-size: 0.88rem; color: var(--parchment); }
+    .ci-desc { display: block; font-size: 0.78rem; color: var(--ash); margin-top: 0.1rem; }
+
+    .trap-card { background: rgba(240, 113, 103, 0.05); border: 1px solid rgba(240, 113, 103, 0.3); border-radius: var(--radius-sm); padding: 0.9rem 1rem; }
+    .trap-card h4 { margin: 0 0 0.28rem; font-size: 0.89rem; color: #ffb3ad; }
+    .trap-card p { margin: 0; font-size: 0.82rem; color: #dfd6d0; }
+
+    footer { max-width: var(--max-w); margin: 0 auto; padding: 1.5rem 1.25rem 0.5rem; border-top: 1px solid var(--seam-edge); color: var(--muted); font-size: 0.78rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar { position: sticky; top: 0; z-index: 100; height: 40px; width: 100%; background: rgba(7, 7, 11, 0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(214, 173, 96, 0.24); font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; }
+    #exile-global-topbar .egb-inner { max-width: 1240px; height: 100%; margin: 0 auto; padding: 0 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    #exile-global-topbar .egb-brand { display: inline-flex; align-items: center; gap: 0.45rem; color: #f3ecdd; text-decoration: none; font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.08em; white-space: nowrap; flex: none; }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav { display: flex; align-items: center; gap: 0.15rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -ms-overflow-style: none; }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a { display: inline-flex; align-items: center; padding: 0.24rem 0.58rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500; color: #a7a2b8; text-decoration: none; transition: color 0.15s ease, background-color 0.15s ease; }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/" class="egb-active" aria-current="page">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" stroke="#58d6a3" stroke-width="1.6" fill="rgba(88,214,163,0.16)"/>
+          <circle cx="12" cy="12" r="2.2" fill="#f0a848"/>
+        </svg>
+        <span>Bows, Crossbows &amp; Quivers</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#matrix">Breakpoints</a>
+        <a href="#calculator">EV Calculator</a>
+        <a href="#quivers">+1 Quiver Lab</a>
+        <a href="#coach">Mid-Craft Coach</a>
+        <a href="#steps">Step-by-Step</a>
+        <a href="#regex">Regex &amp; Trade2</a>
+        <a href="#checklist">Checklist</a>
+        <a href="#traps">Traps</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.1 Verified</span>
+    </div>
+  </header>
+
+  <section class="hero" id="top">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="hero-badges">
+        <span class="kicker jade">Perfect Essence of Battle</span>
+        <span class="kicker">Celestial Alloy · Sovereign Iron Forgemark</span>
+        <span class="kicker">Bloodvial of Komaki · Omen of the Liege</span>
+      </div>
+      <h1>Endgame Bows, Crossbows &amp; +1 Quivers</h1>
+      <p class="hero-sub">
+        Master PoE 2 (1.0 / 1.0.1) projectile weapon crafting: understand why <code>Perfect Essence of Battle</code> scales <strong>+2 on Bows vs. +3 on Crossbows</strong>, lock Martial Weapon Crit Chance via <code>Celestial Alloy</code>, craft Quivers that hard-cap at <strong>+1 Projectile Skills</strong> with <code>Essence of Hysteria</code>, and finish endgame bases with <code>Omen of the Liege</code>, <code>Sovereign Iron Forgemark</code>, and <code>Bloodvial of Komaki</code>.
+      </p>
+      <div class="hero-cta-row">
+        <a href="#calculator" class="btn btn-primary">Open EV &amp; Breakpoint Calculator</a>
+        <a href="#steps" class="btn btn-ghost">Step-by-Step Field Blueprint</a>
+        <a href="/crafting/" class="btn btn-ghost">All Crafting Manuals</a>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Perfect Essence of Battle</div>
+          <div class="kpi-val jade">+2 Bow / +3 Xbow</div>
+          <div class="kpi-note">Suffix gem-level scaling — pair with Omen of Dextral Crystallisation</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Quiver Proj Skill Cap</div>
+          <div class="kpi-val amber">+1 Hard Cap</div>
+          <div class="kpi-note">Do NOT hunt +2 Proj Skills on rare Quivers in 1.0.1 — cap is +1</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Crit Chance Anvil Lever</div>
+          <div class="kpi-val">Celestial Alloy</div>
+          <div class="kpi-note">1.0.0 Martial Weapon crit chance mod at Farrow's Verisium Anvil</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Conquerors Reforge Pair</div>
+          <div class="kpi-val">Forgemark + Vial</div>
+          <div class="kpi-note">Sovereign Iron Forgemark (minModLvl 50) &amp; Bloodvial of Komaki (last step)</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <div class="callout jade">
+      <strong>1.0.1 Projectile Cap Verification:</strong> <code>Perfect Essence of Battle</code> adds <strong>+2 to Attack Skills on Bows</strong> and <strong>+3 on Crossbows</strong> (2H scaling). Rare <strong>Quivers cap at +1 Projectile Skills</strong> — pair them with <code>Essence of Hysteria</code> for increased Damage with Bow Skills instead of overpaying trying to chase a non-existent +2 rare quiver roll.
+    </div>
+
+    <section id="matrix">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">01 · Breakpoint Matrix</span>
+          <h2>Bow vs. Crossbow vs. Quiver Ceiling Comparison</h2>
+        </div>
+        <p class="sec-sub">Target the right weapon archetype and Forgemark/Alloy combo before committing currency.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Slot</th>
+              <th>Best Base Archetypes</th>
+              <th>Min ilvl</th>
+              <th>Battle Essence Result</th>
+              <th>Signature 1.0 Levers</th>
+              <th>Top Suffix Targets</th>
+              <th>Est. Craft Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="tag tag-jade">Bow</span></td>
+              <td>Gemini / Dualstring / Obliterator Bow</td>
+              <td class="num">ilvl 80–82+</td>
+              <td class="num"><strong>+2 Attack Skills</strong></td>
+              <td><code>Greater Essence of Abrasion</code> → <code>Perfect Essence of Battle</code> → <code>Celestial Alloy</code></td>
+              <td>Attack Speed, Crit Chance, Crit Damage Bonus, +Arrow bases</td>
+              <td class="num">16–38 div</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-gold">Crossbow</span></td>
+              <td>Dyad / Piercing / Siege Crossbow</td>
+              <td class="num">ilvl 80–82+</td>
+              <td class="num"><strong>+3 Attack Skills</strong></td>
+              <td><code>Sovereign Iron Forgemark</code> + <code>Perfect Essence of Battle</code> + <code>Celestial Alloy</code></td>
+              <td>Attack Speed / Reload feel, Crit Chance, Crit Multi, <code>Bloodvial of Komaki</code></td>
+              <td class="num">20–45 div</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-amber">Quiver</span></td>
+              <td>Visceral / Primed / Penetrating / Volant</td>
+              <td class="num">ilvl 80+</td>
+              <td class="num">N/A (Cap: <strong>+1 Proj</strong>)</td>
+              <td><code>Essence of Hysteria</code> (Bow Dmg) + <code>Omen of the Liege</code> Desecrate unveil</td>
+              <td>+1 Proj Skills, Attack Speed, Crit Chance, Crit Damage, Proj Speed</td>
+              <td class="num">6–18 div</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="calculator">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">02 · Interactive Calculator</span>
+          <h2>Bow / Crossbow / Quiver Craft EV &amp; Breakpoint Calculator</h2>
+        </div>
+        <p class="sec-sub">Switch between Bow, Crossbow, and Quiver presets to model exact Battle scaling, Forgemark cost, and finished resale EV.</p>
+      </div>
+      <div class="panel">
+        <div class="preset-row">
+          <button type="button" class="preset-btn active" onclick="applyBowPreset('bow', this)">Endgame Bow (+2 Battle)</button>
+          <button type="button" class="preset-btn" onclick="applyBowPreset('xbow', this)">Endgame Crossbow (+3 Battle)</button>
+          <button type="button" class="preset-btn" onclick="applyBowPreset('quiver', this)">+1 Proj Hysteria Quiver</button>
+          <button type="button" class="preset-btn" onclick="applyBowPreset('forgemark', this)">Forgemark + Komaki Push</button>
+        </div>
+        <div class="calc-grid">
+          <div>
+            <div class="form-grid">
+              <div class="field">
+                <label>Item Slot</label>
+                <select id="bSlot" onchange="recalcBow()">
+                  <option value="bow">Bow (+2 Battle Cap)</option>
+                  <option value="xbow">Crossbow (+3 Battle Cap)</option>
+                  <option value="quiver">Quiver (+1 Proj Cap)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Base Purchase Cost <span class="unit">div</span></label>
+                <input type="number" id="bBase" min="0" step="0.5" value="8" oninput="recalcBow()" />
+              </div>
+              <div class="field">
+                <label>ex per 1 div <span class="unit">ex/div</span></label>
+                <input type="number" id="bExDiv" min="1" step="10" value="320" oninput="recalcBow()" />
+              </div>
+              <div class="field">
+                <label>Prefix Desecrate (Jawbone + Echoes) <span class="unit">ex</span></label>
+                <input type="number" id="bDesecEx" min="0" step="20" value="2221" oninput="recalcBow()" />
+              </div>
+              <div class="field">
+                <label>Battle / Hysteria Essence <span class="unit">ex</span></label>
+                <input type="number" id="bEssEx" min="0" step="10" value="55" oninput="recalcBow()" />
+              </div>
+              <div class="field">
+                <label>Dextral Crystallisation <span class="unit">ex</span></label>
+                <input type="number" id="bCrystEx" min="0" step="5" value="86" oninput="recalcBow()" />
+              </div>
+              <div class="field">
+                <label>Perfect Exalted Orb <span class="unit">ex</span></label>
+                <input type="number" id="bExaltEx" min="0" step="10" value="668" oninput="recalcBow()" />
+              </div>
+              <div class="field">
+                <label>Hit Probability <span class="unit">%</span></label>
+                <input type="number" id="bHit" min="1" max="100" step="1" value="62" oninput="recalcBow()" />
+              </div>
+              <div class="field">
+                <label>Target Sale Price <span class="unit">div</span></label>
+                <input type="number" id="bAsk" min="0" step="1" value="44" oninput="recalcBow()" />
+              </div>
+              <div class="field">
+                <label>Bailout Resale Floor <span class="unit">div</span></label>
+                <input type="number" id="bBail" min="0" step="1" value="18" oninput="recalcBow()" />
+              </div>
+            </div>
+            <label class="toggle-row">
+              <input type="checkbox" id="bAlloy" checked onchange="recalcBow()" />
+              <span>Include <code>Celestial Alloy</code> crit chance step (Martial Weapons)</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="bKomaki" onchange="recalcBow()" />
+              <span>Include <code>Sovereign Iron Forgemark</code> / <code>Bloodvial of Komaki</code> finisher (last step only; 1 reforge per item)</span>
+            </label>
+          </div>
+
+          <div class="calc-out-card">
+            <div class="verdict-banner verdict-craft" id="bVerdict">
+              <span id="bVerdictText">CRAFT — Positive EV</span>
+              <span class="mono" id="bVerdictVal">+0.0 div</span>
+            </div>
+            <div class="stat-list">
+              <div class="stat-row"><span class="k">Expected Gem-Level Cap</span><span class="v gold" id="bCap">+2 Attack Skills</span></div>
+              <div class="stat-row"><span class="k">Core Craft Kit Cost</span><span class="v" id="bKit">0.00 div</span></div>
+              <div class="stat-row"><span class="k">All-In Cost (Base + Kit)</span><span class="v" id="bAllIn">0.00 div</span></div>
+              <div class="stat-row"><span class="k">Expected Sale Value (EV)</span><span class="v gold" id="bEVSell">0.00 div</span></div>
+              <div class="stat-row"><span class="k">Expected Profit / Craft</span><span class="v jade" id="bEVProfit">+0.00 div</span></div>
+              <div class="stat-row"><span class="k">Expected ROI</span><span class="v jade" id="bROI">+0.0%</span></div>
+              <div class="stat-row"><span class="k">Break-Even Hit Odds</span><span class="v" id="bBE">0.0%</span></div>
+            </div>
+            <div style="margin-top:0.9rem;">
+              <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--ash);">
+                <span>All-In Cost vs Target Ask</span>
+                <span class="mono" id="bBarLabel">0%</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" id="bBar" style="width:50%;"></div></div>
+            </div>
+            <p id="bNote" style="font-size:0.79rem;color:var(--ash);margin:0.85rem 0 0;"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="quivers">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">03 · Quiver Special</span>
+          <h2>+1 Projectile Skills &amp; Essence of Hysteria Quiver Blueprint</h2>
+        </div>
+        <p class="sec-sub">Quivers behave differently from bows in PoE 2 1.0.1 — follow this dedicated checklist so you never waste a Dextral Crystallisation.</p>
+      </div>
+      <div class="grid-3">
+        <div class="panel">
+          <h3 style="font-family:var(--font-display);font-size:1.05rem;color:var(--gold-bright);margin:0 0 0.45rem;">1. Prefix Power Core</h3>
+          <p style="font-size:0.86rem;color:#ddd6c7;margin:0;">Target high flat elemental or physical damage to attacks + <strong>% increased Damage with Bow Skills</strong>. Apply <code>Essence of Hysteria</code> when building an endgame Bow-damage quiver on a clean ilvl 80+ Visceral or Primed base.</p>
+        </div>
+        <div class="panel">
+          <h3 style="font-family:var(--font-display);font-size:1.05rem;color:var(--jade);margin:0 0 0.45rem;">2. Hard +1 Proj Suffix Cap</h3>
+          <p style="font-size:0.86rem;color:#ddd6c7;margin:0;">Rare Quivers cap at <strong>+1 to Level of all Projectile Skills</strong>. Pair your +1 Proj suffix with Attack Speed, Critical Hit Chance, and Critical Damage Bonus — or Projectile Speed for Deadeye/Lightning Arrow clears.</p>
+        </div>
+        <div class="panel">
+          <h3 style="font-family:var(--font-display);font-size:1.05rem;color:var(--amber-bright);margin:0 0 0.45rem;">3. Omen of the Liege Unveil</h3>
+          <p style="font-size:0.86rem;color:#ddd6c7;margin:0;">Activate <code>Omen of the Liege</code> before unveiling at the <code>Well of Souls</code> to steer toward high-impact Amanamu/Kurgal desecrated quiver mods. On miss, evaluate bailout before spending <code>Omen of Light</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="coach">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">04 · Mid-Craft Coach</span>
+          <h2>Interactive Branching Decision Tree</h2>
+        </div>
+        <p class="sec-sub">Check your current Bow, Crossbow, or Quiver state and get the safest next move.</p>
+      </div>
+      <div class="coach-shell">
+        <div class="coach-progress" id="bCoachCrumbs"></div>
+        <h3 class="coach-question" id="bCoachTitle"></h3>
+        <p class="coach-body" id="bCoachBody"></p>
+        <div class="coach-choices" id="bCoachChoices"></div>
+        <div class="coach-threshold" id="bCoachThreshold"></div>
+        <div style="margin-top:0.95rem;display:flex;gap:0.6rem;">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="bCoachBack()">← Back</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="bCoachReset()">Reset Tree</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="steps">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">05 · Field Blueprint</span>
+          <h2>Step-by-Step Weapon &amp; Quiver Route</h2>
+        </div>
+        <p class="sec-sub">Exact PoE 2 1.0.1 ordering using verified live-catalog items and Conquerors Forgemarks.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">1</span><h3>Base Selection &amp; Forgemark Reforge (Optional High-Floor Start)</h3></div>
+        <p>Start from a clean Magic T1 %phys or T1 flat elemental Bow/Crossbow (ilvl 80+), or roll a clean base with <code>Sovereign Iron Forgemark</code> (minModLevel 50) at <code>Varric's Reforging Bench</code> to purge low-level junk tiers before committing omens.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">2</span><h3>Lock Your 3rd Prefix via Sinistral Necromancy + Well of Souls</h3></div>
+        <p>Run <code>Omen of Sinistral Necromancy</code> + <code>Ancient Jawbone</code> + <code>Omen of Abyssal Echoes</code> (6 choices). Priority: T1–T2 Hybrid %phys/accuracy or T1–T2 flat Lightning/Fire/Cold depending on build. On Quivers, swap to <code>Omen of the Liege</code> to steer your unveil.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">3</span><h3>Apply Perfect Essence of Battle (Dextral Crystallisation)</h3></div>
+        <p>With a junk suffix open, activate <code>Omen of Dextral Crystallisation</code> + <code>Perfect Essence of Battle</code>. Result: <strong>+2 Attack Skills on Bows</strong>, <strong>+3 Attack Skills on Crossbows</strong>. If you already hold a T1 Attack Speed suffix, fill suffixes first and accept the 1-in-3 overwrite risk.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">4</span><h3>Crit Chance via Celestial Alloy &amp; Suffix Slam</h3></div>
+        <p>For Crit Bow and Crossbow builds, apply <code>Celestial Alloy</code> at <code>Farrow's Verisium Anvil</code> for the 1.0.0 Martial Weapon crit chance mod. Finish remaining suffixes with <code>Omen of Greater Exaltation</code> + <code>Perfect Exalted Orb</code>.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-header"><span class="step-num">5</span><h3>Final Step Only: Bloodvial of Komaki &amp; Runes</h3></div>
+        <p>If one suffix is still dead and you don't want to gamble <code>Omen of Whittling</code>, use <code>Bloodvial of Komaki</code> strictly as your <strong>last step</strong> (1 reforge per item; leaves a fractured blood mark). Finish with 20% <code>Blacksmith's Whetstone</code> and 2× <code>Perfect Iron Rune</code> (or <code>Countess Seske's Rune of Archery</code> where preferred).</p>
+      </div>
+    </section>
+
+    <section id="regex">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">06 · Stash &amp; Trade2 Tools</span>
+          <h2>Copyable Stash Regexes &amp; Live Exchange Links</h2>
+        </div>
+        <p class="sec-sub">Direct Conquerors of Wraeclast links and verified stash filters.</p>
+      </div>
+      <div class="grid-2" id="bRegexGrid" style="margin-bottom:1.4rem;"></div>
+      <div class="grid-3" id="bExchangeLinks"></div>
+    </section>
+
+    <section id="checklist">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">07 · Persistent Tracker</span>
+          <h2>Live Craft Checklist</h2>
+        </div>
+        <p class="sec-sub">Tracks your Bow / Crossbow / Quiver craft in localStorage.</p>
+      </div>
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:0.85rem;">
+          <strong class="mono" style="font-size:0.86rem;color:var(--gold-bright);" id="bCheckSummary">0 / 7 Complete</strong>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="bResetChecks()">Reset Checklist</button>
+        </div>
+        <div class="bar-track" style="margin-bottom:1rem;"><div class="bar-fill" id="bCheckBar" style="width:0%;background:linear-gradient(90deg,var(--gold),var(--jade));"></div></div>
+        <div id="bChecklistBody"></div>
+      </div>
+    </section>
+
+    <section id="traps">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">08 · Failure Prevention</span>
+          <h2>Critical Bow, Crossbow &amp; Quiver Traps</h2>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="trap-card">
+          <h4>Trap 1: Trying to Roll +2 Proj Skills on a Rare Quiver</h4>
+          <p>In PoE 2 1.0.1, rare Quivers hard-cap at <strong>+1 Projectile Skills</strong>. Stack Attack Speed, Crit, and <code>Essence of Hysteria</code> Bow Damage instead.</p>
+        </div>
+        <div class="trap-card">
+          <h4>Trap 2: Expecting +3 Battle Essence on a Bow</h4>
+          <p><code>Perfect Essence of Battle</code> gives <strong>+2 Attack Skills on Bows</strong> and <strong>+3 Attack Skills on Crossbows</strong>. Price your EV calculator accordingly.</p>
+        </div>
+        <div class="trap-card">
+          <h4>Trap 3: Using Bloodvial of Komaki Mid-Craft</h4>
+          <p><code>Bloodvial of Komaki</code> is a last-step suffix finisher (1 reforge per item; marks the item). Run your prefixes, Desecration, and <code>Celestial Alloy</code> first.</p>
+        </div>
+        <div class="trap-card">
+          <h4>Trap 4: Skipping Quality &amp; Sockets Before Finishing</h4>
+          <p>Always bring weapons to 20% <code>Blacksmith's Whetstone</code> and 2 sockets (<code>Artificer's Orb</code>) for 2× <code>Perfect Iron Rune</code> before price-checking or applying a <code>Vaal Orb</code>.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Exile-MCP Field Manual · Patch 1.0.1 Conquerors of Wraeclast · Verified against <code>data/live-catalog-1.0.json</code> &amp; <code>VERIFIED_NON_EXCHANGE_1_0</code>.</span>
+    <span>All prices in <code>div</code> / <code>ex</code> are editable estimates — verify Trade2 Exchange before slamming.</span>
+  </footer>
+
+  <script>
+    const BOW_PRESETS = {
+      bow: { bSlot: 'bow', bBase: 8, bExDiv: 320, bDesecEx: 2221, bEssEx: 55, bCrystEx: 86, bExaltEx: 668, bHit: 62, bAsk: 44, bBail: 18, bAlloy: true, bKomaki: false },
+      xbow: { bSlot: 'xbow', bBase: 7, bExDiv: 320, bDesecEx: 2221, bEssEx: 55, bCrystEx: 86, bExaltEx: 668, bHit: 60, bAsk: 48, bBail: 19, bAlloy: true, bKomaki: false },
+      quiver: { bSlot: 'quiver', bBase: 3, bExDiv: 320, bDesecEx: 1400, bEssEx: 210, bCrystEx: 86, bExaltEx: 668, bHit: 55, bAsk: 24, bBail: 7, bAlloy: false, bKomaki: false },
+      forgemark: { bSlot: 'xbow', bBase: 6, bExDiv: 320, bDesecEx: 2221, bEssEx: 55, bCrystEx: 86, bExaltEx: 668, bHit: 68, bAsk: 56, bBail: 22, bAlloy: true, bKomaki: true }
+    };
+    function bVal(id) { return parseFloat(document.getElementById(id).value) || 0; }
+    function applyBowPreset(k, btn) {
+      document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const p = BOW_PRESETS[k];
+      Object.keys(p).forEach(f => {
+        const el = document.getElementById(f);
+        if (!el) return;
+        if (el.type === 'checkbox') el.checked = p[f]; else el.value = p[f];
+      });
+      recalcBow();
+    }
+    function recalcBow() {
+      const slot = document.getElementById('bSlot').value;
+      const baseDiv = bVal('bBase');
+      const exDiv = Math.max(1, bVal('bExDiv'));
+      const desecEx = bVal('bDesecEx');
+      const essEx = bVal('bEssEx');
+      const crystEx = bVal('bCrystEx');
+      const exaltEx = bVal('bExaltEx');
+      const hitPct = Math.min(100, Math.max(1, bVal('bHit')));
+      const p = hitPct / 100;
+      const askDiv = bVal('bAsk');
+      const bailDiv = bVal('bBail');
+      const useAlloy = document.getElementById('bAlloy').checked && slot !== 'quiver';
+      const useKomaki = document.getElementById('bKomaki').checked;
+
+      const runesEx = slot === 'quiver' ? 0 : 764;
+      const kitEx = desecEx + essEx + crystEx + exaltEx + runesEx + 104;
+      const kitDiv = (kitEx / exDiv) + (useAlloy ? 3.2 : 0) + (useKomaki ? 4.5 : 0);
+      const allInDiv = baseDiv + kitDiv;
+      const evSell = p * askDiv + (1 - p) * bailDiv;
+      const evProfit = evSell - allInDiv;
+      const roi = allInDiv > 0 ? (evProfit / allInDiv) * 100 : 0;
+      const spread = askDiv - bailDiv;
+      const beOdds = spread > 0 ? ((allInDiv - bailDiv) / spread) * 100 : 100;
+
+      document.getElementById('bCap').textContent = slot === 'xbow' ? '+3 Attack Skills (Crossbow)' : slot === 'bow' ? '+2 Attack Skills (Bow)' : '+1 Projectile Skills (Quiver Cap)';
+      document.getElementById('bKit').textContent = `${kitDiv.toFixed(2)} div`;
+      document.getElementById('bAllIn').textContent = `${allInDiv.toFixed(2)} div`;
+      document.getElementById('bEVSell').textContent = `${evSell.toFixed(2)} div`;
+
+      const pEl = document.getElementById('bEVProfit');
+      pEl.textContent = `${evProfit >= 0 ? '+' : ''}${evProfit.toFixed(2)} div`;
+      pEl.className = `v ${evProfit >= 2 ? 'jade' : evProfit >= -1 ? 'gold' : 'coral'}`;
+
+      const rEl = document.getElementById('bROI');
+      rEl.textContent = `${roi >= 0 ? '+' : ''}${roi.toFixed(1)}%`;
+      rEl.className = `v ${roi >= 8 ? 'jade' : roi >= -4 ? 'gold' : 'coral'}`;
+
+      document.getElementById('bBE').textContent = spread <= 0 ? 'N/A' : `${Math.max(0, Math.min(100, beOdds)).toFixed(1)}%`;
+      const pct = askDiv > 0 ? Math.min(100, Math.max(8, (allInDiv / askDiv) * 100)) : 100;
+      const bar = document.getElementById('bBar');
+      bar.style.width = `${pct}%`;
+      bar.style.background = evProfit >= 2 ? 'linear-gradient(90deg,var(--gold),var(--jade))' : evProfit >= -1 ? 'linear-gradient(90deg,var(--amber),var(--gold))' : 'linear-gradient(90deg,var(--coral),#ff9c94)';
+      document.getElementById('bBarLabel').textContent = `${pct.toFixed(0)}%`;
+
+      const banner = document.getElementById('bVerdict');
+      const vText = document.getElementById('bVerdictText');
+      const vVal = document.getElementById('bVerdictVal');
+      if (evProfit >= 2) { banner.className = 'verdict-banner verdict-craft'; vText.textContent = 'CRAFT — Positive EV'; }
+      else if (evProfit >= -1) { banner.className = 'verdict-banner verdict-marginal'; vText.textContent = 'MARGINAL — Shop Base'; }
+      else { banner.className = 'verdict-banner verdict-buy'; vText.textContent = 'BUY — Finished Beats EV'; }
+      vVal.textContent = `${evProfit >= 0 ? '+' : ''}${evProfit.toFixed(1)} div`;
+
+      document.getElementById('bNote').textContent = slot === 'quiver'
+        ? 'Quivers cap at +1 Projectile Skills — combine with Essence of Hysteria Bow Damage & Omen of the Liege unveils.'
+        : `Perfect Essence of Battle locks ${slot === 'xbow' ? '+3' : '+2'} Attack Skills as a suffix. Apply Celestial Alloy before your final Bloodvial of Komaki.`;
+    }
+
+    const B_COACH = {
+      start: { crumb: 'Slot Select', title: 'Which ranged piece are you crafting?', body: 'Weapons use Perfect Essence of Battle (+2 Bow / +3 Crossbow) + Celestial Alloy. Quivers cap at +1 Proj Skills and leverage Essence of Hysteria + Omen of the Liege.', threshold: 'Confirm ilvl 80+ and non-corrupted before starting.', choices: [{ title: 'Bow or Crossbow', sub: 'High pDPS / eleDPS + Battle + Celestial Alloy', next: 'weapon_prefix' }, { title: 'Quiver', sub: '+1 Proj Skills + Hysteria Bow Damage', next: 'quiver_start' }] },
+      weapon_prefix: { crumb: 'Prefixes', title: 'Are your 3 weapon prefixes settled?', body: 'If not, apply Omen of Sinistral Necromancy + Ancient Jawbone + Omen of Abyssal Echoes. Or use Sovereign Iron Forgemark first on a raw base.', threshold: 'Keep junk suffixes open for Perfect Essence of Battle.', choices: [{ title: 'Yes — Prefixes strong', sub: 'Apply Dextral Crystallisation + Battle Essence', next: 'battle' }, { title: 'Missed Desecration', sub: 'Bail out unless AS% suffix is already hit', next: 'bail' }] },
+      battle: { crumb: 'Battle & Alloy', title: 'Did Battle leave you with a good crit / AS% suffix setup?', body: 'Install Celestial Alloy at Farrow’s Verisium Anvil for crit chance. Finish open suffixes with Omen of Greater Exaltation + Perfect Exalted Orb.', threshold: 'Remember: Bloodvial of Komaki is strictly the last step (1 reforge/item).', choices: [{ title: 'Clean Winner', sub: '20% Whetstones + 2× Perfect Iron Rune', next: 'finish' }, { title: '1 Dead Suffix', sub: 'Bloodvial of Komaki or Omen of Whittling', next: 'finish' }] },
+      quiver_start: { crumb: 'Quiver Core', title: 'Do you have +1 Projectile Skills + strong Bow Damage?', body: 'Use Essence of Hysteria for increased Damage with Bow Skills. Activate Omen of the Liege before unveiling at the Well of Souls.', threshold: 'Hard cap: +1 Proj Skills on rare quivers.', choices: [{ title: 'Hit +1 Proj + Damage!', sub: 'Exalt final suffix & price-check', next: 'finish' }, { title: 'Missed roll', sub: 'Bail out & sell mid-tier quiver', next: 'bail' }] },
+      finish: { crumb: 'Complete', title: 'Finish Quality, Runes & Price Check', body: 'Apply 20% Blacksmith’s Whetstone + 2× Artificer’s Orb sockets + 2× Perfect Iron Rune (weapons). List against comparable Trade2 tiers.', threshold: 'Always hover before using Omen of Whittling + Greater Chaos Orb.', choices: [{ title: 'Start Another Craft', sub: 'Reset tree', next: 'start' }] },
+      bail: { crumb: 'Bailout', title: 'Bail Out Cleanly', body: 'Finish with a cheap Greater Exalted Orb and sell at floor value. Protect your div for the next ilvl 80+ base.', threshold: 'Refusing marginal Omen of Light redos keeps EV positive.', choices: [{ title: 'Restart Tree', sub: 'Back to start', next: 'start' }] }
+    };
+    let bHist = ['start'];
+    function renderBCoach() {
+      const n = B_COACH[bHist[bHist.length - 1]];
+      document.getElementById('bCoachCrumbs').innerHTML = bHist.map(k => `<span class="crumb">${B_COACH[k].crumb}</span>`).join('');
+      document.getElementById('bCoachTitle').textContent = n.title;
+      document.getElementById('bCoachBody').textContent = n.body;
+      document.getElementById('bCoachThreshold').textContent = n.threshold;
+      document.getElementById('bCoachChoices').innerHTML = n.choices.map(c => `<button type="button" class="choice-card" onclick="bCoachGo('${c.next}')"><span class="c-title">${c.title}</span><span class="c-sub">${c.sub}</span></button>`).join('');
+    }
+    function bCoachGo(next) { if (next === 'start' && bHist.length > 1) bHist = ['start']; else bHist.push(next); renderBCoach(); }
+    function bCoachBack() { if (bHist.length > 1) { bHist.pop(); renderBCoach(); } }
+    function bCoachReset() { bHist = ['start']; renderBCoach(); }
+
+    const B_REGEXES = [
+      { label: 'Stash: +2 Bow / +3 Crossbow Attack Skills', meta: 'Finished weapon scan', rx: '"\\+[23] to Level of all Attack Skills"' },
+      { label: 'Stash: +1 Projectile Skills Quivers', meta: 'Quiver cap check', rx: '"\\+1 to Level of all Projectile Skills"' },
+      { label: 'Stash: Hysteria & Battle Essences', meta: 'Tab grab', rx: '"Essence of (?:Battle|Hysteria)"' },
+      { label: 'Stash: Liege / Crystallisation / Echoes', meta: 'Ranged omen kit', rx: '"Omen of (?:the Liege|Dextral Crystallisation|Abyssal Echoes|Sinistral Necromancy)"' }
+    ];
+    function renderBRegex() {
+      document.getElementById('bRegexGrid').innerHTML = B_REGEXES.map((r, i) => `
+        <div class="panel" style="padding:0.95rem 1.05rem;">
+          <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-bottom:0.42rem;">
+            <strong style="font-size:0.86rem;color:#fbf3e6;">${r.label}</strong>
+            <span class="tag tag-jade">${r.meta}</span>
+          </div>
+          <div class="regex-box"><code class="regex-str" id="brx-${i}"></code><button type="button" class="copy-btn" onclick="copyBRx(${i}, this)">Copy</button></div>
+        </div>
+      `).join('');
+      B_REGEXES.forEach((r, i) => { document.getElementById(`brx-${i}`).textContent = r.rx; });
+    }
+    function copyBRx(i, btn) {
+      const txt = B_REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); });
+      btn.textContent = 'Copied!'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
+    const B_EXCH = [
+      { title: 'Perfect Essence of Battle ↔ ex', desc: '+2 Bow / +3 Crossbow', slug: 'perfect-essence-of-battle', have: 'exalted' },
+      { title: 'Essence of Hysteria ↔ ex', desc: 'Bow Damage on Quivers', slug: 'essence-of-hysteria', have: 'exalted' },
+      { title: 'Omen of the Liege ↔ div', desc: 'Quiver Desecrate unveil', slug: 'omen-of-the-liege', have: 'divine' },
+      { title: 'Omen of Dextral Crystallisation ↔ ex', desc: 'Replaces suffix for Battle', slug: 'omen-of-dextral-crystallisation', have: 'exalted' },
+      { title: 'Ancient Jawbone ↔ div', desc: 'High-tier weapon prefix', slug: 'ancient-jawbone', have: 'divine' },
+      { title: 'Perfect Iron Rune ↔ ex', desc: '2× endgame weapon sockets', slug: 'perfect-iron-rune', have: 'exalted' }
+    ].map(it => ({
+      title: it.title, desc: it.desc,
+      url: `https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=${encodeURIComponent(JSON.stringify({ exchange: { status: { option: 'online' }, want: [it.slug], have: [it.have] } }))}`
+    }));
+    document.getElementById('bExchangeLinks').innerHTML = B_EXCH.map(it => `
+      <div class="trade-card">
+        <div><h4>${it.title}</h4><p>${it.desc}</p></div>
+        <a class="trade-link jade" href="${it.url}" target="_blank" rel="noopener noreferrer"><span>Open on Trade2</span><span aria-hidden="true">&#8599;</span></a>
+      </div>
+    `).join('');
+
+    const B_CHECK_KEY = 'exile_mcp_bows_xbows_quivers_v1';
+    const B_CHECKS = [
+      { title: '1. Clean ilvl 80+ base (uncorrupted, unfractured)', desc: 'Gemini/Dualstring Bow, Dyad/Piercing Crossbow, or Visceral/Primed Quiver.' },
+      { title: '2. Optional Sovereign Iron Forgemark pass (minModLvl 50)', desc: 'Purges low-tier junk on weapons/quivers before omens.' },
+      { title: '3. Lock 3rd prefix with Sinistral Necromancy + Abyssal Echoes', desc: 'Or use Omen of the Liege on Quiver unveils.' },
+      { title: '4. Apply Perfect Essence of Battle (Dextral Crystallisation)', desc: '+2 Attack Skills on Bows, +3 Attack Skills on Crossbows.' },
+      { title: '5. Install Celestial Alloy at Farrow’s Verisium Anvil', desc: 'Martial weapon Crit Chance suffix (Bows & Crossbows).' },
+      { title: '6. Last step only: Bloodvial of Komaki (if 1 suffix dead)', desc: '1 reforge per item; never run mid-craft.' },
+      { title: '7. 20% Whetstones + 2 sockets + 2× Perfect Iron Rune', desc: 'Verify final pDPS / eDPS against Trade2 before listing.' }
+    ];
+    function bLoad() { try { return JSON.parse(localStorage.getItem(B_CHECK_KEY) || '{}'); } catch { return {}; } }
+    function bSave(s) { try { localStorage.setItem(B_CHECK_KEY, JSON.stringify(s)); } catch {} }
+    function renderBChecks() {
+      const s = bLoad();
+      const done = B_CHECKS.filter((_, i) => s[i]).length;
+      document.getElementById('bCheckSummary').textContent = `${done} / ${B_CHECKS.length} Complete`;
+      document.getElementById('bCheckBar').style.width = `${(done / B_CHECKS.length) * 100}%`;
+      document.getElementById('bChecklistBody').innerHTML = B_CHECKS.map((it, i) => `
+        <label class="check-item ${s[i] ? 'done' : ''}">
+          <input type="checkbox" ${s[i] ? 'checked' : ''} onchange="bToggle(${i}, this.checked)" />
+          <span><span class="ci-title">${it.title}</span><span class="ci-desc">${it.desc}</span></span>
+        </label>
+      `).join('');
+    }
+    function bToggle(i, c) { const s = bLoad(); s[i] = c; bSave(s); renderBChecks(); }
+    function bResetChecks() { bSave({}); renderBChecks(); }
+
+    recalcBow();
+    renderBCoach();
+    renderBRegex();
+    renderBChecks();
+  </script>
+</body>
+</html>

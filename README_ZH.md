@@ -2,7 +2,7 @@
 
 ![exile-mcp 项目横幅](assets/banner.svg)
 
-[English](README.md) · [项目主页](https://grayslawson.github.io/exile-mcp/) · [玩家指南](docs/PLAYERS.md) · [AI 安装指南](llms-install.md) · [Discord 社区](https://discord.gg/s6dYqsBjGB) · [客户端安装](docs/MCP-CLIENTS.md) · [工具参考](docs/REFERENCE.md) · [基准测试](BENCHMARKS.md)
+[English](README.md) · [官方网站](https://exilemcp.com) · [文档与百科](https://exilemcp.com/docs/) · [玩家指南](docs/PLAYERS.md) · [AI 安装指南](llms-install.md) · [Discord 社区](https://discord.gg/s6dYqsBjGB) · [客户端安装](docs/MCP-CLIENTS.md) · [工具参考](docs/REFERENCE.md) · [基准测试](BENCHMARKS.md)
 
 **`exile-mcp`** 是一个独立开源（**MIT 协议**）的 **《流放之路 2》（Path of Exile 2 `1.0.1` — *Conquerors of Wraeclast / 瓦尔克拉斯征服者*）** AI 智能引擎，基于 **TypeScript + Node.js >=24** 构建，**0 运行时 npm 依赖**，原生支持 MCP `2026-07-28`（`structuredContent`、无状态 Streamable HTTP、交互式 MCP Apps HTML 卡片与表单引导）。
 
@@ -127,6 +127,16 @@ exile-mcp --http --port=8091 --token=your-secret-token
 ```
 
 ---
+
+## 在线站点与文档（`exilemcp.com`）
+
+访问 **[exilemcp.com](https://exilemcp.com)**（支持 **`Ctrl+K` Pagefind 全站检索**）：
+
+- **文档与百科：** [`exilemcp.com/docs/`](https://exilemcp.com/docs/)
+- **8 套交互式打宝实战手册：** [`exilemcp.com/farming/`](https://exilemcp.com/farming/)
+- **3 套工艺实战手册：** [`exilemcp.com/crafting/`](https://exilemcp.com/crafting/)
+- **3 套 PoE 2 `1.0.1` 流派实战手册：** [`exilemcp.com/builds/`](https://exilemcp.com/builds/)
+- **交互式在线工具：** [`/regex/`](https://exilemcp.com/regex/) · [`/check/`](https://exilemcp.com/check/) · [`/bench/`](https://exilemcp.com/bench/)
 
 ## 多语言实体词库与相关文档
 

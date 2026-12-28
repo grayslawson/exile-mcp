@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Falling Thunder Martial Artist (Monk) — PoE 2 1.0 / 1.0.1 Build Field Manual</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1) Build Field Manual for Falling Thunder Martial Artist Monk (Milkybk_ / Maxroll): Power Charge + Combo Points Quarterstaff with 3-tier budget switcher, Spirit 0/1 knapsack calculator, 1.0 support legality, verified 0-FP waystone regex, Trade2 links, and PoB2 dewatering checklist." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #0a0906;
+      --obsidian-deep: #14110b;
+      --hull: #1c1810;
+      --hull-raised: #262015;
+      --seam: #3b311f;
+      --seam-bright: #59492c;
+      --accent: #f59e0b;
+      --accent-bright: #fcd34d;
+      --accent-dim: rgba(245, 158, 11, 0.14);
+      --gold: #f0c36d;
+      --gold-bright: #ffe4a6;
+      --gold-dim: rgba(240, 195, 109, 0.14);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --amber: #38bdf8;
+      --amber-dim: rgba(56, 189, 248, 0.14);
+      --warn: #f07167;
+      --warn-dim: rgba(240, 113, 103, 0.15);
+      --parchment: #f6f1e6;
+      --muted: #b8aa8f;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      padding-bottom: 5rem;
+      background:
+        radial-gradient(ellipse 85% 42% at 12% -6%, rgba(245, 158, 11, 0.16), transparent 60%),
+        radial-gradient(ellipse 75% 40% at 88% 12%, rgba(56, 189, 248, 0.08), transparent 60%),
+        radial-gradient(ellipse 65% 45% at 50% 65%, rgba(245, 158, 11, 0.05), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+    }
+    a { color: var(--gold); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: var(--gold-bright); }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--accent-bright);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(10, 9, 6, 0.9);
+      border-bottom: 1px solid var(--seam);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent-bright), var(--accent));
+      box-shadow: 0 0 12px var(--accent);
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.9rem;
+      font-size: 0.79rem;
+      font-weight: 500;
+    }
+    .nav-links a { color: var(--muted); padding: 0.2rem 0; border-bottom: 1px solid transparent; }
+    .nav-links a:hover { color: var(--accent-bright); border-bottom-color: var(--accent); }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      background: var(--accent-dim);
+      color: var(--accent-bright);
+      white-space: nowrap;
+    }
+
+    .hero {
+      position: relative;
+      border-bottom: 1px solid var(--seam);
+      background:
+        linear-gradient(180deg, rgba(20, 17, 11, 0.45) 0%, rgba(10, 9, 6, 0.96) 100%),
+        repeating-linear-gradient(135deg, rgba(245, 158, 11, 0.035) 0px, rgba(245, 158, 11, 0.035) 1px, transparent 1px, transparent 28px);
+    }
+    .hero-inner { max-width: var(--max-w); margin: 0 auto; padding: 3.6rem 1.25rem 2.75rem; }
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent-bright);
+      padding: 0.28rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid rgba(245, 158, 11, 0.48);
+      background: rgba(10, 9, 6, 0.82);
+      margin-bottom: 1rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.1rem, 4.3vw, 3.45rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: 0.02em;
+      margin: 0 0 0.85rem;
+      max-width: 24ch;
+      color: #fff9ec;
+      text-shadow: 0 8px 32px rgba(0, 0, 0, 0.7);
+    }
+    .hero-sub { font-size: 1.02rem; color: #ece0c7; max-width: 68ch; margin: 0 0 1.5rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-bottom: 2rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+      padding: 0.62rem 1.1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #fbbf24 0%, #b45309 100%);
+      color: #160e02;
+      border-color: #fde68a;
+      box-shadow: 0 4px 20px rgba(245, 158, 11, 0.3);
+    }
+    .btn-primary:hover { color: #0b0600; filter: brightness(1.06); }
+    .btn-ghost {
+      background: rgba(28, 24, 16, 0.88);
+      color: var(--parchment);
+      border-color: var(--seam-bright);
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent-bright); }
+
+    .tier-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+      padding: 0.85rem 1rem;
+      border-radius: var(--radius);
+      background: rgba(28, 24, 16, 0.92);
+      border: 1px solid var(--seam-bright);
+      margin-bottom: 1.4rem;
+    }
+    .tier-label { font-family: var(--font-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
+    .tier-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .tier-btn {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.5rem 0.9rem;
+      border-radius: 999px;
+      border: 1px solid var(--seam-bright);
+      background: var(--obsidian-deep);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tier-btn:hover { color: var(--parchment); border-color: var(--accent); }
+    .tier-btn.active {
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.28), rgba(245, 158, 11, 0.14));
+      border-color: var(--accent-bright);
+      color: #fff8e6;
+      box-shadow: 0 0 16px rgba(245, 158, 11, 0.24);
+    }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(20, 17, 11, 0.92);
+      border: 1px solid var(--seam);
+      border-top: 2px solid var(--accent);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .kpi-card.gold { border-top-color: var(--gold); }
+    .kpi-card.jade { border-top-color: var(--jade); }
+    .kpi-card.amber { border-top-color: var(--amber); }
+    .kpi-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.71rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+      gap: 0.35rem;
+    }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.32rem; font-weight: 700; color: var(--accent-bright); }
+    .kpi-card.gold .kpi-val { color: var(--gold); }
+    .kpi-card.jade .kpi-val { color: #83e6be; }
+    .kpi-card.amber .kpi-val { color: #7dd3fc; }
+    .kpi-note { font-size: 0.76rem; color: var(--muted); margin-top: 0.25rem; }
+
+    .prov {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 0.14rem 0.48rem;
+      border-radius: 999px;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .prov-data { background: var(--jade-dim); color: #83e6be; border: 1px solid rgba(88, 214, 163, 0.38); }
+    .prov-est { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(240, 195, 109, 0.4); }
+    .prov-warn { background: var(--warn-dim); color: #ff9c94; border: 1px solid rgba(240, 113, 103, 0.45); }
+    .prov-cap { background: var(--accent-dim); color: var(--accent-bright); border: 1px solid rgba(245, 158, 11, 0.45); }
+
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.1rem 0; border-bottom: 1px solid rgba(59, 49, 31, 0.65); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1.5rem; }
+    .sec-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent-bright);
+      margin-bottom: 0.3rem;
+    }
+    h2 { font-family: var(--font-display); font-size: clamp(1.45rem, 2.5vw, 2rem); font-weight: 700; margin: 0; color: #fff9ec; }
+    .sec-desc { color: var(--muted); max-width: 68ch; margin: 0.35rem 0 0; font-size: 0.94rem; }
+
+    .panel { background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius); padding: 1.2rem 1.3rem; }
+    .panel.raised { background: var(--hull-raised); border-color: var(--seam-bright); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0.9rem; }
+    .callout {
+      border-left: 3px solid var(--accent);
+      background: rgba(245, 158, 11, 0.08);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      padding: 0.85rem 1.05rem;
+      font-size: 0.88rem;
+      color: #f4e6c9;
+    }
+    .callout.gold { border-left-color: var(--gold); background: rgba(240, 195, 109, 0.08); color: #f5ebd5; }
+    .callout.jade { border-left-color: var(--jade); background: rgba(88, 214, 163, 0.08); color: #daf5e9; }
+    .callout strong { color: #fff; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--seam); border-radius: var(--radius); background: var(--hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 0.72rem 0.9rem; text-align: left; border-bottom: 1px solid rgba(59, 49, 31, 0.65); vertical-align: top; }
+    th {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold);
+      background: var(--obsidian-deep);
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
+
+    .spirit-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.9rem; margin-bottom: 1rem; }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+    .field input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .spirit-meter {
+      height: 14px;
+      border-radius: 999px;
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam-bright);
+      overflow: hidden;
+      margin: 0.75rem 0;
+    }
+    .spirit-fill {
+      height: 100%;
+      width: 50%;
+      background: linear-gradient(90deg, var(--jade), #83e6be);
+      transition: width 0.2s ease, background 0.2s ease;
+    }
+    .spirit-fill.over { background: linear-gradient(90deg, var(--warn), #ff6b6b); }
+    .aura-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.65rem; }
+    .aura-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      padding: 0.72rem 0.85rem;
+      border-radius: var(--radius-sm);
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam);
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+    .aura-item:hover { border-color: var(--accent); }
+    .aura-item input { margin-top: 0.2rem; accent-color: var(--accent); cursor: pointer; }
+    .aura-meta { flex: 1; font-size: 0.82rem; }
+    .aura-title { display: flex; justify-content: space-between; gap: 0.5rem; font-weight: 600; color: #fff9ec; }
+    .aura-cost { font-family: var(--font-mono); color: var(--gold); font-size: 0.78rem; white-space: nowrap; }
+    .aura-note { font-size: 0.75rem; color: var(--muted); margin-top: 0.18rem; }
+
+    .regex-box {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.55rem 0.7rem;
+      margin-top: 0.45rem;
+    }
+    .regex-str { flex: 1; font-family: var(--font-mono); font-size: 0.84rem; color: var(--gold-bright); word-break: break-all; }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 0.38rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid var(--seam-bright);
+      background: var(--hull-raised);
+      color: var(--parchment);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .copy-btn:hover { border-color: var(--gold); color: var(--gold-bright); }
+    .copy-btn.copied { background: var(--jade-dim); border-color: var(--jade); color: #83e6be; }
+
+    .trade-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(265px, 1fr)); gap: 0.8rem; }
+    .trade-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.7rem;
+      padding: 0.95rem 1.05rem;
+      border-radius: var(--radius-sm);
+      background: var(--hull);
+      border: 1px solid var(--seam);
+    }
+    .trade-card h4 { margin: 0 0 0.2rem; font-size: 0.92rem; color: #fff9ec; }
+    .trade-card p { margin: 0; font-size: 0.79rem; color: var(--muted); }
+    .trade-link {
+      display: inline-flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      padding: 0.45rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid rgba(240, 195, 109, 0.42);
+      background: var(--gold-dim);
+      color: var(--gold-bright);
+    }
+    .trade-link:hover { background: rgba(240, 195, 109, 0.22); }
+
+    .audit-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.7rem;
+      padding: 0.75rem 0.9rem;
+      border-radius: var(--radius-sm);
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam);
+      cursor: pointer;
+    }
+    .audit-item input { margin-top: 0.22rem; accent-color: var(--jade); cursor: pointer; }
+    .audit-item.done { border-color: rgba(88, 214, 163, 0.45); background: rgba(88, 214, 163, 0.06); }
+    .audit-item.done strong { text-decoration: line-through; color: #83e6be; }
+
+    .step-card {
+      position: relative;
+      padding: 1rem 1.05rem;
+      border-radius: var(--radius-sm);
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam);
+      border-left: 3px solid var(--accent);
+    }
+    .step-num { font-family: var(--font-mono); font-size: 0.7rem; color: var(--gold); text-transform: uppercase; letter-spacing: 0.08em; }
+    .step-card h4 { margin: 0.2rem 0 0.35rem; font-size: 0.95rem; color: #fff9ec; }
+    .step-card p { margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+    .mono-chip {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      padding: 0.12rem 0.45rem;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--parchment);
+    }
+    .chip-removed {
+      background: var(--warn-dim);
+      border-color: rgba(240, 113, 103, 0.45);
+      color: #ffaba4;
+      text-decoration: line-through;
+    }
+    ul.clean { margin: 0.45rem 0 0; padding-left: 1.15rem; font-size: 0.86rem; color: #ece0c7; }
+    ul.clean li { margin-bottom: 0.35rem; }
+    footer { padding: 2rem 0 1rem; color: var(--muted); font-size: 0.8rem; text-align: center; }
+
+    @media (max-width: 720px) {
+      .nav-links { display: none; }
+      .hero-inner { padding-top: 2.6rem; }
+    }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/" class="egb-active" aria-current="page">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>FALLING THUNDER MARTIAL ARTIST</span>
+      </a>
+      <nav class="nav-links" aria-label="Page sections">
+        <a href="#tiers">Budget Tiers</a>
+        <a href="#spirit">Spirit Knapsack</a>
+        <a href="#skills">Skills &amp; Supports</a>
+        <a href="#gear">Gear &amp; Crafting</a>
+        <a href="#tree">Passive &amp; Ascendancy</a>
+        <a href="#regex">Waystone Regex</a>
+        <a href="#trade">Trade2</a>
+        <a href="#audit">PoB2 Audit</a>
+      </nav>
+      <span class="patch-pill">PoE 2 · 1.0 / 1.0.1</span>
+    </div>
+  </header>
+
+  <div class="hero" id="top">
+    <div class="hero-inner">
+      <div class="hero-kicker">Monk · Martial Artist · Power Charge / Combo Points Quarterstaff (Milkybk_ / Maxroll)</div>
+      <h1>Falling Thunder Martial Artist Field Manual</h1>
+      <p class="hero-sub">
+        Explosive Quarterstaff crit-lightning striker built around <strong>Power Charges &rarr; Combo Points &rarr; Falling Thunder</strong> screen-wide slams. Combines 2-handed <strong>+5 Melee skill scaling</strong>, Herald of Thunder chaining, and hybrid Evasion/ES + <strong>40% Deflection</strong> under strict 1.0 rules.
+      </p>
+      <div class="hero-cta-row">
+        <a class="btn btn-primary" href="#spirit">Open Spirit Calculator</a>
+        <a class="btn btn-ghost" href="#regex">Copy 0-FP Waystone Regex</a>
+        <a class="btn btn-ghost" href="#audit">Run PoB2 Dewatering Audit</a>
+      </div>
+
+      <div class="tier-bar" id="tiers">
+        <div>
+          <div class="tier-label">Interactive Budget Tier Switcher</div>
+          <div style="font-size:0.8rem;color:var(--muted);">Switches KPI targets, defensive benchmarks, gear milestones &amp; upgrade order below.</div>
+        </div>
+        <div class="tier-buttons" role="tablist" aria-label="Budget tier">
+          <button class="tier-btn active" data-tier="starter" onclick="setTier('starter')">Starter &lt;5 div</button>
+          <button class="tier-btn" data-tier="mid" onclick="setTier('mid')">Mid 15–45 div</button>
+          <button class="tier-btn" data-tier="endgame" onclick="setTier('endgame')">Endgame 100+ div</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="kpiGrid"></div>
+    </div>
+  </div>
+
+  <main class="container">
+    <section id="mechanics">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">01 · Core Loop &amp; Authoritative 1.0 Rules</div>
+          <h2>Power Charge &amp; Combo Point Payoff Engine</h2>
+          <p class="sec-desc">Adapted from Milkybk_ / Maxroll's Quarterstaff Martial Artist loop: stack Power Charges &amp; Combo Points on fast strikes, then unload a massive crit-amplified <strong>Falling Thunder</strong> wave across entire screens.</p>
+        </div>
+        <span class="prov prov-data">1.0 game data</span>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel">
+          <div class="sec-eyebrow" style="color:var(--gold);">Combo Payoff Loop</div>
+          <h3 style="margin:0.15rem 0 0.45rem;font-size:1.02rem;color:#fff9ec;">Build &rarr; Charge &rarr; Slam</h3>
+          <p style="margin:0;font-size:0.85rem;color:var(--muted);">
+            Rapid Quarterstaff builder strikes stack <strong>Combo Points</strong> and generate <strong>Power Charges</strong> (via <em>Killing Palm</em> / charge-on-shock/freeze tech). Consuming max Power Charges on <strong>Falling Thunder</strong> unleashes massive lightning projectiles that obliterate packs and chunk bosses.
+          </p>
+        </div>
+        <div class="panel">
+          <div class="sec-eyebrow" style="color:var(--accent-bright);">2H Quarterstaff Advantage</div>
+          <h3 style="margin:0.15rem 0 0.45rem;font-size:1.02rem;color:#fff9ec;">Up to +5 Melee Skills</h3>
+          <p style="margin:0;font-size:0.85rem;color:var(--muted);">
+            Quarterstaves are 2-handed weapons, unlocking PoE 2 1.0's <strong>+5 Melee Skills</strong> cap (vs +4 on 1H weapons). Pair with <strong>+2 Melee Gloves</strong> and a <strong>+3 Amulet (+1 All)</strong> for huge base gem scaling before crit multipliers apply.
+          </p>
+        </div>
+        <div class="panel">
+          <div class="sec-eyebrow" style="color:var(--jade);">Hard Defensive Caps</div>
+          <h3 style="margin:0.15rem 0 0.45rem;font-size:1.02rem;color:#fff9ec;">Deflection, Block &amp; ES</h3>
+          <p style="margin:0;font-size:0.85rem;color:var(--muted);">
+            <strong>Deflection</strong> reduces incoming hit damage by <strong>40%</strong> on trigger. Default Block cap is <strong>50% unified</strong> (Attack + Spell combined). Chaos hits deal <strong>2&times; damage to ES</strong>. <strong>CI grants Bleed immunity</strong>. <strong>Sorcery Ward</strong> caps at <strong>5,000</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout gold" style="margin-top:1rem;">
+        <strong>Slot Skill-Level Caps [1.0 game data]:</strong> Gloves cap at <strong>+2 Melee Skills</strong> &middot; Amulet caps at <strong>+3 specific (+1 All Skills)</strong> &middot; 2H Quarterstaff caps at <strong>+5 Melee Skills</strong>. Never pay for impossible PoE 1 roll ranges or removed <em>Lightning Penetration</em> / <em>Pinpoint Critical</em> supports.
+      </div>
+    </section>
+
+    <section id="tier-targets">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">02 · Budget-Scaled Targets</div>
+          <h2>Defensive Benchmarks &amp; Upgrade Priority <span id="activeTierLabel" style="color:var(--gold);font-family:var(--font-mono);font-size:1rem;">(Starter &lt;5 div)</span></h2>
+          <p class="sec-desc">Ratings and budget brackets are community estimates — import your Quarterstaff character into PoB2 with Pinnacle Boss config enabled to measure honest burst DPS.</p>
+        </div>
+        <span class="prov prov-est">Community estimate</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel raised">
+          <h3 style="margin:0 0 0.65rem;font-size:0.98rem;color:var(--gold);">Defensive Targets (Current Tier)</h3>
+          <ul class="clean" id="defenseList"></ul>
+        </div>
+        <div class="panel raised">
+          <h3 style="margin:0 0 0.65rem;font-size:0.98rem;color:var(--accent-bright);">DPS-per-div Upgrade Order (Current Tier)</h3>
+          <ol class="clean" id="upgradeOrder" style="padding-left:1.25rem;margin:0.45rem 0 0;font-size:0.86rem;color:#ece0c7;"></ol>
+        </div>
+      </div>
+    </section>
+
+    <section id="spirit">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">03 · Interactive 0/1 Knapsack Solver</div>
+          <h2>Spirit Reservation Calculator</h2>
+          <p class="sec-desc">Fit <em>Herald of Thunder</em>, <em>Ghost Dance</em>, <em>Wind Dancer</em>, and charge/crit Spirit reserves cleanly inside your Campaign + Amulet + Body Armour Spirit budget.</p>
+        </div>
+        <span id="spiritStatusBadge" class="prov prov-data">LEGAL</span>
+      </div>
+
+      <div class="panel raised">
+        <div class="spirit-controls">
+          <div class="field">
+            <label for="spCampaign"><span>Campaign Base Spirit</span><span id="spCampaignVal" class="mono">100</span></label>
+            <input type="range" id="spCampaign" min="60" max="120" step="10" value="100" oninput="updateSpirit()" />
+          </div>
+          <div class="field">
+            <label for="spAmulet"><span>Amulet Spirit Roll</span><span id="spAmuletVal" class="mono">30</span></label>
+            <input type="range" id="spAmulet" min="0" max="60" step="1" value="30" oninput="updateSpirit()" />
+          </div>
+          <div class="field">
+            <label for="spBody"><span>Body Armour Spirit</span><span id="spBodyVal" class="mono">30</span></label>
+            <input type="range" id="spBody" min="0" max="80" step="1" value="30" oninput="updateSpirit()" />
+          </div>
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0.5rem;">
+          <div class="mono" style="font-size:0.95rem;">
+            Reserved: <strong id="spReserved" style="color:var(--gold);">0</strong> / <strong id="spTotal" style="color:#fff;">160</strong> Spirit
+            &nbsp;&middot;&nbsp; Remaining: <strong id="spRemain" style="color:#83e6be;">160</strong>
+          </div>
+          <div id="spHint" style="font-size:0.8rem;color:var(--muted);"></div>
+        </div>
+        <div class="spirit-meter"><div class="spirit-fill" id="spFill"></div></div>
+
+        <div class="aura-list" id="auraList"></div>
+      </div>
+    </section>
+
+    <section id="skills">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">04 · Verified Gem Links &amp; Legality</div>
+          <h2>Skill Gem &amp; 1.0 Support Legality Table</h2>
+          <p class="sec-desc">Standard tiered supports obey <strong>per-skill uniqueness</strong> and add <strong>+5 Str/Dex/Int</strong> requirement tax per support. <strong>Lineage Supports are strictly capped at 1 copy per character.</strong></p>
+        </div>
+        <span class="prov prov-cap">1 Lineage Cap</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Skill</th>
+              <th>Role</th>
+              <th>Legal 1.0 Support Links</th>
+              <th>Legality &amp; Scaling Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong style="color:#fff9ec;">Falling Thunder</strong><br><span class="mono" style="font-size:0.74rem;color:var(--gold);">6-Link Main</span></td>
+              <td>Power Charge &amp; Combo Point lightning payoff slam</td>
+              <td>
+                <span class="mono-chip">Elemental Penetration</span>
+                <span class="mono-chip">Perpetual Charge</span>
+                <span class="mono-chip">Heightened Charges</span>
+                <span class="mono-chip">Close Combat II</span>
+                <span class="mono-chip">Supercritical</span>
+              </td>
+              <td><span class="prov prov-data">Per-skill unique</span> Uses 1.0 consolidated <em>Elemental Penetration</em> (NOT removed Lightning Penetration). Endgame swaps lowest slot for <strong>1x Lineage Support</strong> max.</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#fff9ec;">Combo Builder / Tempest Flurry</strong><br><span class="mono" style="font-size:0.74rem;color:var(--gold);">4-Link Engine</span></td>
+              <td>Fast strikes to build Combo Points &amp; apply Shock</td>
+              <td>
+                <span class="mono-chip">Faster Attacks</span>
+                <span class="mono-chip">Overcharge</span>
+                <span class="mono-chip">Life on Hit</span>
+              </td>
+              <td><span class="prov prov-data">Legal</span> Attack speed drives smooth charge/combo cadence between slams.</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#fff9ec;">Killing Palm</strong><br><span class="mono" style="font-size:0.74rem;color:var(--gold);">Charge Gen</span></td>
+              <td>Culled Power Charge generator on low-life targets</td>
+              <td>
+                <span class="mono-chip">Profusion</span>
+                <span class="mono-chip">Faster Attacks</span>
+              </td>
+              <td><span class="prov prov-data">Starter staple</span> Keeps Power Charge uptime effortless in dense maps before endgame auto-gen.</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#fff9ec;">Herald of Thunder</strong><br><span class="mono" style="font-size:0.74rem;color:var(--gold);">30 Spirit</span></td>
+              <td>Lightning bolts on shocked-enemy kills for pack clear</td>
+              <td>
+                <span class="mono-chip">Increased Area of Effect</span>
+                <span class="mono-chip">Elemental Penetration</span>
+              </td>
+              <td><span class="prov prov-data">Spirit tracked</span> Per-skill uniqueness allows reusing <em>Elemental Penetration</em> on Herald of Thunder.</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#fff9ec;">Ghost Dance / Wind Dancer</strong><br><span class="mono" style="font-size:0.74rem;color:var(--gold);">30 + 30 Spirit</span></td>
+              <td>Core hybrid Evasion/ES sustain &amp; defensive pulse</td>
+              <td>
+                <span class="mono-chip">Persisting</span>
+              </td>
+              <td><span class="prov prov-data">Attribute check</span> Remember every socketed support adds <strong>+5 Str/Dex/Int</strong> requirement tax.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout" style="margin-top:1rem;">
+        <strong>Removed / Illegal 1.0 Supports — DO NOT SOCKET OR SEARCH:</strong>
+        <div style="margin-top:0.45rem;display:flex;flex-wrap:wrap;gap:0.4rem;">
+          <span class="mono-chip chip-removed">Cold/Fire/Lightning Penetration</span>
+          <span class="mono-chip chip-removed">Glaciation</span>
+          <span class="mono-chip chip-removed">Volatility</span>
+          <span class="mono-chip chip-removed">Ballistics</span>
+          <span class="mono-chip chip-removed">Armour Break I–III</span>
+          <span class="mono-chip chip-removed">Bleed I–IV</span>
+          <span class="mono-chip chip-removed">Poison I–III</span>
+          <span class="mono-chip chip-removed">Pinpoint Critical</span>
+          <span class="mono-chip chip-removed">Incision</span>
+          <span class="mono-chip chip-removed">Rapid Attacks III</span>
+        </div>
+        <div style="margin-top:0.4rem;font-size:0.8rem;color:var(--muted);">Use <strong>Elemental Penetration</strong> and <strong>Supercritical</strong> instead of removed Lightning Penetration or Pinpoint Critical.</div>
+      </div>
+    </section>
+
+    <section id="gear">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">05 · Gear Targets &amp; 1.0 Crafting Rules</div>
+          <h2>Gear Slot Priority &amp; Live-Catalog Crafting</h2>
+          <p class="sec-desc">Tier 1 (<strong>T1</strong>) is the <strong>BEST</strong> mod tier in PoE 2. Only live 1.0 crafting currency — zero removed PoE 1 / EA benches, alterations, scourings, or recombinators.</p>
+        </div>
+        <span class="prov prov-data">T1 = Best</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Slot (Priority)</th>
+              <th>Current Tier Target</th>
+              <th>Key Affix / ilvl Sweetspot &amp; 1.0 Crafting Plan</th>
+            </tr>
+          </thead>
+          <tbody id="gearTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="callout jade" style="margin-top:1rem;">
+        <strong>1.0 Crafting Reminder:</strong> Quality (+20% standard via Whetstone/Scrap) is a <strong>multiplicative local bonus</strong> — apply Quality &amp; sockets before Omens. Desecrated mods <strong>cannot be fractured</strong>; clean them cleanly with <strong>Omen of Light + Orb of Annulment</strong>.
+      </div>
+    </section>
+
+    <section id="tree">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">06 · Ascendancy &amp; Passive Routing</div>
+          <h2>Martial Artist Ascendancy Order</h2>
+          <p class="sec-desc">Respec passive points with <strong>Gold via The Hooded One</strong> (no Orb of Regret in PoE 2). Stack Quarterstaff crit, maximum Power Charges, and hybrid Evasion/ES nodes.</p>
+        </div>
+        <span class="prov prov-data">Monk · 1.0</span>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0.9rem;">
+        <div class="step-card">
+          <div class="step-num">Ascendancy 1 (Pts 1–2)</div>
+          <h4>Combo Momentum</h4>
+          <p>Accelerates Combo Point buildup and Quarterstaff strike speed for effortless early-act and white-map pacing.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">Ascendancy 2 (Pts 3–4)</div>
+          <h4>Power Charge Scaling</h4>
+          <p>Boosts damage &amp; crit scaling per Power Charge consumed by Falling Thunder — huge boss burst inflection.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">Ascendancy 3 (Pts 5–6)</div>
+          <h4>Lightning / Crit Multiplier</h4>
+          <p>Multiplies shock magnitude and crit bonus once your high-crit Quarterstaff is online in red Waystones.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">Ascendancy 4 (Pts 7–8)</div>
+          <h4>Defensive Mastery / Tempo</h4>
+          <p>Rounds out endgame survivability and fluid dash-slam rhythm in juiced T15–T16 Ritual &amp; Pinnacle encounters.</p>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:1rem;">
+        <h3 style="margin:0 0 0.5rem;font-size:0.95rem;color:var(--gold);">Core Passive Tree Cluster Priorities</h3>
+        <div class="grid-3">
+          <div><strong style="color:#fff;">Offense:</strong><ul class="clean"><li>Quarterstaff damage, attack speed &amp; crit chance/bonus</li><li>Maximum Power Charges &amp; charge duration</li><li>Elemental Penetration &amp; Shock magnitude</li></ul></div>
+          <div><strong style="color:#fff;">Defense:</strong><ul class="clean"><li>Hybrid Evasion / ES clusters &amp; Ghost Dance</li><li>Deflection rating (<strong>40% hit reduction</strong>)</li><li>Stun Threshold &amp; Chaos Res (2&times; Chaos vs ES)</li></ul></div>
+          <div><strong style="color:#fff;">1.0 Tree Traps to Avoid:</strong><ul class="clean"><li>Removed jewel mods (no Crit Chance / Bleed-on-Hit / Incision on jewels)</li><li>Don't ignore accuracy — missed slams stall combo flow</li><li>Budget +5 attr per socketed support gem</li></ul></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="regex">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">07 · Compiled Against src/data/waystone-mods.ts</div>
+          <h2>Verified 0-FP Waystone Danger Regex</h2>
+          <p class="sec-desc">Verified against all <strong>32 PoE 2 1.0 Waystone explicit mods</strong> and all <strong>19 header/property lines</strong> (e.g., <code>Monster Effectiveness</code>, <code>(augmented)</code>) with <strong>0 false positives / 0 false negatives</strong>. Every string fits under PoE 2's 50-char search limit.</p>
+        </div>
+        <span class="prov prov-data">0 FP / 0 FN Verified</span>
+      </div>
+
+      <div class="grid-2" id="regexGrid"></div>
+
+      <div class="table-wrap" style="margin-top:1rem;">
+        <table>
+          <thead>
+            <tr><th>Excluded Mod</th><th>Exact Token</th><th>Why Falling Thunder Martial Artist Dodges It</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Players have less Recovery Rate of Life and ES</td><td><span class="mono-chip">f l</span></td><td>Bricks Ghost Dance &amp; life/ES sustain between slams.</td></tr>
+            <tr><td>-X% maximum Player Resistances</td><td><span class="mono-chip">% ma</span></td><td>Multiplies elemental spike damage in melee slam range.</td></tr>
+            <tr><td>Monsters take reduced Extra Damage from Crits</td><td><span class="mono-chip">tak</span></td><td>Gut-punches crit-scaling Falling Thunder boss bursts.</td></tr>
+            <tr><td>Players are periodically Cursed with Enfeeble</td><td><span class="mono-chip">eble</span></td><td>Directly cuts crit slam damage and shock magnitude.</td></tr>
+            <tr><td>Monsters have increased Crit Chance &amp; Damage Bonus</td><td><span class="mono-chip">nu</span></td><td>Dangerous one-shots during slam wind-ups.</td></tr>
+            <tr><td>Monsters have increased Stun Buildup</td><td><span class="mono-chip">bui</span></td><td>Cancels Falling Thunder slam animations mid-air.</td></tr>
+            <tr><td>Monsters have increased Accuracy Rating</td><td><span class="mono-chip">cc</span></td><td>Undermines Evasion / Ghost Dance protection.</td></tr>
+            <tr><td>Monster Damage Penetrates Elemental Resistances</td><td><span class="mono-chip">tes</span></td><td>Cuts through capped resistances during dense Ritual waves.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="trade">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">08 · Zero-Rate-Limit Trade2 Links</div>
+          <h2>Trade2 Gear &amp; Currency Exchange Links</h2>
+          <p class="sec-desc">Direct links to <strong>Conquerors of Wraeclast</strong> Trade2 search &amp; Currency Exchange (live stock shifts constantly — double check before buying).</p>
+        </div>
+        <span class="prov prov-est">Check live stock</span>
+      </div>
+      <div class="trade-grid" id="tradeGrid"></div>
+    </section>
+
+    <section id="audit">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">09 · Anti-Inflation Verification</div>
+          <h2>PoB2 Dewatering Audit Checklist</h2>
+          <p class="sec-desc">Before trusting any Falling Thunder PoB2 DPS screenshot or guide link, tick off every check below to strip unrealistic configs.</p>
+        </div>
+        <span class="prov prov-data" id="auditProgress">0 / 7 Checked</span>
+      </div>
+
+      <div class="panel raised">
+        <div class="grid-2" id="auditGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Falling Thunder Martial Artist (Monk) Field Manual · Path of Exile 2 (1.0 / 1.0.1) · Verified against <code>src/data/waystone-mods.ts</code> &amp; 1.0 mechanics
+  </footer>
+
+<script>
+    const TIERS = {
+      starter: {
+        label: 'Starter <5 div',
+        kpis: [
+          { lbl: 'Budget Target', prov: 'Community est.', pcls: 'prov-est', val: '< 5 div', note: 'Smooth T1–T12 atlas entry', cls: 'gold' },
+          { lbl: '2H Weapon Cap', prov: '1.0 game data', pcls: 'prov-data', val: '+5 Melee Cap', note: 'Quarterstaff scales hard w/ levels', cls: '' },
+          { lbl: 'Core Loop', prov: '1.0 game data', pcls: 'prov-data', val: 'Charges + Combo', note: 'Killing Palm &rarr; Falling Thunder', cls: 'jade' },
+          { lbl: 'Boss / Clear Rating', prov: 'Community est.', pcls: 'prov-est', val: 'A / A+', note: 'Huge screen-wide slam bursts', cls: 'amber' }
+        ],
+        defenses: [
+          '<strong>Elemental Resistances:</strong> 75% / 75% / 75% capped (Chaos 0%+ starter goal).',
+          '<strong>Hybrid Eva/ES:</strong> Run <em>Ghost Dance</em> + <em>Wind Dancer</em> on 20% Quality bases.',
+          '<strong>Deflection:</strong> Layer early evasion/deflection for <strong>40% incoming hit reduction</strong>.',
+          '<strong>Stun Safety:</strong> Keep Stun Threshold solid so Falling Thunder slams finish reliably.'
+        ],
+        upgrades: [
+          '<strong>High-Crit / High-pDPS Quarterstaff</strong> (raw base dmg + local crit + attack speed) — #1 DPS/div.',
+          '<strong>5L &rarr; 6L Falling Thunder</strong> via Greater/Perfect Jeweller\'s Orb.',
+          '<strong>+1–2 Melee Skills Gloves</strong> (hard cap +2 Melee in 1.0) with attack speed.',
+          '<strong>Amulet with +30 Spirit &amp; Crit/Life</strong> to run Herald of Thunder + Ghost Dance.',
+          '<strong>25–30% Movement Speed Boots</strong> with resists &amp; attribute relief.'
+        ],
+        gear: [
+          ['Weapon (1 — #1 DPS/div)', 'Rare High-Crit Quarterstaff (~1–2 div)', 'ilvl 75+; local % dmg + flat dmg + crit chance + AS. Quality 20% first.'],
+          ['Body Armour', 'Hybrid Eva/ES + 30+ Spirit', 'Prefix Life/ES + % Eva/ES; Suffix Elemental Res + attributes.'],
+          ['Gloves', '+1–2 Melee Skills + Flat DMG/AS', 'Hard cap is +2 Melee Skills in PoE 2 1.0.'],
+          ['Amulet', '30+ Spirit + Crit + Attrs', 'Cap is +3 specific / +1 All. Cover +5 attr tax per support.'],
+          ['Helmet', 'High Eva/ES + Life/Res', 'Patch Int/Dex pressure &amp; Chaos Res above 0%.'],
+          ['Boots / Belt / Rings', '25%+ MS Boots + Flat Lightning/Phys Rings', 'Cap accuracy to keep combo &amp; crit chains crisp.']
+        ]
+      },
+      mid: {
+        label: 'Mid 15–45 div',
+        kpis: [
+          { lbl: 'Budget Target', prov: 'Community est.', pcls: 'prov-est', val: '15–45 div', note: 'T15–T16 mapping &amp; Pinnacle bosses', cls: 'gold' },
+          { lbl: 'Weapon Target', prov: '1.0 game data', pcls: 'prov-data', val: '+3–4 Melee Staff', note: 'High local crit &amp; lightning/phys', cls: '' },
+          { lbl: 'Spirit Target', prov: '1.0 game data', pcls: 'prov-data', val: '160–185 Spirit', note: 'Herald of Thunder + Ghost + Wind Dancer', cls: 'jade' },
+          { lbl: 'Boss / Clear Rating', prov: 'Community est.', pcls: 'prov-est', val: 'S- / S', note: 'Deletes packs &amp; chunks bosses', cls: 'amber' }
+        ],
+        defenses: [
+          '<strong>Resistances:</strong> 75% Ele &amp; 50–75% Chaos capped for T15–T16 Rituals.',
+          '<strong>Ghost Dance Pool:</strong> 2,600+ Life / 2,000+ ES with high Evasion rating.',
+          '<strong>Deflection:</strong> Reliable <strong>40% hit reduction</strong> softens big melee trades.',
+          '<strong>Waystone Hygiene:</strong> Filter <code>tak</code>, <code>bui</code>, and <code>f l</code> with verified 0-FP regex.'
+        ],
+        upgrades: [
+          '<strong>ilvl 81+ High-Crit Quarterstaff</strong> (+3–4 Melee Skills, T1/T2 phys/lightning + crit).',
+          '<strong>2-Socket +2 Melee Skills Gloves</strong> with attack speed &amp; flat lightning/phys.',
+          '<strong>+2–3 Melee Amulet with 40+ Spirit</strong> &amp; crit bonus.',
+          '<strong>Exceptional 2-Socket Eva/ES Chest</strong> (45+ Spirit).',
+          '<strong>Chaos-Capped Rings &amp; 30% MS Boots</strong>.'
+        ],
+        gear: [
+          ['Weapon (1 — #1 DPS/div)', 'ilvl 81+ Quarterstaff (~10–18 div)', 'Quality 20% + martial runes before final Exalt slams.'],
+          ['Body Armour', 'Exceptional 2-Socket Eva/ES + 45+ Spirit', 'High local Evasion feeds Ghost Dance recovery in T16s.'],
+          ['Gloves', '2-Socket +2 Melee + AS/Flat', 'Max roll capped at +2 Melee Skills in PoE 2 1.0.'],
+          ['Amulet', '+2–3 Melee + 40+ Spirit + Crit', 'Keep Desecrated mods un-fractured (Omen of Light + Annul if needed).'],
+          ['Helmet / Boots', '30% MS Boots + High Eva/ES Helm', 'Push Chaos Res toward 75% (remember 2x Chaos vs ES).'],
+          ['Belt / Rings', 'Flat DMG + Crit/Accuracy + Life/ES', 'Eliminates missed combo hits against evasive bosses.']
+        ]
+      },
+      endgame: {
+        label: 'Endgame 100+ div',
+        kpis: [
+          { lbl: 'Budget Target', prov: 'Community est.', pcls: 'prov-est', val: '100+ div', note: 'Pinnacle deletion &amp; juiced T16+', cls: 'gold' },
+          { lbl: 'Lineage Slot', prov: '1.0 game data', pcls: 'prov-data', val: '1 Lineage Max', note: 'Strict 1-copy-per-character cap', cls: '' },
+          { lbl: '2H Weapon Cap', prov: '1.0 game data', pcls: 'prov-data', val: '+5 Melee Skills', note: 'Peak Quarterstaff scaling ceiling', cls: 'jade' },
+          { lbl: 'Boss / Clear Rating', prov: 'Community est.', pcls: 'prov-est', val: 'S / S+', note: 'Top-end crit slam satisfaction', cls: 'amber' }
+        ],
+        defenses: [
+          '<strong>Overcapped Resists:</strong> 75%+ Ele (buffer vs Exposure) &amp; <strong>75% Chaos</strong> (or CI + Bleed immunity).',
+          '<strong>Over-Quality Gear:</strong> 20%+ Exceptional Quarterstaff &amp; chest (>20% via Exceptional/Essence of the Breach/corruption).',
+          '<strong>Sanctification Safety:</strong> Disable Sanctification Omen BEFORE spending divine orbs on rare rolls.',
+          '<strong>High Stun Threshold:</strong> Guarantees uninterrupted max-charge Falling Thunder slams.'
+        ],
+        upgrades: [
+          '<strong>1x Endgame Lineage Support</strong> on Falling Thunder (1-copy cap per character).',
+          '<strong>Mirror-Track ilvl 82+ +5 Melee Quarterstaff</strong> with fractured T1 crit/dmg.',
+          '<strong>+3 Melee / +1 All Amulet with T1 Spirit &amp; Crit Bonus</strong>.',
+          '<strong>Prism of Belief Diamond Jewel</strong> for +level breakpoint.',
+          '<strong>35% MS Exceptional Boots</strong> &amp; 2-socket corrupted armour.'
+        ],
+        gear: [
+          ['Weapon (1 — #1 DPS/div)', 'Mirror-track ilvl 82+ Quarterstaff', 'Fractured T1 crit/+5 Melee; verify lowest mod ilvl before Omen of Whittling.'],
+          ['Body Armour', 'Exceptional 2-Socket + 60+ Spirit', 'Covers every reserve cleanly with fat Evasion/ES.'],
+          ['Gloves', '2-Socket +2 Melee + T1 AS/Crit', 'Hard cap is +2 Melee Skills in PoE 2 1.0.'],
+          ['Amulet', '+3 Melee / +1 All + T1 Spirit', 'Omen of Dextral/Sinistral Erasure pairs with Chaos Orb only.'],
+          ['Jewels', 'Prism of Belief + High Crit Bonus', 'Avoid removed jewel mods (no Crit Chance / Bleed-on-Hit / Incision).'],
+          ['Boots / Belt / Rings', '35% MS Boots + High-Roll Rings', 'Finalize top-end crit bonus &amp; flat lightning scaling.']
+        ]
+      }
+    };
+
+    function setTier(key) {
+      document.querySelectorAll('.tier-btn').forEach(b => b.classList.toggle('active', b.dataset.tier === key));
+      const t = TIERS[key];
+      document.getElementById('activeTierLabel').textContent = `(${t.label})`;
+      document.getElementById('kpiGrid').innerHTML = t.kpis.map(k => `
+        <div class="kpi-card ${k.cls}">
+          <div class="kpi-label"><span>${k.lbl}</span><span class="prov ${k.pcls}">${k.prov}</span></div>
+          <div class="kpi-val">${k.val}</div>
+          <div class="kpi-note">${k.note}</div>
+        </div>
+      `).join('');
+      document.getElementById('defenseList').innerHTML = t.defenses.map(d => `<li>${d}</li>`).join('');
+      document.getElementById('upgradeOrder').innerHTML = t.upgrades.map(u => `<li>${u}</li>`).join('');
+      document.getElementById('gearTableBody').innerHTML = t.gear.map(([slot, target, note]) => `
+        <tr>
+          <td><strong style="color:#fff9ec;">${slot}</strong></td>
+          <td class="mono" style="color:var(--gold);font-size:0.81rem;">${target}</td>
+          <td style="color:#ece0c7;">${note}</td>
+        </tr>
+      `).join('');
+    }
+
+    const AURAS = [
+      { id: 'herald_thunder', name: 'Herald of Thunder', cost: 30, on: true, note: 'Core shocked-pack chain lightning clear.' },
+      { id: 'ghost_dance', name: 'Ghost Dance', cost: 30, on: true, note: 'Recovers ES on hit based on Evasion rating.' },
+      { id: 'wind_dancer', name: 'Wind Dancer', cost: 30, on: true, note: 'Bonus Evasion + melee knockback safety pulse.' },
+      { id: 'clarity', name: 'Clarity', cost: 15, on: true, note: 'Smooths mana recovery during fast combo chains.' },
+      { id: 'precision', name: 'Precision', cost: 15, on: true, note: 'Locks in high accuracy so slams never whiff.' },
+      { id: 'combat_frenzy', name: 'Combat Frenzy / Charge Reserve', cost: 30, on: false, note: 'Optional charge automation reserve if Spirit allows.' },
+      { id: 'vitality', name: 'Vitality', cost: 15, on: false, note: 'Early leveling regen before Ghost Dance takes over.' },
+      { id: 'herald_ice', name: 'Herald of Ice (Alt)', cost: 30, on: false, note: 'Optional only if adding heavy cold damage.' }
+    ];
+
+    function renderAuras() {
+      document.getElementById('auraList').innerHTML = AURAS.map((a, i) => `
+        <label class="aura-item">
+          <input type="checkbox" ${a.on ? 'checked' : ''} onchange="AURAS[${i}].on=this.checked;updateSpirit();" />
+          <div class="aura-meta">
+            <div class="aura-title"><span>${a.name}</span><span class="aura-cost">${a.cost} Spirit</span></div>
+            <div class="aura-note">${a.note}</div>
+          </div>
+        </label>
+      `).join('');
+    }
+
+    function updateSpirit() {
+      const c = +document.getElementById('spCampaign').value;
+      const am = +document.getElementById('spAmulet').value;
+      const b = +document.getElementById('spBody').value;
+      document.getElementById('spCampaignVal').textContent = c;
+      document.getElementById('spAmuletVal').textContent = am;
+      document.getElementById('spBodyVal').textContent = b;
+      const total = c + am + b;
+      const reserved = AURAS.reduce((s, a) => s + (a.on ? a.cost : 0), 0);
+      const remain = total - reserved;
+      document.getElementById('spTotal').textContent = total;
+      document.getElementById('spReserved').textContent = reserved;
+      const remEl = document.getElementById('spRemain');
+      remEl.textContent = remain;
+      remEl.style.color = remain >= 0 ? '#83e6be' : '#ff9c94';
+      const fill = document.getElementById('spFill');
+      fill.style.width = `${Math.min(100, (reserved / Math.max(1, total)) * 100)}%`;
+      fill.classList.toggle('over', remain < 0);
+      const badge = document.getElementById('spiritStatusBadge');
+      const hint = document.getElementById('spHint');
+      if (remain >= 0) {
+        badge.className = 'prov prov-data';
+        badge.textContent = `LEGAL · ${remain} FREE`;
+        hint.textContent = remain >= 30 ? 'Room to toggle Combat Frenzy or extra Spirit supports.' : 'Tightly packed — optimal 0/1 knapsack fit.';
+      } else {
+        badge.className = 'prov prov-warn';
+        badge.textContent = `OVER CAP (${remain})`;
+        hint.textContent = `Need ${Math.abs(remain)} more Spirit on Amulet/Body Armour or toggle off an optional reserve.`;
+      }
+    }
+
+    const REGEXES = [
+      { label: 'Core 6 Hazards (Crit Quarterstaff Slam)', meta: '25 chars · 0 FP / 0 FN', rx: '"!f l|% ma|tak|eble|nu|bui"' },
+      { label: 'Full 8 Hazards (incl. Accuracy + Ele Pen)', meta: '32 chars · 0 FP / 0 FN', rx: '"!f l|% ma|tak|eble|nu|bui|cc|tes"' },
+      { label: 'Full 8 Hazards + T15–T16 Only', meta: '45 chars · 0 FP / 0 FN', rx: '"!f l|% ma|tak|eble|nu|bui|cc|tes" "er 1[56]\\)"' }
+    ];
+
+    function renderRegexes() {
+      document.getElementById('regexGrid').innerHTML = REGEXES.map((r, i) => `
+        <div class="panel" style="padding:0.95rem 1.05rem;">
+          <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-bottom:0.35rem;">
+            <strong style="font-size:0.86rem;color:#fff9ec;">${r.label}</strong>
+            <span class="prov prov-data">${r.meta}</span>
+          </div>
+          <div class="regex-box">
+            <code class="regex-str" id="rx-${i}"></code>
+            <button class="copy-btn" onclick="copyRx(${i}, this)">Copy</button>
+          </div>
+        </div>
+      `).join('');
+      REGEXES.forEach((r, i) => document.getElementById(`rx-${i}`).textContent = r.rx);
+    }
+
+    function copyRx(i, btn) {
+      const txt = REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      });
+      btn.textContent = 'Copied!'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
+    const TRADES = [
+      { title: 'Rare High-Crit Quarterstaff (2H)', desc: 'Sort Conquerors of Wraeclast listings by total DPS, crit &amp; +Melee Skills.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22weapon.warstaff%22%7D%7D%7D%7D%7D%7D' },
+      { title: 'Rare +2 Melee Gloves', desc: 'Hard cap +2 Melee Skills; filter for attack speed &amp; flat lightning/phys.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22armour.gloves%22%7D%7D%7D%7D%7D%7D' },
+      { title: 'Prism of Belief (Diamond Jewel)', desc: 'Endgame +skill-level Diamond Jewel supporting 1.0 active skills.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22name%22%3A%22Prism%20of%20Belief%22%7D%7D' },
+      { title: 'Currency Exchange: divine orb ↔ ex', desc: 'Check live exchange ratio before buying crafting bases.', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22exalted%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Omen of Light (Safe Desecrate Clean)', desc: 'Removes only the Desecrated modifier cleanly on endgame crafts.', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22omen-of-light%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Essence of the Breach (+20% Max Q)', desc: 'Endgame fractured quality finisher for Exceptional Quarterstaves.', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22essence-of-the-breach%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' }
+    ];
+    document.getElementById('tradeGrid').innerHTML = TRADES.map(t => `
+      <div class="trade-card">
+        <div><h4>${t.title}</h4><p>${t.desc}</p></div>
+        <a class="trade-link" href="${t.url}" target="_blank" rel="noopener noreferrer"><span>Open on Trade2</span><span>&#8599;</span></a>
+      </div>
+    `).join('');
+
+    const AUDITS = [
+      { title: 'Set Enemy to Pinnacle Boss (Not Standard)', desc: 'Prevents inflated Falling Thunder crit DPS vs white trash.' },
+      { title: 'Check Realistic Power Charge & Combo Uptime', desc: 'Don\'t tick max Power Charges on single-target unless automated.' },
+      { title: 'Verify 0 Removed 1.0 Supports Socketed', desc: 'No Lightning Penetration, Pinpoint Critical, Incision, or Rapid Attacks III.' },
+      { title: 'Verify 1-Copy Lineage Support Cap', desc: 'Max 1 Lineage Support across the entire character.' },
+      { title: 'Confirm Slot Skill-Level Caps', desc: 'Gloves <= +2 Melee, Amulet <= +3 specific (+1 All), 2H Staff <= +5.' },
+      { title: 'Account for 2x Chaos Damage vs ES', desc: 'Unless CI-swapped (grants Bleed immunity), cap Chaos Res.' },
+      { title: 'Check Unified Block Cap (50%) & Deflection (40%)', desc: 'Do not assume PoE 1\'s 75% block cap or separate spell block.' }
+    ];
+
+    function renderAudits() {
+      document.getElementById('auditGrid').innerHTML = AUDITS.map((a, i) => `
+        <label class="audit-item" id="au-${i}">
+          <input type="checkbox" onchange="toggleAudit(${i}, this.checked)" />
+          <div><strong style="display:block;font-size:0.86rem;color:#fff9ec;">${a.title}</strong><span style="font-size:0.78rem;color:var(--muted);">${a.desc}</span></div>
+        </label>
+      `).join('');
+    }
+    function toggleAudit(i, on) {
+      document.getElementById(`au-${i}`).classList.toggle('done', on);
+      const count = document.querySelectorAll('#auditGrid input:checked').length;
+      document.getElementById('auditProgress').textContent = `${count} / ${AUDITS.length} Checked`;
+    }
+
+    setTier('starter');
+    renderAuras();
+    updateSpirit();
+    renderRegexes();
+    renderAudits();
+  </script>
+</body>
+</html>

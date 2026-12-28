@@ -1,0 +1,74 @@
+name: Deploy Cloudflare Site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "docs/**"
+      - "data/live-catalog-1.0.json"
+      - "scripts/build-web-tools.mjs"
+      - "scripts/build-live-prices.mjs"
+  schedule:
+    # Run daily at 07:00 UTC (15m after farming-index.yml at 06:45 UTC)
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-deploy
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build & Deploy exilemcp.com
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install root dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build web tools, live prices & llms artifacts
+        run: |
+          set -euo pipefail
+          node scripts/build-web-tools.mjs --out website/public
+          node scripts/build-live-prices.mjs --live || node scripts/build-live-prices.mjs
+          cp llms.txt website/public/llms.txt
+          cp llms-install.md website/public/llms-install.md
+          {
+            cat llms.txt
+            printf '\n\n---\n\n'
+            cat llms-install.md
+            printf '\n\n---\n\n'
+            cat BENCHMARKS.md
+            printf '\n\n---\n\n'
+            cat PRIVACY.md
+          } > website/public/llms-full.txt
+
+      - name: Build Astro website
+        run: |
+          set -euo pipefail
+          npm --prefix website ci --no-audit --no-fund
+          npm --prefix website run build
+
+      - name: Deploy to Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN is not configured; skipping Cloudflare deploy."
+            exit 0
+          fi
+          npx -y wrangler deploy --config website/wrangler.jsonc

@@ -1,6 +1,6 @@
 # exile-mcp for Path of Exile 2 Players
 
-[Overview](../README.md) · [Discord](https://discord.gg/s6dYqsBjGB) · [Overlay & GFN](OVERLAY-AND-GFN.md) · [Crafting & Pricing](CRAFTING-AND-PRICING.md) · [PoB2 Setup](POB2-SETUP.md) · [AI Clients](MCP-CLIENTS.md)
+[exilemcp.com](https://exilemcp.com) · [Docs & Wiki](https://exilemcp.com/docs/) · [Overview](../README.md) · [Discord](https://discord.gg/s6dYqsBjGB) · [Overlay & GFN](OVERLAY-AND-GFN.md) · [Crafting & Pricing](CRAFTING-AND-PRICING.md) · [PoB2 Setup](POB2-SETUP.md) · [AI Clients](MCP-CLIENTS.md)
 
 `exile-mcp` helps you avoid expensive crafting mistakes, price drops and dump tabs faster, roll safer Waystones, heal outdated loot filters, and find real PoB2 upgrades — without ever reading PoE 2 game memory, injecting DLLs, or sending automated inputs.
 
@@ -59,6 +59,16 @@ npx -y exile-mcp@latest econ profit-craft --max-bankroll 20
 - **Stable (default):** `npx -y exile-mcp@latest init --all` — weekly releases verified on Node 24 & 26.
 - **Nightly (opt-in):** `npx -y exile-mcp@nightly init --all` (or `npm install -g exile-mcp@nightly --prefer-online`) — daily prerelease builds from `main` at `05:00 UTC`. Never affects `@latest`. Anonymous diagnostic telemetry (Trade2 queue counters + scrubbed error fingerprints; zero PII) is ON by default on `@nightly` — opt out anytime via `exile-mcp telemetry disable` or `DO_NOT_TRACK=1`.
 - **Rollback:** `npx -y exile-mcp@latest init --all` (or `npm install -g exile-mcp@latest`).
+
+## Live website & field manuals (`exilemcp.com`)
+
+Browse **[exilemcp.com](https://exilemcp.com)** with instant **`Ctrl+K` Pagefind search**:
+
+- **[Docs & Wiki](https://exilemcp.com/docs/)** — setup guides, CLI docs, and PoE 2 `1.0.1` reference
+- **[8 Interactive Juiced Farming Field Manuals](https://exilemcp.com/farming/)** — endgame farming strategies and Atlas setups
+- **[3 Crafting Field Manuals](https://exilemcp.com/crafting/)** — deterministic PoE 2 `1.0.1` crafting walkthroughs
+- **[3 PoE 2 `1.0.1` Build Field Manuals](https://exilemcp.com/builds/)** — current `1.0.1` build guides
+- **Interactive Tools:** [`/regex/`](https://exilemcp.com/regex/) · [`/check/`](https://exilemcp.com/check/) · [`/bench/`](https://exilemcp.com/bench/)
 
 ## Where to go next
 

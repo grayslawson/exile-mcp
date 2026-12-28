@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vaal Temple / Atziri Boss Rush Field Manual — PoE 2 (1.0 / 1.0.1)</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1) Vaal Temple & Atziri Boss Rush Field Manual: Straight Sausage Grid Pathing Visualizer (Xipocado lv 75+ & Atziri), Per-Cycle EV Calculator (Crystallised Corruption, Architect's Orb, Atziri's Communion), Trade2 links, and checklist." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --deep: #100b14;
+      --hull: #17101e;
+      --hull-raised: #21162b;
+      --seam: #332140;
+      --seam-bright: #4d3260;
+      --crimson: #e04f7f;
+      --crimson-bright: #ff8fb3;
+      --crimson-dim: rgba(224, 79, 127, 0.14);
+      --amethyst: #a970ff;
+      --amethyst-bright: #cfb0ff;
+      --amethyst-dim: rgba(169, 112, 255, 0.15);
+      --gold: #d6ad60;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --warn: #f07167;
+      --warn-dim: rgba(240, 113, 103, 0.14);
+      --parchment: #f3edf7;
+      --ash: #ab9bb7;
+      --muted: #766784;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth; background: var(--void-ink); color: var(--parchment);
+      font-family: var(--font-body); line-height: 1.6; -webkit-font-smoothing: antialiased; color-scheme: dark;
+    }
+    body {
+      margin: 0; min-height: 100vh;
+      background:
+        radial-gradient(ellipse 85% 45% at 15% -6%, rgba(224, 79, 127, 0.14), transparent 60%),
+        radial-gradient(ellipse 75% 45% at 86% 12%, rgba(169, 112, 255, 0.14), transparent 60%),
+        var(--void-ink);
+      padding-bottom: 5.5rem;
+    }
+    a { color: var(--amethyst-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #eee0ff; }
+    a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--amethyst); outline-offset: 2px; }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar {
+      position: sticky; top: 40px; z-index: 40; backdrop-filter: blur(14px);
+      background: rgba(8, 8, 14, 0.90); border-bottom: 1px solid var(--seam);
+    }
+    .topbar-inner {
+      max-width: var(--max-w); margin: 0 auto; padding: 0.7rem 1.25rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 0.65rem; font-family: var(--font-display);
+      font-weight: 700; letter-spacing: 0.06em; font-size: 0.93rem; color: var(--parchment); white-space: nowrap;
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 0.25rem 0.85rem; font-size: 0.79rem; font-weight: 500; }
+    .nav-links a { color: var(--ash); padding: 0.2rem 0; border-bottom: 1px solid transparent; }
+    .nav-links a:hover { color: var(--amethyst-bright); border-bottom-color: var(--amethyst); }
+    .patch-pill {
+      font-family: var(--font-mono); font-size: 0.71rem; padding: 0.25rem 0.65rem; border-radius: 999px;
+      border: 1px solid rgba(169, 112, 255, 0.5); background: var(--amethyst-dim); color: var(--amethyst-bright); white-space: nowrap;
+    }
+
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--seam); }
+    .hero-bg {
+      position: absolute; inset: 0;
+      background:
+        radial-gradient(ellipse 65% 80% at 78% 40%, rgba(169, 112, 255, 0.16) 0%, rgba(224, 79, 127, 0.09) 44%, transparent 74%),
+        repeating-linear-gradient(125deg, rgba(169, 112, 255, 0.03) 0 1px, transparent 1px 44px),
+        linear-gradient(180deg, rgba(8, 8, 14, 0.5) 0%, rgba(8, 8, 14, 0.82) 64%, rgba(8, 8, 14, 0.98) 100%);
+      pointer-events: none;
+    }
+    .hero-svg { position: absolute; right: -40px; top: -10px; width: min(540px, 58vw); height: 110%; opacity: 0.25; pointer-events: none; }
+    .hero-inner { position: relative; max-width: var(--max-w); margin: 0 auto; padding: 4.1rem 1.25rem 3rem; }
+    .hero-kicker {
+      display: inline-flex; align-items: center; font-family: var(--font-mono); font-size: 0.72rem;
+      letter-spacing: 0.1em; text-transform: uppercase; color: var(--amethyst-bright);
+      padding: 0.28rem 0.78rem; border-radius: 999px; border: 1px solid rgba(169, 112, 255, 0.48);
+      background: rgba(8, 8, 14, 0.78); margin-bottom: 1.05rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display); font-size: clamp(2.15rem, 4.5vw, 3.6rem); font-weight: 800;
+      line-height: 1.07; letter-spacing: 0.02em; margin: 0 0 0.95rem; max-width: 19ch; color: #fbf5ff;
+    }
+    .hero h1 span { color: var(--crimson); }
+    .hero-sub { font-size: 1.02rem; color: #e2d8ea; max-width: 65ch; margin: 0 0 1.65rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.3rem; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+      font-size: 0.87rem; font-weight: 600; padding: 0.62rem 1.12rem; border-radius: var(--radius-sm);
+      border: 1px solid transparent; cursor: pointer;
+    }
+    .btn-primary {
+      background: linear-gradient(180deg, #b884ff 0%, #7d45cf 100%); color: #fff;
+      border-color: #d7beff; box-shadow: 0 4px 22px rgba(169, 112, 255, 0.34);
+    }
+    .btn-ghost { background: rgba(23, 16, 30, 0.86); color: var(--parchment); border-color: var(--seam-bright); }
+    .btn-ghost:hover { border-color: var(--crimson); color: var(--crimson-bright); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(16, 11, 20, 0.88); border: 1px solid var(--seam); border-top: 2px solid var(--crimson);
+      border-radius: var(--radius-sm); padding: 0.9rem 1rem;
+    }
+    .kpi-card.ame { border-top-color: var(--amethyst); }
+    .kpi-card.jade { border-top-color: var(--jade); }
+    .kpi-label {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ash); margin-bottom: 0.35rem;
+    }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.42rem; font-weight: 700; color: var(--crimson-bright); }
+    .kpi-card.ame .kpi-val { color: var(--amethyst-bright); }
+    .kpi-card.jade .kpi-val { color: #8be8c2; }
+    .kpi-note { font-size: 0.76rem; color: var(--ash); margin-top: 0.25rem; }
+
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.3rem 0; border-bottom: 1px solid rgba(51, 33, 64, 0.7); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1.65rem; }
+    .sec-eyebrow { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--amethyst); margin-bottom: 0.35rem; }
+    h2 { font-family: var(--font-display); font-size: clamp(1.55rem, 2.7vw, 2.15rem); font-weight: 700; margin: 0; color: #fbf5ff; }
+    h3 { font-family: var(--font-display); font-size: 1.1rem; font-weight: 700; margin: 0 0 0.5rem; color: var(--amethyst-bright); }
+    .sec-desc { color: var(--ash); max-width: 70ch; margin: 0.4rem 0 0; font-size: 0.95rem; }
+
+    .prov {
+      display: inline-flex; align-items: center; font-family: var(--font-mono);
+      font-size: 0.65rem; font-weight: 600; padding: 0.14rem 0.45rem; border-radius: 4px; white-space: nowrap;
+    }
+    .prov-live { background: var(--jade-dim); color: #8be8c2; border: 1px solid rgba(88, 214, 163, 0.36); }
+    .prov-ame { background: var(--amethyst-dim); color: var(--amethyst-bright); border: 1px solid rgba(169, 112, 255, 0.4); }
+    .prov-crim { background: var(--crimson-dim); color: var(--crimson-bright); border: 1px solid rgba(224, 79, 127, 0.4); }
+    .prov-warn { background: var(--warn-dim); color: #ffb3ad; border: 1px solid rgba(240, 113, 103, 0.42); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    @media (max-width: 980px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .nav-links { display: none; } }
+    .panel { background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius); padding: 1.3rem; }
+    .panel-crim { border-color: rgba(224, 79, 127, 0.44); background: linear-gradient(180deg, rgba(224, 79, 127, 0.08) 0%, var(--hull) 48%); }
+    .panel-ame { border-color: rgba(169, 112, 255, 0.42); background: linear-gradient(180deg, rgba(169, 112, 255, 0.08) 0%, var(--hull) 48%); }
+    .panel ul { margin: 0.5rem 0 0; padding-left: 1.15rem; color: #e2d8ea; font-size: 0.91rem; }
+    .panel li { margin-bottom: 0.42rem; }
+
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 0.48rem; margin-bottom: 1.1rem; align-items: center; }
+    .chip-btn {
+      font-family: var(--font-body); font-size: 0.81rem; font-weight: 600; padding: 0.45rem 0.9rem;
+      border-radius: 999px; border: 1px solid var(--seam-bright); background: var(--deep);
+      color: var(--parchment); cursor: pointer;
+    }
+    .chip-btn:hover { border-color: var(--amethyst); color: var(--amethyst-bright); }
+    .chip-btn.active { background: var(--amethyst-dim); border-color: var(--amethyst); color: var(--amethyst-bright); }
+    .chip-btn.crim.active { background: var(--crimson-dim); border-color: var(--crimson); color: var(--crimson-bright); }
+
+    /* Temple Grid Visualizer */
+    .grid-layout { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 920px) { .grid-layout { grid-template-columns: 1fr; } }
+    .temple-grid {
+      display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px;
+      background: var(--deep); border: 1px solid var(--seam); border-radius: var(--radius); padding: 1rem;
+    }
+    .t-cell {
+      aspect-ratio: 1; border-radius: 6px; border: 1px solid var(--seam);
+      background: #140f1b; color: var(--muted); font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer; user-select: none; transition: transform 0.1s ease, border-color 0.12s ease; padding: 2px; text-align: center;
+    }
+    .t-cell:hover { transform: scale(1.04); border-color: var(--amethyst-bright); }
+    .t-cell[data-kind="entrance"] { background: rgba(88, 214, 163, 0.16); border-color: var(--jade); color: #8be8c2; cursor: default; }
+    .t-cell[data-kind="spine"] { background: rgba(169, 112, 255, 0.22); border-color: var(--amethyst); color: #e9d9ff; }
+    .t-cell[data-kind="xipocado"] { background: rgba(214, 173, 96, 0.24); border-color: var(--gold); color: #f6dca0; }
+    .t-cell[data-kind="atziri"] { background: rgba(224, 79, 127, 0.28); border-color: var(--crimson); color: #ffd1e1; }
+    .t-cell[data-kind="filler"] { background: rgba(240, 113, 103, 0.16); border-color: var(--warn); color: #ffc1bc; }
+    .legend { display: flex; flex-wrap: wrap; gap: 0.75rem; font-size: 0.76rem; color: var(--ash); margin-top: 0.7rem; }
+    .legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+    /* Calc */
+    .calc-grid { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 960px) { .calc-grid { grid-template-columns: 1fr; } }
+    .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; }
+    @media (max-width: 580px) { .field-grid { grid-template-columns: 1fr; } }
+    .field label { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--ash); margin-bottom: 0.3rem; font-weight: 500; }
+    .field input[type="number"] {
+      width: 100%; background: var(--deep); border: 1px solid var(--seam-bright); border-radius: var(--radius-sm);
+      color: var(--parchment); font-family: var(--font-mono); font-size: 0.88rem; padding: 0.5rem 0.7rem;
+    }
+    .result-box {
+      background: linear-gradient(180deg, rgba(169, 112, 255, 0.13) 0%, var(--deep) 100%);
+      border: 1px solid rgba(169, 112, 255, 0.45); border-radius: var(--radius); padding: 1.25rem;
+    }
+    .result-hero { font-family: var(--font-mono); font-size: 2.15rem; font-weight: 700; color: var(--amethyst-bright); line-height: 1.1; margin: 0.2rem 0 0.35rem; }
+    .result-sub { font-size: 0.84rem; color: var(--ash); margin-bottom: 1rem; }
+    .stat-row { display: flex; justify-content: space-between; padding: 0.48rem 0; border-bottom: 1px solid rgba(51, 33, 64, 0.85); font-size: 0.86rem; }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-row span:first-child { color: var(--ash); }
+    .stat-row span:last-child { font-family: var(--font-mono); font-weight: 600; color: var(--parchment); }
+    .stat-row.pos span:last-child { color: #8be8c2; }
+    .stat-row.warn span:last-child { color: #ffaaa4; }
+
+    .trade-card {
+      background: var(--hull); border: 1px solid var(--seam); border-radius: var(--radius-sm);
+      padding: 1rem 1.1rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.85rem;
+    }
+    .trade-card h4 { margin: 0 0 0.25rem; font-size: 0.94rem; color: #fbf5ff; }
+    .trade-card p { margin: 0; font-size: 0.81rem; color: var(--ash); }
+    .trade-link {
+      display: inline-flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.8rem;
+      border-radius: 6px; font-size: 0.81rem; font-weight: 600;
+      border: 1px solid rgba(169, 112, 255, 0.45); background: var(--amethyst-dim); color: var(--amethyst-bright);
+    }
+    .trade-link.crim { border-color: rgba(224, 79, 127, 0.45); background: var(--crimson-dim); color: var(--crimson-bright); }
+
+    .check-list { display: grid; gap: 0.6rem; }
+    .check-item {
+      display: flex; align-items: flex-start; gap: 0.75rem; background: var(--deep);
+      border: 1px solid var(--seam); border-radius: var(--radius-sm); padding: 0.78rem 0.95rem; cursor: pointer;
+    }
+    .check-item.done { border-color: rgba(88, 214, 163, 0.45); background: rgba(88, 214, 163, 0.05); }
+    .check-item input { margin-top: 0.22rem; width: 16px; height: 16px; accent-color: var(--amethyst); cursor: pointer; flex: none; }
+    .check-item strong { display: block; font-size: 0.9rem; color: #fbf5ff; }
+    .check-item.done strong { text-decoration: line-through; color: var(--ash); }
+    .check-item span { font-size: 0.8rem; color: var(--ash); }
+    .progress-bar { height: 8px; background: var(--deep); border: 1px solid var(--seam); border-radius: 999px; overflow: hidden; margin: 0.6rem 0 1rem; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--amethyst), var(--crimson)); width: 0%; transition: width 0.2s ease; }
+
+    footer {
+      max-width: var(--max-w); margin: 0 auto; padding: 2rem 1.25rem 0;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; font-size: 0.8rem; color: var(--muted);
+    }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky; top: 0; z-index: 100; height: 40px; width: 100%;
+      background: rgba(7, 7, 11, 0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px; height: 100%; margin: 0 auto; padding: 0 1rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex; align-items: center; gap: 0.45rem; color: #f3ecdd; text-decoration: none;
+      font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.08em; white-space: nowrap; flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex; align-items: center; gap: 0.15rem; overflow-x: auto; white-space: nowrap;
+      scrollbar-width: none; -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex; align-items: center; padding: 0.24rem 0.58rem; border-radius: 999px;
+      font-size: 0.75rem; font-weight: 500; color: #a7a2b8; text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2L20 7V17L12 22L4 17V7L12 2Z" stroke="#a970ff" stroke-width="1.6" fill="rgba(169,112,255,0.16)" />
+          <path d="M12 6L16 12L12 18L8 12L12 6Z" stroke="#e04f7f" stroke-width="1.4" fill="rgba(224,79,127,0.22)" />
+        </svg>
+        <span>Vaal Temple Manual</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#grid">Pathing Grid</a>
+        <a href="#calculator">Cycle EV Calc</a>
+        <a href="#drops">Catalog Drops</a>
+        <a href="#trade">Trade2</a>
+        <a href="#checklist">Checklist</a>
+      </nav>
+      <span class="patch-pill">PoE 2 · 1.0 / 1.0.1</span>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-bg"></div>
+      <svg class="hero-svg" viewBox="0 0 400 400" fill="none" aria-hidden="true">
+        <polygon points="200,25 360,115 360,285 200,375 40,285 40,115" stroke="#a970ff" stroke-width="1.2" />
+        <polygon points="200,80 300,200 200,320 100,200" stroke="#e04f7f" stroke-width="1.3" />
+        <line x1="200" y1="25" x2="200" y2="375" stroke="#a970ff" stroke-width="1" stroke-dasharray="6 6" />
+      </svg>
+      <div class="hero-inner">
+        <div class="hero-kicker">Vaal Temple · "Straight Sausage" Boss Rush · Xipocado &amp; Atziri</div>
+        <h1>Vaal Temple / <span>Atziri</span> Field Manual</h1>
+        <p class="hero-sub">
+          High-velocity 1.0 / 1.0.1 Incursion temple cycling engineered around the <strong>"Straight Sausage"</strong> spine:
+          zero branching bloat, fast <strong>Xipocado (lv 75+)</strong> hits, and rapid <strong>Atziri</strong> kills for
+          <strong>Crystallised Corruption</strong>, <strong>Architect's Orb</strong>, and <strong>Atziri's Communion</strong> Lineage Supports.
+        </p>
+        <div class="hero-cta-row">
+          <a href="#grid" class="btn btn-primary">Open Grid Pathing Visualizer</a>
+          <a href="#calculator" class="btn btn-ghost">Per-Cycle EV Calculator</a>
+          <a href="#drops" class="btn btn-ghost">Incursion Catalog</a>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-card ame">
+            <div class="kpi-label"><span>Optimal Layout</span><span class="prov prov-ame">Pathing</span></div>
+            <div class="kpi-val">1-Wide Spine</div>
+            <div class="kpi-note">Straight line from Foyer to Xipocado lv 75+ &amp; Atziri Apex.</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Target Currency</span><span class="prov prov-crim">Live 1.0</span></div>
+            <div class="kpi-val">Crystallised</div>
+            <div class="kpi-note">Crystallised Corruption &amp; Architect's Orb anchor cycle EV.</div>
+          </div>
+          <div class="kpi-card jade">
+            <div class="kpi-label"><span>Lineage Chase</span><span class="prov prov-live">Live 1.0</span></div>
+            <div class="kpi-val">Atziri's Communion</div>
+            <div class="kpi-note">Plus Atziri's Allure &amp; Atziri's Impatience (1-copy cap).</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="grid">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">01 · Interactive Layout Planner</div>
+            <h2>"Straight Sausage" Temple Grid Visualizer</h2>
+            <p class="sec-desc">Click any cell to cycle its room role (<code>Empty → Spine → Xipocado (lv 75+) → Side Filler → Atziri</code>). Compare a pure straight spine against bloated branching temples.</p>
+          </div>
+          <span class="prov prov-ame">Interactive 7×5</span>
+        </div>
+
+        <div class="mode-bar">
+          <button type="button" class="chip-btn active" onclick="applyPreset('sausage', this)">Straight Sausage (Optimal)</button>
+          <button type="button" class="chip-btn crim" onclick="applyPreset('branching', this)">Branching Filler (Bad)</button>
+          <button type="button" class="chip-btn" onclick="applyPreset('xipo', this)">Fast Xipocado Reset</button>
+          <button type="button" class="chip-btn" onclick="applyPreset('clear', this)">Clear Grid</button>
+        </div>
+
+        <div class="grid-layout">
+          <div>
+            <div class="temple-grid" id="templeGrid"></div>
+            <div class="legend">
+              <span><i class="dot" style="background:var(--jade);"></i>Entrance (Locked)</span>
+              <span><i class="dot" style="background:var(--amethyst);"></i>Spine Corridor</span>
+              <span><i class="dot" style="background:var(--gold);"></i>Xipocado (lv 75+)</span>
+              <span><i class="dot" style="background:var(--crimson);"></i>Atziri Apex</span>
+              <span><i class="dot" style="background:var(--warn);"></i>Side Filler (Wasted)</span>
+            </div>
+          </div>
+          <div class="result-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="sec-eyebrow" style="margin:0;">Pathing Diagnostics</span>
+              <span class="prov prov-live" id="gGrade">OPTIMAL</span>
+            </div>
+            <div class="result-hero" id="gCyclesHr">0.0 / hr</div>
+            <div class="result-sub" id="gTimeSub">Estimated cycle time per temple</div>
+
+            <div class="stat-row"><span>Spine Rooms</span><span id="gSpine">0</span></div>
+            <div class="stat-row"><span>Side Filler Rooms</span><span id="gFiller">0</span></div>
+            <div class="stat-row pos"><span>Spine Purity Ratio</span><span id="gPurity">100%</span></div>
+            <div class="stat-row"><span>Xipocado (lv 75+) Count</span><span id="gXipo">0</span></div>
+            <div class="stat-row"><span>Atziri Apex Present</span><span id="gAtziri">Yes</span></div>
+            <div class="stat-row warn"><span>Wasted Time / Cycle</span><span id="gWaste">0 sec</span></div>
+            <div style="margin-top:0.85rem;font-size:0.8rem;color:var(--ash);" id="gAdvice">
+              Clean straight line straight up the middle. Zero side-branch backtracking preserves maximum cycles/hr.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="calculator">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">02 · Live Economics</div>
+            <h2>Per-Cycle Vaal Temple EV Calculator</h2>
+            <p class="sec-desc">Plug in current <code>ex</code> and <code>div</code> prices for verified Incursion orbs, Thesis drops, and Atziri Lineage Supports.</p>
+          </div>
+          <span class="prov prov-crim">Cycle EV</span>
+        </div>
+
+        <div class="calc-grid">
+          <div class="panel">
+            <div class="field-grid">
+              <div class="field">
+                <label for="vCycles"><span>Cycles / Hour</span><span>Auto-synced</span></label>
+                <input id="vCycles" type="number" step="0.5" min="1" value="10" oninput="updateVaalCalc()" />
+              </div>
+              <div class="field">
+                <label for="vExRate"><span>ex per 1 div</span><span>Exchange</span></label>
+                <input id="vExRate" type="number" step="5" min="10" value="340" oninput="updateVaalCalc()" />
+              </div>
+              <div class="field">
+                <label for="vCost"><span>Setup / Entry Cost (ex)</span><span>Per Cycle</span></label>
+                <input id="vCost" type="number" step="10" min="0" value="90" oninput="updateVaalCalc()" />
+              </div>
+              <div class="field">
+                <label for="vAtziriRate"><span>Atziri Clear Rate (%)</span><span>Success</span></label>
+                <input id="vAtziriRate" type="number" step="1" min="1" max="100" value="95" oninput="updateVaalCalc()" />
+              </div>
+              <div class="field">
+                <label for="vCrystal"><span>Crystallised Corruption (div)</span><span>EV/Cycle 0.30</span></label>
+                <input id="vCrystal" type="number" step="0.2" min="0" value="1.6" oninput="updateVaalCalc()" />
+              </div>
+              <div class="field">
+                <label for="vArch"><span>Architect's Orb (div)</span><span>EV/Cycle 0.25</span></label>
+                <input id="vArch" type="number" step="0.1" min="0" value="0.9" oninput="updateVaalCalc()" />
+              </div>
+              <div class="field">
+                <label for="vLineage"><span>Atziri's Communion (div)</span><span>Drop Rate 12%</span></label>
+                <input id="vLineage" type="number" step="0.5" min="0" value="5.5" oninput="updateVaalCalc()" />
+              </div>
+              <div class="field">
+                <label for="vMisc"><span>Thesis / Infuser / Other (ex)</span><span>Avg/Cycle</span></label>
+                <input id="vMisc" type="number" step="10" min="0" value="160" oninput="updateVaalCalc()" />
+              </div>
+            </div>
+          </div>
+
+          <div class="result-box">
+            <span class="sec-eyebrow" style="margin:0;">Estimated Hourly Profit</span>
+            <div class="result-hero" id="vDivHr">0.00 div/hr</div>
+            <div class="result-sub" id="vExHr">≈ 0 ex/hr net</div>
+            <div class="stat-row"><span>Gross Revenue / Cycle</span><span id="vGross">0.00 div</span></div>
+            <div class="stat-row"><span>Entry Cost / Cycle</span><span id="vCostDiv">0.00 div</span></div>
+            <div class="stat-row pos"><span>Net EV / Cycle</span><span id="vNetCycle">0.00 div</span></div>
+            <div class="stat-row"><span>Lineage Support EV Share</span><span id="vLinShare">0%</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="drops">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">03 · Verified Live Catalog 1.0</div>
+            <h2>Incursion Currencies &amp; Atziri Lineage Drops</h2>
+            <p class="sec-desc">Verified against <code>data/live-catalog-1.0.json</code> (Conquerors of Wraeclast 1.0).</p>
+          </div>
+          <span class="prov prov-live">Catalog Verified</span>
+        </div>
+        <div class="grid-3">
+          <div class="panel panel-ame">
+            <h3>Core Incursion Orbs</h3>
+            <ul>
+              <li><strong>Crystallised Corruption</strong></li>
+              <li><strong>Architect's Orb</strong></li>
+              <li><strong>Vaal Cultivation Orb</strong></li>
+              <li><strong>Core Destabiliser</strong></li>
+              <li><strong>Orb of Extraction</strong></li>
+              <li><strong>Ancient Infuser</strong> &amp; <strong>Vaal Siphoner</strong></li>
+            </ul>
+          </div>
+          <div class="panel panel-crim">
+            <h3>Architect Thesis Items</h3>
+            <ul>
+              <li><strong>Citaqualotl's Thesis</strong></li>
+              <li><strong>Guatelitzi's Thesis</strong></li>
+              <li><strong>Jiquani's Thesis</strong></li>
+              <li><strong>Quipolatl's Thesis</strong></li>
+            </ul>
+          </div>
+          <div class="panel">
+            <h3>Atziri Lineage Supports</h3>
+            <ul>
+              <li><strong>Atziri's Communion</strong> — Flagship high-value Lineage Support.</li>
+              <li><strong>Atziri's Allure</strong></li>
+              <li><strong>Atziri's Impatience</strong></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="trade">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">04 · Direct Market Links</div>
+            <h2>Trade2 &amp; Currency Exchange</h2>
+          </div>
+          <span class="prov prov-ame">Trade2 Live</span>
+        </div>
+        <div class="grid-3" id="vTradeGrid"></div>
+      </div>
+    </section>
+
+    <section id="checklist">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">05 · Persisted Readiness</div>
+            <h2>Vaal Temple Pre-Cycle Checklist</h2>
+          </div>
+          <button type="button" class="btn btn-ghost" onclick="resetVaalChecks()">Reset Checklist</button>
+        </div>
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;font-size:0.84rem;color:var(--ash);">
+            <span>Readiness Progress</span>
+            <span class="mono" id="vCheckCount">0 / 6 complete</span>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" id="vCheckFill"></div></div>
+          <div class="check-list" id="vCheckList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Exile-MCP Field Manual · Vaal Temple / Atziri Rush (PoE 2 1.0 / 1.0.1)</span>
+    <span><a href="/farming/">← All Farming Manuals</a> · <a href="/regex/">Regex Builder</a></span>
+  </footer>
+
+  <script>
+    const ROWS = 5, COLS = 7;
+    const CYCLE_ORDER = ['empty', 'spine', 'xipocado', 'filler', 'atziri'];
+    let gridState = Array.from({ length: ROWS }, () => Array(COLS).fill('empty'));
+    const ENTRANCE = [4, 3];
+
+    function setCell(r, c, kind) {
+      if (r === ENTRANCE[0] && c === ENTRANCE[1]) return;
+      gridState[r][c] = kind;
+    }
+
+    function applyPreset(name, btn) {
+      if (btn) {
+        btn.parentElement.querySelectorAll('.chip-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      }
+      gridState = Array.from({ length: ROWS }, () => Array(COLS).fill('empty'));
+      gridState[ENTRANCE[0]][ENTRANCE[1]] = 'entrance';
+      if (name === 'sausage') {
+        setCell(3, 3, 'spine');
+        setCell(2, 3, 'xipocado');
+        setCell(1, 3, 'spine');
+        setCell(0, 3, 'atziri');
+      } else if (name === 'branching') {
+        setCell(3, 3, 'spine'); setCell(3, 2, 'filler'); setCell(3, 4, 'filler');
+        setCell(2, 3, 'xipocado'); setCell(2, 2, 'filler'); setCell(2, 1, 'filler'); setCell(2, 4, 'filler');
+        setCell(1, 3, 'spine'); setCell(1, 4, 'filler');
+        setCell(0, 3, 'atziri');
+      } else if (name === 'xipo') {
+        setCell(3, 3, 'spine');
+        setCell(2, 3, 'xipocado');
+      }
+      renderGrid();
+    }
+
+    function clickCell(r, c) {
+      if (r === ENTRANCE[0] && c === ENTRANCE[1]) return;
+      const cur = gridState[r][c];
+      const next = CYCLE_ORDER[(CYCLE_ORDER.indexOf(cur) + 1) % CYCLE_ORDER.length];
+      gridState[r][c] = next;
+      renderGrid();
+    }
+
+    function renderGrid() {
+      const labels = { empty: '·', entrance: 'IN', spine: 'SPINE', xipocado: 'XIPO\n75+', atziri: 'ATZIRI', filler: 'SIDE' };
+      let html = '';
+      let spine = 0, filler = 0, xipo = 0, atziri = 0;
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const k = gridState[r][c];
+          if (k === 'spine') spine++;
+          if (k === 'filler') filler++;
+          if (k === 'xipocado') xipo++;
+          if (k === 'atziri') atziri++;
+          html += `<button type="button" class="t-cell" data-kind="${k}" onclick="clickCell(${r},${c})">${labels[k].replace('\n', '<br>')}</button>`;
+        }
+      }
+      document.getElementById('templeGrid').innerHTML = html;
+
+      const core = spine + xipo + atziri;
+      const total = Math.max(1, core + filler);
+      const purity = Math.round((core / total) * 100);
+      const wasteSec = filler * 42;
+      const estSec = Math.max(120, 110 + spine * 32 + xipo * 55 + atziri * 85 + wasteSec);
+      const cyclesHr = Math.min(20, 3600 / estSec);
+
+      document.getElementById('gSpine').textContent = spine;
+      document.getElementById('gFiller').textContent = filler;
+      document.getElementById('gPurity').textContent = purity + '%';
+      document.getElementById('gXipo').textContent = xipo;
+      document.getElementById('gAtziri').textContent = atziri > 0 ? 'Yes (' + atziri + ')' : 'No';
+      document.getElementById('gWaste').textContent = wasteSec + ' sec';
+      document.getElementById('gCyclesHr').textContent = cyclesHr.toFixed(1) + ' / hr';
+      document.getElementById('gTimeSub').textContent = '≈ ' + Math.round(estSec / 60 * 10) / 10 + ' min per full cycle';
+
+      const gradeEl = document.getElementById('gGrade');
+      const adviceEl = document.getElementById('gAdvice');
+      if (filler === 0 && atziri > 0 && xipo > 0) {
+        gradeEl.textContent = 'OPTIMAL SAUSAGE';
+        gradeEl.className = 'prov prov-live';
+        adviceEl.textContent = 'Textbook straight spine directly to Xipocado (lv 75+) and Atziri. Maximum cycles/hr.';
+      } else if (filler >= 3) {
+        gradeEl.textContent = 'BLOATED';
+        gradeEl.className = 'prov prov-warn';
+        adviceEl.textContent = 'Too many side filler rooms cost +' + wasteSec + ' sec every cycle. Prune side branches.';
+      } else if (atziri === 0 && xipo > 0) {
+        gradeEl.textContent = 'XIPO RESET';
+        gradeEl.className = 'prov prov-ame';
+        adviceEl.textContent = 'Ultra-fast Architect snipe route. High volume but skips Atziri Lineage Support drops.';
+      } else {
+        gradeEl.textContent = 'SUB-OPTIMAL';
+        gradeEl.className = 'prov prov-crim';
+        adviceEl.textContent = 'Keep Xipocado (lv 75+) and Atziri connected with zero unnecessary side detours.';
+      }
+
+      document.getElementById('vCycles').value = cyclesHr.toFixed(1);
+      updateVaalCalc();
+    }
+
+    function updateVaalCalc() {
+      const cycles = Number(document.getElementById('vCycles').value) || 1;
+      const exRate = Math.max(1, Number(document.getElementById('vExRate').value) || 340);
+      const costDiv = (Number(document.getElementById('vCost').value) || 0) / exRate;
+      const win = Math.min(100, Math.max(0, Number(document.getElementById('vAtziriRate').value) || 0)) / 100;
+      const pCrystal = Number(document.getElementById('vCrystal').value) || 0;
+      const pArch = Number(document.getElementById('vArch').value) || 0;
+      const pLin = Number(document.getElementById('vLineage').value) || 0;
+      const miscDiv = (Number(document.getElementById('vMisc').value) || 0) / exRate;
+
+      const linEv = pLin * 0.12 * win;
+      const gross = pCrystal * 0.30 + pArch * 0.25 + linEv + miscDiv;
+      const net = gross - costDiv;
+      const divHr = net * cycles;
+
+      document.getElementById('vDivHr').textContent = divHr.toFixed(2) + ' div/hr';
+      document.getElementById('vExHr').textContent = '≈ ' + Math.round(divHr * exRate).toLocaleString() + ' ex/hr net';
+      document.getElementById('vGross').textContent = gross.toFixed(2) + ' div';
+      document.getElementById('vCostDiv').textContent = costDiv.toFixed(2) + ' div';
+      document.getElementById('vNetCycle').textContent = (net >= 0 ? '+' : '') + net.toFixed(2) + ' div';
+      document.getElementById('vLinShare').textContent = gross > 0 ? Math.round((linEv / gross) * 100) + '%' : '0%';
+    }
+
+    const TRADE_BASE = 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast';
+    const TRADES = [
+      { title: 'Crystallised Corruption', desc: 'Benchmark live Incursion corruption currency.', url: TRADE_BASE, cls: '' },
+      { title: "Architect's Orb", desc: 'High-liquidity drop from Temple Architect rooms.', url: TRADE_BASE, cls: 'crim' },
+      { title: "Atziri's Communion", desc: 'Flagship Atziri Lineage Support gem.', url: TRADE_BASE, cls: 'crim' },
+      { title: 'Vaal Cultivation Orb', desc: 'Track bulk crafting demand for Vaal orbs.', url: TRADE_BASE, cls: '' },
+      { title: 'Thesis Items (4 Architects)', desc: 'Price-check Citaqualotl / Guatelitzi / Jiquani / Quipolatl.', url: TRADE_BASE, cls: '' },
+      { title: 'Currency Exchange (div / ex)', desc: 'Convert bulk drops cleanly.', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast', cls: 'crim' }
+    ];
+    document.getElementById('vTradeGrid').innerHTML = TRADES.map(t => `
+      <div class="trade-card">
+        <div><h4>${t.title}</h4><p>${t.desc}</p></div>
+        <a class="trade-link ${t.cls}" href="${t.url}" target="_blank" rel="noopener noreferrer">
+          <span>Open Trade2</span><span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    `).join('');
+
+    const V_KEY = 'exile_vaal_temple_checklist_v1';
+    const V_ITEMS = [
+      { id: 'xipo', title: 'Xipocado room verified lv 75+', desc: 'Lower level spawns drop dead loot pools.' },
+      { id: 'spine', title: 'Zero side-filler rooms added', desc: 'Maintain straight-sausage spine for maximum cycles/hr.' },
+      { id: 'chaos', title: 'Chaos & Elemental resistances capped', desc: 'Atziri flame/bleed bursts punish undercapped builds.' },
+      { id: 'burst', title: 'Single-target swap ready for Atziri', desc: 'Shortens Apex fight phases and raises clear rate.' },
+      { id: 'thesis', title: 'Loot filter highlights Thesis & Lineage', desc: 'Never miss Atziri\'s Communion or Crystallised Corruption.' },
+      { id: 'dump', title: 'Dedicated dump tab cleared', desc: 'Batch-sell after 10 cycles instead of breaking rhythm.' }
+    ];
+    function getVC() { try { return JSON.parse(localStorage.getItem(V_KEY) || '{}'); } catch { return {}; } }
+    function setVC(s) { try { localStorage.setItem(V_KEY, JSON.stringify(s)); } catch {} }
+    function toggleV(id) { const s = getVC(); s[id] = !s[id]; setVC(s); renderVC(); }
+    function resetVaalChecks() { setVC({}); renderVC(); }
+    function renderVC() {
+      const s = getVC(); let done = 0;
+      document.getElementById('vCheckList').innerHTML = V_ITEMS.map(it => {
+        const ok = !!s[it.id]; if (ok) done++;
+        return `<label class="check-item ${ok ? 'done' : ''}"><input type="checkbox" ${ok ? 'checked' : ''} onchange="toggleV('${it.id}')" /><div><strong>${it.title}</strong><span>${it.desc}</span></div></label>`;
+      }).join('');
+      document.getElementById('vCheckCount').textContent = done + ' / ' + V_ITEMS.length + ' complete';
+      document.getElementById('vCheckFill').style.width = Math.round((done / V_ITEMS.length) * 100) + '%';
+    }
+
+    applyPreset('sausage');
+    renderVC();
+  </script>
+</body>
+</html>

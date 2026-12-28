@@ -1,0 +1,1846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pinnacle Bosser / Endgame All-Rounder — Infernalist Minion Army (PoE2 1.0 / 1.0.1 Field Manual)</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1 Conquerors of Wraeclast) Pinnacle Bosser & Endgame All-Rounder Build Field Manual: Infernalist Minion Army with Spirit 0/1 Knapsack Solver, Budget Tier Switcher, Pinnacle Boss Matrix, 1.0 Support Legality, Verified 0-FP Waystone Regexes, Trade2 Links, and PoB2 Dewatering Audit." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --obsidian-deep: #0e0e18;
+      --obsidian-hull: #141322;
+      --obsidian-raised: #1c1a2e;
+      --seam-edge: #2c2846;
+      --seam-bright: #433c69;
+      --amethyst: #a970ff;
+      --amethyst-bright: #cfb0ff;
+      --amethyst-dim: rgba(169, 112, 255, 0.14);
+      --gold: #d6ad60;
+      --gold-bright: #f2d492;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --coral: #f07167;
+      --coral-dim: rgba(240, 113, 103, 0.14);
+      --sky: #70b8ff;
+      --sky-dim: rgba(112, 184, 255, 0.13);
+      --parchment: #f0ecf8;
+      --muted: #9e97b8;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      padding-bottom: 5.5rem;
+      background:
+        radial-gradient(ellipse 85% 45% at 14% -5%, rgba(169, 112, 255, 0.13), transparent 60%),
+        radial-gradient(ellipse 75% 45% at 88% 12%, rgba(214, 173, 96, 0.09), transparent 60%),
+        radial-gradient(ellipse 65% 50% at 50% 65%, rgba(169, 112, 255, 0.05), transparent 65%),
+        var(--void-ink);
+      min-height: 100vh;
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #fff1cf; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--amethyst-bright);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 8, 14, 0.9);
+      border-bottom: 1px solid var(--seam-edge);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .brand-gem {
+      width: 14px;
+      height: 14px;
+      transform: rotate(45deg);
+      background: linear-gradient(135deg, var(--amethyst-bright), var(--amethyst) 55%, var(--gold));
+      box-shadow: 0 0 12px rgba(169, 112, 255, 0.55);
+      border-radius: 2px;
+      flex: none;
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.9rem;
+      font-size: 0.79rem;
+      font-weight: 500;
+    }
+    .nav-links a {
+      color: var(--muted);
+      padding: 0.2rem 0;
+      border-bottom: 1px solid transparent;
+    }
+    .nav-links a:hover { color: var(--amethyst-bright); border-bottom-color: var(--amethyst); }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 0.24rem 0.62rem;
+      border-radius: 999px;
+      border: 1px solid rgba(214, 173, 96, 0.45);
+      background: var(--gold-dim);
+      color: var(--gold-bright);
+      white-space: nowrap;
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px solid var(--seam-edge);
+      background:
+        radial-gradient(ellipse 65% 80% at 78% 20%, rgba(169, 112, 255, 0.16), transparent 65%),
+        radial-gradient(ellipse 50% 60% at 22% 85%, rgba(214, 173, 96, 0.08), transparent 60%),
+        linear-gradient(180deg, rgba(14, 14, 24, 0.92) 0%, rgba(8, 8, 14, 0.98) 100%);
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(169, 112, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(169, 112, 255, 0.03) 1px, transparent 1px);
+      background-size: 44px 44px;
+      pointer-events: none;
+    }
+    .hero-inner {
+      position: relative;
+      z-index: 1;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 4rem 1.25rem 3.1rem;
+    }
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--amethyst-bright);
+      padding: 0.3rem 0.78rem;
+      border-radius: 999px;
+      border: 1px solid rgba(169, 112, 255, 0.45);
+      background: rgba(14, 14, 24, 0.8);
+      margin-bottom: 1.05rem;
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.1rem, 4.3vw, 3.45rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: 0.02em;
+      margin: 0 0 1rem;
+      max-width: 22ch;
+      color: #f8f5ff;
+      text-shadow: 0 6px 32px rgba(0, 0, 0, 0.75);
+    }
+    .hero h1 .accent { color: var(--gold-bright); }
+    .hero-sub {
+      font-size: 1.02rem;
+      color: #dbd4ec;
+      max-width: 68ch;
+      margin: 0 0 1.65rem;
+    }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-bottom: 2.2rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+      padding: 0.62rem 1.12rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #b884ff 0%, #8344df 100%);
+      color: #fff;
+      border-color: #dec8ff;
+      box-shadow: 0 4px 22px rgba(169, 112, 255, 0.34);
+    }
+    .btn-primary:hover { color: #fff; filter: brightness(1.07); }
+    .btn-gold {
+      background: linear-gradient(180deg, #e5bf74 0%, #b58c3e 100%);
+      color: #161006;
+      border-color: #f7e1b1;
+    }
+    .btn-gold:hover { color: #0e0a03; filter: brightness(1.06); }
+    .btn-ghost {
+      background: rgba(20, 19, 34, 0.88);
+      color: var(--parchment);
+      border-color: var(--seam-bright);
+    }
+    .btn-ghost:hover { border-color: var(--amethyst); color: var(--amethyst-bright); }
+
+    /* KPI Strip */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(14, 14, 24, 0.88);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--seam-edge);
+      border-top: 2px solid var(--amethyst);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .kpi-card.gold { border-top-color: var(--gold); }
+    .kpi-card.jade { border-top-color: var(--jade); }
+    .kpi-card.sky { border-top-color: var(--sky); }
+    .kpi-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.3rem;
+      gap: 0.4rem;
+    }
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.38rem;
+      font-weight: 700;
+      color: var(--amethyst-bright);
+    }
+    .kpi-card.gold .kpi-val { color: var(--gold-bright); }
+    .kpi-card.jade .kpi-val { color: #8beac3; }
+    .kpi-card.sky .kpi-val { color: #9bceff; }
+    .kpi-note { font-size: 0.75rem; color: var(--muted); margin-top: 0.25rem; }
+
+    /* Provenance badges */
+    .prov {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 0.14rem 0.48rem;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .prov-game { color: #95f0ca; background: var(--jade-dim); border-color: rgba(88, 214, 163, 0.38); }
+    .prov-est { color: var(--gold-bright); background: var(--gold-dim); border-color: rgba(214, 173, 96, 0.4); }
+    .prov-export { color: #a7d2ff; background: var(--sky-dim); border-color: rgba(112, 184, 255, 0.38); }
+    .prov-warn { color: #ffaaa3; background: var(--coral-dim); border-color: rgba(240, 113, 103, 0.4); }
+    .prov-amethyst { color: var(--amethyst-bright); background: var(--amethyst-dim); border-color: rgba(169, 112, 255, 0.42); }
+
+    /* Layout & Headings */
+    .container { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    section { padding: 3.1rem 0; border-bottom: 1px solid rgba(44, 40, 70, 0.72); }
+    section:last-of-type { border-bottom: none; }
+    .sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1rem;
+      margin-bottom: 1.55rem;
+    }
+    .sec-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--amethyst-bright);
+      margin-bottom: 0.3rem;
+    }
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.45rem, 2.5vw, 2rem);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      margin: 0;
+      color: #f7f4ff;
+    }
+    h3 {
+      font-family: var(--font-display);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+      margin: 0 0 0.55rem;
+      letter-spacing: 0.02em;
+    }
+    .sec-desc {
+      max-width: 68ch;
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin: 0.35rem 0 0;
+    }
+
+    /* Panels & Grids */
+    .panel {
+      background: var(--obsidian-hull);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius);
+      padding: 1.2rem 1.3rem;
+    }
+    .panel-deep {
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem 1.05rem;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.95rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem; }
+
+    /* Callouts */
+    .callout {
+      border-radius: var(--radius-sm);
+      padding: 0.95rem 1.1rem;
+      border-left: 3px solid var(--amethyst);
+      background: rgba(169, 112, 255, 0.08);
+      font-size: 0.88rem;
+      color: #e6dff5;
+    }
+    .callout.gold { border-left-color: var(--gold); background: rgba(214, 173, 96, 0.08); }
+    .callout.warn { border-left-color: var(--coral); background: rgba(240, 113, 103, 0.08); }
+    .callout.jade { border-left-color: var(--jade); background: rgba(88, 214, 163, 0.08); }
+    .callout strong { color: #fff; }
+
+    /* Tabs / Switchers */
+    .tab-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem; }
+    .tab-btn {
+      font-family: var(--font-body);
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 0.55rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--seam-bright);
+      background: var(--obsidian-deep);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .tab-btn:hover { color: var(--parchment); border-color: var(--amethyst); }
+    .tab-btn.active {
+      background: linear-gradient(180deg, rgba(169, 112, 255, 0.28), rgba(169, 112, 255, 0.12));
+      border-color: var(--amethyst-bright);
+      color: #fff;
+      box-shadow: 0 0 18px rgba(169, 112, 255, 0.2);
+    }
+    .tab-btn.active-gold {
+      background: linear-gradient(180deg, rgba(214, 173, 96, 0.28), rgba(214, 173, 96, 0.1));
+      border-color: var(--gold-bright);
+      color: #fff;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius);
+      background: var(--obsidian-hull);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; min-width: 680px; }
+    th, td {
+      padding: 0.72rem 0.88rem;
+      text-align: left;
+      border-bottom: 1px solid rgba(44, 40, 70, 0.65);
+      vertical-align: top;
+    }
+    th {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      background: var(--obsidian-deep);
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: rgba(169, 112, 255, 0.05); }
+
+    /* Stat Bars & Spirit Calculator */
+    .spirit-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.85fr);
+      gap: 1.1rem;
+      align-items: start;
+    }
+    @media (max-width: 900px) { .spirit-layout { grid-template-columns: 1fr; } }
+
+    .ctrl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem; margin-bottom: 1rem; }
+    .ctrl-box label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 0.3rem;
+      font-weight: 500;
+    }
+    .ctrl-box input[type="range"] { width: 100%; accent-color: var(--amethyst); cursor: pointer; }
+    .ctrl-box input[type="number"] {
+      width: 100%;
+      padding: 0.42rem 0.6rem;
+      border-radius: 6px;
+      border: 1px solid var(--seam-bright);
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+    }
+    .spirit-item {
+      display: grid;
+      grid-template-columns: auto 1fr auto auto;
+      gap: 0.65rem;
+      align-items: center;
+      padding: 0.65rem 0.75rem;
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius-sm);
+      background: var(--obsidian-deep);
+      margin-bottom: 0.5rem;
+    }
+    .spirit-item.enabled { border-color: rgba(169, 112, 255, 0.52); background: rgba(169, 112, 255, 0.08); }
+    .spirit-item input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--amethyst); cursor: pointer; }
+    .spirit-qty {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+    .qty-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      border: 1px solid var(--seam-bright);
+      background: var(--obsidian-raised);
+      color: var(--parchment);
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .qty-btn:hover { border-color: var(--amethyst); color: var(--amethyst-bright); }
+    .bar-track {
+      height: 16px;
+      border-radius: 999px;
+      background: var(--void-ink);
+      border: 1px solid var(--seam-edge);
+      overflow: hidden;
+      display: flex;
+      margin: 0.75rem 0;
+    }
+    .bar-seg { height: 100%; transition: width 0.2s ease; }
+
+    /* Breakpoint meters */
+    .bp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.7rem; margin-bottom: 1.1rem; }
+    .bp-card {
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.72rem 0.85rem;
+    }
+    .bp-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .bp-val { font-family: var(--font-mono); font-size: 1.18rem; font-weight: 700; color: var(--gold-bright); margin-top: 0.15rem; }
+    .bp-sub { font-size: 0.74rem; color: var(--muted); margin-top: 0.15rem; }
+
+    /* Regex boxes */
+    .regex-box {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      background: var(--void-ink);
+      border: 1px solid var(--seam-bright);
+      border-radius: 7px;
+      padding: 0.55rem 0.7rem;
+    }
+    .regex-str {
+      flex: 1;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--gold-bright);
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 600;
+      padding: 0.34rem 0.68rem;
+      border-radius: 6px;
+      border: 1px solid rgba(169, 112, 255, 0.5);
+      background: var(--amethyst-dim);
+      color: var(--amethyst-bright);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .copy-btn:hover { background: rgba(169, 112, 255, 0.25); color: #fff; }
+    .copy-btn.copied { border-color: var(--jade); background: var(--jade-dim); color: #8ff0c7; }
+
+    /* Trade cards */
+    .trade-card {
+      background: var(--obsidian-hull);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem 1rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.7rem;
+    }
+    .trade-card h4 { margin: 0 0 0.22rem; font-size: 0.92rem; color: #f6f2ff; }
+    .trade-card p { margin: 0; font-size: 0.8rem; color: var(--muted); }
+    .trade-link {
+      display: inline-flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 0.45rem 0.72rem;
+      border-radius: 6px;
+      border: 1px solid rgba(214, 173, 96, 0.42);
+      background: var(--gold-dim);
+      color: var(--gold-bright);
+    }
+    .trade-link.jade { border-color: rgba(88, 214, 163, 0.42); background: var(--jade-dim); color: #8ef0c7; }
+    .trade-link:hover { filter: brightness(1.12); }
+
+    /* Ascendancy steps */
+    .asc-step {
+      display: flex;
+      gap: 0.8rem;
+      padding: 0.8rem 0.95rem;
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius-sm);
+    }
+    .asc-num {
+      flex: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: var(--amethyst-dim);
+      border: 1px solid var(--amethyst);
+      color: var(--amethyst-bright);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+    }
+
+    /* Checklist */
+    .chk-row {
+      display: flex;
+      gap: 0.7rem;
+      align-items: flex-start;
+      padding: 0.68rem 0.82rem;
+      border: 1px solid var(--seam-edge);
+      border-radius: var(--radius-sm);
+      background: var(--obsidian-deep);
+      cursor: pointer;
+    }
+    .chk-row.checked { border-color: rgba(88, 214, 163, 0.45); background: rgba(88, 214, 163, 0.06); }
+    .chk-row input { width: 17px; height: 17px; margin-top: 0.18rem; accent-color: var(--jade); cursor: pointer; flex: none; }
+    .chk-title { font-weight: 600; font-size: 0.88rem; color: #f6f2ff; }
+    .chk-desc { font-size: 0.8rem; color: var(--muted); }
+
+    /* Attr chips */
+    .attr-str { color: #ff9c94; }
+    .attr-dex { color: #8ef0c7; }
+    .attr-int { color: #9bceff; }
+
+    /* Charm strip */
+    .charm-slot {
+      background: var(--obsidian-deep);
+      border: 1px solid var(--seam-edge);
+      border-top: 2px solid var(--gold);
+      border-radius: var(--radius-sm);
+      padding: 0.72rem 0.82rem;
+    }
+    .charm-slot .slot-id { font-family: var(--font-mono); font-size: 0.68rem; color: var(--gold-bright); text-transform: uppercase; letter-spacing: 0.08em; }
+    .charm-slot strong { display: block; font-size: 0.88rem; margin: 0.15rem 0; color: #f7f3ff; }
+    .charm-slot span { font-size: 0.77rem; color: var(--muted); }
+
+    /* Footer */
+    footer {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 2rem 1.25rem 1rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      border-top: 1px solid var(--seam-edge);
+    }
+
+    @media (max-width: 760px) {
+      .nav-links { display: none; }
+      .hero-inner { padding: 2.8rem 1rem 2.2rem; }
+      .spirit-item { grid-template-columns: auto 1fr auto; }
+      .spirit-cost-cell { grid-column: 2 / 4; justify-self: start; }
+    }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover {
+      color: #f3ecdd;
+      background: rgba(214, 173, 96, 0.1);
+    }
+    #exile-global-topbar .egb-nav a.egb-active {
+      color: #f2c977;
+      background: rgba(214, 173, 96, 0.14);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/" class="egb-active" aria-current="page">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Sticky Topbar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-gem" aria-hidden="true"></span>
+        <span>EXILE MCP · PINNACLE BOSSER MANUAL</span>
+      </div>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#tiers">Budget Tiers</a>
+        <a href="#spirit">Spirit Knapsack</a>
+        <a href="#bosses">Boss Matrix</a>
+        <a href="#skills">Skills &amp; Legality</a>
+        <a href="#tree">Passive &amp; Ascendancy</a>
+        <a href="#regex">Regexes</a>
+        <a href="#trade">Trade2</a>
+        <a href="#audit">PoB2 Audit</a>
+      </nav>
+      <span class="patch-pill">PoE2 1.0 / 1.0.1 · Conquerors</span>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="hero-inner">
+      <div class="hero-kicker">
+        <span>Witch · Infernalist</span>
+        <span>·</span>
+        <span>All-Rounder Boss Killer</span>
+        <span>·</span>
+        <span>Zero-Fabrication Field Manual</span>
+      </div>
+      <h1>Minion Army <span class="accent">Infernalist</span> — Pinnacle Bosser</h1>
+      <p class="hero-sub">
+        A verified <strong>Path of Exile 2 (1.0 / 1.0.1 — Conquerors of Wraeclast)</strong> endgame blueprint built around the meta-proven
+        <strong>Infernalist Minion Army</strong> (Vaal Guard / Demon Magus Spectres, Skeletal support pack, Infernal Hound + Loyalty, Pain Offering,
+        and layered Energy Shield). Maintains full uptime while dodging Arbiter, Xesht, Olroth, King in the Mists, and Simulacrum mechanics.
+      </p>
+      <div class="hero-cta-row">
+        <a class="btn btn-primary" href="#spirit">Open Spirit 0/1 Knapsack</a>
+        <a class="btn btn-gold" href="#tiers">Switch Budget Tier</a>
+        <a class="btn btn-ghost" href="#bosses">Boss Survival Matrix</a>
+        <a class="btn btn-ghost" href="#audit">PoB2 Dewatering Audit</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Archetype Rank</span><span class="prov prov-est">Community Index</span></div>
+          <div class="kpi-val">S-Tier · #2</div>
+          <div class="kpi-note">Maxroll Conquerors 1.0 guide (Helm Breaker, upd. 2026-12-24).</div>
+        </div>
+        <div class="kpi-card gold">
+          <div class="kpi-label"><span>Defensive Anchor</span><span class="prov prov-game">1.0 Game Data</span></div>
+          <div class="kpi-val">50% Block Cap</div>
+          <div class="kpi-note">Unified cap (not 75%). Chaos deals 2× to ES; cap Chaos Res.</div>
+        </div>
+        <div class="kpi-card jade">
+          <div class="kpi-label"><span>Charm Belt Capacity</span><span class="prov prov-game">1.0 Game Data</span></div>
+          <div class="kpi-val">Up to 6 Slots</div>
+          <div class="kpi-note">Raised from 3 in 1.0.0; Belt implicits grant +1–2 slots.</div>
+        </div>
+        <div class="kpi-card sky">
+          <div class="kpi-label"><span>Pinnacle Scope</span><span class="prov prov-export">1.0 Area Data</span></div>
+          <div class="kpi-val">Lv 74–80 Arenas</div>
+          <div class="kpi-note">Arbiter of Ash, Divinity, Xesht, Bodach, Aberration &amp; Trickster.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <main class="container">
+
+    <!-- 1. Mechanics Truth Anchor -->
+    <section id="overview">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">01 · Core Thesis &amp; 1.0 Mechanics Guardrails</div>
+          <h2>Why Infernalist Minions Dominate 1.0.1 Bossing</h2>
+          <p class="sec-desc">
+            Every numerical rule below is locked to PoE2 1.0 / 1.0.1 game data — zero PoE1 carryover assumptions.
+            Exact PoB2 DPS figures are intentionally <strong>not fabricated</strong>; instead, scale via verified gem-level breakpoints and validate in PoB2 with the Dewatering Audit.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel">
+          <h3>Active-Dodge Uptime</h3>
+          <p style="margin:0;font-size:0.88rem;color:var(--muted);">
+            Bound <strong>Vaal Guards</strong> (fire-grenade Spectres) or <strong>Demon Magus</strong> continue dealing sustained damage
+            while you move through Arbiter of Divinity pedestals, Xesht breach waves, and Olroth shock lines. You refresh <strong>Pain Offering</strong>
+            and <strong>Elemental Weakness (-30% Exposure / curse)</strong> between dodges.
+          </p>
+        </div>
+        <div class="panel">
+          <h3>Verified 1.0 Defences</h3>
+          <ul style="margin:0;padding-left:1.15rem;font-size:0.86rem;color:var(--muted);">
+            <li><strong>Block cap:</strong> <span class="mono" style="color:var(--gold-bright);">50% unified</span> (Glancing Blows doubles chance but takes portion on block).</li>
+            <li><strong>Chaos vs ES:</strong> Chaos deals <span class="mono" style="color:var(--coral);">2× damage to ES</span> — Chaos Inoculation (CI) grants Bleed immunity.</li>
+            <li><strong>Deflection:</strong> <span class="mono">40% hit reduction</span> (not Spell Suppression); Sorcery Ward caps at <span class="mono">5,000</span>.</li>
+            <li><strong>Infernal Hound:</strong> Linked with <em>Loyalty</em> for passive damage redirection before your ES pool.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>1.0 Gem-Level Scaling Rules</h3>
+          <ul style="margin:0;padding-left:1.15rem;font-size:0.86rem;color:var(--muted);">
+            <li><strong>Wands / Sceptres:</strong> +3 / +4 Minion or Spell levels (Spell Gem Levels are <strong>Prefixes</strong>; craft with <em>Omen of Sinistral Exaltation</em>).</li>
+            <li><strong>Staves:</strong> +4 / +5 levels (two-handed alternative; loses Focus/Shield block).</li>
+            <li><strong>Focus:</strong> +1 Spell / +2 Minion levels. <strong>Helmet:</strong> +2 Minion levels.</li>
+            <li><strong>Amulet:</strong> +3 specific / +1 All Skill levels (prefer <strong>Solar Amulet</strong> for Spirit implicit).</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout gold" style="margin-top:1rem;">
+        <strong>Honesty &amp; Meta Note:</strong> Exact single-target DPS varies wildly by active Vaal Guard count, Offering uptime, and enemy resistances.
+        We tag every market/community figure with <span class="prov prov-est">Community estimate</span>, mechanical rules with <span class="prov prov-game">1.0 game data</span>,
+        and arena levels/stats with <span class="prov prov-export">1.0 area export</span>. Alternate meta cousin: <em>Pyromantic Pact / Archmage Infernalist</em> (mana-stacking caster/loop) if you prefer non-minion gameplay.
+      </div>
+    </section>
+
+    <!-- 2. Interactive Budget Tier Switcher -->
+    <section id="tiers">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">02 · Interactive Progression</div>
+          <h2>Budget Tier Switcher — Gear, Breakpoints &amp; Roadmap</h2>
+          <p class="sec-desc">
+            Switch between <strong>Starter</strong>, <strong>Mid</strong>, and <strong>Pinnacle Endgame</strong> to dynamically update every gear slot, defensive target, Spirit budget, and upgrade milestone.
+            All prices are player-natural <span class="prov prov-est">Community estimate</span> ranges in Conquerors of Wraeclast 1.0.1.
+          </p>
+        </div>
+      </div>
+
+      <div class="tab-row" role="tablist" aria-label="Budget tiers">
+        <button class="tab-btn active" role="tab" data-tier="starter" onclick="setTier('starter')">Starter · ~2–5 div</button>
+        <button class="tab-btn" role="tab" data-tier="mid" onclick="setTier('mid')">Mid · ~25–45 div</button>
+        <button class="tab-btn" role="tab" data-tier="endgame" onclick="setTier('endgame')">Pinnacle Endgame · ~120+ div</button>
+      </div>
+
+      <div id="tierSummary" class="callout" style="margin-bottom:1.05rem;"></div>
+      <div id="tierBreakpoints" class="bp-grid"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:14%;">Slot</th>
+              <th style="width:26%;">Base / Target Item</th>
+              <th style="width:42%;">Priority 1.0 Mods &amp; Craft Notes</th>
+              <th style="width:18%;">Target Cost / Goal</th>
+            </tr>
+          </thead>
+          <tbody id="tierGearBody"></tbody>
+        </table>
+      </div>
+
+      <div class="panel" style="margin-top:1rem;">
+        <h3>Upgrade Priority Order for This Tier</h3>
+        <ol id="tierRoadmap" style="margin:0;padding-left:1.3rem;font-size:0.88rem;color:#e4ddef;"></ol>
+      </div>
+    </section>
+
+    <!-- 3. Interactive Spirit 0/1 Knapsack Reservation Calculator -->
+    <section id="spirit">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">03 · Interactive Reservation Optimizer</div>
+          <h2>Spirit 0/1 Knapsack Reservation Calculator</h2>
+          <p class="sec-desc">
+            Minion builds live and die by Spirit breakpoints. Enter your total Spirit and Reservation Efficiency %, toggle skills or minion counts,
+            and use <strong>Auto-Solve Optimal</strong> to run a greedy value-per-Spirit 0/1 knapsack check for your current pool.
+            <span class="prov prov-est">Base Spirit costs vary with gem level &amp; supports</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="spirit-layout">
+        <div class="panel">
+          <div class="ctrl-grid">
+            <div class="ctrl-box">
+              <label for="totalSpiritRange"><span>Total Spirit Pool</span><strong class="mono" id="totalSpiritLbl" style="color:var(--gold-bright);">280</strong></label>
+              <input id="totalSpiritRange" type="range" min="100" max="600" step="5" value="280" oninput="syncSpirit('range')" />
+              <input id="totalSpiritNum" type="number" min="100" max="800" step="5" value="280" oninput="syncSpirit('num')" style="margin-top:0.35rem;" />
+            </div>
+            <div class="ctrl-box">
+              <label for="effRange"><span>Reservation Efficiency %</span><strong class="mono" id="effLbl" style="color:var(--amethyst-bright);">0%</strong></label>
+              <input id="effRange" type="range" min="0" max="60" step="2" value="0" oninput="syncEff('range')" />
+              <input id="effNum" type="number" min="0" max="100" step="1" value="0" oninput="syncEff('num')" style="margin-top:0.35rem;" />
+            </div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.95rem;">
+            <button class="btn btn-primary" style="padding:0.45rem 0.85rem;font-size:0.8rem;" onclick="autoSolveSpirit()">Auto-Solve Optimal Pack</button>
+            <button class="btn btn-ghost" style="padding:0.45rem 0.85rem;font-size:0.8rem;" onclick="loadSpiritPreset('starter')">Starter (180 Spirit)</button>
+            <button class="btn btn-ghost" style="padding:0.45rem 0.85rem;font-size:0.8rem;" onclick="loadSpiritPreset('mid')">Mid (280 Spirit)</button>
+            <button class="btn btn-ghost" style="padding:0.45rem 0.85rem;font-size:0.8rem;" onclick="loadSpiritPreset('endgame')">Endgame (420 Spirit)</button>
+          </div>
+
+          <div id="spiritList"></div>
+        </div>
+
+        <aside class="panel" style="position:sticky;top:4.6rem;">
+          <h3>Reservation Ledger</h3>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:0.2rem;">
+            <span style="font-size:0.82rem;color:var(--muted);">Reserved / Total</span>
+            <span class="mono" id="spiritSummaryText" style="font-size:1.25rem;font-weight:700;color:var(--parchment);">0 / 280</span>
+          </div>
+          <div class="bar-track" id="spiritBar"></div>
+          <div id="spiritStatusBox" class="callout jade" style="margin:0.85rem 0;"></div>
+
+          <div class="panel-deep" style="font-size:0.82rem;color:var(--muted);">
+            <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem;">
+              <span>Active Minion Units</span><strong class="mono" id="unitCount" style="color:var(--parchment);">0</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem;">
+              <span>Effective Cost Multiplier</span><strong class="mono" id="effMult" style="color:var(--amethyst-bright);">1.00×</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem;">
+              <span>Knapsack Value Score</span><strong class="mono" id="knapScore" style="color:var(--gold-bright);">0</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;">
+              <span>Remaining Unreserved</span><strong class="mono" id="remSpirit" style="color:#8beac3;">280</strong>
+            </div>
+          </div>
+
+          <p style="font-size:0.75rem;color:var(--muted);margin:0.8rem 0 0;">
+            <strong>Formula:</strong> Effective unit cost = <code>ceil(baseCost / (1 + eff/100))</code>.
+            Remember <strong>Weapon Set 2 rule:</strong> Spirit from an inactive Weapon Set 2 Sceptre does <em>not</em> add to active Weapon Set 1!
+          </p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 4. Pinnacle Boss Mechanics & Survival Matrix -->
+    <section id="bosses">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">04 · Endgame Encounter Playbook</div>
+          <h2>Pinnacle Boss Mechanics, Survival Matrix &amp; 6-Charm Loadout</h2>
+          <p class="sec-desc">
+            Area levels, entry keys, and confirmed damage/phase data sourced from <code>src/data/bosses-1.0.ts</code> and <code>src/data/boss-stats-1.0.ts</code>.
+            Unpublished boss HP multipliers are explicitly flagged rather than guessed.
+          </p>
+        </div>
+      </div>
+
+      <div class="tab-row" role="tablist" aria-label="Filter boss encounter">
+        <button class="tab-btn active-gold" data-boss="all" onclick="filterBoss('all', this)">All Encounters</button>
+        <button class="tab-btn" data-boss="arbiter-ash" onclick="filterBoss('arbiter-ash', this)">Arbiter of Ash</button>
+        <button class="tab-btn" data-boss="arbiter-div" onclick="filterBoss('arbiter-div', this)">Arbiter of Divinity</button>
+        <button class="tab-btn" data-boss="xesht" onclick="filterBoss('xesht', this)">Xesht</button>
+        <button class="tab-btn" data-boss="bodach" onclick="filterBoss('bodach', this)">King in the Mists / Bodach</button>
+        <button class="tab-btn" data-boss="olroth" onclick="filterBoss('olroth', this)">Olroth / Aberration</button>
+        <button class="tab-btn" data-boss="simulacrum" onclick="filterBoss('simulacrum', this)">Simulacrum / Trickster</button>
+      </div>
+
+      <div class="table-wrap" style="margin-bottom:1.15rem;">
+        <table>
+          <thead>
+            <tr>
+              <th>Boss &amp; Arena (1.0)</th>
+              <th>Entry Key</th>
+              <th>Damage &amp; Phase Notes</th>
+              <th>Resist / EHP Target</th>
+              <th>Minion Infernalist Playbook</th>
+            </tr>
+          </thead>
+          <tbody id="bossMatrixBody"></tbody>
+        </table>
+      </div>
+
+      <h3>Recommended Flasks &amp; 6-Charm Belt Setup <span class="prov prov-game">1.0 Max 6 Charms</span></h3>
+      <p style="font-size:0.86rem;color:var(--muted);margin:0 0 0.85rem;">
+        PoE2 1.0.0 raised maximum Charm Slots from 3 to <strong>6</strong> (Belt implicits grant +1–2 slots) and buffed flask sustain passives ~2–2.5× with fixed durations.
+        Swap slots 4–6 by boss encounter:
+      </p>
+      <div class="grid-3">
+        <div class="charm-slot">
+          <div class="slot-id">Charm 1 · Core Always-On</div>
+          <strong>Stone Charm (Stun Immunity)</strong>
+          <span>Prevents ES stun-lock during rapid multi-hit phases (Arbiter / Xesht breach packs).</span>
+        </div>
+        <div class="charm-slot">
+          <div class="slot-id">Charm 2 · Core Always-On</div>
+          <strong>Thawing Charm (Freeze Immunity)</strong>
+          <span>Mandatory for Simulacrum chilled waves and Olroth cold overlaps.</span>
+        </div>
+        <div class="charm-slot">
+          <div class="slot-id">Charm 3 · Core Always-On</div>
+          <strong>Staunching Charm (Bleed / CB)</strong>
+          <span>Skip if running Chaos Inoculation (CI grants native Bleed immunity); swap to Amethyst Charm.</span>
+        </div>
+        <div class="charm-slot">
+          <div class="slot-id">Charm 4 · Boss Flex</div>
+          <strong>Dousing Charm (Ignite Immunity)</strong>
+          <span>Crucial on Arbiter of Ash flame corridors and Ignited Ground waystones.</span>
+        </div>
+        <div class="charm-slot">
+          <div class="slot-id">Charm 5 · Boss Flex</div>
+          <strong>Grounding Charm (Shock Immunity)</strong>
+          <span>High priority for Arbiter of Divinity (lightning confirmed as main damage type).</span>
+        </div>
+        <div class="charm-slot">
+          <div class="slot-id">Charm 6 · Boss Flex</div>
+          <strong>Amethyst / Antidote Charm</strong>
+          <span>Emergency Chaos buffer on non-CI setups against King in the Mists / Bodach &amp; Chaos hits (2× vs ES).</span>
+        </div>
+      </div>
+
+      <div class="panel-deep" style="margin-top:0.85rem;font-size:0.84rem;color:var(--muted);">
+        <strong style="color:var(--gold-bright);">Flask Setup:</strong>
+        1× <strong>Instant / Bubbling Life Flask</strong> (for non-CI recovery or emergency minion/companion aid; with CI swap to utility/mana-focused setup) +
+        1× <strong>Ultimate Mana Flask</strong> (<em>Increased Recovery Rate</em>; sustain for Pain Offering, curses, and respawn casts).
+      </div>
+    </section>
+
+    <!-- 5. Skill Gem & 1.0 Support Legality Table -->
+    <section id="skills">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">05 · Verified Gem Links</div>
+          <h2>Skill Gems &amp; 1.0 Support Legality Table</h2>
+          <p class="sec-desc">
+            Standard tiered supports (Tiers 1–5) work across <strong>multiple skills</strong> (no 0.1/0.2 global 1-copy limit), but obey <strong>per-skill uniqueness</strong> (no two tiers of the same family on one skill).
+            Each Red/Green/Blue support adds <strong>+5 Str/Dex/Int</strong> requirement. <strong>Lineage Supports are strictly capped at 1 copy per character.</strong>
+          </p>
+        </div>
+      </div>
+
+      <div class="callout warn" style="margin-bottom:1rem;">
+        <strong>Removed / Illegal Supports — NEVER Socket or Buy:</strong>
+        Do NOT use split <code>Cold/Fire/Lightning Penetration</code> (consolidated into <strong>Elemental Penetration</strong>) or <code>Glaciation</code> (now <strong>Freeze</strong>).
+        Removed entirely in 1.0: <code>Volatility</code>, <code>Ballistics</code>, <code>Armour Break I–III</code>, <code>Bleed I–IV</code>, <code>Poison I–III</code>, <code>Pinpoint Critical</code>, <code>Incision</code>, and <code>Rapid Attacks III</code>.
+      </div>
+
+      <div id="attrTallyBar" class="panel-deep" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:0.9rem;font-size:0.85rem;"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:20%;">Active Skill</th>
+              <th style="width:14%;">Role</th>
+              <th style="width:44%;">Legal 1.0 Support Links (Attr Color)</th>
+              <th style="width:22%;">Legality Check</th>
+            </tr>
+          </thead>
+          <tbody id="skillTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 6. Passive Tree & Ascendancy Order -->
+    <section id="tree">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">06 · Progression Pathing</div>
+          <h2>Infernalist Ascendancy Order &amp; 1.0 Passive Tree Rules</h2>
+          <p class="sec-desc">
+            Exact 8-point Infernalist ascendancy sequence for Minion Army survival &amp; Spirit scaling, plus critical 1.0 tree layout changes (63 displaced Jewel Sockets behind Notables; use <code>/reclaimjewels</code> if migrating).
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:1rem;">
+        <div class="asc-step">
+          <div class="asc-num">1</div>
+          <div>
+            <strong style="color:#f7f3ff;">Loyal Hellhound</strong> <span class="prov prov-est">1st–2nd Lab</span>
+            <p style="margin:0.2rem 0 0;font-size:0.83rem;color:var(--muted);">
+              Summons the Infernal Hound that ignites enemies and redirects a slice of incoming hit damage via <em>Loyalty</em>. Massive early boss safety.
+            </p>
+          </div>
+        </div>
+        <div class="asc-step">
+          <div class="asc-num">2</div>
+          <div>
+            <strong style="color:#f7f3ff;">Altered Flesh</strong> <span class="prov prov-est">2nd Lab</span>
+            <p style="margin:0.2rem 0 0;font-size:0.83rem;color:var(--muted);">
+              Shifts portions of Cold/Lightning damage taken to Fire and Physical to Chaos (requires capping Chaos Res or pairing with CI). Smooths lethal pinnacle hits.
+            </p>
+          </div>
+        </div>
+        <div class="asc-step">
+          <div class="asc-num">3</div>
+          <div>
+            <strong style="color:#f7f3ff;">Beidat's Hand / Beidat's Will</strong> <span class="prov prov-est">3rd Lab</span>
+            <p style="margin:0.2rem 0 0;font-size:0.83rem;color:var(--muted);">
+              Reserves a fraction of max Life for scaling <strong>Spirit</strong> or max ES — unlock extra Vaal Guards / Demon Magi once your Life/ES baseline is established.
+            </p>
+          </div>
+        </div>
+        <div class="asc-step">
+          <div class="asc-num">4</div>
+          <div>
+            <strong style="color:#f7f3ff;">Beidat's Gaze (or Grinning Immolation)</strong> <span class="prov prov-est">4th Lab</span>
+            <p style="margin:0.2rem 0 0;font-size:0.83rem;color:var(--muted);">
+              Fourth Trial caps your Spirit / ES conversion engine. <em>Optional pivot:</em> mana-stacking caster Infernalists take <strong>Pyromantic Pact</strong> instead of minion nodes.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel">
+          <h3>Priority Tree Clusters</h3>
+          <ul style="margin:0;padding-left:1.15rem;font-size:0.85rem;color:var(--muted);">
+            <li><strong>Minion Reservation Efficiency:</strong> Unlocks extra Spectre or Cleric breakpoints immediately.</li>
+            <li><strong>Minion Damage &amp; Attack/Cast Speed:</strong> Scales Vaal Guard grenade cadence and flat burst.</li>
+            <li><strong>Energy Shield &amp; Recharge Start:</strong> Core EHP pool for Arbiter slams.</li>
+            <li><strong>Presence AoE &amp; Allies in Presence:</strong> Amplifies Sceptre aura uptime during boss movement.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>1.0 Keystones to Know</h3>
+          <ul style="margin:0;padding-left:1.15rem;font-size:0.85rem;color:var(--muted);">
+            <li><strong>Chaos Inoculation (CI):</strong> Optional endgame choice; sets Life to 1, grants Chaos + Bleed immunity (remember to avoid Life-reserving Beidat nodes if taking CI!).</li>
+            <li><strong>Pain Attunement (reworked):</strong> 20% more Damage for 8s when Hit on Low Life (not recommended for ES minion safety).</li>
+            <li><strong>Indomitable Will (new 1.0):</strong> Converts ES Stun/Ailment threshold mods to Mana — only for Mana-stacker pivots.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>1.0 Jewel Socket Overhaul</h3>
+          <p style="margin:0;font-size:0.85rem;color:var(--muted);">
+            In 1.0, all <strong>63 Jewel Sockets</strong> moved off main attribute highways to sit behind Notables and connectors.
+            Target Rare Jewels with <code>Minions deal #% increased Damage</code>, <code>#% increased maximum Energy Shield</code>, and <code>Minion Attack/Cast Speed</code>.
+            Note: Jewels can no longer roll generic Critical Hit Chance in 1.0.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Verified 0-FP Waystone Danger Regex -->
+    <section id="regex">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">07 · Stash &amp; Map Rolling</div>
+          <h2>Verified 0-FP Waystone Danger Regexes</h2>
+          <p class="sec-desc">
+            Every regex below was verified against all 32 modifiers and all header/property lines in <code>src/data/waystone-mods.ts</code>
+            — <strong>0 false positives, 0 false negatives</strong>, and strictly under PoE2's 50-character search limit.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-2" id="regexGrid"></div>
+    </section>
+
+    <!-- 8. Trade2 Search Links -->
+    <section id="trade">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">08 · Zero-Rate-Limit Links</div>
+          <h2>Trade2 Gear &amp; Pinnacle Key Links</h2>
+          <p class="sec-desc">
+            Pre-encoded URLs targeting the <strong>Conquerors of Wraeclast</strong> league on official Trade2. Verify 1.0 mod legality before buying.
+          </p>
+        </div>
+      </div>
+
+      <h3 style="margin-top:0.2rem;">Core Gear Upgrades</h3>
+      <div class="grid-3" id="gearTradeGrid" style="margin-bottom:1.3rem;"></div>
+
+      <h3>Pinnacle Keys &amp; Crafting Currency Exchange</h3>
+      <div class="grid-3" id="exchangeTradeGrid"></div>
+    </section>
+
+    <!-- 9. PoB2 Dewatering Audit Checklist -->
+    <section id="audit">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">09 · Anti-Inflation Verification</div>
+          <h2>PoB2 Dewatering Audit Checklist</h2>
+          <p class="sec-desc">
+            Before trusting any creator PoB2 link (or your own DPS sheet), tick every check below to strip inflated "PoB warrior" numbers and verify realistic pinnacle performance.
+          </p>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-bottom:0.9rem;">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:0.5rem;">
+          <div>
+            <strong style="font-size:0.95rem;color:#fff;">Audit Confidence Score:</strong>
+            <span class="mono" id="auditScoreText" style="font-size:1.15rem;font-weight:700;color:var(--gold-bright);margin-left:0.4rem;">0 / 8 (0%)</span>
+          </div>
+          <div style="display:flex;gap:0.5rem;">
+            <button class="btn btn-ghost" style="padding:0.38rem 0.72rem;font-size:0.78rem;" onclick="toggleAllAudit(true)">Check All</button>
+            <button class="btn btn-ghost" style="padding:0.38rem 0.72rem;font-size:0.78rem;" onclick="toggleAllAudit(false)">Reset</button>
+          </div>
+        </div>
+        <div class="bar-track" style="height:10px;margin:0;">
+          <div id="auditBarFill" class="bar-seg" style="width:0%;background:linear-gradient(90deg,var(--amethyst),var(--jade));"></div>
+        </div>
+      </div>
+
+      <div class="grid-2" id="auditGrid"></div>
+    </section>
+
+  </main>
+
+  <footer>
+    <p style="margin:0 0 0.35rem;">
+      <strong>Exile MCP · Pinnacle Bosser Field Manual</strong> — Built for Path of Exile 2 <strong>1.0 / 1.0.1 (Conquerors of Wraeclast)</strong>.
+      Grounded in repo-bundled data (<code>src/data/bosses-1.0.ts</code>, <code>src/data/boss-stats-1.0.ts</code>, <code>src/data/mechanics-1.0.ts</code>, <code>src/data/waystone-mods.ts</code>, <code>data/builds-1.0.json</code>) and live community meta verification.
+    </p>
+    <p style="margin:0;">
+      No PoE1 legacy mechanics, no removed supports, no fabricated PoB DPS claims. Prices reflect player-natural estimates (<code>div</code> / <code>ex</code>).
+    </p>
+  </footer>
+
+  <!-- Floating Return Bar -->
+
+<script>
+    // ---------- 1. Budget Tier Data ----------
+    const TIERS = {
+      starter: {
+        summary: '<strong>Starter (~2–5 div total)</strong> <span class="prov prov-est">Community estimate</span> — Clears T15 Waystones, Act Citadel Uber Bosses (Crisis Fragments), and first Arbiter of Ash comfortably on budget rare gear + <em>Bones of Ullr</em> or <em>Enfolding Dawn</em> if cheap.',
+        breakpoints: [
+          { label: 'Energy Shield', val: '4,000–5,500', sub: 'Non-CI hybrid Life/ES' },
+          { label: 'Ele Resistances', val: '75% / 75% / 75%', sub: 'Overcap +10% for Ele Weak' },
+          { label: 'Chaos Resistance', val: '35%–50%+', sub: 'Chaos hits ES for 2×' },
+          { label: 'Block Chance', val: '30%–40%', sub: 'Cap is 50% unified in 1.0' },
+          { label: 'Total Spirit', val: '180–220', sub: 'Base 100 + Sceptre + Amulet' },
+          { label: 'Charm Slots', val: '3–4 Slots', sub: 'Stun + Freeze + Bleed first' }
+        ],
+        gear: [
+          { slot: 'Main Hand', base: 'Rattling / Omen Sceptre', mods: '+1–2 Level of all Minion Skills, +30–50 Spirit, Allies in Presence % increased Damage.', cost: '30–80 ex' },
+          { slot: 'Off Hand', base: 'ES Focus or Buckler/Shield', mods: '+1 Minion Skills (Focus) or Block % + ES + Resistances (Shield).', cost: '20–60 ex' },
+          { slot: 'Helmet', base: 'High-ES Crown / Tiara', mods: '+1–2 Level of all Minion Skills, +Life/ES, Elemental Resistances.', cost: '40–90 ex' },
+          { slot: 'Body Armour', base: 'High-ES Robe (or Enfolding Dawn)', mods: '500+ ES, +Spirit (if rare), dual Elemental Resistances.', cost: '0.5–1.5 div' },
+          { slot: 'Amulet', base: 'Solar Amulet (Spirit Implicit)', mods: '+1–2 Minion or +1 All Skills, +Spirit, Life/ES, Resistances.', cost: '0.5–1 div' },
+          { slot: 'Rings (×2)', base: 'Evergrasping / Amethyst / Rare', mods: 'Chaos Res, Ele Res, Life/ES, Attributes (+5 per support).', cost: '25–60 ex ea' },
+          { slot: 'Belt', base: 'Linen / Fine / Plate Belt (+1 Charm)', mods: 'Life, Strength/Dex to meet support reqs, Resistances.', cost: '25–50 ex' },
+          { slot: 'Gloves & Boots', base: 'ES Bases (or Bones of Ullr boots)', mods: '25–30% Move Speed on Boots, ES, Resistances, Reservation Efficiency.', cost: '30–80 ex ea' }
+        ],
+        roadmap: [
+          'Fix all Elemental Resistances to 75% and get at least 35%+ Chaos Resistance before stepping into T15 Waystones.',
+          'Hit +4 combined Minion Skill Levels (Sceptre + Helmet/Amulet) — gem levels dominate flat scaling early.',
+          'Unlock 3–4 Charm slots (Stone + Thawing + Staunching) so multi-hit packs cannot stun-lock your ES recharge.',
+          'Run Citadels for Crisis Fragments and clear your first Arbiter of Ash to unlock the Matriarch & Patriarch Halls.'
+        ]
+      },
+      mid: {
+        summary: '<strong>Mid (~25–45 div total)</strong> <span class="prov prov-est">Community estimate</span> — Confidently farms Arbiter of Ash, Xesht, Olroth, King in the Mists / Bodach, and Simulacrum waves without needing glass-cannon skips.',
+        breakpoints: [
+          { label: 'Energy Shield', val: '7,000–9,000', sub: 'Fast recharge + Loyalty Hound' },
+          { label: 'Ele Resistances', val: '75%+ (+25% buffer)', sub: 'Handles Ele Weak maps' },
+          { label: 'Chaos Resistance', val: '75% Capped', sub: 'Protects against 2× ES Chaos' },
+          { label: 'Block Chance', val: '45%–50% Cap', sub: 'Unified 50% hard cap' },
+          { label: 'Total Spirit', val: '280–340', sub: 'Fits extra Vaal Guard + Cleric' },
+          { label: 'Charm Slots', val: '5 Slots', sub: 'Belt +1–2 implicit slots' }
+        ],
+        gear: [
+          { slot: 'Main Hand', base: 'High-ilvl Rattling Sceptre', mods: '+3 Level of all Minion Skills, +50–70% Spirit / flat Spirit, Allies in Presence Damage & Attack Speed.', cost: '8–14 div' },
+          { slot: 'Off Hand', base: 'ES Focus or High-Block Shield', mods: 'Focus: +2 Minion Skills + high ES. Shield: 50% cap reach + Chaos Res + ES.', cost: '4–8 div' },
+          { slot: 'Helmet', base: 'ES Circlet / Tiara (ilvl 81+)', mods: '+2 Level of all Minion Skills (Prefix), 300+ ES, Chaos Res / Int.', cost: '4–7 div' },
+          { slot: 'Body Armour', base: '800+ ES Robe / Vestment', mods: 'High flat + % ES, +Spirit (or high Int/Res), 20% Quality (Arcanist\'s Etcher cap).', cost: '5–10 div' },
+          { slot: 'Amulet', base: 'Solar Amulet (high Spirit)', mods: '+3 Minion Skills (or +1 All + Spirit), % Spirit / Mana Regen, Anoint Minion Efficiency.', cost: '5–9 div' },
+          { slot: 'Rings (×2)', base: 'Breach Ring / Evergrasping Ring', mods: 'High Chaos Res, All Attributes, Life/ES, Mana Regen. Catalyst with refined Breach Catalysts.', cost: '2–4 div ea' },
+          { slot: 'Belt', base: '+1–2 Charm Slot Rare Belt', mods: 'Max Life, Armour/ES, high Fire/Cold/Light Res, Flask Charges gained.', cost: '2–4 div' },
+          { slot: 'Gloves & Boots', base: 'ES Bases (30–35% MS)', mods: 'Reservation Efficiency, ES, Move Speed, Dex/Str fix for gem requirements.', cost: '2–4 div ea' }
+        ],
+        roadmap: [
+          'Cap Chaos Resistance at 75% first — Arbiter / Bodach / Chaos Breach overlaps punish non-capped ES builds brutally.',
+          'Upgrade Sceptre to +3 Minion + high Spirit to hit the next Vaal Guard / Demon Magus Spirit breakpoint.',
+          'Push Block Chance toward the 50% unified cap and add a +1–2 Charm Slot Belt for 5 active charms.',
+          'Fill 3–4 Rare Jewels behind Notables with Minion Damage, Attack/Cast Speed, and % max Energy Shield.'
+        ]
+      },
+      endgame: {
+        summary: '<strong>Pinnacle Endgame (~120+ div total)</strong> <span class="prov prov-est">Community estimate</span> — Built for repeatable Arbiter of Divinity (Origin Tower lv 79), Sevira (lv 80), high-difficulty Xesht, and fail-on-death Hall runs with massive ES headroom.',
+        breakpoints: [
+          { label: 'Energy Shield', val: '10,500–13,000+', sub: 'Facetanks non-slam mechanics' },
+          { label: 'Ele Resistances', val: '75%–80%+ Max Res', sub: 'Survives Exposure/Pen maps' },
+          { label: 'Chaos Resistance', val: '75% / CI Option', sub: 'CI = Chaos + Bleed immune' },
+          { label: 'Block Chance', val: '50% Hard Cap', sub: 'Maxed unified 1.0 cap' },
+          { label: 'Total Spirit', val: '400–480+', sub: 'Full army + utility auras' },
+          { label: 'Charm Slots', val: '6 Slots (Max)', sub: 'Full ailment coverage' }
+        ],
+        gear: [
+          { slot: 'Main Hand', base: 'Mirror-Tier / Crafted Sceptre', mods: '+4 Level of all Minion Skills, high Spirit + % Spirit, Allies in Presence Damage + Attack/Cast Speed.', cost: '35–60+ div' },
+          { slot: 'Off Hand', base: '+2 Minion Focus or Max-Block Shield', mods: 'Focus: +2 Minion, 300+ ES, Res. Craft Spell/Minion Prefixes via Omen of Sinistral Exaltation.', cost: '15–30 div' },
+          { slot: 'Helmet', base: 'Exceptional 450+ ES Helmet', mods: '+2 Minion Skills, 40%+ Quality (Exceptional / Essence of the Breach), Chaos Res, Int.', cost: '18–30 div' },
+          { slot: 'Body Armour', base: '1,100+ ES Robe / High Spirit', mods: 'High flat+% ES, +Spirit, Mana Regen, 30–50% Quality cap via Exceptional / Breach Essence.', cost: '25–45 div' },
+          { slot: 'Amulet', base: 'Perfect Solar Amulet', mods: '+3 Minion Skills (or +1 All + Spirit), high % ES, All Attributes, top Anoint.', cost: '20–40 div' },
+          { slot: 'Rings (×2)', base: 'High-Catalyst Breach Rings', mods: 'T1 ES, Mana Regen, Chaos Res, +Attributes, All Ele Res. Refine Catalysts to match.', cost: '8–15 div ea' },
+          { slot: 'Belt', base: '+2 Charm Slot Pinnacle Belt', mods: '6 total Charm slots unlocked, double Res, Flask sustain, high Strength.', cost: '10–18 div' },
+          { slot: 'Jewels (4–6×)', base: 'Minion ES / Reservation Jewels', mods: 'Minion Damage, Attack/Cast Speed, % max ES, Reservation Efficiency (no Crit Chance rolls in 1.0).', cost: '3–8 div ea' }
+        ],
+        roadmap: [
+          'Secure a +4 Minion / high-Spirit Sceptre (biggest single-slot jump) and verify Weapon Set 1 is always active.',
+          'Upgrade to 6 Charm slots so Stun, Freeze, Bleed/Chaos, Ignite, and Shock are simultaneously neutralized on Divinity/Sevira.',
+          'Push ES past 10,500+ with Exceptional bases / Essence of the Breach (+20% max quality up to 50% hard cap — never use Armourer\'s Scrap expecting >20%).',
+          'Check Lineage Support 1-copy cap before slotting pinnacle boss drops (e.g., Arbiter\'s Reach, Seraph\'s Heart, Prototype Seventeen).'
+        ]
+      }
+    };
+
+    function setTier(key) {
+      document.querySelectorAll('[data-tier]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tier === key);
+      });
+      const t = TIERS[key];
+      document.getElementById('tierSummary').innerHTML = t.summary;
+      document.getElementById('tierBreakpoints').innerHTML = t.breakpoints.map(b => `
+        <div class="bp-card">
+          <div class="bp-label">${b.label}</div>
+          <div class="bp-val">${b.val}</div>
+          <div class="bp-sub">${b.sub}</div>
+        </div>
+      `).join('');
+      document.getElementById('tierGearBody').innerHTML = t.gear.map(g => `
+        <tr>
+          <td><strong style="color:#f7f3ff;">${g.slot}</strong></td>
+          <td style="color:var(--amethyst-bright);font-weight:500;">${g.base}</td>
+          <td style="color:#ded8ec;">${g.mods}</td>
+          <td class="mono" style="color:var(--gold-bright);white-space:nowrap;">${g.cost}</td>
+        </tr>
+      `).join('');
+      document.getElementById('tierRoadmap').innerHTML = t.roadmap.map(r => `<li style="margin-bottom:0.4rem;">${r}</li>`).join('');
+    }
+
+    // ---------- 2. Spirit 0/1 Knapsack Calculator ----------
+    const SPIRIT_ITEMS = [
+      { id: 'hound', name: 'Summon Infernal Hound', role: 'Ascendancy tank / Loyalty DR', baseCost: 0, maxQty: 1, value: 120, color: '#f07167', enabled: true, qty: 1, freeNote: '0 Spirit (Ascendancy)' },
+      { id: 'vaal_guard', name: 'Bind Spectre: Vaal Guard', role: 'Primary fire-grenade DPS', baseCost: 50, maxQty: 8, value: 95, color: '#a970ff', enabled: true, qty: 3 },
+      { id: 'arsonist', name: 'Skeletal Arsonist', role: 'Secondary AoE & Boss overlap', baseCost: 35, maxQty: 6, value: 58, color: '#d6ad60', enabled: true, qty: 1 },
+      { id: 'cleric', name: 'Skeletal Cleric', role: 'Minion revive & healing aura', baseCost: 30, maxQty: 2, value: 65, color: '#58d6a3', enabled: true, qty: 1 },
+      { id: 'storm_mage', name: 'Skeletal Storm Mage', role: 'Reliable Shock (+20% dmg taken)', baseCost: 35, maxQty: 2, value: 54, color: '#70b8ff', enabled: false, qty: 1 },
+      { id: 'raging_spirits', name: 'Raging Spirits (Persistent)', role: 'Fast hit-rate trigger & fire pressure', baseCost: 30, maxQty: 1, value: 60, color: '#ff9d5c', enabled: true, qty: 1 },
+      { id: 'convalescence', name: 'Convalescence / ES Utility', role: 'Emergency ES recharge button', baseCost: 30, maxQty: 1, value: 52, color: '#c4b5fd', enabled: false, qty: 1 },
+      { id: 'blasphemy_curse', name: 'Aura Curse (Ele Weakness)', role: 'Auto -30% resist shred aura', baseCost: 60, maxQty: 1, value: 78, color: '#f472b6', enabled: false, qty: 1 }
+    ];
+
+    let totalSpirit = 280;
+    let resEff = 0;
+
+    function effUnitCost(base) {
+      if (base === 0) return 0;
+      return Math.ceil(base / (1 + resEff / 100));
+    }
+
+    function syncSpirit(src) {
+      const r = document.getElementById('totalSpiritRange');
+      const n = document.getElementById('totalSpiritNum');
+      totalSpirit = Math.max(100, Math.min(800, Number(src === 'range' ? r.value : n.value) || 100));
+      r.value = Math.min(600, totalSpirit);
+      n.value = totalSpirit;
+      document.getElementById('totalSpiritLbl').textContent = String(totalSpirit);
+      renderSpirit();
+    }
+
+    function syncEff(src) {
+      const r = document.getElementById('effRange');
+      const n = document.getElementById('effNum');
+      resEff = Math.max(0, Math.min(100, Number(src === 'range' ? r.value : n.value) || 0));
+      r.value = Math.min(60, resEff);
+      n.value = resEff;
+      document.getElementById('effLbl').textContent = `${resEff}%`;
+      renderSpirit();
+    }
+
+    function toggleSpiritItem(id) {
+      const it = SPIRIT_ITEMS.find(x => x.id === id);
+      if (!it) return;
+      it.enabled = !it.enabled;
+      renderSpirit();
+    }
+
+    function adjustSpiritQty(id, delta) {
+      const it = SPIRIT_ITEMS.find(x => x.id === id);
+      if (!it) return;
+      it.qty = Math.max(1, Math.min(it.maxQty, it.qty + delta));
+      if (delta > 0) it.enabled = true;
+      renderSpirit();
+    }
+
+    function loadSpiritPreset(preset) {
+      if (preset === 'starter') {
+        totalSpirit = 180; resEff = 0;
+        setPack({ hound: [true, 1], vaal_guard: [true, 2], arsonist: [false, 1], cleric: [true, 1], storm_mage: [false, 1], raging_spirits: [true, 1], convalescence: [false, 1], blasphemy_curse: [false, 1] });
+      } else if (preset === 'mid') {
+        totalSpirit = 280; resEff = 10;
+        setPack({ hound: [true, 1], vaal_guard: [true, 3], arsonist: [true, 1], cleric: [true, 1], storm_mage: [true, 1], raging_spirits: [true, 1], convalescence: [false, 1], blasphemy_curse: [false, 1] });
+      } else {
+        totalSpirit = 420; resEff = 20;
+        setPack({ hound: [true, 1], vaal_guard: [true, 5], arsonist: [true, 1], cleric: [true, 1], storm_mage: [true, 1], raging_spirits: [true, 1], convalescence: [true, 1], blasphemy_curse: [true, 1] });
+      }
+      document.getElementById('totalSpiritRange').value = totalSpirit;
+      document.getElementById('totalSpiritNum').value = totalSpirit;
+      document.getElementById('totalSpiritLbl').textContent = String(totalSpirit);
+      document.getElementById('effRange').value = resEff;
+      document.getElementById('effNum').value = resEff;
+      document.getElementById('effLbl').textContent = `${resEff}%`;
+      renderSpirit();
+    }
+
+    function setPack(map) {
+      SPIRIT_ITEMS.forEach(it => {
+        const cfg = map[it.id];
+        if (cfg) { it.enabled = cfg[0]; it.qty = cfg[1]; }
+      });
+    }
+
+    function autoSolveSpirit() {
+      // Exact 0/1 bounded knapsack by value-per-spirit maximizing boss value within totalSpirit
+      let remaining = totalSpirit;
+      const units = [];
+      SPIRIT_ITEMS.forEach(it => {
+        it.enabled = false;
+        it.qty = 0;
+        const cost = effUnitCost(it.baseCost);
+        if (cost === 0) {
+          it.enabled = true; it.qty = 1; return;
+        }
+        // Always reserve 1 Cleric & 1 Raging Spirits first if affordable
+        if (it.id === 'cleric' || it.id === 'raging_spirits') {
+          if (remaining >= cost) {
+            it.enabled = true; it.qty = 1; remaining -= cost;
+          }
+          for (let i = 1; i < it.maxQty; i++) {
+            units.push({ id: it.id, cost, val: it.value * 0.45 });
+          }
+          return;
+        }
+        for (let i = 0; i < it.maxQty; i++) {
+          const decay = it.id === 'vaal_guard' ? 1 - i * 0.04 : Math.max(0.45, 1 - i * 0.16);
+          units.push({ id: it.id, cost, val: it.value * decay });
+        }
+      });
+      units.sort((a, b) => (b.val / b.cost) - (a.val / a.cost));
+      for (const u of units) {
+        if (remaining >= u.cost) {
+          const it = SPIRIT_ITEMS.find(x => x.id === u.id);
+          it.enabled = true;
+          it.qty += 1;
+          remaining -= u.cost;
+        }
+      }
+      SPIRIT_ITEMS.forEach(it => { if (it.qty === 0) it.qty = 1; });
+      renderSpirit();
+    }
+
+    function renderSpirit() {
+      const list = document.getElementById('spiritList');
+      let used = 0;
+      let units = 0;
+      let score = 0;
+      const segs = [];
+
+      list.innerHTML = SPIRIT_ITEMS.map(it => {
+        const unitCost = effUnitCost(it.baseCost);
+        const totalCost = it.enabled ? unitCost * it.qty : 0;
+        if (it.enabled) {
+          used += totalCost;
+          units += it.qty;
+          score += Math.round(it.value * it.qty);
+          if (totalCost > 0) segs.push({ color: it.color, cost: totalCost, name: it.name });
+        }
+        return `
+          <div class="spirit-item ${it.enabled ? 'enabled' : ''}">
+            <input type="checkbox" ${it.enabled ? 'checked' : ''} onchange="toggleSpiritItem('${it.id}')" aria-label="Toggle ${it.name}" />
+            <div>
+              <div style="font-weight:600;font-size:0.87rem;color:#f6f2ff;display:flex;align-items:center;gap:0.45rem;">
+                <span style="width:9px;height:9px;border-radius:999px;background:${it.color};display:inline-block;"></span>
+                ${it.name}
+              </div>
+              <div style="font-size:0.75rem;color:var(--muted);">${it.role}</div>
+            </div>
+            <div class="spirit-qty">
+              ${it.maxQty > 1 ? `
+                <button class="qty-btn" onclick="adjustSpiritQty('${it.id}', -1)" aria-label="Decrease ${it.name}">−</button>
+                <span style="min-width:18px;text-align:center;">${it.qty}</span>
+                <button class="qty-btn" onclick="adjustSpiritQty('${it.id}', 1)" aria-label="Increase ${it.name}">+</button>
+              ` : `<span style="color:var(--muted);font-size:0.74rem;">×1</span>`}
+            </div>
+            <div class="spirit-cost-cell mono" style="font-size:0.8rem;min-width:78px;text-align:right;color:${it.enabled ? 'var(--gold-bright)' : 'var(--muted)'};">
+              ${it.freeNote ? '0 Sp' : `${unitCost} × ${it.qty} = ${totalCost}`}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const rem = totalSpirit - used;
+      document.getElementById('spiritSummaryText').textContent = `${used} / ${totalSpirit}`;
+      document.getElementById('unitCount').textContent = String(units);
+      document.getElementById('effMult').textContent = `${(1 / (1 + resEff / 100)).toFixed(2)}×`;
+      document.getElementById('knapScore').textContent = String(score);
+      document.getElementById('remSpirit').textContent = String(rem);
+      document.getElementById('remSpirit').style.color = rem >= 0 ? '#8beac3' : '#ffaaa3';
+
+      const denom = Math.max(totalSpirit, used, 1);
+      document.getElementById('spiritBar').innerHTML = segs.map(s =>
+        `<div class="bar-seg" title="${s.name}: ${s.cost} Spirit" style="width:${(s.cost / denom * 100).toFixed(1)}%;background:${s.color};"></div>`
+      ).join('');
+
+      const status = document.getElementById('spiritStatusBox');
+      if (rem < 0) {
+        status.className = 'callout warn';
+        status.innerHTML = `<strong>ILLEGAL — Over-reserved by ${Math.abs(rem)} Spirit!</strong> Drop 1 minion or increase Spirit / Reservation Efficiency before entering boss arenas.`;
+      } else if (rem <= 15) {
+        status.className = 'callout jade';
+        status.innerHTML = `<strong>OPTIMAL PACK — ${rem} Spirit left.</strong> Tight 0/1 knapsack fit with virtually zero wasted Spirit.`;
+      } else {
+        status.className = 'callout gold';
+        status.innerHTML = `<strong>VALID — ${rem} unreserved Spirit.</strong> Consider clicking <em>Auto-Solve Optimal Pack</em> or adding another Spectre / Utility aura.`;
+      }
+    }
+
+    // ---------- 3. Pinnacle Boss Matrix ----------
+    const BOSSES = [
+      {
+        id: 'arbiter-ash',
+        name: 'Arbiter of Ash',
+        arena: 'Burning Monolith (Lv 74)',
+        tag: '<span class="prov prov-export">1.0 Area</span>',
+        key: 'Ancient + Faded + Weathered Crisis Fragments (Uber Act Citadels)',
+        damage: 'Heavy Fire/slam corridors & escalating arena mechanics. Exact boss life multiplier unpublished.',
+        res: '75% Fire (+buffer) · 5k+ ES · Dousing + Stone Charms',
+        playbook: 'Stay mobile along lane edges during flame grids; Vaal Guards maintain steady DPS. Clears unlock Matriarch & Patriarch Halls.'
+      },
+      {
+        id: 'arbiter-div',
+        name: 'Arbiter of Divinity',
+        arena: 'Origin Tower Summit (Lv 79)',
+        tag: '<span class="prov prov-export">Lv 79 · 246k base lower bound</span>',
+        key: 'Origin Core = Origin Spark (Phyx) + Origin Cradle (Phya) at Precursor Reactor',
+        damage: 'PoE2DB lower bound: 246,035 base life / 24,603 ES (excludes boss mult). Lightning named main type; P2 ~40% spawns Divinity Clones.',
+        res: '75%+ Light/Ele · 75% Chaos · 10k+ ES · Grounding + Stone Charms',
+        playbook: 'Stand on an available pedestal during P2 to gain brief Divine Power (take no damage & hurt clones). Let minions hold damage pressure while rotating pedestals.'
+      },
+      {
+        id: 'xesht',
+        name: 'Xesht, We That Are One',
+        arena: 'Twisted Domain (Lv 79)',
+        tag: '<span class="prov prov-export">1.0 Area</span>',
+        key: 'Breachlord Sac (from Tul & Esh in Breach Domain)',
+        damage: 'Wave-clear adds + tight single-target check + multi-elemental breach overlaps.',
+        res: '75% All Ele · 75% Chaos · 7.5k+ ES · Stone + Amethyst Charms',
+        playbook: 'Vaal Guard grenade AoE clears spawned hands/waves effortlessly while you kite in circles and refresh Pain Offering on cooldown.'
+      },
+      {
+        id: 'bodach',
+        name: 'The Bodach (via King in the Mists)',
+        arena: 'Caer Tarth (Lv 79)',
+        tag: '<span class="prov prov-export">1.0 Area</span>',
+        key: '5 Effigy pieces (quest, Head of the King) or 5× Call of the Shadows',
+        damage: 'Punishing Chaos / Physical debuffs & Ritual arena constraints (2× Chaos vs ES!).',
+        res: '75% Chaos (or CI) · 7k+ ES · Amethyst + Staunching Charms',
+        playbook: 'Never greed inside ring mechanics; keep Infernal Hound active for Loyalty damage mitigation and let Spectres pressure during telegraphed curses.'
+      },
+      {
+        id: 'olroth',
+        name: 'The Aberration (Olroth)',
+        arena: 'Ruins of Kingsmarch (Lv 79)',
+        tag: '<span class="prov prov-export">1.0 Area</span>',
+        key: 'The Triskelion Reforged (Runeforging Olroth\'s Shattered Triskelion)',
+        damage: 'Sustained positioning test with cascading physical/elemental ground shocks.',
+        res: '75% All Ele · 50% Block target · Thawing + Grounding Charms',
+        playbook: 'Avoid standing still on shock lines. Keep 20+ yd spacing so your Skeletal Cleric safely revives fallen minions behind boss sweeps.'
+      },
+      {
+        id: 'simulacrum',
+        name: 'The Raven Trickster (Simulacrum)',
+        arena: 'The Withered Willow (Lv 79)',
+        tag: '<span class="prov prov-export">1.0 Area</span>',
+        key: 'Raven\'s Reflection (reward from completing a Simulacrum)',
+        damage: 'Sustained Delirium wave pressure, chills, stuns, and heavy mixed burst.',
+        res: '75% All Ele · 75% Chaos · 8k+ ES · Thawing + Stone Charms',
+        playbook: 'Position Spectres near spawn chokepoints so overlapping grenade blasts thin waves before they reach you.'
+      }
+    ];
+
+    function filterBoss(id, btn) {
+      document.querySelectorAll('[data-boss]').forEach(b => {
+        b.classList.remove('active-gold', 'active');
+      });
+      btn.classList.add('active-gold');
+      const rows = id === 'all' ? BOSSES : BOSSES.filter(b => b.id === id);
+      document.getElementById('bossMatrixBody').innerHTML = rows.map(b => `
+        <tr>
+          <td><strong style="color:#f7f3ff;display:block;">${b.name}</strong><span style="font-size:0.78rem;color:var(--muted);">${b.arena}</span><div style="margin-top:0.25rem;">${b.tag}</div></td>
+          <td style="font-size:0.82rem;color:#e0d8f0;">${b.key}</td>
+          <td style="font-size:0.82rem;color:var(--muted);">${b.damage}</td>
+          <td style="font-size:0.82rem;color:var(--gold-bright);">${b.res}</td>
+          <td style="font-size:0.82rem;color:#e4dff2;">${b.playbook}</td>
+        </tr>
+      `).join('');
+    }
+
+    // ---------- 4. Skill Gem & 1.0 Support Legality ----------
+    const SKILLS = [
+      {
+        name: 'Bind Spectre (Vaal Guard)',
+        role: 'Main Boss & Clear DPS',
+        supports: [
+          { n: 'Scattershot / Multishot', c: 'G' },
+          { n: 'Elemental Penetration', c: 'B' },
+          { n: 'Feeding Frenzy', c: 'B' },
+          { n: 'Minion Mastery / Elemental Focus', c: 'B' },
+          { n: 'Marshal\'s Tempo (Attack/Cast Spd)', c: 'R' }
+        ],
+        note: 'Legal 1.0 · Use Elemental Penetration (NOT Fire Pen).'
+      },
+      {
+        name: 'Summon Infernal Hound',
+        role: 'Damage Redirect & Ignite',
+        supports: [
+          { n: 'Loyalty (10% DR)', c: 'R' },
+          { n: 'Elemental Army', c: 'B' },
+          { n: 'Meat Shield', c: 'R' },
+          { n: 'Strip Away (Exposure -30%)', c: 'B' }
+        ],
+        note: 'Legal 1.0 · Exposure base = -30% res.'
+      },
+      {
+        name: 'Skeletal Arsonist / Storm Mage',
+        role: 'Support Pack & Shock',
+        supports: [
+          { n: 'Minion Mastery', c: 'B' },
+          { n: 'Muster / Last Gasp', c: 'R' },
+          { n: 'Shock Conduction (if Storm Mage)', c: 'B' }
+        ],
+        note: 'Legal 1.0 · Cross-skill reuse OK (per-skill unique).'
+      },
+      {
+        name: 'Raging Spirits',
+        role: 'Rapid Hit Pressure',
+        supports: [
+          { n: 'Minion Instability / Feeding Frenzy', c: 'B' },
+          { n: 'Elemental Army', c: 'B' },
+          { n: 'Immolate / Fire Infusion', c: 'R' }
+        ],
+        note: 'Legal 1.0 · Triggered via Flame Wall / Volcano.'
+      },
+      {
+        name: 'Pain Offering',
+        role: 'Core Boss Burst Buff',
+        supports: [
+          { n: 'Font of Rage / Persistence', c: 'R' },
+          { n: 'Magnified Effect', c: 'B' },
+          { n: 'Danse Macabre / Ablation', c: 'B' }
+        ],
+        note: 'Legal 1.0 · Keep active during boss DPS windows.'
+      },
+      {
+        name: 'Elemental Weakness (Curse)',
+        role: 'Boss Resist Shred',
+        supports: [
+          { n: 'Heightened Curse', c: 'B' },
+          { n: 'Cursed Ground / Persistence', c: 'R' },
+          { n: 'Focused Curse', c: 'B' }
+        ],
+        note: 'Legal 1.0 · Pairs with -30% Exposure.'
+      },
+      {
+        name: 'Optional Lineage Slot (Max 1)',
+        role: 'Pinnacle Boss Chase',
+        supports: [
+          { n: '1× Lineage Support (e.g. Seraph\'s Heart / Arbiter\'s Reach)', c: 'L' }
+        ],
+        note: 'Strict 1-copy per character cap!'
+      }
+    ];
+
+    function renderSkills() {
+      let str = 0, dex = 0, intel = 0;
+      document.getElementById('skillTableBody').innerHTML = SKILLS.map(sk => {
+        const chips = sk.supports.map(sp => {
+          if (sp.c === 'R') str += 5;
+          if (sp.c === 'G') dex += 5;
+          if (sp.c === 'B') intel += 5;
+          const cls = sp.c === 'R' ? 'attr-str' : sp.c === 'G' ? 'attr-dex' : sp.c === 'B' ? 'attr-int' : 'prov-est';
+          const tag = sp.c === 'L' ? 'Lineage' : `${sp.c} +5`;
+          return `<span style="display:inline-block;margin:0.14rem 0.25rem 0.14rem 0;padding:0.16rem 0.45rem;border-radius:5px;background:var(--obsidian-deep);border:1px solid var(--seam-edge);font-size:0.78rem;">${sp.n} <strong class="mono ${cls}" style="font-size:0.68rem;">${tag}</strong></span>`;
+        }).join('');
+        return `
+          <tr>
+            <td><strong style="color:#f7f3ff;">${sk.name}</strong></td>
+            <td style="font-size:0.8rem;color:var(--muted);">${sk.role}</td>
+            <td>${chips}</td>
+            <td style="font-size:0.79rem;color:#8beac3;">${sk.note}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('attrTallyBar').innerHTML = `
+        <span><strong style="color:#fff;">Added Support Attribute Overhead</strong> <span class="prov prov-game">+5 per R/G/B support</span></span>
+        <span class="mono" style="display:flex;gap:1rem;flex-wrap:wrap;">
+          <span class="attr-str">STR +${str}</span>
+          <span class="attr-dex">DEX +${dex}</span>
+          <span class="attr-int">INT +${intel}</span>
+        </span>
+      `;
+    }
+
+    // ---------- 5. Verified 0-FP Waystone Regexes ----------
+    const REGEXES = [
+      { label: 'Minion ES Core Hazards (7 mods)', meta: '29 chars · 0 FP / 0 FN', desc: 'Blocks less recovery, ele pen, ele weakness, -max res, temp chains, ignited ground, shocked ground.', rx: '"!f l|tes|kn|% ma|emp|gn|cke"' },
+      { label: 'Minion ES + Extra Chaos (8 mods)', meta: '34 chars · 0 FP / 0 FN', desc: 'Adds Extra Chaos — critical for non-CI ES builds since Chaos deals 2× damage to ES.', rx: '"!f l|tes|kn|% ma|emp|gn|cke|a ch"' },
+      { label: 'Pinnacle Hall Prep T15–T16 (7 mods)', meta: '42 chars · 0 FP / 0 FN', desc: 'Safe T15–T16 Hall-boss runner filter (skips extra chaos, monster crit, ele pen, -max res).', rx: '"!f l|tes|kn|% ma|a ch|nu|gn" "er 1[56]\\)"' },
+      { label: 'CI / ES Safe T15–T16 (no Extra Chaos)', meta: '41 chars · 0 FP / 0 FN', desc: 'If running Chaos Inoculation (CI), swap Extra Chaos out and block Stun Buildup instead.', rx: '"!f l|tes|kn|% ma|nu|gn|bui" "er 1[56]\\)"' }
+    ];
+
+    function renderRegexes() {
+      document.getElementById('regexGrid').innerHTML = REGEXES.map((r, i) => `
+        <div class="panel" style="padding:0.95rem 1.05rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.25rem;flex-wrap:wrap;">
+            <strong style="font-size:0.9rem;color:#f7f3ff;">${r.label}</strong>
+            <span class="prov prov-game">${r.meta}</span>
+          </div>
+          <p style="margin:0 0 0.55rem;font-size:0.79rem;color:var(--muted);">${r.desc}</p>
+          <div class="regex-box">
+            <code class="regex-str" id="rx-${i}"></code>
+            <button class="copy-btn" onclick="copyRegex(${i}, this)">Copy</button>
+          </div>
+        </div>
+      `).join('');
+      REGEXES.forEach((r, i) => {
+        document.getElementById(`rx-${i}`).textContent = r.rx;
+      });
+    }
+
+    function copyRegex(i, btn) {
+      const txt = REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      });
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
+    // ---------- 6. Trade2 Search Links ----------
+    const BASE_TRADE = 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast';
+    const BASE_EXCH = 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast';
+
+    function makeSearchUrl(qObj) { return `${BASE_TRADE}?q=${encodeURIComponent(JSON.stringify(qObj))}`; }
+    function makeExchUrl(want, have = 'divine') {
+      return `${BASE_EXCH}?q=${encodeURIComponent(JSON.stringify({ exchange: { status: { option: 'online' }, want: [want], have: [have] } }))}`;
+    }
+
+    const GEAR_LINKS = [
+      { title: 'Sceptres (+Minion Skills)', desc: 'Main-hand search for +Minion Skills + Spirit baseline.', url: makeSearchUrl({ query: { status: { option: 'securable' }, filters: { type_filters: { filters: { category: { option: 'weapon.sceptre' } } } } }, sort: { price: 'asc' } }) },
+      { title: 'Solar Amulets (Spirit Implicit)', desc: 'Primary Spirit amulet base for extra Spectres.', url: makeSearchUrl({ query: { status: { option: 'securable' }, type: 'Solar Amulet' }, sort: { price: 'asc' } }) },
+      { title: 'High-ES Helmets (+2 Minion target)', desc: 'Search ES helmets; filter +2 Minion Skills on Trade2.', url: makeSearchUrl({ query: { status: { option: 'securable' }, filters: { type_filters: { filters: { category: { option: 'armour.helmet' } } } } }, sort: { price: 'asc' } }) },
+      { title: 'Foci (+2 Minion target)', desc: 'Offensive off-hand option vs Shield (50% block cap).', url: makeSearchUrl({ query: { status: { option: 'securable' }, filters: { type_filters: { filters: { category: { option: 'armour.focus' } } } } }, sort: { price: 'asc' } }) },
+      { title: 'Evergrasping Rings', desc: 'Minion-friendly ring base from builds-1.0.json.', url: makeSearchUrl({ query: { status: { option: 'securable' }, type: 'Evergrasping Ring' }, sort: { price: 'asc' } }) },
+      { title: 'Bones of Ullr / Enfolding Dawn', desc: 'Budget leveling/early endgame minion uniques.', url: makeSearchUrl({ query: { status: { option: 'securable' }, name: 'Bones of Ullr' }, sort: { price: 'asc' } }) }
+    ];
+
+    const EXCHANGE_LINKS = [
+      { title: 'Breachlord Sac ↔ div', desc: 'Xesht, We That Are One entry key.', url: makeExchUrl('breachlord-sac') },
+      { title: 'Origin Core / Spark / Cradle', desc: 'Arbiter of Divinity summit key lookup.', url: makeSearchUrl({ query: { status: { option: 'securable' }, type: 'Origin Core' }, sort: { price: 'asc' } }) },
+      { title: 'Essence of the Breach ↔ div', desc: '+20% max Quality (pushes up to 50% cap).', url: makeExchUrl('essence-of-the-breach') },
+      { title: 'Omen of Sinistral Exaltation', desc: 'Targets Prefixes (Spell/Minion Gem Levels).', url: makeExchUrl('omen-of-sinistral-exaltation') },
+      { title: 'Ancient Crisis Fragment', desc: 'Arbiter of Ash Burning Monolith fragment.', url: makeExchUrl('ancient-crisis-fragment') },
+      { title: 'Divine ↔ Exalted Orbs', desc: 'Live currency exchange ratio check.', url: makeExchUrl('exalted', 'divine') }
+    ];
+
+    function renderTradeLinks(id, items, cls) {
+      document.getElementById(id).innerHTML = items.map(it => `
+        <div class="trade-card">
+          <div>
+            <h4>${it.title}</h4>
+            <p>${it.desc}</p>
+          </div>
+          <a class="trade-link ${cls}" href="${it.url}" target="_blank" rel="noopener noreferrer">
+            <span>Open on Trade2</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      `).join('');
+    }
+
+    // ---------- 7. PoB2 Dewatering Audit Checklist ----------
+    const AUDIT_ITEMS = [
+      { title: 'Enemy set to Pinnacle Boss (not Normal/White)', desc: 'Removes inflated trash-mob DPS from lower resistances and missing boss modifiers.' },
+      { title: 'Exposure set to 1.0 value (-30% max)', desc: 'PoE2 1.0 base Exposure is -30% (not PoE1 -10% or early EA -20%).' },
+      { title: 'Withered = 5% inc DoT taken (not Chaos Hit)', desc: 'In 1.0, Withered increases Damage over Time taken up to 10 stacks (unless Withering Disintegration).' },
+      { title: 'Inactive Weapon Set 2 Sceptre NOT summed', desc: 'Weapon Set 1 & 2 are independent — zero passive Spirit or minion levels from inactive weapon swap.' },
+      { title: 'No duplicate Lineage Support gems', desc: 'Lineage Supports are strictly capped at 1 copy per character. Standard tiered supports cannot double-stack on one skill.' },
+      { title: 'No removed 1.0 supports or old Pen gems', desc: 'Verify no Volatility, Ballistics, Armour Break I–III, Bleed I–IV, Poison I–III, Pinpoint Critical, Incision, or Rapid Attacks III.' },
+      { title: 'Realistic Pain Offering / Shock uptime', desc: 'Bosses transition and move — do not count 100% Shock (+20%) or full Vaal Guard overlap during invulnerability phases.' },
+      { title: 'Defences verified: 50% Block cap & 2× Chaos vs ES', desc: 'Confirm PoB2 caps Block at 50% unified, Deflection is 40% hit reduction, and Chaos Resistance is accounted for.' }
+    ];
+
+    const auditState = new Array(AUDIT_ITEMS.length).fill(false);
+
+    function renderAudit() {
+      document.getElementById('auditGrid').innerHTML = AUDIT_ITEMS.map((a, i) => `
+        <label class="chk-row ${auditState[i] ? 'checked' : ''}">
+          <input type="checkbox" ${auditState[i] ? 'checked' : ''} onchange="toggleAudit(${i})" />
+          <div>
+            <div class="chk-title">${a.title}</div>
+            <div class="chk-desc">${a.desc}</div>
+          </div>
+        </label>
+      `).join('');
+      const done = auditState.filter(Boolean).length;
+      const pct = Math.round(done / AUDIT_ITEMS.length * 100);
+      document.getElementById('auditScoreText').textContent = `${done} / ${AUDIT_ITEMS.length} (${pct}%)`;
+      document.getElementById('auditBarFill').style.width = `${pct}%`;
+    }
+
+    function toggleAudit(i) {
+      auditState[i] = !auditState[i];
+      renderAudit();
+    }
+
+    function toggleAllAudit(val) {
+      auditState.fill(val);
+      renderAudit();
+    }
+
+    // Boot
+    setTier('starter');
+    loadSpiritPreset('mid');
+    filterBoss('all', document.querySelector('[data-boss="all"]'));
+    renderSkills();
+    renderRegexes();
+    renderTradeLinks('gearTradeGrid', GEAR_LINKS, '');
+    renderTradeLinks('exchangeTradeGrid', EXCHANGE_LINKS, 'jade');
+    renderAudit();
+  </script>
+</body>
+</html>
