@@ -27,7 +27,7 @@
 - [PoE 2 1.0.1 Conquerors of Wraeclast Guide](https://exilemcp.com/blog/conquerors-of-wraeclast-1-0-1-guide.html): Progression order, Gold vs Supplies split, enemy-power de-scaling, interactive scaling & recruitment calculator, Ezomyte/Karui/Maraketh troop comparison, Castle Hopping mapping strategy, and all 13 Forgemarks + 4 Bloodvials.
 - [3 Crafting Field Manuals](https://exilemcp.com/crafting/): Step-by-step deterministic PoE 2 `1.0.1` crafting guides.
 - [3 PoE 2 1.0.1 Build Field Manuals](https://exilemcp.com/builds/): Current `1.0.1` build guides and progression notes.
-- [Interactive Tools](https://exilemcp.com/regex/): Waystone regex compiler (`/regex/`), checker (`/check/`), and benchmarks (`/bench/`).
+- [Interactive Browser Tools](https://exilemcp.com/regex/): 10 free zero-backend PoE 2 `1.0.1` tools — Waystone Regex Studio (`/regex/`), Live Conquerors War Map (`/war/`), Mid-Craft EV Coach (`/craft/`), Spirit & Rune Solver (`/spirit/`), Anoint Recipe Finder (`/anoint/` — 959 Liquid Emotion recipes + live cost ranker), Bind Spectre Database (`/spectres/` — 642 Spectres + Spirit pool count calculator), Armour DR Calculator (`/armour/` — `A / (A + 10·Hit)` curve + Pinnacle slam presets), Loot Filter Healer (`/filter/`), 1.0.1 Item Legality Checker (`/check/`), and Benchmarks (`/bench/`).
 - [Hosted llms.txt](https://exilemcp.com/llms.txt) · [Hosted llms-full.txt](https://exilemcp.com/llms-full.txt) · [Hosted llms-install.md](https://exilemcp.com/llms-install.md)
 
 ## Player Outcomes & Common Queries

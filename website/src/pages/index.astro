@@ -161,7 +161,7 @@ const homeJsonLd = [
     </div>
   </section>
 
-  <!-- Quick-Launch Bar: All 7 Free Browser Tools -->
+  <!-- Quick-Launch Bar: All 10 Free Browser Tools -->
   <section class="quick-tools-sec" id="browser-tools" aria-label="Free PoE 2 1.0.1 Browser Tools">
     <div class="container">
       <div class="quick-tools-head">
@@ -169,7 +169,7 @@ const homeJsonLd = [
           <span class="sec-eyebrow" style="margin-bottom:0.2rem;">Free PoE 2 <code>1.0.1</code> Browser Tools</span>
           <h2 class="quick-tools-title">Zero Login. Zero Ads. Instant Client-Side Math.</h2>
         </div>
-        <span class="pill jade">All 7 Live · Works on Any Browser</span>
+        <span class="pill jade">All 10 Live · Works on Any Browser</span>
       </div>
       <div class="quick-tools-grid">
         <a class="qt-card qt-teal" href={href('regex/')}>
@@ -191,6 +191,21 @@ const homeJsonLd = [
           <span class="qt-tag">0/1 DP Solver</span>
           <strong>Spirit &amp; Rune Solver</strong>
           <span>Persistent skills &amp; resist/attribute gaps</span>
+        </a>
+        <a class="qt-card qt-teal" href={href('anoint/')}>
+          <span class="qt-tag">959 Recipes</span>
+          <strong>Anoint Recipe Finder</strong>
+          <span>Liquid Emotion combos &amp; live cost ranker</span>
+        </a>
+        <a class="qt-card qt-crimson" href={href('spectres/')}>
+          <span class="qt-tag">642 Spectres</span>
+          <strong>Bind Spectre Database</strong>
+          <span>Skills, damage types &amp; Spirit pool count</span>
+        </a>
+        <a class="qt-card qt-gold" href={href('armour/')}>
+          <span class="qt-tag">10× Hit Math</span>
+          <strong>Armour DR Calculator</strong>
+          <span>A / (A + 10·Hit) curve &amp; Pinnacle slams</span>
         </a>
         <a class="qt-card qt-gold" href={href('filter/')}>
           <span class="qt-tag">1.0 Fixer</span>
@@ -645,6 +660,51 @@ const homeJsonLd = [
             <div class="fm-chip-row">
               <span class="fm-chip">Next Breakpoint</span>
               <span class="fm-chip">Copy Loadout</span>
+            </div>
+          </div>
+        </a>
+
+        <a class="fm-card tool-card" href={href('anoint/')}>
+          <div class="fm-card-body">
+            <div class="fm-card-meta">
+              <span class="pill teal">959 Recipes</span>
+              <span class="mono" style="font-size:0.74rem;color:var(--teal);">Live Cost Ranker</span>
+            </div>
+            <h3>Anoint Recipe Finder</h3>
+            <p>Search all 959 PoE 2 (1.0.1) notable anoint recipes by name, stat text, or Liquid Emotion, ranked by estimated exalted orb and divine orb cost with shareable Markdown.</p>
+            <div class="fm-chip-row">
+              <span class="fm-chip">Liquid Emotions</span>
+              <span class="fm-chip">Custom Prices</span>
+            </div>
+          </div>
+        </a>
+
+        <a class="fm-card tool-card" href={href('spectres/')}>
+          <div class="fm-card-body">
+            <div class="fm-card-meta">
+              <span class="pill crimson">642 Spectres</span>
+              <span class="mono" style="font-size:0.74rem;color:var(--crimson-bright);">Spirit Pool Math</span>
+            </div>
+            <h3>Bind Spectre Database</h3>
+            <p>Browse all 642 PoE 2 (1.0.1) Bind Spectre monsters by Spirit cost (16–127), damage type, and skill list, with an instant max summonable count and leftover Spirit calculator.</p>
+            <div class="fm-chip-row">
+              <span class="fm-chip">Max Count Calc</span>
+              <span class="fm-chip">Filter &amp; Share</span>
+            </div>
+          </div>
+        </a>
+
+        <a class="fm-card tool-card" href={href('armour/')}>
+          <div class="fm-card-body">
+            <div class="fm-card-meta">
+              <span class="pill">10× Hit Formula</span>
+              <span class="mono" style="font-size:0.74rem;color:var(--gold-bright);">90% PDR Cap</span>
+            </div>
+            <h3>Armour DR Calculator</h3>
+            <p>Plot the exact PoE 2 <code>A / (A + 10·Hit)</code> mitigation curve against Pinnacle slam presets, flat PDR, and Elemental Armour scaling with instant survival verdicts.</p>
+            <div class="fm-chip-row">
+              <span class="fm-chip">Pinnacle Slams</span>
+              <span class="fm-chip">Live DR Curve</span>
             </div>
           </div>
         </a>

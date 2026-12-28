@@ -1,0 +1,1157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 1.0.1 Anoint Recipe Finder &amp; Liquid Emotion Cost Ranker | exile-mcp</title>
+  <meta name="description" content="Search all 959 Path of Exile 2 (1.0.1) notable anoint recipes by name, stat text, or Liquid Emotion. Rank amulet anoints by cheapest exalted orb / divine orb cost and copy Reddit or Discord Markdown.">
+  <meta name="theme-color" content="#08080e">
+  <link rel="canonical" href="https://exilemcp.com/anoint/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/anoint/">
+  <meta property="og:title" content="PoE 2 1.0.1 Anoint Recipe Finder &amp; Liquid Emotion Cost Ranker | exile-mcp">
+  <meta property="og:description" content="Instant search across all 959 Path of Exile 2 (1.0.1) amulet anoint recipes. Filter by notable, stat, or Liquid Emotion, compare estimated exalted orb and divine orb costs, and share exact recipes.">
+  <meta property="og:image" content="https://exilemcp.com/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PoE 2 1.0.1 Anoint Recipe Finder &amp; Liquid Emotion Cost Ranker">
+  <meta name="twitter:description" content="Search all 959 Path of Exile 2 (1.0.1) notable anoint recipes by stat or Liquid Emotion and rank by estimated cost.">
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "PoE 2 1.0.1 Anoint Recipe Finder & Liquid Emotion Cost Ranker",
+        "url": "https://exilemcp.com/anoint/",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Web",
+        "isAccessibleForFree": true,
+        "description": "Search all 959 Path of Exile 2 (1.0.1) amulet anoint recipes by notable name, stat line, or Liquid Emotion combination. Rank by estimated exalted orb and divine orb cost and copy Reddit or Discord Markdown.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How do you anoint an amulet in Path of Exile 2 (1.0.1)?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Right-click any Liquid Emotion in your inventory to open the Anoint window, place a rare or unique amulet inside, and slot the three exact Liquid Emotions in the listed order to permanently allocate that passive tree notable on the amulet."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Are Liquid Emotions different from older oil or Delirium currency names?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. In Path of Exile 2 1.0.1, anointing uses the 13 Liquid Emotions (Diluted, standard, Concentrated, and Potent tiers) listed in the live catalog."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How are anoint costs calculated and sorted?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Each recipe sums the three required Liquid Emotions in exalted orbs and converts to divine orbs using the active exchange ratio from /data/live-prices.json. When live per-emotion quotes are absent from the snapshot, a labeled tier baseline is used and every price can be overridden in the custom price panel."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Are all 959 PoE 2 1.0.1 notable anoint recipes included?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. The dataset contains all 959 confirmed 1.0.1 passive notable anoint recipes across all 13 live-catalog Liquid Emotions, loaded from a compact static JSON file with zero backend latency."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --bg-obsidian: #08080e;
+      --bg-panel: #10111a;
+      --brass: #d6ad60;
+      --brass-bright: #f2c977;
+      --desecrated: #5ad2c5;
+      --danger: #e04f7f;
+      --safe: #58d6a3;
+    }
+    body { background-color: var(--bg-obsidian); }
+    .tool-page { padding-block: 7rem 4rem; }
+    .tool-head { max-width: 58rem; margin-bottom: 1.5rem; }
+    .tool-sub { color: var(--parchment-dim); font-size: 1.02rem; margin: 0.85rem 0 0; }
+    .panel { background: var(--bg-panel); border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); padding: 1.25rem; }
+    .panel-gold { border-color: var(--gold-line); }
+    .search-shell { margin-bottom: 1.15rem; }
+    .search-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 0.65rem; align-items: center; }
+    @media (max-width: 960px) { .search-row { grid-template-columns: 1fr 1fr; } .search-input-wrap { grid-column: 1 / -1; } }
+    @media (max-width: 560px) { .search-row { grid-template-columns: 1fr; } }
+    .search-input-wrap { position: relative; }
+    .search-input {
+      width: 100%; padding: 0.82rem 2.6rem 0.82rem 1rem; border-radius: var(--radius-md);
+      border: 1px solid var(--gold-line-strong); background: #06070c; color: var(--parchment);
+      font-size: 0.98rem; font-family: var(--font-body);
+    }
+    .search-input:focus { outline: none; box-shadow: 0 0 0 3px rgba(214, 173, 96, 0.2); }
+    .clear-btn {
+      position: absolute; right: 0.55rem; top: 50%; transform: translateY(-50%);
+      width: 1.75rem; height: 1.75rem; border-radius: 999px; border: 1px solid var(--hairline-strong);
+      background: #10111a; color: var(--stone); font-size: 0.9rem; line-height: 1;
+      display: none; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .clear-btn.is-visible { display: inline-flex; }
+    .clear-btn:hover { color: var(--parchment); border-color: var(--gold-line-strong); }
+    .control-select {
+      padding: 0.78rem 0.85rem; border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong); background: #06070c; color: var(--parchment);
+      font-family: var(--font-mono); font-size: 0.82rem; cursor: pointer;
+    }
+    .control-select:focus { outline: none; border-color: var(--brass-bright); }
+    .primary-btn {
+      padding: 0.72rem 1.08rem; border-radius: 999px; border: 1px solid var(--brass);
+      background: linear-gradient(135deg, rgba(214,173,96,0.24), rgba(242,201,119,0.12));
+      color: var(--brass-bright); font-size: 0.82rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .primary-btn:hover { background: linear-gradient(135deg, rgba(214,173,96,0.36), rgba(242,201,119,0.22)); }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 0.42rem; margin-top: 0.9rem; }
+    .chip {
+      padding: 0.34rem 0.74rem; border-radius: 999px; border: 1px solid var(--hairline-strong);
+      background: rgba(8, 8, 14, 0.72); color: var(--parchment-dim); font-size: 0.79rem;
+      font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 0.36rem;
+      transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+    }
+    .chip:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .chip.is-active { background: var(--gold-soft); border-color: var(--gold-line-strong); color: var(--brass-bright); font-weight: 600; }
+    .chip-count { font-family: var(--font-mono); font-size: 0.68rem; color: var(--stone-dim); }
+    .chip.is-active .chip-count { color: var(--brass); }
+    .meta-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 0.65rem 1rem; margin-top: 0.95rem; padding-top: 0.85rem; border-top: 1px solid var(--hairline);
+    }
+    .status-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; font-family: var(--font-mono); font-size: 0.75rem; color: var(--stone); }
+    .status-badge {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      font-family: var(--font-mono); font-size: 0.69rem; font-weight: 600;
+      padding: 0.18rem 0.54rem; border-radius: 999px; border: 1px solid var(--hairline-strong); color: var(--stone);
+    }
+    .status-badge.is-live { color: var(--safe); border-color: rgba(88,214,163,0.42); background: rgba(88,214,163,0.09); }
+    .status-badge.is-baseline { color: var(--brass-bright); border-color: rgba(214,173,96,0.42); background: rgba(214,173,96,0.1); }
+    .status-badge.is-custom { color: var(--desecrated); border-color: rgba(90,210,197,0.45); background: rgba(90,210,197,0.1); }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .meta-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+    .ghost-btn {
+      padding: 0.38rem 0.78rem; border-radius: 999px; border: 1px solid var(--hairline-strong);
+      background: #070810; color: var(--parchment-dim); font-family: var(--font-mono); font-size: 0.73rem;
+      font-weight: 600; cursor: pointer;
+    }
+    .ghost-btn:hover { border-color: var(--gold-line-strong); color: var(--brass-bright); }
+    .price-drawer {
+      margin-bottom: 1.15rem; padding: 1.05rem 1.25rem;
+      background: #0b0c14; border: 1px solid var(--hairline-strong); border-radius: var(--radius-md);
+      display: none;
+    }
+    .price-drawer.is-open { display: block; }
+    .price-drawer-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; margin-bottom: 0.85rem; }
+    .price-drawer-head h2 { font-family: var(--font-display); font-size: 1rem; color: var(--brass-bright); margin: 0; }
+    .price-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 0.55rem; }
+    .price-field { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.42rem 0.6rem; border-radius: var(--radius-sm); background: #070810; border: 1px solid var(--hairline); }
+    .price-field label { font-size: 0.74rem; color: var(--parchment-dim); line-height: 1.25; }
+    .price-field input {
+      width: 68px; padding: 0.25rem 0.4rem; border-radius: 0.35rem;
+      border: 1px solid var(--hairline-strong); background: #10111a; color: var(--parchment);
+      font-family: var(--font-mono); font-size: 0.78rem; text-align: right;
+    }
+    .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.65rem; margin-bottom: 1.15rem; }
+    .kpi { padding: 0.72rem 0.9rem; border-radius: var(--radius-sm); background: var(--bg-panel); border: 1px solid var(--hairline); }
+    .kpi-label { font-family: var(--font-mono); font-size: 0.65rem; color: var(--stone-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+    .kpi-val { font-family: var(--font-mono); font-size: 1rem; font-weight: 700; color: var(--parchment); margin-top: 0.16rem; }
+    .results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(335px, 1fr)); gap: 0.85rem; }
+    @media (max-width: 480px) { .results-grid { grid-template-columns: 1fr; } }
+    .anoint-card {
+      background: var(--bg-panel); border: 1px solid var(--hairline-strong); border-radius: var(--radius-md);
+      padding: 1.02rem 1.12rem; display: flex; flex-direction: column; gap: 0.68rem;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .anoint-card:hover { border-color: var(--gold-line-strong); transform: translateY(-1px); }
+    .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.65rem; }
+    .notable-name { font-family: var(--font-display); font-size: 1.02rem; font-weight: 700; color: var(--brass-bright); line-height: 1.28; margin: 0; }
+    .cost-pill {
+      flex-shrink: 0; text-align: right; padding: 0.26rem 0.6rem; border-radius: var(--radius-sm);
+      background: #070810; border: 1px solid var(--hairline-strong); font-family: var(--font-mono);
+    }
+    .cost-ex { font-size: 0.82rem; font-weight: 700; color: var(--parchment); display: block; line-height: 1.2; }
+    .cost-div { font-size: 0.67rem; color: var(--stone); display: block; margin-top: 0.08rem; }
+    .cost-pill.is-cheap { border-color: rgba(88,214,163,0.38); }
+    .cost-pill.is-cheap .cost-ex { color: var(--safe); }
+    .cost-pill.is-high { border-color: rgba(214,173,96,0.45); }
+    .cost-pill.is-high .cost-ex { color: var(--brass-bright); }
+    .cost-pill.is-chase { border-color: rgba(90,210,197,0.45); }
+    .cost-pill.is-chase .cost-ex { color: var(--desecrated); }
+    .stat-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.24rem; }
+    .stat-list li { font-size: 0.84rem; color: var(--parchment-dim); line-height: 1.42; }
+    .emotion-row { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: auto; padding-top: 0.15rem; }
+    .em-pill {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      padding: 0.24rem 0.56rem; border-radius: 999px; font-family: var(--font-mono); font-size: 0.69rem;
+      border: 1px solid var(--hairline-strong); background: #070810; color: var(--parchment-dim);
+      cursor: pointer; text-align: left;
+    }
+    .em-pill:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .em-pill .em-idx { color: var(--stone-dim); font-size: 0.63rem; }
+    .em-pill.tier-diluted { border-color: rgba(158,158,176,0.32); color: #d0d0dc; }
+    .em-pill.tier-standard { border-color: rgba(138,180,248,0.36); background: rgba(138,180,248,0.07); color: #bdd5fb; }
+    .em-pill.tier-concentrated { border-color: rgba(214,173,96,0.44); background: rgba(214,173,96,0.1); color: #f6d893; }
+    .em-pill.tier-potent { border-color: rgba(90,210,197,0.48); background: rgba(90,210,197,0.1); color: #8be6db; }
+    .em-pill.is-filtered { box-shadow: 0 0 0 1px var(--brass-bright); }
+    .card-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+      padding-top: 0.62rem; border-top: 1px solid var(--hairline);
+    }
+    .copy-btn {
+      padding: 0.34rem 0.68rem; border-radius: 999px; border: 1px solid var(--hairline-strong);
+      background: #070810; color: var(--parchment-dim); font-family: var(--font-mono); font-size: 0.7rem;
+      font-weight: 600; cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--gold-line-strong); color: var(--brass-bright); }
+    .copy-btn.is-copied { border-color: rgba(88,214,163,0.55); color: var(--safe); background: rgba(88,214,163,0.09); }
+    .link-btn { font-family: var(--font-mono); font-size: 0.69rem; color: var(--stone); text-decoration: none; }
+    .link-btn:hover { color: var(--brass-bright); }
+    .empty-state {
+      grid-column: 1 / -1; text-align: center; padding: 2.2rem 1.4rem;
+      background: var(--bg-panel); border: 1px dashed var(--gold-line); border-radius: var(--radius-md);
+      color: var(--parchment-dim);
+    }
+    .empty-state h3 { font-family: var(--font-display); color: var(--brass-bright); margin: 0 0 0.45rem; }
+    .more-wrap { display: flex; justify-content: center; margin-top: 1.4rem; }
+    .callout {
+      padding: 0.85rem 1rem; border-radius: var(--radius-sm); font-size: 0.84rem; line-height: 1.55;
+      border: 1px solid var(--gold-line); background: rgba(214,173,96,0.06); color: var(--parchment-dim);
+      margin-top: 1.65rem;
+    }
+    .faq-section { margin-top: 2.4rem; }
+    .faq-section h2 { font-family: var(--font-display); font-size: 1.25rem; color: var(--brass-bright); margin: 0 0 0.9rem; }
+    .faq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.8rem; }
+    .faq-card { background: var(--bg-panel); border: 1px solid var(--hairline); border-radius: var(--radius-md); padding: 1rem 1.1rem; }
+    .faq-card h3 { font-size: 0.92rem; color: var(--parchment); margin: 0 0 0.35rem; }
+    .faq-card p { font-size: 0.83rem; color: var(--stone); margin: 0; line-height: 1.5; }
+    .nav-links a[aria-current="page"] { color: var(--gold-bright); background: rgba(214, 173, 96, 0.12); }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#main">Skip to Anoint Recipe Finder</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/regex/" role="menuitem">
+              <strong>Waystone Regex Studio</strong>
+              <span>0-FP PoE 2 1.0 mod filter builder</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft EV Coach</strong>
+              <span>Fracturing legality, Whittling &amp; EV</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit &amp; Rune Solver</strong>
+              <span>0/1 knapsack DP &amp; resist gaps</span>
+            </a>
+            <a href="/anoint/" role="menuitem" class="active" aria-current="page">
+              <strong>Anoint Recipe Finder</strong>
+              <span>959 Liquid Emotion recipes &amp; cost ranker</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>Loot Filter Healer</strong>
+              <span>Fix legacy bases &amp; restyle 1.0 filters</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0.1 Item Legality Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>113/113 Universal · 65/65 Player · 20/20 H2H</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-cta-unified" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav">
+          Menu
+        </button>
+      </div>
+    </div>
+  </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        toggle.addEventListener('click', () => {
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+      }
+    })();
+  </script>
+
+  <main id="main" class="tool-page">
+    <div class="wrap">
+      <div class="tool-head">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0.1 · All 959 Live-Catalog Recipes</p>
+        <h1>Anoint Recipe Finder &amp; <span class="accent-gold">Liquid Emotion Ranker</span></h1>
+        <p class="tool-sub">Instant client-side lookup for every Path of Exile 2 (1.0.1) amulet anoint recipe. Search by notable name, stat line, or Liquid Emotion, compare estimated exalted orb and divine orb cost, and copy shareable Reddit / Discord Markdown.</p>
+      </div>
+
+      <section class="panel panel-gold search-shell" aria-label="Anoint search and filters">
+        <div class="search-row">
+          <div class="search-input-wrap">
+            <label class="sr-only" for="anoint-search">Search notable name, stat text, or Liquid Emotion</label>
+            <input
+              id="anoint-search"
+              class="search-input"
+              type="search"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Search notable, stat (Movement Speed, Spirit, Armour), or Liquid Emotion..."
+            >
+            <button type="button" id="btn-clear-search" class="clear-btn" aria-label="Clear search">&times;</button>
+          </div>
+
+          <label class="sr-only" for="emotion-filter">Filter by Liquid Emotion</label>
+          <select id="emotion-filter" class="control-select" aria-label="Filter by Liquid Emotion">
+            <option value="">All 13 Liquid Emotions</option>
+          </select>
+
+          <label class="sr-only" for="sort-select">Sort anoint recipes</label>
+          <select id="sort-select" class="control-select" aria-label="Sort anoint recipes">
+            <option value="cheapest">Sort: Cheapest</option>
+            <option value="expensive">Sort: Most Expensive</option>
+            <option value="az">Sort: A–Z</option>
+          </select>
+
+          <button type="button" id="btn-share-link" class="primary-btn">Copy Share Link</button>
+        </div>
+
+        <div class="chip-row" id="chip-row" role="group" aria-label="Quick stat filter chips">
+          <button type="button" class="chip" data-chip="movement">Movement Speed <span class="chip-count" data-chip-count="movement"></span></button>
+          <button type="button" class="chip" data-chip="spirit">Spirit <span class="chip-count" data-chip-count="spirit"></span></button>
+          <button type="button" class="chip" data-chip="maxres">Max Res <span class="chip-count" data-chip-count="maxres"></span></button>
+          <button type="button" class="chip" data-chip="life_es">Life / ES <span class="chip-count" data-chip-count="life_es"></span></button>
+          <button type="button" class="chip" data-chip="melee_attack">Melee / Attack <span class="chip-count" data-chip-count="melee_attack"></span></button>
+          <button type="button" class="chip" data-chip="spell_crit">Spell / Crit <span class="chip-count" data-chip-count="spell_crit"></span></button>
+          <button type="button" class="chip" data-chip="rarity">Rarity <span class="chip-count" data-chip-count="rarity"></span></button>
+        </div>
+
+        <div class="meta-bar">
+          <div class="status-group">
+            <span id="result-count">Loading 959 recipes…</span>
+            <span id="price-badge" class="status-badge is-baseline"><span class="status-dot" aria-hidden="true"></span>Est. baseline</span>
+            <span id="rate-note">120 ex/div</span>
+          </div>
+          <div class="meta-actions">
+            <button type="button" id="btn-toggle-prices" class="ghost-btn" aria-expanded="false" aria-controls="price-drawer">Edit Liquid Emotion Prices</button>
+            <button type="button" id="btn-reset-all" class="ghost-btn">Reset Filters</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="price-drawer" class="price-drawer" aria-label="Custom Liquid Emotion prices">
+        <div class="price-drawer-head">
+          <h2>Custom Liquid Emotion Prices (exalted orbs)</h2>
+          <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
+            <label style="font-family:var(--font-mono);font-size:0.73rem;color:var(--stone);display:inline-flex;align-items:center;gap:0.35rem;">
+              ex/div
+              <input id="exDivRate" type="number" min="1" step="1" value="120" style="width:68px;padding:0.26rem 0.42rem;border-radius:0.35rem;border:1px solid var(--hairline-strong);background:#070810;color:var(--parchment);font-family:var(--font-mono);font-size:0.78rem;text-align:right;">
+            </label>
+            <button type="button" id="btn-reset-prices" class="ghost-btn">Reset to Defaults</button>
+          </div>
+        </div>
+        <p style="font-size:0.79rem;color:var(--stone);margin:0 0 0.75rem;">Overrides save locally in your browser. Live quotes from <code>/data/live-prices.json</code> auto-populate the exchange ratio and any matched Liquid Emotion.</p>
+        <div id="price-grid" class="price-grid"></div>
+      </section>
+
+      <div class="kpi-strip" aria-label="Filtered summary metrics">
+        <div class="kpi"><div class="kpi-label">Matches Shown</div><div class="kpi-val" id="kpi-shown">—</div></div>
+        <div class="kpi"><div class="kpi-label">Cheapest Match</div><div class="kpi-val" id="kpi-min" style="color:var(--safe);">—</div></div>
+        <div class="kpi"><div class="kpi-label">Median Match</div><div class="kpi-val" id="kpi-med" style="color:var(--brass-bright);">—</div></div>
+        <div class="kpi"><div class="kpi-label">Priciest Match</div><div class="kpi-val" id="kpi-max" style="color:var(--desecrated);">—</div></div>
+      </div>
+
+      <section id="results-grid" class="results-grid" aria-live="polite" aria-label="Anoint recipe results">
+        <div class="empty-state">
+          <h3>Loading PoE 2 1.0.1 recipes…</h3>
+          <p>Fetching 959 confirmed Liquid Emotion anoint recipes.</p>
+        </div>
+      </section>
+
+      <div class="more-wrap">
+        <button type="button" id="btn-show-more" class="primary-btn" style="display:none;">Show More</button>
+      </div>
+
+      <div class="callout">
+        <strong>Order matters when anointing:</strong> Slot the 3 <strong>Liquid Emotions</strong> in the exact sequence shown on each card inside the Anoint window. Click any Liquid Emotion pill on a card to filter all recipes that use it. Every recipe matches the live PoE 2 <code>1.0.1</code> catalog (<code>data/live-catalog-1.0.json</code>).
+      </div>
+
+      <section class="faq-section" aria-label="Frequently asked questions">
+        <h2>Anointing Field Manual FAQ</h2>
+        <div class="faq-grid">
+          <div class="faq-card">
+            <h3>How do you anoint an amulet in PoE 2 (1.0.1)?</h3>
+            <p>Right-click any Liquid Emotion in your inventory to open the Anoint window, drop in your amulet, and insert the 3 Liquid Emotions in the listed order to allocate that notable.</p>
+          </div>
+          <div class="faq-card">
+            <h3>Why Liquid Emotions instead of legacy names?</h3>
+            <p>PoE 2 1.0.1 uses 13 live-catalog Liquid Emotions across four tiers: Diluted, standard, Concentrated, and Potent. Older names are retired from active recommendations.</p>
+          </div>
+          <div class="faq-card">
+            <h3>How accurate are the exalted orb &amp; divine orb estimates?</h3>
+            <p>This page reads <code>/data/live-prices.json</code> for the current ex/div ratio and any live emotion quotes. Missing quotes use a labeled tier baseline that you can edit anytime in the price drawer.</p>
+          </div>
+          <div class="faq-card">
+            <h3>How do I share a specific recipe?</h3>
+            <p>Use <strong>Copy Share Link</strong> for your current search, sort, and emotion filter, or click <strong>Copy for Reddit / Discord</strong> on any card to paste exact stats, 3 Liquid Emotions, estimated cost, and a direct link.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer" data-pagefind-ignore>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../war/">War Map</a>
+        <a href="../regex/">Regex Studio</a>
+        <a href="../craft/">Mid-Craft Coach</a>
+        <a href="../spirit/">Spirit Solver</a>
+        <a href="../anoint/">Anoint Finder</a>
+        <a href="../filter/">Filter Healer</a>
+        <a href="../check/">Item Checker</a>
+        <a href="../bench/">1.0.1 Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/js/live-prices.js" defer></script>
+  <script>
+    (() => {
+      'use strict';
+
+      const DATA_URL = '/data/anoints-1.0.json';
+      const STORAGE_KEY = 'exile_anoint_custom_prices_v1';
+      const PAGE_SIZE = 48;
+
+      // Baseline fallback estimates in exalted orbs when /data/live-prices.json does not quote Liquid Emotions.
+      const BASELINE_PRICES_EX = {
+        'Diluted Liquid Ire': 0.5,
+        'Diluted Liquid Guilt': 0.5,
+        'Diluted Liquid Greed': 1,
+        'Liquid Paranoia': 2,
+        'Liquid Envy': 2,
+        'Liquid Disgust': 3,
+        'Liquid Despair': 5,
+        'Concentrated Liquid Fear': 18,
+        'Concentrated Liquid Suffering': 45,
+        'Concentrated Liquid Isolation': 240,
+        'Potent Liquid Melancholy': 180,
+        'Potent Liquid Ferocity': 300,
+        'Potent Liquid Contempt': 420
+      };
+
+      const CHIP_MATCHERS = {
+        movement: {
+          label: 'Movement Speed',
+          query: 'Movement Speed',
+          test: (a) => a._lines.some((l) => /movement speed/i.test(l))
+        },
+        spirit: {
+          label: 'Spirit',
+          query: 'Spirit',
+          test: (a) => a._lines.some((l) => /\bspirit\b/i.test(l))
+        },
+        maxres: {
+          label: 'Max Res',
+          query: 'Maximum Resistance',
+          test: (a) => a._lines.some((l) => /maximum .*resistance/i.test(l))
+        },
+        life_es: {
+          label: 'Life / ES',
+          query: 'Life Energy Shield',
+          test: (a) => a._lines.some((l) => /\blife\b|energy shield/i.test(l))
+        },
+        melee_attack: {
+          label: 'Melee / Attack',
+          query: 'Melee Attack',
+          test: (a) => a._lines.some((l) => /\bmelee\b|\battack/i.test(l))
+        },
+        spell_crit: {
+          label: 'Spell / Crit',
+          query: 'Spell Critical',
+          test: (a) => a._lines.some((l) => /\bspell\b|\bcritical/i.test(l))
+        },
+        rarity: {
+          label: 'Rarity',
+          query: 'Rarity',
+          test: (a) => a._lines.some((l) => /\brarity\b/i.test(l))
+        }
+      };
+
+      const state = {
+        patch: '1.0.1',
+        emotions: [],
+        anoints: [],
+        filtered: [],
+        visibleCount: PAGE_SIZE,
+        query: '',
+        sort: 'cheapest',
+        emotionFilter: '',
+        activeChip: '',
+        exPerDiv: 120,
+        league: '',
+        liveEmotionPrices: {},
+        customPrices: loadCustomPrices(),
+        priceMode: 'baseline' // 'live' | 'mixed' | 'custom' | 'baseline'
+      };
+
+      const el = {
+        search: document.getElementById('anoint-search'),
+        clearBtn: document.getElementById('btn-clear-search'),
+        emotionSelect: document.getElementById('emotion-filter'),
+        sortSelect: document.getElementById('sort-select'),
+        shareBtn: document.getElementById('btn-share-link'),
+        chipRow: document.getElementById('chip-row'),
+        resultCount: document.getElementById('result-count'),
+        priceBadge: document.getElementById('price-badge'),
+        rateNote: document.getElementById('rate-note'),
+        togglePricesBtn: document.getElementById('btn-toggle-prices'),
+        resetAllBtn: document.getElementById('btn-reset-all'),
+        priceDrawer: document.getElementById('price-drawer'),
+        priceGrid: document.getElementById('price-grid'),
+        exDivInput: document.getElementById('exDivRate'),
+        resetPricesBtn: document.getElementById('btn-reset-prices'),
+        kpiShown: document.getElementById('kpi-shown'),
+        kpiMin: document.getElementById('kpi-min'),
+        kpiMed: document.getElementById('kpi-med'),
+        kpiMax: document.getElementById('kpi-max'),
+        resultsGrid: document.getElementById('results-grid'),
+        showMoreBtn: document.getElementById('btn-show-more')
+      };
+
+      function loadCustomPrices() {
+        try {
+          const raw = window.localStorage.getItem(STORAGE_KEY);
+          if (!raw) return {};
+          const parsed = JSON.parse(raw);
+          return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (_err) {
+          return {};
+        }
+      }
+
+      function saveCustomPrices() {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state.customPrices));
+        } catch (_err) {
+          // Ignore quota or privacy errors.
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function emotionTierClass(name) {
+        if (name.startsWith('Potent ')) return 'tier-potent';
+        if (name.startsWith('Concentrated ')) return 'tier-concentrated';
+        if (name.startsWith('Diluted ')) return 'tier-diluted';
+        return 'tier-standard';
+      }
+
+      function formatEx(val) {
+        if (!Number.isFinite(val)) return '—';
+        if (val >= 100) return `${Math.round(val)} ex`;
+        if (val >= 10) return `${Number(val.toFixed(1))} ex`;
+        return `${Number(val.toFixed(2))} ex`;
+      }
+
+      function formatDiv(val) {
+        const rate = state.exPerDiv > 0 ? state.exPerDiv : 120;
+        const d = val / rate;
+        if (!Number.isFinite(d)) return '—';
+        if (d >= 10) return `${d.toFixed(1).replace(/\.0$/, '')} div`;
+        if (d >= 0.1) return `${d.toFixed(2).replace(/\.?0+$/, '')} div`;
+        return `${d.toFixed(3).replace(/\.?0+$/, '')} div`;
+      }
+
+      function getEmotionPriceEx(name) {
+        if (Object.prototype.hasOwnProperty.call(state.customPrices, name)) {
+          const v = Number(state.customPrices[name]);
+          if (Number.isFinite(v) && v >= 0) return v;
+        }
+        if (Object.prototype.hasOwnProperty.call(state.liveEmotionPrices, name)) {
+          const v = Number(state.liveEmotionPrices[name]);
+          if (Number.isFinite(v) && v >= 0) return v;
+        }
+        return Object.prototype.hasOwnProperty.call(BASELINE_PRICES_EX, name) ? BASELINE_PRICES_EX[name] : 1;
+      }
+
+      function computePriceMode() {
+        const customKeys = Object.keys(state.customPrices).filter((k) => state.emotions.includes(k));
+        const liveCount = state.emotions.filter((e) => Object.prototype.hasOwnProperty.call(state.liveEmotionPrices, e)).length;
+        if (customKeys.length > 0) return 'custom';
+        if (liveCount === state.emotions.length && state.emotions.length > 0) return 'live';
+        if (liveCount > 0) return 'mixed';
+        return 'baseline';
+      }
+
+      function updatePriceBadge() {
+        state.priceMode = computePriceMode();
+        const badge = el.priceBadge;
+        if (state.priceMode === 'live') {
+          badge.className = 'status-badge is-live';
+          badge.innerHTML = `<span class="status-dot" aria-hidden="true"></span>Live prices${state.league ? ` · ${escapeHtml(state.league)}` : ''}`;
+        } else if (state.priceMode === 'custom') {
+          badge.className = 'status-badge is-custom';
+          badge.innerHTML = '<span class="status-dot" aria-hidden="true"></span>Custom prices';
+        } else if (state.priceMode === 'mixed') {
+          badge.className = 'status-badge is-live';
+          badge.innerHTML = '<span class="status-dot" aria-hidden="true"></span>Live + baseline';
+        } else {
+          badge.className = 'status-badge is-baseline';
+          badge.innerHTML = '<span class="status-dot" aria-hidden="true"></span>Est. baseline';
+        }
+        el.rateNote.textContent = `${Math.round(state.exPerDiv * 100) / 100} ex/div`;
+      }
+
+      function computeRecipeCost(anoint) {
+        let sum = 0;
+        for (let i = 0; i < anoint.e.length; i++) {
+          sum += getEmotionPriceEx(state.emotions[anoint.e[i]]);
+        }
+        return sum;
+      }
+
+      function applyLivePricesPayload(payload) {
+        if (!payload || typeof payload !== 'object') return;
+        if (typeof payload.exPerDiv === 'number' && Number.isFinite(payload.exPerDiv) && payload.exPerDiv > 0) {
+          state.exPerDiv = payload.exPerDiv;
+          el.exDivInput.value = String(Math.round(payload.exPerDiv * 100) / 100);
+        }
+        if (payload.league) {
+          state.league = String(payload.league);
+        }
+        if (payload.prices && typeof payload.prices === 'object') {
+          const matched = {};
+          for (const [k, v] of Object.entries(payload.prices)) {
+            if (!/liquid/i.test(k)) continue;
+            if (typeof v === 'number' && Number.isFinite(v)) matched[k] = v;
+            else if (v && typeof v === 'object' && typeof v.ex === 'number' && Number.isFinite(v.ex)) matched[k] = v.ex;
+          }
+          state.liveEmotionPrices = matched;
+        }
+        updatePriceBadge();
+        renderPriceInputs();
+        if (state.anoints.length > 0) {
+          recomputeAndRender();
+        }
+      }
+
+      function readUrlParams() {
+        const params = new URLSearchParams(window.location.search);
+        const q = params.get('q') || '';
+        const sort = params.get('sort') || 'cheapest';
+        const emotion = params.get('emotion') || '';
+
+        state.query = q;
+        state.sort = ['cheapest', 'expensive', 'az'].includes(sort) ? sort : 'cheapest';
+        state.emotionFilter = emotion;
+
+        el.search.value = q;
+        el.sortSelect.value = state.sort;
+        el.clearBtn.classList.toggle('is-visible', q.length > 0);
+      }
+
+      function syncUrlParams() {
+        const params = new URLSearchParams();
+        if (state.query.trim()) params.set('q', state.query.trim());
+        if (state.sort !== 'cheapest') params.set('sort', state.sort);
+        if (state.emotionFilter) params.set('emotion', state.emotionFilter);
+        const qs = params.toString();
+        const next = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+        window.history.replaceState(null, '', next);
+      }
+
+      function buildShareUrl(notableName) {
+        if (notableName) {
+          return `https://exilemcp.com/anoint/?q=${encodeURIComponent(notableName)}`;
+        }
+        const params = new URLSearchParams();
+        if (state.query.trim()) params.set('q', state.query.trim());
+        if (state.sort !== 'cheapest') params.set('sort', state.sort);
+        if (state.emotionFilter) params.set('emotion', state.emotionFilter);
+        const qs = params.toString();
+        return qs ? `https://exilemcp.com/anoint/?${qs}` : 'https://exilemcp.com/anoint/';
+      }
+
+      function populateEmotionDropdown() {
+        const frag = document.createDocumentFragment();
+        state.emotions.forEach((name) => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = name;
+          frag.appendChild(opt);
+        });
+        el.emotionSelect.appendChild(frag);
+        if (state.emotionFilter && state.emotions.includes(state.emotionFilter)) {
+          el.emotionSelect.value = state.emotionFilter;
+        } else if (state.emotionFilter) {
+          // Support case-insensitive match from shared links
+          const found = state.emotions.find((e) => e.toLowerCase() === state.emotionFilter.toLowerCase());
+          state.emotionFilter = found || '';
+          el.emotionSelect.value = state.emotionFilter;
+        }
+      }
+
+      function renderPriceInputs() {
+        if (!state.emotions.length) return;
+        el.priceGrid.innerHTML = state.emotions.map((name) => {
+          const val = getEmotionPriceEx(name);
+          const safeName = escapeHtml(name);
+          return `<div class="price-field">
+            <label for="px-${safeName.replace(/[^a-zA-Z0-9]/g, '-')}">${safeName}</label>
+            <input id="px-${safeName.replace(/[^a-zA-Z0-9]/g, '-')}" type="number" min="0" step="0.1" value="${val}" data-price-emotion="${safeName}">
+          </div>`;
+        }).join('');
+        el.priceGrid.querySelectorAll('input[data-price-emotion]').forEach((inp) => {
+          inp.addEventListener('input', () => {
+            const em = inp.getAttribute('data-price-emotion');
+            const v = parseFloat(inp.value);
+            if (Number.isFinite(v) && v >= 0) {
+              state.customPrices[em] = v;
+            } else {
+              delete state.customPrices[em];
+            }
+            saveCustomPrices();
+            updatePriceBadge();
+            recomputeAndRender();
+          });
+        });
+      }
+
+      function updateChipCounts() {
+        Object.keys(CHIP_MATCHERS).forEach((key) => {
+          const node = document.querySelector(`[data-chip-count="${key}"]`);
+          if (!node) return;
+          const count = state.anoints.filter((a) => CHIP_MATCHERS[key].test(a)).length;
+          node.textContent = String(count);
+        });
+      }
+
+      function recomputeAndRender() {
+        const qNorm = state.query.trim().toLowerCase();
+        const tokens = qNorm ? qNorm.split(/\s+/).filter(Boolean) : [];
+        const emFilter = state.emotionFilter;
+        const emFilterIdx = emFilter ? state.emotions.indexOf(emFilter) : -1;
+        const chipDef = state.activeChip ? CHIP_MATCHERS[state.activeChip] : null;
+
+        const out = [];
+        for (let i = 0; i < state.anoints.length; i++) {
+          const a = state.anoints[i];
+          if (emFilterIdx !== -1 && !a.e.includes(emFilterIdx)) continue;
+          if (chipDef && !chipDef.test(a)) continue;
+          if (tokens.length > 0) {
+            let ok = true;
+            for (let t = 0; t < tokens.length; t++) {
+              if (!a._blob.includes(tokens[t])) {
+                ok = false;
+                break;
+              }
+            }
+            if (!ok) continue;
+          }
+          a._cost = computeRecipeCost(a);
+          out.push(a);
+        }
+
+        if (state.sort === 'cheapest') {
+          out.sort((a, b) => a._cost - b._cost || a.n.localeCompare(b.n));
+        } else if (state.sort === 'expensive') {
+          out.sort((a, b) => b._cost - a._cost || a.n.localeCompare(b.n));
+        } else {
+          out.sort((a, b) => a.n.localeCompare(b.n));
+        }
+
+        state.filtered = out;
+        state.visibleCount = Math.min(PAGE_SIZE, out.length);
+        renderStatsAndCards();
+      }
+
+      function costTierClass(ex) {
+        if (ex >= state.exPerDiv) return 'is-chase';
+        if (ex >= 30) return 'is-high';
+        if (ex <= 10) return 'is-cheap';
+        return '';
+      }
+
+      function buildMarkdownForCard(a) {
+        const emNames = a.e.map((idx) => state.emotions[idx]);
+        const costEx = formatEx(a._cost);
+        const costDiv = formatDiv(a._cost);
+        const priceNote = state.priceMode === 'live'
+          ? 'live'
+          : (state.priceMode === 'custom' ? 'custom' : 'est.');
+        const statsMd = a.s.map((line) => `> ${line}`).join('\n');
+        const link = buildShareUrl(a.n);
+        return [
+          `**${a.n}** (PoE 2 1.0.1 Anoint)`,
+          `Recipe: \`${emNames.join(' + ')}\``,
+          `Cost (${priceNote}): **${costEx}** (~${costDiv} @ ${Math.round(state.exPerDiv)} ex/div)`,
+          statsMd,
+          link
+        ].join('\n');
+      }
+
+      function renderCardHtml(a) {
+        const safeName = escapeHtml(a.n);
+        const shareUrl = buildShareUrl(a.n);
+        const costEx = formatEx(a._cost);
+        const costDiv = formatDiv(a._cost);
+        const tierCls = costTierClass(a._cost);
+        const emPills = a.e.map((idx, pos) => {
+          const emName = state.emotions[idx];
+          const safeEm = escapeHtml(emName);
+          const isActive = state.emotionFilter === emName ? ' is-filtered' : '';
+          return `<button type="button" class="em-pill ${emotionTierClass(emName)}${isActive}" data-emotion-pick="${safeEm}" title="Filter recipes containing ${safeEm}"><span class="em-idx">${pos + 1}</span>${safeEm}</button>`;
+        }).join('');
+
+        const statsHtml = a.s.map((line) => `<li>${escapeHtml(line)}</li>`).join('');
+        const dataIdx = state.anoints.indexOf(a);
+
+        return `<article class="anoint-card">
+          <div class="card-head">
+            <h3 class="notable-name">${safeName}</h3>
+            <div class="cost-pill ${tierCls}" title="Estimated total of all 3 Liquid Emotions">
+              <span class="cost-ex">${escapeHtml(costEx)}</span>
+              <span class="cost-div">~${escapeHtml(costDiv)}</span>
+            </div>
+          </div>
+          <ul class="stat-list">${statsHtml}</ul>
+          <div class="emotion-row">${emPills}</div>
+          <div class="card-foot">
+            <button type="button" class="copy-btn" data-copy-md="${dataIdx}">Copy for Reddit / Discord</button>
+            <a class="link-btn" href="${escapeHtml(shareUrl)}" data-set-notable="${safeName}">Direct link</a>
+          </div>
+        </article>`;
+      }
+
+      function renderStatsAndCards() {
+        const total = state.anoints.length;
+        const count = state.filtered.length;
+        el.resultCount.textContent = `${count} of ${total} recipes`;
+        el.kpiShown.textContent = `${count} / ${total}`;
+
+        if (count === 0) {
+          el.kpiMin.textContent = '—';
+          el.kpiMed.textContent = '—';
+          el.kpiMax.textContent = '—';
+          el.showMoreBtn.style.display = 'none';
+
+          if (state.activeChip === 'rarity' || /\brarity\b/i.test(state.query)) {
+            el.resultsGrid.innerHTML = `<div class="empty-state">
+              <h3>No Item Rarity passive notables in PoE 2 1.0.1</h3>
+              <p>Zero of the ${total} live-catalog passive notables grant Item Rarity directly. Try <strong>Movement Speed</strong>, <strong>Spirit</strong>, or <strong>Max Res</strong> for high-value amulet anoints.</p>
+            </div>`;
+          } else {
+            el.resultsGrid.innerHTML = `<div class="empty-state">
+              <h3>No matching anoint recipes</h3>
+              <p>Try fewer keywords, clear the active Liquid Emotion filter, or click <strong>Reset Filters</strong>.</p>
+            </div>`;
+          }
+          return;
+        }
+
+        const costs = state.filtered.map((a) => a._cost).sort((a, b) => a - b);
+        const minVal = costs[0];
+        const maxVal = costs[costs.length - 1];
+        const mid = Math.floor(costs.length / 2);
+        const medVal = costs.length % 2 === 1 ? costs[mid] : (costs[mid - 1] + costs[mid]) / 2;
+        el.kpiMin.textContent = `${formatEx(minVal)}`;
+        el.kpiMed.textContent = `${formatEx(medVal)}`;
+        el.kpiMax.textContent = `${formatEx(maxVal)}`;
+
+        const slice = state.filtered.slice(0, state.visibleCount);
+        el.resultsGrid.innerHTML = slice.map(renderCardHtml).join('');
+
+        const rem = count - slice.length;
+        if (rem > 0) {
+          el.showMoreBtn.style.display = 'inline-flex';
+          el.showMoreBtn.textContent = `Show More (${rem} remaining)`;
+        } else {
+          el.showMoreBtn.style.display = 'none';
+        }
+      }
+
+      async function copyText(text, btn, tempLabel) {
+        const prev = btn.textContent;
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          btn.textContent = tempLabel;
+          btn.classList.add('is-copied');
+          window.setTimeout(() => {
+            btn.textContent = prev;
+            btn.classList.remove('is-copied');
+          }, 1600);
+        } catch (_err) {
+          btn.textContent = 'Copy failed';
+          window.setTimeout(() => { btn.textContent = prev; }, 1600);
+        }
+      }
+
+      // Wire events
+      let searchTimer = 0;
+      el.search.addEventListener('input', () => {
+        state.query = el.search.value;
+        el.clearBtn.classList.toggle('is-visible', state.query.length > 0);
+        if (state.activeChip) {
+          state.activeChip = '';
+          el.chipRow.querySelectorAll('.chip').forEach((c) => c.classList.remove('is-active'));
+        }
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(() => {
+          syncUrlParams();
+          recomputeAndRender();
+        }, 70);
+      });
+
+      el.clearBtn.addEventListener('click', () => {
+        state.query = '';
+        el.search.value = '';
+        el.clearBtn.classList.remove('is-visible');
+        state.activeChip = '';
+        el.chipRow.querySelectorAll('.chip').forEach((c) => c.classList.remove('is-active'));
+        syncUrlParams();
+        recomputeAndRender();
+        el.search.focus();
+      });
+
+      el.emotionSelect.addEventListener('change', () => {
+        state.emotionFilter = el.emotionSelect.value;
+        syncUrlParams();
+        recomputeAndRender();
+      });
+
+      el.sortSelect.addEventListener('change', () => {
+        state.sort = el.sortSelect.value;
+        syncUrlParams();
+        recomputeAndRender();
+      });
+
+      el.chipRow.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('button[data-chip]');
+        if (!btn) return;
+        const key = btn.getAttribute('data-chip');
+        if (state.activeChip === key) {
+          state.activeChip = '';
+          btn.classList.remove('is-active');
+        } else {
+          state.activeChip = key;
+          state.query = '';
+          el.search.value = '';
+          el.clearBtn.classList.remove('is-visible');
+          el.chipRow.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-active', c === btn));
+        }
+        syncUrlParams();
+        recomputeAndRender();
+      });
+
+      el.resultsGrid.addEventListener('click', (ev) => {
+        const copyBtn = ev.target.closest('button[data-copy-md]');
+        if (copyBtn) {
+          const idx = Number(copyBtn.getAttribute('data-copy-md'));
+          const item = state.anoints[idx];
+          if (item) copyText(buildMarkdownForCard(item), copyBtn, 'Copied Markdown!');
+          return;
+        }
+        const emBtn = ev.target.closest('button[data-emotion-pick]');
+        if (emBtn) {
+          const em = emBtn.getAttribute('data-emotion-pick');
+          state.emotionFilter = state.emotionFilter === em ? '' : em;
+          el.emotionSelect.value = state.emotionFilter;
+          syncUrlParams();
+          recomputeAndRender();
+        }
+      });
+
+      el.shareBtn.addEventListener('click', () => {
+        copyText(buildShareUrl(), el.shareBtn, 'Link Copied!');
+      });
+
+      el.showMoreBtn.addEventListener('click', () => {
+        state.visibleCount = Math.min(state.visibleCount + PAGE_SIZE, state.filtered.length);
+        renderStatsAndCards();
+      });
+
+      el.togglePricesBtn.addEventListener('click', () => {
+        const isOpen = el.priceDrawer.classList.toggle('is-open');
+        el.togglePricesBtn.setAttribute('aria-expanded', String(isOpen));
+      });
+
+      el.exDivInput.addEventListener('input', () => {
+        const v = parseFloat(el.exDivInput.value);
+        if (Number.isFinite(v) && v > 0) {
+          state.exPerDiv = v;
+          updatePriceBadge();
+          renderStatsAndCards();
+        }
+      });
+
+      el.resetPricesBtn.addEventListener('click', () => {
+        state.customPrices = {};
+        saveCustomPrices();
+        if (window.EXILE_LIVE_PRICES && typeof window.EXILE_LIVE_PRICES.exPerDiv === 'number') {
+          state.exPerDiv = window.EXILE_LIVE_PRICES.exPerDiv;
+          el.exDivInput.value = String(Math.round(state.exPerDiv * 100) / 100);
+        } else {
+          state.exPerDiv = 120;
+          el.exDivInput.value = '120';
+        }
+        updatePriceBadge();
+        renderPriceInputs();
+        recomputeAndRender();
+      });
+
+      el.resetAllBtn.addEventListener('click', () => {
+        state.query = '';
+        state.emotionFilter = '';
+        state.activeChip = '';
+        state.sort = 'cheapest';
+        el.search.value = '';
+        el.clearBtn.classList.remove('is-visible');
+        el.emotionSelect.value = '';
+        el.sortSelect.value = 'cheapest';
+        el.chipRow.querySelectorAll('.chip').forEach((c) => c.classList.remove('is-active'));
+        syncUrlParams();
+        recomputeAndRender();
+      });
+
+      // Live prices integration (from /js/live-prices.js + /data/live-prices.json)
+      window.addEventListener('exile:live-prices', (ev) => applyLivePricesPayload(ev.detail));
+      if (window.EXILE_LIVE_PRICES) {
+        applyLivePricesPayload(window.EXILE_LIVE_PRICES);
+      }
+
+      // Initialize
+      readUrlParams();
+      updatePriceBadge();
+
+      fetch(DATA_URL, { headers: { Accept: 'application/json' } })
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        })
+        .then((data) => {
+          state.patch = data.patch || '1.0.1';
+          state.emotions = Array.isArray(data.emotions) ? data.emotions : [];
+          state.anoints = (Array.isArray(data.anoints) ? data.anoints : []).map((a) => {
+            const emNames = a.e.map((idx) => state.emotions[idx] || '');
+            return {
+              n: a.n,
+              e: a.e,
+              s: a.s,
+              _lines: a.s,
+              _cost: 0,
+              _blob: `${a.n} ${a.s.join(' ')} ${emNames.join(' ')}`.toLowerCase()
+            };
+          });
+          populateEmotionDropdown();
+          updatePriceBadge();
+          renderPriceInputs();
+          updateChipCounts();
+          recomputeAndRender();
+        })
+        .catch((err) => {
+          el.resultCount.textContent = 'Failed to load recipes';
+          el.resultsGrid.innerHTML = `<div class="empty-state">
+            <h3>Could not load anoint dataset</h3>
+            <p>${escapeHtml(err && err.message ? err.message : 'Network error')}. Reload the page to retry.</p>
+          </div>`;
+        });
+    })();
+  </script>
+</body>
+</html>

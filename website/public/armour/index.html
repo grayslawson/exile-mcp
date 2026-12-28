@@ -1,0 +1,1112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 1.0.1 Armour Formula &amp; Big Hit DR Calculator | exile-mcp</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0.1) Armour DR calculator using Armour / (Armour + 10 * Hit) with the 90% cap, boss slam survival verdict, Elemental Armour mitigation, live DR curve, and shareable links.">
+  <meta name="theme-color" content="#08080e">
+  <link rel="canonical" href="https://exilemcp.com/armour/">
+
+  <!-- Open Graph / Twitter -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:title" content="PoE 2 1.0.1 Armour Formula &amp; Big Hit DR Calculator | exile-mcp">
+  <meta property="og:description" content="Test your Armour against T15 hits and Pinnacle boss slams with PoE 2's 10x hit-damage formula, 90% PDR cap, Armour-to-Elemental mitigation, and a live DR curve.">
+  <meta property="og:url" content="https://exilemcp.com/armour/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="PoE 2 1.0.1 Armour Formula &amp; Big Hit DR Calculator | exile-mcp">
+  <meta name="twitter:description" content="Exact PoE 2 (1.0.1) Armour / (Armour + 10 * Hit) DR calculator with boss slam presets, survival verdict, Elemental Armour scaling, and shareable Reddit/Discord summaries.">
+
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "PoE 2 1.0.1 Armour DR vs Big Hit Calculator",
+        "url": "https://exilemcp.com/armour/",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Web",
+        "description": "Client-side Path of Exile 2 (1.0.1) Physical and Elemental Armour mitigation calculator using the DR = Armour / (Armour + 10 * Hit) formula, 90% cap, boss hit presets, and live DR curve.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com/"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is the exact Armour formula in Path of Exile 2 (1.0.1)?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "In Path of Exile 2 (1.0.1), Physical Damage Reduction from Armour is calculated as DR = Armour / (Armour + 10 * Hit), where Hit is the incoming pre-mitigation Physical hit damage. Additional flat Physical Damage Reduction stacks additively with Armour DR, and total Physical Damage Reduction is hard-capped at 90%."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why is PoE 2 Armour harsher against big hits than PoE 1?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "PoE 2 uses a 10 * Hit denominator instead of PoE 1's 5 * Hit denominator. That means you need twice as much Armour in PoE 2 to achieve the same mitigation against a given Physical hit: 10x the hit damage for 50% DR, and 90x the hit damage to reach the 90% cap."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the Physical Damage Reduction cap in PoE 2?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Physical Damage Reduction is hard-capped at 90%. Even with extreme Armour and flat Physical Damage Reduction modifiers combined, a Physical hit can never be reduced below 10% of its raw damage by PDR alone."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Armour mitigate Bleeding or Physical Damage over Time in PoE 2?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Armour only mitigates hit damage. Bleeding and other Physical Damage over Time effects completely ignore Armour. Likewise, Elemental and Chaos hits ignore Armour by default unless you have specific modifiers such as 'Armour also applies to Elemental Damage'."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg-obsidian: #08080e;
+      --bg-panel: #10111a;
+      --brass: #d6ad60;
+      --brass-bright: #f2c977;
+      --desecrated: #5ad2c5;
+      --danger: #e04f7f;
+      --safe: #58d6a3;
+    }
+    body { background-color: var(--bg-obsidian); }
+    .tool-page { padding-block: 7rem 4rem; }
+    .tool-head { max-width: 60rem; margin-bottom: 1.5rem; }
+    .tool-sub { color: var(--parchment-dim); font-size: 1.02rem; margin: 0.85rem 0 0; }
+    .formula-pill {
+      display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
+      margin-top: 1rem; padding: 0.45rem 0.9rem; border-radius: 999px;
+      background: #070810; border: 1px solid var(--gold-line);
+      font-family: var(--font-mono); font-size: 0.8rem; color: var(--brass-bright);
+    }
+    .formula-pill span { color: var(--stone); }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1.15fr; gap: 1.15rem; align-items: start; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel { background: var(--bg-panel); border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); padding: 1.25rem; }
+    .panel-gold { border-color: var(--gold-line); }
+    .panel h2 { font-family: var(--font-display); font-size: 1.12rem; color: var(--brass-bright); margin: 0 0 0.75rem; }
+    .panel h3 { font-family: var(--font-display); font-size: 0.98rem; color: var(--parchment); margin: 0 0 0.55rem; }
+
+    .slider-block { margin-bottom: 1rem; }
+    .slider-top {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem;
+      margin-bottom: 0.35rem;
+    }
+    .slider-top label {
+      font-family: var(--font-mono); font-size: 0.74rem; color: var(--parchment-dim);
+      text-transform: uppercase; letter-spacing: 0.05em;
+    }
+    .num-wrap {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      padding: 0.25rem 0.5rem; border-radius: var(--radius-sm);
+      background: #06070c; border: 1px solid var(--hairline-strong);
+    }
+    .num-wrap:focus-within { border-color: var(--brass-bright); box-shadow: 0 0 0 2px rgba(214,173,96,0.18); }
+    .num-wrap input[type="number"] {
+      width: 6.2rem; border: 0; background: transparent; color: var(--brass-bright);
+      font-family: var(--font-mono); font-size: 0.92rem; font-weight: 700; text-align: right;
+      padding: 0; outline: none;
+    }
+    .num-wrap .unit { font-family: var(--font-mono); font-size: 0.72rem; color: var(--stone); }
+
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 6px;
+      border-radius: 999px; background: #06070c; border: 1px solid var(--hairline-strong);
+      outline: none; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #f2c977, #c29542);
+      border: 2px solid #08080e; box-shadow: 0 0 0 1px rgba(242,201,119,0.55), 0 4px 10px rgba(0,0,0,0.6);
+      cursor: grab;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #f2c977, #c29542);
+      border: 2px solid #08080e; box-shadow: 0 0 0 1px rgba(242,201,119,0.55), 0 4px 10px rgba(0,0,0,0.6);
+      cursor: grab;
+    }
+    .range-ticks {
+      display: flex; justify-content: space-between; margin-top: 0.2rem;
+      font-family: var(--font-mono); font-size: 0.64rem; color: var(--stone-dim);
+    }
+
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; margin-top: 0.85rem; }
+    @media (max-width: 520px) { .form-grid { grid-template-columns: 1fr; } }
+    .field label { display: block; font-family: var(--font-mono); font-size: 0.69rem; color: var(--stone); margin-bottom: 0.25rem; }
+    .field input {
+      width: 100%; padding: 0.5rem 0.65rem; border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong); background: #06070c; color: var(--parchment);
+      font-family: var(--font-mono); font-size: 0.88rem;
+    }
+    .field input:focus { outline: none; border-color: var(--brass-bright); box-shadow: 0 0 0 2px rgba(214,173,96,0.18); }
+    .field-hint { font-size: 0.72rem; color: var(--stone-dim); margin-top: 0.2rem; }
+
+    .preset-section { margin-top: 1.05rem; padding-top: 0.9rem; border-top: 1px solid var(--hairline); }
+    .preset-label { font-family: var(--font-mono); font-size: 0.68rem; color: var(--stone); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.45rem; }
+    .preset-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+
+    .chip {
+      padding: 0.34rem 0.74rem; border-radius: 999px; border: 1px solid var(--hairline-strong);
+      background: rgba(8, 8, 14, 0.72); color: var(--parchment-dim); font-size: 0.77rem; font-weight: 500;
+      cursor: pointer; transition: border-color 0.2s, background-color 0.2s, color 0.2s;
+    }
+    .chip:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .chip.is-active { background: var(--gold-soft); border-color: var(--gold-line-strong); color: var(--brass-bright); font-weight: 600; }
+
+    .primary-btn {
+      padding: 0.56rem 1.15rem; border-radius: 999px; border: 1px solid var(--brass);
+      background: linear-gradient(135deg, rgba(214,173,96,0.24), rgba(242,201,119,0.12));
+      color: var(--brass-bright); font-size: 0.82rem; font-weight: 700; cursor: pointer;
+    }
+    .primary-btn:hover { background: linear-gradient(135deg, rgba(214,173,96,0.36), rgba(242,201,119,0.22)); }
+
+    .share-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
+      margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--hairline);
+    }
+    .share-status { font-family: var(--font-mono); font-size: 0.72rem; color: var(--safe); }
+
+    .verdict-banner {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;
+      padding: 0.95rem 1.1rem; border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline); background: #070810;
+    }
+    .verdict-banner.safe { border-color: rgba(88,214,163,0.48); background: rgba(88,214,163,0.08); }
+    .verdict-banner.danger { border-color: rgba(224,79,127,0.52); background: rgba(224,79,127,0.09); }
+    .verdict-tag {
+      font-family: var(--font-display); font-size: 1.38rem; font-weight: 700; letter-spacing: 0.04em;
+    }
+    .verdict-banner.safe .verdict-tag { color: var(--safe); }
+    .verdict-banner.danger .verdict-tag { color: var(--danger); }
+    .verdict-detail { font-size: 0.88rem; color: var(--parchment); margin-top: 0.15rem; }
+    .verdict-banner.safe .verdict-detail { color: #d6f8ea; }
+    .verdict-banner.danger .verdict-detail { color: #ffd6e4; }
+
+    .kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.55rem; margin-top: 0.85rem; }
+    @media (max-width: 640px) { .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi { padding: 0.65rem 0.75rem; border-radius: var(--radius-sm); background: #070810; border: 1px solid var(--hairline); }
+    .kpi-label { font-family: var(--font-mono); font-size: 0.64rem; color: var(--stone-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.08rem; font-weight: 700; color: var(--parchment); margin-top: 0.14rem; }
+    .kpi-sub { font-family: var(--font-mono); font-size: 0.66rem; color: var(--stone); margin-top: 0.1rem; }
+
+    .bar-bg { height: 9px; border-radius: 999px; background: #06070c; border: 1px solid var(--hairline); overflow: hidden; margin-top: 0.55rem; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease, background-color 0.2s ease; }
+
+    .math-strip {
+      margin-top: 0.75rem; padding: 0.6rem 0.8rem; border-radius: var(--radius-sm);
+      background: #06070c; border: 1px solid var(--hairline);
+      font-family: var(--font-mono); font-size: 0.76rem; color: var(--parchment-dim);
+      overflow-x: auto; white-space: nowrap;
+    }
+    .math-strip strong { color: var(--brass-bright); }
+
+    .chart-box {
+      margin-top: 0.9rem; padding: 0.85rem 0.9rem 0.65rem; border-radius: var(--radius-sm);
+      background: #06070c; border: 1px solid var(--hairline);
+    }
+    .chart-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem;
+      margin-bottom: 0.45rem;
+    }
+    .chart-title { font-family: var(--font-mono); font-size: 0.72rem; color: var(--parchment); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 0.75rem; font-family: var(--font-mono); font-size: 0.67rem; color: var(--stone); }
+    .legend-item { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .legend-swatch { width: 14px; height: 2.5px; border-radius: 2px; display: inline-block; }
+    .chart-svg { width: 100%; height: auto; display: block; }
+    .chart-note { font-family: var(--font-mono); font-size: 0.68rem; color: var(--stone-dim); margin: 0.35rem 0 0; }
+
+    .callout {
+      padding: 0.72rem 0.88rem; border-radius: var(--radius-sm); font-size: 0.84rem; line-height: 1.5;
+      border: 1px solid var(--hairline); background: #070810; color: var(--parchment-dim); margin-top: 0.8rem;
+    }
+    .callout.safe { border-color: rgba(88,214,163,0.4); background: rgba(88,214,163,0.07); color: #d6f8ea; }
+    .callout.warn { border-color: rgba(214,173,96,0.45); background: rgba(214,173,96,0.08); color: #f7e4b9; }
+    .callout.danger { border-color: rgba(224,79,127,0.45); background: rgba(224,79,127,0.09); color: #ffd6e4; }
+    .callout.jade { border-color: rgba(90,210,197,0.4); background: rgba(90,210,197,0.07); color: #d4f7f3; }
+
+    .badge {
+      display: inline-block; font-family: var(--font-mono); font-size: 0.66rem; font-weight: 700;
+      padding: 0.16rem 0.5rem; border-radius: 999px; border: 1px solid var(--hairline-strong);
+      color: var(--stone); text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .badge.safe { color: var(--safe); border-color: rgba(88,214,163,0.45); background: rgba(88,214,163,0.1); }
+    .badge.danger { color: var(--danger); border-color: rgba(224,79,127,0.45); background: rgba(224,79,127,0.12); }
+    .badge.warn { color: var(--brass-bright); border-color: rgba(242,201,119,0.45); background: rgba(214,173,96,0.12); }
+    .badge.desecrated { color: var(--desecrated); border-color: rgba(90,210,197,0.45); background: rgba(90,210,197,0.1); }
+
+    .sub-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 1.15rem; margin-top: 1.15rem; }
+    @media (max-width: 960px) { .sub-grid { grid-template-columns: 1fr; } }
+
+    .preset-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 0.78rem; margin-top: 0.5rem; }
+    .preset-table th, .preset-table td {
+      padding: 0.5rem 0.55rem; text-align: left; border-bottom: 1px solid var(--hairline);
+    }
+    .preset-table th { font-size: 0.66rem; color: var(--stone); text-transform: uppercase; letter-spacing: 0.05em; }
+    .preset-table tr.is-current { background: rgba(214,173,96,0.08); }
+    .preset-table tr { cursor: pointer; transition: background-color 0.15s; }
+    .preset-table tbody tr:hover { background: rgba(243,236,221,0.04); }
+    .preset-table td.num, .preset-table th.num { text-align: right; }
+
+    .ele-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem; margin-top: 0.7rem; }
+    .faq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; margin-top: 1.25rem; }
+    @media (max-width: 820px) { .faq-grid { grid-template-columns: 1fr; } }
+    .faq-card {
+      padding: 1rem 1.1rem; border-radius: var(--radius-md);
+      background: var(--bg-panel); border: 1px solid var(--hairline);
+    }
+    .faq-card h3 { font-family: var(--font-display); font-size: 0.98rem; color: var(--brass-bright); margin: 0 0 0.4rem; }
+    .faq-card p { font-size: 0.86rem; color: var(--parchment-dim); margin: 0; line-height: 1.55; }
+
+    .nav-links a[aria-current="page"] { color: var(--gold-bright); background: rgba(214, 173, 96, 0.12); }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#main">Skip to Armour DR calculator</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/regex/" role="menuitem">
+              <strong>Waystone Regex Studio</strong>
+              <span>0-FP PoE 2 1.0 mod filter builder</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft EV Coach</strong>
+              <span>Fracturing legality, Whittling &amp; EV</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit &amp; Rune Solver</strong>
+              <span>0/1 knapsack DP &amp; resist gaps</span>
+            </a>
+            <a href="/armour/" role="menuitem" class="active" aria-current="page">
+              <strong>Armour DR Calculator</strong>
+              <span>10× hit formula, slams &amp; Ele Armour</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>Loot Filter Healer</strong>
+              <span>Fix legacy bases &amp; restyle 1.0 filters</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0.1 Item Legality Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>113/113 Universal · 65/65 Player · 20/20 H2H</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-cta-unified" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav">
+          Menu
+        </button>
+      </div>
+    </div>
+  </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        toggle.addEventListener('click', () => {
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+      }
+    })();
+  </script>
+
+  <main id="main" class="tool-page">
+    <div class="wrap">
+      <div class="tool-head">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0.1 · Defence Math</p>
+        <h1>Armour DR vs <span class="accent-gold">Big Hit Calculator</span></h1>
+        <p class="tool-sub">Check how your Armour actually holds up against T15 hits and Pinnacle boss slams—including the harsher <code>10 × Hit</code> curve, the <code>90%</code> PDR cap, flat PDR layering, and <code>Armour applies to Elemental Damage</code>.</p>
+        <div class="formula-pill">
+          <strong>DR = min(90%, Armour / (Armour + 10 × Hit) + Flat PDR)</strong>
+          <span>· 10× Hit for 50% DR · 90× Hit for 90% cap</span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- LEFT: INPUTS -->
+        <section class="panel panel-gold" aria-label="Armour and hit inputs">
+          <h2>Character &amp; Incoming Hit</h2>
+
+          <div class="slider-block">
+            <div class="slider-top">
+              <label for="in-armour">Total Armour</label>
+              <span class="num-wrap">
+                <input id="in-armour" type="number" min="0" max="100000" step="100" value="20000">
+              </span>
+            </div>
+            <input id="rng-armour" type="range" min="0" max="100000" step="250" value="20000" aria-label="Total Armour slider">
+            <div class="range-ticks"><span>0</span><span>25k</span><span>50k</span><span>75k</span><span>100k</span></div>
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-top">
+              <label for="in-hit">Incoming Raw Physical Hit</label>
+              <span class="num-wrap">
+                <input id="in-hit" type="number" min="200" max="20000" step="50" value="4000">
+              </span>
+            </div>
+            <input id="rng-hit" type="range" min="200" max="20000" step="50" value="4000" aria-label="Incoming Raw Physical Hit slider">
+            <div class="range-ticks"><span>200</span><span>5k</span><span>10k</span><span>15k</span><span>20k</span></div>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="in-pool">Life + Energy Shield Pool</label>
+              <input id="in-pool" type="number" min="0" max="100000" step="50" value="3500">
+              <div class="field-hint">Effective hit pool before death</div>
+            </div>
+            <div class="field">
+              <label for="in-pdr">Flat PDR (%)</label>
+              <input id="in-pdr" type="number" min="0" max="50" step="1" value="0">
+              <div class="field-hint">Endurance / gear / ascendancy (0–50%)</div>
+            </div>
+            <div class="field">
+              <label for="in-ele-pct">Armour Applies to Ele Dmg (%)</label>
+              <input id="in-ele-pct" type="number" min="0" max="100" step="5" value="0">
+              <div class="field-hint">PoE 2 1.0 glove / passive mods (0–100%)</div>
+            </div>
+            <div class="field">
+              <label for="in-ele-res">Elemental Resistance (%)</label>
+              <input id="in-ele-res" type="number" min="-60" max="90" step="1" value="75">
+              <div class="field-hint">Applied after Elemental Armour</div>
+            </div>
+          </div>
+
+          <div class="preset-section">
+            <div class="preset-label">One-Click Boss Hit Presets</div>
+            <div class="preset-row" id="preset-row">
+              <button type="button" class="chip" data-hit="1200">T15 Map White Hit (1,200)</button>
+              <button type="button" class="chip" data-hit="3500">T16 Rare Slam (3,500)</button>
+              <button type="button" class="chip" data-hit="6000">Pinnacle Medium Slam (6,000)</button>
+              <button type="button" class="chip" data-hit="10000">Pinnacle Heavy Slam (10,000)</button>
+              <button type="button" class="chip" data-hit="15000">Uber / Crit Boss Slam (15,000)</button>
+            </div>
+          </div>
+
+          <div class="share-bar">
+            <button type="button" class="primary-btn" id="btn-copy-link">Copy Share Link</button>
+            <button type="button" class="chip" id="btn-copy-md">Copy for Reddit / Discord</button>
+            <span class="share-status" id="share-status" aria-live="polite"></span>
+          </div>
+        </section>
+
+        <!-- RIGHT: LIVE OUTPUTS & CURVE -->
+        <section class="panel" aria-label="Calculated mitigation and survival verdict">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.75rem;">
+            <h2 style="margin:0;">Live Mitigation Verdict</h2>
+            <span class="badge warn" id="cap-badge">Uncapped</span>
+          </div>
+
+          <div class="verdict-banner safe" id="verdict-banner" aria-live="polite">
+            <div>
+              <div class="verdict-tag" id="verdict-tag">SURVIVES</div>
+              <div class="verdict-detail" id="verdict-detail">—</div>
+            </div>
+            <span class="badge safe" id="verdict-chip">—</span>
+          </div>
+
+          <div class="kpi-row">
+            <div class="kpi">
+              <div class="kpi-label">Physical DR</div>
+              <div class="kpi-val" id="kpi-dr" style="color:var(--brass-bright);">—</div>
+              <div class="kpi-sub" id="kpi-dr-split">—</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">Damage Taken</div>
+              <div class="kpi-val" id="kpi-taken">—</div>
+              <div class="kpi-sub" id="kpi-mitigated">—</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">Armour to Survive</div>
+              <div class="kpi-val" id="kpi-needed" style="color:var(--desecrated);">—</div>
+              <div class="kpi-sub" id="kpi-needed-sub">—</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">50% / 90% Breakpoint</div>
+              <div class="kpi-val" id="kpi-bp50">—</div>
+              <div class="kpi-sub" id="kpi-bp90">—</div>
+            </div>
+          </div>
+
+          <div class="bar-bg" aria-hidden="true">
+            <div class="bar-fill" id="hp-bar" style="width:0%;background:var(--safe);"></div>
+          </div>
+
+          <div class="math-strip" id="math-strip">—</div>
+
+          <div class="chart-box">
+            <div class="chart-head">
+              <span class="chart-title">Physical DR % vs Raw Hit Size (500 – 15,000)</span>
+              <div class="chart-legend">
+                <span class="legend-item"><i class="legend-swatch" style="background:var(--brass-bright);"></i>PoE 2 (10× Hit)</span>
+                <span class="legend-item"><i class="legend-swatch" style="border-top:2px dashed rgba(90,210,197,0.72);height:0;"></i>PoE 1 (5× Hit)</span>
+                <span class="legend-item"><i class="legend-swatch" style="border-top:1.5px dashed rgba(224,79,127,0.65);height:0;"></i>90% Cap</span>
+              </div>
+            </div>
+            <svg id="dr-chart" class="chart-svg" viewBox="0 0 640 245" role="img" aria-label="Physical Damage Reduction curve from 500 to 15,000 raw hit size">
+              <g id="chart-grid"></g>
+              <line id="cap-line" x1="50" x2="620" y1="20" y2="20" stroke="rgba(224,79,127,0.55)" stroke-width="1.2" stroke-dasharray="5 5" />
+              <text x="54" y="15" fill="rgba(224,79,127,0.85)" font-family="JetBrains Mono, monospace" font-size="9.5">90% PDR HARD CAP</text>
+              <path id="curve-poe1" fill="none" stroke="rgba(90,210,197,0.62)" stroke-width="1.75" stroke-dasharray="5 4" />
+              <path id="curve-poe2-area" fill="url(#brassGrad)" />
+              <path id="curve-poe2" fill="none" stroke="#f2c977" stroke-width="2.5" stroke-linejoin="round" />
+              <line id="marker-v" stroke="rgba(242,201,119,0.45)" stroke-width="1" stroke-dasharray="3 3" />
+              <circle id="marker-ring" r="9" fill="rgba(242,201,119,0.16)" stroke="rgba(242,201,119,0.55)" stroke-width="1" />
+              <circle id="marker-dot" r="4.8" fill="#f2c977" stroke="#08080e" stroke-width="1.8" />
+              <g id="marker-callout">
+                <rect id="marker-bg" rx="5" fill="#10111a" stroke="#d6ad60" stroke-width="1" />
+                <text id="marker-txt" fill="#f3ecdd" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600"></text>
+              </g>
+              <defs>
+                <linearGradient id="brassGrad" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stop-color="#d6ad60" stop-opacity="0.28" />
+                  <stop offset="100%" stop-color="#d6ad60" stop-opacity="0.01" />
+                </linearGradient>
+              </defs>
+            </svg>
+            <p class="chart-note" id="chart-note">Move the Armour or Raw Hit slider to inspect where big boss slams collapse Physical DR.</p>
+          </div>
+        </section>
+      </div>
+
+      <!-- SECONDARY ROW: ELEMENTAL HIT CALCULATOR + PRESET BREAKDOWN -->
+      <div class="sub-grid">
+        <section class="panel" aria-label="Elemental hit calculator">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.45rem;">
+            <h2 style="margin:0;">Elemental Hit Calculator</h2>
+            <span class="badge desecrated" id="ele-badge">Inactive (0%)</span>
+          </div>
+          <p style="font-size:0.83rem;color:var(--stone);margin:0;">Uses the same raw hit size (<strong id="ele-hit-label" style="color:var(--parchment);">4,000</strong>) as an Elemental hit. In PoE 2 1.0, Armour applies to Elemental hits <em>before</em> Elemental Resistance when enabled by glove or passive mods.</p>
+          <div id="ele-body"></div>
+        </section>
+
+        <section class="panel" aria-label="Boss slam survival matrix">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+            <h2 style="margin:0;">Slam Survival Matrix</h2>
+            <span class="badge warn" id="matrix-armour-badge">20,000 Armour</span>
+          </div>
+          <p style="font-size:0.81rem;color:var(--stone);margin:0.15rem 0 0;">Click any row to load that preset hit into the calculator.</p>
+          <table class="preset-table">
+            <thead>
+              <tr>
+                <th>Preset Hit</th>
+                <th class="num">Raw</th>
+                <th class="num">DR %</th>
+                <th class="num">Taken</th>
+                <th class="num">Status</th>
+              </tr>
+            </thead>
+            <tbody id="preset-tbody"></tbody>
+          </table>
+        </section>
+      </div>
+
+      <!-- DO NOT FORGET: BLEED & TOOLTIP TRAP -->
+      <div class="callout warn" style="margin-top:1.15rem;">
+        <strong>Bleed &amp; Tooltip Trap:</strong> Armour <strong>never</strong> mitigates Bleeding or any Physical Damage over Time (DoT)—only hits. In-game character sheet PDR also estimates against an average level-appropriate monster hit, not a 10,000–15,000 Pinnacle boss slam. Always test against the actual slam size above.
+      </div>
+
+      <!-- FAQ (Mirrors FAQPage JSON-LD) -->
+      <section aria-label="Frequently asked questions about PoE 2 Armour" style="margin-top:1.6rem;">
+        <h2 style="font-family:var(--font-display);font-size:1.3rem;color:var(--parchment);margin:0;">PoE 2 (1.0.1) Armour Formula FAQ</h2>
+        <div class="faq-grid">
+          <article class="faq-card">
+            <h3>What is the exact Armour formula in Path of Exile 2 (1.0.1)?</h3>
+            <p>Physical Damage Reduction from Armour is <code>DR = Armour / (Armour + 10 × Hit)</code>, where <code>Hit</code> is the incoming pre-mitigation Physical hit damage. Flat PDR stacks additively with Armour DR, and total Physical Damage Reduction is hard-capped at <strong>90%</strong>.</p>
+          </article>
+          <article class="faq-card">
+            <h3>Why is PoE 2 Armour harsher against big hits than PoE 1?</h3>
+            <p>PoE 2 uses a <code>10 × Hit</code> denominator instead of PoE 1's <code>5 × Hit</code>. You need twice as much Armour for the same reduction: <strong>10×</strong> the hit damage for 50% DR, and <strong>90×</strong> the hit damage for the 90% cap.</p>
+          </article>
+          <article class="faq-card">
+            <h3>What is the Physical Damage Reduction cap in PoE 2?</h3>
+            <p>Total Physical Damage Reduction is hard-capped at <strong>90%</strong>. Even with massive Armour and flat PDR combined, a Physical hit can never be reduced below <strong>10%</strong> of its raw damage through PDR alone.</p>
+          </article>
+          <article class="faq-card">
+            <h3>Does Armour mitigate Bleeding or Physical Damage over Time?</h3>
+            <p>No. Armour only applies to hit damage. Bleeding and other Physical DoTs completely ignore Armour. Elemental and Chaos hits also ignore Armour by default unless you invest in mods like <em>Armour also applies to Elemental Damage</em>.</p>
+          </article>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../war/">War Map</a>
+        <a href="../regex/">Regex Studio</a>
+        <a href="../craft/">Mid-Craft Coach</a>
+        <a href="../spirit/">Spirit Solver</a>
+        <a href="../armour/">Armour Calc</a>
+        <a href="../filter/">Filter Healer</a>
+        <a href="../check/">Item Checker</a>
+        <a href="../bench/">1.0.1 Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const CANONICAL = 'https://exilemcp.com/armour/';
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+
+      const PRESETS = [
+        { name: 'T15 Map White Hit', hit: 1200 },
+        { name: 'T16 Rare Slam', hit: 3500 },
+        { name: 'Pinnacle Medium Slam', hit: 6000 },
+        { name: 'Pinnacle Heavy Slam', hit: 10000 },
+        { name: 'Uber / Crit Boss Slam', hit: 15000 }
+      ];
+
+      const DEFAULTS = {
+        armour: 20000,
+        hit: 4000,
+        pool: 3500,
+        pdr: 0,
+        elePct: 0,
+        eleRes: 75
+      };
+
+      const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+      const fmtInt = (n) => Math.round(n).toLocaleString('en-US');
+      const fmtPct = (f, d = 1) => `${(f * 100).toFixed(d)}%`;
+
+      function calcArmourDr(armour, hit, mult = 10) {
+        if (hit <= 0) return 0;
+        if (armour <= 0) return 0;
+        return armour / (armour + mult * hit);
+      }
+
+      function calcPhys(armour, hit, flatPdrPct) {
+        const flatPdr = clamp(flatPdrPct, 0, 50) / 100;
+        const armourDrRaw = calcArmourDr(armour, hit, 10);
+        const totalDrRaw = armourDrRaw + flatPdr;
+        const capped = totalDrRaw >= 0.90;
+        const totalDr = Math.min(0.90, totalDrRaw);
+        const taken = hit * (1 - totalDr);
+        return {
+          armourDr: Math.min(0.90, armourDrRaw),
+          armourDrRaw,
+          flatPdr,
+          totalDr,
+          capped,
+          taken,
+          mitigated: hit - taken
+        };
+      }
+
+      function calcArmourNeeded(hit, pool, flatPdrPct) {
+        const flatPdr = clamp(flatPdrPct, 0, 50) / 100;
+        if (hit <= 0) return { status: 'zero', armour: 0 };
+        if (pool <= 0) return { status: 'impossible', armour: Infinity, minPool: Math.ceil(hit * 0.10) + 1 };
+        const maxSurvived = Math.max(0, pool - 1);
+        const reqDr = 1 - maxSurvived / hit;
+        if (reqDr <= flatPdr) return { status: 'zero', armour: 0 };
+        if (reqDr > 0.90) return { status: 'impossible', armour: Infinity, minPool: Math.ceil(hit * 0.10) + 1 };
+        const needArmourDr = reqDr - flatPdr;
+        if (needArmourDr >= 1) return { status: 'impossible', armour: Infinity, minPool: Math.ceil(hit * 0.10) + 1 };
+        const raw = (needArmourDr * 10 * hit) / (1 - needArmourDr);
+        return { status: 'ok', armour: Math.ceil(raw) };
+      }
+
+      function readState() {
+        const num = (id, fb, min, max) => {
+          const parsed = parseFloat($(id).value);
+          return Number.isFinite(parsed) ? clamp(parsed, min, max) : fb;
+        };
+        return {
+          armour: num('in-armour', DEFAULTS.armour, 0, 100000),
+          hit: num('in-hit', DEFAULTS.hit, 200, 20000),
+          pool: num('in-pool', DEFAULTS.pool, 0, 100000),
+          pdr: num('in-pdr', DEFAULTS.pdr, 0, 50),
+          elePct: num('in-ele-pct', DEFAULTS.elePct, 0, 100),
+          eleRes: num('in-ele-res', DEFAULTS.eleRes, -60, 90)
+        };
+      }
+
+      function buildQuery(s) {
+        const p = new URLSearchParams();
+        p.set('armour', String(Math.round(s.armour)));
+        p.set('hit', String(Math.round(s.hit)));
+        p.set('pool', String(Math.round(s.pool)));
+        p.set('pdr', String(Math.round(s.pdr * 10) / 10));
+        p.set('elePct', String(Math.round(s.elePct)));
+        p.set('eleRes', String(Math.round(s.eleRes)));
+        return `?${p.toString()}`;
+      }
+
+      function shareUrl(s) {
+        return `${CANONICAL}${buildQuery(s)}`;
+      }
+
+      function applyUrlParams() {
+        const q = new URLSearchParams(window.location.search);
+        const setIf = (key, id, min, max) => {
+          if (!q.has(key)) return;
+          const v = parseFloat(q.get(key));
+          if (Number.isFinite(v)) $(id).value = String(clamp(v, min, max));
+        };
+        setIf('armour', 'in-armour', 0, 100000);
+        setIf('hit', 'in-hit', 200, 20000);
+        setIf('pool', 'in-pool', 0, 100000);
+        setIf('pdr', 'in-pdr', 0, 50);
+        setIf('elePct', 'in-ele-pct', 0, 100);
+        setIf('eleRes', 'in-ele-res', -60, 90);
+        $('rng-armour').value = $('in-armour').value;
+        $('rng-hit').value = $('in-hit').value;
+      }
+
+      function el(tag, attrs = {}) {
+        const node = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+        return node;
+      }
+
+      // Draw static grid once
+      const CHART = { x0: 50, x1: 620, y0: 20, y1: 210, minH: 500, maxH: 15000 };
+      const chartX = (h) => CHART.x0 + ((clamp(h, CHART.minH, CHART.maxH) - CHART.minH) / (CHART.maxH - CHART.minH)) * (CHART.x1 - CHART.x0);
+      const chartY = (dr) => CHART.y1 - (clamp(dr, 0, 1) / 1) * (CHART.y1 - CHART.y0);
+
+      function initChartGrid() {
+        const g = $('chart-grid');
+        g.innerHTML = '';
+        for (const pct of [0, 0.25, 0.50, 0.75, 1.0]) {
+          const y = chartY(pct);
+          g.appendChild(el('line', {
+            x1: CHART.x0, x2: CHART.x1, y1: y, y2: y,
+            stroke: 'rgba(243,236,221,0.08)', 'stroke-width': 1
+          }));
+          const t = el('text', {
+            x: CHART.x0 - 8, y: y + 3.5, 'text-anchor': 'end',
+            fill: '#737386', 'font-family': 'JetBrains Mono, monospace', 'font-size': 9.5
+          });
+          t.textContent = `${Math.round(pct * 100)}%`;
+          g.appendChild(t);
+        }
+        for (const h of [500, 3500, 6000, 10000, 15000]) {
+          const x = chartX(h);
+          g.appendChild(el('line', {
+            x1: x, x2: x, y1: CHART.y0, y2: CHART.y1,
+            stroke: 'rgba(243,236,221,0.055)', 'stroke-width': 1
+          }));
+          const t = el('text', {
+            x, y: CHART.y1 + 17, 'text-anchor': h === 500 ? 'start' : (h === 15000 ? 'end' : 'middle'),
+            fill: '#737386', 'font-family': 'JetBrains Mono, monospace', 'font-size': 9.5
+          });
+          t.textContent = h >= 1000 ? `${(h / 1000).toFixed(h % 1000 === 0 ? 0 : 1)}k` : String(h);
+          g.appendChild(t);
+        }
+        const capY = chartY(0.90);
+        $('cap-line').setAttribute('y1', String(capY));
+        $('cap-line').setAttribute('y2', String(capY));
+        const xAxisLabel = el('text', {
+          x: (CHART.x0 + CHART.x1) / 2, y: 240, 'text-anchor': 'middle',
+          fill: '#9e9eb0', 'font-family': 'JetBrains Mono, monospace', 'font-size': 9.5
+        });
+        xAxisLabel.textContent = 'Incoming Raw Physical Hit Damage';
+        g.appendChild(xAxisLabel);
+      }
+
+      function updateChart(s, res) {
+        const steps = 60;
+        const pts2 = [];
+        const pts1 = [];
+        const flatPdr = s.pdr / 100;
+        for (let i = 0; i <= steps; i++) {
+          const h = CHART.minH + (i / steps) * (CHART.maxH - CHART.minH);
+          const dr2 = Math.min(0.90, calcArmourDr(s.armour, h, 10) + flatPdr);
+          const dr1 = Math.min(0.90, calcArmourDr(s.armour, h, 5) + flatPdr);
+          pts2.push(`${chartX(h).toFixed(1)},${chartY(dr2).toFixed(1)}`);
+          pts1.push(`${chartX(h).toFixed(1)},${chartY(dr1).toFixed(1)}`);
+        }
+        const d2 = `M${pts2.join(' L')}`;
+        const d1 = `M${pts1.join(' L')}`;
+        const area = `${d2} L${CHART.x1},${CHART.y1} L${CHART.x0},${CHART.y1} Z`;
+        $('curve-poe2').setAttribute('d', d2);
+        $('curve-poe2-area').setAttribute('d', area);
+        $('curve-poe1').setAttribute('d', d1);
+
+        const clampedHit = clamp(s.hit, CHART.minH, CHART.maxH);
+        const markerDr = Math.min(0.90, calcArmourDr(s.armour, clampedHit, 10) + flatPdr);
+        const mx = chartX(clampedHit);
+        const my = chartY(markerDr);
+        const dotColor = res.taken < s.pool ? '#58d6a3' : '#e04f7f';
+
+        $('marker-v').setAttribute('x1', mx.toFixed(1));
+        $('marker-v').setAttribute('x2', mx.toFixed(1));
+        $('marker-v').setAttribute('y1', CHART.y0.toString());
+        $('marker-v').setAttribute('y2', CHART.y1.toString());
+
+        $('marker-ring').setAttribute('cx', mx.toFixed(1));
+        $('marker-ring').setAttribute('cy', my.toFixed(1));
+        $('marker-ring').setAttribute('stroke', dotColor);
+        $('marker-dot').setAttribute('cx', mx.toFixed(1));
+        $('marker-dot').setAttribute('cy', my.toFixed(1));
+        $('marker-dot').setAttribute('fill', dotColor);
+
+        const label = `${fmtInt(s.hit)} hit → ${fmtPct(res.totalDr)}`;
+        const txt = $('marker-txt');
+        txt.textContent = label;
+        const boxW = Math.max(118, label.length * 6.8 + 14);
+        const boxH = 22;
+        const bx = mx + boxW + 14 > CHART.x1 ? mx - boxW - 10 : mx + 10;
+        const by = my - boxH - 8 < CHART.y0 ? my + 10 : my - boxH - 6;
+        $('marker-bg').setAttribute('x', bx.toFixed(1));
+        $('marker-bg').setAttribute('y', by.toFixed(1));
+        $('marker-bg').setAttribute('width', boxW.toFixed(1));
+        $('marker-bg').setAttribute('height', String(boxH));
+        $('marker-bg').setAttribute('stroke', dotColor);
+        txt.setAttribute('x', (bx + 7).toFixed(1));
+        txt.setAttribute('y', (by + 14.5).toFixed(1));
+
+        const note = $('chart-note');
+        if (s.hit < CHART.minH) {
+          note.textContent = `Current hit (${fmtInt(s.hit)}) is below the 500–15,000 chart window; marker pinned at 500 showing exact ${fmtPct(res.totalDr)} DR.`;
+        } else if (s.hit > CHART.maxH) {
+          note.textContent = `Current hit (${fmtInt(s.hit)}) exceeds the 500–15,000 chart window; marker pinned at 15,000 showing exact ${fmtPct(res.totalDr)} DR.`;
+        } else {
+          const poe1Dr = Math.min(0.90, calcArmourDr(s.armour, s.hit, 5) + flatPdr);
+          note.textContent = `Against a ${fmtInt(s.hit)} hit, PoE 2 gives ${fmtPct(res.totalDr)} DR vs ${fmtPct(poe1Dr)} under the old 5× Hit formula (${fmtPct(poe1Dr - res.totalDr)} harsher).`;
+        }
+      }
+
+      function updateElemental(s) {
+        $('ele-hit-label').textContent = fmtInt(s.hit);
+        const badge = $('ele-badge');
+        const body = $('ele-body');
+        const resFrac = clamp(s.eleRes, -60, 90) / 100;
+        const resOnlyTaken = s.hit * (1 - resFrac);
+
+        if (s.elePct <= 0) {
+          badge.className = 'badge';
+          badge.textContent = 'Inactive (0%)';
+          body.innerHTML = `<div class="callout" style="margin-top:0.75rem;">
+            Set <strong>Armour Applies to Ele Dmg (%)</strong> above <code>0%</code> to see combined Armour + Resistance mitigation. At <strong>${s.eleRes}%</strong> Elemental Resistance alone, a <strong>${fmtInt(s.hit)}</strong> elemental hit deals <strong>${fmtInt(resOnlyTaken)}</strong> damage (${resOnlyTaken < s.pool ? `<span style="color:var(--safe);">survives</span>` : `<span style="color:var(--danger);">one-shot</span>`}).
+          </div>`;
+          return;
+        }
+
+        const effArmour = s.armour * (s.elePct / 100);
+        const eleArmourDr = Math.min(0.90, calcArmourDr(effArmour, s.hit, 10));
+        const afterArmour = s.hit * (1 - eleArmourDr);
+        const finalTaken = afterArmour * (1 - resFrac);
+        const combinedMit = 1 - finalTaken / s.hit;
+        const saved = resOnlyTaken - finalTaken;
+        const survives = finalTaken < s.pool;
+
+        badge.className = 'badge desecrated';
+        badge.textContent = `${s.elePct}% Active`;
+
+        body.innerHTML = `
+          <div class="ele-grid">
+            <div class="kpi">
+              <div class="kpi-label">Effective Ele Armour</div>
+              <div class="kpi-val" style="color:var(--desecrated);">${fmtInt(effArmour)}</div>
+              <div class="kpi-sub">${fmtPct(eleArmourDr)} Armour DR</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">Combined Mitigation</div>
+              <div class="kpi-val" style="color:var(--brass-bright);">${fmtPct(combinedMit)}</div>
+              <div class="kpi-sub">vs ${s.eleRes}% res only</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">Ele Damage Taken</div>
+              <div class="kpi-val">${fmtInt(finalTaken)}</div>
+              <div class="kpi-sub">${saved >= 0 ? `-${fmtInt(saved)} saved by Armour` : 'Negative res amplifies hit'}</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">Ele Hit Verdict</div>
+              <div class="kpi-val" style="color:${survives ? 'var(--safe)' : 'var(--danger)'};">${survives ? 'SURVIVES' : 'ONE-SHOT'}</div>
+              <div class="kpi-sub">${survives ? `${fmtInt(s.pool - finalTaken)} pool left` : `${fmtInt(finalTaken - s.pool + 1)} short`}</div>
+            </div>
+          </div>
+          <div class="callout jade">
+            Step-by-step: <strong>${fmtInt(s.hit)}</strong> raw → <strong>${fmtInt(afterArmour)}</strong> after <strong>${fmtPct(eleArmourDr)}</strong> Armour DR → <strong>${fmtInt(finalTaken)}</strong> after <strong>${s.eleRes}%</strong> Elemental Res. (Resistance-only would take <strong>${fmtInt(resOnlyTaken)}</strong>.)
+          </div>
+        `;
+      }
+
+      function updatePresetTable(s) {
+        $('matrix-armour-badge').textContent = `${fmtInt(s.armour)} Armour`;
+        const tbody = $('preset-tbody');
+        tbody.innerHTML = PRESETS.map(p => {
+          const r = calcPhys(s.armour, p.hit, s.pdr);
+          const ok = r.taken < s.pool;
+          const active = Math.round(s.hit) === p.hit;
+          return `<tr data-hit="${p.hit}" class="${active ? 'is-current' : ''}">
+            <td>${p.name}</td>
+            <td class="num">${fmtInt(p.hit)}</td>
+            <td class="num" style="color:${r.capped ? 'var(--safe)' : 'var(--brass-bright)'};">${fmtPct(r.totalDr)}</td>
+            <td class="num">${fmtInt(r.taken)}</td>
+            <td class="num"><span class="badge ${ok ? 'safe' : 'danger'}">${ok ? 'Survives' : '1-Shot'}</span></td>
+          </tr>`;
+        }).join('');
+        tbody.querySelectorAll('tr').forEach(tr => {
+          tr.addEventListener('click', () => {
+            const h = tr.dataset.hit;
+            $('in-hit').value = h;
+            $('rng-hit').value = h;
+            render();
+          });
+        });
+
+        document.querySelectorAll('#preset-row .chip').forEach(btn => {
+          btn.classList.toggle('is-active', Number(btn.dataset.hit) === Math.round(s.hit));
+        });
+      }
+
+      function render() {
+        const s = readState();
+        const r = calcPhys(s.armour, s.hit, s.pdr);
+        const need = calcArmourNeeded(s.hit, s.pool, s.pdr);
+        const survives = r.taken < s.pool;
+
+        // Sync URL quietly
+        try {
+          window.history.replaceState(null, '', buildQuery(s));
+        } catch (_) {}
+
+        // Cap badge
+        const capBadge = $('cap-badge');
+        if (r.capped) {
+          capBadge.className = 'badge safe';
+          capBadge.textContent = '90% Cap Reached';
+        } else {
+          capBadge.className = 'badge warn';
+          capBadge.textContent = `Uncapped (${fmtPct(0.90 - r.totalDr)} to cap)`;
+        }
+
+        // Verdict banner
+        const banner = $('verdict-banner');
+        const vTag = $('verdict-tag');
+        const vDetail = $('verdict-detail');
+        const vChip = $('verdict-chip');
+        const hpBar = $('hp-bar');
+
+        if (survives) {
+          const left = s.pool - r.taken;
+          const leftPct = s.pool > 0 ? (left / s.pool) * 100 : 0;
+          banner.className = 'verdict-banner safe';
+          vTag.textContent = 'SURVIVES';
+          vDetail.textContent = `${fmtInt(left)} Life+ES remaining (${leftPct.toFixed(1)}% of ${fmtInt(s.pool)} pool) after taking ${fmtInt(r.taken)}.`;
+          vChip.className = 'badge safe';
+          vChip.textContent = `${leftPct.toFixed(0)}% HP Left`;
+          hpBar.style.width = `${clamp(leftPct, 2, 100)}%`;
+          hpBar.style.background = leftPct > 35 ? 'var(--safe)' : 'var(--brass)';
+        } else {
+          const over = Math.max(0, r.taken - s.pool);
+          const deficit = Math.ceil(r.taken - s.pool + 1);
+          banner.className = 'verdict-banner danger';
+          vTag.textContent = 'ONE-SHOT';
+          vDetail.textContent = over < 0.5
+            ? `Exact lethal hit against your ${fmtInt(s.pool)} pool (need ${fmtInt(deficit)} more Life+ES or more mitigation).`
+            : `Exceeds your ${fmtInt(s.pool)} pool by ${fmtInt(over)} damage (need ${fmtInt(deficit)} more Life+ES or more mitigation).`;
+          vChip.className = 'badge danger';
+          vChip.textContent = over < 0.5 ? 'Lethal Tie' : `-${fmtInt(over)} Deficit`;
+          hpBar.style.width = '100%';
+          hpBar.style.background = 'var(--danger)';
+        }
+
+        // KPIs
+        $('kpi-dr').textContent = fmtPct(r.totalDr);
+        $('kpi-dr-split').textContent = r.flatPdr > 0
+          ? `${fmtPct(r.armourDr)} arm + ${fmtPct(r.flatPdr)} flat`
+          : (r.capped ? 'Capped at 90.0%' : 'Pure Armour DR');
+
+        $('kpi-taken').textContent = fmtInt(r.taken);
+        $('kpi-mitigated').textContent = `${fmtInt(r.mitigated)} mitigated`;
+
+        const needEl = $('kpi-needed');
+        const needSub = $('kpi-needed-sub');
+        if (need.status === 'zero') {
+          needEl.textContent = '0';
+          needEl.style.color = 'var(--safe)';
+          needSub.textContent = 'Survives w/o Armour';
+        } else if (need.status === 'impossible') {
+          needEl.textContent = 'Cap Locked';
+          needEl.style.color = 'var(--danger)';
+          needSub.textContent = `Need ${fmtInt(need.minPool)}+ pool`;
+        } else {
+          needEl.textContent = fmtInt(need.armour);
+          needEl.style.color = survives ? 'var(--safe)' : 'var(--desecrated)';
+          const delta = need.armour - s.armour;
+          needSub.textContent = delta > 0 ? `+${fmtInt(delta)} more Armour` : `${fmtInt(-delta)} spare Armour`;
+        }
+
+        const bp50 = 10 * s.hit;
+        const bp90 = 90 * s.hit;
+        $('kpi-bp50').textContent = fmtInt(bp50);
+        $('kpi-bp90').textContent = `90% cap: ${fmtInt(bp90)}`;
+
+        // Formula breakdown
+        $('math-strip').innerHTML = `min(90%, <strong>${fmtInt(s.armour)}</strong> / (${fmtInt(s.armour)} + 10 × <strong>${fmtInt(s.hit)}</strong>)${r.flatPdr > 0 ? ` + <strong>${fmtPct(r.flatPdr, 0)}</strong>` : ''}) = <strong>${fmtPct(r.totalDr, 2)}</strong> DR → <strong>${fmtInt(r.taken)}</strong> dmg taken`;
+
+        updateChart(s, r);
+        updateElemental(s);
+        updatePresetTable(s);
+      }
+
+      // Clipboard helper with graceful fallback
+      function copyText(text, label) {
+        const status = $('share-status');
+        const done = () => {
+          status.textContent = label;
+          setTimeout(() => { if (status.textContent === label) status.textContent = ''; }, 2200);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+        } else {
+          fallbackCopy(text, done);
+        }
+      }
+
+      function fallbackCopy(text, cb) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+        cb();
+      }
+
+      // Wire paired sliders + numeric inputs
+      function bindPair(numId, rngId) {
+        const numEl = $(numId);
+        const rngEl = $(rngId);
+        numEl.addEventListener('input', () => {
+          const v = parseFloat(numEl.value);
+          if (Number.isFinite(v)) rngEl.value = String(clamp(v, parseFloat(rngEl.min), parseFloat(rngEl.max)));
+          render();
+        });
+        rngEl.addEventListener('input', () => {
+          numEl.value = rngEl.value;
+          render();
+        });
+      }
+
+      bindPair('in-armour', 'rng-armour');
+      bindPair('in-hit', 'rng-hit');
+      ['in-pool', 'in-pdr', 'in-ele-pct', 'in-ele-res'].forEach(id => {
+        $(id).addEventListener('input', render);
+      });
+
+      document.querySelectorAll('#preset-row .chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const h = btn.dataset.hit;
+          $('in-hit').value = h;
+          $('rng-hit').value = h;
+          render();
+        });
+      });
+
+      $('btn-copy-link').addEventListener('click', () => {
+        copyText(shareUrl(readState()), 'Share link copied!');
+      });
+
+      $('btn-copy-md').addEventListener('click', () => {
+        const s = readState();
+        const r = calcPhys(s.armour, s.hit, s.pdr);
+        const need = calcArmourNeeded(s.hit, s.pool, s.pdr);
+        const survives = r.taken < s.pool;
+        const lines = [
+          `**PoE 2 (1.0.1) Armour DR Check** — \`${fmtInt(s.armour)} Armour\` vs \`${fmtInt(s.hit)} Raw Phys Hit\``,
+          `- Physical DR: **${fmtPct(r.totalDr)}**${r.flatPdr > 0 ? ` (${fmtPct(r.armourDr)} Armour + ${fmtPct(r.flatPdr)} flat PDR)` : ''}${r.capped ? ' [90% cap]' : ''}`,
+          `- Damage Taken: **${fmtInt(r.taken)}** (${survives ? `SURVIVES · ${fmtInt(s.pool - r.taken)} HP+ES left` : `ONE-SHOT · ${fmtInt(Math.max(0, r.taken - s.pool))} over ${fmtInt(s.pool)} pool`})`,
+          `- Armour to Survive: **${need.status === 'impossible' ? `Impossible (90% cap; need ${fmtInt(need.minPool)}+ pool)` : fmtInt(need.armour)}**`
+        ];
+        if (s.elePct > 0) {
+          const eff = s.armour * (s.elePct / 100);
+          const eDr = Math.min(0.90, calcArmourDr(eff, s.hit, 10));
+          const eTaken = s.hit * (1 - eDr) * (1 - clamp(s.eleRes, -60, 90) / 100);
+          lines.push(`- Elemental Hit (${s.elePct}% Armour, ${s.eleRes}% Res): **${fmtInt(eTaken)}** taken (${fmtPct(1 - eTaken / s.hit)} combined)`);
+        }
+        lines.push(`- Calculator: ${shareUrl(s)}`);
+        copyText(lines.join('\n'), 'Markdown summary copied!');
+      });
+
+      initChartGrid();
+      applyUrlParams();
+      render();
+    })();
+  </script>
+</body>
+</html>
