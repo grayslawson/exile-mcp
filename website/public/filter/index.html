@@ -44,10 +44,13 @@
       background: #06070c; color: var(--parchment); font-family: var(--font-mono); font-size: 0.79rem; line-height: 1.48;
     }
     .controls-row { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: flex-end; margin-bottom: 0.9rem; }
+    .controls-row > div { min-width: 0; max-width: 100%; }
+    .field { min-width: 0; max-width: 100%; }
     .field label { display: block; font-family: var(--font-mono); font-size: 0.68rem; color: var(--stone); margin-bottom: 0.25rem; }
     .field select {
       padding: 0.48rem 0.7rem; border-radius: var(--radius-sm); border: 1px solid var(--hairline-strong);
       background: #06070c; color: var(--parchment); font-family: var(--font-mono); font-size: 0.82rem;
+      max-width: 100%; width: 100%;
     }
     .primary-btn {
       padding: 0.56rem 1.15rem; border-radius: 999px; border: 1px solid var(--brass);
