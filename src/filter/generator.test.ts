@@ -11,6 +11,7 @@ import {
 } from "./audit.js";
 import {
   generateLootFilter,
+  inferGearItemClass,
   type FilterStrictness,
   type FilterTheme,
 } from "./generator.js";
@@ -52,6 +53,10 @@ describe("generateLootFilter", () => {
         expect(res.auditResult.hidden_valuables).toHaveLength(0);
         expect(res.auditResult.clutter_warnings).toHaveLength(0);
         expect(res.auditResult.verdict).toBe("safe");
+        expect(res.filterText).not.toMatch(/^Minimal\b/m);
+        expect(
+          res.auditResult.grammar_diagnostics.some((d) => d.code === "ruthless_minimal_action"),
+        ).toBe(false);
 
         // PoE 2 safety traps: never emit PoE1 directives, removed omens, or renamed 1.0.0c names
         expect(res.filterText).not.toContain("LinkedSockets");
@@ -170,6 +175,74 @@ describe("generateLootFilter", () => {
     expect(res.filterText).not.toContain("Omen of Homogenising Exaltation");
     expect(res.warnings.length).toBeGreaterThanOrEqual(3);
     expect(res.auditResult.deprecated_basetypes).toHaveLength(0);
+  });
+
+  it("never hides core PoE 2 1.0 crafting & endgame drops on strict, very_strict, or uber_strict", () => {
+    const mustShowItems = [
+      { name: "Greater Essence of Haste", itemClass: "Stackable Currency", baseType: "Greater Essence of Haste" },
+      { name: "Sibilant Catalyst", itemClass: "Stackable Currency", baseType: "Sibilant Catalyst" },
+      { name: "Concentrated Liquid Isolation", itemClass: "Stackable Currency", baseType: "Concentrated Liquid Isolation" },
+      { name: "Ancient Jawbone", itemClass: "Stackable Currency", baseType: "Ancient Jawbone" },
+      { name: "Serle's Triumph", itemClass: "Augment", baseType: "Serle's Triumph" },
+      { name: "Soul Core of Azcapa", itemClass: "Augment", baseType: "Soul Core of Azcapa" },
+      { name: "Ritual Tablet", itemClass: "Tablets", baseType: "Ritual Tablet" },
+      { name: "Expedition Logbook", itemClass: "Expedition Logbook", baseType: "Expedition Logbook" },
+      { name: "Djinn Barya", itemClass: "Trial Coins", baseType: "Djinn Barya" },
+      { name: "Inscribed Ultimatum", itemClass: "Inscribed Ultimatum", baseType: "Inscribed Ultimatum" },
+    ];
+
+    for (const strictness of ["strict", "very_strict", "uber_strict"] as const) {
+      const res = generateLootFilter({ strictness });
+      const parsed = parseLootFilter(res.filterText);
+      for (const item of mustShowItems) {
+        const evaluated = evaluateItemAgainstFilter(parsed, {
+          ...item,
+          rarity: "Normal",
+          itemLevel: 82,
+          areaLevel: 82,
+          stackSize: 1,
+          corrupted: false,
+          mirrored: false,
+        });
+        expect(evaluated.action, `${item.name} on ${strictness}`).not.toBe("Hide");
+      }
+    }
+  });
+
+  it("emits Ruthless-only Minimal blocks only when ruthless: true is explicitly passed", () => {
+    const standard = generateLootFilter({ strictness: "strict" });
+    expect(standard.filterText).not.toMatch(/^Minimal\b/m);
+    expect(standard.auditResult.grammar_diagnostics.some((d) => d.code === "ruthless_minimal_action")).toBe(false);
+
+    const ruthless = generateLootFilter({ strictness: "strict", ruthless: true });
+    expect(ruthless.filterText).toMatch(/^Minimal\b/m);
+    expect(ruthless.auditResult.grammar_diagnostics.some((d) => d.code === "ruthless_minimal_action")).toBe(false);
+  });
+
+  it("maps PoE 2 1.0 shield split and melee weapon classes accurately in inferGearItemClass", () => {
+    expect(inferGearItemClass("Weapon 2", "Painted Tower Shield")).toBe("Tower Shields");
+    expect(inferGearItemClass("Weapon 2", "Blazon Crest Shield")).toBe("Crest Shields");
+    expect(inferGearItemClass("Weapon 2", "Hardwood Targe")).toBe("Targes");
+    expect(inferGearItemClass("Weapon 2", "Leather Buckler")).toBe("Bucklers");
+    expect(inferGearItemClass("Weapon 1", "Shortsword")).toBe("One Hand Swords");
+    expect(inferGearItemClass("Weapon 1", "Vampiric Longsword")).toBe("Two Hand Swords");
+    expect(inferGearItemClass("Weapon 1", "Hook Axe")).toBe("One Hand Axes");
+    expect(inferGearItemClass("Weapon 1", "Executioner Greataxe")).toBe("Two Hand Axes");
+    expect(inferGearItemClass("Weapon 1", "Spiked Club")).toBe("One Hand Maces");
+    expect(inferGearItemClass("Weapon 1", "Forge Maul")).toBe("Two Hand Maces");
+    expect(inferGearItemClass("Weapon 1", "Skinning Knife")).toBe("Daggers");
+    expect(inferGearItemClass("Weapon 1", "Wolfbone Claw")).toBe("Claws");
+    expect(inferGearItemClass("Weapon 1", "Hardwood Spear")).toBe("Spears");
+    expect(inferGearItemClass("Weapon 1", "Twin Flail")).toBe("Flails");
+    // Fallback regexes for unknown base names
+    expect(inferGearItemClass("Weapon 2", "Unknown Obsidian Tower Shield")).toBe("Tower Shields");
+    expect(inferGearItemClass("Weapon 2", "Unknown Runic Crest Shield")).toBe("Crest Shields");
+    expect(inferGearItemClass("Weapon 2", "Unknown Iron Targe")).toBe("Targes");
+    expect(inferGearItemClass("Weapon 1", "Unknown Greatsword")).toBe("Two Hand Swords");
+    expect(inferGearItemClass("Weapon 1", "Unknown Greataxe")).toBe("Two Hand Axes");
+    expect(inferGearItemClass("Weapon 1", "Unknown Maul")).toBe("Two Hand Maces");
+    expect(inferGearItemClass("Weapon 1", "Unknown Dagger")).toBe("Daggers");
+    expect(inferGearItemClass("Weapon 1", "Unknown Claw")).toBe("Claws");
   });
 });
 

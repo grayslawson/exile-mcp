@@ -14,7 +14,7 @@ description: Enforce authoritative Path of Exile 2 (1.0) mechanics, prevent PoE1
 - **Mandatory Provenance Tags**: Tag every factual claim with `[PoB calc]`, `[Live Trade2]`, `[1.0 game data]`, or `[Community estimate]`. If no tool can verify a claim, explicitly refuse and state `"unverified — no 1.0 tool data"` instead of guessing.
 
 Before stating any PoE2 mechanic, crafting rule, or glossary term from memory, verify it with `exile-mcp` tools and resources:
-- `poe2_explain_mechanic` / `poe2_search_knowledge` / `poe2_entity` (exact bundled bases, uniques, gems, and mod tiers)
+- `poe2_explain_mechanic` / `poe2_search_knowledge` / `poe2_entity` (exact bundled bases, uniques, gems, and mod tiers backed by offline `GameDB` at `data/gamedb-1.0.json.gz`, plus `treePath` BFS/Steiner/jewel radius graph math; players can also double-check 1.0 legality in the browser at `https://exilemcp.com/check/`)
 - `poe2_module` (discover/call/batch any of the 68 tools in core mode; pass `compact: true` for trimmed batch responses)
 - `poe2_client_log` (read-only `Client.txt` session events: zone, level, deaths, whispers)
 - `poe2_craft_coach` (validated mid-craft coaching alongside `poe2_craft_next` EV/bailout)

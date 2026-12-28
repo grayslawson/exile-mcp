@@ -1,3 +1,4 @@
+import { loadBasesPack10 } from "../data/gamedata.js";
 import type { ParsedPobBuild } from "../pob/parser.js";
 import {
   auditLootFilter,
@@ -583,6 +584,8 @@ export interface GenerateLootFilterOptions {
   gfnSafe?: boolean;
   compact?: boolean;
   gfnSoundMode?: "optional" | "builtin";
+  /** Emit Ruthless-only `Minimal` blocks instead of compact `Show` blocks. */
+  ruthless?: boolean;
 }
 
 export interface GenerateLootFilterStats {
@@ -814,6 +817,205 @@ const CHASE_SOCKETABLE_BASES = [
   "Countess Seske's Rune of Archery",
   "Farrul's Rune of the Chase",
   "Idol of Sirrius",
+  "Serle's Triumph",
+  "Astrid's Creativity",
+  "Aldur's Legacy",
+  "Soul Core of Azcapa",
+  "Soul Core of Tacati",
+  "Soul Core of Citaqualotl",
+] as const;
+
+const HIGH_SOUL_CORE_BASES = [
+  "Atmohua's Soul Core of Retreat",
+  "Cholotl's Soul Core of War",
+  "Citaqualotl's Soul Core of Foulness",
+  "Estazunti's Soul Core of Convalescence",
+  "Guatelitzi's Soul Core of Endurance",
+  "Hayoxi's Soul Core of Heatproofing",
+  "Opiloti's Soul Core of Assault",
+  "Quipolatl's Soul Core of Flow",
+  "Soul Core of Atmohua",
+  "Soul Core of Cholotl",
+  "Soul Core of Jiquani",
+  "Soul Core of Opiloti",
+  "Soul Core of Puhuarte",
+  "Soul Core of Quipolatl",
+  "Soul Core of Ticaba",
+  "Soul Core of Topotante",
+  "Soul Core of Tzamoto",
+  "Soul Core of Xopec",
+  "Soul Core of Zalatl",
+  "Soul Core of Zantipi",
+  "Tacati's Soul Core of Affliction",
+  "Topotante's Soul Core of Dampening",
+  "Tzamoto's Soul Core of Ferocity",
+  "Uromoti's Soul Core of Attenuation",
+  "Xipocado's Soul Core of Dominion",
+  "Xopec's Soul Core of Power",
+  "Zalatl's Soul Core of Insulation",
+] as const;
+
+const CHASE_ESSENCE_BASES = [
+  "Essence of Delirium",
+  "Essence of Horror",
+  "Essence of Hysteria",
+  "Essence of Insanity",
+  "Essence of the Abyss",
+  "Essence of the Breach",
+  "Perfect Essence of Abrasion",
+  "Perfect Essence of Alacrity",
+  "Perfect Essence of Battle",
+  "Perfect Essence of Command",
+  "Perfect Essence of Electricity",
+  "Perfect Essence of Enhancement",
+  "Perfect Essence of Flames",
+  "Perfect Essence of Grounding",
+  "Perfect Essence of Haste",
+  "Perfect Essence of Ice",
+  "Perfect Essence of Insulation",
+  "Perfect Essence of Opulence",
+  "Perfect Essence of Ruin",
+  "Perfect Essence of Seeking",
+  "Perfect Essence of Sorcery",
+  "Perfect Essence of Thawing",
+  "Perfect Essence of the Body",
+  "Perfect Essence of the Infinite",
+  "Perfect Essence of the Mind",
+] as const;
+
+const GREATER_ESSENCE_BASES = [
+  "Greater Essence of Abrasion",
+  "Greater Essence of Alacrity",
+  "Greater Essence of Battle",
+  "Greater Essence of Command",
+  "Greater Essence of Electricity",
+  "Greater Essence of Enhancement",
+  "Greater Essence of Flames",
+  "Greater Essence of Grounding",
+  "Greater Essence of Haste",
+  "Greater Essence of Ice",
+  "Greater Essence of Insulation",
+  "Greater Essence of Opulence",
+  "Greater Essence of Ruin",
+  "Greater Essence of Seeking",
+  "Greater Essence of Sorcery",
+  "Greater Essence of Thawing",
+  "Greater Essence of the Body",
+  "Greater Essence of the Infinite",
+  "Greater Essence of the Mind",
+] as const;
+
+const REFINED_CATALYST_BASES = [
+  "Refined Adaptive Catalyst",
+  "Refined Carapace Catalyst",
+  "Refined Chayula's Catalyst",
+  "Refined Esh's Catalyst",
+  "Refined Flesh Catalyst",
+  "Refined Necrotic Catalyst",
+  "Refined Neural Catalyst",
+  "Refined Reaver Catalyst",
+  "Refined Sibilant Catalyst",
+  "Refined Skittering Catalyst",
+  "Refined Tul's Catalyst",
+  "Refined Uul-Netol's Catalyst",
+  "Refined Xoph's Catalyst",
+] as const;
+
+const STANDARD_CATALYST_BASES = [
+  "Adaptive Catalyst",
+  "Carapace Catalyst",
+  "Chayula's Catalyst",
+  "Esh's Catalyst",
+  "Flesh Catalyst",
+  "Necrotic Catalyst",
+  "Neural Catalyst",
+  "Reaver Catalyst",
+  "Sibilant Catalyst",
+  "Skittering Catalyst",
+  "Tul's Catalyst",
+  "Uul-Netol's Catalyst",
+  "Xoph's Catalyst",
+] as const;
+
+const CHASE_LIQUID_EMOTION_BASES = [
+  "Ancient Concentrated Liquid Fear",
+  "Ancient Concentrated Liquid Isolation",
+  "Ancient Concentrated Liquid Suffering",
+  "Ancient Diluted Liquid Greed",
+  "Ancient Diluted Liquid Guilt",
+  "Ancient Diluted Liquid Ire",
+  "Ancient Liquid Despair",
+  "Ancient Liquid Disgust",
+  "Ancient Liquid Envy",
+  "Ancient Liquid Paranoia",
+  "Ancient Potent Liquid Contempt",
+  "Ancient Potent Liquid Ferocity",
+  "Ancient Potent Liquid Melancholy",
+  "Concentrated Liquid Fear",
+  "Concentrated Liquid Isolation",
+  "Concentrated Liquid Suffering",
+  "Potent Liquid Contempt",
+  "Potent Liquid Ferocity",
+  "Potent Liquid Melancholy",
+] as const;
+
+const STANDARD_LIQUID_EMOTION_BASES = [
+  "Liquid Despair",
+  "Liquid Disgust",
+  "Liquid Envy",
+  "Liquid Paranoia",
+] as const;
+
+const DILUTED_LIQUID_EMOTION_BASES = [
+  "Diluted Liquid Greed",
+  "Diluted Liquid Guilt",
+  "Diluted Liquid Ire",
+] as const;
+
+const ANCIENT_BONE_BASES = [
+  "Ancient Collarbone",
+  "Ancient Jawbone",
+  "Ancient Rib",
+] as const;
+
+const PRESERVED_BONE_BASES = [
+  "Preserved Collarbone",
+  "Preserved Jawbone",
+  "Preserved Rib",
+] as const;
+
+const LOW_BONE_BASES = [
+  "Altered Collarbone",
+  "Gnawed Collarbone",
+  "Gnawed Jawbone",
+  "Gnawed Rib",
+] as const;
+
+const CORE_FLUX_BASES = [
+  "Blazing Flux",
+  "Chilling Flux",
+  "Crackling Flux",
+  "Perfect Flux",
+  "Void Flux",
+] as const;
+
+const HIGH_THAUM_FLUX_BASES = [
+  "Thaumaturgic Flux (Level 18)",
+  "Thaumaturgic Flux (Level 19)",
+  "Thaumaturgic Flux (Level 20)",
+] as const;
+
+const LOW_THAUM_FLUX_BASES = [
+  "Thaumaturgic Flux (Level 13)",
+  "Thaumaturgic Flux (Level 15)",
+  "Thaumaturgic Flux (Level 16)",
+  "Thaumaturgic Flux (Level 17)",
+] as const;
+
+const ENDGAME_KEY_BASES = [
+  "Expedition Logbook",
+  "Djinn Barya",
+  "Inscribed Ultimatum",
 ] as const;
 
 const PINNACLE_SPLINTER_BASES = [
@@ -859,12 +1061,68 @@ export function toAuditStrictness(strictness: FilterStrictness): AuditStrictness
   }
 }
 
+const BASE_TYPE_TO_FILTER_CLASS: Readonly<Record<string, string>> = {
+  "tower shield": "Tower Shields",
+  "crest shield": "Crest Shields",
+  "targe": "Targes",
+  "buckler": "Bucklers",
+  "one hand sword": "One Hand Swords",
+  "two hand sword": "Two Hand Swords",
+  "one hand axe": "One Hand Axes",
+  "two hand axe": "Two Hand Axes",
+  "one hand mace": "One Hand Maces",
+  "two hand mace": "Two Hand Maces",
+  "dagger": "Daggers",
+  "claw": "Claws",
+  "spear": "Spears",
+  "flail": "Flails",
+  "bow": "Bows",
+  "crossbow": "Crossbows",
+  "quiver": "Quivers",
+  "wand": "Wands",
+  "quarterstaff": "Quarterstaves",
+  "staff": "Staves",
+  "sceptre": "Sceptres",
+  "focus": "Foci",
+  "talisman": "Talismans",
+  "helmet": "Helmets",
+  "body armour": "Body Armours",
+  "gloves": "Gloves",
+  "boots": "Boots",
+  "belt": "Belts",
+  "amulet": "Amulets",
+  "ring": "Rings",
+  "jewel": "Jewels",
+  "flask": "Flasks",
+  "charm": "Charms",
+};
+
+let cachedBaseFilterClasses: Map<string, string> | null = null;
+
+function getBaseFilterClassMap(): Map<string, string> {
+  if (cachedBaseFilterClasses) return cachedBaseFilterClasses;
+  const map = new Map<string, string>();
+  try {
+    const pack = loadBasesPack10();
+    for (const [name, entry] of Object.entries(pack.bases)) {
+      const filterClass = BASE_TYPE_TO_FILTER_CLASS[entry.type.toLowerCase()];
+      if (filterClass) {
+        map.set(name.toLowerCase(), filterClass);
+      }
+    }
+  } catch {
+    // Fallback to regex matching below if bases-1.0.json is unavailable.
+  }
+  cachedBaseFilterClasses = map;
+  return map;
+}
+
 /**
  * Infer PoE 2 filter ItemClass from a PoB2 slot name and base type.
  */
 export function inferGearItemClass(slot: string, base: string): string | null {
   const s = slot.toLowerCase();
-  const b = base.toLowerCase();
+  const b = base.trim().toLowerCase();
   if (s.includes("helmet") || s.includes("helm")) return "Helmets";
   if (s.includes("body") || s.includes("armour")) return "Body Armours";
   if (s.includes("glove")) return "Gloves";
@@ -872,19 +1130,31 @@ export function inferGearItemClass(slot: string, base: string): string | null {
   if (s.includes("belt")) return "Belts";
   if (s.includes("amulet")) return "Amulets";
   if (s.includes("ring")) return "Rings";
-  if (s.includes("weapon")) {
-    if (b.includes("bow") && !b.includes("crossbow")) return "Bows";
+  if (s.includes("weapon") || s.includes("offhand") || s.includes("shield")) {
+    const exact = getBaseFilterClassMap().get(b);
+    if (exact) return exact;
     if (b.includes("crossbow")) return "Crossbows";
+    if (b.includes("bow")) return "Bows";
     if (b.includes("quiver")) return "Quivers";
     if (b.includes("wand")) return "Wands";
     if (b.includes("quarterstaff")) return "Quarterstaves";
     if (b.includes("staff")) return "Staves";
     if (b.includes("sceptre")) return "Sceptres";
     if (b.includes("focus")) return "Foci";
+    if (b.includes("tower shield")) return "Tower Shields";
+    if (b.includes("crest shield")) return "Crest Shields";
+    if (b.includes("targe")) return "Targes";
     if (b.includes("buckler")) return "Bucklers";
     if (b.includes("shield")) return "Shields";
+    if (/\btwo[\s-]?hand sword\b|\bgreatsword\b|\bclaymore\b|\blongsword\b/.test(b)) return "Two Hand Swords";
+    if (/\bone[\s-]?hand sword\b|\bsword\b|\bblade\b|\brapier\b|\bsabre\b/.test(b)) return "One Hand Swords";
+    if (/\btwo[\s-]?hand axe\b|\bgreataxe\b/.test(b)) return "Two Hand Axes";
+    if (/\bone[\s-]?hand axe\b|\baxe\b|\bcleaver\b/.test(b)) return "One Hand Axes";
+    if (/\btwo[\s-]?hand mace\b|\bgreathammer\b|\bmaul\b/.test(b)) return "Two Hand Maces";
+    if (/\bone[\s-]?hand mace\b|\bmace\b|\bclub\b|\bhammer\b|\bwarpick\b/.test(b)) return "One Hand Maces";
+    if (b.includes("dagger") || b.includes("knife")) return "Daggers";
+    if (b.includes("claw")) return "Claws";
     if (b.includes("spear")) return "Spears";
-    if (b.includes("mace") || b.includes("maul") || b.includes("hammer")) return "Maces";
     if (b.includes("flail")) return "Flails";
     if (b.includes("talisman")) return "Talismans";
   }
@@ -981,6 +1251,7 @@ export function generateLootFilter(
   const palette = FILTER_THEMES[theme];
   const showExceptional = opts.showExceptional ?? true;
   const includeInflationGuard = opts.includeInflationGuard ?? true;
+  const minimalAction: "Show" | "Minimal" = opts.ruthless ? "Minimal" : "Show";
   const minWaystoneTier = opts.minWaystoneTier ?? DEFAULT_MIN_WAYSTONE_TIER[strictness];
   const warnings: string[] = [];
 
@@ -1091,7 +1362,7 @@ export function generateLootFilter(
     ),
   );
 
-  // 4. Pinnacle Keys & Splinters
+  // 4. Pinnacle Keys, Endgame Invitations, Precursor Tablets & Splinters
   blocks.push(
     formatBlock(
       "Show",
@@ -1103,19 +1374,165 @@ export function generateLootFilter(
   blocks.push(
     formatBlock(
       "Show",
+      "Endgame Trial Keys & Expedition Logbooks",
+      [`BaseType == ${quoteList(ENDGAME_KEY_BASES)}`],
+      palette.pinnacle,
+    ),
+  );
+  blocks.push(
+    formatBlock(
+      "Show",
+      "Precursor Tablets",
+      [`Class "Tablet"`],
+      palette.waystone,
+    ),
+  );
+  blocks.push(
+    formatBlock(
+      "Show",
       "Endgame Pinnacle Splinters",
       [`Class == "Stackable Currency"`, `BaseType == ${quoteList(PINNACLE_SPLINTER_BASES)}`],
       palette.high,
     ),
   );
 
-  // 5. Chase Socketables / Runes / Idols
+  // 4b. PoE 2 1.0 Crafting Drops (Essences, Catalysts, Liquid Emotions, Abyssal Bones, Fluxes)
   blocks.push(
     formatBlock(
       "Show",
-      "Chase Runes & Idols",
+      "Perfect & Corrupted Essences",
+      [`Class == "Stackable Currency"`, `BaseType == ${quoteList(CHASE_ESSENCE_BASES)}`],
+      palette.chase,
+    ),
+  );
+  blocks.push(
+    formatBlock(
+      "Show",
+      "Greater Essences",
+      [`Class == "Stackable Currency"`, `BaseType == ${quoteList(GREATER_ESSENCE_BASES)}`],
+      palette.high,
+    ),
+  );
+  if (strictness === "regular" || strictness === "semi_strict" || strictness === "strict") {
+    blocks.push(
+      formatBlock(
+        "Show",
+        "Standard & Lesser Essences",
+        [`Class == "Stackable Currency"`, `BaseType "Essence"`],
+        palette.mid,
+      ),
+    );
+  }
+  blocks.push(
+    formatBlock(
+      "Show",
+      "Refined Breach Catalysts",
+      [`Class == "Stackable Currency"`, `BaseType == ${quoteList(REFINED_CATALYST_BASES)}`],
+      palette.chase,
+    ),
+  );
+  blocks.push(
+    formatBlock(
+      "Show",
+      "Breach Catalysts",
+      [`Class == "Stackable Currency"`, `BaseType == ${quoteList(STANDARD_CATALYST_BASES)}`],
+      palette.high,
+    ),
+  );
+  blocks.push(
+    formatBlock(
+      "Show",
+      "Ancient, Concentrated & Potent Liquid Emotions",
+      [`Class == "Stackable Currency"`, `BaseType == ${quoteList(CHASE_LIQUID_EMOTION_BASES)}`],
+      palette.chase,
+    ),
+  );
+  blocks.push(
+    formatBlock(
+      "Show",
+      "Standard Liquid Emotions",
+      [`Class == "Stackable Currency"`, `BaseType == ${quoteList(STANDARD_LIQUID_EMOTION_BASES)}`],
+      palette.high,
+    ),
+  );
+  if (strictness !== "uber_strict") {
+    blocks.push(
+      formatBlock(
+        "Show",
+        "Diluted Liquid Emotions",
+        [`Class == "Stackable Currency"`, `BaseType == ${quoteList(DILUTED_LIQUID_EMOTION_BASES)}`],
+        palette.mid,
+      ),
+    );
+  }
+  blocks.push(
+    formatBlock(
+      "Show",
+      "Ancient Abyssal Bones",
+      [`Class == "Stackable Currency"`, `BaseType == ${quoteList(ANCIENT_BONE_BASES)}`],
+      palette.chase,
+    ),
+  );
+  blocks.push(
+    formatBlock(
+      "Show",
+      "Preserved Abyssal Bones",
+      [`Class == "Stackable Currency"`, `BaseType == ${quoteList(PRESERVED_BONE_BASES)}`],
+      palette.high,
+    ),
+  );
+  if (strictness === "regular" || strictness === "semi_strict" || strictness === "strict") {
+    blocks.push(
+      formatBlock(
+        "Show",
+        "Lower Abyssal Bones",
+        [`Class == "Stackable Currency"`, `BaseType == ${quoteList(LOW_BONE_BASES)}`],
+        palette.mid,
+      ),
+    );
+  }
+  blocks.push(
+    formatBlock(
+      "Show",
+      "Expedition Core Fluxes",
+      [`Class == "Stackable Currency"`, `BaseType == ${quoteList(CORE_FLUX_BASES)}`],
+      palette.high,
+    ),
+  );
+  blocks.push(
+    formatBlock(
+      "Show",
+      "High-Level Thaumaturgic Fluxes (18-20)",
+      [`Class == "Stackable Currency"`, `BaseType == ${quoteList(HIGH_THAUM_FLUX_BASES)}`],
+      palette.high,
+    ),
+  );
+  if (strictness === "regular" || strictness === "semi_strict" || strictness === "strict") {
+    blocks.push(
+      formatBlock(
+        "Show",
+        "Lower Thaumaturgic Fluxes (13-17)",
+        [`Class == "Stackable Currency"`, `BaseType == ${quoteList(LOW_THAUM_FLUX_BASES)}`],
+        palette.mid,
+      ),
+    );
+  }
+
+  // 5. Chase Socketables / Runes / Soul Cores / Idols
+  blocks.push(
+    formatBlock(
+      "Show",
+      "Chase Runes, Soul Cores & Idols",
       [`Class == "Augment"`, `BaseType == ${quoteList(CHASE_SOCKETABLE_BASES)}`],
       palette.chase,
+    ),
+  );
+  blocks.push(
+    formatBlock(
+      "Show",
+      "Ultimatum Soul Cores",
+      [`Class == "Augment"`, `BaseType == ${quoteList(HIGH_SOUL_CORE_BASES)}`],
+      palette.high,
     ),
   );
   if (strictness === "regular" || strictness === "semi_strict") {
@@ -1256,7 +1673,7 @@ export function generateLootFilter(
   if (strictness === "uber_strict") {
     blocks.push(
       formatBlock(
-        "Minimal",
+        minimalAction,
         "Mid-Tier Crafting Currency",
         [`Class == "Stackable Currency"`, `BaseType == "Vaal Orb" "Regal Orb" "Orb of Alchemy" "Artificer's Orb"`],
         palette.minimal,
@@ -1275,7 +1692,7 @@ export function generateLootFilter(
   } else if (strictness === "very_strict" || strictness === "strict") {
     blocks.push(
       formatBlock(
-        "Minimal",
+        minimalAction,
         "Mid-Tier Crafting Currency",
         [`Class == "Stackable Currency"`, `BaseType == ${quoteList(MID_CURRENCY_BASES)}`],
         palette.minimal,
@@ -1308,7 +1725,7 @@ export function generateLootFilter(
     if (strictness === "strict") {
       blocks.push(
         formatBlock(
-          "Minimal",
+          minimalAction,
           "Single Transmutation & Augmentation Orbs",
           [`Class == "Stackable Currency"`, `BaseType == ${quoteList(LOW_CURRENCY_BASES)}`],
           palette.minimal,
@@ -1326,7 +1743,7 @@ export function generateLootFilter(
   } else if (strictness === "semi_strict") {
     blocks.push(
       formatBlock(
-        "Minimal",
+        minimalAction,
         "Mid & Low Crafting Currency",
         [
           `Class == "Stackable Currency"`,
@@ -1486,6 +1903,7 @@ export function generateLootFilter(
   const auditResult = auditLootFilter({
     filter_text: filterText,
     strictness: toAuditStrictness(strictness),
+    ruthless: opts.ruthless,
   });
 
   // Verify build priority bases are not hidden at ilvl 82

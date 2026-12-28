@@ -29,11 +29,25 @@ Show # All Omens
 
 Show # Chase Socketables
     Class == "Augment"
-    BaseType == "Countess Seske's Rune of Archery" "Farrul's Rune of the Chase" "Idol of Sirrius"
+    BaseType == "Countess Seske's Rune of Archery" "Farrul's Rune of the Chase" "Idol of Sirrius" "Serle's Triumph" "Astrid's Creativity" "Aldur's Legacy" "Soul Core of Azcapa" "Soul Core of Tacati" "Soul Core of Citaqualotl"
     SetFontSize 45
     PlayAlertSound 6 300
     MinimapIcon 0 Orange Star
     PlayEffect Orange
+
+Show # Core 1.0 Crafting Currency & Drops
+    Class == "Stackable Currency"
+    BaseType == "Greater Essence of Haste" "Perfect Essence of Haste" "Sibilant Catalyst" "Concentrated Liquid Isolation" "Ancient Jawbone" "Preserved Jawbone" "Void Flux"
+    SetFontSize 42
+    PlayAlertSound 2 250
+
+Show # Precursor Tablets
+    Class "Tablet"
+    SetFontSize 40
+
+Show # Endgame Keys & Logbooks
+    BaseType == "Expedition Logbook" "Djinn Barya" "Inscribed Ultimatum"
+    SetFontSize 42
 
 Show # Unique Jewels
     Class == "Jewels"
@@ -82,8 +96,8 @@ Hide # Catch-all hide for juiced mapping
 describe("parseLootFilter", () => {
   it("parses Show, Hide, and Minimal blocks with line numbers, conditions, and styles", () => {
     const parsed = parseLootFilter(CLEAN_JUICED_FILTER);
-    expect(parsed.totalBlocks).toBe(10);
-    expect(parsed.showBlocks).toBe(8);
+    expect(parsed.totalBlocks).toBe(13);
+    expect(parsed.showBlocks).toBe(11);
     expect(parsed.minimalBlocks).toBe(1);
     expect(parsed.hideBlocks).toBe(1);
 
@@ -190,11 +204,11 @@ describe("auditLootFilter", () => {
     expect(result.hidden_valuables).toHaveLength(0);
     expect(result.clutter_warnings).toHaveLength(0);
     expect(result.deprecated_basetypes).toHaveLength(0);
-    expect(result.grammar_diagnostics).toHaveLength(0);
+    expect(result.grammar_diagnostics.map((d) => d.code)).toEqual(["ruthless_minimal_action"]);
     expect(result.suggested_patch).toBe("");
     expect(result.stats).toMatchObject({
-      totalBlocks: 10,
-      showBlocks: 8,
+      totalBlocks: 13,
+      showBlocks: 11,
       hideBlocks: 1,
       minimalBlocks: 1,
     });
@@ -523,8 +537,21 @@ Show # All Omens
 
 Show # Chase Socketables
     Class == "Augment"
-    BaseType == "Countess Seske's Rune of Archery" "Farrul's Rune of the Chase" "Idol of Sirrius"
+    BaseType == "Countess Seske's Rune of Archery" "Farrul's Rune of the Chase" "Idol of Sirrius" "Serle's Triumph" "Astrid's Creativity" "Aldur's Legacy" "Soul Core of Azcapa" "Soul Core of Tacati" "Soul Core of Citaqualotl"
     SetFontSize 45
+
+Show # Core 1.0 Crafting Currency & Drops
+    Class == "Stackable Currency"
+    BaseType == "Greater Essence of Haste" "Perfect Essence of Haste" "Sibilant Catalyst" "Concentrated Liquid Isolation" "Ancient Jawbone" "Preserved Jawbone" "Void Flux"
+    SetFontSize 42
+
+Show # Precursor Tablets
+    Class "Tablet"
+    SetFontSize 40
+
+Show # Endgame Keys & Logbooks
+    BaseType == "Expedition Logbook" "Djinn Barya" "Inscribed Ultimatum"
+    SetFontSize 42
 
 Show # Unique Jewels
     Class == "Jewels"
@@ -752,6 +779,32 @@ Hide
 `,
     });
     expect(withContinue.grammar_diagnostics.filter((d) => d.code === "shadowed_rule")).toHaveLength(0);
+  });
+
+  it("warns when Ruthless-only Minimal keyword appears in a standard filter and suppresses when ruthless: true", () => {
+    const standard = auditLootFilter({
+      filter_text: `
+Minimal
+    Class == "Stackable Currency"
+    BaseType == "Exalted Orb"
+    SetFontSize 34
+`,
+    });
+    const minDiag = standard.grammar_diagnostics.filter((d) => d.code === "ruthless_minimal_action");
+    expect(minDiag).toHaveLength(1);
+    expect(minDiag[0]?.severity).toBe("warning");
+    expect(minDiag[0]?.line).toBe(2);
+
+    const ruthless = auditLootFilter({
+      filter_text: `
+Minimal
+    Class == "Stackable Currency"
+    BaseType == "Exalted Orb"
+    SetFontSize 34
+`,
+      ruthless: true,
+    });
+    expect(ruthless.grammar_diagnostics.filter((d) => d.code === "ruthless_minimal_action")).toHaveLength(0);
   });
 });
 

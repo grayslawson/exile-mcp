@@ -46,4 +46,4 @@ Follow `poe2-anti-hallucination` for the full 1.0 mechanics table and copy rules
 
 ## Build & Defence 1.0.0 Guardrails
 
-Canonical PoE1/pre-1.0 trap table lives in `poe2-anti-hallucination` (`skills/poe2-anti-hallucination/SKILL.md` / `exile-mcp://rules/anti-hallucination`). Always verify exact bundled bases, uniques, gems, and mod tiers with `poe2_entity`, invoke extra tools via `poe2_module` in core mode, and read `Client.txt` session state with `poe2_client_log` when relevant.
+Canonical PoE1/pre-1.0 trap table lives in `poe2-anti-hallucination` (`skills/poe2-anti-hallucination/SKILL.md` / `exile-mcp://rules/anti-hallucination`). Always verify exact bundled bases, uniques, gems, and mod tiers with `poe2_entity` (backed by offline `GameDB` at `data/gamedb-1.0.json.gz` and pure-TS `treePath` BFS/Steiner/jewel radius math), invoke extra tools via `poe2_module` in core mode, and read `Client.txt` session state with `poe2_client_log` when relevant. Companion zero-install browser calculators: `https://exilemcp.com/anoint/`, `/armour/`, `/spirit/`, and `/spectres/`.

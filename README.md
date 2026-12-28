@@ -14,7 +14,7 @@ An open-source Path of Exile 2 (`1.0.1`) MCP server and CLI with a deterministic
 [![Discord](https://img.shields.io/badge/Discord-Join_Server-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/s6dYqsBjGB)
 [![Glama MCP server score](https://glama.ai/mcp/servers/grayslawson/exile-mcp/badges/score.svg)](https://glama.ai/mcp/servers/grayslawson/exile-mcp)
 
-**[Try Regex in Browser](https://grayslawson.github.io/exile-mcp/regex/)** · **[Is It in PoE 2?](https://grayslawson.github.io/exile-mcp/check/)** · **[Quick Start](#quick-start)** · **[Discord](https://discord.gg/s6dYqsBjGB)** · [Site](https://grayslawson.github.io/exile-mcp/) · [Player guide](docs/PLAYERS.md) · [简体中文](README_ZH.md)
+**[Try Regex in Browser](https://exilemcp.com/regex/)** · **[Is It in PoE 2?](https://exilemcp.com/check/)** · **[Quick Start](#quick-start)** · **[Discord](https://discord.gg/s6dYqsBjGB)** · [Site](https://exilemcp.com/) · [Player guide](docs/PLAYERS.md) · [简体中文](README_ZH.md)
 
 [exilemcp.com](https://exilemcp.com) · [Docs & Wiki](https://exilemcp.com/docs/) · [Crafting & Pricing](docs/CRAFTING-AND-PRICING.md) · [PoB2 Setup](docs/POB2-SETUP.md) · [Benchmarks](BENCHMARKS.md) · [Experimental Overlay](docs/OVERLAY-AND-GFN.md)
 
@@ -268,10 +268,10 @@ Explore the live site at **[exilemcp.com](https://exilemcp.com)** (with instant 
 | Hub | URL | What's inside |
 | --- | --- | --- |
 | Docs & Wiki | [exilemcp.com/docs/](https://exilemcp.com/docs/) | Full setup, MCP clients, CLI reference, and PoE 2 `1.0.1` mechanics |
-| Farming Field Manuals | [exilemcp.com/farming/](https://exilemcp.com/farming/) | **8 Interactive Juiced Farming Field Manuals** |
-| Crafting Field Manuals | [exilemcp.com/crafting/](https://exilemcp.com/crafting/) | **3 Crafting Field Manuals** |
-| Build Field Manuals | [exilemcp.com/builds/](https://exilemcp.com/builds/) | **3 PoE 2 `1.0.1` Build Field Manuals** |
-| Interactive Tools | [`/regex/`](https://exilemcp.com/regex/) · [`/check/`](https://exilemcp.com/check/) · [`/bench/`](https://exilemcp.com/bench/) | Browser Waystone regex compiler, item/craft checker & benchmark explorer |
+| Farming Field Manuals | [exilemcp.com/farming/](https://exilemcp.com/farming/) | **15 Interactive Juiced Farming Field Manuals** |
+| Crafting Field Manuals | [exilemcp.com/crafting/](https://exilemcp.com/crafting/) | **10 Crafting Field Manuals** |
+| Build Field Manuals | [exilemcp.com/builds/](https://exilemcp.com/builds/) | **11 PoE 2 `1.0.1` Build Field Manuals** |
+| Interactive Tools | [`/anoint/`](https://exilemcp.com/anoint/) · [`/armour/`](https://exilemcp.com/armour/) · [`/bench/`](https://exilemcp.com/bench/) · [`/check/`](https://exilemcp.com/check/) · [`/craft/`](https://exilemcp.com/craft/) · [`/filter/`](https://exilemcp.com/filter/) · [`/regex/`](https://exilemcp.com/regex/) · [`/spectres/`](https://exilemcp.com/spectres/) · [`/spirit/`](https://exilemcp.com/spirit/) · [`/war/`](https://exilemcp.com/war/) | 10 zero-install browser calculators: anoint lookup, armour/defences, crafting bench/reforge, 1.0 catalog checker, craft planner, loot filter lab, regex compiler, Spectre Spirit database, Spirit knapsack, and Conquerors war calc |
 
 ### Repo Guides
 

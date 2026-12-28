@@ -19,8 +19,21 @@ Show # All Omens
 
 Show # Chase Socketables
     Class == "Augment"
-    BaseType == "Countess Seske's Rune of Archery" "Farrul's Rune of the Chase" "Idol of Sirrius"
+    BaseType == "Countess Seske's Rune of Archery" "Farrul's Rune of the Chase" "Idol of Sirrius" "Serle's Triumph" "Astrid's Creativity" "Aldur's Legacy" "Soul Core of Azcapa" "Soul Core of Tacati" "Soul Core of Citaqualotl"
     SetFontSize 45
+
+Show # Core 1.0 Crafting Currency & Drops
+    Class == "Stackable Currency"
+    BaseType == "Greater Essence of Haste" "Perfect Essence of Haste" "Sibilant Catalyst" "Concentrated Liquid Isolation" "Ancient Jawbone" "Preserved Jawbone" "Void Flux"
+    SetFontSize 42
+
+Show # Precursor Tablets
+    Class "Tablet"
+    SetFontSize 40
+
+Show # Endgame Keys & Logbooks
+    BaseType == "Expedition Logbook" "Djinn Barya" "Inscribed Ultimatum"
+    SetFontSize 42
 
 Show # Unique Jewels
     Class == "Jewels"

@@ -138,6 +138,21 @@ checkOrWrite("llms.txt", (src) =>
   src.replace(/(MCP server \(`v)[^`]+(`\))/, `$1${targetVersion}$2`),
 );
 
+// 13. apps/desktop/src-tauri/tauri.conf.json
+checkOrWrite("apps/desktop/src-tauri/tauri.conf.json", (src) => {
+  const doc = JSON.parse(src);
+  doc.version = targetVersion;
+  return `${JSON.stringify(doc, null, 2)}\n`;
+});
+
+// 14. apps/desktop/src-tauri/Cargo.toml
+checkOrWrite("apps/desktop/src-tauri/Cargo.toml", (src) =>
+  src.replace(
+    /(\[package\][\s\S]*?^version\s*=\s*)"[^"]+"/m,
+    `$1"${targetVersion}"`,
+  ),
+);
+
 if (checkOnly) {
   if (drifted.length > 0) {
     console.error(`Version drift detected (expected ${targetVersion}):`);
@@ -145,11 +160,11 @@ if (checkOnly) {
     console.error(`Run "npm run version:sync" to synchronize all files.`);
     process.exit(1);
   }
-  console.log(`Version sync OK: all 12 manifests match v${targetVersion}`);
+  console.log(`Version sync OK: all 14 manifests match v${targetVersion}`);
 } else {
   console.log(
     updated.length > 0
       ? `Synced version v${targetVersion} across ${updated.length} file(s): ${updated.join(", ")}`
-      : `All 12 manifests already at v${targetVersion}`,
+      : `All 14 manifests already at v${targetVersion}`,
   );
 }

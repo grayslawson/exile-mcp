@@ -56,7 +56,8 @@ export type FilterGrammarDiagnosticCode =
   | "has_explicit_mod_space"
   | "removed_basetype_1_0"
   | "removed_poe1_item"
-  | "shadowed_rule";
+  | "shadowed_rule"
+  | "ruthless_minimal_action";
 
 export interface FilterGrammarDiagnostic {
   code: FilterGrammarDiagnosticCode;
@@ -163,6 +164,8 @@ export interface AuditLootFilterInput {
   strictness?: FilterStrictness;
   code_or_xml?: string;
   league?: string;
+  /** Suppress `ruthless_minimal_action` warnings for intentionally Ruthless filters. */
+  ruthless?: boolean;
 }
 
 export interface AuditLootFilterResult {
@@ -557,6 +560,96 @@ export const VALUABLE_ITEMS_CHECKLIST: ValuableChecklistEntry[] = [
     category: "socketable",
     reason: "High-value endgame socketable idol.",
   },
+  {
+    item: {
+      name: "Serle's Triumph",
+      itemClass: "Augment",
+      baseType: "Serle's Triumph",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      stackSize: 1,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "socketable",
+    reason: "Conquerors 1.0 chase socket-bound rune (+1 Suffix Modifier allowed).",
+  },
+  {
+    item: {
+      name: "Astrid's Creativity",
+      itemClass: "Augment",
+      baseType: "Astrid's Creativity",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      stackSize: 1,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "socketable",
+    reason: "Conquerors 1.0 chase socket-bound rune (+1 Crafted Modifier).",
+  },
+  {
+    item: {
+      name: "Aldur's Legacy",
+      itemClass: "Augment",
+      baseType: "Aldur's Legacy",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      stackSize: 1,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "socketable",
+    reason: "Conquerors 1.0 chase socketable rune.",
+  },
+  {
+    item: {
+      name: "Soul Core of Azcapa",
+      itemClass: "Augment",
+      baseType: "Soul Core of Azcapa",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      stackSize: 1,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "socketable",
+    reason: "High-value Ultimatum Soul Core socketable.",
+  },
+  {
+    item: {
+      name: "Soul Core of Tacati",
+      itemClass: "Augment",
+      baseType: "Soul Core of Tacati",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      stackSize: 1,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "socketable",
+    reason: "High-value Ultimatum Soul Core socketable.",
+  },
+  {
+    item: {
+      name: "Soul Core of Citaqualotl",
+      itemClass: "Augment",
+      baseType: "Soul Core of Citaqualotl",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      stackSize: 1,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "socketable",
+    reason: "High-value Ultimatum Soul Core socketable.",
+  },
 
   // High-value Unique Jewels (Diamond base)
   {
@@ -824,6 +917,169 @@ export const VALUABLE_ITEMS_CHECKLIST: ValuableChecklistEntry[] = [
     },
     category: "pinnacle",
     reason: "Xesht Breach Pinnacle boss splinter.",
+  },
+
+  // PoE 2 1.0 Crafting & Endgame Drops
+  {
+    item: {
+      name: "Greater Essence of Haste",
+      itemClass: "Stackable Currency",
+      baseType: "Greater Essence of Haste",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      stackSize: 1,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "currency",
+    reason: "Core PoE 2 1.0 crafting essence.",
+  },
+  {
+    item: {
+      name: "Perfect Essence of Haste",
+      itemClass: "Stackable Currency",
+      baseType: "Perfect Essence of Haste",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      stackSize: 1,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "currency",
+    reason: "Top-tier PoE 2 1.0 deterministic crafting essence.",
+  },
+  {
+    item: {
+      name: "Sibilant Catalyst",
+      itemClass: "Stackable Currency",
+      baseType: "Sibilant Catalyst",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      stackSize: 1,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "currency",
+    reason: "High-value Breach jewellery catalyst.",
+  },
+  {
+    item: {
+      name: "Concentrated Liquid Isolation",
+      itemClass: "Stackable Currency",
+      baseType: "Concentrated Liquid Isolation",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      stackSize: 1,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "currency",
+    reason: "High-value Delirium Liquid Emotion for anoints and instilling.",
+  },
+  {
+    item: {
+      name: "Ancient Jawbone",
+      itemClass: "Stackable Currency",
+      baseType: "Ancient Jawbone",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      stackSize: 1,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "currency",
+    reason: "High-tier Abyssal Bone used for Well of Souls desecration crafting.",
+  },
+  {
+    item: {
+      name: "Preserved Jawbone",
+      itemClass: "Stackable Currency",
+      baseType: "Preserved Jawbone",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      stackSize: 1,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "currency",
+    reason: "Core Abyssal Bone used for Well of Souls desecration crafting.",
+  },
+  {
+    item: {
+      name: "Void Flux",
+      itemClass: "Stackable Currency",
+      baseType: "Void Flux",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      stackSize: 1,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "currency",
+    reason: "High-value Expedition Flux crafting currency.",
+  },
+  {
+    item: {
+      name: "Ritual Tablet",
+      itemClass: "Tablets",
+      baseType: "Ritual Tablet",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "pinnacle",
+    reason: "Endgame Precursor Tablet used to juice Atlas maps.",
+  },
+  {
+    item: {
+      name: "Expedition Logbook",
+      itemClass: "Expedition Logbook",
+      baseType: "Expedition Logbook",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "pinnacle",
+    reason: "Endgame Expedition encounter key.",
+  },
+  {
+    item: {
+      name: "Djinn Barya",
+      itemClass: "Trial Coins",
+      baseType: "Djinn Barya",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "pinnacle",
+    reason: "Trial of the Sekhemas key.",
+  },
+  {
+    item: {
+      name: "Inscribed Ultimatum",
+      itemClass: "Inscribed Ultimatum",
+      baseType: "Inscribed Ultimatum",
+      rarity: "Normal",
+      itemLevel: 82,
+      areaLevel: 82,
+      corrupted: false,
+      mirrored: false,
+    },
+    category: "pinnacle",
+    reason: "Trial of Chaos key.",
   },
 ];
 
@@ -2092,7 +2348,10 @@ function blockSubsumes(earlier: FilterBlock, later: FilterBlock): boolean {
 /**
  * Run static PoE 2 `.filter` grammar, crash-trap, contradiction, and shadowed-rule diagnostics.
  */
-export function validateFilterGrammar(parsed: ParsedLootFilter): FilterGrammarDiagnostic[] {
+export function validateFilterGrammar(
+  parsed: ParsedLootFilter,
+  opts?: { ruthless?: boolean },
+): FilterGrammarDiagnostic[] {
   const diagnostics: FilterGrammarDiagnostic[] = [];
   const contradictoryBlockIndices = new Set<number>();
 
@@ -2100,6 +2359,16 @@ export function validateFilterGrammar(parsed: ParsedLootFilter): FilterGrammarDi
     const block = parsed.blocks[i]!;
     const statements = block.statements ?? [];
     const activeConds = getActiveConditions(block);
+
+    if (!opts?.ruthless && block.action === "Minimal") {
+      diagnostics.push({
+        code: "ruthless_minimal_action",
+        severity: "warning",
+        line: block.line,
+        message: 'Block uses the Ruthless-only "Minimal" keyword in a standard PoE 2 filter.',
+        fixHint: 'Replace "Minimal" with "Show" and compact SetFontSize/color styling for standard PoE 2 leagues.',
+      });
+    }
 
     // 1. Statement-level checks: after Continue, style ranges, HasExplicitMod spacing
     let optionalSoundLine: number | null = null;
@@ -2418,7 +2687,7 @@ export function auditLootFilter(input: AuditLootFilterInput): AuditLootFilterRes
   const deprecated_basetypes = findDeprecatedBaseTypes(parsed);
 
   // 0b. Static grammar, crash-trap, contradiction, and shadowed-rule diagnostics
-  const grammar_diagnostics = validateFilterGrammar(parsed);
+  const grammar_diagnostics = validateFilterGrammar(parsed, { ruthless: input.ruthless });
 
   // 1. Evaluate Valuable Items Checklist
   const hidden_valuables: HiddenValuableFinding[] = [];
