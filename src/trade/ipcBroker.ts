@@ -386,17 +386,31 @@ export async function startTrade2IpcBroker(opts: {
     server,
     socketPath,
     async close() {
-      await new Promise<void>((resolve) => {
-        server.close(() => resolve());
-      });
+      let ownsSocketOnDisk = false;
       if (isUnixSocketPath(socketPath) && socketIdentity) {
         try {
           const st = statSync(socketPath);
-          if (st.dev === socketIdentity.dev && st.ino === socketIdentity.ino) {
+          ownsSocketOnDisk = st.dev === socketIdentity.dev && st.ino === socketIdentity.ino;
+        } catch {
+          ownsSocketOnDisk = false;
+        }
+        // Node's net.Server.close() unconditionally unlinks _pipeName on Unix sockets;
+        // clear it first if another broker/file now owns this path.
+        if (!ownsSocketOnDisk) {
+          (server as unknown as { _pipeName?: string })._pipeName = undefined;
+        }
+      }
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+      });
+      if (ownsSocketOnDisk) {
+        try {
+          const st = statSync(socketPath);
+          if (st.dev === socketIdentity!.dev && st.ino === socketIdentity!.ino) {
             safeUnlinkSocket(socketPath);
           }
         } catch {
-          // Already removed or inaccessible; do not unlink another broker's socket.
+          // Already removed by server.close() or inaccessible.
         }
       }
       if (activeBroker === handle) activeBroker = null;

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, unlinkSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -87,9 +87,10 @@ describe("Trade2 IPC broker Unix socket ownership", () => {
     const broker = await startTrade2IpcBroker({ socketPath });
     expect(broker).not.toBeNull();
 
-    // Swap the socket path with a different file (new inode).
-    unlinkSync(socketPath);
-    writeFileSync(socketPath, "replacement", "utf8");
+    // Atomically swap the socket path with a different file (guaranteed distinct inode).
+    const replacementPath = join(tempDir, "replacement.sock");
+    writeFileSync(replacementPath, "replacement", "utf8");
+    renameSync(replacementPath, socketPath);
 
     await broker!.close();
     // Because dev/ino no longer matches, close() must NOT delete the replacement file.
