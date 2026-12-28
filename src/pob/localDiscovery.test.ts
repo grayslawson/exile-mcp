@@ -264,3 +264,23 @@ describe("validateLocalPobSaveName & saveLocalPobBuild", () => {
     expect(readFileSync(outsideFile, "utf8")).toBe("untouched");
   });
 });
+
+describe("readLocalPobBuild restrictToBuildsDirs", () => {
+  it("allows contained .xml files and rejects non-.xml or outside-.xml files", () => {
+    const buildsDir = makeTempDir();
+    const outsideDir = makeTempDir();
+    const insideXml = join(buildsDir, "Good.xml");
+    const insideTxt = join(buildsDir, "secret.txt");
+    const outsideXml = join(outsideDir, "Outside.xml");
+
+    writeFileSync(insideXml, SAMPLE_XML_A, "utf8");
+    writeFileSync(insideTxt, "not a build", "utf8");
+    writeFileSync(outsideXml, SAMPLE_XML_B, "utf8");
+
+    expect(readLocalPobBuild(insideXml, { dir: buildsDir, restrictToBuildsDirs: true }).xml).toBe(SAMPLE_XML_A);
+    expect(() => readLocalPobBuild(insideTxt, { dir: buildsDir, restrictToBuildsDirs: true })).toThrow(/non-\.xml/i);
+    expect(() => readLocalPobBuild(outsideXml, { dir: buildsDir, restrictToBuildsDirs: true })).toThrow(
+      /outside allowed Builds directory/i,
+    );
+  });
+});

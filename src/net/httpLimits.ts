@@ -7,16 +7,11 @@
 export const DEFAULT_MAX_TEXT_RESPONSE_BYTES = 5 * 1024 * 1024; // 5 MiB
 export const DEFAULT_MAX_JSON_RESPONSE_BYTES = 10 * 1024 * 1024; // 10 MiB
 
-/**
- * Reads a `Response` body as UTF-8 text while enforcing a hard `maxBytes` cap.
- * Fast-rejects oversized `Content-Length` headers and streams chunks when `res.body` is readable
- * so chunked responses cannot OOM the process.
- */
-export async function readResponseTextWithCap(
+async function readStreamBytesWithCap(
   res: Response,
-  maxBytes = DEFAULT_MAX_TEXT_RESPONSE_BYTES,
-  label = "HTTP response",
-): Promise<string> {
+  maxBytes: number,
+  label: string,
+): Promise<Buffer | null> {
   const clHeader = res.headers?.get?.("content-length");
   if (clHeader) {
     const declared = Number(clHeader);
@@ -53,8 +48,44 @@ export async function readResponseTextWithCap(
     } finally {
       reader.releaseLock();
     }
-    return Buffer.concat(chunks, totalBytes).toString("utf8");
+    return Buffer.concat(chunks, totalBytes);
   }
+
+  return null;
+}
+
+/**
+ * Reads a `Response` body as raw bytes while enforcing a hard `maxBytes` cap.
+ * Fast-rejects oversized `Content-Length` headers and cancels readable streams once `totalBytes > maxBytes`.
+ */
+export async function readResponseBytesWithCap(
+  res: Response,
+  maxBytes = DEFAULT_MAX_JSON_RESPONSE_BYTES,
+  label = "HTTP binary response",
+): Promise<Buffer> {
+  const streamed = await readStreamBytesWithCap(res, maxBytes, label);
+  if (streamed !== null) return streamed;
+
+  // Fallback for minimal mock Response objects in unit tests
+  const ab = await res.arrayBuffer();
+  if (ab.byteLength > maxBytes) {
+    throw new Error(`${label} exceeded ${maxBytes} byte safety limit`);
+  }
+  return Buffer.from(ab);
+}
+
+/**
+ * Reads a `Response` body as UTF-8 text while enforcing a hard `maxBytes` cap.
+ * Fast-rejects oversized `Content-Length` headers and streams chunks when `res.body` is readable
+ * so chunked responses cannot OOM the process.
+ */
+export async function readResponseTextWithCap(
+  res: Response,
+  maxBytes = DEFAULT_MAX_TEXT_RESPONSE_BYTES,
+  label = "HTTP response",
+): Promise<string> {
+  const streamed = await readStreamBytesWithCap(res, maxBytes, label);
+  if (streamed !== null) return streamed.toString("utf8");
 
   // Fallback for minimal mock Response objects in unit tests
   const text = await res.text();

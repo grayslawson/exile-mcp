@@ -12,6 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 import {
   DEFAULT_MAX_JSON_RESPONSE_BYTES,
+  readResponseBytesWithCap,
   readResponseJsonWithCap,
 } from "../net/httpLimits.js";
 import { resolveUserAgent } from "../net/userAgent.js";
@@ -20,6 +21,7 @@ import { formatDataAge, makeSourceStamp, parseFetchedAtMs, type SourceStamp } fr
 
 const FETCH_TIMEOUT_MS = 15_000;
 const MAX_RELEASE_DOWNLOAD_BYTES = 128 * 1024 * 1024; // 128 MiB safety cap
+export const MAX_RELEASE_UNCOMPRESSED_BYTES = 256 * 1024 * 1024; // 256 MiB gunzip cap
 const DEFAULT_BUILD_INDEX_URL = "https://poe.ninja/poe2/api/data/build-index-state";
 const DEFAULT_GITHUB_REPO = "grayslawson/exile-mcp";
 const DEFAULT_RELEASE_TAG = "build-index";
@@ -898,13 +900,21 @@ export async function fetchNinjaBuildIndexState(
 
   const contentType = (res.headers?.get?.("content-type") ?? "").toLowerCase();
   if (contentType.includes("protobuf") || contentType.includes("octet-stream")) {
-    const buf = new Uint8Array(await res.arrayBuffer());
-    if (buf.byteLength > DEFAULT_MAX_JSON_RESPONSE_BYTES) {
+    let buf: Uint8Array;
+    try {
+      buf = new Uint8Array(
+        await readResponseBytesWithCap(
+          res,
+          DEFAULT_MAX_JSON_RESPONSE_BYTES,
+          "poe.ninja build-index-state protobuf",
+        ),
+      );
+    } catch (err) {
       return {
         leagueBuilds: [],
         fetchedAt,
         source: url,
-        warning: `poe.ninja build-index-state protobuf exceeded ${DEFAULT_MAX_JSON_RESPONSE_BYTES} byte limit.`,
+        warning: `poe.ninja build-index-state protobuf read failed (${err instanceof Error ? err.message : String(err)})`,
       };
     }
     return parseNinjaBuildIndexStatePayload(buf, { fetchedAt, source: url });
@@ -1661,6 +1671,13 @@ function writeAtomicFile(
   }
 }
 
+export function gunzipReleaseBytes(
+  rawBytes: Uint8Array,
+  maxOutputLength = MAX_RELEASE_UNCOMPRESSED_BYTES,
+): Uint8Array {
+  return new Uint8Array(gunzipSync(rawBytes, { maxOutputLength }));
+}
+
 function isGzipPayload(bytes: Uint8Array, url: string): boolean {
   if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) return true;
   return url.toLowerCase().endsWith(".gz");
@@ -1732,21 +1749,41 @@ export async function syncNinjaBuildsFromRelease(
       continue;
     }
 
-    const rawBytes = new Uint8Array(await res.arrayBuffer());
-    if (rawBytes.byteLength > MAX_RELEASE_DOWNLOAD_BYTES) {
+    let rawBytes: Uint8Array;
+    try {
+      rawBytes = new Uint8Array(
+        await readResponseBytesWithCap(
+          res,
+          MAX_RELEASE_DOWNLOAD_BYTES,
+          "Release asset",
+        ),
+      );
+    } catch (err) {
       return {
         status: "unavailable",
         updated: false,
         outPath,
         etagPath,
         sourceUrl: url,
-        error: `Release asset exceeded ${MAX_RELEASE_DOWNLOAD_BYTES} byte limit`,
+        error: err instanceof Error ? err.message : String(err),
       };
     }
 
-    const sqliteBytes = isGzipPayload(rawBytes, url)
-      ? new Uint8Array(gunzipSync(rawBytes))
-      : rawBytes;
+    let sqliteBytes: Uint8Array;
+    try {
+      sqliteBytes = isGzipPayload(rawBytes, url)
+        ? gunzipReleaseBytes(rawBytes, MAX_RELEASE_UNCOMPRESSED_BYTES)
+        : rawBytes;
+    } catch (err) {
+      return {
+        status: "unavailable",
+        updated: false,
+        outPath,
+        etagPath,
+        sourceUrl: url,
+        error: `Failed to decompress release asset (${err instanceof Error ? err.message : String(err)})`,
+      };
+    }
 
     writeAtomicFile(outPath, sqliteBytes, () => removeSqliteSidecars(outPath));
 

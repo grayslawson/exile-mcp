@@ -379,6 +379,17 @@ function isLoopbackOriginHeader(origin: string): boolean {
   }
 }
 
+function isSameHostOriginHeader(origin: string, hostHeader: string | undefined): boolean {
+  if (!hostHeader || !hostHeader.trim()) return false;
+  try {
+    const u = new URL(origin);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+    return u.host.toLowerCase() === hostHeader.trim().toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 function assertJsonContentType(req: IncomingMessage): void {
   const ct = req.headers["content-type"];
   if (typeof ct !== "string" || !/^application\/json(?:\s*;|$)/i.test(ct.trim())) {
@@ -452,8 +463,15 @@ function readJsonBodyWithCap(req: IncomingMessage): Promise<unknown> {
   });
 }
 
-function loadBuildFromPath(buildPath: string, autoMatched = false): LoadedOverlayBuild {
-  const loaded = readLocalPobBuild(buildPath);
+function loadBuildFromPath(
+  buildPath: string,
+  autoMatched = false,
+  restrictToBuildsDirs = false,
+): LoadedOverlayBuild {
+  const loaded = readLocalPobBuild(
+    buildPath,
+    restrictToBuildsDirs ? { restrictToBuildsDirs: true } : undefined,
+  );
   const parsed = parsePobBuild(loaded.xml);
   return {
     name: loaded.name || basename(loaded.path),
@@ -816,10 +834,15 @@ export async function inspectOverlayItem(
 
   let activeBuild = context.loadedBuild ?? null;
   if (reqBody.buildPath?.trim()) {
-    try {
-      activeBuild = loadBuildFromPath(reqBody.buildPath.trim());
-    } catch (err) {
-      warnings.push(`Failed to load build "${reqBody.buildPath}": ${err instanceof Error ? err.message : String(err)}`);
+    const trimmedBuildPath = reqBody.buildPath.trim();
+    if (extname(trimmedBuildPath).toLowerCase() !== ".xml") {
+      warnings.push(`Refused non-.xml buildPath "${trimmedBuildPath}".`);
+    } else {
+      try {
+        activeBuild = loadBuildFromPath(trimmedBuildPath, false, true);
+      } catch (err) {
+        warnings.push(`Failed to load build "${trimmedBuildPath}": ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
   }
 
@@ -1166,9 +1189,16 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
 
       if (req.method === "POST") {
         const origin = req.headers.origin;
-        if (typeof origin === "string" && origin.trim() && !isLoopbackOriginHeader(origin.trim())) {
-          sendJson(req, res, 403, { ok: false, error: "Forbidden cross-origin POST request" });
-          return;
+        if (typeof origin === "string" && origin.trim()) {
+          const trimmedOrigin = origin.trim();
+          const originAllowed =
+            mode === "gfn"
+              ? isSameHostOriginHeader(trimmedOrigin, req.headers.host)
+              : isLoopbackOriginHeader(trimmedOrigin);
+          if (!originAllowed) {
+            sendJson(req, res, 403, { ok: false, error: "Forbidden cross-origin POST request" });
+            return;
+          }
         }
       }
 
@@ -1585,6 +1615,21 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
           ? record.targets.filter((t): t is string => typeof t === "string" && t.trim().length > 0)
           : undefined;
 
+        let inspectLoadedBuild = loadedBuild;
+        let explicitInspectBuildPath: string | null = null;
+        if (typeof record.buildPath === "string" && record.buildPath.trim()) {
+          const trimmedBuildPath = record.buildPath.trim();
+          if (extname(trimmedBuildPath).toLowerCase() !== ".xml") {
+            throw new BadRequestError("buildPath must point to a .xml Path of Building file");
+          }
+          try {
+            inspectLoadedBuild = loadBuildFromPath(trimmedBuildPath, false, true);
+          } catch (err) {
+            throw new BadRequestError(err instanceof Error ? err.message : "Failed to load .xml build file");
+          }
+          explicitInspectBuildPath = inspectLoadedBuild.path;
+        }
+
         const league = typeof record.league === "string" ? record.league : undefined;
         const rates = await resolveRates(league);
         const result = await inspectOverlayItem(
@@ -1600,24 +1645,19 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
               record.leagueStage === "mid_late"
                 ? record.leagueStage
                 : undefined,
-            buildPath: typeof record.buildPath === "string" ? record.buildPath : undefined,
             broadcast: record.broadcast !== false,
             source: record.source === "ocr" || record.source === "manual" ? record.source : "clipboard",
           },
           {
             defaultLeague: opts.league,
             defaultLeagueStage: opts.leagueStage,
-            loadedBuild,
+            loadedBuild: inspectLoadedBuild,
             exchangeRates: rates,
           },
         );
 
         const explicitInspectSlot =
           typeof record.slot === "string" && record.slot.trim() ? record.slot.trim() : null;
-        const explicitInspectBuildPath =
-          typeof record.buildPath === "string" && record.buildPath.trim()
-            ? record.buildPath.trim()
-            : null;
         lastInspection = result;
         lastInspectionMeta = {
           inspectedAtMs: Date.now(),
@@ -1654,7 +1694,7 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
           throw new BadRequestError("buildPath must point to a .xml Path of Building file");
         }
         try {
-          loadedBuild = loadBuildFromPath(trimmedBuildPath, false);
+          loadedBuild = loadBuildFromPath(trimmedBuildPath, false, true);
         } catch (err) {
           throw new BadRequestError(err instanceof Error ? err.message : "Failed to load .xml build file");
         }

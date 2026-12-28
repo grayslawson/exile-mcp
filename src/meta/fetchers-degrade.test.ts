@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearPoe2ScoutCache,
+  fetchPoe2ScoutCurrencyByApiId,
   fetchPoe2ScoutPrices,
   fetchPoeNinjaMeta,
   getPoe2ScoutMinIntervalMs,
+  parseScoutPriceItems,
   POE2SCOUT_DEFAULT_MIN_INTERVAL_MS,
 } from "./fetchers.js";
 import { createNinjaClient } from "./ninjaClient.js";
@@ -217,5 +219,27 @@ describe("poe2scout provenance, pacing and last-good degradation", () => {
     expect(getPoe2ScoutMinIntervalMs()).toBe(0);
     process.env.EXILE_MCP_POE2SCOUT_MIN_INTERVAL_MS = "bogus";
     expect(getPoe2ScoutMinIntervalMs()).toBe(500);
+  });
+
+  it("handles null and primitive JSON payloads safely in parseScoutPriceItems and poe2scout lookups", async () => {
+    expect(parseScoutPriceItems(null as unknown as Record<string, unknown>, "currency")).toEqual([]);
+    expect(parseScoutPriceItems(undefined as unknown as Record<string, unknown>, "currency")).toEqual([]);
+    expect(parseScoutPriceItems("bad" as unknown as Record<string, unknown>, "currency")).toEqual([]);
+    expect(parseScoutPriceItems([null, 42] as unknown as Record<string, unknown>, "currency")).toEqual([]);
+
+    const nullFetch = vi.fn(async () => okJson(null));
+    const pricesRes = await fetchPoe2ScoutPrices({
+      league: "Standard",
+      category: "currency",
+      fetchImpl: nullFetch as never,
+      useCache: false,
+    });
+    expect(pricesRes.items).toEqual([]);
+
+    const lookupRes = await fetchPoe2ScoutCurrencyByApiId("divine", {
+      league: "Standard",
+      fetchImpl: nullFetch as never,
+    });
+    expect(lookupRes).toBeNull();
   });
 });

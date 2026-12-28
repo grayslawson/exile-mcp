@@ -689,6 +689,7 @@ function computeVolumeWeightedMedian(entries: ReadonlyArray<{ price: number; qua
 }
 
 export function parseScoutPriceItems(raw: Record<string, unknown>, category: string): Poe2ScoutPriceItem[] {
+  if (!raw || typeof raw !== "object") return [];
   const list = (Array.isArray(raw)
     ? raw
     : Array.isArray(raw.Items)
@@ -699,6 +700,7 @@ export function parseScoutPriceItems(raw: Record<string, unknown>, category: str
 
   const items: Poe2ScoutPriceItem[] = [];
   for (const row of list) {
+    if (!row || typeof row !== "object") continue;
     const name = String(row.Text ?? row.text ?? row.Name ?? row.name ?? "").trim();
     if (!name) continue;
     const rawPrice = row.CurrentPrice ?? row.currentPrice ?? row.Price ?? row.price;
@@ -1048,7 +1050,7 @@ async function fetchPoe2ScoutPricesUncached(
     "poe2scout prices",
   );
   const items = parseScoutPriceItems(raw, category);
-  const rawPages = Number(raw.Pages ?? raw.pages ?? 1);
+  const rawPages = raw && typeof raw === "object" ? Number(raw.Pages ?? raw.pages ?? 1) : 1;
   if (Number.isFinite(rawPages) && rawPages > 1) {
     const seen = new Set(items.map((it) => (it.apiId ?? it.name).toLowerCase()));
     const maxPage = Math.min(Math.trunc(rawPages), POE2SCOUT_MAX_PAGES);
@@ -1166,6 +1168,9 @@ export async function fetchPoe2ScoutCurrencyByApiId(
     DEFAULT_MAX_JSON_RESPONSE_BYTES,
     "poe2scout currency lookup",
   );
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return null;
+  }
   const name = String(raw.Text ?? raw.text ?? raw.Name ?? raw.name ?? nameOrApiId).trim();
   const category = String(raw.CategoryApiId ?? raw.categoryApiId ?? "").trim().toLowerCase() || "currency";
   const rawPrice = raw.CurrentPrice ?? raw.currentPrice ?? raw.Price ?? raw.price;

@@ -34,6 +34,8 @@ export interface ListLocalPobBuildsOptions extends LocalPobDiscoveryOptions {
 export interface ReadLocalPobBuildOptions extends LocalPobDiscoveryOptions {
   dir?: string;
   recursive?: boolean;
+  /** When true, require `.xml` extension and `realpathSync` containment inside `opts.dir` or `getDefaultPobBuildsDirs(opts)`. */
+  restrictToBuildsDirs?: boolean;
 }
 
 export interface LocalPobBuildEntry {
@@ -237,6 +239,38 @@ function findBestBuildMatch(builds: LocalPobBuildEntry[], query: string): LocalP
   return null;
 }
 
+function assertContainedPobXmlFile(filePath: string, opts: ReadLocalPobBuildOptions): string {
+  const resolved = resolve(filePath);
+  if (extname(resolved).toLowerCase() !== ".xml") {
+    throw new Error(`Refusing to read non-.xml PoB build file "${resolved}".`);
+  }
+  const realFile = realpathSync(resolved);
+  if (extname(realFile).toLowerCase() !== ".xml") {
+    throw new Error(`Refusing to read non-.xml PoB build target "${realFile}".`);
+  }
+  const st = statSync(realFile);
+  if (!st.isFile()) {
+    throw new Error(`Refusing to read non-regular PoB build file "${realFile}".`);
+  }
+  const allowedRoots = opts.dir?.trim() ? [resolve(opts.dir.trim())] : getDefaultPobBuildsDirs(opts);
+  const insideAllowed = allowedRoots.some((root) => {
+    if (!isRegularDirectory(root)) return false;
+    try {
+      const realRoot = realpathSync(root);
+      const rel = relative(realRoot, realFile);
+      return Boolean(rel) && !rel.startsWith("..") && !isAbsolute(rel);
+    } catch {
+      return false;
+    }
+  });
+  if (!insideAllowed) {
+    throw new Error(
+      `Refusing to read PoB build file outside allowed Builds directory: "${resolved}".`,
+    );
+  }
+  return realFile;
+}
+
 /**
  * Resolves and reads a local PoB2 `.xml` build by exact file path, filename, or
  * case-insensitive fuzzy basename match.
@@ -248,20 +282,23 @@ export function readLocalPobBuild(nameOrPath: string, opts: ReadLocalPobBuildOpt
   }
 
   if (isRegularFile(query)) {
-    return readXmlWithSizeGuard(query);
+    const safePath = opts.restrictToBuildsDirs ? assertContainedPobXmlFile(query, opts) : query;
+    return readXmlWithSizeGuard(safePath);
   }
 
   if (opts.dir?.trim()) {
     const inDir = resolve(opts.dir.trim(), query);
     if (isRegularFile(inDir)) {
-      return readXmlWithSizeGuard(inDir);
+      const safePath = opts.restrictToBuildsDirs ? assertContainedPobXmlFile(inDir, opts) : inDir;
+      return readXmlWithSizeGuard(safePath);
     }
   }
 
   const builds = listLocalPobBuilds(opts);
   const matched = findBestBuildMatch(builds, query);
   if (matched) {
-    return readXmlWithSizeGuard(matched.path);
+    const safePath = opts.restrictToBuildsDirs ? assertContainedPobXmlFile(matched.path, opts) : matched.path;
+    return readXmlWithSizeGuard(safePath);
   }
 
   const searched = opts.dir?.trim() ? [resolve(opts.dir.trim())] : getDefaultPobBuildsDirs(opts);

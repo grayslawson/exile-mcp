@@ -1,5 +1,5 @@
 import { lookup as dnsLookup } from "node:dns/promises";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -232,9 +232,18 @@ export function loadCreatorsRegistry(opts: { dataPath?: string; customPath?: str
 
 function writeCustomCreatorsFile(customPath: string, creators: CreatorSource[]): void {
   mkdirSync(dirname(customPath), { recursive: true });
-  const tmp = `${customPath}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(tmp, JSON.stringify({ creators }, null, 2) + "\n", "utf8");
-  renameSync(tmp, customPath);
+  const tmp = `${customPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  try {
+    writeFileSync(tmp, JSON.stringify({ creators }, null, 2) + "\n", "utf8");
+    renameSync(tmp, customPath);
+  } catch (err) {
+    try {
+      unlinkSync(tmp);
+    } catch {
+      // best-effort cleanup
+    }
+    throw err;
+  }
 }
 
 function decodeXmlEntities(s: string): string {

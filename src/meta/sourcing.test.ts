@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -93,5 +93,24 @@ describe("sourcing provenance helpers", () => {
     expect(readdirSync(dir).length).toBeLessThanOrEqual(2);
     const fresh = new LastGoodStore({ namespace: "poe-ninja", dir, ttlMs: 86_400_000, now: () => 4_000 });
     expect(fresh.get<number>("c")?.value).toBe(3);
+  });
+
+  it("writes atomically without leaking .tmp files even when rename fails", () => {
+    const dir = tmp();
+    const store = new LastGoodStore({ namespace: "poe-ninja", dir, ttlMs: 86_400_000, now: () => 5_000 });
+    store.set("ok-key", { ok: true }, 5_000);
+    expect(readdirSync(dir).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+
+    // Force renameSync failure by placing a directory at the target path of a second key.
+    const blockerKey = "blocked-key";
+    const okFiles = new Set(readdirSync(dir));
+    store.set(blockerKey, { ok: true }, 5_000);
+    const blockedFile = readdirSync(dir).find((f) => !okFiles.has(f))!;
+    const blockedPath = join(dir, blockedFile);
+    rmSync(blockedPath);
+    mkdirSync(blockedPath);
+
+    store.set(blockerKey, { ok: false }, 6_000);
+    expect(readdirSync(dir).filter((f) => f.endsWith(".tmp"))).toEqual([]);
   });
 });

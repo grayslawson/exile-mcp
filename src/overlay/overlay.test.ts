@@ -1,4 +1,5 @@
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -634,5 +635,103 @@ Item Level: 80
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("gfn mode allows same-host tunnel Origin on POST with valid token and rejects mismatched Origin", async () => {
+    const srv = await startOverlayServer({ port: 0, clientLogPath: null, mode: "gfn" });
+    activeServers.push(srv);
+    const token = srv.authToken!;
+
+    const postRaw = (hostHeader: string, originHeader: string, authHeader?: string) =>
+      new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const payload = JSON.stringify({ rawText: MAGIC_SEKHEMA_SANDALS });
+        const headers: Record<string, string | number> = {
+          Host: hostHeader,
+          Origin: originHeader,
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(payload, "utf8"),
+        };
+        if (authHeader) headers.Authorization = authHeader;
+        const req = http.request(
+          {
+            hostname: "127.0.0.1",
+            port: srv.port,
+            path: "/api/inspect",
+            method: "POST",
+            headers,
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on("data", (c: Buffer) => chunks.push(c));
+            res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));
+          },
+        );
+        req.on("error", reject);
+        req.write(payload);
+        req.end();
+      });
+
+    const sameOriginOk = await postRaw(
+      "gfn-tunnel.example.com",
+      "https://gfn-tunnel.example.com",
+      `Bearer ${token}`,
+    );
+    expect(sameOriginOk.status).toBe(200);
+
+    const mismatchedOrigin = await postRaw(
+      "gfn-tunnel.example.com",
+      "https://evil.example",
+      `Bearer ${token}`,
+    );
+    expect(mismatchedOrigin.status).toBe(403);
+
+    const unauthSameOrigin = await postRaw(
+      "gfn-tunnel.example.com",
+      "https://gfn-tunnel.example.com",
+    );
+    expect(unauthSameOrigin.status).toBe(401);
+  });
+
+  it("rejects non-.xml and outside-Builds-dir buildPath on POST /api/inspect and POST /api/build", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "exile-mcp-overlay-path-guard-"));
+    tempDirs.push(dir);
+    const secretTxt = join(dir, "secret.txt");
+    const outsideXml = join(dir, "other.xml");
+    writeFileSync(secretTxt, "SUPER_SECRET_DO_NOT_READ", "utf8");
+    writeFileSync(
+      outsideXml,
+      '<PathOfBuilding><Build level="90" className="Ranger" ascendClassName="Deadeye"/></PathOfBuilding>',
+      "utf8",
+    );
+
+    const srv = await startOverlayServer({
+      port: 0,
+      clientLogPath: null,
+    });
+    activeServers.push(srv);
+
+    const inspectSecretTxt = await fetch(`${srv.url}/api/inspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rawText: MAGIC_SEKHEMA_SANDALS, buildPath: secretTxt }),
+    });
+    expect(inspectSecretTxt.status).toBe(400);
+    expect(await inspectSecretTxt.text()).not.toContain("SUPER_SECRET_DO_NOT_READ");
+
+    const inspectOutsideXml = await fetch(`${srv.url}/api/inspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rawText: MAGIC_SEKHEMA_SANDALS, buildPath: outsideXml }),
+    });
+    expect(inspectOutsideXml.status).toBe(400);
+    expect(await inspectOutsideXml.text()).toMatch(/Builds directory/i);
+
+    const buildOutsideXml = await fetch(`${srv.url}/api/build`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ buildPath: outsideXml }),
+    });
+    expect(buildOutsideXml.status).toBe(400);
+    expect(await buildOutsideXml.text()).toMatch(/Builds directory/i);
   });
 });

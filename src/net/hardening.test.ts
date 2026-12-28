@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { importBuild } from "../character/import.js";
 import { computeCraftPlan, MAX_CRAFT_PLAN_SIMS } from "../crafting/mdp.js";
@@ -12,6 +13,7 @@ import { MAX_TEXT_FILE_BYTES, resolveTextOrFileInput } from "../mcp/server.js";
 import { sanitizeTelemetryString } from "../mcp/telemetry.js";
 import { assertSafePublicUrl, isPrivateOrReservedIp } from "../meta/creators.js";
 import { createNinjaClient, MAX_NINJA_CACHE_ENTRIES } from "../meta/ninjaClient.js";
+import { gunzipReleaseBytes } from "../meta/ninjaIndex.js";
 import { importPoe2BuildFromPath } from "../pob/buildFile.js";
 import { buildSafeEngineEnv } from "../pob/engine.js";
 import { compilePoe2Regex } from "../regex/compiler.js";
@@ -20,7 +22,7 @@ import {
   pruneTrade2DiskCache,
   writeTrade2DiskCache,
 } from "../trade/diskCache.js";
-import { lruGet, lruSet, readResponseTextWithCap } from "./httpLimits.js";
+import { lruGet, lruSet, readResponseBytesWithCap, readResponseTextWithCap } from "./httpLimits.js";
 
 const tempDirs: string[] = [];
 const mkTmp = () => {
@@ -75,6 +77,40 @@ describe("Security, Memory, Disk & CPU Hardening", () => {
 
       const okRes = new Response("hello", { status: 200 });
       expect(await readResponseTextWithCap(okRes, 1024, "test")).toBe("hello");
+    });
+
+    it("cancels oversized chunked streams in readResponseBytesWithCap and blocks gzip bombs", async () => {
+      let cancelled = false;
+      let pulls = 0;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulls++;
+          controller.enqueue(new Uint8Array(600).fill(0x42));
+          if (pulls >= 10) controller.close();
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      const chunkedRes = new Response(stream, { status: 200 });
+      await expect(readResponseBytesWithCap(chunkedRes, 1000, "release")).rejects.toThrow(/safety limit/i);
+      expect(cancelled).toBe(true);
+      expect(pulls).toBeLessThan(10);
+
+      const clRes = new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { "content-length": "5000" },
+      });
+      await expect(readResponseBytesWithCap(clRes, 1000, "release")).rejects.toThrow(/Content-Length/i);
+
+      const okBytes = await readResponseBytesWithCap(new Response(new Uint8Array([1, 2, 3])), 1000, "release");
+      expect([...okBytes]).toEqual([1, 2, 3]);
+
+      // Small compressed payload that expands past the output cap (gzip bomb)
+      const bomb = gzipSync(Buffer.alloc(64 * 1024, 0x41));
+      expect(bomb.byteLength).toBeLessThan(1024);
+      expect(() => gunzipReleaseBytes(bomb, 4096)).toThrow();
+      expect(gunzipReleaseBytes(bomb, 128 * 1024).byteLength).toBe(64 * 1024);
     });
   });
 

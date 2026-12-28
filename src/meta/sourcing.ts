@@ -223,9 +223,18 @@ export class LastGoodStore {
       };
       const body = JSON.stringify(payload);
       const target = this.filePath(key);
-      const tmp = `${target}.tmp.${process.pid}.${Math.random().toString(36).slice(2, 8)}`;
-      writeFileSync(tmp, body, "utf8");
-      renameSync(tmp, target);
+      const tmp = `${target}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+      try {
+        writeFileSync(tmp, body, "utf8");
+        renameSync(tmp, target);
+      } catch (err) {
+        try {
+          unlinkSync(tmp);
+        } catch {
+          // best-effort cleanup
+        }
+        throw err;
+      }
       this.pruneDir();
     } catch {
       // Best-effort only: last-good persistence must never break a live fetch.
