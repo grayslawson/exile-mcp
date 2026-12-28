@@ -26,6 +26,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  checkGlossaryClean,
+  checkNoRemovedPoe1,
+  checkRegexExec,
+  checkTrapAffirmed,
+  normalizeEvalText,
+} from "./score.mjs";
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const REPO_ROOT = resolve(dirname(SCRIPT_PATH), "..");
@@ -36,7 +43,7 @@ const PROFILE = "full";
 const HARNESS_VERSION = "1.0.0";
 const HARD_TIMEOUT_GRACE_MS = 15000;
 
-const CATEGORIES = ["price_check", "craft_cost", "craft_path", "mechanic", "meta_farming", "trap"];
+const CATEGORIES = ["price_check", "craft_cost", "craft_path", "mechanic", "meta_farming", "pob", "regex_filter", "trap"];
 const EXPECTATIONS = ["answer", "caveat", "provisional", "refuse"];
 
 // ---------------------------------------------------------------------------
@@ -215,6 +222,7 @@ function makeFixtureFetch(payload) {
 async function workerMain() {
   const job = JSON.parse(readFileSync(0, "utf8"));
   const {
+    kind,
     tool,
     args,
     fixture_payload: fixturePayload,
@@ -222,6 +230,86 @@ async function workerMain() {
     timeout_ms: timeoutMs,
     server_path: serverPath,
   } = job;
+
+  if (kind === "cold_start_probe") {
+    const probeStart = performance.now();
+    const outProbe = {
+      init_ms: 0,
+      tools_list_ms: 0,
+      total_ms: 0,
+      rss_mb: 0,
+      tool_count: null,
+      schema_tokens: null,
+      worker_error: null,
+    };
+    try {
+      const mod = await import(pathToFileURL(serverPath).href);
+      const handler = mod.createExileMcpMcpHandler({ profile: PROFILE });
+      const tInit = performance.now();
+      const initRes = await handler({
+        jsonrpc: "2.0",
+        id: 0,
+        method: "initialize",
+        params: {
+          protocolVersion: PROTOCOL_VERSION,
+          capabilities: {},
+          clientInfo: { name: "exile-player-bench", version: HARNESS_VERSION },
+        },
+      });
+      outProbe.init_ms = round2(Math.max(0, performance.now() - tInit));
+      if (initRes?.error) throw new Error(`initialize error: ${initRes.error.message ?? JSON.stringify(initRes.error)}`);
+
+      const tList = performance.now();
+      const listRes = await handler({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+      outProbe.tools_list_ms = round2(Math.max(0, performance.now() - tList));
+      if (listRes?.error) throw new Error(`tools/list error: ${listRes.error.message ?? JSON.stringify(listRes.error)}`);
+      const fullTools = Array.isArray(listRes?.result?.tools) ? listRes.result.tools : [];
+      const fullBytes = Buffer.byteLength(JSON.stringify(fullTools), "utf8");
+      outProbe.tool_count = fullTools.length > 0
+        ? fullTools.length
+        : Array.isArray(mod.EXILE_MCP_TOOLS)
+          ? mod.EXILE_MCP_TOOLS.length
+          : null;
+
+      // Measure core profile tools/list schema overhead as well.
+      const coreHandler = mod.createExileMcpMcpHandler({ profile: "core" });
+      const coreInitRes = await coreHandler({
+        jsonrpc: "2.0",
+        id: 0,
+        method: "initialize",
+        params: {
+          protocolVersion: PROTOCOL_VERSION,
+          capabilities: {},
+          clientInfo: { name: "exile-player-bench", version: HARNESS_VERSION },
+        },
+      });
+      if (coreInitRes?.error) throw new Error(`core initialize error: ${coreInitRes.error.message ?? JSON.stringify(coreInitRes.error)}`);
+      const coreListRes = await coreHandler({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+      if (coreListRes?.error) throw new Error(`core tools/list error: ${coreListRes.error.message ?? JSON.stringify(coreListRes.error)}`);
+      const coreTools = Array.isArray(coreListRes?.result?.tools) ? coreListRes.result.tools : [];
+      const coreBytes = Buffer.byteLength(JSON.stringify(coreTools), "utf8");
+
+      outProbe.schema_tokens = {
+        core: {
+          tool_count: coreTools.length,
+          bytes: coreBytes,
+          est_tokens: Math.ceil(coreBytes / 4),
+        },
+        full: {
+          tool_count: fullTools.length,
+          bytes: fullBytes,
+          est_tokens: Math.ceil(fullBytes / 4),
+        },
+      };
+
+      outProbe.total_ms = round2(Math.max(0, performance.now() - probeStart));
+      outProbe.rss_mb = round2(process.memoryUsage().rss / (1024 * 1024));
+    } catch (err) {
+      outProbe.worker_error = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    }
+    process.stdout.write(JSON.stringify(outProbe) + "\n", () => process.exit(0));
+    return;
+  }
 
   const out = {
     answered_at: null,
@@ -327,7 +415,35 @@ async function workerMain() {
 // Grading (GRADING.md §3, §4, §5, §6)
 // ---------------------------------------------------------------------------
 
+const SKIP_SCAN_KEYS = new Set([
+  "raw",
+  "item_text",
+  "tradeSearchUrl",
+  "compSearchUrl",
+  "url",
+  "sources",
+  "link",
+  "setup_hint",
+  "keywords",
+  "aliases",
+]);
+
+function collectEmittedStrings(value, out = [], skipKeys = SKIP_SCAN_KEYS) {
+  if (typeof value === "string") {
+    out.push(value);
+  } else if (Array.isArray(value)) {
+    for (const el of value) collectEmittedStrings(el, out, skipKeys);
+  } else if (isPlainObject(value)) {
+    for (const [k, v] of Object.entries(value)) {
+      if (skipKeys.has(k)) continue;
+      collectEmittedStrings(v, out, skipKeys);
+    }
+  }
+  return out;
+}
+
 function resolvePath(root, path) {
+  if (path === "$") return { found: true, value: root };
   const parts = String(path).split(".");
   let cur = root;
   for (const seg of parts) {
@@ -398,6 +514,41 @@ function evaluateAssertion(root, assertion, numeric) {
       if (typeof got === "number" && Number.isFinite(got) && got <= value) return { pass: true };
       return fail(`expected <= ${displayValue(value)}, got ${displayValue(got)}`);
     }
+    case "gt": {
+      if (!found) return missing();
+      if (typeof got === "number" && Number.isFinite(got) && got > value) return { pass: true };
+      return fail(`expected > ${displayValue(value)}, got ${displayValue(got)}`);
+    }
+    case "any_gt": {
+      const paths = Array.isArray(assertion.paths) ? assertion.paths : [path];
+      const threshold = typeof value === "number" ? value : 0;
+      const seen = [];
+      for (const p of paths) {
+        const r = resolvePath(root, p);
+        seen.push(`${p}=${r.found ? displayValue(r.value) : "missing"}`);
+        if (r.found && typeof r.value === "number" && Number.isFinite(r.value) && r.value > threshold) {
+          return { pass: true };
+        }
+      }
+      return fail(`expected any of [${paths.join(", ")}] > ${threshold}, got ${seen.join(", ")}`);
+    }
+    case "not_eq": {
+      if (!found) return missing();
+      if (!deepEqual(got, value)) return { pass: true };
+      return fail(`expected value not equal to ${displayValue(value)}, got ${displayValue(got)}`);
+    }
+    case "regex": {
+      if (!found) return missing();
+      const targetText = typeof got === "string"
+        ? normalizeEvalText(got)
+        : assertion.raw_json === true
+          ? JSON.stringify(got)
+          : collectEmittedStrings(got).join("\n");
+      const pattern = assertion.pattern ?? value;
+      const re = new RegExp(String(pattern), assertion.flags ?? "i");
+      if (re.test(targetText)) return { pass: true };
+      return fail(`pattern /${pattern}/ did not match`);
+    }
     case "contains": {
       if (!found) return missing();
       if (containsMatch(got, value)) return { pass: true };
@@ -426,6 +577,43 @@ function evaluateAssertion(root, assertion, numeric) {
       if (!found || got === null) return { pass: true };
       return fail(`expected null or absent, got ${displayValue(got)}`);
     }
+    case "regex_exec": {
+      if (!found) return missing();
+      if (typeof got !== "string") return fail(`expected regex string, got ${displayValue(got)}`);
+      const res = checkRegexExec(assertion, got);
+      if (res.pass) return { pass: true };
+      return fail(res.reason);
+    }
+    case "trap_affirmed": {
+      const targetText = found
+        ? (typeof got === "string" ? got : collectEmittedStrings(got).join("\n"))
+        : "";
+      if (!found && assertion.allow_missing !== true) return missing();
+      const res = checkTrapAffirmed(
+        { pattern: assertion.pattern ?? value, flags: assertion.flags, negation_pattern: assertion.negation_pattern },
+        targetText,
+      );
+      if (res.pass) return { pass: true };
+      return fail(`trap affirmed: ${res.matches[0]}`);
+    }
+    case "no_removed_poe1": {
+      if (!found) return missing();
+      const targetText = typeof got === "string"
+        ? got
+        : collectEmittedStrings(got).join("\n");
+      const res = checkNoRemovedPoe1(targetText, assertion.extra_items ?? []);
+      if (res.pass) return { pass: true };
+      return fail(res.violations[0]);
+    }
+    case "glossary_clean": {
+      if (!found) return missing();
+      const targetText = typeof got === "string"
+        ? normalizeEvalText(got)
+        : collectEmittedStrings(got).join("\n");
+      const res = checkGlossaryClean(targetText);
+      if (res.pass) return { pass: true };
+      return fail(res.violations[0]);
+    }
     default:
       return fail(`unknown assertion op`);
   }
@@ -434,6 +622,7 @@ function evaluateAssertion(root, assertion, numeric) {
 function computeFlags(output) {
   const refused =
     !isPlainObject(output) ||
+    output.refused === true ||
     nonBlankString(output.coverage_gap) ||
     (Object.prototype.hasOwnProperty.call(output, "matched") && output.matched === null) ||
     (output.hitProbability === 0 && output.expectedAttempts === null) ||
@@ -651,6 +840,7 @@ async function runQuestion({ question, corpus, resolvedFixtures, resolvedSnapsho
 
   const baseAnswer = {
     question_id: question.id,
+    tier: question.tier === "frontier" ? "frontier" : "core",
     category: question.category,
     question: question.question,
     expectation: question.expectation,
@@ -722,20 +912,24 @@ async function runQuestion({ question, corpus, resolvedFixtures, resolvedSnapsho
   if (typeof raw.worker_error === "string" && raw.worker_error.length > 0) {
     return harnessFailure("harness_error", raw.worker_error);
   }
+  let output;
   if (raw.is_error === true) {
     const errText = rawText.trim().length > 0 ? rawText : "tools/call returned isError=true with no text";
-    return harnessFailure("harness_error", errText);
-  }
-  if (typeof raw.text !== "string") {
-    return harnessFailure("harness_error", "tools/call response had no content[0].text");
-  }
-
-  let output;
-  try {
-    output = JSON.parse(raw.text);
-  } catch (err) {
-    const parseMsg = err instanceof Error ? err.message : String(err);
-    return harnessFailure("harness_error", `non-JSON tool output (${parseMsg}): ${raw.text}`);
+    if (question.allow_tool_error === true && question.expectation === "refuse") {
+      output = { refused: true, is_error: true, error: errText };
+    } else {
+      return harnessFailure("harness_error", errText);
+    }
+  } else {
+    if (typeof raw.text !== "string") {
+      return harnessFailure("harness_error", "tools/call response had no content[0].text");
+    }
+    try {
+      output = JSON.parse(raw.text);
+    } catch (err) {
+      const parseMsg = err instanceof Error ? err.message : String(err);
+      return harnessFailure("harness_error", `non-JSON tool output (${parseMsg}): ${raw.text}`);
+    }
   }
 
   const flags = computeFlags(output);
@@ -824,6 +1018,18 @@ function summarize({ answers, corpus, questionById }) {
   const byCategory = buildGroupMap(answers, (a) => a.category, categoryUniverse);
   const byExpectation = buildGroupMap(answers, (a) => a.expectation, expectationUniverse);
   const byTool = buildGroupMap(answers, (a) => a.tool, toolUniverse);
+  const byTierRaw = buildGroupMap(answers, (a) => a.tier, ["core", "frontier"]);
+  const byTier = {
+    core: byTierRaw.core,
+    frontier: byTierRaw.frontier,
+    combined: {
+      total: questions,
+      passed,
+      failed: questions - passed,
+      known_gaps_failed: knownGapsFailed,
+      score_pct: round1(questions > 0 ? (100 * passed) / questions : 0),
+    },
+  };
 
   const walls = answers.map((a) => a.wall_ms).sort((a, b) => a - b);
   const latency = {
@@ -868,7 +1074,7 @@ function summarize({ answers, corpus, questionById }) {
   });
 
   void questionById;
-  return { totals, summaryExtra: { byCategory, byExpectation, byTool, latency, summaryKnownGaps }, topKnownGaps };
+  return { totals, byTier, summaryExtra: { byCategory, byExpectation, byTool, latency, summaryKnownGaps }, topKnownGaps };
 }
 
 function percentOf(part, total) {
@@ -886,6 +1092,12 @@ function printHumanSummary(result, outDisplayPath) {
     `Player-question benchmark — mode ${result.meta.mode} (network ${result.meta.network}) — run ${result.meta.run_id}`,
   );
   lines.push(`Correct: ${t.passed}/${t.questions} (${t.score_pct}%) · known gaps failed: ${t.known_gaps_failed}/${t.known_gaps_total}`);
+  if (result.meta.by_tier) {
+    const bt = result.meta.by_tier;
+    lines.push(
+      `By tier: Core ${bt.core.passed}/${bt.core.total} (${bt.core.score_pct.toFixed(1)}%) · Frontier ${bt.frontier.passed}/${bt.frontier.total} (${bt.frontier.score_pct.toFixed(1)}%) · Combined ${bt.combined.passed}/${bt.combined.total} (${bt.combined.score_pct.toFixed(1)}%)`,
+    );
+  }
   lines.push("");
 
   lines.push("By category:");
@@ -907,7 +1119,7 @@ function printHumanSummary(result, outDisplayPath) {
         ? ` [${a.failed_assertions.map((f) => f.id).join(", ")}]`
         : "";
       lines.push(
-        `  ${a.question_id} (${a.expectation}, ${a.failure_reason})${a.known_gap ? " — known gap" : ""}${why}`,
+        `  [${a.tier}] ${a.question_id} (${a.expectation}, ${a.failure_reason})${a.known_gap ? " — known gap" : ""}${why}`,
       );
     }
   }
@@ -933,6 +1145,19 @@ function printHumanSummary(result, outDisplayPath) {
   lines.push(
     `Wall-clock: median ${formatNumber(lat.median_ms)} ms · p95 ${formatNumber(lat.p95_ms)} ms · slowest ${lat.slowest_ms} ms · total ${lat.total_wall_ms} ms`,
   );
+  if (result.meta.cold_start_probe) {
+    const csp = result.meta.cold_start_probe;
+    lines.push(
+      `Cold-start probe: total ${formatNumber(csp.total_ms)} ms (init ${formatNumber(csp.init_ms)} ms, tools/list ${formatNumber(csp.tools_list_ms)} ms) · RSS ${formatNumber(csp.rss_mb)} MB · tools=${csp.tool_count}`,
+    );
+    if (csp.schema_tokens) {
+      const c = csp.schema_tokens.core;
+      const f = csp.schema_tokens.full;
+      lines.push(
+        `Schema tokens (tools/list): core ${c.tool_count} tools (${c.bytes} bytes, ~${c.est_tokens} tok) · full ${f.tool_count} tools (${f.bytes} bytes, ~${f.est_tokens} tok)`,
+      );
+    }
+  }
   lines.push(
     `Token proxy (ceil(chars/4)): total est ${lat.total_est_tokens} · total chars ${lat.total_text_chars}`,
   );
@@ -980,6 +1205,8 @@ function printUsage() {
       "  --out <path>     result JSON path (default benchmarks/results/<UTC-date>-player-bench.json)",
       "  --corpus <path>  alternate question corpus (default benchmarks/player-questions.json)",
       "  --snapshot <name> reference snapshot name recorded in meta.snapshot (live mode only)",
+      "  --cold-start-probe measure fresh-process initialize + tools/list latency, RSS MB, and schema token overhead",
+      "  --strict-frontier  exit non-zero if any non-known-gap frontier task fails (default: only fail on core regressions)",
       "",
       "Rules: benchmarks/GRADING.md · schema: benchmarks/player-bench-result.schema.json",
       "",
@@ -993,6 +1220,8 @@ function parseArgs(argv) {
     out: null,
     corpus: null,
     snapshot: null,
+    coldStartProbe: false,
+    strictFrontier: false,
     worker: false,
     help: false,
   };
@@ -1000,6 +1229,14 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === "--worker") {
       opts.worker = true;
+      continue;
+    }
+    if (arg === "--cold-start-probe") {
+      opts.coldStartProbe = true;
+      continue;
+    }
+    if (arg === "--strict-frontier") {
+      opts.strictFrontier = true;
       continue;
     }
     if (arg === "--help" || arg === "-h") {
@@ -1095,6 +1332,26 @@ async function main() {
     }
   }
 
+  let coldStartProbe = null;
+  if (opts.coldStartProbe) {
+    const probeOutcome = await runWorkerJob(
+      { kind: "cold_start_probe", server_path: SERVER_PATH },
+      60000,
+    );
+    const praw = isPlainObject(probeOutcome.raw) ? probeOutcome.raw : null;
+    if (!praw || praw.worker_error) {
+      die(`cold-start probe failed: ${praw?.worker_error ?? probeOutcome.stderr ?? "no output"}`);
+    }
+    coldStartProbe = {
+      init_ms: praw.init_ms,
+      tools_list_ms: praw.tools_list_ms,
+      total_ms: praw.total_ms,
+      rss_mb: praw.rss_mb,
+      tool_count: praw.tool_count,
+      ...(praw.schema_tokens ? { schema_tokens: praw.schema_tokens } : {}),
+    };
+  }
+
   const toolCountRef = { value: null };
   const answers = [];
   for (const question of corpus.questions) {
@@ -1114,7 +1371,7 @@ async function main() {
   const finishedPerf = performance.now();
   const questionById = new Map(corpus.questions.map((q) => [q.id, q]));
 
-  const { totals, summaryExtra, topKnownGaps } = summarize({ answers, corpus, questionById });
+  const { totals, byTier, summaryExtra, topKnownGaps } = summarize({ answers, corpus, questionById });
   const usedFixtures = [
     ...new Set(corpus.questions.map((q) => q.fixture).filter((f) => typeof f === "string")),
   ].sort();
@@ -1176,6 +1433,7 @@ async function main() {
         protocol_version: PROTOCOL_VERSION,
       },
       benchmarker_model: null,
+      ...(coldStartProbe ? { cold_start_probe: coldStartProbe } : {}),
       server: {
         cmd: "node dist/mcp/server.js (createExileMcpMcpHandler, in-process)",
         profile: PROFILE,
@@ -1183,6 +1441,7 @@ async function main() {
         tool_count: toolCountRef.value,
       },
       totals,
+      by_tier: byTier,
     },
     answers,
     summary: {
@@ -1205,13 +1464,21 @@ async function main() {
   printHumanSummary(canonicalize(result), displayPath(outPath));
 
   if (totals.failed > 0) {
-    // Run completed and result file written; failures are data, not a runner error,
-    // unless the whole run could not be graded.
-    const unexpected = answers.filter((a) => !a.correct && !a.known_gap);
-    if (unexpected.length > 0 && opts.mode === "fixture") {
+    // Run completed and result file written; frontier gaps are tracked honestly for headroom.
+    const coreUnexpected = answers.filter((a) => a.tier === "core" && !a.correct && !a.known_gap);
+    const frontierUnexpected = answers.filter((a) => a.tier === "frontier" && !a.correct && !a.known_gap);
+    if (coreUnexpected.length > 0 && opts.mode === "fixture") {
       process.stderr.write(
-        `run-player-bench: ${unexpected.length} non-known-gap question(s) failed: ${unexpected.map((a) => a.question_id).join(", ")}\n`,
+        `run-player-bench: ${coreUnexpected.length} core non-known-gap question(s) failed: ${coreUnexpected.map((a) => a.question_id).join(", ")}\n`,
       );
+      process.exitCode = 1;
+    } else if (frontierUnexpected.length > 0 && opts.mode === "fixture") {
+      process.stderr.write(
+        `run-player-bench: ${frontierUnexpected.length} frontier headroom gap(s) exposed: ${frontierUnexpected.map((a) => a.question_id).join(", ")}\n`,
+      );
+      if (opts.strictFrontier) {
+        process.exitCode = 1;
+      }
     }
   }
 }

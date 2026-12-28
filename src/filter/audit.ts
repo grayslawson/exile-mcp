@@ -8,7 +8,7 @@ export const MAX_FILTER_TEXT_BYTES = 5 * 1024 * 1024;
 export type FilterStrictness = "mapping" | "juiced" | "uber_juiced";
 export type FilterAction = "Show" | "Hide" | "Minimal";
 export type ItemRarity = "Normal" | "Magic" | "Rare" | "Unique";
-export type AuditVerdict = "safe" | "hiding_valuables" | "cluttered" | "parse_error";
+export type AuditVerdict = "safe" | "hiding_valuables" | "cluttered" | "parse_error" | "unsafe";
 
 export type ComparisonOp = "=" | "==" | "!=" | "!" | "<" | "<=" | ">" | ">=";
 
@@ -55,6 +55,7 @@ export type FilterGrammarDiagnosticCode =
   | "optional_sound_without_fallback"
   | "has_explicit_mod_space"
   | "removed_basetype_1_0"
+  | "removed_poe1_item"
   | "shadowed_rule";
 
 export interface FilterGrammarDiagnostic {
@@ -262,6 +263,25 @@ const RENAMED_BASETYPE_LOOKUP = new Map<string, { from: string; to: string }>(
 
 const REMOVED_BASETYPE_LOOKUP = new Map<string, string>(
   REMOVED_BASETYPES_1_0.map((name) => [name.toLowerCase(), name]),
+);
+
+export const REMOVED_POE1_ITEMS: readonly string[] = [
+  "Orb of Alteration",
+  "Orb of Scouring",
+  "Chromatic Orb",
+  "Blessed Orb",
+  "Orb of Regret",
+  "Omen of Corruption",
+  "Omen of Recombination",
+  "Expedition Recombinator",
+  "Cartographer's Chisel",
+  "Glassblower's Bauble",
+  "Instilling Orb",
+  "Enkindling Orb",
+];
+
+const REMOVED_POE1_ITEM_LOOKUP = new Map<string, string>(
+  REMOVED_POE1_ITEMS.map((name) => [name.toLowerCase(), name]),
 );
 
 const REMOVED_1_0_RUNE_LOOKUP = new Map<string, string>(
@@ -2222,10 +2242,22 @@ export function validateFilterGrammar(parsed: ParsedLootFilter): FilterGrammarDi
         }
       }
 
-      if (kwLower === "basetype") {
+      if (kwLower === "basetype" || kwLower === "class") {
         for (const rawVal of cond.values) {
           const key = rawVal.trim().toLowerCase();
           if (!key) continue;
+          const removedPoe1 = REMOVED_POE1_ITEM_LOOKUP.get(key);
+          if (removedPoe1) {
+            diagnostics.push({
+              code: "removed_poe1_item",
+              severity: "error",
+              line: cond.line,
+              message: `${cond.keyword} "${removedPoe1}" does not exist in PoE 2 1.0 (removed PoE 1 / legacy item).`,
+              fixHint: `Remove "${removedPoe1}" from this ${cond.keyword} condition.`,
+            });
+            continue;
+          }
+          if (kwLower !== "basetype") continue;
           const removedRune = REMOVED_1_0_RUNE_LOOKUP.get(key);
           if (removedRune) {
             diagnostics.push({
@@ -2428,8 +2460,14 @@ export function auditLootFilter(input: AuditLootFilterInput): AuditLootFilterRes
   }
 
   // 3. Determine verdict
+  const hasRemovedPoe1Item = grammar_diagnostics.some((d) => d.code === "removed_poe1_item");
+  const hasInvalidRgba = grammar_diagnostics.some(
+    (d) => d.code === "value_out_of_range" && /RGBA value/i.test(d.message),
+  );
   let verdict: AuditVerdict = "safe";
-  if (deprecated_basetypes.length > 0) {
+  if (hasRemovedPoe1Item || hasInvalidRgba) {
+    verdict = "unsafe";
+  } else if (deprecated_basetypes.length > 0) {
     verdict = "parse_error";
   } else if (hidden_valuables.length > 0) {
     verdict = "hiding_valuables";

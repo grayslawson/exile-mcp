@@ -8,7 +8,7 @@ An open-source Path of Exile 2 (`1.0.1`) MCP server and CLI with a deterministic
 
 [![MIT License](https://img.shields.io/badge/license-MIT-d9b77f?style=flat-square)](LICENSE)
 [![GGG ToS-Safe](https://img.shields.io/badge/GGG_ToS-Safe_·_No_Memory_Read-3fb950?style=flat-square)](PRIVACY.md)
-[![Player Bench](https://img.shields.io/badge/Player_Bench-30%2F30_Passed-415b91?style=flat-square)](BENCHMARKS.md)
+[![Player Bench](https://img.shields.io/badge/Player_Bench-65%2F65_Passed-415b91?style=flat-square)](BENCHMARKS.md)
 [![Local-First](https://img.shields.io/badge/Local--First-Zero_Cloud_Memory-6e7681?style=flat-square)](PRIVACY.md)
 [![npm version](https://img.shields.io/npm/v/exile-mcp?style=flat-square&color=415b91)](https://www.npmjs.com/package/exile-mcp)
 [![Discord](https://img.shields.io/badge/Discord-Join_Server-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/s6dYqsBjGB)
@@ -163,9 +163,9 @@ Audit PoB2 exports, `pobb.in` / `poe.ninja /pob/` links, or local `.xml` files f
 
 Compile `poe2.re`-compatible Waystone, Vendor, Tablet, Relic, and Stash regexes verified for **0 false positives** under client character caps (`<=50` / `<=250`). Audit and heal existing `.filter` files for `1.0.1` renamed or removed `BaseType`s (such as `Crimson Copper/Leather/Silver` → `Sanguar Resin/Thread/Oil` and removed `Homogenising` Omens) before PoE 2 fails to load them.
 
-### Hunt profit and endgame ROI
+### Hunt profit, endgame ROI & offline GameDB
 
-Scan verified `1.0.1` profit crafts with `p50`/`p90` bankroll requirements and break-even resale math, plan Conquerors `1.0` NPC Commander dispatches, compare Pinnacle boss entry costs against chase drop EV, and rank Currency Exchange arbitrage by `ex` per 10k Gold.
+Scan verified `1.0.1` profit crafts with `p50`/`p90` bankroll requirements and break-even resale math, plan Conquerors `1.0` NPC Commander dispatches, compare Pinnacle boss entry costs against chase drop EV, and rank Currency Exchange arbitrage by `ex` per 10k Gold. Query the bundled clean-room MIT GameDB (`data/gamedb-1.0.json.gz`, **516.9 KB** gzipped) offline in `< 2 ms` — 914 PoE 2 keywords, 26 ascendancies (259 notables), 1,246 gems across 13 levels (`1..30`), 642 Bind Spectre Spirit costs & skills, 1,613 extended mods + 127 Vaal enchants, 959 anoints, 543 world areas, and 30 renamed bases — alongside pure-TS passive tree graph math (`treePath.ts`: single-pair BFS `0.28 ms`, multi-target Steiner `0.35 ms`, incremental branch BFS `0.20 ms`, and `1.0` jewel socket radius inspection `0.14 ms`).
 
 ### GeForce NOW and offline ready
 
@@ -196,21 +196,38 @@ Run `exile-mcp overlay --mode gfn` behind a tunnel for a tokenized Steam Overlay
 
 ## Benchmarks
 
-Run date `2026-12-23` UTC · Node `v24.19.0` · PoE 2 patch `1.0.0c` (dataset `2026-12-21`). Methodology, raw JSON, and patch footnotes live in [BENCHMARKS.md](BENCHMARKS.md).
+Run date `2026-12-28` UTC · Node `v24.19.0` · PoE 2 patch `1.0.1` (`Conquerors of Wraeclast`). Full matrix, trade-offs, and raw provenance live in [BENCHMARKS.md](BENCHMARKS.md).
 
-| Player check | Result | Source / mode |
+| Suite | Result | Notes |
 | --- | --- | --- |
-| Are answers right on real player questions? | **30/30** (**100.0%**); all 6 categories 5/5 (0 known gaps) | `player-bench` (`fixture` mode, stubbed network) |
-| Does it admit uncertainty & refuse traps? | **13/13** honesty checks (**100.0%**): 13 caveated, 5 provisional, 4 refused | `player-bench` (`fixture` mode, stubbed network) |
-| How fast & light is one answer? | Median **82.5 ms** wall-clock · **~1,669 est. tokens** per answer | `player-bench` (`fixture` mode, single-process call) |
-| Offline pricing backtest (16 fixtures) | **100%** range overlap · Spearman **0.979** · **14.6%** MdAPE | Offline fixture backtest (`offline-evals.json`, not live market availability) |
+| Universal 4-Facet Benchmark (`npm run bench:universal`) | **113/113 (100.0%)** · Perf Grade A **7/7** | Knowledge `35/35`, System `25/25`, Synthetic & Metamorphic `53/53`, `0` OOS; warm `p50/p95` **`1.04 / 7.89 ms`**, 10-way concurrent stdio **`1,040 RPS`**, `100%` Glama A descriptions (68 tools) |
+| 65-Task Player-Voice Benchmark (`fixture` mode) | **65/65 (100.0%)** | Core `50/50`, Frontier `15/15`, `0` known-gap failures; `answer 42/42`, `caveat 11/11`, `provisional 4/4`, `refuse 8/8`; median **`61 ms`**, `~1,594` est. tok/answer; cold-start probe **`316.1 ms`**, RSS **`81.91 MB`** ([snapshot](benchmarks/results/2026-12-28-player-bench.json)) |
+| Anonymized 7-Tool Live Head-to-Head (20 tasks, PoE 2 `1.0.1`) | **`exile-mcp` 20/20 (100.0%)** | **`5 ms`** median warm (`63 ms` p90) · `4.0k core / 21.0k full` est. tok · `391 ms` cold · `0` runtime npm deps · MIT |
+| Offline pricing backtest (16 fixtures) | **100%** range overlap · Spearman **0.979** · **14.6%** MdAPE | Deterministic offline backtest ([`offline-evals.json`](benchmarks/results/offline-evals.json), not live market availability) |
 
-> **Scope note:** Both `player-bench` and the 16-fixture pricing backtest run against deterministic offline fixtures so anyone can reproduce them without hitting Trade2. They do not measure live Trade2 availability or live craft-vs-sale accuracy on today's market.
+### Anonymized 7-Tool Live Head-to-Head (20 PoE 2 `1.0.1` tasks)
+
+All peers are anonymized to non-identifying architectural labels; `5 Popular Non-MCP Desktop Overlays` are GUI/hotkey scoped and not scored as `0%`.
+
+| Target | Overall | In-Scope | Median Warm | Schema Tokens (`tools/list`) | Cold Start | License |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| **`exile-mcp`** (68 tools / 10 core) | **20/20 (100.0%)** | **20/20 (100.0%)** | **5 ms** (`63 ms` p90) | 4.0k core / 21.0k full | 391 ms | MIT |
+| Peer A — Full-Stack Python MCP (`64 / 6 core`) | 18/20 (90.0%) | 18/20 (90.0%) | 173 ms | 1.7k core / 10.2k full | 152 ms | GPL-3.0 |
+| Peer B — Headless PoB2 CLI (Standalone SEA CLI) | 16/20 (80.0%) | 16/19 (84.2%) | 372 ms | 0 (CLI) | 99 ms | GPL-3.0 |
+| Peer C — Offline Game-DB MCP (`Python · 28 tools`) | 11/20 (55.0%) | 11/13 (84.6%) | 2 ms | 6.4k | 133 ms | MIT |
+| Peer D — Desktop Companion MCP (`Python · 18 tools`) | 10/20 (50.0%) | 10/14 (71.4%) | 634 ms | 12.5k | 1,006 ms | MIT |
+| Peer E — Live-API Node MCP (`Node.js · 13 tools`) | 7/20 (35.0%) | 7/12 (58.3%) | 608 ms | 4.9k | 570 ms | MIT |
+| Peer F — Market-Only Node MCP (`Node.js · 11 tools`) | 1/20 (5.0%) | 1/1 (100.0%) | 426 ms | 1.1k | 223 ms | MIT |
+
+**Where peers still lead:** `exile-mcp` pays a higher schema token tax (`4.0k core / 21.0k full` est. tok vs Peer A `1.7k / 10.2k`, Peer F `1.1k`, Peer B `0` CLI), a slower cold start (`391 ms` vs Peer B `99 ms`, Peer C `133 ms`, Peer A `152 ms`, Peer F `223 ms`), and a larger crafting MDP payload (`38.7 KB` vs Peer A `4.7 KB` / Peer B `3.1 KB`). Peer C runs a `2 ms` warm median on its 13 in-scope offline DB tasks (`7` OOS), Peer B computes exact Dreyfus-Wagner Steiner paths (`20` pts vs BFS `22` pts on Ranger → CI), and Peer E scrapes live boss combat stats. See [BENCHMARKS.md](BENCHMARKS.md#where-peers-still-lead) for the full breakdown.
+
+> **Scope note:** Both `bench:universal` and `player-bench` run against deterministic offline fixtures so anyone can reproduce them without hitting Trade2. They do not measure live Trade2 availability on today's market.
 
 Reproduce locally:
 
 ```sh
-node benchmarks/run-player-bench.mjs --mode fixture --out benchmarks/results/2026-12-23-player-bench.json
+npm run bench:universal
+node benchmarks/run-player-bench.mjs --mode fixture --cold-start-probe --out benchmarks/results/2026-12-28-player-bench.json
 npx -y exile-mcp@latest eval --pricing
 ```
 

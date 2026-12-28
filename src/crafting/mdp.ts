@@ -413,6 +413,17 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
     mechanicsUsed: string[] = [],
   ): CraftPlanResultExtended => {
     const reasons = unreachableTargets.map((u) => `${u.target}: ${u.reason}`);
+    const unreachableStats = {
+      expected_cost_exalted: null as number | null,
+      p10_exalted: null as number | null,
+      p50_exalted: null as number | null,
+      p80_exalted: null as number | null,
+      p95_exalted: null as number | null,
+      bailout_exalted: null as number | null,
+    } as Pick<
+      CraftPlanResult,
+      "expected_cost_exalted" | "p10_exalted" | "p50_exalted" | "p80_exalted" | "p95_exalted" | "bailout_exalted"
+    >;
     return {
       base: input.pool.itemClass,
       ilvl: input.ilvl,
@@ -421,13 +432,8 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
       unreachable_targets: unreachableTargets,
       recommended_strategy: `Unreachable target(s): ${unreachableTargets.map((u) => `${u.target} (${u.reason})`).join("; ")}`,
       steps: [],
-      expected_cost_exalted: null as unknown as number,
-      p10_exalted: null as unknown as number,
-      p50_exalted: null as unknown as number,
-      p80_exalted: null as unknown as number,
-      p95_exalted: null as unknown as number,
+      ...unreachableStats,
       buy_exalted: buy,
-      bailout_exalted: null as unknown as number,
       trade_vs_craft: buy !== null ? "BUY" : "UNPRICED",
       sims,
       provenance: "exile-mcp MDP + Monte Carlo solver (community-estimate weights)",
@@ -1635,17 +1641,30 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
     return buildSspPlanParts(bestHybrid.ssp, opts.simCount ?? sims, opts.seedOffset ?? 0, bestHybrid.finisher, opts.budgetOnly);
   };
 
-  const attachAlternatives = (primary: CraftPlanResultExtended): CraftPlanResultExtended => {
+  const NON_BUDGET_ACTION_RE =
+    /Perfect (?:Exalted|Chaos) Orb|Omen of Greater Exaltation|Omen of (?:Sinistral|Dextral) (?:Exaltation|Annulment|Erasure)|Omen of Whittling|Omen of Abyssal Echoes|Omen of Light|Catalysing Exaltation/i;
+
+  const attachAlternatives = (
+    primary: CraftPlanResultExtended,
+    existingHybrid: CraftPlanResultExtended | null = null,
+  ): CraftPlanResultExtended => {
     const altSims = Math.min(sims, 400);
+    // Avoid duplicate or discarded hybrid solves: skip when Desecrate is disabled, and reuse an
+    // already-computed hybrid plan when available (especially for Desecrated-only target sets).
     const detHybrid =
-      activeTargets.length >= 2 && activeTargets.length <= 6
-        ? solveHybridBasePlusDesecrate({ preferEchoes: true, simCount: altSims, seedOffset: 202 })
-        : null;
+      input.includeDesecrate === false
+        ? null
+        : existingHybrid && existingHybrid.reachable !== false && existingHybrid.steps.length > 0
+          ? existingHybrid
+          : activeTargets.length >= 2 && activeTargets.length <= 6
+            ? solveHybridBasePlusDesecrate({ preferEchoes: true, simCount: altSims, seedOffset: 202 })
+            : null;
     // The reported optimal route must never be costlier than an alternative we report alongside it,
     // but only adopt the hybrid when the guarded step sequence is actually valid.
     if (
       input.includeDesecrate !== false &&
       detHybrid &&
+      detHybrid !== primary &&
       detHybrid.reachable !== false &&
       detHybrid.steps.length > 0 &&
       detHybrid.expected_cost_exalted < (primary.expected_cost_exalted ?? Infinity) &&
@@ -1665,9 +1684,14 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
       },
     ];
 
+    // Skip redundant budget SSP solve when the primary SSP policy already uses only budget-legal actions.
+    const primaryUsesNonBudgetStep = primary.steps.some((s) => NON_BUDGET_ACTION_RE.test(s.action));
+
     // Budget alternative: avoid Perfect Exalt/Chaos, Greater Exaltation, Sinistral/Dextral Exaltation, Whittling, Erasure, side-targeted Annul, Abyssal Echoes, Omen of Light, and costly catalysts (>50 ex per slam)
     let budgetCandidate: CraftPlanResultExtended | null = null;
-    if (activeTargets.length <= 6 && desecrateOnlyIndices.length === 0) {
+    if (primary.solver === "ssp_mdp" && !primaryUsesNonBudgetStep && desecrateOnlyIndices.length === 0) {
+      budgetCandidate = primary;
+    } else if (activeTargets.length <= 6 && desecrateOnlyIndices.length === 0) {
       const budgetSsp = solveCraftSspMdp({
         pool: input.pool,
         ilvl: input.ilvl,
@@ -1917,15 +1941,17 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
         hybridDesecratePlan.reachable !== false &&
         hybridDesecratePlan.expected_cost_exalted < built.expected_cost_exalted
       ) {
-        return attachAlternatives(hybridDesecratePlan);
+        return attachAlternatives(hybridDesecratePlan, hybridDesecratePlan);
       }
-      return attachAlternatives(built);
+      return attachAlternatives(built, hybridDesecratePlan);
     }
     return built;
   }
 
   if (desecrateOnlyIndices.length === 1) {
-    if (hybridDesecratePlan && hybridDesecratePlan.reachable !== false) return attachAlternatives(hybridDesecratePlan);
+    if (hybridDesecratePlan && hybridDesecratePlan.reachable !== false) {
+      return attachAlternatives(hybridDesecratePlan, hybridDesecratePlan);
+    }
     return makeUnreachable([
       {
         target: activeTargets[desecrateOnlyIndices[0]!]!,
@@ -2935,9 +2961,9 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
     hybridDesecratePlan.reachable !== false &&
     hybridDesecratePlan.expected_cost_exalted <= heuristicResult.expected_cost_exalted
   ) {
-    return attachAlternatives(hybridDesecratePlan);
+    return attachAlternatives(hybridDesecratePlan, hybridDesecratePlan);
   }
-  return attachAlternatives(heuristicResult);
+  return attachAlternatives(heuristicResult, hybridDesecratePlan);
 }
 
 /**

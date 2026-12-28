@@ -61,6 +61,9 @@ export interface BatchPricedItem {
   result: CompPriceResult;
 }
 
+type BatchExchangeRateSource = ExchangeRates["source"] | "poe2scout";
+type BatchExchangeRates = Omit<ExchangeRates, "source"> & { source: BatchExchangeRateSource };
+
 export interface BatchPriceResult {
   league: string;
   total_items: number;
@@ -70,7 +73,7 @@ export interface BatchPriceResult {
   highlights: BatchPricedItem[];
   items: BatchPricedItem[];
   truncated_count: number;
-  rates: Pick<ExchangeRates, "chaosPerDivine" | "chaosPerExalted" | "exaltedPerDivine" | "source"> | null;
+  rates: Pick<BatchExchangeRates, "chaosPerDivine" | "chaosPerExalted" | "exaltedPerDivine" | "source"> | null;
   warnings: string[];
 }
 
@@ -95,7 +98,7 @@ function isRateLimitErrorMessage(msg: string | undefined): boolean {
 async function resolveBatchExchangeRatesOnce(
   league: string,
   trade?: Trade2SearchOptions,
-): Promise<ExchangeRates> {
+): Promise<BatchExchangeRates> {
   const rates = await fetchExchangeRates(league, trade);
   const suspiciousExRate =
     rates.chaosPerExalted != null &&
@@ -117,7 +120,7 @@ async function resolveBatchExchangeRatesOnce(
         chaosPerDivine,
         chaosPerExalted: chaosPerDivine / exaltedPerDivine,
         exaltedPerDivine,
-        source: "trade2_exchange",
+        source: "poe2scout",
         fetchedAt: new Date((trade?.nowImpl ?? Date.now)()).toISOString(),
       };
     }
@@ -202,7 +205,7 @@ export async function priceItemBatch(input: BatchPriceInput): Promise<BatchPrice
     typeof input.chaos_per_divine === "number" &&
     input.chaos_per_divine > 0;
 
-  let resolvedRates: ExchangeRates | null = null;
+  let resolvedRates: BatchExchangeRates | null = null;
   let divineInExalted = input.divine_in_exalted;
   let chaosPerDivine = input.chaos_per_divine;
   let effectiveLiveComps = wantLiveComps;

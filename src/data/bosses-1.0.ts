@@ -84,6 +84,7 @@ export const POE2_BOSSES_1_0: readonly MechanicEntry[] = [
       "Quest versions of the fragments sit in two Enigma Chambers in the Fortress; repeatable copies are placed in the Monolith door, one of each.",
       "Fragment drop count scales with the Waystone Drop Chance on the Waystone itself.",
       "Higher difficulty adds enhanced boss abilities; one extra difficulty level unlocks after the first kill.",
+      "Named drops: Morior Invictus (Grand Regalia), Sine Aequo (Grand Manchettes), Ab Aeterno (Grand Cuisses), Solus Ipse (Grand Visage), Prism of Belief (Diamond Jewel) and Sacred Flame (Shrine Sceptre).",
     ],
     poe1Traps: [
       "Do NOT confuse this with PoE1 Maven or Uber Elder keys.",

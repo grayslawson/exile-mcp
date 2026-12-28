@@ -292,4 +292,9 @@ describe("StashWatcher", () => {
     expect(status.divPerHour).toBe(0);
     expect(status.dumpHighlights[0]!.estimatedMaxDiv).toBeNull();
   });
+
+  it("uses DEFAULT_EX_PER_DIV (266) as default exalted-to-divine fallback in computeLiquidWealth", () => {
+    const wealth = computeLiquidWealth([{ id: "e1", typeLine: "Exalted Orb", frameType: 5, stackSize: 266 }]);
+    expect(wealth.totalLiquidDiv).toBe(1);
+  });
 });

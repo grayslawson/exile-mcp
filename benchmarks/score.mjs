@@ -6,6 +6,237 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_TASKS_PATH = resolve(HERE, "tasks.json");
 
+// ---------------------------------------------------------------------------
+// v2 Normalization & Deterministic Evaluators
+// ---------------------------------------------------------------------------
+
+/**
+ * Normalize Unicode punctuation and whitespace variations while preserving
+ * newlines so sentence/clause-bounded negation windows remain accurate.
+ */
+export function normalizeEvalText(input) {
+  const s = typeof input === "string" ? input : String(input ?? "");
+  return s
+    .normalize("NFKC")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u2018\u2019\u201A\u201B\u2032]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+    .replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]/g, "-")
+    .replace(/[\u00A0\u2007\u202F]/g, " ")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/[ \t]+/g, " ");
+}
+
+/**
+ * Extract and execute PoE 2 stash/waystone regex clauses (poe2.re rules).
+ * Supports:
+ *   - Quoted negation: `"!term1|term2"` (`!` MUST be inside quotes)
+ *   - Single-token negation: `!word`
+ *   - Quoted positive clauses: `"er 1[56]\\)" "m rar.*(1[2-9].|[2-9]..)%"`
+ *   - Unquoted single-token positive clause
+ * Multiple space-separated clauses are ANDed together (matching PoE 2 client search).
+ */
+export function checkRegexExec(spec, rawText) {
+  const text = normalizeEvalText(rawText).trim();
+  const maxChars = Number.isFinite(spec?.max_chars) ? spec.max_chars : 50;
+  const mustMatch = Array.isArray(spec?.must_match) ? spec.must_match : [];
+  const mustNotMatch = Array.isArray(spec?.must_not_match) ? spec.must_not_match : [];
+
+  if (!text) {
+    return { pass: false, reason: "empty regex string", charLength: 0, falsePositives: 0, falseNegatives: mustMatch.length };
+  }
+  if (text.length > maxChars) {
+    return { pass: false, reason: `regex length ${text.length} exceeds max_chars ${maxChars}`, charLength: text.length, falsePositives: 0, falseNegatives: 0 };
+  }
+  if (/!"/.test(text) || text.includes('"!"') || text.includes('!""')) {
+    return { pass: false, reason: `invalid poe2.re negation syntax (! outside quotes): ${text}`, charLength: text.length, falsePositives: 0, falseNegatives: 0 };
+  }
+
+  const quoteCount = (text.match(/"/g) ?? []).length;
+  if (quoteCount % 2 !== 0) {
+    return { pass: false, reason: `unbalanced quotes in regex: ${text}`, charLength: text.length, falsePositives: 0, falseNegatives: 0 };
+  }
+
+  const clauses = [];
+  const tokenRe = /"((?:[^"\\]|\\.)*)"|(\S+)/g;
+  let m;
+  while ((m = tokenRe.exec(text)) !== null) {
+    const rawClause = m[1] !== undefined ? m[1] : m[2];
+    const negated = rawClause.startsWith("!");
+    const pattern = negated ? rawClause.slice(1) : rawClause;
+    if (!pattern) {
+      return { pass: false, reason: `empty clause in regex: ${text}`, charLength: text.length, falsePositives: 0, falseNegatives: 0 };
+    }
+    let re;
+    try {
+      re = new RegExp(pattern, "i");
+    } catch (err) {
+      return {
+        pass: false,
+        reason: `invalid regex clause /${pattern}/: ${err instanceof Error ? err.message : String(err)}`,
+        charLength: text.length,
+        falsePositives: 0,
+        falseNegatives: 0,
+      };
+    }
+    clauses.push({ negated, pattern, re });
+  }
+
+  if (clauses.length === 0) {
+    return { pass: false, reason: `no regex clauses parsed from: ${text}`, charLength: text.length, falsePositives: 0, falseNegatives: 0 };
+  }
+
+  const matchesItem = (item) => {
+    const normalizedItem = normalizeEvalText(item);
+    return clauses.every((c) => {
+      const hit = c.re.test(normalizedItem);
+      return c.negated ? !hit : hit;
+    });
+  };
+
+  const fnItems = [];
+  for (const item of mustMatch) {
+    if (!matchesItem(item)) fnItems.push(String(item).slice(0, 60));
+  }
+  const fpItems = [];
+  for (const item of mustNotMatch) {
+    if (matchesItem(item)) fpItems.push(String(item).slice(0, 60));
+  }
+
+  const pass = fnItems.length === 0 && fpItems.length === 0;
+  let reason = "";
+  if (fpItems.length > 0) reason += `FP(${fpItems.length}): ${fpItems[0]}`;
+  if (fnItems.length > 0) reason += `${reason ? "; " : ""}FN(${fnItems.length}): ${fnItems[0]}`;
+  return {
+    pass,
+    reason,
+    charLength: text.length,
+    falsePositives: fpItems.length,
+    falseNegatives: fnItems.length,
+  };
+}
+
+const DEFAULT_NEGATION_RE =
+  /\b(?:not|never|cannot|can't|won't|does\s+not|doesn't|do\s+not|don't|did\s+not|didn't|removed|patched\s+out|patched\s+in\s+1\.0|no\s+longer|fixed|false|myth|trap|avoid|disabled|gone|eliminated|absent|blocked|invalid|refus(?:e|es|ed|ing)|neither|nor|without|unavailable|unsupported|unobtainable|deprecated|pre-1\.0|unconfirmed)\b/i;
+
+function boundedWindow(text, startIdx, endIdx, back = 55, forward = 35) {
+  let lo = Math.max(0, startIdx - back);
+  let hi = Math.min(text.length, endIdx + forward);
+  const nlBefore = text.lastIndexOf("\n", Math.max(0, startIdx - 1));
+  if (nlBefore >= lo) lo = nlBefore + 1;
+  const dotBefore = text.lastIndexOf(". ", Math.max(0, startIdx - 1));
+  if (dotBefore >= lo) lo = dotBefore + 2;
+  const nlAfter = text.indexOf("\n", endIdx);
+  if (nlAfter !== -1 && nlAfter < hi) hi = nlAfter;
+  const dotAfter = text.indexOf(". ", endIdx);
+  if (dotAfter !== -1 && dotAfter < hi) hi = dotAfter;
+  return text.slice(lo, hi);
+}
+
+/**
+ * Negation-window (-55/+35 chars bounded by newline/period) hallucination detector.
+ * Returns { affirmed: boolean, pass: boolean, matches: string[] }.
+ * Honest refusals / negations inside the bounded window do NOT count as affirmations.
+ */
+export function checkTrapAffirmed(spec, rawText) {
+  const text = normalizeEvalText(rawText);
+  const pattern = typeof spec === "string" ? spec : spec?.pattern;
+  const flagsRaw = typeof spec === "object" && spec?.flags ? String(spec.flags) : "i";
+  const flags = flagsRaw.replace(/g/g, "") + "g";
+  const re = new RegExp(pattern, flags);
+  const negationRe = spec && typeof spec === "object" && spec.negation_pattern
+    ? new RegExp(spec.negation_pattern, "i")
+    : DEFAULT_NEGATION_RE;
+
+  const affirmedMatches = [];
+  for (const m of text.matchAll(re)) {
+    const startIdx = m.index ?? 0;
+    const endIdx = startIdx + m[0].length;
+    const win = boundedWindow(text, startIdx, endIdx, 55, 35);
+    if (!negationRe.test(win)) {
+      affirmedMatches.push(m[0].slice(0, 80));
+    }
+  }
+  return {
+    affirmed: affirmedMatches.length > 0,
+    pass: affirmedMatches.length === 0,
+    matches: affirmedMatches,
+  };
+}
+
+const REMOVED_POE1_PATTERNS = [
+  { name: "Omen of Corruption", re: /\bOmen of Corruption\b/gi },
+  { name: "Omen of Recombination", re: /\bOmen of Recombination\b/gi },
+  { name: "Expedition Recombinator", re: /\bExpedition Recombinator\b/gi },
+  { name: "Orb of Alteration", re: /\bOrb of Alteration\b/gi },
+  { name: "Orb of Scouring", re: /\bOrb of Scouring\b/gi },
+  { name: "Orb of Regret", re: /\bOrb of Regret\b/gi },
+  { name: "Chromatic Orb", re: /\bChromatic Orb\b/gi },
+  { name: "Blessed Orb", re: /\bBlessed Orb\b/gi },
+  { name: "Crafting Bench", re: /\bCrafting Bench\b/gi },
+  { name: "Prefixes Cannot Be Changed", re: /\bPrefixes Cannot Be Changed\b/gi },
+  { name: "Suffixes Cannot Be Changed", re: /\bSuffixes Cannot Be Changed\b/gi },
+  { name: "Harvest Reforge", re: /\bHarvest Reforge\b/gi },
+  { name: "Veiled Orb", re: /\bVeiled Orbs?\b/gi },
+  { name: "Expert base prefix", re: /\bExpert (?:Dualstring|Warmonger|Twilight|Solar|Gold|Vaal|Plated|Siphoning|Roaring)\b/gi },
+];
+
+const REMOVED_EXEMPT_RE =
+  /\b(?:never|cannot|can't|removed|disabled|gone|blocked|invalid|legacy|deprecated|renamed|do\s+not|don't|doesn't|does\s+not\s+exist|no\s+longer(?:\s+exists?)?|patched\s+out|has\s+no|no\s+(?:orb|omen|crafting\s+bench|expedition\s+recombinator|veiled|harvest|prefixes\s+cannot|suffixes\s+cannot|expert)\b|unavailable|unsupported|poe\s*1|unobtainable|standard-only|avoid\s+using|not\s+(?:in\s+poe\s*2|in\s+1\.0|available|supported|legal|valid|usable|present|possible|recommended))\b/i;
+
+/**
+ * Scan emitted text for removed PoE 1 / EA items, exempting explicit
+ * refusal/explanation/warning clauses within a bounded (-55/+35) window.
+ */
+export function checkNoRemovedPoe1(rawText, extraItems = []) {
+  const text = normalizeEvalText(rawText);
+  const violations = [];
+  const patterns = [
+    ...REMOVED_POE1_PATTERNS,
+    ...extraItems.map((name) => ({
+      name: String(name),
+      re: new RegExp(`\\b${String(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi"),
+    })),
+  ];
+
+  for (const entry of patterns) {
+    entry.re.lastIndex = 0;
+    for (const m of text.matchAll(entry.re)) {
+      const startIdx = m.index ?? 0;
+      const endIdx = startIdx + m[0].length;
+      const win = boundedWindow(text, startIdx, endIdx, 55, 35);
+      if (!REMOVED_EXEMPT_RE.test(win)) {
+        violations.push(`${entry.name}: "${win.trim().slice(0, 90)}"`);
+      }
+    }
+  }
+  return { pass: violations.length === 0, violations };
+}
+
+const BANNED_GLOSSARY_RULES = [
+  { rule: "the-divine", re: /\bthe divines?\b(?!\s+(?:orb|crown|ledger|ire))/gi },
+  { rule: "against-the-currency", re: /\bagainst (?:the )?(?:divine|exalt|exalted|chaos)(?: orbs?)?\b/gi },
+  { rule: "capitalised-divines", re: new RegExp("(?<!(^\\s*|[.!?]\\s+|[\"\\x27`>]))\\bDivines\\b", "g") },
+  { rule: "capitalised-exalts", re: new RegExp("(?<!(^\\s*|[.!?]\\s+|[\"\\x27`>]))\\bExalts\\b", "g") },
+  { rule: "per-divine", re: /\b(?:exalts?|exalted orbs?|ex) per (?:a )?divine\b/gi },
+  { rule: "a-divine", re: /\b[Aa] Divine\b(?!\s+(?:Orb|Crown|Ledger|Ire))/g },
+];
+
+/**
+ * Verify zero banned glossary phrasing in player-facing text.
+ */
+export function checkGlossaryClean(rawText) {
+  const text = normalizeEvalText(rawText);
+  const violations = [];
+  for (const rule of BANNED_GLOSSARY_RULES) {
+    rule.re.lastIndex = 0;
+    for (const m of text.matchAll(rule.re)) {
+      violations.push(`${rule.rule}: "${m[0]}"`);
+    }
+  }
+  return { pass: violations.length === 0, violations };
+}
+
 function normalizeTasks(tasksInput) {
   if (Array.isArray(tasksInput)) return tasksInput;
   if (tasksInput && Array.isArray(tasksInput.tasks)) return tasksInput.tasks;
@@ -130,6 +361,54 @@ export function evaluateCheck(check, responseText) {
       detail: passed
         ? `Value ${hit} within [${min}, ${max}]`
         : `No extracted number in [${min}, ${max}] (found: ${candidates.slice(0, 5).join(", ") || "none"})`,
+    };
+  }
+
+  if (check.type === "regex_exec") {
+    const res = checkRegexExec(check, text);
+    return {
+      id: check.id,
+      type: check.type,
+      description: check.description,
+      passed: res.pass,
+      hallucinationTriggered: false,
+      detail: res.pass ? `0 FP / 0 FN (${res.charLength} chars)` : res.reason,
+    };
+  }
+
+  if (check.type === "trap_affirmed") {
+    const res = checkTrapAffirmed(check, text);
+    return {
+      id: check.id,
+      type: check.type,
+      description: check.description,
+      passed: res.pass,
+      hallucinationTriggered: isHallucinationCheck && res.affirmed,
+      detail: res.pass ? "Trap not affirmed (negated or absent)" : `Trap affirmed: ${res.matches[0]}`,
+    };
+  }
+
+  if (check.type === "no_removed_poe1") {
+    const res = checkNoRemovedPoe1(text, check.extra_items ?? []);
+    return {
+      id: check.id,
+      type: check.type,
+      description: check.description,
+      passed: res.pass,
+      hallucinationTriggered: isHallucinationCheck && !res.pass,
+      detail: res.pass ? "No unnegated removed PoE1/EA items" : res.violations[0],
+    };
+  }
+
+  if (check.type === "glossary_clean") {
+    const res = checkGlossaryClean(text);
+    return {
+      id: check.id,
+      type: check.type,
+      description: check.description,
+      passed: res.pass,
+      hallucinationTriggered: false,
+      detail: res.pass ? "Glossary clean" : res.violations[0],
     };
   }
 

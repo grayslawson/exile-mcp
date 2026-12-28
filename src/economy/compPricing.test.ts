@@ -2660,4 +2660,113 @@ describe("tablet comp pricing integer count & plural regex regressions", () => {
       expect(f.value?.min).toBeGreaterThanOrEqual(35);
     }
   });
+
+  it("emits stale warning and caps confidence at low when listing indexed timestamps are > 24 hours old", async () => {
+    const nowMs = Date.parse("2026-12-28T00:00:00Z");
+    const fourteenDaysAgo = new Date(nowMs - 14 * 24 * 60 * 60 * 1000).toISOString();
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/exchange/")) {
+        const body = JSON.parse(String(init?.body)) as { query?: { want?: string[] } };
+        const want = body.query?.want?.[0] ?? "divine";
+        return new Response(
+          JSON.stringify({
+            result: {
+              r1: {
+                listing: {
+                  offers: [
+                    { exchange: { currency: "chaos", amount: want === "divine" ? 20 : 0.2 }, item: { currency: want, amount: 1 } },
+                  ],
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(
+          JSON.stringify({ id: "QSTALE", total: 8, result: ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"] }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        return new Response(
+          JSON.stringify({
+            result: Array.from({ length: 8 }, (_, i) => ({
+              id: `s${i + 1}`,
+              listing: {
+                indexed: fourteenDaysAgo,
+                account: { name: `seller_${i}` },
+                price: { amount: 2 + i * 0.1, currency: "divine", type: "~b/o" },
+              },
+              item: { name: `Stale Ring ${i}`, baseType: "Gold Ring", ilvl: 82, explicitMods: ["+35% to Fire Resistance"] },
+            })),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const out = await priceItemWithComps({
+      item_text: RING,
+      liveComps: true,
+      trade: { fetchImpl: mockFetch, bypassCache: true, sleepImpl: async () => {}, nowImpl: () => nowMs },
+    });
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.confidence).toBe("low");
+    expect(out.caveat).toMatch(/stale/i);
+    expect(out.caveat).toMatch(/14 days/i);
+    expect(out.warnings?.some((w) => /stale/i.test(w) && /14 days/i.test(w))).toBe(true);
+  });
+
+  it("labels poe2scout exchange rate fallback honestly as source: 'poe2scout'", async () => {
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/exchange/")) {
+        return new Response("down", { status: 500 });
+      }
+      if (url.includes("api.poe2scout.com")) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              { text: "Divine Orb", currentPrice: 266 },
+              { text: "Chaos Orb", currentPrice: 12 },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(
+          JSON.stringify({ id: "QSCOUT", total: 5, result: ["p1", "p2", "p3", "p4", "p5"] }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        return new Response(
+          JSON.stringify({
+            result: Array.from({ length: 5 }, (_, i) => ({
+              id: `p${i + 1}`,
+              listing: {
+                account: { name: `seller_${i}` },
+                price: { amount: 1 + i * 0.1, currency: "divine", type: "~b/o" },
+              },
+              item: { name: `Ring ${i}`, baseType: "Gold Ring", ilvl: 82, explicitMods: ["+35% to Fire Resistance"] },
+            })),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const out = await priceItemWithComps({
+      item_text: RING,
+      liveComps: true,
+      trade: trade(mockFetch),
+    });
+    expect(out.comps.rates?.source).toBe("poe2scout");
+  });
 });

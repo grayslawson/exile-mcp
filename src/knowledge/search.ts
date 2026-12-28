@@ -187,14 +187,44 @@ function stemToken(token: string): string {
   return res;
 }
 
-function toTokenAndStemSets(tokens: string[]): { exact: Set<string>; stems: Set<string> } {
-  const exact = new Set<string>();
-  const stems = new Set<string>();
+// Bit layout for IndexedEntry.flags (Map<string, number>):
+// Exact token matches occupy bits 0..6; stemmed token matches occupy bits 7..13.
+const BIT_ID_EXACT = 1 << 0;
+const BIT_TOPIC_EXACT = 1 << 1;
+const BIT_KW_SINGLE_EXACT = 1 << 2;
+const BIT_KW_PART_EXACT = 1 << 3;
+const BIT_CAT_EXACT = 1 << 4;
+const BIT_SUM_EXACT = 1 << 5;
+const BIT_BODY_EXACT = 1 << 6;
+
+const BIT_ID_STEM = 1 << 7;
+const BIT_TOPIC_STEM = 1 << 8;
+const BIT_KW_SINGLE_STEM = 1 << 9;
+const BIT_KW_PART_STEM = 1 << 10;
+const BIT_CAT_STEM = 1 << 11;
+const BIT_SUM_STEM = 1 << 12;
+const BIT_BODY_STEM = 1 << 13;
+
+const ALL_STEM_BITS =
+  BIT_ID_STEM |
+  BIT_TOPIC_STEM |
+  BIT_KW_SINGLE_STEM |
+  BIT_KW_PART_STEM |
+  BIT_CAT_STEM |
+  BIT_SUM_STEM |
+  BIT_BODY_STEM;
+
+function addTokenFlags(
+  flags: Map<string, number>,
+  tokens: readonly string[],
+  exactBit: number,
+  stemBit: number,
+): void {
   for (const t of tokens) {
-    exact.add(t);
-    stems.add(stemToken(t));
+    flags.set(t, (flags.get(t) ?? 0) | exactBit);
+    const s = stemToken(t);
+    flags.set(s, (flags.get(s) ?? 0) | stemBit);
   }
-  return { exact, stems };
 }
 
 interface MultiWordKeywordIndex {
@@ -208,47 +238,34 @@ interface IndexedEntry {
   entry: MechanicEntry;
   paddedId: string;
   paddedSpacedId: string;
-  idExact: Set<string>;
-  idStems: Set<string>;
-  topicExact: Set<string>;
-  topicStems: Set<string>;
-  keywordSingleExact: Set<string>;
-  keywordSingleStems: Set<string>;
-  keywordPartExact: Set<string>;
-  keywordPartStems: Set<string>;
+  /** Compact single-map token/stem field bitmask (replaces 15 Set<string> allocations per entry). */
+  flags: Map<string, number>;
   multiWordKeywords: MultiWordKeywordIndex[];
-  categoryExact: Set<string>;
-  categoryStems: Set<string>;
-  summaryExact: Set<string>;
-  summaryStems: Set<string>;
-  bodyExact: Set<string>;
-  bodyStems: Set<string>;
-  allStems: Set<string>;
 }
 
 function indexEntry(entry: MechanicEntry): IndexedEntry {
-  const idTokens = [
-    ...tokenize(entry.id, { splitHyphens: true }),
-    ...tokenize(entry.id, { splitHyphens: false }),
-  ];
-  const idSets = toTokenAndStemSets(idTokens);
-  const topicSets = toTokenAndStemSets(tokenize(entry.topic));
-  const categorySets = toTokenAndStemSets(tokenize(entry.category));
-  const summarySets = toTokenAndStemSets(tokenize(entry.summary));
-  const bodySets = toTokenAndStemSets(tokenize([...entry.rules, ...entry.poe1Traps].join(" ")));
+  const flags = new Map<string, number>();
+  addTokenFlags(flags, tokenize(entry.id, { splitHyphens: true }), BIT_ID_EXACT, BIT_ID_STEM);
+  addTokenFlags(flags, tokenize(entry.id, { splitHyphens: false }), BIT_ID_EXACT, BIT_ID_STEM);
+  addTokenFlags(flags, tokenize(entry.topic), BIT_TOPIC_EXACT, BIT_TOPIC_STEM);
+  addTokenFlags(flags, tokenize(entry.category), BIT_CAT_EXACT, BIT_CAT_STEM);
+  addTokenFlags(flags, tokenize(entry.summary), BIT_SUM_EXACT, BIT_SUM_STEM);
+  addTokenFlags(
+    flags,
+    tokenize([...entry.rules, ...entry.poe1Traps].join(" ")),
+    BIT_BODY_EXACT,
+    BIT_BODY_STEM,
+  );
 
-  const keywordSingleExact = new Set<string>();
-  const keywordSingleStems = new Set<string>();
-  const keywordPartExact = new Set<string>();
-  const keywordPartStems = new Set<string>();
   const multiWordKeywords: MultiWordKeywordIndex[] = [];
 
   for (const kw of [...entry.keywords, ...(entry.aliases ?? [])]) {
     const kwTokens = tokenize(kw);
     if (kwTokens.length === 1) {
       const only = kwTokens[0]!;
-      keywordSingleExact.add(only);
-      keywordSingleStems.add(stemToken(only));
+      flags.set(only, (flags.get(only) ?? 0) | BIT_KW_SINGLE_EXACT);
+      const s = stemToken(only);
+      flags.set(s, (flags.get(s) ?? 0) | BIT_KW_SINGLE_STEM);
     } else if (kwTokens.length > 1) {
       const phrase = normalizePhrase(kw);
       const contentStems = kwTokens
@@ -264,42 +281,19 @@ function indexEntry(entry: MechanicEntry): IndexedEntry {
       }
       for (const part of kwTokens) {
         if (STOPWORDS.has(part)) continue;
-        keywordPartExact.add(part);
-        keywordPartStems.add(stemToken(part));
+        flags.set(part, (flags.get(part) ?? 0) | BIT_KW_PART_EXACT);
+        const s = stemToken(part);
+        flags.set(s, (flags.get(s) ?? 0) | BIT_KW_PART_STEM);
       }
     }
   }
-
-  const allStems = new Set<string>([
-    ...idSets.stems,
-    ...topicSets.stems,
-    ...keywordSingleStems,
-    ...keywordPartStems,
-    ...categorySets.stems,
-    ...summarySets.stems,
-    ...bodySets.stems,
-  ]);
 
   return {
     entry,
     paddedId: ` ${entry.id} `,
     paddedSpacedId: ` ${entry.id.replace(/-/g, " ")} `,
-    idExact: idSets.exact,
-    idStems: idSets.stems,
-    topicExact: topicSets.exact,
-    topicStems: topicSets.stems,
-    keywordSingleExact,
-    keywordSingleStems,
-    keywordPartExact,
-    keywordPartStems,
+    flags,
     multiWordKeywords,
-    categoryExact: categorySets.exact,
-    categoryStems: categorySets.stems,
-    summaryExact: summarySets.exact,
-    summaryStems: summarySets.stems,
-    bodyExact: bodySets.exact,
-    bodyStems: bodySets.stems,
-    allStems,
   };
 }
 
@@ -350,7 +344,8 @@ function hand(): HandIndex {
   const pool: IndexedEntry[] = ALL_HAND_MECHANICS.map(indexEntry);
   const stems = new Map<string, number>();
   for (const idx of pool) {
-    for (const s of idx.allStems) {
+    for (const [s, mask] of idx.flags) {
+      if ((mask & ALL_STEM_BITS) === 0) continue;
       stems.set(s, (stems.get(s) ?? 0) + 1);
     }
   }
@@ -440,7 +435,8 @@ function generated(): GeneratedIndex {
       poolByCategory = buildCategoryBuckets(pool);
       stemToEntries = new Map<string, IndexedEntry[]>();
       for (const idx of pool) {
-        for (const stem of idx.allStems) {
+        for (const [stem, mask] of idx.flags) {
+          if ((mask & ALL_STEM_BITS) === 0) continue;
           let list = stemToEntries.get(stem);
           if (!list) {
             list = [];
@@ -663,49 +659,51 @@ function scoreIndexedEntry(idx: IndexedEntry, prepared: PreparedClause): ScoredM
 
   // Per-token field-weighted + IDF scoring
   for (const { token: t, stem: s, idf: w } of tokens) {
+    const exactMask = idx.flags.get(t) ?? 0;
+    const stemMask = s === t ? exactMask : (idx.flags.get(s) ?? 0);
     let tokenScore = 0;
     let tokenStrong = false;
 
-    if (idx.idExact.has(t)) {
+    if (exactMask & BIT_ID_EXACT) {
       tokenScore += 4.5 * w;
       tokenStrong = true;
-    } else if (idx.idStems.has(s)) {
+    } else if (stemMask & BIT_ID_STEM) {
       tokenScore += 3.6 * w;
       tokenStrong = true;
     }
 
-    if (idx.topicExact.has(t)) {
+    if (exactMask & BIT_TOPIC_EXACT) {
       tokenScore += 4.0 * w;
       tokenStrong = true;
-    } else if (idx.topicStems.has(s)) {
+    } else if (stemMask & BIT_TOPIC_STEM) {
       tokenScore += 3.2 * w;
       tokenStrong = true;
     }
 
-    if (idx.keywordSingleExact.has(t)) {
+    if (exactMask & BIT_KW_SINGLE_EXACT) {
       tokenScore += 4.5 * w;
       tokenStrong = true;
-    } else if (idx.keywordSingleStems.has(s)) {
+    } else if (stemMask & BIT_KW_SINGLE_STEM) {
       tokenScore += 3.4 * w;
       tokenStrong = true;
-    } else if (idx.keywordPartExact.has(t)) {
+    } else if (exactMask & BIT_KW_PART_EXACT) {
       tokenScore += 2.8 * w;
       tokenStrong = true;
     }
 
-    if (idx.categoryExact.has(t) || idx.categoryStems.has(s)) {
+    if ((exactMask & BIT_CAT_EXACT) || (stemMask & BIT_CAT_STEM)) {
       tokenScore += 1.2 * w;
     }
 
-    if (idx.summaryExact.has(t)) {
+    if (exactMask & BIT_SUM_EXACT) {
       tokenScore += 0.9 * w;
-    } else if (idx.summaryStems.has(s)) {
+    } else if (stemMask & BIT_SUM_STEM) {
       tokenScore += 0.7 * w;
     }
 
-    if (idx.bodyExact.has(t)) {
+    if (exactMask & BIT_BODY_EXACT) {
       tokenScore += 0.4 * w;
-    } else if (idx.bodyStems.has(s)) {
+    } else if (stemMask & BIT_BODY_STEM) {
       tokenScore += 0.3 * w;
     }
 

@@ -60,14 +60,14 @@ const docEntries = Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].ord
           <div class="kpi-note">10 core + progressive disclosure modules</div>
         </div>
         <div class="kpi-card crimson">
-          <div class="kpi-label">Player Benchmark</div>
-          <div class="kpi-val">30 / 30</div>
-          <div class="kpi-note">Verified offline against real Trade2 fixtures</div>
+          <div class="kpi-label">1.0.1 Verified Suites</div>
+          <div class="kpi-val">20 / 20 H2H</div>
+          <div class="kpi-note">113/113 Universal · 65/65 Player · 5 ms warm p50</div>
         </div>
         <div class="kpi-card jade">
-          <div class="kpi-label">Honesty Guarantee</div>
-          <div class="kpi-val">0 Fake Prices</div>
-          <div class="kpi-note">Explicit fallback labels &amp; live comp URLs</div>
+          <div class="kpi-label">Clean-Room MIT GameDB</div>
+          <div class="kpi-val">516.9 KB</div>
+          <div class="kpi-note">914 keywords · 1,246 gems · 642 Spectres · 0 deps</div>
         </div>
         <div class="kpi-card teal">
           <div class="kpi-label">Field Manuals</div>
@@ -89,7 +89,7 @@ const docEntries = Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].ord
             Seven live recordings of mid-craft keeper saves, Trade2 comp receipts, 0-FP waystone regex compilation, and GeForce NOW overlay mode.
           </p>
         </div>
-        <a class="btn btn-ghost" href={href('bench/')}>View 30/30 Bench Scorecard →</a>
+        <a class="btn btn-ghost" href={href('bench/')}>View 1.0.1 Benchmark Suite →</a>
       </div>
 
       <div class="theater reveal">
@@ -128,6 +128,248 @@ const docEntries = Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].ord
               <span class="playlist-tool">{demo.tool}</span>
             </button>
           ))}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PoE 2 1.0.1 Verified Benchmarks & Data Engine -->
+  <section class="sec" id="benchmarks">
+    <div class="container">
+      <div class="sec-head reveal">
+        <div>
+          <div class="sec-eyebrow">Verified PoE 2 1.0.1 Benchmarks · 100% Anonymized</div>
+          <h2 class="sec-title">Head-to-Head Results &amp; Clean-Room Engine</h2>
+          <p class="sec-lead">
+            Tested across 113 universal cases, 65 player tasks, and 20 tool-agnostic live PoE 2 <code>1.0.1</code> prompts against six anonymized MCP &amp; CLI peers. Zero runtime npm deps. MIT licensed.
+          </p>
+        </div>
+        <a class="btn btn-ghost" href={href('bench/')}>Open Full Benchmark Scorecard →</a>
+      </div>
+
+      <!-- 3-Suite Summary Strip -->
+      <div class="kpi-grid reveal" style="margin-bottom:1.5rem;">
+        <div class="kpi-card">
+          <div class="kpi-label">Universal 4-Facet Suite</div>
+          <div class="kpi-val">113 / 113 (100%)</div>
+          <div class="kpi-note">Knowledge 35/35 · System 25/25 · Synthetic 53/53 · Perf Grade A 7/7 · 1.04 ms warm p50 · 1,040 RPS · 100% Glama A</div>
+        </div>
+        <div class="kpi-card teal">
+          <div class="kpi-label">65-Task Player Suite</div>
+          <div class="kpi-val">65 / 65 (100%)</div>
+          <div class="kpi-note">50/50 Core · 15/15 Frontier · 268 ms cold probe · 0 fake prices</div>
+        </div>
+        <div class="kpi-card jade">
+          <div class="kpi-label">Anonymized 7-Tool Live H2H</div>
+          <div class="kpi-val">20 / 20 (100%)</div>
+          <div class="kpi-note">Overall &amp; in-scope · 5 ms warm median · 391 ms cold · 4.0k / 21.0k schema tok</div>
+        </div>
+      </div>
+
+      <!-- Anonymized 7-Tool Live H2H Table -->
+      <div class="h2h-card reveal">
+        <div class="h2h-head">
+          <div>
+            <h3>Anonymized 7-Tool Live Head-to-Head (20 PoE 2 1.0.1 Tasks)</h3>
+            <p>All peer names, repositories, and author handles are redacted. Scope-limited tools show both overall and in-scope scores.</p>
+          </div>
+          <span class="pill jade">MIT · 0 Runtime Deps</span>
+        </div>
+        <div class="h2h-scroll">
+          <table class="h2h-table">
+            <thead>
+              <tr>
+                <th>Tool (Anonymized)</th>
+                <th>Overall</th>
+                <th>In-Scope</th>
+                <th class="num">Warm p50</th>
+                <th class="num">Schema Tok</th>
+                <th class="num">Cold Start</th>
+                <th>License</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="h2h-row-self">
+                <td>
+                  <strong>exile-mcp</strong>
+                  <span class="h2h-sub">TypeScript · 68 tools / 10 core · 0 deps</span>
+                </td>
+                <td>
+                  <div class="h2h-bar-wrap">
+                    <span class="h2h-bar"><span class="h2h-bar-fill self" style="width:100%;"></span></span>
+                    <strong>20/20 (100%)</strong>
+                  </div>
+                </td>
+                <td>20/20 (100%)</td>
+                <td class="num"><strong>5 ms</strong></td>
+                <td class="num">4.0k / 21.0k</td>
+                <td class="num">391 ms</td>
+                <td><span class="pill jade">MIT</span></td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>Peer A — Full-Stack Python MCP</strong>
+                  <span class="h2h-sub">GPL-3.0 · 64 tools / 6 core</span>
+                </td>
+                <td>
+                  <div class="h2h-bar-wrap">
+                    <span class="h2h-bar"><span class="h2h-bar-fill" style="width:90%;"></span></span>
+                    <span>18/20 (90%)</span>
+                  </div>
+                </td>
+                <td>18/20 (90%)</td>
+                <td class="num">173 ms</td>
+                <td class="num">1.7k / 10.2k</td>
+                <td class="num">152 ms</td>
+                <td><span class="h2h-lic">GPL-3.0</span></td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>Peer B — Headless PoB2 CLI</strong>
+                  <span class="h2h-sub">GPL-3.0 · Standalone CLI</span>
+                </td>
+                <td>
+                  <div class="h2h-bar-wrap">
+                    <span class="h2h-bar"><span class="h2h-bar-fill" style="width:80%;"></span></span>
+                    <span>16/20 (80%)</span>
+                  </div>
+                </td>
+                <td>16/19 (84.2%)</td>
+                <td class="num">372 ms</td>
+                <td class="num">0 tok</td>
+                <td class="num">99 ms</td>
+                <td><span class="h2h-lic">GPL-3.0</span></td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>Peer C — Offline Game-DB MCP</strong>
+                  <span class="h2h-sub">MIT · Python · 28 tools</span>
+                </td>
+                <td>
+                  <div class="h2h-bar-wrap">
+                    <span class="h2h-bar"><span class="h2h-bar-fill" style="width:55%;"></span></span>
+                    <span>11/20 (55%)</span>
+                  </div>
+                </td>
+                <td>11/13 (84.6%)</td>
+                <td class="num">2 ms</td>
+                <td class="num">6.4k</td>
+                <td class="num">133 ms</td>
+                <td><span class="h2h-lic">MIT</span></td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>Peer D — Desktop Companion MCP</strong>
+                  <span class="h2h-sub">MIT · Python · 18 tools</span>
+                </td>
+                <td>
+                  <div class="h2h-bar-wrap">
+                    <span class="h2h-bar"><span class="h2h-bar-fill" style="width:50%;"></span></span>
+                    <span>10/20 (50%)</span>
+                  </div>
+                </td>
+                <td>10/14 (71.4%)</td>
+                <td class="num">634 ms</td>
+                <td class="num">12.5k</td>
+                <td class="num">1,006 ms</td>
+                <td><span class="h2h-lic">MIT</span></td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>Peer E — Live-API Node MCP</strong>
+                  <span class="h2h-sub">MIT · Node.js · 13 tools</span>
+                </td>
+                <td>
+                  <div class="h2h-bar-wrap">
+                    <span class="h2h-bar"><span class="h2h-bar-fill" style="width:35%;"></span></span>
+                    <span>7/20 (35%)</span>
+                  </div>
+                </td>
+                <td>7/12 (58.3%)</td>
+                <td class="num">608 ms</td>
+                <td class="num">4.9k</td>
+                <td class="num">570 ms</td>
+                <td><span class="h2h-lic">MIT</span></td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>Peer F — Market-Only Node MCP</strong>
+                  <span class="h2h-sub">MIT · Node.js · 11 tools</span>
+                </td>
+                <td>
+                  <div class="h2h-bar-wrap">
+                    <span class="h2h-bar"><span class="h2h-bar-fill" style="width:5%;"></span></span>
+                    <span>1/20 (5%)</span>
+                  </div>
+                </td>
+                <td>1/1 (100%)</td>
+                <td class="num">426 ms</td>
+                <td class="num">1.1k</td>
+                <td class="num">223 ms</td>
+                <td><span class="h2h-lic">MIT</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="h2h-foot">
+          Also tracked: <strong>5 Popular Non-MCP Desktop Overlays</strong> (<em>GUI/Hotkey scoped, not scored as 0%</em>).
+        </div>
+      </div>
+
+      <!-- Honest Tradeoffs Callout -->
+      <div class="honest-box reveal">
+        <div class="honest-label">Honesty Note · Where Peers Still Lead</div>
+        <p>
+          We win on coverage (<strong>20/20 live H2H</strong>, <strong>113/113 Universal</strong>, <strong>65/65 Player</strong>), warm latency (<strong>5 ms</strong> median vs. 173–634 ms for full-stack/live peers), zero runtime dependencies, and MIT licensing — but peers still beat us on three axes:
+        </p>
+        <div class="honest-grid">
+          <div>
+            <strong>Schema token tax</strong>
+            <span><code>exile-mcp</code> uses <code>4.0k / 21.0k</code> tok (core / full) with 100% Glama A descriptions; Peer A is leaner at <code>1.7k / 10.2k</code>, Peer F at <code>1.1k</code>, and Peer B CLI costs <code>0</code> tok.</span>
+          </div>
+          <div>
+            <strong>Cold start &amp; DB lookup floor</strong>
+            <span>Our cold start is <code>391 ms</code> (<code>268 ms</code> probe); Peer B (<code>99 ms</code>), Peer C (<code>133 ms</code>), Peer A (<code>152 ms</code>), and Peer F (<code>223 ms</code>) start faster. Peer C also edges our warm median (<code>2 ms</code> vs. <code>5 ms</code>) on pure offline DB reads.</span>
+          </div>
+          <div>
+            <strong>Crafting MDP payload size</strong>
+            <span>Full Bellman SSP plans, bailout trees, and Monte Carlo quantiles produce larger JSON responses than terse lookup tools — use <code>core</code> profile and targeted queries to keep agent context lean.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Clean-Room MIT GameDB & Passive Tree Graph Engine -->
+      <div class="engine-grid reveal">
+        <div class="engine-card">
+          <div class="fm-card-meta">
+            <span class="pill jade">Clean-Room MIT</span>
+            <span class="mono" style="font-size:0.74rem;color:var(--jade);">516.9 KB Pack</span>
+          </div>
+          <h3>Expanded Clean-Room MIT GameDB</h3>
+          <p>Self-contained PoE 2 <code>1.0.1</code> data pack shipped under MIT — zero scraping at runtime, instant offline lookups, zero external dependencies.</p>
+          <div class="engine-stats">
+            <div><strong>914</strong><span>Official keywords</span></div>
+            <div><strong>26</strong><span>Ascendancies</span></div>
+            <div><strong>1,246</strong><span>Gems (lv 1–30)</span></div>
+            <div><strong>642</strong><span>Spectres</span></div>
+            <div><strong>1,613</strong><span>Extended mods</span></div>
+            <div><strong>959</strong><span>Anoints</span></div>
+          </div>
+        </div>
+
+        <div class="engine-card">
+          <div class="fm-card-meta">
+            <span class="pill teal">Graph Engine</span>
+            <span class="mono" style="font-size:0.74rem;color:var(--teal);">Deterministic</span>
+          </div>
+          <h3>Passive Tree Graph Engine</h3>
+          <p>Built directly on the bundled PoE 2 <code>1.0.1</code> passive tree topology for exact point-budget routing and jewel value scans without hand-waving.</p>
+          <div class="fm-chip-row" style="margin-top:0.75rem;">
+            <span class="fm-chip">Shortest-Path BFS</span>
+            <span class="fm-chip">Multi-Target Steiner</span>
+            <span class="fm-chip">Build Branching</span>
+            <span class="fm-chip">Jewel Socket Radius</span>
+          </div>
         </div>
       </div>
     </div>
@@ -247,14 +489,14 @@ const docEntries = Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].ord
         <a class="fm-card tool-card" href={href('bench/')}>
           <div class="fm-card-body">
             <div class="fm-card-meta">
-              <span class="pill jade">30 / 30 Passed</span>
-              <span class="mono" style="font-size:0.74rem;color:var(--jade);">Telemetry</span>
+              <span class="pill jade">113/113 · 20/20 H2H</span>
+              <span class="mono" style="font-size:0.74rem;color:var(--jade);">1.0.1 Telemetry</span>
             </div>
-            <h3>Player-Question Benchmark Explorer</h3>
-            <p>Inspect every question, latency distribution, token cost, and honesty refusal in the 30-question PoE 2 player benchmark corpus.</p>
+            <h3>PoE 2 1.0.1 Benchmark Explorer</h3>
+            <p>Inspect Universal 113/113, Player 65/65, Anonymized 7-Tool Live H2H tradeoffs, and the filterable 30-question offline honesty drilldown.</p>
             <div class="fm-chip-row">
-              <span class="fm-chip">6 Benchmark Charts</span>
-              <span class="fm-chip">Raw Receipts</span>
+              <span class="fm-chip">Live H2H Matrix</span>
+              <span class="fm-chip">Where Peers Lead</span>
             </div>
           </div>
         </a>
@@ -546,6 +788,213 @@ const docEntries = Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].ord
   .doc-tile p {
     margin: 0;
     font-size: 0.84rem;
+    color: var(--ash);
+  }
+
+  /* 1.0.1 Benchmarks & Clean-Room Engine */
+  .h2h-card {
+    background: linear-gradient(180deg, rgba(18, 20, 30, 0.92) 0%, rgba(12, 13, 21, 0.96) 100%);
+    border: 1px solid var(--seam);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    margin-bottom: 1.25rem;
+  }
+  .h2h-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 1.2rem 1.35rem;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .h2h-head h3 {
+    font-family: var(--font-display);
+    font-size: 1.12rem;
+    margin: 0 0 0.25rem;
+    color: var(--parchment);
+  }
+  .h2h-head p {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--ash);
+  }
+  .h2h-scroll {
+    overflow-x: auto;
+  }
+  .h2h-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    min-width: 780px;
+  }
+  .h2h-table th,
+  .h2h-table td {
+    padding: 0.78rem 1rem;
+    border-bottom: 1px solid var(--hairline);
+    text-align: left;
+    vertical-align: middle;
+  }
+  .h2h-table th {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ash);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .h2h-table th.num,
+  .h2h-table td.num {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .h2h-table td strong {
+    color: var(--parchment);
+  }
+  .h2h-row-self {
+    background: linear-gradient(90deg, rgba(88, 214, 163, 0.1), rgba(214, 173, 96, 0.05) 65%, transparent);
+  }
+  .h2h-row-self td:first-child {
+    box-shadow: inset 3px 0 0 var(--jade);
+  }
+  .h2h-sub {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ash);
+    margin-top: 0.15rem;
+  }
+  .h2h-bar-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+  .h2h-bar {
+    width: 84px;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    flex: none;
+  }
+  .h2h-bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--gold), var(--gold-bright));
+  }
+  .h2h-bar-fill.self {
+    background: linear-gradient(90deg, var(--teal), var(--jade));
+  }
+  .h2h-lic {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    padding: 0.18rem 0.5rem;
+    border-radius: 6px;
+    border: 1px solid var(--hairline-strong);
+    color: var(--parchment-dim);
+  }
+  .h2h-foot {
+    padding: 0.8rem 1.35rem;
+    font-size: 0.82rem;
+    color: var(--ash);
+    background: rgba(255, 255, 255, 0.015);
+  }
+
+  .honest-box {
+    border: 1px solid var(--seam-bright);
+    border-left: 3px solid var(--gold-bright);
+    border-radius: var(--radius);
+    background: linear-gradient(135deg, rgba(214, 173, 96, 0.08), rgba(16, 17, 26, 0.92));
+    padding: 1.25rem 1.35rem;
+    margin-bottom: 1.25rem;
+  }
+  .honest-label {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--gold-bright);
+    font-weight: 700;
+    margin-bottom: 0.45rem;
+  }
+  .honest-box > p {
+    margin: 0 0 0.9rem;
+    font-size: 0.9rem;
+    color: var(--parchment-dim);
+  }
+  .honest-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 0.85rem;
+  }
+  .honest-grid > div {
+    padding: 0.8rem 0.95rem;
+    border-radius: var(--radius-sm);
+    background: rgba(8, 8, 14, 0.55);
+    border: 1px solid var(--hairline);
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .honest-grid strong {
+    font-size: 0.85rem;
+    color: var(--parchment);
+  }
+  .honest-grid span {
+    font-size: 0.8rem;
+    color: var(--ash);
+    line-height: 1.5;
+  }
+
+  .engine-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1.25rem;
+  }
+  .engine-card {
+    padding: 1.3rem 1.35rem;
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, rgba(23, 25, 38, 0.88) 0%, rgba(15, 16, 25, 0.96) 100%);
+    border: 1px solid var(--hairline-strong);
+  }
+  .engine-card h3 {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    margin: 0.65rem 0 0.45rem;
+    color: var(--parchment);
+  }
+  .engine-card p {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--ash);
+  }
+  .engine-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.65rem;
+    margin-top: 1rem;
+  }
+  .engine-stats > div {
+    padding: 0.6rem 0.7rem;
+    border-radius: var(--radius-sm);
+    background: rgba(8, 8, 14, 0.6);
+    border: 1px solid var(--hairline);
+    display: flex;
+    flex-direction: column;
+  }
+  .engine-stats strong {
+    font-family: var(--font-mono);
+    font-size: 1.05rem;
+    color: var(--jade);
+  }
+  .engine-stats span {
+    font-size: 0.72rem;
     color: var(--ash);
   }
 

@@ -19,10 +19,10 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
       build_preset: "cold_freeze",
       poe2_re_compatible: true,
     });
-    expect(res.regex).toBe('"!hr|r el|f m|% ma|emp|a ch"');
+    expect(res.regex).toBe('"!hre|r el|f m|% ma|emp|a ch"');
     expect(res.regex.startsWith('"!')).toBe(true);
     expect(res.regex).not.toMatch(/!"/);
-    expect(res.char_length).toBe(28);
+    expect(res.char_length).toBe(29);
     expect(res.max_chars).toBe(50);
     expect(res.within_client_limit).toBe(true);
     expect(res.false_positives).toBe(0);
@@ -46,14 +46,14 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
 
   it("produces exact poe2.re-equivalent tokens for all 9 core hazard mods", () => {
     const cases: Array<[string, string]> = [
-      ["Ailment Threshold", "hr"],
+      ["Ailment Threshold", "hre"],
       ["Ele Res", "r el"],
       ["Extra ES", "f m"],
       ["Minus Max Res", "% ma"],
       ["Temporal Chains", "emp"],
       ["Extra Chaos", "a ch"],
       ["Less Recovery", "f l"],
-      ["Burning Ground", "gn"],
+      ["Burning Ground", "nited"],
       ["Cooldown Recovery", "wn"],
     ];
 
@@ -75,8 +75,8 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
       exclude: cases.map(([term]) => term),
       poe2_re_compatible: true,
     });
-    expect(combined.regex).toBe('"!hr|r el|f m|% ma|emp|a ch|f l|gn|wn"');
-    expect(combined.char_length).toBe(38);
+    expect(combined.regex).toBe('"!hre|r el|f m|% ma|emp|a ch|f l|nited|wn"');
+    expect(combined.char_length).toBe(42);
     expect(combined.char_length).toBeLessThanOrEqual(50);
     expect(combined.false_positives).toBe(0);
     expect(combined.false_negatives).toBe(0);
@@ -306,6 +306,202 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
     for (const omitted of res.omitted_clauses) {
       expect(res.warnings.some((w) => w.includes(omitted)), `warning must name omitted clause ${omitted}`).toBe(true);
     }
+  });
+
+  it("compiles non-empty vendor regexes from wanted_mods, include, and build_preset within 50 chars", () => {
+    const wanted = compilePoe2Regex({
+      domain: "vendor",
+      wanted_mods: ["Movement Speed", "maximum Life"],
+      max_chars: 50,
+    });
+    expect(wanted.regex.length).toBeGreaterThan(0);
+    expect(wanted.char_length).toBeLessThanOrEqual(50);
+    expect(wanted.within_client_limit).toBe(true);
+
+    const goodBoots = "Item Class: Boots\nRarity: Rare\n25% increased Movement Speed\n+72 to maximum Life";
+    const goodLifeOnly = "Item Class: Rings\nRarity: Magic\n+55 to maximum Life";
+    const trashItem = "Item Class: Boots\nRarity: Normal\nQuality: +20%";
+    expect(diagnosePoe2Regex(wanted.regex, [goodBoots]).matched).toBe(true);
+    expect(diagnosePoe2Regex(wanted.regex, [goodLifeOnly]).matched).toBe(true);
+    expect(diagnosePoe2Regex(wanted.regex, [trashItem]).matched).toBe(false);
+
+    const withInclude = compilePoe2Regex({
+      domain: "vendor",
+      include: ["Movement Speed", "Resistance"],
+      max_chars: 50,
+    });
+    expect(withInclude.regex.length).toBeGreaterThan(0);
+    expect(withInclude.char_length).toBeLessThanOrEqual(50);
+    expect(diagnosePoe2Regex(withInclude.regex, [
+      "Item Class: Boots\nRarity: Rare\n20% increased Movement Speed\n+31% to Fire Resistance",
+    ]).matched).toBe(true);
+    expect(diagnosePoe2Regex(withInclude.regex, [trashItem]).matched).toBe(false);
+
+    const many = compilePoe2Regex({
+      domain: "vendor",
+      wanted_mods: ["Movement Speed", "maximum Life", "Resistance", "+1 to Level", "Spirit", "Rarity"],
+      max_chars: 50,
+    });
+    expect(many.regex.length).toBeGreaterThan(0);
+    expect(many.char_length).toBeLessThanOrEqual(50);
+    expect(many.omitted_clauses.length).toBeGreaterThanOrEqual(1);
+    expect(many.warnings.some((w) => w.includes("Rarity"))).toBe(true);
+
+    const preset = compilePoe2Regex({
+      domain: "vendor",
+      build_preset: "es_ci",
+      max_chars: 50,
+    });
+    expect(preset.regex.length).toBeGreaterThan(0);
+    expect(preset.char_length).toBeLessThanOrEqual(50);
+    expect(diagnosePoe2Regex(preset.regex, [
+      "Item Class: Body Armours\nRarity: Rare\n+95 to maximum Energy Shield\n+30% to Cold Resistance\n20% increased Movement Speed",
+    ]).matched).toBe(true);
+  });
+
+  it("never collides hazard tokens with benign PoE 2 words, notes, or built-in shrines", () => {
+    const benignStrings = [
+      "Notes of the Vaal",
+      "Notes of Chaos",
+      "Area contains built-in shrines",
+      "notes",
+      "built",
+      "lightning",
+      "ignite",
+      "energy",
+      "shield",
+      "shrines",
+      "chaos",
+      "physical",
+      "elemental",
+      "quantity",
+      "rarity",
+      "pack",
+      "size",
+      "monsters",
+      "players",
+      "area",
+      "contains",
+      "increased",
+      "more",
+      "damage",
+      "life",
+      "mana",
+      "speed",
+      "crit",
+      "stun",
+    ];
+
+    // Specifically verify ele_pen, stun_buildup, ailment_threshold, ignited_ground
+    const elePen = compilePoe2Regex({ domain: "waystone", exclude: ["ele_pen"], max_chars: 50 });
+    const elePenRe = new RegExp(elePen.regex.slice(2, -1), "i");
+    expect(elePenRe.test("Monster Damage Penetrates 15% Elemental Resistances")).toBe(true);
+    expect(elePenRe.test("Notes of the Vaal")).toBe(false);
+    expect(elePenRe.test("Notes of Chaos")).toBe(false);
+    expect(elePen.regex).toContain("tes"); // stays compatible with substring checks via "ates"
+    expect(elePen.regex).not.toBe('"!tes"');
+
+    const stunBuildup = compilePoe2Regex({ domain: "waystone", exclude: ["stun_buildup"], max_chars: 50 });
+    const stunRe = new RegExp(stunBuildup.regex.slice(2, -1), "i");
+    expect(stunRe.test("Monsters have 100% increased Stun Buildup")).toBe(true);
+    expect(stunRe.test("Area contains built-in shrines")).toBe(false);
+    expect(stunRe.test("built")).toBe(false);
+
+    // Every single mod and every preset (plain + optimized) must have 0 FP on all benign strings
+    for (const mod of WAYSTONE_MODS) {
+      const res = compilePoe2Regex({ domain: "waystone", exclude: [mod.id], max_chars: 50 });
+      const re = new RegExp(res.regex.slice(2, -1), "i");
+      expect(res.char_length).toBeLessThanOrEqual(50);
+      expect(res.false_positives, `mod=${mod.id} regex=${res.regex}`).toBe(0);
+      expect(res.false_negatives, `mod=${mod.id} regex=${res.regex}`).toBe(0);
+      for (const word of benignStrings) {
+        expect(re.test(word), `mod=${mod.id} regex=${res.regex} collided with "${word}"`).toBe(false);
+      }
+    }
+
+    const presets = ["cold_freeze", "es_evasion", "mana_stacker", "crit", "chaos_low", "es_ci", "evasion", "minion", "bleed", "melee", "leech"];
+    for (const preset of presets) {
+      for (const optimize_tokens of [false, true]) {
+        const res = compilePoe2Regex({ domain: "waystone", build_preset: preset, optimize_tokens, max_chars: 50 });
+        const re = new RegExp(res.regex.slice(2, -1), "i");
+        expect(res.char_length, `preset=${preset} opt=${optimize_tokens}`).toBeLessThanOrEqual(50);
+        expect(res.false_positives, `preset=${preset} opt=${optimize_tokens}`).toBe(0);
+        expect(res.false_negatives, `preset=${preset} opt=${optimize_tokens}`).toBe(0);
+        for (const word of benignStrings) {
+          expect(re.test(word), `preset=${preset} opt=${optimize_tokens} regex=${res.regex} collided with "${word}"`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("prioritizes explicit juice clauses under 50 chars and warns when hazards or extra clauses are omitted", () => {
+    const rarities = compilePoe2Regex({
+      domain: "waystone",
+      min_item_rarity: 120,
+      min_monster_rarity: 20,
+      max_chars: 50,
+    });
+    expect(rarities.char_length).toBeLessThanOrEqual(50);
+    expect(rarities.omitted_clauses).toEqual([]);
+    expect(rarities.clauses.some((c) => /Item Rarity >= 120%/.test(c.label))).toBe(true);
+    expect(rarities.clauses.some((c) => /Monster Rarity >= 20%/.test(c.label))).toBe(true);
+    expect(diagnosePoe2Regex(rarities.regex, [
+      "Item Rarity: +125% (augmented)\nMonster Rarity: +25% (augmented)",
+    ]).matched).toBe(true);
+    expect(diagnosePoe2Regex(rarities.regex, [
+      "Item Rarity: +119% (augmented)\nMonster Rarity: +25% (augmented)",
+    ]).matched).toBe(false);
+    expect(diagnosePoe2Regex(rarities.regex, [
+      "Item Rarity: +125% (augmented)\nMonster Rarity: +9% (augmented)",
+    ]).matched).toBe(false);
+
+    const juiceVsHazards = compilePoe2Regex({
+      domain: "waystone",
+      avoid_hazards: true,
+      archetypes: ["es_ci"],
+      min_item_rarity: 80,
+      min_pack_size: 25,
+      max_chars: 50,
+    });
+    expect(juiceVsHazards.char_length).toBeLessThanOrEqual(50);
+    expect(juiceVsHazards.clauses.some((c) => /Item Rarity >= 80%/.test(c.label))).toBe(true);
+    expect(juiceVsHazards.clauses.some((c) => /Pack Size >= 25%/.test(c.label))).toBe(true);
+    expect(juiceVsHazards.omitted_clauses.length).toBeGreaterThan(0);
+    expect(juiceVsHazards.warnings.some((w) => /Omitted/i.test(w))).toBe(true);
+    expect(diagnosePoe2Regex(juiceVsHazards.regex, [
+      "Item Rarity: +85% (augmented)\nPack Size: +25% (augmented)",
+    ]).matched).toBe(true);
+    expect(diagnosePoe2Regex(juiceVsHazards.regex, [
+      "Item Rarity: +85% (augmented)\nPack Size: +24% (augmented)",
+    ]).matched).toBe(false);
+
+    const quantAndRarity = compilePoe2Regex({
+      domain: "waystone",
+      avoid_hazards: true,
+      archetypes: ["es_ci"],
+      min_item_quantity: 80,
+      min_item_rarity: 100,
+      max_chars: 50,
+    });
+    expect(quantAndRarity.char_length).toBeLessThanOrEqual(50);
+    expect(quantAndRarity.clauses.some((c) => /Item Quantity >= 80%/.test(c.label))).toBe(true);
+    expect(quantAndRarity.clauses.some((c) => /Item Rarity >= 100%/.test(c.label))).toBe(true);
+    expect(quantAndRarity.omitted_clauses.length).toBeGreaterThan(0);
+    expect(quantAndRarity.warnings.some((w) => /Omitted/i.test(w))).toBe(true);
+    expect(diagnosePoe2Regex(quantAndRarity.regex, [
+      "Item Quantity: +85% (augmented)\nItem Rarity: +110% (augmented)",
+    ]).matched).toBe(true);
+
+    const threeJuice = compilePoe2Regex({
+      domain: "waystone",
+      min_item_rarity: 120,
+      min_monster_rarity: 20,
+      min_pack_size: 25,
+      max_chars: 50,
+    });
+    expect(threeJuice.char_length).toBeLessThanOrEqual(50);
+    expect(threeJuice.omitted_clauses).toContain("Pack Size >= 25%");
+    expect(threeJuice.warnings.some((w) => w.includes("Pack Size >= 25%"))).toBe(true);
   });
 });
 

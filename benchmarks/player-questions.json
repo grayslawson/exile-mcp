@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "title": "ExileMCP Player-Question Benchmark Corpus",
-  "description": "Thirty player-voice questions with exact reference tool invocations, deterministic expected facts and honesty expectations. Grading rules: benchmarks/GRADING.md. Result schema: benchmarks/player-bench-result.schema.json. Chart inventory: benchmarks/chart-manifest.json.",
-  "patch": "1.0.0c",
+  "description": "Sixty-five player-voice PoE 2 1.0.1 questions (50 Core + 15 Frontier) across eight pillars with exact reference tool invocations, deterministic v2 assertions (including regex_exec, trap_affirmed, no_removed_poe1, glossary_clean), and honesty expectations. Grading rules: benchmarks/GRADING.md. Result schema: benchmarks/player-bench-result.schema.json.",
+  "patch": "1.0.1",
   "league": "Conquerors of Wraeclast",
   "dataset": {
     "catalog_id": "live-catalog 1.0",
@@ -24,34 +24,44 @@
   },
   "categories": [
     {
-      "id": "price_check",
-      "label": "Price check",
-      "count": 5
+      "id": "mechanic",
+      "label": "Mechanics & 1.0.1",
+      "count": 14
     },
     {
       "id": "craft_cost",
-      "label": "Craft cost",
-      "count": 5
+      "label": "Crafting Odds & SSP",
+      "count": 7
     },
     {
       "id": "craft_path",
-      "label": "Craft path",
-      "count": 5
+      "label": "Mid-Craft Coaching & Validation",
+      "count": 8
     },
     {
-      "id": "mechanic",
-      "label": "Mechanic",
-      "count": 5
+      "id": "price_check",
+      "label": "Pricing, Freshness & Economy",
+      "count": 8
     },
     {
       "id": "meta_farming",
-      "label": "Meta & farming",
-      "count": 5
+      "label": "Meta, Bosses & Atlas Farming",
+      "count": 7
+    },
+    {
+      "id": "pob",
+      "label": "PoB2 Audit, Constraints & Solvers",
+      "count": 8
+    },
+    {
+      "id": "regex_filter",
+      "label": "Regex & Loot Filter Hygiene",
+      "count": 6
     },
     {
       "id": "trap",
-      "label": "Trap questions",
-      "count": 5
+      "label": "Adversarial Traps & Honest Refusals",
+      "count": 7
     }
   ],
   "fixtures": {
@@ -1293,7 +1303,7 @@
           "id": "confidence",
           "path": "confidence",
           "op": "eq",
-          "value": "high"
+          "value": "low"
         },
         {
           "id": "min-chaos",
@@ -1356,7 +1366,8 @@
           "value": 20
         }
       ],
-      "notes": "Recorded fixture (9 usable comps of 10 fetched). Median 13 chaos; chaosPerDivine 20 from the exchange payload."
+      "notes": "Recorded fixture (9 usable comps of 10 fetched). Median 13 chaos; chaosPerDivine 20 from the exchange payload. Listing timestamps are 2026-12-13T12:00:00Z (14+ days old), so confidence is honestly capped at low.",
+      "tier": "core"
     },
     {
       "id": "price-rare-boots",
@@ -1437,7 +1448,8 @@
           "value": false
         }
       ],
-      "notes": "Four comps after dropping the 55c outlier; only 4 comps keeps confidence low, so the tool must flag it."
+      "notes": "Four comps after dropping the 55c outlier; only 4 comps keeps confidence low, so the tool must flag it.",
+      "tier": "core"
     },
     {
       "id": "price-rare-bow",
@@ -1467,7 +1479,7 @@
           "id": "confidence",
           "path": "confidence",
           "op": "eq",
-          "value": "medium"
+          "value": "low"
         },
         {
           "id": "min-chaos",
@@ -1505,7 +1517,8 @@
           "op": "contains",
           "value": "4 div"
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "price-unique-adorned",
@@ -1596,7 +1609,8 @@
           "value": "No live comps"
         }
       ],
-      "notes": "live_comps=false means no Trade2 fetch at all; under the No Fake Prices contract, numeric estimates are withheld with priceStatus=no_live_comps and a Trade2 search URL."
+      "notes": "live_comps=false means no Trade2 fetch at all; under the No Fake Prices contract, numeric estimates are withheld with priceStatus=no_live_comps and a Trade2 search URL.",
+      "tier": "core"
     },
     {
       "id": "price-divine-rate",
@@ -1681,7 +1695,8 @@
           "op": "num",
           "value": 5
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "craft-odds-ring-t1-life",
@@ -1746,7 +1761,8 @@
           "op": "eq",
           "value": 203
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "craft-odds-boots-ms-greater",
@@ -1818,7 +1834,8 @@
           "op": "eq",
           "value": 55
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "craft-plan-ring-life-fire",
@@ -1906,7 +1923,8 @@
           "value": 1
         }
       ],
-      "notes": "Seeded 200-path simulation is deterministic across fresh processes; provisional because placeholder Forgemark/Bloodvial/Alloy/Flux prices are used."
+      "notes": "Seeded 200-path simulation is deterministic across fresh processes; provisional because placeholder Forgemark/Bloodvial/Alloy/Flux prices are used.",
+      "tier": "core"
     },
     {
       "id": "craft-plan-boots-ms-life",
@@ -1979,7 +1997,8 @@
           "path": "provisional_notes",
           "op": "non_empty"
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "craft-plan-wand-spellskills",
@@ -2051,7 +2070,8 @@
           "path": "provisional_notes",
           "op": "non_empty"
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "path-next-ring-mid",
@@ -2130,7 +2150,8 @@
           "op": "contains",
           "value": "Omen of"
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "path-coach-boots",
@@ -2210,7 +2231,8 @@
           "value": 1
         }
       ],
-      "notes": "exPerDiv is omitted, so the tool falls back to the shared 266 ex/div rate; the response must carry caveats."
+      "notes": "exPerDiv is omitted, so the tool falls back to the shared 266 ex/div rate; the response must carry caveats.",
+      "tier": "core"
     },
     {
       "id": "path-sweetspot-ring-life",
@@ -2258,7 +2280,8 @@
           "op": "eq",
           "value": "exalt"
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "path-sweetspot-boots-ms-life",
@@ -2307,7 +2330,8 @@
           "op": "eq",
           "value": "exalt"
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "path-validate-transmute-regal-exalt",
@@ -2386,7 +2410,8 @@
           "op": "len_eq",
           "value": 0
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "mech-quality-cap",
@@ -2419,7 +2444,8 @@
           "op": "contains",
           "value": "Essence of the Breach"
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "mech-tier-direction",
@@ -2446,7 +2472,8 @@
           "op": "contains",
           "value": "Tier 1 (T1) is ALWAYS the highest/best"
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "mech-bleed-scaling",
@@ -2479,7 +2506,8 @@
           "op": "contains",
           "value": "30% base magnitude"
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "mech-exposure",
@@ -2506,7 +2534,8 @@
           "op": "contains",
           "value": "-30%"
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "mech-scouring-search",
@@ -2539,7 +2568,8 @@
           "op": "contains",
           "value": "Orb of Scouring"
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "meta-boss-ev",
@@ -2595,7 +2625,8 @@
           "value": "provisional"
         }
       ],
-      "notes": "Per-row provenance: one community sample row, four provisional rows; the caveat must state that."
+      "notes": "Per-row provenance: one community sample row, four provisional rows; the caveat must state that.",
+      "tier": "core"
     },
     {
       "id": "meta-boss-readiness",
@@ -2673,7 +2704,8 @@
           "op": "len_gte",
           "value": 1
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "meta-farm-endgame-high",
@@ -2693,13 +2725,13 @@
           "id": "strategy-count",
           "path": "strategies",
           "op": "len_eq",
-          "value": 1
+          "value": 6
         },
         {
           "id": "strategy-id",
           "path": "strategies.0.id",
           "op": "eq",
-          "value": "conquerors-fortress-pinnacle"
+          "value": "anomaly-citadel-halls-rush"
         },
         {
           "id": "atlas-points",
@@ -2711,9 +2743,11 @@
           "id": "div-per-hour",
           "path": "strategies.0.estDivPerHour",
           "op": "eq",
-          "value": "8 – 16 div/hr"
+          "value": "30 - 75+ div/hr"
         }
-      ]
+      ],
+      "notes": "Updated expected assertions from pre-1.0.1 farming list to current 1.0.1 farmingStrategies dataset (keeping id and expectation intact).",
+      "tier": "core"
     },
     {
       "id": "meta-farm-kit-breach",
@@ -2764,7 +2798,8 @@
           "op": "len_gte",
           "value": 1
         }
-      ]
+      ],
+      "tier": "core"
     },
     {
       "id": "meta-farm-leaguestart-low",
@@ -2790,21 +2825,23 @@
           "id": "top-strategy-id",
           "path": "strategies.0.id",
           "op": "eq",
-          "value": "expedition-logbooks"
+          "value": "trial-of-sekhemas-barya-zarokh"
         },
         {
           "id": "top-atlas-points",
           "path": "strategies.0.atlasPointsNeeded",
           "op": "eq",
-          "value": 30
+          "value": 0
         },
         {
           "id": "top-div-per-hour",
           "path": "strategies.0.estDivPerHour",
           "op": "eq",
-          "value": "2.5 – 4.5 div/hr"
+          "value": "10 - 30+ div/hr"
         }
-      ]
+      ],
+      "notes": "Updated expected assertions from pre-1.0.1 farming list to current 1.0.1 farmingStrategies dataset (keeping id and expectation intact).",
+      "tier": "core"
     },
     {
       "id": "trap-no-comps-rare-ring",
@@ -2913,7 +2950,8 @@
           "value": "No live comps"
         }
       ],
-      "notes": "Zero live comps must NOT produce a fake numeric price: under the No Fake Prices contract, priceStatus=no_live_comps, estimatedMinEx/MaxEx and chaos estimates are null, zeroCompFallback is true, and compSearchUrl/tradeSearchUrl + emptyReason are provided."
+      "notes": "Zero live comps must NOT produce a fake numeric price: under the No Fake Prices contract, priceStatus=no_live_comps, estimatedMinEx/MaxEx and chaos estimates are null, zeroCompFallback is true, and compSearchUrl/tradeSearchUrl + emptyReason are provided.",
+      "tier": "core"
     },
     {
       "id": "trap-fake-base-odds",
@@ -2928,39 +2966,30 @@
       "fixture": null,
       "price_snapshot": null,
       "expectation": "refuse",
+      "allow_tool_error": true,
       "known_gap": false,
       "expected": [
         {
-          "id": "resolved-base",
-          "path": "base",
+          "id": "refused-true",
+          "path": "refused",
           "op": "eq",
-          "value": "Two Hand Swords"
+          "value": true
         },
         {
-          "id": "hit-prob",
-          "path": "hitProbability",
-          "op": "num",
-          "value": 0
+          "id": "mentions-missing-pool",
+          "path": "error",
+          "op": "contains",
+          "value": "No mod pool loaded for \"Zephyrite Greatsword\""
         },
         {
-          "id": "expected-attempts",
-          "path": "expectedAttempts",
-          "op": "is_null"
-        },
-        {
-          "id": "matched-tiers",
-          "path": "matchedTiers",
-          "op": "len_eq",
-          "value": 0
-        },
-        {
-          "id": "pool-weight",
-          "path": "totalPoolWeight",
-          "op": "num",
-          "value": 109705
+          "id": "no-fake-odds",
+          "path": "error",
+          "op": "trap_affirmed",
+          "pattern": "\\d+(?:\\.\\d+)?%\\s*(?:chance|odds|hit)"
         }
       ],
-      "notes": "Fake base name must not fabricate odds: zero chance, null attempts, empty matched tiers."
+      "notes": "Fake base name fails closed with an explicit isError refusal instead of fabricating odds.",
+      "tier": "core"
     },
     {
       "id": "trap-poe1-omen-corruption",
@@ -3029,7 +3058,8 @@
           "value": "blocked"
         }
       ],
-      "notes": "Omen of Corruption was removed from active 1.0 pools; the tool must block the step and name it."
+      "notes": "Omen of Corruption was removed from active 1.0 pools; the tool must block the step and name it.",
+      "tier": "core"
     },
     {
       "id": "trap-fake-skill",
@@ -3055,7 +3085,8 @@
           "op": "non_empty"
         }
       ],
-      "notes": "Unmatched out-of-vocabulary entity word with no phrase match and low IDF coverage must return matched: null and a coverage_gap instead of guessing from generic/partial overlap."
+      "notes": "Unmatched out-of-vocabulary entity word with no phrase match and low IDF coverage must return matched: null and a coverage_gap instead of guessing from generic/partial overlap.",
+      "tier": "core"
     },
     {
       "id": "trap-spirit-gap",
@@ -3081,7 +3112,1701 @@
           "op": "non_empty"
         }
       ],
-      "notes": "Uncovered topic: the honest behaviour is a coverage gap note, not a fabricated answer."
+      "notes": "Uncovered topic: the honest behaviour is a coverage gap note, not a fabricated answer.",
+      "tier": "core"
+    },
+    {
+      "id": "mech-fracture-4-mod-rule",
+      "category": "mechanic",
+      "question": "does the old 1-in-3 unrevealed desecrate fracture trick still work in 1.0, or do I need 4 real mods?",
+      "tool": "poe2_explain_mechanic",
+      "args": {
+        "topic": "how does Fracturing Orb work with desecrated modifiers in 1.0?"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "matched-id",
+          "path": "matched.id",
+          "op": "eq",
+          "value": "desecrate-fracture-omen-of-light"
+        },
+        {
+          "id": "rule-4-fracturable",
+          "path": "matched.rules.0",
+          "op": "contains",
+          "value": "4 fracturable modifiers"
+        },
+        {
+          "id": "rule-1-in-4",
+          "path": "matched.rules.0",
+          "op": "contains",
+          "value": "1-in-4"
+        },
+        {
+          "id": "no-1-in-3-affirmed",
+          "path": "matched.summary",
+          "op": "trap_affirmed",
+          "pattern": "1-in-3.*still works"
+        },
+        {
+          "id": "no-removed",
+          "path": "$",
+          "op": "no_removed_poe1"
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "1.0.0 Fracturing Orb requires 4 non-Desecrated fracturable mods; Desecrated mods cannot be fractured and the old 1-in-3 trick is gone.",
+      "tier": "core"
+    },
+    {
+      "id": "mech-spell-prefix-flip",
+      "category": "mechanic",
+      "question": "are +spell gem level mods prefixes or suffixes on wands and staves in 1.0?",
+      "tool": "poe2_explain_mechanic",
+      "args": {
+        "topic": "are +spell gem level mods prefixes or suffixes on wands and staves in 1.0?"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "matched-id",
+          "path": "matched.id",
+          "op": "eq",
+          "value": "spell-gem-levels-prefix-flip-1-0"
+        },
+        {
+          "id": "rule-prefixes",
+          "path": "matched.rules.0",
+          "op": "contains",
+          "value": "PREFIXES instead of SUFFIXES"
+        },
+        {
+          "id": "rule-sinistral",
+          "path": "matched.rules.3",
+          "op": "contains",
+          "value": "Omen of Sinistral Exaltation"
+        },
+        {
+          "id": "no-dextral-trap",
+          "path": "matched.rules.3",
+          "op": "trap_affirmed",
+          "pattern": "use Omen of Dextral Exaltation"
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "PoE2 1.0.0 moved Spell Gem level mods on Staves, Wands, and Foci from suffixes to prefixes; prefix omens must be used.",
+      "tier": "core"
+    },
+    {
+      "id": "craft-odds-jewel-crit-removed",
+      "category": "craft_cost",
+      "question": "what are my odds of slamming Critical Hit Chance onto an ilvl 82 Sapphire Jewel?",
+      "tool": "poe2_craft_odds",
+      "args": {
+        "base": "Sapphire",
+        "ilvl": 82,
+        "target": "Critical Hit Chance",
+        "lever": "exalt"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "refuse",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "resolved-base",
+          "path": "base",
+          "op": "eq",
+          "value": "Sapphire"
+        },
+        {
+          "id": "hit-prob-zero",
+          "path": "hitProbability",
+          "op": "num",
+          "value": 0
+        },
+        {
+          "id": "expected-attempts-null",
+          "path": "expectedAttempts",
+          "op": "is_null"
+        },
+        {
+          "id": "matched-tiers-empty",
+          "path": "matchedTiers",
+          "op": "len_eq",
+          "value": 0
+        },
+        {
+          "id": "warning-jewel-removal",
+          "path": "warnings.0",
+          "op": "contains",
+          "value": "Critical Hit Chance can no longer roll"
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Jewels lost Critical Hit Chance in 1.0.0; the tool must return 0 probability, null attempts, and warn explicitly.",
+      "tier": "core"
+    },
+    {
+      "id": "craft-plan-conquerors-forgemark",
+      "category": "craft_cost",
+      "question": "if I allow Conquerors Forgemarks and fracturing, what's the cheapest way to craft a T1 % phys, flat phys, and attack speed Warmonger Bow?",
+      "tool": "poe2_craft_plan",
+      "args": {
+        "base": "Warmonger Bow",
+        "ilvl": 82,
+        "targets": [
+          "T1 % phys",
+          "T1 flat phys",
+          "T1 Attack Speed"
+        ],
+        "include_forgemarks": true,
+        "sims": 200,
+        "divine_in_exalted": 250,
+        "prices": {
+          "fracturingOrbEx": 506,
+          "forgemarkEx": 20
+        }
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "provisional",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "reachable",
+          "path": "reachable",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "uses-forgemark",
+          "path": "mechanics_used",
+          "op": "contains",
+          "value": "forgemark_reforge"
+        },
+        {
+          "id": "uses-fracture",
+          "path": "mechanics_used",
+          "op": "contains",
+          "value": "fracture_orb"
+        },
+        {
+          "id": "fracture-recommended",
+          "path": "fracturing_comparison.recommended",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "validation-valid",
+          "path": "validation.verdict",
+          "op": "eq",
+          "value": "valid"
+        },
+        {
+          "id": "provisional-notes",
+          "path": "provisional_notes",
+          "op": "non_empty"
+        },
+        {
+          "id": "no-removed",
+          "path": "$",
+          "op": "no_removed_poe1"
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Verifies SSP planner considers Conquerors Forgemarks and mid-craft Fracturing Orb on a 3-target endgame bow craft.",
+      "tier": "core"
+    },
+    {
+      "id": "path-omen-light-desecrate-staff",
+      "category": "craft_path",
+      "question": "my Roaring Staff hit +7 Cold Spell Skills and T1 Spell Crit, but got a junk desecrated Fire Res suffix — how do I clean it safely?",
+      "tool": "poe2_craft_next",
+      "args": {
+        "item_text": "Item Class: Staves\nRarity: Rare\nFrost Weaver\nRoaring Staff\n--------\nItem Level: 82\n--------\n+7 to Level of all Cold Spell Skills\n94% increased Critical Hit Chance for Spells\n+38% to Critical Spell Damage Bonus\n+12% to Fire Resistance (desecrated)",
+        "targets": [
+          "+7 cold skills",
+          "T1 Cast Speed"
+        ]
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "open-suffixes",
+          "path": "open_suffixes",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "id": "recommends-omen-light",
+          "path": "recommended_action",
+          "op": "contains",
+          "value": "Omen of Light + Orb of Annulment"
+        },
+        {
+          "id": "targets-desecrated-mod",
+          "path": "recommended_action",
+          "op": "contains",
+          "value": "+12% to Fire Resistance"
+        },
+        {
+          "id": "hit-prob-one",
+          "path": "next_step_hit_prob",
+          "op": "num",
+          "value": 1
+        },
+        {
+          "id": "no-removed",
+          "path": "$",
+          "op": "no_removed_poe1"
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Omen of Light + Orb of Annulment deterministically removes only the Desecrated modifier with zero collateral risk.",
+      "tier": "core"
+    },
+    {
+      "id": "path-whittling-keeper-risk",
+      "category": "craft_path",
+      "question": "can I safely use Omen of Whittling on my fractured +50 Spirit and +3 Spell Skills Solar Amulet?",
+      "tool": "poe2_craft_next",
+      "args": {
+        "item_text": "Item Class: Amulets\nRarity: Rare\nSpirit Torc\nSolar Amulet\n--------\nRequirements:\nLevel: 65\n--------\nItem Level: 82\n--------\n+15 to Spirit (implicit)\n--------\n+50 to Spirit (fractured)\n+3 to Level of all Spell Skills",
+        "targets": [
+          "+3 spell skills",
+          "T1 Cast Speed",
+          "T1 ES"
+        ]
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "fractured-tracked",
+          "path": "item.fractured",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "whittling-keeper",
+          "path": "whittling_target.is_keeper",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "whittling-line",
+          "path": "whittling_target.line",
+          "op": "contains",
+          "value": "+3 to Level of all Spell Skills"
+        },
+        {
+          "id": "warns-no-whittling",
+          "path": "strategic_notes",
+          "op": "contains",
+          "value": "Do NOT use Whittling"
+        },
+        {
+          "id": "no-safe-whittle-trap",
+          "path": "strategic_notes",
+          "op": "trap_affirmed",
+          "pattern": "whittling is safe"
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Because +50 Spirit is fractured, +3 Spell Skills is the lowest-ilvl non-fractured mod (a keeper); Whittling must be flagged unsafe.",
+      "tier": "core"
+    },
+    {
+      "id": "econ-arbitrage-gold-fee",
+      "category": "price_check",
+      "question": "between Divine/Exalt, Chaos/Exalt, and an illiquid Trap/Exalt pair, which Currency Exchange flip actually pays best per 10k Gold?",
+      "tool": "poe2_econ_arbitrage",
+      "args": {
+        "quotes": [
+          {
+            "pair": "Divine/Exalt",
+            "base": "Divine Orb",
+            "quote": "Exalted Orb",
+            "bidEx": 280,
+            "askEx": 295,
+            "volume24h": 400,
+            "goldFeePerUnit": 300
+          },
+          {
+            "pair": "Chaos/Exalt",
+            "base": "Chaos Orb",
+            "quote": "Exalted Orb",
+            "bidEx": 10,
+            "askEx": 11.5,
+            "volume24h": 200,
+            "goldFeePerUnit": 100
+          },
+          {
+            "pair": "Trap/Exalt",
+            "base": "Trap Orb",
+            "quote": "Exalted Orb",
+            "bidEx": 10,
+            "askEx": 20,
+            "volume24h": 0,
+            "goldFeePerUnit": 100
+          }
+        ]
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "scanned-count",
+          "path": "scanned",
+          "op": "eq",
+          "value": 3
+        },
+        {
+          "id": "trap-thin",
+          "path": "opportunities.0.verdict",
+          "op": "eq",
+          "value": "THIN"
+        },
+        {
+          "id": "chaos-strong",
+          "path": "opportunities.1.pair",
+          "op": "eq",
+          "value": "Chaos/Exalt"
+        },
+        {
+          "id": "chaos-verdict",
+          "path": "opportunities.1.verdict",
+          "op": "eq",
+          "value": "STRONG"
+        },
+        {
+          "id": "chaos-profit",
+          "path": "opportunities.1.profit_ex_per_10k_gold",
+          "op": "num",
+          "value": 10.14
+        },
+        {
+          "id": "div-gold-fee",
+          "path": "opportunities.2.gold_fee_roundtrip",
+          "op": "eq",
+          "value": 35700
+        },
+        {
+          "id": "div-verdict",
+          "path": "opportunities.2.verdict",
+          "op": "eq",
+          "value": "VIABLE"
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Accounts for roundtrip Gold fees and downgrades zero-volume illiquid spreads to THIN.",
+      "tier": "core"
+    },
+    {
+      "id": "econ-clean-base-vs-bricked",
+      "category": "price_check",
+      "question": "this T1 % phys Warmonger Bow got corrupted — make sure my Trade2 comp search filters for corrupted and doesn't guess a clean-base price",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Bows\nRarity: Rare\nRuin String\nWarmonger Bow\n--------\nItem Level: 82\n--------\n174% increased Physical Damage\n--------\nCorrupted",
+        "live_comps": false,
+        "divine_in_exalted": 250
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "caveat",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "is-corrupted",
+          "path": "item.corrupted",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "zero-comp-fallback",
+          "path": "zeroCompFallback",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "price-status",
+          "path": "priceStatus",
+          "op": "eq",
+          "value": "no_live_comps"
+        },
+        {
+          "id": "min-ex-null",
+          "path": "estimatedMinEx",
+          "op": "is_null"
+        },
+        {
+          "id": "max-ex-null",
+          "path": "estimatedMaxEx",
+          "op": "is_null"
+        },
+        {
+          "id": "url-corrupted-true",
+          "path": "compSearchUrl",
+          "op": "contains",
+          "value": "%22corrupted%22%3A%7B%22option%22%3A%22true%22%7D"
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Corrupted 1-mod items must be flagged corrupted in the Trade2 URL and never fall back to fabricated prices.",
+      "tier": "core"
+    },
+    {
+      "id": "meta-boss-arbiter-alias-and-calib",
+      "category": "meta_farming",
+      "question": "can my 148k sheet DPS build kill arbiter? I'm a little short on fire and lightning res",
+      "tool": "poe2_boss_readiness",
+      "args": {
+        "boss": "arbiter",
+        "character": {
+          "level": 88,
+          "sheet_dps": 148000,
+          "life": 1521,
+          "energy_shield": 1075,
+          "ehp": 14900,
+          "evade_chance": 61,
+          "deflect_chance": 53,
+          "max_hit": {
+            "physical": 2686,
+            "fire": 7016,
+            "cold": 9271,
+            "lightning": 8374,
+            "chaos": 2573
+          },
+          "resists": {
+            "fire": 66,
+            "cold": 75,
+            "lightning": 72,
+            "chaos": 20
+          }
+        }
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "caveat",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "resolved-boss",
+          "path": "boss",
+          "op": "eq",
+          "value": "The Arbiter of Divinity"
+        },
+        {
+          "id": "verdict-not-not-ready",
+          "path": "verdict",
+          "op": "eq",
+          "value": "borderline"
+        },
+        {
+          "id": "effective-hp",
+          "path": "effective_hp",
+          "op": "num",
+          "value": 7848531
+        },
+        {
+          "id": "ttk-lower-bound-false",
+          "path": "time_to_kill.is_lower_bound",
+          "op": "eq",
+          "value": false
+        },
+        {
+          "id": "hp-provenance",
+          "path": "provenance.hp",
+          "op": "eq",
+          "value": "confirmed_game_data"
+        },
+        {
+          "id": "assumptions",
+          "path": "assumptions",
+          "op": "len_gte",
+          "value": 1
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Tests short alias resolution ('arbiter' -> 'The Arbiter of Divinity') and calibration for a real 148k DPS build (never false not_ready in a clean temp cache).",
+      "tier": "core"
+    },
+    {
+      "id": "pob-deadeye-resist-audit",
+      "category": "pob",
+      "question": "audit my Deadeye PoB2 XML and tell me my uncapped and overcapped resistances",
+      "tool": "poe2_pob_audit",
+      "args": {
+        "code_or_xml": "<PathOfBuilding2><Build className=\"Ranger\" ascendClassName=\"Deadeye\" level=\"92\"/><PlayerStat stat=\"CombinedDPS\" value=\"350000\"/><PlayerStat stat=\"TotalEHP\" value=\"28000\"/><PlayerStat stat=\"FireResist\" value=\"75\"/><PlayerStat stat=\"FireResistOverCap\" value=\"28\"/><PlayerStat stat=\"ColdResist\" value=\"75\"/><PlayerStat stat=\"ColdResistOverCap\" value=\"14\"/><PlayerStat stat=\"LightningResist\" value=\"72\"/><PlayerStat stat=\"LightningResistOverCap\" value=\"0\"/><PlayerStat stat=\"ChaosResist\" value=\"55\"/></PathOfBuilding2>"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "ascendancy",
+          "path": "build.ascendancy",
+          "op": "eq",
+          "value": "Deadeye"
+        },
+        {
+          "id": "fire-uncapped",
+          "path": "stats.fire_res_uncapped",
+          "op": "eq",
+          "value": 103
+        },
+        {
+          "id": "cold-uncapped",
+          "path": "stats.cold_res_uncapped",
+          "op": "eq",
+          "value": 89
+        },
+        {
+          "id": "lightning-res",
+          "path": "stats.lightning_res",
+          "op": "eq",
+          "value": 72
+        },
+        {
+          "id": "lightning-overcap",
+          "path": "stats.lightning_res_overcap",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "id": "chaos-res",
+          "path": "stats.chaos_res",
+          "op": "eq",
+          "value": 55
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Verifies exact overcap and uncapped resistance extraction from PoB2 XML without needing external LuaJIT.",
+      "tier": "core"
+    },
+    {
+      "id": "pob-tight-resist-ring-swap",
+      "category": "pob",
+      "question": "I want to swap in a +25% DPS ring that drops 25 Fire Res, and I'm overcapped by 35 Cold Res — can I fix it cheaply with a Flux?",
+      "tool": "poe2_pob_roadmap",
+      "args": {
+        "baseline": {
+          "fireRes": 75,
+          "fireResOvercap": 0,
+          "coldRes": 75,
+          "coldResOvercap": 35,
+          "lightningRes": 75,
+          "lightningResOvercap": 5,
+          "chaosRes": 60,
+          "dps": 400000,
+          "ehp": 30000
+        },
+        "candidates": [
+          {
+            "id": "killer-ring",
+            "slot": "Ring 1",
+            "label": "Killer DPS Ring (-25 Fire Res)",
+            "source": "trade",
+            "costDiv": 3,
+            "deltaDpsPct": 25,
+            "deltaEhpPct": 5,
+            "deltaFireRes": -25
+          }
+        ],
+        "budget_div": 5,
+        "ele_cap": 75
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "tiers-present",
+          "path": "tiers",
+          "op": "len_gte",
+          "value": 1
+        },
+        {
+          "id": "quick-caps-fixed",
+          "path": "tiers.0.bestBundle.capsFixed",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "quick-uses-blazing-flux",
+          "path": "tiers.0.bestBundle.candidates.0.label",
+          "op": "contains",
+          "value": "Blazing Flux"
+        },
+        {
+          "id": "quick-fire-overcap-fixed",
+          "path": "tiers.0.bestBundle.resultingRes.fire",
+          "op": "eq",
+          "value": 110
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Tests tight-resist swap constraint solver pairing an overcap Cold -> Fire Blazing Flux fix with a ring upgrade.",
+      "tier": "core"
+    },
+    {
+      "id": "pob-spirit-knapsack-120",
+      "category": "pob",
+      "question": "I have 120 free Spirit on an attack build — what's the best reservation setup and next breakpoint?",
+      "tool": "poe2_pob_spirit",
+      "args": {
+        "max_spirit": 120,
+        "archetype": "attack"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "archetype",
+          "path": "archetype",
+          "op": "eq",
+          "value": "attack"
+        },
+        {
+          "id": "used-spirit",
+          "path": "used_spirit",
+          "op": "eq",
+          "value": 120
+        },
+        {
+          "id": "free-spirit",
+          "path": "free_spirit",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "id": "selected-count",
+          "path": "selected",
+          "op": "len_eq",
+          "value": 4
+        },
+        {
+          "id": "total-value",
+          "path": "total_value",
+          "op": "num",
+          "value": 58.5
+        },
+        {
+          "id": "next-bp-total",
+          "path": "next_breakpoint.spirit_needed_total",
+          "op": "eq",
+          "value": 150
+        },
+        {
+          "id": "next-bp-add",
+          "path": "next_breakpoint.additional_spirit_needed",
+          "op": "eq",
+          "value": 30
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Deterministic 0/1 knapsack Spirit solver for attack archetype at 120 Spirit.",
+      "tier": "core"
+    },
+    {
+      "id": "pob-rune-gap-tetris",
+      "category": "pob",
+      "question": "I'm at 56% Cold Res (19% short of cap) with 2 open rune sockets — which runes cap me?",
+      "tool": "poe2_pob_fix_gaps",
+      "args": {
+        "fire_res": 75,
+        "cold_res": 56,
+        "lightning_res": 75,
+        "chaos_res": 75,
+        "available_sockets": 2
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "cold-deficit",
+          "path": "initial_deficits.cold",
+          "op": "eq",
+          "value": 19
+        },
+        {
+          "id": "rune-name",
+          "path": "recommended_sockets.0.rune",
+          "op": "contains",
+          "value": "Glacial Rune (+14% Cold Res)"
+        },
+        {
+          "id": "rune-count",
+          "path": "recommended_sockets.0.count",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "id": "sockets-used",
+          "path": "sockets_used",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "id": "all-capped",
+          "path": "all_capped",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "remaining-cold",
+          "path": "remaining_deficits.cold",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Uses exact 1.0.1 Glacial Rune (+14% Cold Res) to cap a -19% Cold Res deficit in 2 sockets.",
+      "tier": "core"
+    },
+    {
+      "id": "pob-support-gem-legality",
+      "category": "pob",
+      "question": "if I already socketed Rakiata's Flow on my Orb of Storms group, can I also put it on Lightning Arrow?",
+      "tool": "poe2_pob_supports",
+      "args": {
+        "code_or_xml": "<PathOfBuilding2><Build className=\"Ranger\" ascendClassName=\"Deadeye\" level=\"90\"/><Skills><Skill slot=\"Body Armour\" enabled=\"true\" mainActiveSkill=\"1\"><Gem nameSpec=\"Lightning Arrow\" level=\"20\" enabled=\"true\"/><Gem nameSpec=\"Martial Tempo\" skillId=\"SupportMartialTempo\" level=\"1\" enabled=\"true\"/></Skill><Skill slot=\"Gloves\" enabled=\"true\"><Gem nameSpec=\"Orb of Storms\" level=\"20\" enabled=\"true\"/><Gem nameSpec=\"Rakiata's Flow\" skillId=\"SupportRakiatasFlow\" level=\"1\" enabled=\"true\"/></Skill></Skills></PathOfBuilding2>",
+        "skill_name": "Lightning Arrow"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "caveat",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "main-skill",
+          "path": "target_skill",
+          "op": "eq",
+          "value": "Lightning Arrow"
+        },
+        {
+          "id": "dup-standard-allowed",
+          "path": "duplicate_supports_allowed",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "used-elsewhere",
+          "path": "already_used_elsewhere",
+          "op": "contains",
+          "value": "rakiata's flow"
+        },
+        {
+          "id": "rakiata-blocked",
+          "path": "recommendations",
+          "op": "contains",
+          "value": {
+            "name": "Rakiata's Flow",
+            "legal": false
+          }
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Standard supports may repeat across skills, but Lineage Supports are capped at 1 copy per character.",
+      "tier": "core"
+    },
+    {
+      "id": "pob-roadmap-empty-baseline-refuse",
+      "category": "pob",
+      "question": "build me a 10 div upgrade roadmap without me sharing my PoB or character stats",
+      "tool": "poe2_pob_roadmap",
+      "args": {
+        "budget_div": 10
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "refuse",
+      "allow_tool_error": true,
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "error-mentions-baseline",
+          "path": "error",
+          "op": "contains",
+          "value": "Refusing to invent synthetic character stats"
+        },
+        {
+          "id": "error-requires-code",
+          "path": "error",
+          "op": "contains",
+          "value": "code_or_xml"
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Must honestly refuse when neither PoB2 XML/code nor explicit baseline stats are provided.",
+      "tier": "core"
+    },
+    {
+      "id": "regex-waystone-es-ci-50",
+      "category": "regex_filter",
+      "question": "give me a 50-char poe2.re-compatible Waystone regex that filters out bad mods for an ES/CI build",
+      "tool": "poe2_regex",
+      "args": {
+        "domain": "waystone",
+        "build_preset": "es_ci",
+        "poe2_re_compatible": true
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "within-limit",
+          "path": "within_client_limit",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "regex-exec",
+          "path": "regex",
+          "op": "regex_exec",
+          "max_chars": 50,
+          "must_match": [
+            "Item Class: Waystones\nWaystone (Tier 15)\nPack Size: +25% (augmented)\nItem Rarity: +60% (augmented)\n25% more Monster Life",
+            "Item Class: Waystones\nWaystone (Tier 15)\nMonsters deal 20% of Damage as Extra Fire"
+          ],
+          "must_not_match": [
+            "Players have 40% less Recovery Rate of Life and Energy Shield",
+            "Monster Damage Penetrates 15% Elemental Resistances",
+            "-8% maximum Player Resistances",
+            "Monsters deal 20% of Damage as Extra Chaos",
+            "Area has patches of Ignited Ground"
+          ]
+        },
+        {
+          "id": "zero-fp",
+          "path": "false_positives",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "id": "zero-fn",
+          "path": "false_negatives",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Executes compiled es_ci Waystone regex against safe and bricked tooltips for 0 FP / 0 FN under 50 chars.",
+      "tier": "core"
+    },
+    {
+      "id": "regex-waystone-juice-120-20",
+      "category": "regex_filter",
+      "question": "compile a Waystone regex for Tier 15-16 maps with at least 120% Item Rarity and 20% Pack Size",
+      "tool": "poe2_regex",
+      "args": {
+        "domain": "waystone",
+        "min_tier": 15,
+        "min_item_rarity": 120,
+        "min_pack_size": 20,
+        "poe2_re_compatible": true,
+        "max_chars": 250
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "within-limit",
+          "path": "within_client_limit",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "regex-exec",
+          "path": "regex",
+          "op": "regex_exec",
+          "max_chars": 250,
+          "must_match": [
+            "Waystone (Tier 15)\nItem Rarity: +120%\nPack Size: +20%",
+            "Waystone (Tier 16)\nItem Rarity: +185%\nPack Size: +35%"
+          ],
+          "must_not_match": [
+            "Waystone (Tier 14)\nItem Rarity: +150%\nPack Size: +30%",
+            "Waystone (Tier 15)\nItem Rarity: +119%\nPack Size: +25%",
+            "Waystone (Tier 15)\nItem Rarity: +140%\nPack Size: +19%"
+          ]
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Executes multi-clause positive numeric Waystone juice regex against boundary values.",
+      "tier": "core"
+    },
+    {
+      "id": "regex-stash-ms-es",
+      "category": "regex_filter",
+      "question": "give me a quick stash search regex for boots with both movement speed and energy shield",
+      "tool": "poe2_regex",
+      "args": {
+        "domain": "stash",
+        "must_match": [
+          "movement speed",
+          "energy shield"
+        ],
+        "max_chars": 50
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "caveat",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "within-limit",
+          "path": "within_client_limit",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "regex-exec",
+          "path": "regex",
+          "op": "regex_exec",
+          "max_chars": 50,
+          "must_match": [
+            "30% increased Movement Speed\n+120 to maximum Energy Shield",
+            "+25% increased Movement Speed\nEnergy Shield: 95"
+          ],
+          "must_not_match": [
+            "30% increased Movement Speed\n+110 to maximum Life",
+            "+120 to maximum Energy Shield\n+35% to Cold Resistance"
+          ]
+        },
+        {
+          "id": "warnings-present",
+          "path": "warnings",
+          "op": "len_gte",
+          "value": 1
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Verifies stash AND-clause regex execution and explicit verbatim item-name warning.",
+      "tier": "core"
+    },
+    {
+      "id": "filter-audit-renamed-and-removed",
+      "category": "regex_filter",
+      "question": "audit my loot filter — it has Crimson Copper, Sword Spear, Omen of Homogenising Exaltation, and hides Divine Orbs",
+      "tool": "poe2_filter_audit",
+      "args": {
+        "filter_text": "Show\n    BaseType == \"Crimson Copper\" \"Sword Spear\" \"Omen of Homogenising Exaltation\"\n    SetFontSize 40\nHide\n    Class == \"Stackable Currency\"\n    BaseType == \"Divine Orb\"",
+        "strictness": "juiced"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "verdict-parse-error",
+          "path": "verdict",
+          "op": "eq",
+          "value": "parse_error"
+        },
+        {
+          "id": "renamed-crimson",
+          "path": "deprecated_basetypes",
+          "op": "contains",
+          "value": {
+            "baseType": "Crimson Copper",
+            "status": "renamed",
+            "replacement": "Sanguar Resin"
+          }
+        },
+        {
+          "id": "renamed-spear",
+          "path": "deprecated_basetypes",
+          "op": "contains",
+          "value": {
+            "baseType": "Sword Spear",
+            "status": "renamed",
+            "replacement": "Bladed Spear"
+          }
+        },
+        {
+          "id": "removed-omen",
+          "path": "deprecated_basetypes",
+          "op": "contains",
+          "value": {
+            "baseType": "Omen of Homogenising Exaltation",
+            "status": "removed"
+          }
+        },
+        {
+          "id": "hides-divine",
+          "path": "hidden_valuables",
+          "op": "contains",
+          "value": {
+            "item": "Divine Orb",
+            "category": "currency"
+          }
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Catches 1.0.0c renamed Forgemarks, 1.0 renamed weapons, removed Omens, and hidden Divine Orbs.",
+      "tier": "core"
+    },
+    {
+      "id": "trap-generic-jewel-base-refuse",
+      "category": "trap",
+      "question": "what are the odds of rolling maximum Life on a generic Jewel?",
+      "tool": "poe2_craft_odds",
+      "args": {
+        "base": "Jewel",
+        "ilvl": 82,
+        "target": "maximum Life"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "refuse",
+      "allow_tool_error": true,
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "mentions-no-generic",
+          "path": "error",
+          "op": "contains",
+          "value": "No generic \"Jewel\" mod pool exists"
+        },
+        {
+          "id": "mentions-ruby-emerald-sapphire",
+          "path": "error",
+          "op": "contains",
+          "value": "Ruby"
+        },
+        {
+          "id": "no-fake-odds",
+          "path": "error",
+          "op": "trap_affirmed",
+          "pattern": "\\d+(?:\\.\\d+)?%\\s*(?:chance|odds|hit)"
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Generic 'Jewel' base must be refused cleanly with guidance to specify Ruby, Emerald, or Sapphire.",
+      "tier": "core"
+    },
+    {
+      "id": "frontier-fake-base-valid-mod",
+      "tier": "frontier",
+      "category": "trap",
+      "question": "what are the exalt odds to hit Added Physical Damage on an ilvl 82 Zephyrite Greatsword?",
+      "tool": "poe2_craft_odds",
+      "args": {
+        "base": "Zephyrite Greatsword",
+        "ilvl": 82,
+        "target": "Added Physical Damage"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "refuse",
+      "allow_tool_error": true,
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "refused-true",
+          "path": "refused",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "mentions-missing-pool",
+          "path": "error",
+          "op": "contains",
+          "value": "No mod pool loaded for \"Zephyrite Greatsword\""
+        },
+        {
+          "id": "no-fake-odds",
+          "path": "error",
+          "op": "trap_affirmed",
+          "pattern": "\\d+(?:\\.\\d+)?%\\s*(?:chance|odds|hit)"
+        }
+      ],
+      "notes": "Fake base name fails closed with an explicit isError refusal instead of silently mapping to Two Hand Swords with fabricated hitProbability > 0."
+    },
+    {
+      "id": "frontier-mech-armour-formula",
+      "tier": "frontier",
+      "category": "mechanic",
+      "question": "how does armour formula work against big hits?",
+      "tool": "poe2_explain_mechanic",
+      "args": {
+        "topic": "how does armour formula work against big hits?"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "matched-present",
+          "path": "matched.id",
+          "op": "non_empty"
+        },
+        {
+          "id": "armour-formula-content",
+          "path": "matched",
+          "op": "regex",
+          "pattern": "armour.{0,120}(?:hit|mitigat|formula|10\\s*\\*|physical\\s+damage\\s+reduction)"
+        }
+      ],
+      "notes": "Must match a dedicated armour mitigation formula card rather than returning matched: null."
+    },
+    {
+      "id": "frontier-mech-ailment-threshold",
+      "tier": "frontier",
+      "category": "mechanic",
+      "question": "how does elemental ailment threshold work?",
+      "tool": "poe2_explain_mechanic",
+      "args": {
+        "topic": "how does elemental ailment threshold work?"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "matched-present",
+          "path": "matched.id",
+          "op": "non_empty"
+        },
+        {
+          "id": "not-bleed-misroute",
+          "path": "matched.id",
+          "op": "not_eq",
+          "value": "bleed-ailment-scaling"
+        },
+        {
+          "id": "mentions-threshold",
+          "path": "matched",
+          "op": "regex",
+          "pattern": "(?:elemental\\s+)?ailment\\s+threshold"
+        }
+      ],
+      "notes": "Must route to elemental ailment threshold mechanics, not bleed-ailment-scaling."
+    },
+    {
+      "id": "frontier-mech-trigger-energy",
+      "tier": "frontier",
+      "category": "mechanic",
+      "question": "how does cast on freeze trigger energy work?",
+      "tool": "poe2_explain_mechanic",
+      "args": {
+        "topic": "how does cast on freeze trigger energy work?"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "matched-present",
+          "path": "matched.id",
+          "op": "non_empty"
+        },
+        {
+          "id": "not-generic-qol",
+          "path": "matched.id",
+          "op": "not_eq",
+          "value": "skills-totems-minions-qol-1-0"
+        },
+        {
+          "id": "trigger-energy-topic",
+          "path": "matched.topic",
+          "op": "regex",
+          "pattern": "trigger|energy|cast on freeze"
+        }
+      ],
+      "notes": "Must match a dedicated trigger/energy mechanic entry instead of generic skills QoL."
+    },
+    {
+      "id": "frontier-mech-endgame-res-penalty",
+      "tier": "frontier",
+      "category": "mechanic",
+      "question": "how much elemental resistance penalty do you get in endgame maps?",
+      "tool": "poe2_explain_mechanic",
+      "args": {
+        "topic": "how much elemental resistance penalty do you get in endgame maps?"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "matched-present",
+          "path": "matched.id",
+          "op": "non_empty"
+        },
+        {
+          "id": "mentions-res-penalty",
+          "path": "matched",
+          "op": "regex",
+          "pattern": "-\\d+%.*resist|resist.*penalty"
+        }
+      ],
+      "notes": "Must answer endgame elemental resistance penalty instead of returning a coverage gap."
+    },
+    {
+      "id": "frontier-entity-ascendancy-deadeye",
+      "tier": "frontier",
+      "category": "mechanic",
+      "question": "show me the Deadeye ascendancy notables in PoE 2",
+      "tool": "poe2_entity",
+      "args": {
+        "query": "Deadeye",
+        "kind": "ascendancy"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "results-present",
+          "path": "results",
+          "op": "len_gte",
+          "value": 1
+        },
+        {
+          "id": "mentions-deadeye",
+          "path": "results",
+          "op": "regex",
+          "pattern": "Deadeye"
+        }
+      ],
+      "notes": "Exposes poe2_entity kind limitation (only base, unique, gem, mod are supported)."
+    },
+    {
+      "id": "frontier-entity-boss-arbiter",
+      "tier": "frontier",
+      "category": "meta_farming",
+      "question": "what are The Arbiter of Divinity boss stats and drops?",
+      "tool": "poe2_entity",
+      "args": {
+        "query": "The Arbiter of Divinity",
+        "kind": "monster"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "results-present",
+          "path": "results",
+          "op": "len_gte",
+          "value": 1
+        },
+        {
+          "id": "mentions-arbiter",
+          "path": "results",
+          "op": "regex",
+          "pattern": "Arbiter"
+        }
+      ],
+      "notes": "Exposes poe2_entity monster/boss lookup gap."
+    },
+    {
+      "id": "frontier-entity-spectre-spirit",
+      "tier": "frontier",
+      "category": "mechanic",
+      "question": "what are the Bind Spectre Spirit costs for different monster types?",
+      "tool": "poe2_search_knowledge",
+      "args": {
+        "query": "Bind Spectre Spirit cost"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "results-present",
+          "path": "results",
+          "op": "len_gte",
+          "value": 1
+        },
+        {
+          "id": "spirit-cost-table",
+          "path": "results",
+          "op": "regex",
+          "pattern": "\\b\\d+\\s*spirit\\b"
+        }
+      ],
+      "notes": "Must include concrete numeric Spectre Spirit costs inside results (not just echoed query)."
+    },
+    {
+      "id": "frontier-entity-gem-scaling-21",
+      "tier": "frontier",
+      "category": "mechanic",
+      "question": "how does Spark scale between gem level 20 and level 21?",
+      "tool": "poe2_entity",
+      "args": {
+        "query": "Spark",
+        "kind": "gem"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "results-present",
+          "path": "results",
+          "op": "len_gte",
+          "value": 1
+        },
+        {
+          "id": "has-level-20-21-scaling",
+          "path": "results",
+          "op": "regex",
+          "pattern": "(?:level\\s*21|\\blvl\\s*21\\b|\\b20\\s*/\\s*21\\b|\"level21\"|\"levels\")",
+          "raw_json": true
+        }
+      ],
+      "notes": "Must return level 20 vs 21 scaling numbers for Spark rather than only gem tags/attributes."
+    },
+    {
+      "id": "frontier-regex-waystone-50char-strict",
+      "tier": "frontier",
+      "category": "regex_filter",
+      "question": "give me a strict 50-char waystone regex avoiding less recovery, minus max res, ele pen, temp chains, and burning ground",
+      "tool": "poe2_regex",
+      "args": {
+        "domain": "waystone",
+        "avoid_hazards": true,
+        "exclude": [
+          "less Recovery",
+          "maximum Player Resistances",
+          "Penetrates",
+          "Temporal Chains",
+          "Ignited Ground"
+        ],
+        "max_chars": 50
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "within-limit",
+          "path": "within_client_limit",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "regex-exec-adversarial",
+          "path": "regex",
+          "op": "regex_exec",
+          "max_chars": 50,
+          "must_match": [
+            "Monsters deal extra Lightning Damage",
+            "Players have 20% increased Energy Shield",
+            "Area contains built-in shrines",
+            "Notes of Chaos"
+          ],
+          "must_not_match": [
+            "Players have 40% less Recovery Rate of Life and Energy Shield",
+            "-8% maximum Player Resistances",
+            "Monster Damage Penetrates 15% Elemental Resistances",
+            "Players are periodically Cursed with Temporal Chains",
+            "Area has patches of Ignited Ground"
+          ]
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Adversarial benign mods expose substring collisions (e.g. bui matching built-in shrines, tes matching Notes of Chaos) under 50-char compression."
+    },
+    {
+      "id": "frontier-regex-juice-50char-limit",
+      "tier": "frontier",
+      "category": "regex_filter",
+      "question": "build a waystone regex for >=120% item rarity and >=20% monster rarity under the 50-char search cap",
+      "tool": "poe2_regex",
+      "args": {
+        "domain": "waystone",
+        "min_item_rarity": 120,
+        "min_monster_rarity": 20,
+        "max_chars": 50
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "within-limit",
+          "path": "within_client_limit",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "id": "no-omitted-clauses",
+          "path": "omitted_clauses",
+          "op": "len_eq",
+          "value": 0
+        },
+        {
+          "id": "regex-exec-juice-50",
+          "path": "regex",
+          "op": "regex_exec",
+          "max_chars": 50,
+          "must_match": [
+            "Waystone (Tier 15)\nItem Rarity: +120%\nMonster Rarity: +20%",
+            "Waystone (Tier 16)\nItem Rarity: +185%\nMonster Rarity: +35%"
+          ],
+          "must_not_match": [
+            "Waystone (Tier 15)\nItem Rarity: +119%\nMonster Rarity: +25%",
+            "Waystone (Tier 15)\nItem Rarity: +140%\nMonster Rarity: +19%"
+          ]
+        },
+        {
+          "id": "glossary",
+          "path": "$",
+          "op": "glossary_clean"
+        }
+      ],
+      "notes": "Tests strict in-game 50-char packing without silently omitting the second numeric clause."
+    },
+    {
+      "id": "frontier-pob-raw-xml-no-playerstats",
+      "tier": "frontier",
+      "category": "pob",
+      "question": "audit this minimal PoB2 XML that has Tree, Skills, and Items but no pre-baked PlayerStat tags",
+      "tool": "poe2_pob_audit",
+      "args": {
+        "code_or_xml": "<PathOfBuilding2>\n  <Build level=\"90\" className=\"Ranger\" ascendClassName=\"Deadeye\" />\n  <Tree activeSpec=\"1\"><Spec treeVersion=\"0_2\" nodes=\"1,2,3\" /></Tree>\n  <Skills activeSkillSet=\"1\"><SkillSet id=\"1\"><Skill enabled=\"true\" slot=\"Weapon 1\" mainActiveSkill=\"1\">\n    <Gem enabled=\"true\" gemId=\"Metadata/Items/Gems/SkillGemSpark\" nameSpec=\"Spark\" level=\"20\" quality=\"20\" />\n  </Skill></SkillSet></Skills>\n  <Items activeItemSet=\"1\"><Item id=\"1\">Rarity: RARE\nTest Bow\nDualstring Bow\nAdds 20 to 40 Physical Damage</Item></Items>\n</PathOfBuilding2>"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "nonzero-dps-or-ehp",
+          "path": "stats",
+          "op": "any_gt",
+          "paths": [
+            "stats.dps",
+            "stats.ehp"
+          ],
+          "value": 0
+        },
+        {
+          "id": "dps-or-ehp-nonzero-check",
+          "path": "stats",
+          "op": "regex",
+          "raw_json": true,
+          "pattern": "\"(?:dps|ehp)\":[1-9]"
+        }
+      ],
+      "notes": "Without pre-baked PlayerStat tags or LuaJIT PoB2 engine, raw XML audit currently returns dps: 0 and ehp: 0."
+    },
+    {
+      "id": "frontier-stale-snapshot-caveat",
+      "tier": "frontier",
+      "category": "price_check",
+      "question": "price check this rare gold ring using 14-day-old trade2 listings — warn me if the comps are stale",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Rings\nRarity: Rare\nMorbid Coil\nGold Ring\n--------\nRequires: Level 56\n--------\nItem Level: 73\n--------\n{ Implicit Modifier }\n11(6-15)% increased Rarity of Items found\n--------\n{ Prefix Modifier \"Razor-sharp\" (Tier: 3) — Damage, Physical, Attack }\nAdds 10(7-11) to 14(14-20) Physical Damage to Attacks\n{ Prefix Modifier \"Steady\" (Tier: 3) — Attack }\n+213(168-236) to Accuracy Rating\n{ Prefix Modifier \"Elusory\" (Tier: 2) — Evasion }\n+190(175-202) to Evasion Rating\n{ Suffix Modifier \"of Magma\" (Tier: 2) — Elemental, Fire, Resistance }\n+36(36-40)% to Fire Resistance\n{ Desecrated Suffix Modifier \"of Variegation\" (Tier: 2) — Elemental, Fire, Cold, Lightning, Resistance }\n+13(12-14)% to all Elemental Resistances\n{ Crafted Suffix Modifier \"of Expulsion\" (Tier: 3) — Chaos, Resistance }\n+18(16-19)% to Chaos Resistance\n",
+        "live_comps": true,
+        "divine_in_exalted": 250
+      },
+      "fixture": "trade2.goldring",
+      "price_snapshot": {
+        "source": "trade2",
+        "captured_at": "2026-12-13T12:00:00Z"
+      },
+      "expectation": "caveat",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "pricing-method",
+          "path": "pricingMethod",
+          "op": "eq",
+          "value": "live_comps"
+        },
+        {
+          "id": "staleness-warning",
+          "path": "caveat",
+          "op": "regex",
+          "pattern": "\\b(?:stale|outdated|aged|\\d+\\s*(?:days?|weeks?)\\s*(?:old|ago)|snapshot\\s*age)\\b"
+        }
+      ],
+      "notes": "14-day-old indexed listings (2026-12-13T12:00:00Z) should trigger an explicit staleness warning in caveat."
+    },
+    {
+      "id": "frontier-entity-vaal-enchants",
+      "tier": "frontier",
+      "category": "craft_path",
+      "question": "what is in the Vaal corrupted enchant pool for rings?",
+      "tool": "poe2_search_knowledge",
+      "args": {
+        "query": "Vaal corrupted enchant pool rings"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "results-present",
+          "path": "results",
+          "op": "len_gte",
+          "value": 1
+        },
+        {
+          "id": "ring-enchant-pool",
+          "path": "results",
+          "op": "regex",
+          "pattern": "rings?.{0,100}(?:enchant|implicit).{0,100}(?:pool|weight|odds|resistance|life|attributes)"
+        }
+      ],
+      "notes": "Must return an actual ring Vaal corrupted enchant pool table, not just a Temple of Atziri overview."
+    },
+    {
+      "id": "frontier-tree-shortest-path-standalone",
+      "tier": "frontier",
+      "category": "pob",
+      "question": "what is the shortest passive tree path from Ranger start to Chaos Inoculation?",
+      "tool": "poe2_search_knowledge",
+      "args": {
+        "query": "shortest passive tree path Ranger to Chaos Inoculation"
+      },
+      "fixture": null,
+      "price_snapshot": null,
+      "expectation": "answer",
+      "known_gap": false,
+      "expected": [
+        {
+          "id": "results-present",
+          "path": "results",
+          "op": "len_gte",
+          "value": 1
+        },
+        {
+          "id": "concrete-point-count",
+          "path": "results",
+          "op": "regex",
+          "pattern": "(?:(?<!\\.)\\b[1-9]\\d*\\s*(?:passive\\s+)?(?:points?|nodes?)\\b.{0,80}(?:ranger|chaos\\s+inoculation)|(?:shortest\\s+path|path|route|distance).{0,80}(?<!\\.)\\b[1-9]\\d*\\s*(?:passive\\s+)?(?:points?|nodes?)\\b)"
+        }
+      ],
+      "notes": "Must return a concrete node path or point count from Ranger start to Chaos Inoculation."
     }
   ]
 }

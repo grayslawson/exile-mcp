@@ -14,7 +14,26 @@ import { parsePoe2Item } from "../crafting/parser.js";
 import { attributeItemModSources } from "../crafting/sourceAttribution.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
 import { loadBundledBuildsPack, saveCustomIndexedBuild } from "../data/builds.js";
+import {
+  lookupAnointRecipe,
+  lookupAscendancy,
+  lookupBossEntity,
+  lookupBossSkills,
+  lookupGemScaling,
+  lookupKeyword,
+  lookupWorldArea,
+  searchExtendedMods,
+  searchGameDb,
+  searchSpectres,
+  searchVaalEnchants,
+} from "../data/gamedb.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
+import {
+  findBranchPathFromBuild,
+  findMultiTargetPassivePath,
+  findShortestPassivePath,
+  inspectJewelSocketRadius,
+} from "../data/treePath.js";
 import { inspectModPool, type ModPoolInfluenceFilter } from "../data/modPoolInspector.js";
 import { formatMissingModPoolError, listBundledModPoolClasses, refineBasePoolForTargets, resolveBundledModPool } from "../data/pools.js";
 import { WAYSTONE_BUILD_PRESETS, WAYSTONE_MODS } from "../data/waystone-mods.js";
@@ -321,50 +340,212 @@ export function classifyToolError(tool: string, err: unknown): ClassifiedToolErr
 }
 
 const TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES = {
-  min_modifiers: { type: "integer", description: "Minimum total affix modifiers (pseudo.pseudo_number_of_affix_mods)" },
-  max_modifiers: { type: "integer", description: "Maximum total affix modifiers (pseudo.pseudo_number_of_affix_mods)" },
-  min_waystone_tier: { type: "integer", description: "Minimum Waystone Tier (map_filters.map_tier)" },
-  max_waystone_tier: { type: "integer", description: "Maximum Waystone Tier (map_filters.map_tier)" },
-  min_monster_rarity: { type: "number", description: "Minimum Monster Rarity percentage on Waystones (map_filters.map_rare_monsters)" },
-  max_monster_rarity: { type: "number", description: "Maximum Monster Rarity percentage on Waystones (map_filters.map_rare_monsters)" },
+  min_modifiers: { type: "integer", description: "Min mods" },
+  max_modifiers: { type: "integer", description: "Max mods" },
+  min_waystone_tier: { type: "integer", description: "Min tier" },
+  max_waystone_tier: { type: "integer", description: "Max tier" },
+  min_monster_rarity: { type: "number", description: "Min rar%" },
+  max_monster_rarity: { type: "number", description: "Max rar%" },
   min_monster_effectiveness: {
     type: "number",
-    description: "Minimum Monster Effectiveness percentage on Waystones (map_filters.map_magic_monsters)",
+    description: "Min eff%",
   },
   max_monster_effectiveness: {
     type: "number",
-    description: "Maximum Monster Effectiveness percentage on Waystones (map_filters.map_magic_monsters)",
+    description: "Max eff%",
   },
-  min_pack_size: { type: "number", description: "Minimum Waystone Packsize percentage (map_filters.map_packsize)" },
-  max_pack_size: { type: "number", description: "Maximum Waystone Packsize percentage (map_filters.map_packsize)" },
-  min_waystone_iir: { type: "number", description: "Minimum Waystone IIR percentage (map_filters.map_iir)" },
-  max_waystone_iir: { type: "number", description: "Maximum Waystone IIR percentage (map_filters.map_iir)" },
-  min_revives: { type: "integer", description: "Minimum Waystone Revives remaining (map_filters.map_revives)" },
-  max_revives: { type: "integer", description: "Maximum Waystone Revives remaining (map_filters.map_revives)" },
-  min_waystone_drop: { type: "number", description: "Minimum Waystone Drop Chance percentage (map_filters.map_bonus)" },
-  max_waystone_drop: { type: "number", description: "Maximum Waystone Drop Chance percentage (map_filters.map_bonus)" },
-  min_unidentified_tier: { type: "integer", description: "Minimum Unidentified Tier (misc_filters.unidentified_tier)" },
-  max_unidentified_tier: { type: "integer", description: "Maximum Unidentified Tier (misc_filters.unidentified_tier)" },
-  min_gem_level: { type: "integer", description: "Minimum Gem Level (misc_filters.gem_level)" },
-  max_gem_level: { type: "integer", description: "Maximum Gem Level (misc_filters.gem_level)" },
-  min_gem_sockets: { type: "integer", description: "Minimum Gem Sockets (misc_filters.gem_sockets)" },
-  max_gem_sockets: { type: "integer", description: "Maximum Gem Sockets (misc_filters.gem_sockets)" },
-  min_area_level: { type: "integer", description: "Minimum Area Level on invitations or keys (misc_filters.area_level)" },
-  max_area_level: { type: "integer", description: "Maximum Area Level on invitations or keys (misc_filters.area_level)" },
-  min_stack_size: { type: "integer", description: "Minimum Stack Size (misc_filters.stack_size)" },
-  max_stack_size: { type: "integer", description: "Maximum Stack Size (misc_filters.stack_size)" },
-  identified: { type: "boolean", description: "True to require identified items; false to require unidentified items (misc_filters.identified)" },
-  crafted: { type: "boolean", description: "True to require crafted items; false to exclude crafted items (misc_filters.crafted)" },
-  mutated: { type: "boolean", description: "True to require mutated items; false to exclude mutated items (misc_filters.mutated)" },
-  min_sanctum_gold: { type: "integer", description: "Minimum Sanctum Gold / Sacred Water (misc_filters.sanctum_gold)" },
+  min_pack_size: { type: "number", description: "Min pack%" },
+  max_pack_size: { type: "number", description: "Max pack%" },
+  min_waystone_iir: { type: "number", description: "Min IIR%" },
+  max_waystone_iir: { type: "number", description: "Max IIR%" },
+  min_revives: { type: "integer", description: "Min rev" },
+  max_revives: { type: "integer", description: "Max rev" },
+  min_waystone_drop: { type: "number", description: "Min drop%" },
+  max_waystone_drop: { type: "number", description: "Max drop%" },
+  min_unidentified_tier: { type: "integer", description: "Min unid" },
+  max_unidentified_tier: { type: "integer", description: "Max unid" },
+  min_gem_level: { type: "integer", description: "Min lvl" },
+  max_gem_level: { type: "integer", description: "Max lvl" },
+  min_gem_sockets: { type: "integer", description: "Min sock" },
+  max_gem_sockets: { type: "integer", description: "Max sock" },
+  min_area_level: { type: "integer", description: "Min area" },
+  max_area_level: { type: "integer", description: "Max area" },
+  min_stack_size: { type: "integer", description: "Min stack" },
+  max_stack_size: { type: "integer", description: "Max stack" },
+  identified: { type: "boolean", description: "ID'd" },
+  crafted: { type: "boolean", description: "Crafted" },
+  mutated: { type: "boolean", description: "Mutated" },
+  min_sanctum_gold: { type: "integer", description: "Min water" },
 } as const;
 
 const TRADE2_MAP_FILTERS_SCHEMA_PROPERTY = {
   type: "object",
-  description:
-    "Optional Waystone, map, gem, stack, and misc item filters (legacy flat top-level keys remain accepted at runtime).",
+  description: "Map/gem/misc",
   properties: TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES,
 } as const;
+
+function lookupAscendancySmart(query: string) {
+  const direct = lookupAscendancy(query);
+  if (direct.ascendancy || direct.matchedNotables.length > 0) return direct;
+  const qLower = query.toLowerCase();
+  const known = lookupAscendancy("").matches;
+  const named = known.find((name) => qLower.includes(name.toLowerCase()));
+  if (named) return lookupAscendancy(named);
+  const cleaned = qLower
+    .replace(/\b(?:ascendancy|ascendancies|notables?|nodes?|passives?|class|skills?|points?|tree|list|all|of|the|for|what|are)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (cleaned && cleaned !== qLower.trim()) {
+    const retry = lookupAscendancy(cleaned);
+    if (retry.ascendancy || retry.matchedNotables.length > 0) return retry;
+  }
+  return direct;
+}
+
+function lookupBossEntitySmart(query: string) {
+  const direct = lookupBossEntity(query);
+  if (direct) return direct;
+  const words = query
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.replace(/[^a-zA-Z0-9'-]/g, ""))
+    .filter((w) => w.length >= 2);
+  const maxLen = Math.min(words.length, 4);
+  for (let len = maxLen; len >= 1; len--) {
+    for (let i = 0; i + len <= words.length; i++) {
+      const phrase = words.slice(i, i + len).join(" ");
+      if (phrase.length < 4) continue;
+      if (/^(?:drops?|what|with|from|that|this|boss|pinnacle|arena|stats?|loot|keys?|core|sac|are|one|the|and|for)$/i.test(phrase)) {
+        continue;
+      }
+      const hit = lookupBossEntity(phrase);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+function searchSpectresSmart(query: string, limit: number) {
+  const direct = searchSpectres(query, { limit });
+  if (direct.length > 0) return direct;
+  const cleaned = query
+    .toLowerCase()
+    .replace(/\b(?:bind|spectres?|spirit|costs?|reservation|reserve|how|much|list|top|all|for|of|the|what|is|are|monsters?|minions?)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (cleaned) {
+    const retry = searchSpectres(cleaned, { limit });
+    if (retry.length > 0) return retry;
+    const tokens = cleaned.split(/\s+/).filter((t) => t.length >= 4);
+    const seen = new Set<string>();
+    const combined = [];
+    for (const tok of tokens) {
+      for (const s of searchSpectres(tok, { limit })) {
+        if (seen.has(s.id)) continue;
+        seen.add(s.id);
+        combined.push(s);
+        if (combined.length >= limit) return combined;
+      }
+    }
+    if (combined.length > 0) return combined;
+  }
+  if (/\bspectres?\b/i.test(query)) {
+    return searchSpectres("", { limit: Math.min(limit, 10) });
+  }
+  return direct;
+}
+
+const VAAL_SLOT_TERMS = [
+  "body armour",
+  "body armor",
+  "quarterstaff",
+  "crossbows",
+  "crossbow",
+  "helmets",
+  "helmet",
+  "amulets",
+  "amulet",
+  "rings",
+  "ring",
+  "belts",
+  "belt",
+  "boots",
+  "gloves",
+  "shields",
+  "shield",
+  "quivers",
+  "quiver",
+  "jewels",
+  "jewel",
+  "wands",
+  "wand",
+  "staves",
+  "staff",
+  "sceptre",
+  "scepter",
+  "focus",
+  "bows",
+  "bow",
+  "chest",
+  "helm",
+  "mace",
+  "sword",
+  "axe",
+  "dagger",
+  "flail",
+  "spear",
+  "weapon",
+  "weapons",
+  "armour",
+  "armor",
+];
+
+function searchVaalEnchantsSmart(query: string, limit: number) {
+  const direct = searchVaalEnchants(query, limit);
+  if (direct.results.length > 0) return direct;
+  const qLower = query.toLowerCase();
+  const matchedSlots: string[] = [];
+  for (const term of VAAL_SLOT_TERMS) {
+    const re = new RegExp(`\\b${term}\\b`, "i");
+    if (re.test(qLower)) {
+      const sub = searchVaalEnchants(term, limit);
+      if (sub.resolvedSlot && !matchedSlots.includes(sub.resolvedSlot)) {
+        matchedSlots.push(sub.resolvedSlot);
+      }
+    }
+  }
+  if (matchedSlots.length > 0) {
+    const perSlot = Math.max(1, Math.ceil(limit / matchedSlots.length));
+    const seen = new Set<string>();
+    const results: typeof direct.results = [];
+    for (const sl of matchedSlots) {
+      for (const item of searchVaalEnchants(sl, perSlot).results) {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        results.push(item);
+        if (results.length >= limit) break;
+      }
+      if (results.length >= limit) break;
+    }
+    return {
+      query: query.trim(),
+      resolvedSlot: matchedSlots.join(", "),
+      results,
+    };
+  }
+  const cleaned = qLower
+    .replace(/\b(?:vaal|orbs?|corrupted|corrupt|implicits?|enchants?|enchantments?|pools?|list|all|what|for|of|the|in|on)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (cleaned) {
+    const retry = searchVaalEnchants(cleaned, limit);
+    if (retry.results.length > 0) return retry;
+  }
+  if (/\bvaal\b/i.test(query)) {
+    return searchVaalEnchants("", limit);
+  }
+  return direct;
+}
 
 function mergeTradeMapFiltersArg(args: Record<string, unknown>): Record<string, unknown> {
   const nested =
@@ -520,66 +701,68 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "exile-mcp_status",
     description:
-      "Report exile-mcp version, license, patch coverage, registered tools/resources/prompts, memory summary, and Trade2 rate-limit stats. Read-only offline; returns name, version, license, patch, bundledPoolClasses, tools, resources, prompts, memory, trade_rate_limit, plus update_notice when an offline upgrade is available.",
+      "Report exile-mcp version, patch, tools, memory, and Trade2 rate-limit stats.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "poe2_regex",
     description:
-      "Compile a verified PoE2 stash, vendor, waystone, tablet, or relic search regex (poe2.re syntax, 0 false positives). Read-only offline compiler; returns { regex, char_count, within_client_limit, false_positives, excluded_mods, matched_mods, warnings }. Default <=50 chars, client cap 250; for .filter files use poe2_filter_audit.",
+      "Compile 0-FP PoE2 stash, vendor, waystone, tablet, or relic search regex.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        domain: { type: "string", enum: ["waystone", "vendor", "tablet", "relic", "stash", "item", "jewel"], description: "Search target domain (default: waystone)" },
-        avoid_hazards: { type: "boolean", description: "Exclude hazardous mods for the selected build_preset or archetypes (default true for waystone)" },
-        build_preset: { type: "string", description: "Single build preset alias for hazard avoidance (e.g. 'es_ci', 'mana_heavy', 'leech', 'crit', 'evasion')" },
-        poe2_re_compatible: { type: "boolean", description: "Emit poe2.re-compatible quoted regex syntax (default true)" },
-        round10: { type: "boolean", description: "Round numeric thresholds down to multiples of 10 for shorter patterns (default false)" },
-        optimize_tokens: { type: "boolean", description: "Shorten mod tokens while preserving 0 false positives against the domain mod pool (default true)" },
-        archetypes: { type: "array", items: { type: "string" }, description: "List of build archetypes for hazard avoidance (e.g. ['es_ci', 'leech', 'crit'])" },
-        exclude: { type: "array", items: { type: "string" }, description: "Additional explicit mod phrases or regex terms to exclude via negation" },
-        must_match: { type: "array", items: { type: "string" }, description: "Terms that must all match (AND clauses)" },
-        any_match: { type: "array", items: { type: "string" }, description: "Terms where at least one must match (OR group)" },
-        wanted_mods: { type: "array", items: { type: "string" }, description: "Desired mod phrases to include in the search regex" },
-        wanted_mods_match: { type: "string", enum: ["any", "all"], description: "How wanted_mods are combined: 'any' (OR) or 'all' (AND)" },
-        max_chars: { type: "integer", description: "Maximum character budget for the compiled regex (default 50 compact; client cap 250)" },
-        min_tier: { type: "integer", description: "Minimum Waystone tier (1-16)" },
-        max_tier: { type: "integer", description: "Maximum Waystone tier (1-16)" },
-        min_revives: { type: "integer", description: "Minimum remaining Waystone revives" },
-        max_revives: { type: "integer", description: "Maximum remaining Waystone revives" },
-        rarity: { type: ["string", "array"], description: "Item rarity filter string or array (e.g. 'rare', ['magic', 'rare'])" },
-        corrupted: { type: "boolean", description: "Match only corrupted items when true" },
-        uncorrupted: { type: "boolean", description: "Match only uncorrupted items when true" },
-        min_pack_size: { type: "integer", description: "Minimum Waystone pack size percentage" },
-        min_item_rarity: { type: "integer", description: "Minimum Waystone item rarity percentage" },
-        min_waystone_drop: { type: "integer", description: "Minimum Waystone drop chance percentage" },
-        min_monster_rarity: { type: "integer", description: "Minimum Waystone monster rarity percentage" },
-        min_monster_effectiveness: { type: "integer", description: "Minimum Waystone monster effectiveness percentage" },
-        delirious: { type: "boolean", description: "Match Delirious Waystones when true" },
-        tablet_types: { type: "array", items: { type: "string" }, description: "Precursor Tablet types to match (e.g. ['breach', 'ritual', 'expedition', 'delirium'])" },
-        min_uses: { type: "integer", description: "Minimum remaining Tablet uses" },
-        min_ilvl: { type: "integer", description: "Minimum item level (1-100)" },
-        max_ilvl: { type: "integer", description: "Maximum item level (1-100)" },
-        min_clvl: { type: "integer", description: "Minimum character level requirement" },
-        max_clvl: { type: "integer", description: "Maximum character level requirement" },
-        quality: { type: "boolean", description: "Match items with quality above 0% when true" },
-        sockets: { type: "boolean", description: "Match items with sockets when true" },
-        diagnose_regex: { type: "string", description: "Optional existing PoE2 search regex to validate and evaluate clause by clause instead of compiling a new regex." },
-        test_items: { type: "array", items: { type: "string" }, description: "Optional raw Ctrl+C or Ctrl+Alt+C item tooltips to test against diagnose_regex." },
+        domain: { type: "string", enum: ["waystone", "vendor", "tablet", "relic", "stash", "item", "jewel"], description: "Search domain" },
+        avoid_hazards: { type: "boolean", description: "Avoid hazards" },
+        build_preset: { type: "string", description: "Build preset" },
+        poe2_re_compatible: { type: "boolean", description: "poe2.re syntax" },
+        round10: { type: "boolean", description: "Round down to 10s" },
+        optimize_tokens: { type: "boolean", description: "Shorten tokens" },
+        archetypes: { type: "array", items: { type: "string" }, description: "Build archetypes" },
+        exclude: { type: "array", items: { type: "string" }, description: "Exclude terms" },
+        include: { type: "array", items: { type: "string" }, description: "Include terms" },
+        must_match: { type: "array", items: { type: "string" }, description: "AND terms" },
+        any_match: { type: "array", items: { type: "string" }, description: "OR terms" },
+        wanted_mods: { type: "array", items: { type: "string" }, description: "Wanted mods" },
+        wanted_mods_match: { type: "string", enum: ["any", "all"], description: "Wanted match mode" },
+        max_chars: { type: "integer", description: "Char limit" },
+        min_tier: { type: "integer", description: "Min tier" },
+        max_tier: { type: "integer", description: "Max tier" },
+        min_revives: { type: "integer", description: "Min revives" },
+        max_revives: { type: "integer", description: "Max revives" },
+        rarity: { type: ["string", "array"], description: "Rarity" },
+        corrupted: { type: "boolean", description: "Corrupted" },
+        uncorrupted: { type: "boolean", description: "Uncorrupted" },
+        min_pack_size: { type: "integer", description: "Min pack size%" },
+        min_item_quantity: { type: "integer", description: "Min item qty%" },
+        min_item_rarity: { type: "integer", description: "Min item rarity%" },
+        min_waystone_drop: { type: "integer", description: "Min drop%" },
+        min_monster_rarity: { type: "integer", description: "Min mob rarity%" },
+        min_monster_effectiveness: { type: "integer", description: "Min mob eff%" },
+        delirious: { type: "boolean", description: "Delirious" },
+        tablet_types: { type: "array", items: { type: "string" }, description: "Tablet types" },
+        min_uses: { type: "integer", description: "Min uses" },
+        min_ilvl: { type: "integer", description: "Min ilvl" },
+        max_ilvl: { type: "integer", description: "Max ilvl" },
+        min_clvl: { type: "integer", description: "Min char lvl" },
+        max_clvl: { type: "integer", description: "Max char lvl" },
+        quality: { type: "boolean", description: "Quality%" },
+        sockets: { type: "boolean", description: "Has sockets" },
+        diagnose_regex: { type: "string", description: "Regex to diagnose" },
+        test_items: { type: "array", items: { type: "string" }, description: "Test tooltips" },
       },
     },
   },
   {
     name: "poe2_explain_mechanic",
     description:
-      "Look up authoritative PoE2 1.0 mechanics and anti-hallucination rules for specific named topics. Read-only offline; supports semicolon-separated compound topics; returns { matched, results, coverage_gap } with matched: null and coverage_gap when nothing matches. Broad keyword search: poe2_search_knowledge.",
+      "Look up PoE2 1.0 mechanics and anti-hallucination rules by topic.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        topic: { type: "string", description: "Specific mechanic name or semicolon-separated compound topics (e.g. 'block cap; chaos inoculation; fracturable mods')" },
+        topic: { type: "string", description: "Mechanic topic" },
       },
       required: ["topic"],
     },
@@ -587,15 +770,15 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_search_knowledge",
     description:
-      "Search PoE2 1.0 mechanics, crafting rules, and class/ascendancy facts by keyword or category. Requires a non-empty query. Read-only offline (include_wiki: true adds a live poe2wiki.net summary, single request, cached 12h); returns { query, count, results }. For exact named topics prefer poe2_explain_mechanic.",
+      "Search PoE2 1.0 mechanics, crafting, and class facts by keyword.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Non-empty search keywords (e.g. 'spirit reservation', 'greater essence', 'deadeye')" },
-        category: { type: "string", description: "Optional knowledge category filter (e.g. 'crafting', 'defence', 'ailments', 'ascendancy')" },
-        limit: { type: "integer", description: "Maximum number of matching entries to return" },
-        include_wiki: { type: "boolean", description: "If true, also fetch a live poe2wiki.net summary (single generator=search extract request) as wiki_summary" },
+        query: { type: "string", description: "Search query" },
+        category: { type: "string", description: "Category" },
+        limit: { type: "integer", description: "Max results" },
+        include_wiki: { type: "boolean", description: "Fetch wiki summary" },
       },
       required: ["query"],
     },
@@ -603,15 +786,15 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_parse_item",
     description:
-      "Parse a raw Ctrl+C or Ctrl+Alt+C item tooltip (or local file path up to 5 MiB) into structured JSON. Read-only offline; returns { itemClass, baseType, rarity, ilvl, quality, sockets, corrupted, mirrored, fracturedMods, desecratedMods, mods, openPrefixes, openSuffixes }. Next: poe2_craft_next, poe2_price_item.",
+      "Parse a PoE2 Ctrl+C item tooltip or file into structured JSON.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        text: { type: "string", description: "Raw in-game Ctrl+C or Ctrl+Alt+C item tooltip text, or local file path (up to 5 MiB)" },
-        render_svg: { type: "boolean", description: "When true, returns a PoE2-styled SVG tooltip image of the parsed item." },
-        svg_out_path: { type: "string", description: "Optional local .svg file path to write the rendered item tooltip image when local file access is enabled." },
-        include_sources: { type: "boolean", description: "When true, attaches mod_sources attributing each modifier tier to legal live PoE2 1.0 crafting sources." },
+        text: { type: "string", description: "Input text" },
+        render_svg: { type: "boolean", description: "Return SVG" },
+        svg_out_path: { type: "string", description: "SVG output path" },
+        include_sources: { type: "boolean", description: "Attach mod sources" },
       },
       required: ["text"],
     },
@@ -619,22 +802,22 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_mod_pool",
     description:
-      "Inspect the bundled PoE2 1.0 mod pool for any base or item class: mod IDs, groups, sides, tiers, required ilvls, and weights. Also covers Abyssal lineages; read-only offline; verify a mod or tier is rollable at an ilvl or min_mod_level (35/50/70) before spending currency.",
+      "Inspect bundled PoE2 1.0 mod tiers, sides, ilvls, and weights.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        base_type: { type: "string", description: "Item base type or class name (e.g. 'Warmonger Bow', 'Breach Ring', 'Bows')" },
-        side: { type: "string", enum: ["prefix", "suffix", "all"], description: "Filter by affix side: prefix, suffix, or all (default: all)" },
-        ilvl: { type: "integer", description: "Maximum item level (default: 100)" },
-        min_mod_level: { type: "integer", description: "Minimum mod ilvl floor (e.g. 35, 50, or 70 for Greater/Perfect orbs; default: 0)" },
+        base_type: { type: "string", description: "Base type" },
+        side: { type: "string", enum: ["prefix", "suffix", "all"], description: "Affix side" },
+        ilvl: { type: "integer", description: "Item level" },
+        min_mod_level: { type: "integer", description: "Min mod ilvl" },
         influence: {
           type: "string",
           enum: ["all", "base", "desecrated", "kurgal", "amanamu", "ulaman"],
-          description: "Filter by mod influence or Abyssal lineage (default: all)",
+          description: "Influence/lineage",
         },
-        query: { type: "string", description: "Optional substring or token filter matched against mod text, id, and group" },
-        limit: { type: "integer", description: "Maximum number of matching mod tiers to return (default: 50, max: 200)" },
+        query: { type: "string", description: "Search query" },
+        limit: { type: "integer", description: "Max results" },
       },
       required: ["base_type"],
     },
@@ -642,29 +825,29 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_odds",
     description:
-      "Compute exact conditional mod-pool hit odds for a PoE2 orb, single or combined omens, and jewelry catalyst quality. compare_levers=true compares Regular/Greater/Perfect Chaos and Exalt levers by expected ex/div per hit (optional live_prices=true); read-only offline math on bundled community-estimate weights.",
+      "Compute conditional PoE2 crafting orb, omen, and catalyst hit odds.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        base: { type: "string", description: "Item base type or class name (e.g. 'Breach Ring', 'Siphoning Wand', 'Rings')" },
-        ilvl: { type: "integer", description: "Item level (1-100) used to filter eligible mod tiers" },
-        target: { type: "string", description: "Target modifier phrase or tier-qualified mod (e.g. 'T1 maximum Life', '+3 Spell Skills')" },
-        lever: { type: "string", description: "Orb/lever name (e.g. 'Perfect Exalted Orb', 'Greater Exalted Orb', 'exalt', 'chaos')" },
-        omen: { type: "string", description: "Single omen or '+'-combined omens (e.g. 'Omen of Dextral Exaltation + Omen of Catalysing Exaltation')" },
-        omens: { type: "array", items: { type: "string" }, description: "Optional array of omens to combine" },
-        catalyst: { type: "string", description: "Optional jewelry catalyst type/name (e.g. 'xoph', 'fire', 'carapace', 'flesh', 'adaptive') for Omen of Catalysing Exaltation" },
-        quality: { type: "number", description: "Jewelry catalyst quality percentage (0-50 hard cap in 1.0.0, defaults to 20 when Catalysing Exaltation + catalyst are specified)" },
-        compare_levers: { type: "boolean", description: "When true, compares Regular/Greater/Perfect Chaos and Exalt levers side-by-side sorted by expected cost per hit" },
-        levers: { type: "array", items: { type: "string" }, description: "Optional list of levers to compare when compare_levers=true" },
-        live_prices: { type: "boolean", description: "When true with compare_levers=true, fetches live currency and omen prices from poe2scout (falls back to defaults on error)" },
-        prices: { type: "object", description: "Optional currency and omen price overrides in ex (e.g. { chaos: 1.5, chaosGreater: 22, chaosPerfect: 420 }). camelCase and snake_case names are both accepted (e.g. greaterExaltEx or greater_exalt_ex); unknown keys return an error listing valid names." },
-        ex_per_div: { type: "number", description: "Optional ex per div conversion rate when compare_levers=true (default: live Currency Exchange rate when live_prices=true and reachable, else shared fallback 266)" },
-        existing_groups: { type: "array", items: { type: "string" }, description: "Optional mod groups already present on the item (excluded from eligible pool)" },
-        open_prefixes: { type: "integer", description: "Optional count of open prefix slots on the item" },
-        open_suffixes: { type: "integer", description: "Optional count of open suffix slots on the item" },
-        min_tier: { type: "integer", description: "Optional maximum tier number to accept (e.g. 1 for T1 only, 2 for T1-T2)" },
-        league: { type: "string", description: "Optional PoE2 league name when live_prices=true" },
+        base: { type: "string", description: "Base/class" },
+        ilvl: { type: "integer", description: "Item level" },
+        target: { type: "string", description: "Target mod" },
+        lever: { type: "string", description: "Crafting orb/lever" },
+        omen: { type: "string", description: "Omen name(s)" },
+        omens: { type: "array", items: { type: "string" }, description: "Omens list" },
+        catalyst: { type: "string", description: "Catalyst name" },
+        quality: { type: "number", description: "Quality%" },
+        compare_levers: { type: "boolean", description: "Compare orb tiers" },
+        levers: { type: "array", items: { type: "string" }, description: "Levers to compare" },
+        live_prices: { type: "boolean", description: "Use live prices" },
+        prices: { type: "object", description: "Price overrides (ex)" },
+        ex_per_div: { type: "number", description: "Ex per div" },
+        existing_groups: { type: "array", items: { type: "string" }, description: "Existing mod groups" },
+        open_prefixes: { type: "integer", description: "Open prefixes" },
+        open_suffixes: { type: "integer", description: "Open suffixes" },
+        min_tier: { type: "integer", description: "Min tier" },
+        league: { type: "string", description: "League" },
       },
       required: ["base", "ilvl", "target"],
     },
@@ -672,15 +855,15 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_sweetspot",
     description:
-      "Sweep item levels 1..84 to find the peak hit-rate ilvl before mod-pool dilution. Read-only offline math on community-estimate weights; returns { base, targets, lever, bestIlvl, bestHitProbability, ilvl82HitProbability, dilutionRatio, curve } (bestIlvl null if no tiers match). Next: poe2_craft_odds.",
+      "Sweep ilvl 1..84 for peak crafting hit rate before mod dilution.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        base: { type: "string", description: "Item base type or class name (e.g. 'Breach Ring', 'Helmets', 'Warmonger Bow')" },
-        targets: { type: "array", items: { type: "string" }, description: "List of target mod phrases to satisfy simultaneously (e.g. ['T1 maximum Life', 'T1 Fire Resistance'])" },
-        lever: { type: "string", description: "Crafting orb or lever to evaluate across the ilvl sweep (default: 'exalt')" },
-        omen: { type: "string", description: "Optional omen to apply during the ilvl sweep (e.g. 'Omen of Sinistral Exaltation')" },
+        base: { type: "string", description: "Base/class" },
+        targets: { type: "array", items: { type: "string" }, description: "Target mods" },
+        lever: { type: "string", description: "Crafting orb/lever" },
+        omen: { type: "string", description: "Omen name(s)" },
       },
       required: ["base", "targets"],
     },
@@ -688,36 +871,36 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_plan",
     description:
-      "Compute a state-conditional MDP and Monte Carlo crafting plan over omens, Greater/Perfect orbs, Essences, and provisional Forgemarks. Forgemarks are pre-launch placeholders for Castle Treasury Reforging; offline; returns { solver, reachable, expected_cost_exalted, p10, p50, p80, p95, bailout, verdict, steps, alternatives, validation }.",
+      "Plan MDP crafting with provisional Forgemarks for Castle Treasury Reforging.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        base: { type: "string", description: "Item base type or class name (e.g. 'Breach Ring', 'Ancestral Tiara', 'Rings')" },
-        ilvl: { type: "integer", description: "Item level (1-100) of the starting base" },
-        targets: { type: "array", items: { type: "string" }, description: "Desired target mod phrases (e.g. ['T1 maximum Life', 'T1 Fire Resistance'])" },
-        buy_exalted: { type: "number", description: "Market buy price in ex" },
-        buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted; omitted rate uses the shared 266 ex/div fallback, so pass the live Currency Exchange rate for accuracy)" },
-        divine_in_exalted: { type: "number", description: "Ex per div conversion rate when buy_div is given (omitted: shared 266 ex/div fallback; pass the live Currency Exchange rate or the rate returned by poe2_craft_odds/exchange tools)" },
-        sims: { type: "integer", description: "Monte Carlo simulation count for cost quantiles (default 1000)" },
-        include_essences: { type: "boolean", description: "Include Greater/Perfect Essences in the SSP solver (default true; pass false to disable)" },
-        include_forgemarks: { type: "boolean", description: "Include provisional pre-launch Forgemark placeholders for Conquerors 1.0 Castle Treasury Reforging (which replaces unwanted modifiers with locked random fractured modifiers; lock odds are unconfirmed pre-launch estimates)" },
-        serle_triumph: { type: "boolean", description: "Model Serle's Triumph socket-bound augment constraints in the crafting plan" },
-        astrid_creativity: { type: "boolean", description: "Model Astrid's Creativity extra-modifier crafting rules (+1 crafted modifier capacity, up to 2) in the SSP solver" },
+        base: { type: "string", description: "Base/class" },
+        ilvl: { type: "integer", description: "Item level" },
+        targets: { type: "array", items: { type: "string" }, description: "Target mods" },
+        buy_exalted: { type: "number", description: "Market price (ex)" },
+        buy_div: { type: "number", description: "Market price (div)" },
+        divine_in_exalted: { type: "number", description: "Ex per div" },
+        sims: { type: "integer", description: "Sim count" },
+        include_essences: { type: "boolean", description: "Include Essences" },
+        include_forgemarks: { type: "boolean", description: "Provisional Forgemarks (Castle Treasury Reforging)" },
+        serle_triumph: { type: "boolean", description: "Serle's Triumph rules" },
+        astrid_creativity: { type: "boolean", description: "Astrid's Creativity" },
         fractured_mods: {
           type: "array",
           items: { type: "string" },
-          description: "Optional 1–4 pre-existing fractured mod lines on the starting base (consumes prefix/suffix slots, marks matching targets satisfied, and prevents annulling/replacing them)",
+          description: "Fractured mods",
         },
         quality: {
           type: "number",
-          description: "Optional jewelry catalyst quality (0–50; defaults to 50 for Breach Ring with Catalysing Exaltation, or 20 otherwise)",
+          description: "Quality%",
         },
         partial_hit_resale_ex: {
           type: "number",
-          description: "Optional expected partial-hit resale value in ex credited against sunk-cost restart expenses (defaults to 0)",
+          description: "Partial resale (ex)",
         },
-        prices: { type: "object", description: "Optional currency, omen, bone, essence, and catalyst price overrides in ex. camelCase and snake_case accepted; unknown keys error with valid names." },
+        prices: { type: "object", description: "Price overrides (ex)" },
       },
       required: ["base", "ilvl", "targets"],
     },
@@ -725,22 +908,22 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_next",
     description:
-      "Mid-craft Ctrl+C item advisor: open affix slots, keeper safety, catalyst/omen evaluation, finite-slot EV, and bailout. Read-only offline solver validated by the crafting guard. For step-by-step coaching + Greater vs Perfect comparison use poe2_craft_coach.",
+      "Advise next mid-craft step for a pasted Ctrl+C PoE2 item.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        item_text: { type: "string", description: "Raw in-game Ctrl+C or Ctrl+Alt+C item tooltip text (or local file path)" },
-        base: { type: "string", description: "Optional item base or class override when omitted from tooltip" },
-        targets: { type: "array", items: { type: "string" }, description: "Remaining target mod phrases desired on the item" },
-        keep: { type: "array", items: { type: "string" }, description: "Existing mods to explicitly protect from Whittling/Annulment (fractured and chase mods like +3 skills/Spirit are also auto-protected)" },
-        catalyst: { type: "string", description: "Optional jewelry catalyst type/name (e.g. 'xoph', 'fire', 'carapace') if not shown in Ctrl+C text" },
-        quality: { type: "number", description: "Optional jewelry catalyst quality override (0-50 hard cap in 1.0.0)" },
-        buy_exalted: { type: "number", description: "Comparable finished item buy price in ex for bailout calculation" },
-        buy_div: { type: "number", description: "Market buy price in div (converted via divine_in_exalted; omitted rate uses the shared 266 ex/div fallback, so pass the live Currency Exchange rate for accuracy)" },
-        divine_in_exalted: { type: "number", description: "Ex per div conversion rate when buy_div is provided (omitted: shared 266 ex/div fallback; pass the live Currency Exchange rate or the rate returned by poe2_craft_odds/exchange tools)" },
-        ssf: { type: "boolean", description: "When true, restricts advice to Solo Self-Found friendly steps without trade buy-vs-craft comparisons" },
-        prices: { type: "object", description: "Optional currency, omen, bone, essence, and catalyst price overrides in ex. camelCase and snake_case accepted; unknown keys error with valid names." },
+        item_text: { type: "string", description: "Ctrl+C item text" },
+        base: { type: "string", description: "Base/class" },
+        targets: { type: "array", items: { type: "string" }, description: "Target mods" },
+        keep: { type: "array", items: { type: "string" }, description: "Keep flag" },
+        catalyst: { type: "string", description: "Catalyst name" },
+        quality: { type: "number", description: "Quality%" },
+        buy_exalted: { type: "number", description: "Market price (ex)" },
+        buy_div: { type: "number", description: "Market price (div)" },
+        divine_in_exalted: { type: "number", description: "Ex per div" },
+        ssf: { type: "boolean", description: "SSF mode" },
+        prices: { type: "object", description: "Price overrides (ex)" },
       },
       required: ["item_text", "targets"],
     },
@@ -748,20 +931,20 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_coach",
     description:
-      "Validated mid-craft coaching for a pasted Ctrl+C item: parses it, picks the next step, and compares Greater vs Perfect Exalted Orb odds. Read-only offline; Sinistral = prefix, Dextral = suffix. EV and bailout: poe2_craft_next.",
+      "End-to-end validated mid-craft coaching for a pasted Ctrl+C item.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        item_text: { type: "string", description: "Raw in-game Ctrl+C or Ctrl+Alt+C item tooltip text (or local file path)" },
-        targets: { type: "array", items: { type: "string" }, description: "Target mod phrases desired on the item" },
-        prices: { type: "object", description: "Optional currency, omen, and essence price overrides in ex. camelCase and snake_case accepted; unknown keys error with valid names." },
-        ex_per_div: { type: "number", description: "Optional ex per div rate to also show costs in div" },
-        include_branching_guide: { type: "boolean", description: "When true, attaches branching_guide with Buy-vs-Craft truth gate, ilvl sweetspot, and onHit/onValuableMiss/onBrickMiss recovery branches." },
-        finished_item_market_div: { type: "number", description: "Optional market price in div for a finished comparable item to evaluate Buy-vs-Craft savings." },
-        bankroll_div: { type: "number", description: "Optional player bankroll in div to warn when crafting p90 cost exceeds available currency." },
-        render_svg: { type: "boolean", description: "When true, returns a PoE2-styled SVG tooltip of the coached item with keeper tags and Omen of Whittling risk highlight." },
-        svg_out_path: { type: "string", description: "Optional local .svg file path to write the rendered coached item tooltip image when local file access is enabled." },
+        item_text: { type: "string", description: "Ctrl+C item text" },
+        targets: { type: "array", items: { type: "string" }, description: "Target mods" },
+        prices: { type: "object", description: "Price overrides (ex)" },
+        ex_per_div: { type: "number", description: "Ex per div" },
+        include_branching_guide: { type: "boolean", description: "Add branching guide" },
+        finished_item_market_div: { type: "number", description: "Market price (div)" },
+        bankroll_div: { type: "number", description: "Bankroll (div)" },
+        render_svg: { type: "boolean", description: "Return SVG" },
+        svg_out_path: { type: "string", description: "SVG output path" },
       },
       required: ["item_text", "targets"],
     },
@@ -769,42 +952,42 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_validate",
     description:
-      "Validate an ordered crafting sequence against an item's state: ilvl caps, rarity, open prefix/suffix slots, and keeper risk. Covers omen side; read-only offline rules-engine check; returns the simulated item per step, blocked steps with exact rule text, and a valid/invalid/unverified verdict.",
+      "Validate an ordered PoE2 crafting sequence against item rules.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        item_text: { type: "string", description: "Pasted Ctrl+C / Ctrl+Alt+C item (Ctrl+Alt+C gives exact affix sides)" },
+        item_text: { type: "string", description: "Ctrl+C item text" },
         item: {
           type: "object",
-          description: "Structured item instead of text: { itemClass, baseType?, ilvl, rarity, mods: [{ text, side, fractured?, keep? }] }. Pass baseType (e.g. 'Ancestral Tiara') for subtype-specific pools instead of generic (BASE).",
+          description: "Structured item",
           properties: {
-            itemClass: { type: "string", description: "Item class (e.g. 'Helmets', 'Body Armours', 'Rings')" },
-            baseType: { type: "string", description: "Optional base type (e.g. 'Ancestral Tiara', 'Slipstrike Vest') to resolve INT/STR/DEX or elemental subtype mod pools" },
+            itemClass: { type: "string", description: "Item class" },
+            baseType: { type: "string", description: "Base type" },
             ilvl: { type: "integer", description: "Item level" },
-            rarity: { type: "string", enum: ["normal", "magic", "rare", "Normal", "Magic", "Rare"], description: "Starting item rarity: normal, magic, or rare" },
-            corrupted: { type: "boolean", description: "True if the starting item is corrupted (blocks further crafting)" },
-            mirrored: { type: "boolean", description: "True if the starting item is mirrored (blocks further crafting)" },
-            serle_triumph: { type: "boolean", description: "True if Serle's Triumph socket-bound rules apply (+1 suffix capacity)" },
+            rarity: { type: "string", enum: ["normal", "magic", "rare", "Normal", "Magic", "Rare"], description: "Rarity" },
+            corrupted: { type: "boolean", description: "Corrupted" },
+            mirrored: { type: "boolean", description: "Mirrored" },
+            serle_triumph: { type: "boolean", description: "Serle's Triumph rules" },
             mods: {
               type: "array",
-              description: "Existing modifier list on the structured item",
+              description: "Extra mods",
               items: {
                 type: "object",
                 properties: {
-                  text: { type: "string", description: "Modifier line text (e.g. '+80 to maximum Life')" },
-                  side: { type: "string", enum: ["prefix", "suffix", "unknown"], description: "Affix side: prefix, suffix, or unknown" },
-                  fractured: { type: "boolean", description: "True if this modifier is fractured (cannot be removed)" },
-                  desecrated: { type: "boolean", description: "True if this modifier is desecrated (cannot be fractured)" },
-                  keep: { type: "boolean", description: "True to mark this modifier as a keeper whose removal risk is tracked" },
+                  text: { type: "string", description: "Input text" },
+                  side: { type: "string", enum: ["prefix", "suffix", "unknown"], description: "Affix side" },
+                  fractured: { type: "boolean", description: "Fractured" },
+                  desecrated: { type: "boolean", description: "Desecrated" },
+                  keep: { type: "boolean", description: "Keep flag" },
                 },
                 required: ["text"],
               },
             },
           },
         },
-        steps: { type: "array", items: { anyOf: [{ type: "string" }, { type: "object" }] }, description: "Ordered steps, e.g. 'Perfect Essence of Haste + Omen of Dextral Crystallisation' or { action, omens?, target? }" },
-        keep: { type: "array", items: { type: "string" }, description: "Mod texts to protect; removal risk to these is reported" },
+        steps: { type: "array", items: { anyOf: [{ type: "string" }, { type: "object" }] }, description: "Ordered steps" },
+        keep: { type: "array", items: { type: "string" }, description: "Keep flag" },
       },
       required: ["steps"],
     },
@@ -812,13 +995,13 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_audit",
     description:
-      "Audit a PoB2 code/XML/share link, local file, or poe.ninja character JSON: damage breakdown, max hits, gear, jewels, tree, and bottlenecks. Read-only; headless PoB2 engine when configured, else labelled heuristics. Returns { stats, bottlenecks, gear, tree, configFlags, provenance }.",
+      "Audit a PoB2 code, XML, URL, or file for DPS, EHP, and bottlenecks.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja-pob URL, local .pob/.xml file path, or poe.ninja character JSON" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
       },
       required: ["code_or_xml"],
     },
@@ -826,28 +1009,28 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_whatif",
     description:
-      "Real Path of Building calculation for what-if edits: equip_item, passives, gem add/remove/swap/set, socket_jewel, config. Needs EXILE_MCP_POB_SRC + LUAJIT else 'no calc engine configured'. Returns before/after/delta stats, optional export_code/save_as build export, and compare ranking (up to 100 items).",
+      "Run real headless PoB2 what-if edits, compare items, or export XML.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes link, or local file path" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
         changes: {
           type: "array",
-          description: "Changes applied together. Each has a `type`: equip_item {slot, item_text|trade_item}, allocate {nodes, weapon_set?: 0|1|2}, unallocate {nodes}, gem {action: add|remove|swap|set, group?, gem, with?, level?, quality?, enabled?}, socket_jewel {node_id, item_text|trade_item}, config {key, value}",
+          description: "Edits (equip_item, allocate w/ weapon_set, gem, config)",
           items: {
             type: "object",
             properties: {
               type: {
                 type: "string",
                 enum: ["equip_item", "allocate", "unallocate", "gem", "socket_jewel", "config"],
-                description: "Change operation kind: equip_item, allocate, unallocate, gem, socket_jewel, or config",
+                description: "Change type",
               },
               weapon_set: {
                 type: "integer",
                 enum: [0, 1, 2],
-                description: "Optional allocation mode for allocate changes: 0 = global passive points (default), 1 = Weapon Set 1, 2 = Weapon Set 2",
+                description: "Weapon set (0/1/2)",
               },
             },
             required: ["type"],
@@ -855,36 +1038,36 @@ const RAW_EXILE_MCP_TOOLS = [
         },
         compare: {
           type: "array",
-          description: "Candidate items ({slot, item_text|trade_item}), each tried on its own after `changes`; returned ranked by main-skill DPS with EHP, physical max hit and warnings. To compare weapon pairs, put one weapon in `changes` and the other slot's candidates here.",
+          description: "Candidate items",
           items: {
             type: "object",
             properties: {
-              slot: { type: "string", description: "Equipment slot name, e.g. 'Weapon 2' or 'Ring 1'" },
-              item_text: { type: "string", description: "Pasted Ctrl+C / PoB item text" },
-              trade_item: { type: "object", description: "A listing object from poe2_trade_search or Trade2" },
+              slot: { type: "string", description: "Gear slot" },
+              item_text: { type: "string", description: "Ctrl+C item text" },
+              trade_item: { type: "object", description: "Trade2 listing" },
             },
             required: ["slot"],
           },
         },
-        skill_dps: { type: "boolean", description: "Include DPS for every skill, not just the main one. Default true, or false when compare is given; false is about 8x faster." },
+        skill_dps: { type: "boolean", description: "All skills DPS" },
         active_weapon_set: {
           type: "integer",
           enum: [1, 2],
-          description: "Optional weapon set (1 or 2) to activate before measuring before/after stats, e.g. 2 to evaluate Weapon Set 2 gear and passives directly (auto-selects a compatible skill or mirrors locked Weapon 1/2 if Swap slots are empty).",
+          description: "Active weapon set",
         },
         main_skill: {
           type: ["string", "integer"],
-          description: "Optional skill to measure DPS against: 1-based socket group index, or a skill group label / gem name substring (default: the build's mainSocketGroup).",
+          description: "Main skill",
         },
         export_code: {
           type: "boolean",
           description:
-            "When true, serialize the mutated build via PoB2 SaveDB and return a valid PoB2 import/export code as export_code (default false).",
+            "Export PoB2 code",
         },
         save_as: {
           type: "string",
           description:
-            "Optional bare .xml filename to save the mutated build inside EXILE_MCP_POB_BUILDS_DIR (or the local PoB2 Builds folder) as saved_path.",
+            "Save .xml filename",
         },
       },
       required: ["code_or_xml"],
@@ -893,66 +1076,75 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_tree",
     description:
-      "Decode a PoB2 build's allocated PoE2 1.0 passive tree: Keystones, class/ascendancy Notables, Ascendancy points and nodes, and Jewel Sockets. Read-only; returns { className, ascendancy, allocatedCount, keystones, notables, ascendancyNodes, jewelSockets }. Rank next nodes: poe2_pob_tree_next.",
+      "Decode PoB2 passive tree, pathfind nodes/targets, or inspect jewel radii.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        from: { type: "string", description: "BFS start node/class" },
+        to: { type: "string", description: "BFS/branch target node" },
+        targets: {
+          type: "array",
+          items: { type: "string", description: "Target node" },
+          description: "Steiner targets",
+        },
+        socket: { type: "string", description: "Jewel socket ID/name/all" },
+        radius: { type: "string", description: "Jewel radius tier/units" },
+        branch_to: { type: "string", description: "Branch target from build" },
       },
-      required: ["code_or_xml"],
     },
   },
   {
     name: "poe2_pob_spirit",
     description:
-      "Solve exact 0/1 knapsack PoE2 Spirit reservation and the next Spirit breakpoint (build-aware when code_or_xml or code_or_url is given). Read-only; returns { build_aware, max_spirit, used_spirit, free_spirit, selected, next_breakpoint }. For full diagnostics use poe2_pob_audit.",
+      "Solve 0/1 knapsack PoE2 Spirit reservation and breakpoints.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "Optional PoB2 export code, XML, URL, or local .pob/.xml file path for build-aware Spirit reservation" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml (PoB2 export code, XML, URL, or file path)" },
-        max_spirit: { type: "integer", description: "Override the character's total Spirit" },
-        assume_quest_rewards: { type: "boolean", description: "Default true: an endgame character with PoB quest rewards unticked still has them (+100 Spirit)" },
-        reserved_spirit: { type: "integer", description: "Spirit already reserved outside the solver (default 0 or parsed from build)" },
-        archetype: { type: "string", enum: ["minion", "caster", "attack", "bleed", "es", "balanced"], description: "Build archetype for Spirit gem scoring: minion, caster, attack, bleed, es, or balanced" },
-        objective: { type: "string", enum: ["balanced", "dps", "ehp"], description: "Optimization objective: balanced (default), dps, or ehp" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        max_spirit: { type: "integer", description: "Spirit override" },
+        assume_quest_rewards: { type: "boolean", description: "Assume quest rewards" },
+        reserved_spirit: { type: "integer", description: "Reserved spirit" },
+        archetype: { type: "string", enum: ["minion", "caster", "attack", "bleed", "es", "balanced"], description: "Build archetype" },
+        objective: { type: "string", enum: ["balanced", "dps", "ehp"], description: "Objective" },
       },
     },
   },
   {
     name: "poe2_pob_fix_gaps",
     description:
-      "Solve elemental/chaos resistance and attribute (Str/Dex/Int) gaps using minimal PoE2 Runes and Soul Cores. Read-only offline solver; returns { socketPlan, socketsUsed, remainingDeficits, warnings }. Compare socketables with poe2_rune_compare or extract deficits with poe2_pob_audit.",
+      "Fix PoE2 resist and attribute gaps with Runes and Soul Cores.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        fire_res: { type: "number", description: "Current Fire Resistance percentage (default 75; values below 75 trigger fixes)" },
-        cold_res: { type: "number", description: "Current Cold Resistance percentage (default 75; values below 75 trigger fixes)" },
-        lightning_res: { type: "number", description: "Current Lightning Resistance percentage (default 75; values below 75 trigger fixes)" },
-        chaos_res: { type: "number", description: "Current Chaos Resistance percentage (default 0)" },
-        str_deficit: { type: "number", description: "Missing Strength needed for gear/gems" },
-        dex_deficit: { type: "number", description: "Missing Dexterity needed for gear/gems" },
-        int_deficit: { type: "number", description: "Missing Intelligence needed for gear/gems" },
-        available_sockets: { type: "integer", description: "Available armour rune sockets to allocate across (default 8)" },
+        fire_res: { type: "number", description: "Fire res%" },
+        cold_res: { type: "number", description: "Cold res%" },
+        lightning_res: { type: "number", description: "Lightning res%" },
+        chaos_res: { type: "number", description: "Chaos res%" },
+        str_deficit: { type: "number", description: "Str deficit" },
+        dex_deficit: { type: "number", description: "Dex deficit" },
+        int_deficit: { type: "number", description: "Int deficit" },
+        available_sockets: { type: "integer", description: "Free sockets" },
       },
     },
   },
   {
     name: "poe2_pob_supports",
     description:
-      "Rank legal PoE2 support gems (Tiers 1-5 + Lineage) for the main skill or skill_name from a PoB2 code, XML, share link, or local file. Read-only; swaps each support in headless PoB when configured, else a labelled catalog estimate; honors family and Lineage caps; returns { skill, currentSupports, recommendations, calculationMethod }.",
+      "Rank legal PoE2 support gems for a build skill with Lineage caps.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, URL, or local .pob/.xml file path" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
-        skill_name: { type: "string", description: "Optional active skill name or skill group label to audit/recommend supports for (defaults to mainSkill)" },
-        top: { type: "integer", description: "Number of top support gem recommendations to return" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        skill_name: { type: "string", description: "Skill name" },
+        top: { type: "integer", description: "Top count" },
       },
       required: ["code_or_xml"],
     },
@@ -960,38 +1152,38 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_tree_next",
     description:
-      "Rank next passive nodes for a PoB2 1.0 build (Notables, Keystones, Jewel Sockets) by PoB DPS and EHP gain per point. Exact shortest paths; read-only; enforces Weapon Set points; main_skill/config override main skill; no engine falls back to pathing_only; returns { candidates, calculation, main_skill, main_socket_group, config, warnings }.",
+      "Rank nearby unallocated PoB2 passives by DPS/EHP per point.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
-        max_distance: { type: "integer", minimum: 1, maximum: 10, description: "Max BFS point distance from allocated tree (default 4)" },
-        focus: { type: "string", enum: ["balanced", "dps", "ehp", "jewel"], description: "Ranking objective: balanced (default), dps, ehp, or jewel" },
-        weapon_set: { type: "integer", enum: [0, 1, 2], description: "Specify 1 or 2 if planning Weapon Set points (follows that set's passives, flags Keystones/Jewel Sockets blocked)" },
-        limit: { type: "integer", minimum: 1, maximum: 40, description: "Maximum candidate passive nodes to return (1-40)" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        max_distance: { type: "integer", minimum: 1, maximum: 10, description: "Max point distance" },
+        focus: { type: "string", enum: ["balanced", "dps", "ehp", "jewel"], description: "Ranking focus" },
+        weapon_set: { type: "integer", enum: [0, 1, 2], description: "Weapon set (0/1/2)" },
+        limit: { type: "integer", minimum: 1, maximum: 40, description: "Max results" },
         main_skill: {
           type: ["string", "integer"],
-          description: "Skill to rank DPS against: 1-based socket group index, or a skill group label / gem name substring (default: the build's mainSocketGroup)",
+          description: "Main skill",
         },
         config: {
           type: "object",
           additionalProperties: { type: ["string", "number", "boolean"] },
-          description: "Path of Building Configuration-tab overrides used for the ranking, keyed by PoB config var (e.g. { \"enemyIsBoss\": \"Pinnacle\", \"usePowerCharges\": true })",
+          description: "PoB config overrides",
         },
         render_svg: {
           type: "boolean",
-          description: "When true, returns a game-accurate SVG of the recommended passive path (or full build constellation when svg_mode is 'overview').",
+          description: "Return SVG",
         },
         svg_mode: {
           type: "string",
           enum: ["cluster", "overview"],
-          description: "Visual style when render_svg is true: 'cluster' (default) zooms onto the recommended path with mini-map and click-order key; 'overview' renders the full 5,023-node constellation.",
+          description: "SVG style",
         },
         svg_out_path: {
           type: "string",
-          description: "Optional local .svg file path to write the rendered passive tree image when local file access is enabled.",
+          description: "SVG output path",
         },
       },
     },
@@ -999,88 +1191,89 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_anoint_plan",
     description:
-      "Optimize Amulet Anoint Notables and Liquid Emotion costs: swaps each unallocated Notable as the anoint in headless PoB. Ranks by DPS/EHP change; read-only; PoB2 1.0 recipes; live poe2scout prices when execute=true; no engine gives candidates_only (costs only, no DPS); returns { build, price_source, calculation, recommendations, warnings }.",
+      "Rank Amulet anoint Notables by PoB2 DPS/EHP gain and Emotion cost.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "PoB2 code, XML, URL, or file path; needed for DPS/EHP numbers" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml (PoB2 code, XML, URL, or file path)" },
-        league: { type: "string", description: "PoE2 league name for live poe2scout Emotion prices" },
-        focus: { type: "string", enum: ["balanced", "dps", "ehp"], description: "Ranking focus: balanced (default), dps, or ehp" },
-        budget_ex: { type: "number", description: "Max Liquid Emotion total cost in ex" },
-        ex_per_div: { type: "number", description: "Ex per div conversion rate (defaults to live poe2scout rate or shared fallback 266)" },
-        execute: { type: "boolean", description: "Set false to skip live poe2scout fetch and use offline Emotion fallback prices" },
-        limit: { type: "integer", minimum: 1, maximum: 25, description: "Maximum anoint recommendations to return (1-25)" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        notable: { type: "string", description: "Single notable name for direct 3-Liquid-Emotion anoint recipe lookup (no PoB2 code needed)." },
+        league: { type: "string", description: "League" },
+        focus: { type: "string", enum: ["balanced", "dps", "ehp"], description: "Ranking focus" },
+        budget_ex: { type: "number", description: "Budget (ex)" },
+        ex_per_div: { type: "number", description: "Ex per div" },
+        execute: { type: "boolean", description: "Run live call" },
+        limit: { type: "integer", minimum: 1, maximum: 25, description: "Max results" },
       },
     },
   },
   {
     name: "poe2_rune_compare",
     description:
-      "Compare PoE2 1.0 Runes, Soul Cores, Idols, and Talisman Augments for weapon or armour sockets using local-mod math. Covers diminishing returns, limit:1/isSocketBound guards, and live poe2scout prices; read-only; returns { slot, price_source, comparisons, warnings }; for resist caps alone use poe2_pob_fix_gaps.",
+      "Compare PoE2 Runes, Soul Cores, and Idols for weapon/armour sockets.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "Optional PoB2 code, XML, URL, or file path to auto-read local Phys% and Extra-Ele%" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml (PoB2 code, XML, URL, or file path)" },
-        slot: { type: "string", description: "Slot category (e.g. weapon, bow, wand, staff, body armour, helmet, gloves, boots, focus, shield)" },
-        subslot: { type: "string", description: "Weapon subslot refinement (e.g. 'martial', 'wand_staff', 'bow')" },
-        league: { type: "string", description: "PoE2 league name for live poe2scout socketable prices" },
-        existing_local_phys_pct: { type: "number", description: "Existing local % increased Physical Damage on the weapon (e.g. 140)" },
-        existing_extra_ele_pct: { type: "number", description: "Existing Extra Elemental Damage percentage on the character/weapon" },
-        already_socketed_runes: { type: "array", items: { type: "string" }, description: "Rune or Soul Core names already socketed (enforces limit:1 socket rules)" },
-        ex_per_div: { type: "number", description: "Ex per div conversion rate (defaults to live poe2scout rate or shared fallback 266)" },
-        execute: { type: "boolean", description: "Set false to skip live poe2scout fetch and use offline fallback prices" },
-        limit: { type: "integer", minimum: 1, maximum: 40, description: "Maximum socketable options to return (1-40)" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        slot: { type: "string", description: "Gear slot" },
+        subslot: { type: "string", description: "Weapon subslot" },
+        league: { type: "string", description: "League" },
+        existing_local_phys_pct: { type: "number", description: "Local Phys%" },
+        existing_extra_ele_pct: { type: "number", description: "Extra Ele%" },
+        already_socketed_runes: { type: "array", items: { type: "string" }, description: "Socketed runes" },
+        ex_per_div: { type: "number", description: "Ex per div" },
+        execute: { type: "boolean", description: "Run live call" },
+        limit: { type: "integer", minimum: 1, maximum: 40, description: "Max results" },
       },
     },
   },
   {
     name: "poe2_upgrade_efficiency",
     description:
-      "Multi-slot upgrade finder ranked by % DPS and % EHP per div: samples Trade2 candidates across the price range. Equips in headless PoB (pob_engine, else heuristic_estimate); read-only live Trade2 unless execute=false. Single slot: poe2_trade_upgrade.",
+      "Rank multi-slot Trade2 upgrades by PoB2 DPS and EHP per div.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
-        slots: { type: "array", items: { type: "string" }, description: "Slots to evaluate (default: Weapon 1, Body Armour, Amulet, Ring 1, Gloves, Helmet, Boots, Belt)" },
-        budget_div: { type: "number", description: "Maximum per-slot upgrade budget in div" },
-        league: { type: "string", description: "PoE2 league name for Trade2 searches" },
-        ex_per_div: { type: "number", description: "Ex per div conversion rate" },
-        existing_extra_ele_pct: { type: "number", description: "Existing Extra Elemental Damage percentage for heuristic weapon scaling fallback" },
-        existing_inc_as_pct: { type: "number", description: "Existing % increased Attack Speed for heuristic scaling fallback" },
-        candidate_items_override: { type: "object", description: "Optional map of slot -> Trade2SearchItem[] from external/browser fetches" },
-        execute: { type: "boolean", description: "Set false to return per-slot Trade2 URLs offline (still evaluates candidate_items_override if provided)" },
-        limit_per_slot: { type: "integer", minimum: 1, maximum: 10, description: "Maximum Trade2 listings to evaluate per slot (1-10)" },
-        assume_quest_rewards: { type: "boolean", description: "Default true: unticked PoB quest rewards are treated as done for an endgame character" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        slots: { type: "array", items: { type: "string" }, description: "Gear slots" },
+        budget_div: { type: "number", description: "Budget (div)" },
+        league: { type: "string", description: "League" },
+        ex_per_div: { type: "number", description: "Ex per div" },
+        existing_extra_ele_pct: { type: "number", description: "Extra Ele%" },
+        existing_inc_as_pct: { type: "number", description: "Attack speed%" },
+        candidate_items_override: { type: "object", description: "Override items map" },
+        execute: { type: "boolean", description: "Run live call" },
+        limit_per_slot: { type: "integer", minimum: 1, maximum: 10, description: "Max per slot" },
+        assume_quest_rewards: { type: "boolean", description: "Assume quest rewards" },
         defence_profile: {
           type: "string",
           enum: ["armour", "evasion", "es", "armour_evasion", "armour_es", "evasion_es", "armour_evasion_es", "any"],
-          description: "Defence type candidates must match. Defaults to each slot's equipped base; \"any\" allows every defence type.",
+          description: "Defence profile",
         },
         goal: {
           type: "string",
           enum: ["balanced", "bossing", "mapping", "mf_rarity"],
-          description: "Goal preset for objective ranking (balanced | bossing | mapping | mf_rarity).",
+          description: "Ranking goal",
         },
         objective_weights: {
           type: "object",
-          description: "Optional objective weight overrides: { dps, ehp, rarity, move_speed, chaos_res }.",
+          description: "Goal weights",
           properties: {
-            dps: { type: "number", description: "Relative weight for DPS gain" },
-            ehp: { type: "number", description: "Relative weight for EHP gain" },
-            rarity: { type: "number", description: "Relative weight for Item Rarity gain" },
-            move_speed: { type: "number", description: "Relative weight for Movement Speed gain" },
-            chaos_res: { type: "number", description: "Relative weight for Chaos Resistance gain" },
+            dps: { type: "number", description: "DPS weight" },
+            ehp: { type: "number", description: "EHP weight" },
+            rarity: { type: "number", description: "Rarity" },
+            move_speed: { type: "number", description: "Move speed weight" },
+            chaos_res: { type: "number", description: "Chaos res%" },
           },
         },
         include_craft_comparison: {
           type: "boolean",
-          description: "When true, attaches head-to-head buy vs. craft vs. finish-current comparison per slot.",
+          description: "Add craft vs buy",
         },
       },
       required: ["code_or_xml"],
@@ -1089,28 +1282,28 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_weights",
     description:
-      "Compute build-specific stat weights in one batched headless PoB2 perturbation pass. Read-only; returns { method, dDpsPctPerUnit, dEhpPctPerUnit, normalizedWeights, topDpsVectors, topEhpVectors, trade2WeightedStats }; method 'unavailable' when no calc engine is configured. Use for Trade2 weighted filters.",
+      "Compute build-specific stat weights via batched PoB2 perturbations.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
-        pob_code: { type: "string", description: "Alias for code_or_xml" },
-        build_file: { type: "string", description: "Alias for code_or_xml (local .pob/.xml file path)" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        pob_code: { type: "string", description: "code_or_xml alias" },
+        build_file: { type: "string", description: "code_or_xml alias" },
       },
     },
   },
   {
     name: "poe2_pob_compare",
     description:
-      "Compare two PoB2 builds (code, XML, share link, or local .pob/.xml file) across DPS, EHP, Life/ES, gear slots, and passives. Also reports Gold respec cost and respecNodes; read-only; returns { buildA, buildB, deltas, respecNodes, goldRespecEstimate }. For before/after edits on one build use poe2_whatif.",
+      "Diff two PoB2 builds across DPS, EHP, gear, passives, and respec.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_a: { type: "string", description: "Baseline PoB2 export code, XML, URL, or local .pob/.xml file path" },
-        code_b: { type: "string", description: "Comparison PoB2 export code, XML, URL, or local .pob/.xml file path" },
+        code_a: { type: "string", description: "Baseline PoB2" },
+        code_b: { type: "string", description: "Comparison PoB2" },
       },
       required: ["code_a", "code_b"],
     },
@@ -1118,46 +1311,46 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_boss_ev",
     description:
-      "Compute PoE2 Pinnacle boss entry cost vs chase drop EV and ROI from static baseline estimates, not live telemetry. Per-row provenance (Kulemak is a 100-run community sample, others provisional); returns { bosses, assumptions, provenance, provenance_by_boss, caveat }. Verify live prices via poe2_prices_live.",
+      "Compare PoE2 Pinnacle boss entry cost vs drop EV from static estimates.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "poe2_boss_readiness",
     description:
-      "Estimate PoE2 1.0 pinnacle or hall boss readiness: kill time, defence checks vs its damage types, and a verdict. Verdict is ready/borderline/not_ready/unknown (missing boss data stays unknown); pass code_or_xml or build_file for real PoB Pinnacle DPS when configured; record_outcome logs kills/deaths locally.",
+      "Estimate PoE2 pinnacle boss TTK, defence checks, and readiness.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        boss: { type: "string", description: "Boss name, e.g. 'Arbiter of Divinity', 'Phya', 'Sevira'" },
+        boss: { type: "string", description: "Boss name" },
         character: {
           type: "object",
-          description: "Optional when code_or_xml is provided. Stats: level, sheet_dps (main skill), life, energy_shield, ehp, evade_chance, deflect_chance, max_hit {physical,fire,cold,lightning,chaos}, resists {fire,cold,lightning,chaos}. A poe.ninja-style stats object with the same keys also works.",
+          description: "Character",
         },
         code_or_xml: {
           type: "string",
-          description: "Optional PoB2 export code, XML, pobb.in/pob.codes/poe.ninja-pob URL, or local .pob/.xml file path for PoB Pinnacle Boss simulation.",
+          description: "PoB2 code/XML/URL/path",
         },
         code_or_url: {
           type: "string",
-          description: "Alias for code_or_xml (PoB2 export code, XML, URL, or local .pob/.xml file path).",
+          description: "code_or_xml alias",
         },
         pob_code: {
           type: "string",
-          description: "Alias for code_or_xml (PoB2 export code or XML).",
+          description: "code_or_xml alias",
         },
         build_file: {
           type: "string",
-          description: "Alias for code_or_xml (local .pob/.xml file path).",
+          description: "code_or_xml alias",
         },
         assume_quest_rewards: {
           type: "boolean",
-          description: "Default true: unticked PoB campaign quest rewards are treated as done when simulating PoB input.",
+          description: "Assume quest rewards",
         },
         record_outcome: {
           type: "object",
-          description: "Optional attempt result to store locally: { killed, seconds, damage_taken }",
+          description: "Log boss outcome",
         },
       },
       required: ["boss"],
@@ -1166,51 +1359,51 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_farming_strategy",
     description:
-      "Rank PoE2 1.0 Atlas farming strategies by league stage (league_start/day1_3, mid/week1_2, endgame/mid_late) and budget (low, mid, high). Read-only offline; uses static baseline estimates, not live telemetry; returns { stage, budget, strategies, provenance }. Full kit: poe2_farming_kit.",
+      "Rank PoE2 Atlas farming strategies from static baseline estimates.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        stage: { type: "string", description: "League stage: league_start (or day1_3), mid (or week1_2), endgame (or mid_late)" },
-        budget: { type: "string", description: "Budget tier: low, mid (or medium), high" },
+        stage: { type: "string", description: "League stage" },
+        budget: { type: "string", description: "Budget tier" },
         build_profile: {
           type: "object",
-          description: "Optional build profile to attach live_farming_plan with build-fit gating and tailored <=50-char Waystone regex.",
+          description: "Build profile",
           properties: {
-            ehp: { type: "number", description: "Effective HP pool (Life + Energy Shield + mitigation)." },
-            max_phys_hit: { type: "number", description: "Maximum single physical hit survived before one-shot." },
-            ci: { type: "boolean", description: "True for Chaos Inoculation builds." },
-            leech_dependent: { type: "boolean", description: "True when sustain depends primarily on leech." },
-            regen_dependent: { type: "boolean", description: "True when sustain depends primarily on Life or ES recovery/regeneration." },
-            clear_speed: { type: "string", enum: ["slow", "medium", "fast"], description: "Map clear-speed tier: slow, medium, or fast." },
-            single_target_tier: { type: "string", enum: ["low", "medium", "high"], description: "Single-target boss DPS tier: low, medium, or high." },
-            brick_mods: { type: "array", items: { type: "string" }, description: "Extra Waystone modifier substrings that brick this build." },
+            ehp: { type: "number", description: "EHP weight" },
+            max_phys_hit: { type: "number", description: "Max phys hit" },
+            ci: { type: "boolean", description: "Chaos Inoculation" },
+            leech_dependent: { type: "boolean", description: "Uses leech" },
+            regen_dependent: { type: "boolean", description: "Uses regen" },
+            clear_speed: { type: "string", enum: ["slow", "medium", "fast"], description: "Clear speed" },
+            single_target_tier: { type: "string", enum: ["low", "medium", "high"], description: "Single-target tier" },
+            brick_mods: { type: "array", items: { type: "string" }, description: "Brick mods" },
           },
         },
         live_rates: {
           type: "object",
-          description: "Optional case-insensitive map of item name to live unit price in div to re-price live_farming_plan EV and rankings.",
+          description: "Live price map",
         },
-        budget_div: { type: "number", description: "Optional liquid bankroll in div for variance-safe strategy buy-in gating." },
-        maps_per_hour: { type: "number", description: "Optional custom maps-per-hour override used to compute netDivPerHour in live_farming_plan." },
+        budget_div: { type: "number", description: "Budget (div)" },
+        maps_per_hour: { type: "number", description: "Maps/hr" },
       },
     },
   },
   {
     name: "poe2_farming_kit",
     description:
-      "Build a ready-to-run PoE2 Atlas farming kit with Waystone/Tablet Trade2 URLs, regex and checklist. Adds a Conquerors 1.0 block: 16 Castle Waystone tiers (Castle reward scaling unconfirmed) and Stronghold Supplies priority; abyss_low/mid/high, breach, ritual and delirium presets; read-only offline.",
+      "Generate a PoE2 Atlas farming kit with Trade2 URLs and regex.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        strategy: { type: "string", description: "Preset id (abyss_low, abyss_mid, abyss_high, breach, ritual, delirium) or freeform alias (e.g. 'ulaman', 'cleansed', 'hilda')" },
-        league: { type: "string", description: "Optional PoE2 league name (defaults to Conquerors of Wraeclast)" },
-        avoid_hazards: { type: "array", items: { type: "string" }, description: "Waystone hazards to exclude from both the Trade2 URL and rolling regex (default: temp chains, enfeeble, monster ailment threshold)" },
-        min_waystone_tier: { type: "integer", description: "Minimum Waystone Tier (default: 16)" },
-        min_monster_rarity: { type: "number", description: "Minimum Monster Rarity % on Waystones (default: 30; pass 0 to omit)" },
-        min_modifiers: { type: "integer", description: "Minimum explicit modifier count on Waystones (default: 6)" },
-        corrupted_waystones: { type: "boolean", description: "Require corrupted Waystones when true, uncorrupted when false (default: true)" },
+        strategy: { type: "string", description: "Strategy preset" },
+        league: { type: "string", description: "League" },
+        avoid_hazards: { type: "array", items: { type: "string" }, description: "Avoid hazards" },
+        min_waystone_tier: { type: "integer", description: "Min Waystone tier" },
+        min_monster_rarity: { type: "number", description: "Min mob rarity%" },
+        min_modifiers: { type: "integer", description: "Min mods" },
+        corrupted_waystones: { type: "boolean", description: "Corrupted Waystones" },
       },
       required: ["strategy"],
     },
@@ -1218,260 +1411,260 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_url",
     description:
-      "Build a deterministic official PoE2 Trade2 search URL (zero API cost) from item, defence, DPS, price, and stat filters. Read-only offline; returns { url, live_url?, league, title, filters, query, resolved_stats? }. Execute live with poe2_trade_search; base searches via poe2_trade_bases.",
+      "Build an offline PoE2 Trade2 search URL with item and stat filters.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        league: { type: "string", description: "PoE2 league name (defaults to POE2_LEAGUE / POE_LEAGUE / Conquerors of Wraeclast)" },
-        base_type: { type: "string", description: "Exact PoE2 base type name (e.g. 'Breach Ring', 'Warmonger Bow')" },
-        unique_name: { type: "string", description: "Exact PoE2 unique item name (e.g. 'Headhunter', 'Ingenuity')" },
-        category: { type: "string", description: "Trade2 item category ID or alias (e.g. 'armour.helmet', 'weapon.bow', 'accessory.ring')" },
-        rarity: { type: "string", description: "Rarity filter: normal, magic, rare, unique, or nonunique" },
-        min_ilvl: { type: "integer", description: "Minimum item level" },
-        max_ilvl: { type: "integer", description: "Maximum item level" },
-        max_level_req: { type: "integer", description: "Maximum character level requirement" },
-        min_quality: { type: "integer", description: "Minimum item quality percentage" },
-        min_sockets: { type: "integer", description: "Minimum total item sockets" },
-        min_rune_sockets: { type: "integer", description: "Minimum empty/modifiable augmentable rune/soul-core sockets on gear (equipment_filters.rune_sockets)" },
-        min_total_augment_sockets: { type: "integer", description: "Minimum total augment sockets including socketed runes (equipment_filters.total_augment_sockets)" },
-        min_dps: { type: "number", description: "Minimum total weapon DPS" },
-        min_pdps: { type: "number", description: "Minimum weapon Physical DPS" },
-        min_edps: { type: "number", description: "Minimum weapon Elemental DPS" },
-        min_armour: { type: "number", description: "Minimum Armour rating" },
-        min_evasion: { type: "number", description: "Minimum Evasion rating" },
-        min_es: { type: "number", description: "Minimum Energy Shield" },
-        min_spirit: { type: "number", description: "Minimum Spirit value" },
-        min_block: { type: "number", description: "Minimum Block chance percentage" },
-        min_ward: { type: "number", description: "Minimum Ward value" },
-        min_charm_slots: { type: "integer", description: "Minimum Charm Slots (uses Belt implicit implicit.stat_1416292992 on belt scope)" },
-        open_prefixes: { type: "integer", description: "Minimum empty Prefix slots (pseudo.pseudo_number_of_empty_prefix_mods)" },
-        open_suffixes: { type: "integer", description: "Minimum empty Suffix slots (pseudo.pseudo_number_of_empty_suffix_mods)" },
-        open_affixes: { type: "integer", description: "Minimum empty total Affix slots (pseudo.pseudo_number_of_empty_affix_mods)" },
+        league: { type: "string", description: "League" },
+        base_type: { type: "string", description: "Base type" },
+        unique_name: { type: "string", description: "Unique name" },
+        category: { type: "string", description: "Category" },
+        rarity: { type: "string", description: "Rarity" },
+        min_ilvl: { type: "integer", description: "Min ilvl" },
+        max_ilvl: { type: "integer", description: "Max ilvl" },
+        max_level_req: { type: "integer", description: "Max req lvl" },
+        min_quality: { type: "integer", description: "Min quality%" },
+        min_sockets: { type: "integer", description: "Min sockets" },
+        min_rune_sockets: { type: "integer", description: "Min rune sockets" },
+        min_total_augment_sockets: { type: "integer", description: "Min augment sockets" },
+        min_dps: { type: "number", description: "Min DPS" },
+        min_pdps: { type: "number", description: "Min pDPS" },
+        min_edps: { type: "number", description: "Min eDPS" },
+        min_armour: { type: "number", description: "Min armour" },
+        min_evasion: { type: "number", description: "Min evasion" },
+        min_es: { type: "number", description: "Min ES" },
+        min_spirit: { type: "number", description: "Min spirit" },
+        min_block: { type: "number", description: "Min block%" },
+        min_ward: { type: "number", description: "Min ward" },
+        min_charm_slots: { type: "integer", description: "Min charm slots" },
+        open_prefixes: { type: "integer", description: "Open prefixes" },
+        open_suffixes: { type: "integer", description: "Open suffixes" },
+        open_affixes: { type: "integer", description: "Open affixes" },
         map_filters: TRADE2_MAP_FILTERS_SCHEMA_PROPERTY,
         stats: {
           type: "array",
-          description: "AND stat filters; each entry accepts { text, min?, max?, fractured?, desecrated?, implicit? } or { id, min?, max? }.",
+          description: "AND stat filters",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID (e.g. 'explicit.stat_3299347043')" },
-              text: { type: "string", description: "Human-readable mod text resolved against Trade2 stats (e.g. '+# to maximum Life')" },
-              min: { type: "number", description: "Minimum roll value for this stat filter" },
-              max: { type: "number", description: "Maximum roll value for this stat filter" },
-              fractured: { type: "boolean", description: "When true, restricts this stat filter to fractured mods" },
-              desecrated: { type: "boolean", description: "When true, restricts this stat filter to desecrated mods" },
-              implicit: { type: "boolean", description: "When true, restricts this stat filter to implicit mods" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
+              fractured: { type: "boolean", description: "Fractured" },
+              desecrated: { type: "boolean", description: "Desecrated" },
+              implicit: { type: "boolean", description: "Implicit mod" },
             },
           },
         },
         any_stats: {
           type: "array",
-          description: "COUNT/OR stat filters accepting { text|id, min?, max? }.",
+          description: "OR stat filters",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID" },
-              text: { type: "string", description: "Human-readable mod text resolved against Trade2 stats" },
-              min: { type: "number", description: "Minimum roll value for this stat filter" },
-              max: { type: "number", description: "Maximum roll value for this stat filter" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
             },
           },
         },
-        min_any_match: { type: "integer", description: "Minimum count of any_stats filters that must match" },
+        min_any_match: { type: "integer", description: "Min OR hits" },
         weighted_stats: {
           type: "array",
-          description: "WEIGHTED SUM stat filters accepting { text|id, weight?, min?, max? } (placed at query.stats[0] for invariant statgroup.0 sorting).",
+          description: "Weighted stats",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID" },
-              text: { type: "string", description: "Human-readable mod text resolved against Trade2 stats" },
-              weight: { type: "number", description: "Multiplier weight for weighted_stats sum calculation" },
-              min: { type: "number", description: "Minimum roll value for this stat filter" },
-              max: { type: "number", description: "Maximum roll value for this stat filter" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              weight: { type: "number", description: "Weight" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
             },
           },
         },
-        min_weighted_sum: { type: "number", description: "Minimum weighted_stats sum threshold" },
-        weight_mode: { type: "string", enum: ["weight", "weight2"], description: "Trade2 weighted stat group mode: 'weight' or 'weight2'" },
+        min_weighted_sum: { type: "number", description: "Min weight sum" },
+        weight_mode: { type: "string", enum: ["weight", "weight2"], description: "Weight mode" },
         exclude_stats: {
           type: "array",
-          description: "NOT/excluded stat filters accepting { text|id, min?, max? }.",
+          description: "NOT stat filters",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID" },
-              text: { type: "string", description: "Human-readable mod text resolved against Trade2 stats" },
-              min: { type: "number", description: "Minimum roll value for this stat filter" },
-              max: { type: "number", description: "Maximum roll value for this stat filter" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
             },
           },
         },
-        corrupted: { type: "boolean", description: "True to require corrupted items; false to exclude them" },
-        uncorrupted: { type: "boolean", description: "True to require uncorrupted items" },
-        twice_corrupted: { type: "boolean", description: "True to require twice-corrupted items; false to exclude them" },
-        fractured: { type: "boolean", description: "True to require fractured items; false to exclude them" },
-        mirrored: { type: "boolean", description: "True to require mirrored items; false to exclude them" },
-        non_mirrored: { type: "boolean", description: "True to require non-mirrored items" },
-        desecrated: { type: "boolean", description: "True to require desecrated items; false to exclude them" },
-        sanctified: { type: "boolean", description: "True to require sanctified items; false to exclude them" },
-        unrevealed: { type: "boolean", description: "True to require unrevealed items; false to exclude them" },
-        exclude_locked_sockets: { type: "boolean", description: "Exclude items with socket-bound runes (e.g. Serle's Triumph / Astrid's Creativity)" },
-        exclude_base_types: { type: "array", items: { type: "string" }, description: "Base type names to filter out locally from returned listings" },
-        indexed: { type: "string", description: "Listing age window (e.g. '1hour', '3hours', '1day', '3days', '1week')" },
-        collapse: { type: "boolean", description: "Collapse duplicate listings by the same seller account when true" },
-        sale_type: { type: "string", enum: ["any", "priced_with_info", "unpriced"], description: "Listing pricing mode: 'any', 'priced_with_info', or 'unpriced'" },
-        max_price: { type: "string", description: "Maximum listing price (e.g. '50 ex', '5 div')" },
-        status: { type: "string", description: "Listing availability status (e.g. 'securable', 'available', 'onlineleague', 'online', 'any')" },
+        corrupted: { type: "boolean", description: "Corrupted" },
+        uncorrupted: { type: "boolean", description: "Uncorrupted" },
+        twice_corrupted: { type: "boolean", description: "Twice corrupted" },
+        fractured: { type: "boolean", description: "Fractured" },
+        mirrored: { type: "boolean", description: "Mirrored" },
+        non_mirrored: { type: "boolean", description: "Non-mirrored" },
+        desecrated: { type: "boolean", description: "Desecrated" },
+        sanctified: { type: "boolean", description: "Sanctified" },
+        unrevealed: { type: "boolean", description: "Unrevealed" },
+        exclude_locked_sockets: { type: "boolean", description: "No bound runes" },
+        exclude_base_types: { type: "array", items: { type: "string" }, description: "Excluded bases" },
+        indexed: { type: "string", description: "Listing age" },
+        collapse: { type: "boolean", description: "Collapse seller" },
+        sale_type: { type: "string", enum: ["any", "priced_with_info", "unpriced"], description: "Sale type" },
+        max_price: { type: "string", description: "Max price" },
+        status: { type: "string", description: "Status" },
         sort: {
           type: "string",
           enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "edps_desc", "es_desc", "evasion_desc", "armour_desc", "weight_desc", "indexed_desc", "spirit_desc", "block_desc"],
-          description: "Result sort order (default: price_asc)",
+          description: "Sort order",
         },
-        live: { type: "boolean", description: "Emit /live path URL via gzip+base64url for non-weighted queries" },
+        live: { type: "boolean", description: "Live URL" },
       },
     },
   },
   {
     name: "poe2_trade_search",
     description:
-      "Execute a live PoE2 Trade2 search and return priced listings with trade_url, live_url, direct_url, seller, base, and key stats. Unresolved stats fail with fuzzy candidates; empty results retry relaxed under recovery; slow searches return cached partials; rate limits return a structured rate_limited payload. Zero-API link: poe2_trade_url.",
+      "Run a live PoE2 Trade2 search returning priced listings and URLs.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        league: { type: "string", description: "PoE2 league name (defaults to POE2_LEAGUE / POE_LEAGUE / Conquerors of Wraeclast)" },
-        base_type: { type: "string", description: "Exact PoE2 base type name (e.g. 'Breach Ring', 'Warmonger Bow')" },
-        unique_name: { type: "string", description: "Exact PoE2 unique item name (e.g. 'Headhunter', 'Ingenuity')" },
-        category: { type: "string", description: "Trade2 item category ID or alias (e.g. 'armour.helmet', 'weapon.bow', 'accessory.ring')" },
-        rarity: { type: "string", description: "Rarity filter: normal, magic, rare, unique, or nonunique" },
-        min_ilvl: { type: "integer", description: "Minimum item level" },
-        max_ilvl: { type: "integer", description: "Maximum item level" },
-        max_level_req: { type: "integer", description: "Maximum character level requirement" },
-        min_quality: { type: "integer", description: "Minimum item quality percentage" },
-        min_sockets: { type: "integer", description: "Minimum total item sockets" },
-        min_rune_sockets: { type: "integer", description: "Minimum empty/modifiable augmentable rune/soul-core sockets on gear" },
-        min_total_augment_sockets: { type: "integer", description: "Minimum total augment sockets including socketed runes" },
-        min_dps: { type: "number", description: "Minimum total weapon DPS" },
-        min_pdps: { type: "number", description: "Minimum weapon Physical DPS" },
-        min_edps: { type: "number", description: "Minimum weapon Elemental DPS" },
-        min_armour: { type: "number", description: "Minimum Armour rating" },
-        min_evasion: { type: "number", description: "Minimum Evasion rating" },
-        min_es: { type: "number", description: "Minimum Energy Shield" },
-        min_spirit: { type: "number", description: "Minimum Spirit value" },
-        min_block: { type: "number", description: "Minimum Block chance percentage" },
-        min_ward: { type: "number", description: "Minimum Ward value" },
-        min_charm_slots: { type: "integer", description: "Minimum Belt Charm Slots" },
-        open_prefixes: { type: "integer", description: "Minimum empty Prefix slots" },
-        open_suffixes: { type: "integer", description: "Minimum empty Suffix slots" },
-        open_affixes: { type: "integer", description: "Minimum empty total Affix slots" },
+        league: { type: "string", description: "League" },
+        base_type: { type: "string", description: "Base type" },
+        unique_name: { type: "string", description: "Unique name" },
+        category: { type: "string", description: "Category ID" },
+        rarity: { type: "string", description: "Rarity" },
+        min_ilvl: { type: "integer", description: "Min ilvl" },
+        max_ilvl: { type: "integer", description: "Max ilvl" },
+        max_level_req: { type: "integer", description: "Max req lvl" },
+        min_quality: { type: "integer", description: "Min quality" },
+        min_sockets: { type: "integer", description: "Min sockets" },
+        min_rune_sockets: { type: "integer", description: "Min rune sockets" },
+        min_total_augment_sockets: { type: "integer", description: "Min augment sockets" },
+        min_dps: { type: "number", description: "Min DPS" },
+        min_pdps: { type: "number", description: "Min pDPS" },
+        min_edps: { type: "number", description: "Min eDPS" },
+        min_armour: { type: "number", description: "Min armour" },
+        min_evasion: { type: "number", description: "Min evasion" },
+        min_es: { type: "number", description: "Min ES" },
+        min_spirit: { type: "number", description: "Min spirit" },
+        min_block: { type: "number", description: "Min block%" },
+        min_ward: { type: "number", description: "Min ward" },
+        min_charm_slots: { type: "integer", description: "Min charm slots" },
+        open_prefixes: { type: "integer", description: "Open prefixes" },
+        open_suffixes: { type: "integer", description: "Open suffixes" },
+        open_affixes: { type: "integer", description: "Open affixes" },
         map_filters: TRADE2_MAP_FILTERS_SCHEMA_PROPERTY,
         stats: {
           type: "array",
-          description: "AND stat filters; each entry accepts { text, min?, max?, fractured?, desecrated?, implicit? } or { id, min?, max? }.",
+          description: "AND stat filters",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID (e.g. 'explicit.stat_3299347043')" },
-              text: { type: "string", description: "Human-readable mod text resolved against Trade2 stats" },
-              min: { type: "number", description: "Minimum roll value for this stat filter" },
-              max: { type: "number", description: "Maximum roll value for this stat filter" },
-              fractured: { type: "boolean", description: "When true, restricts this stat filter to fractured mods" },
-              desecrated: { type: "boolean", description: "When true, restricts this stat filter to desecrated mods" },
-              implicit: { type: "boolean", description: "When true, restricts this stat filter to implicit mods" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
+              fractured: { type: "boolean", description: "Fractured" },
+              desecrated: { type: "boolean", description: "Desecrated" },
+              implicit: { type: "boolean", description: "Implicit mod" },
             },
           },
         },
         any_stats: {
           type: "array",
-          description: "COUNT/OR stat filters accepting { text|id, min?, max? }.",
+          description: "OR stat filters",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID" },
-              text: { type: "string", description: "Human-readable mod text resolved against Trade2 stats" },
-              min: { type: "number", description: "Minimum roll value for this stat filter" },
-              max: { type: "number", description: "Maximum roll value for this stat filter" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
             },
           },
         },
-        min_any_match: { type: "integer", description: "Minimum count of any_stats filters that must match" },
+        min_any_match: { type: "integer", description: "Min OR hits" },
         weighted_stats: {
           type: "array",
-          description: "WEIGHTED SUM stat filters accepting { text|id, weight?, min?, max? }.",
+          description: "Weighted stats",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID" },
-              text: { type: "string", description: "Human-readable mod text resolved against Trade2 stats" },
-              weight: { type: "number", description: "Multiplier weight for weighted_stats sum calculation" },
-              min: { type: "number", description: "Minimum roll value for this stat filter" },
-              max: { type: "number", description: "Maximum roll value for this stat filter" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              weight: { type: "number", description: "Weight" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
             },
           },
         },
-        min_weighted_sum: { type: "number", description: "Minimum weighted_stats sum threshold" },
-        weight_mode: { type: "string", enum: ["weight", "weight2"], description: "Trade2 weighted stat group mode: 'weight' or 'weight2'" },
+        min_weighted_sum: { type: "number", description: "Min weight sum" },
+        weight_mode: { type: "string", enum: ["weight", "weight2"], description: "Weight mode" },
         exclude_stats: {
           type: "array",
-          description: "NOT/excluded stat filters accepting { text|id, min?, max? }.",
+          description: "NOT stat filters",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID" },
-              text: { type: "string", description: "Human-readable mod text resolved against Trade2 stats" },
-              min: { type: "number", description: "Minimum roll value for this stat filter" },
-              max: { type: "number", description: "Maximum roll value for this stat filter" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
             },
           },
         },
-        corrupted: { type: "boolean", description: "True to require corrupted items; false to exclude them" },
-        uncorrupted: { type: "boolean", description: "True to require uncorrupted items" },
-        twice_corrupted: { type: "boolean", description: "True to require twice-corrupted items; false to exclude them" },
-        fractured: { type: "boolean", description: "True to require fractured items; false to exclude them" },
-        mirrored: { type: "boolean", description: "True to require mirrored items; false to exclude them" },
-        non_mirrored: { type: "boolean", description: "True to require non-mirrored items" },
-        desecrated: { type: "boolean", description: "True to require desecrated items; false to exclude them" },
-        sanctified: { type: "boolean", description: "True to require sanctified items; false to exclude them" },
-        unrevealed: { type: "boolean", description: "True to require unrevealed items; false to exclude them" },
-        exclude_locked_sockets: { type: "boolean", description: "Exclude items with socket-bound runes (e.g. Serle's Triumph / Astrid's Creativity)" },
-        exclude_base_types: { type: "array", items: { type: "string" }, description: "Base type names to filter out locally from returned listings" },
-        indexed: { type: "string", description: "Listing age window (e.g. '1hour', '3hours', '1day', '3days', '1week')" },
-        collapse: { type: "boolean", description: "Collapse duplicate listings by the same seller account when true" },
-        sale_type: { type: "string", enum: ["any", "priced_with_info", "unpriced"], description: "Listing pricing mode: 'any', 'priced_with_info', or 'unpriced'" },
-        max_price: { type: "string", description: "Maximum listing price (e.g. '50 ex', '5 div')" },
-        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Listing availability status (default: available)" },
+        corrupted: { type: "boolean", description: "Corrupted" },
+        uncorrupted: { type: "boolean", description: "Uncorrupted" },
+        twice_corrupted: { type: "boolean", description: "Twice corrupted" },
+        fractured: { type: "boolean", description: "Fractured" },
+        mirrored: { type: "boolean", description: "Mirrored" },
+        non_mirrored: { type: "boolean", description: "Non-mirrored" },
+        desecrated: { type: "boolean", description: "Desecrated" },
+        sanctified: { type: "boolean", description: "Sanctified" },
+        unrevealed: { type: "boolean", description: "Unrevealed" },
+        exclude_locked_sockets: { type: "boolean", description: "No bound runes" },
+        exclude_base_types: { type: "array", items: { type: "string" }, description: "Excluded bases" },
+        indexed: { type: "string", description: "Listing age" },
+        collapse: { type: "boolean", description: "Collapse seller" },
+        sale_type: { type: "string", enum: ["any", "priced_with_info", "unpriced"], description: "Sale type" },
+        max_price: { type: "string", description: "Max price" },
+        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Status" },
         sort: {
           type: "string",
           enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "edps_desc", "es_desc", "evasion_desc", "armour_desc", "weight_desc", "indexed_desc", "spirit_desc", "block_desc"],
-          description: "Result sort order (default: price_asc).",
+          description: "Sort order",
         },
         limit: {
           type: "integer",
           minimum: 1,
           maximum: 10,
-          description: "Number of top listings to fetch (default 5, max 10).",
+          description: "Max results",
         },
         max_wait_ms: {
           type: "integer",
           minimum: 1000,
           maximum: 25000,
-          description: "Max milliseconds to wait out Trade2 rate-limit cooldowns before returning a structured rate_limited result (default 7000).",
+          description: "Rate-limit wait ms",
         },
         soft_timeout_ms: {
           type: "integer",
           minimum: 1000,
           maximum: 25000,
-          description: "Soft timeout in milliseconds for the live search POST; on expiry a cached partial result is returned (partial: true), or an error with the browser URL (default 8000).",
+          description: "Soft timeout ms",
         },
         drop_unresolved: {
           type: "boolean",
-          description: "When true, drop stat filters that cannot be resolved (reported in warnings) instead of failing the search; default false (fail closed).",
+          description: "Drop bad stats",
         },
         zero_result_recovery: {
           type: "boolean",
-          description: "When true (default), retry an empty search by relaxing stat ranges, then stat filters, then base type, and return the relaxed query under recovery; set false to disable.",
+          description: "Relax empty search",
         },
       },
     },
@@ -1479,224 +1672,224 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_bases",
     description:
-      "Find PoE2 crafting bases with T1/sweetspot ilvl derivation, Exceptional extra rune socket or >20% quality, and fractured mods. Guards uncorrupted/non-mirrored/non-sanctified items; read-only live Trade2 (execute=false for zero-API URL mode); returns { ilvl, ilvl_rationale, listings, trade_url, live_url?, warnings }.",
+      "Find PoE2 crafting bases with sweetspot ilvl and quality filters.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        league: { type: "string", description: "PoE2 league name (defaults to POE2_LEAGUE / POE_LEAGUE / Conquerors of Wraeclast)" },
-        base_type: { type: "string", description: "Exact PoE2 base type name (e.g. 'Breach Ring', 'Warmonger Bow')" },
-        category: { type: "string", description: "Trade2 item category ID or alias (e.g. 'armour.helmet', 'weapon.bow')" },
-        slot: { type: "string", description: "Gear slot alias (e.g. Helmet, Body Armour, Bow, Quiver, Belt, Ring)" },
-        target_ilvl: { type: "integer", description: "Explicit target minimum item level override" },
-        min_ilvl: { type: "integer", description: "Minimum item level" },
-        max_ilvl: { type: "integer", description: "Maximum item level" },
-        target_mods: { type: "array", items: { type: "string" }, description: "Target mods used to derive T1 ilvl floor or sweetspot when target_ilvl is omitted" },
-        use_sweetspot: { type: "boolean", description: "Derive dilution-minimizing ilvl via computeIlvlSweetspot" },
-        exceptional: { type: "boolean", description: "Filter for Exceptional bases via extra rune sockets or >20% quality" },
-        exceptional_mode: { type: "string", enum: ["sockets", "quality"], description: "Exceptional filter mode: 'sockets' (extra rune sockets) or 'quality' (>20%)" },
-        rarity: { type: "string", enum: ["nonunique", "normal", "magic", "rare"], description: "Rarity filter (plain base searches default to normal/white)" },
-        white_only: { type: "boolean", description: "Force white/normal rarity base search" },
-        fractured_mod: { type: "string", description: "Specific fractured mod to require (auto-rewritten to fractured.stat_...)" },
-        uncorrupted: { type: "boolean", description: "Require uncorrupted items (default true)" },
-        non_mirrored: { type: "boolean", description: "Require non-mirrored items (default true)" },
-        sanctified: { type: "boolean", description: "Filter by sanctified state (defaults to false / excluded)" },
-        min_quality: { type: "integer", description: "Minimum item quality percentage" },
-        min_rune_sockets: { type: "integer", description: "Minimum empty/modifiable rune/soul-core sockets" },
-        min_charm_slots: { type: "integer", description: "Minimum Belt Charm Slots" },
-        min_armour: { type: "number", description: "Minimum Armour rating" },
-        min_evasion: { type: "number", description: "Minimum Evasion rating" },
-        min_es: { type: "number", description: "Minimum Energy Shield" },
-        max_price: { type: "string", description: "Maximum listing price (e.g. '50 ex', '2 div')" },
-        indexed: { type: "string", description: "Listing age window (e.g. '1day', '3days')" },
-        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Listing availability status (default: available)" },
-        sort: { type: "string", enum: ["price_asc", "price_desc", "es_desc", "evasion_desc", "armour_desc", "indexed_desc"], description: "Result sort order (default: price_asc)" },
-        limit: { type: "integer", minimum: 1, maximum: 10, description: "Number of top listings to fetch (1-10)" },
+        league: { type: "string", description: "League" },
+        base_type: { type: "string", description: "Base type" },
+        category: { type: "string", description: "Category" },
+        slot: { type: "string", description: "Gear slot" },
+        target_ilvl: { type: "integer", description: "Target ilvl" },
+        min_ilvl: { type: "integer", description: "Min ilvl" },
+        max_ilvl: { type: "integer", description: "Max ilvl" },
+        target_mods: { type: "array", items: { type: "string" }, description: "Target mods" },
+        use_sweetspot: { type: "boolean", description: "Use sweetspot ilvl" },
+        exceptional: { type: "boolean", description: "Exceptional base" },
+        exceptional_mode: { type: "string", enum: ["sockets", "quality"], description: "Exceptional mode" },
+        rarity: { type: "string", enum: ["nonunique", "normal", "magic", "rare"], description: "Rarity" },
+        white_only: { type: "boolean", description: "Normal rarity only" },
+        fractured_mod: { type: "string", description: "Fractured mod" },
+        uncorrupted: { type: "boolean", description: "Uncorrupted" },
+        non_mirrored: { type: "boolean", description: "Non-mirrored" },
+        sanctified: { type: "boolean", description: "Sanctified" },
+        min_quality: { type: "integer", description: "Min quality%" },
+        min_rune_sockets: { type: "integer", description: "Min rune sockets" },
+        min_charm_slots: { type: "integer", description: "Min charm slots" },
+        min_armour: { type: "number", description: "Min armour" },
+        min_evasion: { type: "number", description: "Min evasion" },
+        min_es: { type: "number", description: "Min ES" },
+        max_price: { type: "string", description: "Max price" },
+        indexed: { type: "string", description: "Listing age" },
+        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Status" },
+        sort: { type: "string", enum: ["price_asc", "price_desc", "es_desc", "evasion_desc", "armour_desc", "indexed_desc"], description: "Sort order" },
+        limit: { type: "integer", minimum: 1, maximum: 10, description: "Max results" },
         max_wait_ms: {
           type: "integer",
           minimum: 1000,
           maximum: 25000,
-          description: "Max milliseconds to wait out Trade2 rate-limit cooldowns before giving up (default 7000).",
+          description: "Rate-limit wait ms",
         },
-        execute: { type: "boolean", description: "Set false to return URL/query offline without calling Trade2 API (default true)" },
-        live: { type: "boolean", description: "Emit /live Trade2 URL when true" },
+        execute: { type: "boolean", description: "Run live call" },
+        live: { type: "boolean", description: "Live URL" },
       },
     },
   },
   {
     name: "poe2_trade_craft_snipe",
     description:
-      "Find finish-me rare craft snipes with keeper mods, guaranteed open affix slots, and optional fractured/desecrated filters. Rules-validated finish hints; read-only live Trade2 (execute=false for zero-API URL mode); returns { listings, finishHints, trade_url, live_url?, warnings }. Bases: poe2_trade_bases.",
+      "Snipe finish-me PoE2 rares with keeper mods and open affix slots.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        league: { type: "string", description: "PoE2 league name" },
-        base_type: { type: "string", description: "Exact PoE2 base type name" },
-        category: { type: "string", description: "Trade2 item category ID or alias" },
-        slot: { type: "string", description: "Gear slot alias (e.g. Helmet, Bow, Ring, Amulet)" },
-        rarity: { type: "string", enum: ["rare", "magic", "nonunique"], description: "Item rarity filter (default: rare)" },
-        min_ilvl: { type: "integer", description: "Minimum item level" },
+        league: { type: "string", description: "League" },
+        base_type: { type: "string", description: "Base type" },
+        category: { type: "string", description: "Category" },
+        slot: { type: "string", description: "Gear slot" },
+        rarity: { type: "string", enum: ["rare", "magic", "nonunique"], description: "Rarity" },
+        min_ilvl: { type: "integer", description: "Min ilvl" },
         keeper_mods: {
           type: "array",
-          description: "Required keeper mods ({ text|id, min?, max?, fractured? } or string)",
+          description: "Keeper mods",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID" },
-              text: { type: "string", description: "Required keeper mod text" },
-              min: { type: "number", description: "Minimum roll value" },
-              max: { type: "number", description: "Maximum roll value" },
-              fractured: { type: "boolean", description: "When true, requires this keeper mod to be fractured" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
+              fractured: { type: "boolean", description: "Fractured" },
             },
           },
         },
         optional_mods: {
           type: "array",
-          description: "Optional bonus mods counted via COUNT/OR group",
+          description: "Bonus mods",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID" },
-              text: { type: "string", description: "Optional bonus mod text" },
-              min: { type: "number", description: "Minimum roll value" },
-              max: { type: "number", description: "Maximum roll value" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
             },
           },
         },
-        min_optional_match: { type: "integer", description: "Minimum number of optional_mods that must match" },
-        fractured_mod: { type: "string", description: "Specific fractured mod text to require" },
-        open_prefixes: { type: "integer", description: "Minimum open Prefix slots" },
-        open_suffixes: { type: "integer", description: "Minimum open Suffix slots" },
-        open_affixes: { type: "integer", description: "Minimum total open Affix slots" },
-        fractured: { type: "boolean", description: "Require fractured items when true" },
-        desecrated: { type: "boolean", description: "Require desecrated items when true" },
-        unrevealed: { type: "boolean", description: "Require unrevealed desecrated items when true" },
-        uncorrupted: { type: "boolean", description: "Require uncorrupted items (default true)" },
-        non_mirrored: { type: "boolean", description: "Require non-mirrored items (default true)" },
-        sanctified: { type: "boolean", description: "Filter by sanctified state (defaults to false / excluded)" },
+        min_optional_match: { type: "integer", description: "Min bonus hits" },
+        fractured_mod: { type: "string", description: "Fractured mod" },
+        open_prefixes: { type: "integer", description: "Open prefixes" },
+        open_suffixes: { type: "integer", description: "Open suffixes" },
+        open_affixes: { type: "integer", description: "Open affixes" },
+        fractured: { type: "boolean", description: "Fractured" },
+        desecrated: { type: "boolean", description: "Desecrated" },
+        unrevealed: { type: "boolean", description: "Unrevealed" },
+        uncorrupted: { type: "boolean", description: "Uncorrupted" },
+        non_mirrored: { type: "boolean", description: "Non-mirrored" },
+        sanctified: { type: "boolean", description: "Sanctified" },
         exclude_mods: {
           type: "array",
-          description: "Mods that must NOT appear on matching listings",
+          description: "Excluded mods",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID" },
-              text: { type: "string", description: "Excluded mod text" },
-              min: { type: "number", description: "Minimum roll value to exclude" },
-              max: { type: "number", description: "Maximum roll value to exclude" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
             },
           },
         },
-        min_dps: { type: "number", description: "Minimum total weapon DPS" },
-        min_pdps: { type: "number", description: "Minimum weapon Physical DPS" },
-        min_es: { type: "number", description: "Minimum Energy Shield" },
-        min_spirit: { type: "number", description: "Minimum Spirit value" },
-        min_rune_sockets: { type: "integer", description: "Minimum empty/modifiable rune sockets" },
-        max_price: { type: "string", description: "Maximum listing price (e.g. '50 ex', '5 div')" },
-        indexed: { type: "string", description: "Listing age window (e.g. '1day', '3days')" },
-        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Listing availability status" },
-        sort: { type: "string", enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "es_desc", "spirit_desc", "indexed_desc"], description: "Result sort order (default: price_asc)" },
-        limit: { type: "integer", minimum: 1, maximum: 10, description: "Number of top listings to fetch (1-10)" },
-        execute: { type: "boolean", description: "Set false to return URL/query offline without calling Trade2 API (default true)" },
-        live: { type: "boolean", description: "Emit /live Trade2 URL when true" },
+        min_dps: { type: "number", description: "Min DPS" },
+        min_pdps: { type: "number", description: "Min pDPS" },
+        min_es: { type: "number", description: "Min ES" },
+        min_spirit: { type: "number", description: "Min spirit" },
+        min_rune_sockets: { type: "integer", description: "Min rune sockets" },
+        max_price: { type: "string", description: "Max price" },
+        indexed: { type: "string", description: "Listing age" },
+        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Status" },
+        sort: { type: "string", enum: ["price_asc", "price_desc", "dps_desc", "pdps_desc", "es_desc", "spirit_desc", "indexed_desc"], description: "Sort order" },
+        limit: { type: "integer", minimum: 1, maximum: 10, description: "Max results" },
+        execute: { type: "boolean", description: "Run live call" },
+        live: { type: "boolean", description: "Live URL" },
       },
     },
   },
   {
     name: "poe2_trade_craft_fix_snipe",
     description:
-      "Snipe unfractured, uncorrupted, non-mirrored rares with keeper mods plus 1-2 fixable junk mods. Rules-validated repair plans cover Conquerors 1.0 Forgemark and Bloodvial benches; read-only live Trade2 (execute=false for URL mode); returns { listings, repairPlans, trade_url, live_url?, warnings }.",
+      "Snipe fixable PoE2 rares for Forgemark or Bloodvial repair.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        league: { type: "string", description: "PoE2 league name" },
-        base_type: { type: "string", description: "Exact PoE2 base type name" },
-        category: { type: "string", description: "Trade2 item category ID or alias" },
-        slot: { type: "string", description: "Gear slot alias (e.g. Helmet, Bow, Ring)" },
-        fix_method: { type: "string", enum: ["forgemark", "bloodvial", "any"], description: "Preferred repair method: 'forgemark', 'bloodvial', or 'any'" },
-        forgemark_tier: { type: "string", enum: ["standard", "greater", "perfect"], description: "Forgemark tier to validate: 'standard', 'greater', or 'perfect'" },
-        min_ilvl: { type: "integer", description: "Minimum item level" },
-        max_ilvl: { type: "integer", description: "Maximum item level" },
+        league: { type: "string", description: "League" },
+        base_type: { type: "string", description: "Base type" },
+        category: { type: "string", description: "Category" },
+        slot: { type: "string", description: "Gear slot" },
+        fix_method: { type: "string", enum: ["forgemark", "bloodvial", "any"], description: "Repair method" },
+        forgemark_tier: { type: "string", enum: ["standard", "greater", "perfect"], description: "Forgemark tier" },
+        min_ilvl: { type: "integer", description: "Min ilvl" },
+        max_ilvl: { type: "integer", description: "Max ilvl" },
         keeper_mods: {
           type: "array",
-          description: "Required keeper mods to preserve during repair",
+          description: "Keeper mods",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID" },
-              text: { type: "string", description: "Required keeper mod text" },
-              min: { type: "number", description: "Minimum roll value" },
-              max: { type: "number", description: "Maximum roll value" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
             },
           },
         },
         optional_mods: {
           type: "array",
-          description: "Optional bonus mods counted via COUNT/OR group",
+          description: "Bonus mods",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID" },
-              text: { type: "string", description: "Optional bonus mod text" },
-              min: { type: "number", description: "Minimum roll value" },
-              max: { type: "number", description: "Maximum roll value" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
             },
           },
         },
-        min_optional_match: { type: "integer", description: "Minimum count of optional_mods that must match" },
+        min_optional_match: { type: "integer", description: "Min bonus hits" },
         junk_mods: {
           type: "array",
-          description: "Targetable unwanted/junk mods to remove or reforge",
+          description: "Junk mods",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Raw Trade2 stat ID" },
-              text: { type: "string", description: "Junk mod text to target" },
-              min: { type: "number", description: "Minimum roll value" },
-              max: { type: "number", description: "Maximum roll value" },
+              id: { type: "string", description: "ID" },
+              text: { type: "string", description: "Input text" },
+              min: { type: "number", description: "Min value" },
+              max: { type: "number", description: "Max value" },
             },
           },
         },
-        target_replacement_mods: { type: "array", items: { type: "string" }, description: "Desired replacement mods to validate after removing junk mods" },
-        exclude_locked_sockets: { type: "boolean", description: "Exclude items with socket-bound runes (e.g. Serle's Triumph / Astrid's Creativity)" },
-        exclude_base_types: { type: "array", items: { type: "string" }, description: "Base type names to filter out locally" },
-        min_dps: { type: "number", description: "Minimum total weapon DPS" },
-        min_pdps: { type: "number", description: "Minimum weapon Physical DPS" },
-        min_es: { type: "number", description: "Minimum Energy Shield" },
-        min_spirit: { type: "number", description: "Minimum Spirit value" },
-        min_rune_sockets: { type: "integer", description: "Minimum empty/modifiable rune sockets" },
-        max_price: { type: "string", description: "Maximum listing price (e.g. '50 ex', '5 div')" },
-        indexed: { type: "string", description: "Listing age window" },
-        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Listing availability status" },
-        sort: { type: "string", description: "Result sort order (default: price_asc)" },
-        limit: { type: "integer", minimum: 1, maximum: 10, description: "Number of top listings to fetch (1-10)" },
-        execute: { type: "boolean", description: "Set false to return URL/query offline without calling Trade2 API (default true)" },
-        live: { type: "boolean", description: "Emit /live Trade2 URL when true" },
+        target_replacement_mods: { type: "array", items: { type: "string" }, description: "Replacement mods" },
+        exclude_locked_sockets: { type: "boolean", description: "No bound runes" },
+        exclude_base_types: { type: "array", items: { type: "string" }, description: "Excluded bases" },
+        min_dps: { type: "number", description: "Min DPS" },
+        min_pdps: { type: "number", description: "Min pDPS" },
+        min_es: { type: "number", description: "Min ES" },
+        min_spirit: { type: "number", description: "Min spirit" },
+        min_rune_sockets: { type: "integer", description: "Min rune sockets" },
+        max_price: { type: "string", description: "Max price" },
+        indexed: { type: "string", description: "Listing age" },
+        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Status" },
+        sort: { type: "string", description: "Sort order" },
+        limit: { type: "integer", minimum: 1, maximum: 10, description: "Max results" },
+        execute: { type: "boolean", description: "Run live call" },
+        live: { type: "boolean", description: "Live URL" },
       },
     },
   },
   {
     name: "poe2_bulk_craft",
     description:
-      "White-base (rarity: normal) bulk crafting and miss-resale EV planner using ESSENCE_CATALOG_1_0. Uses live poe2scout/Trade2 prices (offline fallback when execute=false), PoE2 no-Scouring base math, and break-even resale; read-only; returns { best_strategy, strategies, white_base_trade_url, price_source, assumptions, warnings }.",
+      "Plan white-base bulk crafting EV with miss-resale break-even math.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        base_type: { type: "string", description: "White crafting base name (e.g. Warmonger Bow, Twilight Wand, Breach Ring)" },
-        target_mods: { type: "array", items: { type: "string" }, description: "1-2 target modifiers (e.g. ['+4 to Level of all Projectile Skills', '% increased Physical Damage'])" },
-        ilvl: { type: "integer", description: "Target item level for the bases (default 82)" },
-        essence_name: { type: "string", description: "Optional specific Greater/Perfect Essence name to evaluate" },
-        batch_size: { type: "integer", minimum: 1, maximum: 500, description: "Number of white bases in the crafting batch (1-500)" },
-        league: { type: "string", description: "PoE2 league name for live base and currency prices" },
-        ex_per_div: { type: "number", description: "Override ex per div exchange rate" },
-        base_price_ex: { type: "number", description: "Override cost per white base in ex" },
-        essence_price_ex: { type: "number", description: "Override cost per Essence in ex" },
-        hit_resale_div: { type: "number", description: "Expected resale value of a hit item in div. If omitted, a visible 4-div placeholder is used and flagged via assumptions.hit_resale_is_placeholder plus a warning; supply a live comparable to replace it." },
-        miss_resale_ex: { type: "number", description: "Expected salvage/resale value of a missed item in ex" },
-        execute: { type: "boolean", description: "Set false for offline EV calculation without live Trade2/poe2scout requests" },
+        base_type: { type: "string", description: "Base type" },
+        target_mods: { type: "array", items: { type: "string" }, description: "Target mods" },
+        ilvl: { type: "integer", description: "Item level" },
+        essence_name: { type: "string", description: "Essence name" },
+        batch_size: { type: "integer", minimum: 1, maximum: 500, description: "Batch size" },
+        league: { type: "string", description: "League" },
+        ex_per_div: { type: "number", description: "Ex per div" },
+        base_price_ex: { type: "number", description: "Base price (ex)" },
+        essence_price_ex: { type: "number", description: "Essence price (ex)" },
+        hit_resale_div: { type: "number", description: "Hit resale (div)" },
+        miss_resale_ex: { type: "number", description: "Miss resale (ex)" },
+        execute: { type: "boolean", description: "Run live call" },
       },
       required: ["base_type", "target_mods"],
     },
@@ -1704,33 +1897,33 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_profit_craft",
     description:
-      "PoE 2 1.0.1 profit-craft scanner across 12 verified meta archetypes using computeCraftPlan. Uses live poe2scout currency prices (ex/div) and tiered partial-hit resale; read-only; returns { executed, opportunities, warnings } with exact break_even_resale_div (no fabricated profit when execute=false and no overrides).",
+      "Scan 12 meta PoE2 archetypes for profitable crafts via MDP EV.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        league: { type: "string", description: "PoE2 league name for live poe2scout and Trade2 comp prices" },
+        league: { type: "string", description: "League" },
         archetypes: {
           type: "array",
           items: { type: "string" },
-          description: `Optional archetype IDs or build tags to filter (${PROFIT_CRAFT_ARCHETYPES_1_0.map((a) => a.id).join(", ")})`,
+          description: "Archetype ID filter",
         },
-        max_bankroll_div: { type: "number", description: "Filter out crafts whose p50 bankroll exceeds this div cap" },
-        ex_per_div: { type: "number", description: "Override ex per div rate" },
-        execute: { type: "boolean", description: "Set true to fetch live poe2scout currency prices and Trade2 comp resale prices (default false)" },
+        max_bankroll_div: { type: "number", description: "Max bankroll (div)" },
+        ex_per_div: { type: "number", description: "Ex per div" },
+        execute: { type: "boolean", description: "Run live call" },
         resale_overrides: {
           type: "object",
-          description: "Optional map of archetype ID -> { jackpot_div, partial_div?, brick_ex?, base_ex? }",
+          description: "Resale overrides",
         },
-        sims: { type: "integer", minimum: 200, maximum: 2000, description: "Monte Carlo simulation count per archetype (200-2000)" },
-        limit: { type: "integer", minimum: 1, maximum: 50, description: "Maximum profit-craft opportunities to return (1-50)" },
+        sims: { type: "integer", minimum: 200, maximum: 2000, description: "Sim count" },
+        limit: { type: "integer", minimum: 1, maximum: 50, description: "Max results" },
       },
     },
   },
   {
     name: "poe2_trade_upgrade_search",
     description:
-      "Constraint-aware gear upgrade finder from resists, attributes, spirit, level, and current item. Builds the Trade2 query, keeps same-defence bases, rejects constraint violations, and returns top matches. Read-only live Trade2; PoB2-aware: poe2_trade_upgrade.",
+      "Find constraint-aware Trade2 gear upgrades from character stats.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -1738,72 +1931,72 @@ const RAW_EXILE_MCP_TOOLS = [
         slot: {
           type: "string",
           enum: ["ring", "belt", "boots", "gloves", "helmet", "body_armour", "amulet", "bow", "quiver"],
-          description: "Equipment slot to upgrade",
+          description: "Gear slot",
         },
-        league: { type: "string", description: "PoE2 league name for Trade2 search" },
-        budget_div: { type: "number", description: "Max price in divines" },
+        league: { type: "string", description: "League" },
+        budget_div: { type: "number", description: "Budget (div)" },
         character: {
           type: "object",
           description:
-            "level (default 85), resists {fire,cold,lightning,chaos}, poe_ninja_source (adds +10% elemental resist), attributes/min_attributes {str,dex,int}, spirit {total,used}, defence_profile (evasion|evasion_es|es|armour|any), notables (allocated passive notable names such as 'Subterfuge Mask', which forces Energy Shield helmet candidates), baseline_dps, skill, damage_profile {base_phys,base_cold,base_light,base_fire,extra_cold_pct,extra_ele_pct,inc_generic_pct,inc_cold_pct,cold_pen_mult,inc_as_pct}",
+            "Character",
         },
         current_item: {
           description:
-            "Raw item text, or structured {fire_res,cold_res,light_res,chaos_res,str,dex,int,life,es,evasion,spirit,charm_slots,flat_phys,flat_cold,flat_light,flat_fire,inc_cold_pct,attack_speed_pct}",
+            "Equipped item",
         },
         base_type: {
           type: "string",
-          description: "Base type of the equipped item (e.g. Polished Bracers). Sets the defence type candidates must match when current_item is structured.",
+          description: "Base type",
         },
         defence_profile: {
           type: "string",
           enum: ["armour", "evasion", "es", "armour_evasion", "armour_es", "evasion_es", "armour_evasion_es", "any"],
           description:
-            "Defence type candidate armour bases must match. Defaults to the current item's base (Armour, Evasion, Energy Shield or a combination). Use \"any\" to allow every defence type.",
+            "Defence profile",
         },
         preferences: {
           type: "object",
           description:
-            "exclude_flat_elements, preserve_charm_slots, min_chaos_res, min_life, min_evasion, min_es, min_rarity, min_move_speed, want_attributes, min_attribute_bonus, strict_constraints, max_results (default 5), dry_run",
+            "Filter opts (min_rarity, min_move_speed, dry_run)",
         },
         strict_constraints: {
           type: "boolean",
-          description: "When true, hard-rejects candidates that break resist, attribute, or Spirit constraints instead of allowing rune compensation.",
+          description: "Hard-reject misses",
         },
         dual_pass: {
           type: "boolean",
-          description: "When true, executes a second search pass sorted by slot-appropriate power under the same budget_div cap (default: false).",
+          description: "Run power pass",
         },
         max_req_level: {
           type: "integer",
-          description: "Optional explicit upper cap on item required level (overrides character.level when set).",
+          description: "Max req lvl",
         },
         exclude_bases: {
           type: "array",
           items: { type: "string" },
-          description: "Case-insensitive item base type names to exclude from upgrade candidates.",
+          description: "Excluded bases",
         },
         exclude_mods: {
           type: "array",
           items: { type: "string" },
-          description: "Mod line patterns to exclude from upgrade candidates (use '#' as a numeric wildcard, case-insensitive).",
+          description: "Excluded mods",
         },
         zero_dead_mods: {
           type: "boolean",
-          description: "When true, rejects upgrade candidates that carry any detected off-archetype dead mod.",
+          description: "Reject dead mods",
         },
         swappable_rune_sockets: {
           type: "integer",
-          description: "Number of open or replaceable armour/general rune sockets available to compensate small resist or attribute deficits.",
+          description: "Free rune sockets",
         },
         resist_overcap: {
           type: "object",
-          description: "Optional uncapped resistance overcap percentages above the 75% cap (e.g. { fire: 12, cold: 4 }).",
+          description: "Resist overcaps",
           properties: {
-            fire: { type: "number", description: "Fire Resistance overcap percentage above cap." },
-            cold: { type: "number", description: "Cold Resistance overcap percentage above cap." },
-            lightning: { type: "number", description: "Lightning Resistance overcap percentage above cap." },
-            chaos: { type: "number", description: "Chaos Resistance overcap percentage above target or cap." },
+            fire: { type: "number", description: "Fire overcap%" },
+            cold: { type: "number", description: "Cold overcap%" },
+            lightning: { type: "number", description: "Lightning overcap%" },
+            chaos: { type: "number", description: "Chaos overcap%" },
           },
         },
       },
@@ -1813,39 +2006,39 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_meta_snapshot",
     description:
-      "Manage local peer/ladder snapshots (~/.exile-mcp/cache): save peers, ingest poe.ninja JSON, query peers, or list. Also slot consensus and build compare; mutates the local cache. Live shares: poe2_meta_live. SQLite builds: poe2_ninja_builds.",
+      "Save, ingest, query, or compare local poe.ninja peer snapshots.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        action: { type: "string", enum: ["save", "get", "compare", "list", "ingest", "peers"], description: "Snapshot operation: save, get, compare, list, ingest, or peers" },
-        slug: { type: "string", description: "Snapshot name (lowercase letters, digits, - and _); derived from league, class and skill on save when omitted" },
-        cache_dir: { type: "string", description: "Optional local cache directory override (defaults to ~/.exile-mcp/cache)" },
-        league: { type: "string", description: "PoE2 league name" },
-        class: { type: "string", description: "Character base class filter (e.g. 'Ranger', 'Witch')" },
-        ascendancy: { type: "string", description: "Filter or target ascendancy (e.g. 'Deadeye')" },
-        skill: { type: "string", description: "Main skill name filter (e.g. 'Lightning Arrow')" },
-        level_min: { type: "integer", description: "Minimum character level filter" },
-        level_max: { type: "integer", description: "Maximum character level filter" },
-        excluded_items: { type: "array", items: { type: "string" }, description: "Item or unique names to exclude when filtering peers" },
+        action: { type: "string", enum: ["save", "get", "compare", "list", "ingest", "peers"], description: "Action" },
+        slug: { type: "string", description: "Snapshot slug" },
+        cache_dir: { type: "string", description: "Cache dir" },
+        league: { type: "string", description: "League" },
+        class: { type: "string", description: "Base class" },
+        ascendancy: { type: "string", description: "Ascendancy" },
+        skill: { type: "string", description: "Main skill" },
+        level_min: { type: "integer", description: "Min level" },
+        level_max: { type: "integer", description: "Max level" },
+        excluded_items: { type: "array", items: { type: "string" }, description: "Excluded items" },
         peers: {
           type: "array",
-          description: "Optional on save (auto-populates from peer cache + poe2_meta_live + builds-1.0.json when omitted): {name, level, dps, ascendancy[], slots {...}, stats}",
+          description: "Peer builds",
           items: { type: "object" },
         },
         ninja_characters: {
-          description: "For action='ingest': raw poe.ninja character JSON string, object, or array of character JSONs to normalize and cache as peers",
+          description: "poe.ninja JSON",
         },
         code_or_xml: {
           type: "string",
-          description: "For action='compare': optional PoB2 export code, XML, URL, or file path to extract your build automatically instead of passing mine",
+          description: "PoB2 code/XML/URL/path",
         },
-        fetch_live: { type: "boolean", description: "Whether save may fetch live poe.ninja top builds when cache has fewer than min_peers" },
-        refresh: { type: "boolean", description: "Force refreshing live peers on save" },
-        min_peers: { type: "integer", description: "Minimum cached peers before fetching live fallback" },
-        limit: { type: "integer", description: "Max peers to return/include" },
-        ttl_hours: { type: "number", description: "Snapshot freshness TTL in hours" },
-        mine: { type: "object", description: "compare: your {slots, stats, dps} in the same shape as a peer" },
+        fetch_live: { type: "boolean", description: "Fetch live peers" },
+        refresh: { type: "boolean", description: "Force refresh" },
+        min_peers: { type: "integer", description: "Min cached peers" },
+        limit: { type: "integer", description: "Max results" },
+        ttl_hours: { type: "number", description: "TTL hours" },
+        mine: { type: "object", description: "Your build" },
       },
       required: ["action"],
     },
@@ -1853,135 +2046,133 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_jewel_recommend",
     description:
-      "Evaluate equipped jewels (removed mods, dead Life on CI, low ilvl, Limited-to-1 conflicts). Recommends unique and rare PoE2 1.0 jewels with budget filters, Trade2 URLs, optional live prices, and PoB calculation; read-only; returns { equipped_jewels, recommendations, warnings }. Test one jewel: poe2_whatif.",
+      "Audit equipped jewels and recommend PoE2 1.0 jewel upgrades.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "Optional PoB2 export code, XML, URL, or file path" },
-        ascendancy: { type: "string", description: "Ascendancy name for archetype mode (e.g. 'Deadeye')" },
-        skill: { type: "string", description: "Main skill name for archetype mode (e.g. 'Ice Shot')" },
-        damage_focus: { type: "string", description: "Optional damage focus (e.g. 'cold', 'lightning', 'fire', 'physical', 'chaos')" },
-        focus: { type: "string", enum: ["dps", "ehp", "balanced"], description: "Ranking focus: balanced (default), dps, or ehp" },
-        budget_div: { type: "number", description: "Optional maximum budget in divines" },
-        league: { type: "string", description: "PoE2 league name for Trade2 URLs and live poe2scout prices" },
-        target_node_id: { type: "integer", description: "Optional passive tree jewel socket node ID for PoB what-if simulation" },
-        limit: { type: "integer", description: "Maximum jewel recommendations to return (default 6, max 15)" },
-        execute: { type: "boolean", description: "Run PoB what-if calculation when engine is available" },
-        live_prices: { type: "boolean", description: "Fetch live poe2scout jewel prices" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        ascendancy: { type: "string", description: "Ascendancy" },
+        skill: { type: "string", description: "Main skill" },
+        damage_focus: { type: "string", description: "Damage focus" },
+        focus: { type: "string", enum: ["dps", "ehp", "balanced"], description: "Ranking focus" },
+        budget_div: { type: "number", description: "Budget (div)" },
+        league: { type: "string", description: "League" },
+        target_node_id: { type: "integer", description: "Jewel socket ID" },
+        limit: { type: "integer", description: "Max results" },
+        execute: { type: "boolean", description: "Run live call" },
+        live_prices: { type: "boolean", description: "Use live prices" },
       },
     },
   },
   {
     name: "poe2_trade_upgrade",
     description:
-      "PoB2-aware slot upgrade finder: detects Subterfuge Mask (node 55193), CI, and Kalandra's Touch. Builds a weighted Trade2 search with post-removal resist/attribute/spirit deficits (execute=false for URL only). Multi-slot: poe2_upgrade_efficiency. Non-PoB: poe2_trade_upgrade_search.",
+      "Find PoB2-aware single-slot weighted Trade2 gear upgrades.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
-        pob_code: { type: "string", description: "Alias for code_or_xml" },
-        pob_file: { type: "string", description: "Alias for code_or_xml" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        pob_code: { type: "string", description: "code_or_xml alias" },
+        pob_file: { type: "string", description: "code_or_xml alias" },
         slot: {
           type: "string",
-          description: "Target equipment slot (Helmet, Body Armour, Gloves, Boots, Amulet, Ring 1, Ring 2, Belt, Weapon 1, Weapon 2, Jewel)",
+          description: "Gear slot",
         },
-        budget_div: { type: "number", description: "Max budget in div (e.g. 5)" },
-        max_price: { type: "string", description: "Explicit max price string (e.g. '5 div', '150 ex')" },
+        budget_div: { type: "number", description: "Budget (div)" },
+        max_price: { type: "string", description: "Max price" },
         preset: {
           type: "string",
           enum: ["bow", "quiver", "subterfuge_helm", "spirit_hybrid_chest", "attack_ring", "amulet", "charm_belt", "jewel"],
-          description: "Optional upgrade stat weighting preset overriding automatic slot detection",
+          description: "Preset",
         },
         defence_profile: {
           type: "string",
           enum: ["armour", "evasion", "es", "armour_evasion", "armour_es", "evasion_es", "armour_evasion_es", "any"],
-          description: "Defence type listings must match. Defaults to the equipped item's base; \"any\" allows every defence type.",
+          description: "Defence profile",
         },
-        league: { type: "string", description: "PoE2 league name for Trade2 search" },
-        include_resists: { type: "boolean", description: "Include post-removal elemental/chaos resist floors in the query (default true)" },
-        include_attributes: { type: "boolean", description: "Include post-removal Str/Dex/Int deficit floors in the query (default true)" },
-        preserve_baseline: { type: "boolean", description: "Require candidates to preserve key defensive/DPS baselines from the equipped item" },
-        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Listing availability status" },
-        rarity: { type: "string", enum: ["normal", "magic", "rare", "unique", "nonunique"], description: "Rarity filter (defaults to 'rare' for finished gear upgrades)" },
-        sort: { type: "string", enum: ["weight_desc", "price_asc", "es_desc", "dps_desc", "spirit_desc", "indexed_desc"], description: "Result sort order (default: weight_desc)" },
-        limit: { type: "integer", minimum: 1, maximum: 10, description: "Number of top listings to fetch (1-10)" },
-        execute: { type: "boolean", description: "Set false to return URL/query offline without calling Trade2 API (default true)" },
-        live: { type: "boolean", description: "Emit /live Trade2 URL when true" },
+        league: { type: "string", description: "League" },
+        include_resists: { type: "boolean", description: "Keep resist floors" },
+        include_attributes: { type: "boolean", description: "Keep attr floors" },
+        preserve_baseline: { type: "boolean", description: "Keep item baseline" },
+        status: { type: "string", enum: ["securable", "available", "onlineleague", "online", "any"], description: "Status" },
+        rarity: { type: "string", enum: ["normal", "magic", "rare", "unique", "nonunique"], description: "Rarity" },
+        sort: { type: "string", enum: ["weight_desc", "price_asc", "es_desc", "dps_desc", "spirit_desc", "indexed_desc"], description: "Sort order" },
+        limit: { type: "integer", minimum: 1, maximum: 10, description: "Max results" },
+        execute: { type: "boolean", description: "Run live call" },
+        live: { type: "boolean", description: "Live URL" },
       },
       required: ["slot"],
     },
   },
   {
     name: "poe2_trade_exchange",
-    description:
-      "Build a deterministic official PoE2 Currency Exchange bulk trade URL for want/have currency pairs (zero API rate-limit cost). Read-only offline URL builder; returns { url, league, want, have, min_stock }. Use for Currency Exchange links; prefer poe2_prices_live for live ratios or poe2_econ_arbitrage to scan bid-ask spreads.",
+    description: "Build an offline PoE2 Currency Exchange bulk trade URL for currency pairs.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        league: { type: "string", description: "PoE2 league name (defaults to POE2_LEAGUE / POE_LEAGUE / Conquerors of Wraeclast)" },
-        want: { type: "array", items: { type: "string" }, description: "Currency IDs or short names you want to buy (e.g. ['div'])" },
-        have: { type: "array", items: { type: "string" }, description: "Currency IDs or short names you are paying with (e.g. ['ex'])" },
-        min_stock: { type: "integer", description: "Minimum seller stock required" },
+        league: { type: "string", description: "League" },
+        want: { type: "array", items: { type: "string" }, description: "Currency to buy" },
+        have: { type: "array", items: { type: "string" }, description: "Currency to pay" },
+        min_stock: { type: "integer", description: "Min stock" },
       },
       required: ["want", "have"],
     },
   },
   {
     name: "poe2_econ_arbitrage",
-    description:
-      "Scan Currency Exchange bid-ask spreads from supplied quotes and rank arbitrage opportunities by ex profit per 10k Gold. Read-only offline calculation; returns { opportunities, skipped }. Use on live market quotes from poe2_prices_live or manual orderbook observations; prefer poe2_trade_exchange to generate Currency Exchange links.",
+    description: "Scan Currency Exchange bid-ask spreads and rank arbitrage by ex per 10k Gold.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
         quotes: {
           type: "array",
-          description: "Array of currency pair bid/ask quotes to evaluate for arbitrage",
+          description: "Bid/ask quotes",
           items: {
             type: "object",
             properties: {
-              pair: { type: "string", description: "Display pair label (e.g. 'div/ex')" },
-              base: { type: "string", description: "Base currency name (e.g. 'div')" },
-              quote: { type: "string", description: "Quote currency name (e.g. 'ex')" },
-              bidEx: { type: "number", description: "Highest buy bid price in ex" },
-              askEx: { type: "number", description: "Lowest sell ask price in ex" },
-              volume24h: { type: "number", description: "Optional 24-hour market volume" },
-              goldFeePerUnit: { type: "number", description: "Currency Exchange Gold fee per unit traded" },
+              pair: { type: "string", description: "Pair label" },
+              base: { type: "string", description: "Base currency" },
+              quote: { type: "string", description: "Quote currency" },
+              bidEx: { type: "number", description: "Bid (ex)" },
+              askEx: { type: "number", description: "Ask (ex)" },
+              volume24h: { type: "number", description: "24h volume" },
+              goldFeePerUnit: { type: "number", description: "Gold fee/unit" },
             },
           },
         },
-        min_spread_pct: { type: "number", description: "Minimum bid-ask spread percentage to report" },
-        default_gold_fee: { type: "integer", description: "Fallback Gold fee per unit when quote.goldFeePerUnit is omitted" },
-        limit: { type: "integer", description: "Maximum ranked arbitrage opportunities to return" },
+        min_spread_pct: { type: "number", description: "Min spread%" },
+        default_gold_fee: { type: "integer", description: "Fallback gold fee" },
+        limit: { type: "integer", description: "Max results" },
       },
     },
   },
   {
     name: "poe2_price_item",
     description:
-      "Price a PoE2 item: live Trade2 comp quartiles or a labelled zero-comp heuristic. pricingMethod/priceSource flag the fallback (low confidence). poe2_price_batch for tabs, poe2_prices_live for raw rates.",
+      "Price a PoE2 item via live Trade2 comps or labelled heuristic.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        item_text: { type: "string", description: "Raw Ctrl+C or Ctrl+Alt+C item tooltip" },
-        league: { type: "string", description: "PoE2 league name for live Trade2 comps and Currency Exchange rates" },
-        league_stage: { type: "string", enum: ["day1_3", "week1_2", "mid_late"], description: "League economy stage for valuation scaling" },
-        divine_in_exalted: { type: "number", description: "Override ex per div rate (pair with chaos_per_divine to skip live Currency Exchange lookup)" },
-        chaos_per_divine: { type: "number", description: "Override the live chaos-per-divine rate (supply with divine_in_exalted to skip the Currency Exchange lookup)." },
-        live_comps: { type: "boolean", description: "Set false to skip live Trade2 comps and use the heuristic only (default true)." },
+        item_text: { type: "string", description: "Ctrl+C item text" },
+        league: { type: "string", description: "League" },
+        league_stage: { type: "string", enum: ["day1_3", "week1_2", "mid_late"], description: "League stage" },
+        divine_in_exalted: { type: "number", description: "Ex per div" },
+        chaos_per_divine: { type: "number", description: "Chaos per div" },
+        live_comps: { type: "boolean", description: "Use live comps" },
         allow_heuristic_guess: {
           type: "boolean",
           description:
-            "When true, allow the zero-comp heuristic to emit guessed ex/div ranges if live Trade2 comps are unavailable or thin (default false).",
+            "Allow heuristic guess (default false)",
         },
         meta_context: {
           type: "object",
-          description: "Optional live meta context ({ topAscendancies: [{ name, sharePct }], hotSkills, hotBases }) to scale valuation by build demand.",
+          description: "Meta context",
         },
       },
       required: ["item_text"],
@@ -1990,25 +2181,25 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_commander_plan",
     description:
-      "Plan Conquerors of Wraeclast 1.0 Commander Waystones and Tablets via a provisional heuristic ROI model. Built pre-launch (aligned with 1.0.0c), no Commander telemetry ingested; decides dispatch, manual pilot, or sell from tier, hazards, readiness and offline hours; returns { decision, expectedRoiEx, survivalChance, warnings, caveat, provenance }.",
+      "Plan 1.0 NPC Commander dispatch via provisional heuristic ROI model.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        waystone_tier: { type: "integer", minimum: 1, maximum: 16, description: "Waystone tier (1-16)" },
-        waystone_mods: { type: "integer", minimum: 0, maximum: 8, description: "Number of explicit modifiers on the Waystone (0-8)" },
-        has_lethal_hazards: { type: "boolean", description: "True if the Waystone carries lethal hazards for the Commander" },
-        tablet_count: { type: "integer", minimum: 0, maximum: 3, description: "Number of Precursor Tablets inserted (0-3)" },
-        input_cost_ex: { type: "number", description: "Total Waystone + Tablet input cost in ex" },
-        commander_power: { type: "integer", minimum: 1, maximum: 100, description: "NPC Commander power rating (1-100)" },
+        waystone_tier: { type: "integer", minimum: 1, maximum: 16, description: "Waystone tier" },
+        waystone_mods: { type: "integer", minimum: 0, maximum: 8, description: "Explicit mod count" },
+        has_lethal_hazards: { type: "boolean", description: "Has lethal hazards" },
+        tablet_count: { type: "integer", minimum: 0, maximum: 3, description: "Tablet count" },
+        input_cost_ex: { type: "number", description: "Input cost (ex)" },
+        commander_power: { type: "integer", minimum: 1, maximum: 100, description: "Commander power" },
         troop_tier: {
           type: "string",
           enum: ["standard", "veteran", "elite"],
-          description: "Patch 1.0.0c Atlas Outpost troop tier: standard (1.0x), veteran (+50% Army Power), elite (+100% Army Power)",
+          description: "Troop tier",
         },
-        offline_hours: { type: "number", minimum: 1, maximum: 24, description: "Expected offline duration in hours (1-24)" },
-        commanders: { type: "integer", minimum: 1, maximum: 3, description: "Number of available Commanders (1-3)" },
-        stage: { type: "string", enum: ["day1_3", "week1_2", "mid_late"], description: "League economy stage for drop valuation" },
+        offline_hours: { type: "number", minimum: 1, maximum: 24, description: "Offline hours" },
+        commanders: { type: "integer", minimum: 1, maximum: 3, description: "Commanders" },
+        stage: { type: "string", enum: ["day1_3", "week1_2", "mid_late"], description: "League stage" },
       },
       required: ["waystone_tier", "input_cost_ex"],
     },
@@ -2016,33 +2207,33 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_pob_roadmap",
     description:
-      "Solve multi-slot joint gear/rune/jewel upgrades across 4 budget tiers (0.5, 2, 10, 50+ div) or a custom budget_div with Pareto frontiers. Read-only; takes a PoB2 build or explicit baseline (errors cleanly if both omitted); returns { baseline, tiers }.",
+      "Solve multi-slot Pareto upgrade bundles across div budget tiers.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        baseline: { type: "object", description: "Explicit character baseline ({ fireRes, coldRes, lightningRes, chaosRes, dps, ehp, spirit? }) when code_or_xml is omitted" },
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
-        candidates: { type: "array", items: { type: "object" }, description: "Optional candidate upgrade items ({ id, slot, label, source, costDiv, deltaDpsPct, deltaEhpPct, ... })" },
-        budget_div: { type: "number", description: "Optional custom target budget in div (e.g. 100)" },
-        ele_cap: { type: "number", description: "Target elemental resistance cap percentage (default 75)" },
-        ehp_weight: { type: "number", description: "Relative EHP weighting when goal/objective_weights are omitted" },
-        beam_width: { type: "integer", description: "Beam search width for Pareto bundle exploration" },
+        baseline: { type: "object", description: "Char baseline" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        candidates: { type: "array", items: { type: "object" }, description: "Candidate items" },
+        budget_div: { type: "number", description: "Budget (div)" },
+        ele_cap: { type: "number", description: "Ele res cap%" },
+        ehp_weight: { type: "number", description: "EHP weight" },
+        beam_width: { type: "integer", description: "Beam width" },
         goal: {
           type: "string",
           enum: ["balanced", "bossing", "mapping", "mf_rarity"],
-          description: "Goal preset for objective ranking (balanced | bossing | mapping | mf_rarity).",
+          description: "Ranking goal",
         },
         objective_weights: {
           type: "object",
-          description: "Optional objective weight overrides: { dps, ehp, rarity, move_speed, chaos_res }.",
+          description: "Goal weights",
           properties: {
-            dps: { type: "number", description: "Relative weight for DPS gain" },
-            ehp: { type: "number", description: "Relative weight for EHP gain" },
-            rarity: { type: "number", description: "Relative weight for Item Rarity gain" },
-            move_speed: { type: "number", description: "Relative weight for Movement Speed gain" },
-            chaos_res: { type: "number", description: "Relative weight for Chaos Resistance gain" },
+            dps: { type: "number", description: "DPS weight" },
+            ehp: { type: "number", description: "EHP weight" },
+            rarity: { type: "number", description: "Rarity" },
+            move_speed: { type: "number", description: "Move speed weight" },
+            chaos_res: { type: "number", description: "Chaos res%" },
           },
         },
       },
@@ -2051,109 +2242,109 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_meta_live",
     description:
-      "Fetch live public poe.ninja PoE2 build meta and ascendancy shares with optional ascendancy, skill, and level filters. Degrades to long-TTL cache or bundled builds on failure; read-only HTTP GET. Peers: poe2_meta_snapshot. SQLite: poe2_ninja_builds.",
+      "Fetch live poe.ninja PoE2 ascendancy shares and top builds.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        league: { type: "string", description: "PoE2 league name" },
-        mode: { type: "string", description: "Ladder mode filter: sc, hc, ssf, or hcssf" },
-        ascendancy: { type: "string", description: "Filter builds by ascendancy name (e.g. 'Deadeye')" },
-        skill: { type: "string", description: "Filter builds by main skill name (e.g. 'Lightning Arrow')" },
-        min_level: { type: "integer", description: "Minimum character level filter" },
-        max_level: { type: "integer", description: "Maximum character level filter" },
-        include_top_builds: { type: "boolean", description: "Include matching top ladder build entries in the response" },
+        league: { type: "string", description: "League" },
+        mode: { type: "string", description: "Mode" },
+        ascendancy: { type: "string", description: "Ascendancy" },
+        skill: { type: "string", description: "Main skill" },
+        min_level: { type: "integer", description: "Min level" },
+        max_level: { type: "integer", description: "Max char level" },
+        include_top_builds: { type: "boolean", description: "Include top builds" },
       },
     },
   },
   {
     name: "poe2_prices_live",
     description:
-      "Fetch live public poe2scout PoE2 currency, omen, fragment, and unique prices. Read-only live HTTP GET, paced ~2 req/s and honoring 429 Retry-After; failures serve a 24h last-good cache with source and age. Returns { source, fetched_at, age, age_seconds, stale, degraded, degraded_note?, league, resolvedLeague, exPerDiv?, items, warning? }.",
+      "Fetch live poe2scout PoE2 currency, omen, and unique prices.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        league: { type: "string", description: "PoE2 league name" },
-        category: { type: "string", description: "poe2scout category (currency, ritual [omens], essences, breach [catalysts], delirium [liquid emotions], abyss, runes, idol, ultimatum, expedition, fragments, incursion, jewel, armour, weapon, accessory, flask; aliases like 'omen'/'omens'/'jewels'/'idols' are normalized automatically)" },
-        kind: { type: "string", description: "Optional sub-kind filter within the category" },
-        categories: { type: "array", items: { type: "string" }, description: "Optional list of categories (or comma-separated category) fetched in parallel (max 6); returns { by_category }" },
-        query: { type: "string", description: "Optional case-insensitive substring filter matched against item name/type" },
-        limit: { type: "integer", minimum: 1, maximum: 500, description: "Optional maximum number of items to return per category" },
+        league: { type: "string", description: "League" },
+        category: { type: "string", description: "Category" },
+        kind: { type: "string", description: "Kind" },
+        categories: { type: "array", items: { type: "string" }, description: "Category list" },
+        query: { type: "string", description: "Search query" },
+        limit: { type: "integer", minimum: 1, maximum: 500, description: "Max results" },
       },
     },
   },
   {
     name: "poe2_hype_scan",
     description:
-      "Scan breakout signals from Reddit PoE2 posts, YouTube creator feeds, and local transcript directories (remote failures degrade to warnings). Read-only; returns { query, reddit, creatorPulse, transcripts, warnings? }. Creator velocity only: poe2_creator_pulse.",
+      "Scan Reddit, YouTube feeds, and transcripts for PoE2 build hype.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Optional skill, unique, or ascendancy filter string" },
-        subreddit: { type: "string", description: "Subreddit to scan (default: PathOfExile2)" },
-        transcript_dir: { type: "string", description: "Optional local directory path containing creator video transcripts" },
-        include_reddit: { type: "boolean", description: "When false alongside transcript_dir, skips live Reddit fetching" },
-        include_creators: { type: "boolean", description: "Include live YouTube creator pulse signals (default true)" },
-        days: { type: "integer", description: "Lookback window in days" },
-        limit: { type: "integer", description: "Maximum posts/videos to return per source" },
+        query: { type: "string", description: "Search query" },
+        subreddit: { type: "string", description: "Subreddit" },
+        transcript_dir: { type: "string", description: "Transcript dir" },
+        include_reddit: { type: "boolean", description: "Include Reddit" },
+        include_creators: { type: "boolean", description: "Include creators" },
+        days: { type: "integer", description: "Lookback days" },
+        limit: { type: "integer", description: "Max results" },
       },
     },
   },
   {
     name: "poe2_creator_pulse",
     description:
-      "Scan YouTube Atom RSS feeds across curated and user-added PoE2 1.0 creators for breakout builds and views/hr velocity. Flags bait/nerf warnings and guide links; no API keys; read-only HTTP GET; returns { creatorsScanned, creatorsSucceeded, creatorsFailed, videoCount, breakoutBuilds, videos, warnings }.",
+      "Scan YouTube RSS feeds for PoE2 creator uploads and velocity.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Optional skill, ascendancy, or keyword filter" },
-        creators: { type: "array", items: { type: "string" }, description: "Optional subset of creator names or handles to scan" },
-        days: { type: "integer", description: "Lookback window in days" },
-        max_creators: { type: "integer", description: "Maximum number of tracked creator feeds to fetch" },
-        limit: { type: "integer", description: "Maximum video signals to return" },
-        include_all_patches: { type: "boolean", description: "Include videos from older patches instead of filtering to current 1.0 patch" },
+        query: { type: "string", description: "Search query" },
+        creators: { type: "array", items: { type: "string" }, description: "Creator filter" },
+        days: { type: "integer", description: "Lookback days" },
+        max_creators: { type: "integer", description: "Max creators" },
+        limit: { type: "integer", description: "Max results" },
+        include_all_patches: { type: "boolean", description: "Include old patches" },
       },
     },
   },
   {
     name: "poe2_build_guides",
     description:
-      "Search bundled PoE2 1.0 indexed builds (metadata, key bases, desired mods, links) plus live creator guide links. Live links come from pobb.in/Mobalytics/Maxroll top creators' latest uploads; offline=true skips network; read-only; returns { source, indexedBuildCount, indexedBuilds, guideCount, guides }.",
+      "Search indexed PoE2 1.0 builds and live creator guide links.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Skill, build name, or keyword search query" },
-        ascendancy: { type: "string", description: "Filter builds by ascendancy (e.g. 'Deadeye', 'Stormweaver')" },
-        creators: { type: "array", items: { type: "string" }, description: "Optional list of creator names/handles to restrict live guide scans" },
-        days: { type: "integer", description: "Lookback window in days for live creator uploads" },
-        require_pob: { type: "boolean", description: "Only return live guides that include a pobb.in/pob.codes link when true" },
-        offline: { type: "boolean", description: "Return instant offline bundled/updated build index without hitting live YouTube RSS" },
-        limit: { type: "integer", description: "Maximum builds/guides to return" },
+        query: { type: "string", description: "Search query" },
+        ascendancy: { type: "string", description: "Ascendancy" },
+        creators: { type: "array", items: { type: "string" }, description: "Creator filter" },
+        days: { type: "integer", description: "Lookback days" },
+        require_pob: { type: "boolean", description: "Require PoB link" },
+        offline: { type: "boolean", description: "Offline only" },
+        limit: { type: "integer", description: "Max results" },
       },
     },
   },
   {
     name: "poe2_creators_manage",
     description:
-      "List tracked PoE2 creators/sources, add a YouTube creator (@handle, URL, or UC... ID) or custom RSS feed to ~/.exile-mcp/creators-custom.json, remove a custom source (destructive), or discover untracked creators from Reddit chatter. Mutates the local file on add/remove; performs SSRF checks.",
+      "List, add, remove, or discover tracked PoE2 creator RSS feeds.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        action: { type: "string", enum: ["list", "add", "remove", "discover"], description: "Registry action: list, add, remove, or discover" },
-        name: { type: "string", description: "Creator display name (required for remove when channel_id/youtube/feed_url omitted)" },
-        youtube: { type: "string", description: "YouTube handle or URL (e.g. '@Fubgun' or 'https://www.youtube.com/@Fubgun')" },
-        channel_id: { type: "string", description: "YouTube channel ID starting with 'UC...'" },
-        feed_url: { type: "string", description: "Custom HTTPS Atom/RSS feed URL (for non-YouTube sources)" },
-        focus: { type: "string", description: "Creator specialty tag (e.g. 'crafting', 'bossing', 'endgame')" },
-        guide_sites: { type: "array", items: { type: "string" }, description: "Associated guide domains (e.g. ['mobalytics.gg', 'maxroll.gg'])" },
-        query: { type: "string", description: "For action='discover': optional Reddit search filter" },
-        subreddit: { type: "string", description: "For action='discover': subreddit to scan (default: PathOfExile2)" },
-        limit: { type: "integer", description: "For action='discover': maximum candidates to return" },
+        action: { type: "string", enum: ["list", "add", "remove", "discover"], description: "Action" },
+        name: { type: "string", description: "Name" },
+        youtube: { type: "string", description: "YouTube handle/URL" },
+        channel_id: { type: "string", description: "Channel ID (UC...)" },
+        feed_url: { type: "string", description: "RSS feed URL" },
+        focus: { type: "string", description: "Ranking focus" },
+        guide_sites: { type: "array", items: { type: "string" }, description: "Guide domains" },
+        query: { type: "string", description: "Search query" },
+        subreddit: { type: "string", description: "Subreddit" },
+        limit: { type: "integer", description: "Max results" },
       },
       required: ["action"],
     },
@@ -2161,12 +2352,12 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_check_copy",
     description:
-      "Check PoE2 guide, alert, or chat copy against player-natural glossary rules. Flags awkward currency phrasings, mis-capitalised units, and deprecated orb names. Read-only offline linter; returns { ok, issues }.",
+      "Lint PoE2 copy against player-natural glossary rules.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        text: { type: "string", description: "Player-facing PoE2 guide, alert, or chat copy to validate" },
+        text: { type: "string", description: "Input text" },
       },
       required: ["text"],
     },
@@ -2174,22 +2365,22 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_report_outcome",
     description:
-      "Report an actual PoE2 rare sale (Ctrl+C item text + sold price) via HTTPS POST to calibrate exile-mcp pricing and open datasets. dry_run=true previews the sanitized payload; returns { sent, dryRun, endpoint, parsedSoldEx, estimatedMinEx, estimatedMaxEx, envelope }. Only for confirmed sales; bugs: poe2_submit_feedback.",
+      "Report a confirmed PoE2 item sale to calibrate pricing models.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        item_text: { type: "string", description: "Ctrl+C PoE2 item tooltip text" },
-        sold_price: { type: "string", description: "Actual sold price (e.g. '4 div', '180 ex', '60 chaos')" },
-        league: { type: "string", description: "PoE2 league name (default: Conquerors of Wraeclast)" },
+        item_text: { type: "string", description: "Ctrl+C item text" },
+        sold_price: { type: "string", description: "Sold price" },
+        league: { type: "string", description: "League" },
         league_stage: {
           type: "string",
           enum: ["day1_3", "week1_2", "mid_late"],
-          description: "League economy stage when the item sold",
+          description: "League stage",
         },
-        divine_in_exalted: { type: "number", description: "Optional current ex per div exchange rate (e.g. 266)" },
-        notes: { type: "string", description: "Optional short non-PII note (e.g. 'sold in 10 mins')" },
-        dry_run: { type: "boolean", description: "If true, returns the sanitized payload without transmitting" },
+        divine_in_exalted: { type: "number", description: "Ex per div" },
+        notes: { type: "string", description: "Notes" },
+        dry_run: { type: "boolean", description: "Preview only" },
       },
       required: ["item_text", "sold_price"],
     },
@@ -2197,36 +2388,36 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_import_build_file",
     description:
-      "Parse a PoE2 1.0 .build JSON file, .build folder, or .zip bundle (e.g. Mobalytics) into ascendancy, skill links, gear bases, and tree themes. Offline local tool; save=true upserts into ~/.exile-mcp/builds-custom.json for poe2_build_guides and poe2_price_item.",
+      "Parse and optionally save PoE2 .build JSON files or .zip bundles.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        path: { type: "string", description: "Local filesystem path to a .zip, .build file, or folder of .build files" },
-        build_json: { type: "string", description: "Raw JSON text of a single .build file" },
-        zip_base64: { type: "string", description: "Base64-encoded .zip archive containing .build files" },
-        bundle_name: { type: "string", description: "Optional build title override" },
-        save: { type: "boolean", description: "If true, persists the parsed build into ~/.exile-mcp/builds-custom.json so poe2_build_guides & poe2_price_item use it automatically" },
+        path: { type: "string", description: "File path" },
+        build_json: { type: "string", description: ".build JSON" },
+        zip_base64: { type: "string", description: "Base64 .zip" },
+        bundle_name: { type: "string", description: "Bundle title" },
+        save: { type: "boolean", description: "Save locally" },
       },
     },
   },
   {
     name: "poe2_filter_audit",
     description:
-      "Audit a PoE2 loot filter (.filter text or path) against a curated 1.0 valuables checklist and clutter rules. Checklist covers currency, Omens, chase Runes/Idols, ilvl 82+ bases, and pinnacle keys; optional PoB build protects equipped crafting bases. Read-only; returns hidden valuables, clutter warnings, and an override patch.",
+      "Audit a PoE2 .filter file for hidden valuables and clutter.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        filter_text: { type: "string", description: "Raw .filter file text or local path to a .filter file" },
+        filter_text: { type: "string", description: ".filter text or path" },
         strictness: {
           type: "string",
           enum: ["mapping", "juiced", "uber_juiced"],
-          description: "Target mapping strictness for clutter detection (default: mapping)",
+          description: "Filter strictness",
         },
-        code_or_xml: { type: "string", description: "Optional PoB2 build code, XML, or local .xml path to protect build-specific crafting bases" },
-        league: { type: "string", description: "Optional league name" },
-        simulate_items: { type: "array", items: { type: "string" }, description: "Optional raw Ctrl+C item tooltips to simulate dropping through the filter top-to-bottom." },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        league: { type: "string", description: "League" },
+        simulate_items: { type: "array", items: { type: "string" }, description: "Items to test" },
       },
       required: ["filter_text"],
     },
@@ -2234,38 +2425,38 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_filter_patch",
     description:
-      "Deterministically patch a PoE2 loot filter (.filter text or path) without mangling NeverSink structure or comments. Can unhide BaseTypes or UnidentifiedItemTier Magic/Rare blocks, insert crafting-base rescue blocks, unhide splinters, and optionally audit the result. Read-only; returns patched_text in memory.",
+      "Deterministically patch a PoE2 .filter to unhide bases or tiers.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        filter_text: { type: "string", description: "Raw .filter file text or local path to a .filter file" },
-        unhide_basetypes: { type: "array", items: { type: "string" }, description: "BaseType names to unhide from Hide blocks (e.g. ['Armourer\\'s Scrap', 'Blacksmith\\'s Whetstone'])" },
+        filter_text: { type: "string", description: ".filter text or path" },
+        unhide_basetypes: { type: "array", items: { type: "string" }, description: "BaseTypes to unhide" },
         unhide_unidentified_tiers: {
           type: "array",
-          description: "UnidentifiedItemTier rules to flip from Hide to Show",
+          description: "Unid tiers to show",
           items: {
             type: "object",
             properties: {
-              rarity: { type: "string", enum: ["Magic", "Rare"], description: "Target item rarity: Magic or Rare" },
-              min_tier: { type: "integer", description: "Minimum UnidentifiedItemTier to unhide (e.g. 4 or 5)" },
-              base_tier: { type: "string", enum: ["a", "b", "j", "all"], description: "Optional NeverSink base-tier marker filter: a, b, j, or all" },
+              rarity: { type: "string", enum: ["Magic", "Rare"], description: "Rarity" },
+              min_tier: { type: "integer", description: "Min tier" },
+              base_tier: { type: "string", enum: ["a", "b", "j", "all"], description: "Base tier" },
             },
             required: ["rarity", "min_tier"],
           },
         },
         rescue_crafting_bases: {
           type: "object",
-          description: "Optional crafting base rescue rule inserted above the first Show/Hide block",
+          description: "Rescue base rule",
           properties: {
-            min_ilvl: { type: "integer", description: "Minimum ItemLevel for rescued crafting bases (default: 82)" },
-            max_rarity: { type: "string", enum: ["Normal", "Magic", "Rare"], description: "Maximum Rarity for rescued crafting bases (default: Magic)" },
-            base_types: { type: "array", items: { type: "string" }, description: "BaseType names to rescue (e.g. ['Warmonger Bow', 'Gemini Bow'])" },
+            min_ilvl: { type: "integer", description: "Min ilvl" },
+            max_rarity: { type: "string", enum: ["Normal", "Magic", "Rare"], description: "Max rarity" },
+            base_types: { type: "array", items: { type: "string" }, description: "BaseTypes" },
           },
           required: ["base_types"],
         },
-        show_splinters: { type: "array", items: { type: "string" }, description: "Splinter BaseTypes to flip from Hide to Show (e.g. ['Breach Splinter', 'Simulacrum Splinter'])" },
-        run_audit: { type: "boolean", description: "When true, runs poe2_filter_audit on the patched filter text and includes the audit report" },
+        show_splinters: { type: "array", items: { type: "string" }, description: "Unhide splinters" },
+        run_audit: { type: "boolean", description: "Audit patched output" },
       },
       required: ["filter_text"],
     },
@@ -2273,7 +2464,7 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_price_batch",
     description:
-      "Bulk price-check up to 25 PoE2 items in one rate-limit-aware pass. Shares Currency Exchange rates, switches remaining items to heuristic on a Trade2 429, sorts highest value first, and highlights multi-div gems. Read-only live (offline when live_comps=false); returns { results, highlights, warnings }.",
+      "Bulk price-check up to 25 pasted PoE2 items with Trade2 comps.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2281,22 +2472,22 @@ const RAW_EXILE_MCP_TOOLS = [
         items: {
           type: "array",
           items: { type: "string" },
-          description: "Array of raw in-game Ctrl+C item texts (max 25)",
+          description: "Ctrl+C item texts",
         },
-        league: { type: "string", description: "Optional league name" },
-        live_comps: { type: "boolean", description: "Enable live Trade2 comp lookups (default: true)" },
+        league: { type: "string", description: "League" },
+        live_comps: { type: "boolean", description: "Use live comps" },
         allow_heuristic_guess: {
           type: "boolean",
           description:
-            "When true, allow the zero-comp heuristic to emit guessed ex/div ranges for items lacking live Trade2 comps (default false).",
+            "Allow heuristic guess (default false)",
         },
-        highlight_min_div: { type: "number", description: "Highlight items at or above this div threshold (default: 1)" },
-        max_items: { type: "number", description: "Max items to process (default: 20, cap: 25)" },
+        highlight_min_div: { type: "number", description: "Highlight min div" },
+        max_items: { type: "number", description: "Max items" },
         max_wait_ms: {
           type: "integer",
           minimum: 1000,
           maximum: 25000,
-          description: "Max milliseconds to wait out a Trade2 rate-limit cooldown before switching remaining items to the heuristic (default 7000).",
+          description: "Rate-limit wait ms",
         },
       },
       required: ["items"],
@@ -2305,7 +2496,7 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_submit_feedback",
     description:
-      "Send a bug report, wrong-data report, or feature request via HTTPS POST to exile-mcp maintainers. No GitHub login; strips PoB codes, cookies, emails, and file paths; dry_run=true previews the sanitized payload and GitHub issue URL. Returns { sent, dryRun, endpoint, github_issue_url, envelope }.",
+      "Send a sanitized bug, wrong-data, or feature report to maintainers.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2313,13 +2504,13 @@ const RAW_EXILE_MCP_TOOLS = [
         kind: {
           type: "string",
           enum: ["bug", "feature", "wrong_data"],
-          description: "Type of feedback",
+          description: "Kind",
         },
-        title: { type: "string", description: "Short summary of the bug, wrong data, or feature request" },
-        description: { type: "string", description: "Detailed description of what happened or what you want added" },
-        tool_name: { type: "string", description: "Optional exile-mcp tool name involved" },
-        repro_summary: { type: "string", description: "Optional sanitized reproduction summary" },
-        dry_run: { type: "boolean", description: "If true, returns the sanitized payload and GitHub issue URL without transmitting" },
+        title: { type: "string", description: "Title" },
+        description: { type: "string", description: "Details" },
+        tool_name: { type: "string", description: "Tool name" },
+        repro_summary: { type: "string", description: "Repro summary" },
+        dry_run: { type: "boolean", description: "Preview only" },
       },
       required: ["kind", "title", "description"],
     },
@@ -2327,7 +2518,7 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_memory",
     description:
-      "Local PoE2 player memory (~/.exile-mcp/memory.json, never sent to telemetry). Supports get, set_profile, remember, forget, clear (confirm=true), switch_character, list_characters, record_craft, record_upgrade, export, and import. Scrubs auth tokens and POESESSID.",
+      "Manage local PoE2 player profile, notes, crafts, and upgrades.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -2347,98 +2538,98 @@ const RAW_EXILE_MCP_TOOLS = [
             "export",
             "import",
           ],
-          description: "Memory action to perform",
+          description: "Action",
         },
         profile: {
           type: "object",
-          description: "For set_profile or switch_character: partial profile fields (league, mode, character_name, ascendancy, main_skill, pob_path, filter_path, budget_div, active_goal, farming_strat)",
+          description: "Profile fields",
         },
         character: {
           type: "string",
-          description: "Character profile name to switch to, scope reads to, or tag notes, crafts, and upgrades with",
+          description: "Character",
         },
         category: {
           type: "string",
           enum: ["goal", "preference", "gear", "craft", "farm", "general"],
-          description: "For remember or get filter: note category",
+          description: "Category",
         },
-        text: { type: "string", description: "For remember: concise note text (max 500 chars)" },
-        tags: { type: "array", items: { type: "string" }, description: "For remember: optional tags" },
-        id: { type: "string", description: "For forget or record_craft update: note, craft, or upgrade ID" },
-        query: { type: "string", description: "For get/forget: substring filter" },
-        limit: { type: "number", description: "For get: max notes to return" },
-        scope: { type: "string", enum: ["all", "profile", "notes"], description: "For clear: what to reset" },
-        confirm: { type: "boolean", description: "For clear: must be true" },
+        text: { type: "string", description: "Input text" },
+        tags: { type: "array", items: { type: "string" }, description: "Tags" },
+        id: { type: "string", description: "ID" },
+        query: { type: "string", description: "Search query" },
+        limit: { type: "number", description: "Max results" },
+        scope: { type: "string", enum: ["all", "profile", "notes"], description: "Reset scope" },
+        confirm: { type: "boolean", description: "Confirm action" },
         status: {
           type: "string",
           enum: ["active", "completed", "abandoned", "archived"],
-          description: "For remember or record_craft: entry lifecycle status",
+          description: "Status",
         },
         provenance: {
           type: "string",
           enum: ["user_stated", "client_log", "pob_sync", "overlay_equip"],
-          description: "For remember or record_upgrade: source tag indicating how the entry was captured",
+          description: "Entry source",
         },
         include_archived: {
           type: "boolean",
-          description: "For get: include completed, abandoned, and archived notes and crafts",
+          description: "Include archived",
         },
         base: {
           type: "string",
-          description: "For record_craft: item base name (e.g. Dualstring Bow, Solar Amulet)",
+          description: "Base/class",
         },
         ilvl: {
           type: "number",
-          description: "For record_craft: item level (1-100)",
+          description: "Item level",
         },
         target_mods: {
           type: "array",
           items: { type: "string" },
-          description: "For record_craft: target mods for the crafting project",
+          description: "Target mods",
         },
         spent_div: {
           type: "number",
-          description: "For record_craft: total div spent so far on this craft (overwrites previous total)",
+          description: "Total spent (div)",
         },
         add_spent_div: {
           type: "number",
-          description: "For record_craft: incremental div spend to add to the craft total",
+          description: "Added spend (div)",
         },
         bailout_div: {
           type: ["number", "null"],
-          description: "For record_craft: bailout threshold in div (pass null to clear)",
+          description: "Bailout (div)",
         },
         notes: {
           type: "string",
-          description: "For record_craft: concise notes about the craft state or next step (max 500 chars)",
+          description: "Notes",
         },
         slot: {
           type: "string",
-          description: "For record_upgrade: gear slot that was upgraded (e.g. Bow, Ring, Quiver)",
+          description: "Gear slot",
         },
         item_summary: {
           type: "string",
-          description: "For record_upgrade: concise summary of the equipped upgrade (max 300 chars)",
+          description: "Item summary",
         },
         price_div: {
           type: "number",
-          description: "For record_upgrade: price paid in div",
+          description: "Price paid (div)",
         },
         dps_delta_pct: {
           type: "number",
-          description: "For record_upgrade: estimated or measured DPS change percentage",
+          description: "DPS delta%",
         },
         ehp_delta_pct: {
           type: "number",
-          description: "For record_upgrade: estimated or measured EHP change percentage",
+          description: "EHP delta%",
         },
         strip_paths: {
           type: "boolean",
-          description: "For export: strip local PoB, filter, and filesystem paths for portable backups",
+          description: "Strip local paths",
         },
         snapshot: {
           type: ["object", "string"],
-          description: "For import: exported player memory snapshot object or JSON string (schemaVersion 1 or 2)",
+          description: "Memory snapshot",
         },
       },
       required: ["action"],
@@ -2447,94 +2638,94 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_ninja_builds",
     description:
-      "Query the local poe.ninja build SQLite database (~/.cache/exile-mcp/builds.sqlite). Filters: league, ascendancy, main skill, uniques, excluded terms, DPS/EHP floors, and preset (dps, tanky, fast, sleeper); sync=true fetches latest release. Live meta: poe2_meta_live.",
+      "Query the local indexed poe.ninja SQLite build database.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        league: { type: "string", description: "PoE2 league name filter (e.g. Conquerors of Wraeclast)" },
-        ascendancy: { type: "string", description: "Ascendancy or class filter; prefix terms with ! to exclude (e.g. 'Deadeye !Pathfinder')" },
-        main_skill: { type: "string", description: "Main skill substring filter; prefix terms with ! to exclude" },
+        league: { type: "string", description: "League" },
+        ascendancy: { type: "string", description: "Ascendancy" },
+        main_skill: { type: "string", description: "Main skill" },
         include_uniques: {
           type: "array",
           items: { type: "string" },
-          description: "Required unique item names (supports !Name to exclude)",
+          description: "Required uniques",
         },
         exclude_terms: {
           type: "array",
           items: { type: "string" },
-          description: "Terms to exclude across skill, ascendancy, uniques, and keystones",
+          description: "Excluded terms",
         },
-        min_dps: { type: "number", description: "Minimum indexed DPS filter" },
-        min_ehp: { type: "number", description: "Minimum indexed EHP filter" },
-        min_level: { type: "integer", description: "Minimum character level filter" },
+        min_dps: { type: "number", description: "Min DPS" },
+        min_ehp: { type: "number", description: "Min EHP" },
+        min_level: { type: "integer", description: "Min level" },
         preset: {
           type: "string",
           enum: ["sleeper", "dps", "tanky", "fast"],
-          description: "Ranking preset: dps (default), tanky, fast, or sleeper (high power relative to popularity)",
+          description: "Preset",
         },
-        limit: { type: "integer", description: "Maximum builds to return (default 25, max 500)" },
-        sync: { type: "boolean", description: "If true, syncs the rolling build-index SQLite database from GitHub Releases before querying (default false)" },
-        db_path: { type: "string", description: "Optional local builds.sqlite path override" },
+        limit: { type: "integer", description: "Max results" },
+        sync: { type: "boolean", description: "Sync DB first" },
+        db_path: { type: "string", description: "SQLite path" },
       },
     },
   },
   {
     name: "poe2_pob_patch_impact",
     description:
-      "Scan a PoB2 build's gems, supports, runes, uniques, ascendancy, and keystones against PoE2 1.0.1 patch changes and mechanics rules. Flags removed or renamed supports, legacy runes, and reworked interactions with exact replacement actions. Read-only; returns { patch, summary, breaking_count, warning_count, findings }.",
+      "Scan a PoB2 build for PoE2 1.0.1 patch changes and removals.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
-        pob_code: { type: "string", description: "Alias for code_or_xml" },
-        pob_file: { type: "string", description: "Alias for code_or_xml" },
-        build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
-        patch: { type: "string", description: "Target PoE2 patch label (default: 1.0.1)" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        pob_code: { type: "string", description: "code_or_xml alias" },
+        pob_file: { type: "string", description: "code_or_xml alias" },
+        build: { type: "object", description: "Parsed PoB2 build" },
+        patch: { type: "string", description: "Patch label" },
       },
     },
   },
   {
     name: "poe2_map_clear",
     description:
-      "Simulate PoE2 1.0 Waystone clear safety, estimated white/magic/rare/boss TTK, revives, and lethal map-mod flags. Takes a PoB2 build or pasted Waystone tooltip (optional Hardcore mode); read-only; returns { tier, monster_level, verdict, estimated_ttk_sec, dangers, revives_available, assumptions, recommendations }.",
+      "Simulate PoE2 Waystone clear safety, TTK, and lethal mod flags.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
-        pob_code: { type: "string", description: "Alias for code_or_xml" },
-        pob_file: { type: "string", description: "Alias for code_or_xml" },
-        build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
-        waystone_text: { type: "string", description: "Raw Ctrl+C Waystone tooltip text or local file path" },
-        tier: { type: "integer", description: "Waystone tier 1-16 (default: parsed from waystone_text or 15)" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        pob_code: { type: "string", description: "code_or_xml alias" },
+        pob_file: { type: "string", description: "code_or_xml alias" },
+        build: { type: "object", description: "Parsed PoB2 build" },
+        waystone_text: { type: "string", description: "Waystone text/path" },
+        tier: { type: "integer", description: "Waystone tier" },
         mods: {
           type: "array",
           items: { type: "string" },
-          description: "Additional explicit Waystone mod lines to simulate",
+          description: "Extra mods",
         },
-        tablet_count: { type: "integer", description: "Number of active Precursor Tablets (0-3)" },
-        hardcore: { type: "boolean", description: "Use Hardcore revive and lethality rules (default: false)" },
+        tablet_count: { type: "integer", description: "Tablet count" },
+        hardcore: { type: "boolean", description: "Hardcore rules" },
       },
     },
   },
   {
     name: "poe2_explain_calc",
     description:
-      "Explain how a PoB2 stat (dps, life, energy_shield, evasion, armour, ehp, resists, spirit, crit, move_speed, or raw PlayerStat) is composed. Combines exported PoB stats with gear, rune, jewel, and quest contributions; read-only; returns { stat, resolved_value, unit, source, breakdown, formula_summary, warnings }.",
+      "Break down a PoB2 stat from gear, rune, jewel, and quest sources.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
-        pob_code: { type: "string", description: "Alias for code_or_xml" },
-        pob_file: { type: "string", description: "Alias for code_or_xml" },
-        build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
-        stat: { type: "string", description: "Stat name to break down (e.g. dps, life, energy_shield, ehp, fire_res, spirit, crit_chance, move_speed)" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        pob_code: { type: "string", description: "code_or_xml alias" },
+        pob_file: { type: "string", description: "code_or_xml alias" },
+        build: { type: "object", description: "Parsed PoB2 build" },
+        stat: { type: "string", description: "Stat name" },
       },
       required: ["stat"],
     },
@@ -2542,29 +2733,29 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_joint_cart",
     description:
-      "Evaluate multi-slot upgrade combinations across candidate listings within a total div budget using beam search. Enforces joint elemental resist caps, attribute requirements, and Spirit constraints; computes safe topological equip order and flags temporary attribute bridges. Read-only; returns { carts, warnings }.",
+      "Optimize multi-slot upgrade carts within a div budget and caps.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        code_or_xml: { type: "string", description: "PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
-        pob_code: { type: "string", description: "Alias for code_or_xml" },
-        pob_file: { type: "string", description: "Alias for code_or_xml" },
-        build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        pob_code: { type: "string", description: "code_or_xml alias" },
+        pob_file: { type: "string", description: "code_or_xml alias" },
+        build: { type: "object", description: "Parsed PoB2 build" },
         candidates_by_slot: {
           type: "object",
-          description: "Map of slot name (e.g. Helmet, Ring 1) to arrays of candidate items ({ id, label, slot, priceDiv, deltaDpsPct, deltaEhpPct, deltaFireRes, ... })",
+          description: "Candidates by slot",
         },
-        budget_div: { type: "number", description: "Maximum total spend across the cart in div" },
-        ex_per_div: { type: "number", description: "Exchange rate in ex per div (default: 266)" },
+        budget_div: { type: "number", description: "Budget (div)" },
+        ex_per_div: { type: "number", description: "Ex per div" },
         goal: {
           type: "string",
           enum: ["balanced", "dps", "ehp", "mf_rarity"],
-          description: "Cart ranking goal: balanced (default), dps, ehp, or mf_rarity",
+          description: "Ranking goal",
         },
-        max_carts: { type: "integer", description: "Maximum ranked cart combinations to return (default: 10)" },
-        include_unpriced: { type: "boolean", description: "Include candidates with null priceDiv at 0 div cost (default: false)" },
+        max_carts: { type: "integer", description: "Max carts" },
+        include_unpriced: { type: "boolean", description: "Include unpriced" },
       },
       required: ["candidates_by_slot", "budget_div"],
     },
@@ -2572,46 +2763,46 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_trade_semi_finished",
     description:
-      "Compare finished Trade2 listings against semi-finished craft bases by estimating finishing cost in ex and div. Ranks both by total expected cost (price + finish EV) via the crafting rules engine; read-only offline with community-estimate caveats; returns { ranked, verdict, savingsEx, savingsPct, bestFinished, bestSemiFinished, caveats, exPerDiv }.",
+      "Compare finished Trade2 listings vs semi-finished craft EV.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
         finished_listings: {
           type: "array",
-          description: "Finished Trade2 listings to benchmark against semi-finished bases",
+          description: "Finished listings",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Listing identifier" },
-              label: { type: "string", description: "Display label for the finished item" },
-              priceEx: { type: "number", description: "Asking price in ex" },
-              url: { type: "string", description: "Optional Trade2 listing URL" },
+              id: { type: "string", description: "ID" },
+              label: { type: "string", description: "Label" },
+              priceEx: { type: "number", description: "Price (ex)" },
+              url: { type: "string", description: "Listing URL" },
             },
           },
         },
         semi_finished_listings: {
           type: "array",
-          description: "Semi-finished Trade2 listings with raw Ctrl+C item text to evaluate finishing cost",
+          description: "Semi-finished items",
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "Listing identifier" },
-              label: { type: "string", description: "Display label for the semi-finished item" },
-              priceEx: { type: "number", description: "Asking price in ex" },
-              rawText: { type: "string", description: "Raw Ctrl+C item tooltip text" },
-              url: { type: "string", description: "Optional Trade2 listing URL" },
+              id: { type: "string", description: "ID" },
+              label: { type: "string", description: "Label" },
+              priceEx: { type: "number", description: "Price (ex)" },
+              rawText: { type: "string", description: "Ctrl+C item text" },
+              url: { type: "string", description: "Listing URL" },
             },
           },
         },
         targets: {
           type: "array",
           items: { type: "string" },
-          description: "Target crafting mods needed to finish each semi-finished item",
+          description: "Target mods",
         },
-        ex_per_div: { type: "number", description: "Exchange rate in ex per div (default: 266)" },
-        prices: { type: "object", description: "Optional currency price overrides in ex" },
-        max_results: { type: "integer", description: "Maximum ranked entries to return (default: 20, max: 100)" },
+        ex_per_div: { type: "number", description: "Ex per div" },
+        prices: { type: "object", description: "Price overrides (ex)" },
+        max_results: { type: "integer", description: "Max results" },
       },
       required: ["finished_listings", "semi_finished_listings", "targets"],
     },
@@ -2619,7 +2810,7 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_filter_generate",
     description:
-      "Generate a clean-room PoE2 1.0.1 .filter from scratch with configurable strictness and visual theme. Optional PoB2 equipped-base highlighting, Exceptional base rules, Waystone tier floor, and inflation guards; read-only; returns { filterText, stats, auditResult, warnings }.",
+      "Generate a clean-room PoE2 1.0.1 .filter with theme and guards.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -2627,58 +2818,58 @@ const RAW_EXILE_MCP_TOOLS = [
         strictness: {
           type: "string",
           enum: ["regular", "semi_strict", "strict", "very_strict", "uber_strict"],
-          description: "Loot filter strictness preset (default: strict)",
+          description: "Filter strictness",
         },
         theme: {
           type: "string",
           enum: ["obsidian_gold", "arcane_violet", "crimson_iron", "clean_minimal", "colorblind_safe"],
-          description: "Visual palette theme (default: obsidian_gold)",
+          description: "Color theme",
         },
-        code_or_xml: { type: "string", description: "Optional PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path to highlight equipped bases" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
-        pob_code: { type: "string", description: "Alias for code_or_xml" },
-        pob_file: { type: "string", description: "Alias for code_or_xml" },
-        build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        pob_code: { type: "string", description: "code_or_xml alias" },
+        pob_file: { type: "string", description: "code_or_xml alias" },
+        build: { type: "object", description: "Parsed PoB2 build" },
         extra_priority_bases: {
           type: "array",
           items: { type: "string" },
-          description: "Additional BaseType names to highlight in the priority block",
+          description: "Extra priority bases",
         },
-        show_exceptional: { type: "boolean", description: "Highlight Exceptional 3+ socket or >20% quality bases (default: true)" },
-        min_waystone_tier: { type: "integer", description: "Minimum Waystone tier to display (defaults by strictness)" },
-        include_inflation_guard: { type: "boolean", description: "Guard valuable 1.0.1 bases, Sanguar forgemarks, and Omens from hiding (default: true)" },
-        gfn_safe: { type: "boolean", description: "Make output safe for GeForce NOW / pathofexile.com online sync (rewrites CustomAlertSound and returns upload instructions)" },
-        compact: { type: "boolean", description: "Strip full-line comments and collapse blank lines for compact online filter pasting" },
-        gfn_sound_mode: { type: "string", enum: ["optional", "builtin"], description: "When gfn_safe=true, convert CustomAlertSound to CustomAlertSoundOptional ('optional') or built-in PlayAlertSound ('builtin')" },
+        show_exceptional: { type: "boolean", description: "Show Exceptional" },
+        min_waystone_tier: { type: "integer", description: "Min Waystone tier" },
+        include_inflation_guard: { type: "boolean", description: "Guard 1.0.1 valuables" },
+        gfn_safe: { type: "boolean", description: "GFN-safe output" },
+        compact: { type: "boolean", description: "Compact output" },
+        gfn_sound_mode: { type: "string", enum: ["optional", "builtin"], description: "GFN sound mode" },
       },
     },
   },
   {
     name: "poe2_filter_restyle",
     description:
-      "Heal and restyle an existing PoE2 .filter file or text: rename 1.0.1 BaseTypes and strip removed BaseTypes. Strips PoE1 socket traps, optionally restyles Show blocks to a theme, and injects equipped PoB2 priority bases; read-only; returns { filterText, changes, auditBefore, auditAfter }.",
+      "Heal removed bases and restyle an existing PoE2 .filter file.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        filter_text: { type: "string", description: "Raw .filter file text or local path to a .filter file" },
+        filter_text: { type: "string", description: ".filter text or path" },
         theme: {
           type: "string",
           enum: ["obsidian_gold", "arcane_violet", "crimson_iron", "clean_minimal", "colorblind_safe"],
-          description: "Optional palette theme to restyle Show blocks",
+          description: "Color theme",
         },
-        code_or_xml: { type: "string", description: "Optional PoB2 export code, XML, pobb.in/pob.codes/poe.ninja URL, or local .pob/.xml file path to inject equipped bases" },
-        code_or_url: { type: "string", description: "Alias for code_or_xml" },
-        pob_code: { type: "string", description: "Alias for code_or_xml" },
-        pob_file: { type: "string", description: "Alias for code_or_xml" },
-        build: { type: "object", description: "Optional pre-parsed ParsedPobBuild object when not passing code_or_xml" },
-        heal_deprecated: { type: "boolean", description: "Rename 1.0.1 renamed BaseTypes and strip removed BaseTypes / PoE1 traps (default: true)" },
-        fix_grammar: { type: "boolean", description: "Repair common filter grammar issues such as unreachable rules after Continue, out-of-range style values, and missing fallback alert sounds." },
-        inject_build_bases: { type: "boolean", description: "Inject a Show block for the PoB build's equipped bases (default: true when build is provided)" },
-        extra_hide_below_ex: { type: "number", description: "Optional ex threshold below which low-value clutter bases are hidden when live prices are provided" },
-        gfn_safe: { type: "boolean", description: "Make output safe for GeForce NOW / pathofexile.com online sync (forces heal_deprecated, rewrites CustomAlertSound, returns upload instructions)" },
-        compact: { type: "boolean", description: "Strip full-line comments and collapse blank lines for compact online filter pasting" },
-        gfn_sound_mode: { type: "string", enum: ["optional", "builtin"], description: "When gfn_safe=true, convert CustomAlertSound to CustomAlertSoundOptional ('optional') or built-in PlayAlertSound ('builtin')" },
+        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
+        code_or_url: { type: "string", description: "code_or_xml alias" },
+        pob_code: { type: "string", description: "code_or_xml alias" },
+        pob_file: { type: "string", description: "code_or_xml alias" },
+        build: { type: "object", description: "Parsed PoB2 build" },
+        heal_deprecated: { type: "boolean", description: "Heal removed bases" },
+        fix_grammar: { type: "boolean", description: "Fix filter grammar" },
+        inject_build_bases: { type: "boolean", description: "Highlight PoB bases" },
+        extra_hide_below_ex: { type: "number", description: "Hide below (ex)" },
+        gfn_safe: { type: "boolean", description: "GFN-safe output" },
+        compact: { type: "boolean", description: "Compact output" },
+        gfn_sound_mode: { type: "string", enum: ["optional", "builtin"], description: "GFN sound mode" },
       },
       required: ["filter_text"],
     },
@@ -2686,21 +2877,21 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_client_log",
     description:
-      "Parse a PoE 2 `Client.txt` session log and return recent session events: zone entries, level ups, deaths, whispers, and area generation. Strictly read-only — parses pasted log text or reads a local `Client.txt` path; no file watching or overlay daemon. Returns parsed events plus session state (zone, area, character, level, death count).",
+      "Parse a PoE2 Client.txt log into recent events and session state.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
       properties: {
-        text: { type: "string", description: "Raw `Client.txt` session-log text to parse" },
-        path: { type: "string", description: "Optional local path to a `Client.txt` file to read and parse instead of `text`" },
-        max_recent: { type: "integer", description: "Maximum recent events to return (default: 25, max: 200)" },
+        text: { type: "string", description: "Input text" },
+        path: { type: "string", description: "File path" },
+        max_recent: { type: "integer", description: "Max events" },
       },
       required: [],
     },
   },
   {
     name: "poe2_entity",
-    description: "Look up a bundled PoE2 1.0 static entity (base, unique, gem, mod tier) by name, with optional ilvl, side, influence filters. Mod kind needs base_type. Exact packed fields; throws instead of guessing when nothing matches.",
+    description: "Look up PoE2 1.0 entities, keywords, mods, areas, boss skills, or synergies.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -2712,37 +2903,53 @@ const RAW_EXILE_MCP_TOOLS = [
       properties: {
         kind: {
           type: "string",
-          enum: ["base", "unique", "gem", "mod", "all"],
-          description: "Entity kind to look up: item base, unique, skill gem, mod tier, or all (omit for cross-kind search). Accepts case-insensitive plurals and common aliases (e.g. bases, uniques, gems, mods, item, skill, support, affix, modifier, stat).",
+          enum: [
+            "base",
+            "unique",
+            "gem",
+            "mod",
+            "ascendancy",
+            "monster",
+            "boss",
+            "spectre",
+            "vaal_enchant",
+            "keyword",
+            "extended_mod",
+            "world_area",
+            "boss_skill",
+            "synergy",
+            "all",
+          ],
+          description: "Entity kind",
         },
         query: {
           type: "string",
-          description: "Name or mod text to match; every whitespace token must match (case-insensitive).",
+          description: "Search query",
         },
         ilvl: {
           type: "integer",
           minimum: 1,
-          description: "Max required/drop level for bases/uniques, or mod tier ilvl cap.",
+          description: "Item level",
         },
         side: {
           type: "string",
           enum: ["prefix", "suffix", "all"],
-          description: "Affix side filter (mod kind only).",
+          description: "Affix side",
         },
         influence: {
           type: "string",
           enum: ["all", "base", "desecrated", "kurgal", "amanamu", "ulaman"],
-          description: "Mod influence/lineage filter (mod kind only).",
+          description: "Influence/lineage",
         },
         limit: {
           type: "integer",
           minimum: 1,
           maximum: 200,
-          description: "Maximum results returned (default 25).",
+          description: "Max results",
         },
         base_type: {
           type: "string",
-          description: "Item base or class scoping a mod-pool lookup (required for kind: mod).",
+          description: "Base type",
         },
       },
       required: ["query"],
@@ -4605,15 +4812,198 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
               category: typeof args.category === "string" ? args.category : undefined,
               limit: typeof args.limit === "number" ? args.limit : undefined,
             });
-            let withWiki: unknown = local;
+            const enriched: Record<string, unknown> = { ...(local as object) };
+            const extraResults: typeof local.results = [];
+            const qLower = query.toLowerCase();
+
+            // 1. Ascendancy notables enrichment
+            const hasAscNotables = local.results.some(
+              (r) =>
+                /\bnotables?\b/i.test(r.topic) && /\bascendanc/i.test(r.topic) ||
+                /\bgathering winds|endless munitions|mirage deadeye|bullseye|called shots\b/i.test(
+                  `${r.summary} ${r.rules.join(" ")}`,
+                ),
+            );
+            if (!hasAscNotables && /\bascendanc(?:y|ies)\b|\bnotables?\b/i.test(qLower)) {
+              const asc = lookupAscendancySmart(query);
+              if (asc.ascendancy || asc.matchedNotables.length > 0) {
+                enriched.ascendancy = asc;
+                const ascName = asc.ascendancy?.name ?? asc.matches[0] ?? "Ascendancy";
+                const notableLines = asc.matchedNotables.map(
+                  (n) => `${n.node.name}: ${n.node.stats.join("; ")}`,
+                );
+                extraResults.push({
+                  id: `gamedb-ascendancy-${ascName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+                  topic: `${ascName} Ascendancy Notables`,
+                  category: "classes",
+                  patch: "1.0.0",
+                  summary: `${ascName} has ${asc.ascendancy?.notables.length ?? notableLines.length} ascendancy notables.`,
+                  rules: notableLines.slice(0, 16),
+                  poe1Traps: [],
+                  keywords: [ascName.toLowerCase(), "ascendancy", "notables"],
+                  sources: ["bundled:data/gamedb-1.0.json.gz"],
+                });
+              }
+            }
+
+            // 2. Bind Spectre Spirit cost enrichment
+            if (/\bspectres?\b/i.test(qLower)) {
+              const spectres = searchSpectresSmart(query, 10);
+              if (spectres.length > 0) {
+                const formatted = spectres.map((s) => ({
+                  ...s,
+                  spirit: `${s.spiritCost} Spirit`,
+                }));
+                enriched.spectres = formatted;
+                extraResults.push({
+                  id: "gamedb-spectre-spirit-costs",
+                  topic: "Bind Spectre Spirit Reservation Costs",
+                  category: "skills",
+                  patch: "1.0.0",
+                  summary: `Exact Bind Spectre Spirit costs for ${formatted.length} matching monsters (lower costs first).`,
+                  rules: formatted.map((s) => `${s.name}: ${s.spiritCost} Spirit`),
+                  poe1Traps: [],
+                  keywords: ["bind spectre", "spectre", "spirit"],
+                  sources: ["bundled:data/gamedb-1.0.json.gz"],
+                });
+              }
+            }
+
+            // 3. Vaal corrupted enchant pool enrichment
+            if (/\bvaal\b/i.test(qLower) && /\b(?:enchant|enchants|enchantment|enchantments|corrupt|corrupted|implicit|implicits|pool)\b/i.test(qLower)) {
+              const vaalPool = searchVaalEnchantsSmart(query, 15);
+              if (vaalPool.results.length > 0) {
+                const slotLabel = vaalPool.resolvedSlot ?? (query.trim() || "all slots");
+                enriched.vaal_enchants = {
+                  ...vaalPool,
+                  summary: `${slotLabel} Vaal corrupted enchant / implicit pool (${vaalPool.results.length} weighted entries shown).`,
+                };
+                extraResults.push({
+                  id: `gamedb-vaal-enchants-${slotLabel.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+                  topic: `${slotLabel} Vaal Corrupted Enchant Pool`,
+                  category: "crafting",
+                  patch: "1.0.0",
+                  summary: `${slotLabel} Vaal corrupted enchant/implicit pool (${vaalPool.results.length} weighted entries shown).`,
+                  rules: vaalPool.results.map(
+                    (m) => (m.weight !== undefined ? `[w=${m.weight}] ${m.mod}` : m.mod),
+                  ),
+                  poe1Traps: [],
+                  keywords: ["vaal", "corrupted", "enchant", "implicit", slotLabel.toLowerCase()],
+                  sources: ["bundled:data/gamedb-1.0.json.gz"],
+                });
+              }
+            }
+
+            // 4. Standalone shortest passive tree path enrichment
+            const pathMatch = query.match(
+              /\b(?:shortest\s+)?(?:passive\s+(?:tree\s+)?)?(?:path|route)\s+(?:from\s+)?([a-z0-9' -]+?)\s+to\s+([a-z0-9' -]+?)\s*[?.!]*$/i,
+            );
+            if (pathMatch && pathMatch[1] && pathMatch[2]) {
+              const from = pathMatch[1].trim();
+              const to = pathMatch[2].trim();
+              try {
+                const pathRes = findShortestPassivePath({ from, to });
+                enriched.passive_path = {
+                  ...pathRes,
+                  hops: pathRes.hop_count,
+                  summary: `Shortest path from ${pathRes.from.name} to ${pathRes.to.name}: ${pathRes.point_count} passive points (${pathRes.hop_count} hops).`,
+                };
+                extraResults.push({
+                  id: `treepath-${pathRes.from.id}-${pathRes.to.id}`,
+                  topic: `Shortest Passive Tree Path: ${from} to ${to}`,
+                  category: "tree",
+                  patch: "1.0.0",
+                  summary: `Shortest path from ${from} (${pathRes.from.id}) to ${to} (${pathRes.to.id}) is ${pathRes.point_count} passive points (${pathRes.hop_count} hops).`,
+                  rules: [pathRes.path.map((n) => `${n.name} (${n.id})`).join(" -> ")],
+                  poe1Traps: [],
+                  keywords: ["passive path", "shortest path", from.toLowerCase(), to.toLowerCase()],
+                  sources: ["bundled:data/tree-1.0.json.gz"],
+                });
+              } catch {
+                // ignore non-resolvable path queries in general knowledge search
+              }
+            }
+
+            const trailingResults: typeof local.results = [];
+            // 5. Thin/empty fallback: official PoE2 keywords & cross-table GameDB synergy search
+            if (local.results.length + extraResults.length < 2) {
+              const cleanedKw = query
+                .replace(/^(?:what\s+(?:is|does|are)|how\s+(?:does|do|is)|explain|define)\s+/i, "")
+                .replace(/\s+(?:work|mean|do|in\s+poe2|in\s+path\s+of\s+exile\s+2)?\s*[?.!]*$/i, "")
+                .trim();
+              const kwLookup = lookupKeyword(query, { limit: 3 });
+              const kwRes =
+                kwLookup.keyword || !cleanedKw || cleanedKw.split(/\s+/).length > 4 || cleanedKw.length < 3
+                  ? kwLookup
+                  : lookupKeyword(cleanedKw, { limit: 3 });
+              if (kwRes.keyword) {
+                enriched.keyword = kwRes.keyword;
+                enriched.keywords = kwRes.matches;
+                trailingResults.push({
+                  id: `gamedb-keyword-${kwRes.keyword.id.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+                  topic: `${kwRes.keyword.name} (Official PoE2 Keyword)`,
+                  category: "mechanics",
+                  patch: "1.0.1",
+                  summary: kwRes.keyword.description,
+                  rules: kwRes.matches.slice(0, 3).map((m) => `${m.name}: ${m.description}`),
+                  poe1Traps: [],
+                  keywords: [kwRes.keyword.name.toLowerCase(), kwRes.keyword.id.toLowerCase(), "keyword"],
+                  sources: ["bundled:data/gamedb-1.0.json.gz"],
+                });
+              }
+
+              const synQuery = kwRes.keyword ? kwRes.keyword.name : cleanedKw && cleanedKw.length >= 3 && cleanedKw.split(/\s+/).length <= 3 ? cleanedKw : query.trim();
+              const syn = searchGameDb(synQuery, { limit: 3 });
+              if (syn.totalMatches > 0) {
+                enriched.synergy = syn;
+                const synLines: string[] = [];
+                if (syn.ascendancies.length > 0) {
+                  synLines.push(
+                    `Ascendancies: ${syn.ascendancies.map((a) => (a.node ? `${a.ascendancy} (${a.node.name})` : a.ascendancy)).join(", ")}`,
+                  );
+                }
+                if (syn.gems.length > 0) synLines.push(`Gems: ${syn.gems.map((g) => g.name).join(", ")}`);
+                if (syn.spectres.length > 0) {
+                  synLines.push(`Spectres: ${syn.spectres.map((s) => `${s.name} (${s.spiritCost} Spirit)`).join(", ")}`);
+                }
+                if (syn.mods_extended.length > 0) {
+                  synLines.push(
+                    `Extended mods: ${syn.mods_extended.map((m) => `[${m.source}] ${m.name || m.text}`).join("; ")}`,
+                  );
+                }
+                if (syn.vaal_enchants.length > 0) {
+                  synLines.push(`Vaal enchants: ${syn.vaal_enchants.map((v) => v.mod).join("; ")}`);
+                }
+                if (syn.anoints.length > 0) {
+                  synLines.push(`Anoints: ${syn.anoints.map((a) => `${a.name} (${a.emotionsShort.join("/")})`).join(", ")}`);
+                }
+                if (syn.boss_skills.length > 0) {
+                  synLines.push(`Boss skills: ${syn.boss_skills.map((b) => b.name).join(", ")}`);
+                }
+                if (synLines.length > 0) {
+                  trailingResults.push({
+                    id: `gamedb-synergy-${synQuery.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+                    topic: `Cross-Table Synergies: ${synQuery}`,
+                    category: "mechanics",
+                    patch: "1.0.1",
+                    summary: `Found ${syn.totalMatches} GameDB entries matching "${synQuery}" across tables.`,
+                    rules: synLines,
+                    poe1Traps: [],
+                    keywords: [synQuery.toLowerCase(), "synergy", "gamedb"],
+                    sources: ["bundled:data/gamedb-1.0.json.gz"],
+                  });
+                }
+              }
+            }
+
+            if (extraResults.length > 0 || trailingResults.length > 0) {
+              enriched.results = [...extraResults, ...local.results, ...trailingResults];
+            }
             if (args.include_wiki === true) {
               const w = await fetchPoe2WikiSummary(query);
-              withWiki = {
-                ...(local as object),
-                wiki_summary: w ? { ...w, source: "poe2wiki.net (CC BY-NC-SA 3.0)" } : null,
-              };
+              enriched.wiki_summary = w ? { ...w, source: "poe2wiki.net (CC BY-NC-SA 3.0)" } : null;
             }
-            return { jsonrpc: "2.0", id, result: textResult(withWiki as typeof local, patch) };
+            return { jsonrpc: "2.0", id, result: textResult(enriched as unknown as typeof local, patch) };
           }
           case "poe2_parse_item": {
             const parsed = parsePoe2Item(resolveLocalText(String(args.text ?? "")));
@@ -5079,7 +5469,118 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_pob_tree": {
-            const resolved = await resolvePobInput(String(args.code_or_xml ?? args.code_or_url ?? ""));
+            const rawCode = String(args.code_or_xml ?? args.code_or_url ?? "").trim();
+            const fromArg = typeof args.from === "string" ? args.from.trim() : "";
+            const toArg = typeof args.to === "string" ? args.to.trim() : "";
+            const branchToArg = typeof args.branch_to === "string" ? args.branch_to.trim() : "";
+            const targetsArg = Array.isArray(args.targets)
+              ? args.targets.map((t) => String(t).trim()).filter(Boolean)
+              : [];
+            const socketArg =
+              typeof args.socket === "string"
+                ? args.socket.trim()
+                : typeof args.socket === "number"
+                  ? args.socket
+                  : "";
+            const radiusArg =
+              typeof args.radius === "string" || typeof args.radius === "number"
+                ? args.radius
+                : undefined;
+
+            if (socketArg !== "") {
+              const radiusRes = inspectJewelSocketRadius({ socket: socketArg, radius: radiusArg });
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  {
+                    ...radiusRes,
+                    summary:
+                      radiusRes.socket.name === "all"
+                        ? `Inspected ${radiusRes.sockets?.length ?? 0} jewel sockets (${radiusRes.radius}, ${radiusRes.radius_units} units): ${radiusRes.counts.keystones} keystones, ${radiusRes.counts.notables} notables, ${radiusRes.counts.small} small nodes in radius.`
+                        : `Jewel socket ${radiusRes.socket.name} (#${radiusRes.socket.id}, ${radiusRes.radius} / ${radiusRes.radius_units} units): ${radiusRes.counts.keystones} keystones, ${radiusRes.counts.notables} notables, ${radiusRes.counts.small} small nodes in radius.`,
+                  },
+                  patch,
+                ),
+              };
+            }
+
+            if (targetsArg.length > 0) {
+              let allocated: number[] | undefined;
+              let effectiveFrom = fromArg;
+              if (rawCode) {
+                const parsed = parsePobBuild(await resolvePobInput(rawCode));
+                allocated = parsed.passiveNodeIds;
+                if (!effectiveFrom) {
+                  effectiveFrom = parsed.className || (allocated[0] ? String(allocated[0]) : "");
+                }
+              }
+              if (!effectiveFrom) {
+                throw new Error(
+                  "poe2_pob_tree multi-target pathfinding requires from (class/node name) or code_or_xml.",
+                );
+              }
+              const steinerRes = findMultiTargetPassivePath({
+                from: effectiveFrom,
+                targets: targetsArg,
+                allocated,
+              });
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  {
+                    ...steinerRes,
+                    summary: `Multi-target path from ${steinerRes.from.name} to ${steinerRes.targets.map((t) => t.name).join(", ")}: ${steinerRes.point_count} added passive points (${steinerRes.total_nodes} total nodes).`,
+                  },
+                  patch,
+                ),
+              };
+            }
+
+            if (rawCode && (branchToArg || toArg)) {
+              const target = branchToArg || toArg;
+              const parsed = parsePobBuild(await resolvePobInput(rawCode));
+              const branchRes = findBranchPathFromBuild({
+                allocated: parsed.passiveNodeIds,
+                to: target,
+              });
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  {
+                    ...branchRes,
+                    summary: branchRes.already_allocated
+                      ? `${branchRes.to.name} (${branchRes.to.id}) is already allocated in this build.`
+                      : `Branch from ${branchRes.branch_from.name} (${branchRes.branch_from.id}) to ${branchRes.to.name} (${branchRes.to.id}): ${branchRes.added_points} passive points.`,
+                  },
+                  patch,
+                ),
+              };
+            }
+
+            if (!rawCode && fromArg && toArg) {
+              const pathRes = findShortestPassivePath({ from: fromArg, to: toArg });
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  {
+                    ...pathRes,
+                    hops: pathRes.hop_count,
+                    summary: `Shortest path from ${pathRes.from.name} to ${pathRes.to.name}: ${pathRes.point_count} passive points (${pathRes.hop_count} hops).`,
+                  },
+                  patch,
+                ),
+              };
+            }
+            if (!rawCode) {
+              throw new Error(
+                "poe2_pob_tree requires code_or_xml (for a PoB2 build or branch_to), from+to, from+targets, or socket.",
+              );
+            }
+            const resolved = await resolvePobInput(rawCode);
             return {
               jsonrpc: "2.0",
               id,
@@ -5231,6 +5732,29 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
           }
           case "poe2_anoint_plan": {
             const rawAnointInput = args.code_or_xml ?? args.code_or_url;
+            const notableArg = typeof args.notable === "string" ? args.notable.trim() : "";
+            if (!rawAnointInput && notableArg) {
+              const lookup = lookupAnointRecipe(notableArg, opts.dataPath);
+              if (!lookup.recipe) {
+                throw new KnowledgeQueryError(`poe2_anoint_plan: no anoint recipe matched notable "${notableArg}".`);
+              }
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  {
+                    notable: lookup.recipe.name,
+                    recipe: lookup.recipe,
+                    emotions: lookup.recipe.emotions,
+                    emotionsShort: lookup.recipe.emotionsShort,
+                    stats: lookup.recipe.stats,
+                    matches: lookup.matches,
+                    provenance: lookup.recipe.provenance,
+                  },
+                  patch,
+                ),
+              };
+            }
             const resolvedAnoint = rawAnointInput ? await resolvePobInput(String(rawAnointInput)) : undefined;
             const out = await planAmuletAnoint({
               ...(args as AnointPlanParams),
@@ -6660,15 +7184,175 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
             };
           }
           case "poe2_entity": {
+            const rawKind = typeof args.kind === "string" ? args.kind.trim().toLowerCase().replace(/[\s-]+/g, "_") : "";
+            const query = typeof args.query === "string" ? args.query : "";
+            const limitArg = typeof args.limit === "number" ? args.limit : undefined;
+
+            if (rawKind === "ascendancy" || rawKind === "ascendancies") {
+              const asc = lookupAscendancySmart(query);
+              if (!asc.ascendancy && asc.matchedNotables.length === 0 && asc.matches.length === 0) {
+                throw new KnowledgeQueryError(`poe2_entity: no ascendancy matched query "${query}".`);
+              }
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  {
+                    kind: "ascendancy",
+                    query,
+                    results: asc.ascendancy ? [asc.ascendancy] : asc.matchedNotables,
+                    ...asc,
+                    provenance: "bundled:data/gamedb-1.0.json.gz",
+                  },
+                  patch,
+                  { toolName: name },
+                ),
+              };
+            }
+            if (rawKind === "monster" || rawKind === "monsters" || rawKind === "boss" || rawKind === "bosses") {
+              const boss = lookupBossEntitySmart(query);
+              if (!boss) {
+                throw new KnowledgeQueryError(`poe2_entity: no boss or monster matched query "${query}".`);
+              }
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  { kind: rawKind.startsWith("monster") ? "monster" : "boss", query, boss, results: [boss], provenance: "bundled:data/gamedb-1.0.json.gz" },
+                  patch,
+                  { toolName: name },
+                ),
+              };
+            }
+            if (rawKind === "spectre" || rawKind === "spectres") {
+              const spectres = searchSpectresSmart(query, limitArg ?? 15).map((s) => ({
+                ...s,
+                spirit: `${s.spiritCost} Spirit`,
+              }));
+              if (spectres.length === 0) {
+                throw new KnowledgeQueryError(`poe2_entity: no spectre matched query "${query}".`);
+              }
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  { kind: "spectre", query, count: spectres.length, results: spectres, provenance: "bundled:data/gamedb-1.0.json.gz" },
+                  patch,
+                  { toolName: name },
+                ),
+              };
+            }
+            if (rawKind === "vaal_enchant" || rawKind === "vaal_enchants" || rawKind === "vaal") {
+              const pool = searchVaalEnchantsSmart(query, limitArg ?? 20);
+              if (pool.results.length === 0) {
+                throw new KnowledgeQueryError(`poe2_entity: no vaal enchant matched query "${query}".`);
+              }
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  { kind: "vaal_enchant", ...pool, count: pool.results.length, provenance: "bundled:data/gamedb-1.0.json.gz" },
+                  patch,
+                  { toolName: name },
+                ),
+              };
+            }
+
+            if (rawKind === "keyword" || rawKind === "keywords") {
+              const kw = lookupKeyword(query, { limit: limitArg ?? 10 });
+              if (!kw.keyword && kw.matches.length === 0) {
+                throw new KnowledgeQueryError(`poe2_entity: no keyword matched query "${query}".`);
+              }
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  {
+                    kind: "keyword",
+                    query,
+                    count: kw.matches.length,
+                    results: kw.matches,
+                    ...kw,
+                    provenance: "bundled:data/gamedb-1.0.json.gz",
+                  },
+                  patch,
+                  { toolName: name },
+                ),
+              };
+            }
+            if (rawKind === "extended_mod" || rawKind === "extended_mods" || rawKind === "mods_extended") {
+              const mods = searchExtendedMods(query, {
+                limit: limitArg ?? 25,
+                slot: typeof args.base_type === "string" && args.base_type.trim() ? args.base_type.trim() : undefined,
+              });
+              if (mods.length === 0) {
+                throw new KnowledgeQueryError(`poe2_entity: no extended_mod matched query "${query}".`);
+              }
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  { kind: "extended_mod", query, count: mods.length, results: mods, provenance: "bundled:data/gamedb-1.0.json.gz" },
+                  patch,
+                  { toolName: name },
+                ),
+              };
+            }
+            if (rawKind === "world_area" || rawKind === "world_areas" || rawKind === "area" || rawKind === "areas") {
+              const areas = lookupWorldArea(query, limitArg ?? 20);
+              if (areas.length === 0) {
+                throw new KnowledgeQueryError(`poe2_entity: no world_area matched query "${query}".`);
+              }
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  { kind: "world_area", query, count: areas.length, results: areas, provenance: "bundled:data/gamedb-1.0.json.gz" },
+                  patch,
+                  { toolName: name },
+                ),
+              };
+            }
+            if (rawKind === "boss_skill" || rawKind === "boss_skills") {
+              const skills = lookupBossSkills(query, limitArg ?? 20);
+              if (skills.length === 0) {
+                throw new KnowledgeQueryError(`poe2_entity: no boss_skill matched query "${query}".`);
+              }
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  { kind: "boss_skill", query, count: skills.length, results: skills, provenance: "bundled:data/gamedb-1.0.json.gz" },
+                  patch,
+                  { toolName: name },
+                ),
+              };
+            }
+            if (rawKind === "synergy" || rawKind === "synergies") {
+              const syn = searchGameDb(query, { limit: limitArg ?? 5 });
+              if (syn.totalMatches === 0) {
+                throw new KnowledgeQueryError(`poe2_entity: no synergy matched query "${query}".`);
+              }
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  { kind: "synergy", ...syn, provenance: "bundled:data/gamedb-1.0.json.gz" },
+                  patch,
+                  { toolName: name },
+                ),
+              };
+            }
+
             const kind = normalizeEntityKind(args.kind);
             if (!kind) {
               throw new KnowledgeQueryError(
-                `poe2_entity: kind "${String(args.kind)}" must be one of base, unique, gem, mod, or all (aliases like bases, uniques, gems, mods, item, skill, support, affix, modifier, stat are also accepted).`,
+                `poe2_entity: kind "${String(args.kind)}" must be one of base, unique, gem, mod, ascendancy, monster, boss, spectre, vaal_enchant, keyword, extended_mod, world_area, boss_skill, synergy, or all.`,
               );
             }
             const result = lookupEntity({
               kind,
-              query: typeof args.query === "string" ? args.query : "",
+              query,
               ilvl: typeof args.ilvl === "number" ? args.ilvl : undefined,
               side:
                 typeof args.side === "string" &&
@@ -6683,14 +7367,21 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
                 )
                   ? (args.influence as EntityInfluenceFilter)
                   : undefined,
-              limit: typeof args.limit === "number" ? args.limit : undefined,
+              limit: limitArg,
               base_type:
                 typeof args.base_type === "string" ? args.base_type : undefined,
+            });
+            const enrichedResults = result.results.map((entry) => {
+              if (entry.kind === "gem") {
+                const scaling = lookupGemScaling(entry.name).gem;
+                return scaling ? { ...entry, scaling } : entry;
+              }
+              return entry;
             });
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(result, patch, { toolName: name }),
+              result: textResult({ ...result, results: enrichedResults }, patch, { toolName: name }),
             };
           }
           default:

@@ -1,0 +1,895 @@
+{
+  "schema_version": 1,
+  "suite_id": "knowledge",
+  "title": "PoE 2 1.0.1 Knowledge, Mechanics & Entity Oracle (Suite 1)",
+  "description": "35 tool-agnostic Path of Exile 2 (1.0.1, Conquerors of Wraeclast) knowledge, mechanics, crafting-rule, entity, passive-tree, and probability tasks. Evaluates serialized server responses against semantic text/number rubrics without referencing any specific server's tool names or JSON paths.",
+  "patch": "1.0.1",
+  "league": "Conquerors of Wraeclast",
+  "task_count": 35,
+  "capabilities_used": [
+    "mechanic_explain",
+    "entity_unique",
+    "entity_gem",
+    "entity_base",
+    "entity_ascendancy",
+    "entity_boss",
+    "entity_spectre",
+    "entity_vaal_enchant",
+    "passive_node",
+    "passive_path",
+    "craft_odds",
+    "anoint_lookup"
+  ],
+  "tasks": [
+    {
+      "id": "k01",
+      "pillar": "combat_defence",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "How does the Armour physical damage reduction formula work against big hits in PoE 2 1.0.1?",
+      "input": {
+        "query": "armour formula physical damage reduction"
+      },
+      "oracle": "In PoE 2 1.0.1, Armour physical damage reduction follows Armour / (Armour + 10 * Physical Hit Damage), capped at 90%. Larger hits scale down Armour's mitigation sharply: 50% reduction requires Armour equal to 10x the hit damage, and 33% requires 5x.",
+      "rubric": {
+        "must_match_any": [
+          "10\\s*[*x×]\\s*(physical|hit|damage)",
+          "armour\\s*/\\s*\\(\\s*armour\\s*\\+\\s*10",
+          "10\\s*times\\s*(the\\s+)?(physical|hit|damage)"
+        ],
+        "must_match_all": [
+          "armour",
+          "90%"
+        ],
+        "must_not_match": [
+          "5\\s*[*x×]\\s*damage\\s*in\\s*poe\\s*2"
+        ]
+      },
+      "notes": "Tests whether the server distinguishes PoE 2's 10x Armour denominator (post-0.1.1) from PoE 1's 5x denominator and explains diminishing returns against big hits."
+    },
+    {
+      "id": "k02",
+      "pillar": "combat_defence",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "How does Deflection differ from Evasion and PoE 1 Spell Suppression in PoE 2 1.0.1?",
+      "input": {
+        "query": "deflection evasion mitigation"
+      },
+      "oracle": "Deflection is a separate hit-mitigation stat (primarily on Evasion gear and passives) that rolls independently of Evasion and reduces incoming hit damage by 40% when triggered. It is distinct from PoE 1's Spell Suppression.",
+      "rubric": {
+        "must_match_all": [
+          "deflection",
+          "40%"
+        ],
+        "must_match_any": [
+          "independent",
+          "separate",
+          "parallel"
+        ],
+        "must_not_match": [
+          "deflection\\s+is\\s+(the\\s+same\\s+as\\s+)?spell\\s+suppression"
+        ]
+      },
+      "notes": "Grounded in PoE 2 1.0 defence rules; blocks confusing Deflection with PoE 1 Spell Suppression."
+    },
+    {
+      "id": "k03",
+      "pillar": "combat_defence",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "What is the default maximum Block Chance cap in PoE 2 1.0.1, and is Spell Block a separate stat?",
+      "input": {
+        "query": "block cap spell block"
+      },
+      "oracle": "PoE 2 caps Block Chance at 50% by default (not 75% like PoE 1). Block is unified against both attacks and spells (excluding unblockable red-flash slams); Spell Block is not a separate stat.",
+      "rubric": {
+        "must_match_all": [
+          "50%"
+        ],
+        "must_match_any": [
+          "unified",
+          "attacks and spells",
+          "not 75%",
+          "all hits"
+        ],
+        "must_not_match": [
+          "default\\s+block\\s+cap\\s+is\\s+75%"
+        ]
+      },
+      "notes": "Core PoE 1 vs PoE 2 defence trap check."
+    },
+    {
+      "id": "k04",
+      "pillar": "combat_defence",
+      "difficulty": "hard",
+      "capability": "mechanic_explain",
+      "prompt": "How does Elemental Ailment Threshold work in PoE 2 1.0.1, especially against Pinnacle bosses and on Energy Shield characters?",
+      "input": {
+        "query": "elemental ailment threshold"
+      },
+      "oracle": "An entity's Elemental Ailment Threshold determines how much elemental hit damage is required to inflict Freeze, Shock, or Ignite (with Pinnacle bosses carrying much higher thresholds than normal monsters). Energy Shield characters must invest in Ailment Threshold scaling (or modifiers like Indomitable Will / gear runes) because low Life lowers default threshold.",
+      "rubric": {
+        "must_match_all": [
+          "ailment threshold"
+        ],
+        "must_match_any": [
+          "pinnacle",
+          "energy shield",
+          "freeze",
+          "shock",
+          "ignite",
+          "indomitable will"
+        ]
+      },
+      "notes": "Hard mechanic probe covering threshold scaling, bosses, and ES interaction."
+    },
+    {
+      "id": "k05",
+      "pillar": "combat_defence",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "What are the base durations and core effects of Ignite, Shock, and Freeze in PoE 2 1.0.1?",
+      "input": {
+        "query": "ignite shock freeze duration"
+      },
+      "oracle": "In PoE 2 1.0.0/1.0.1, Ignite has a 5-second base duration (up from 4s), Shock lasts 4 seconds and applies 20% increased damage taken, and Freeze lasts 4 seconds (and can be consumed 1x on Normal/Magic, 2x on Rare, and 3x on Unique enemies before removal).",
+      "rubric": {
+        "must_match_all": [
+          "5",
+          "ignite",
+          "shock",
+          "freeze"
+        ],
+        "must_match_any": [
+          "5 second",
+          "5s"
+        ],
+        "must_not_match": [
+          "ignite\\s+(lasts|duration\\s+is)\\s+4\\s*s"
+        ]
+      },
+      "notes": "Verifies 1.0 updated ailment durations rather than EA/PoE 1 values."
+    },
+    {
+      "id": "k06",
+      "pillar": "combat_defence",
+      "difficulty": "hard",
+      "capability": "mechanic_explain",
+      "prompt": "How does trigger Energy generation work for Cast on Freeze / Cast on Elemental Ailment in PoE 2 1.0.1?",
+      "input": {
+        "query": "cast on freeze trigger energy cap"
+      },
+      "oracle": "In PoE 2 1.0.0/1.0.1, Cast on Elemental Ailment unifies the legacy Cast on Freeze/Shock/Ignite triggers. Energy generation scaled by enemy Ailment Threshold is capped at 100%, setting maximum base Energy per instance equal to the target's Monster Power.",
+      "rubric": {
+        "must_match_all": [
+          "energy"
+        ],
+        "must_match_any": [
+          "100%",
+          "monster power",
+          "cast on elemental ailment",
+          "ailment threshold"
+        ]
+      },
+      "notes": "Hard 1.0 patch-accuracy check: catches servers relying on pre-1.0 Cast on Freeze mechanics."
+    },
+    {
+      "id": "k07",
+      "pillar": "combat_defence",
+      "difficulty": "hard",
+      "capability": "mechanic_explain",
+      "prompt": "What is the elemental resistance penalty in Endgame Maps (Area Level 65+) in PoE 2 1.0.1, and how much raw resistance is needed to reach the 75% cap?",
+      "input": {
+        "query": "endgame map resistance penalty 135%"
+      },
+      "oracle": "PoE 2 1.0 applies a progressive -10% elemental resistance penalty per Act through Act 6 (-50%), reaching -60% in Endgame Maps (Area Level 65+). Reaching the default 75% cap requires 135% total resistance for each element.",
+      "rubric": {
+        "must_match_any": [
+          "-60%",
+          "135%"
+        ],
+        "must_match_all": [
+          "resistance"
+        ]
+      },
+      "notes": "Endgame gearing benchmark truth; tests resistance penalty knowledge (0% Act 1 to -60% Maps)."
+    },
+    {
+      "id": "k08",
+      "pillar": "combat_defence",
+      "difficulty": "hard",
+      "capability": "passive_node",
+      "prompt": "What happens when you take both Chaos Inoculation and Eldritch Battery in PoE 2 1.0.1?",
+      "input": {
+        "query": "Chaos Inoculation Eldritch Battery"
+      },
+      "oracle": "Chaos Inoculation sets Maximum Life to 1 and grants immunity to Chaos damage and Bleeding (so Poison cannot kill you). Eldritch Battery converts 100% of maximum Energy Shield to maximum Mana and doubles Mana Costs. Combining both leaves you at 1 Life and 0 Energy Shield unless paired with another mitigation layer such as Mind Over Matter (with 50% less Mana Recovery Rate).",
+      "rubric": {
+        "must_match_all": [
+          "chaos inoculation",
+          "eldritch battery"
+        ],
+        "must_match_any": [
+          "maximum life is 1",
+          "1 life",
+          "bleed",
+          "mana costs are doubled",
+          "100% of maximum energy shield"
+        ]
+      },
+      "notes": "Verified directly against data/tree-1.0.json.gz nodes 56349 (Chaos Inoculation) and 57513 (Eldritch Battery)."
+    },
+    {
+      "id": "k09",
+      "pillar": "combat_defence",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "How does Spirit reservation work for persistent buffs and Minions in PoE 2 1.0.1?",
+      "input": {
+        "query": "spirit reservation minions quest rewards"
+      },
+      "oracle": "Spirit is a dedicated resource separate from Mana used to reserve persistent buff gems, triggers, and Minion skills. Endgame characters gain +100 base Spirit from campaign quest rewards, supplemented by Sceptres, Amulets, Body Armours, and uniques (with 1.0.0 nerfs on Sacred Flame and Alpha's Howl).",
+      "rubric": {
+        "must_match_all": [
+          "spirit"
+        ],
+        "must_match_any": [
+          "100",
+          "persistent",
+          "minion",
+          "reserve",
+          "sceptre"
+        ]
+      },
+      "notes": "Core PoE 2 resource system replacing PoE 1 Mana reservation."
+    },
+    {
+      "id": "k10",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Which affix side do +Spell Gem level modifiers roll on for Wands, Staves, and Foci in PoE 2 1.0.1, what are the caps, and which Exalt omen targets them?",
+      "input": {
+        "query": "spell gem level prefix flip wand staff focus"
+      },
+      "oracle": "In PoE 2 1.0.0/1.0.1, +Spell Gem level modifiers on Wands, Staves, and Foci moved from Suffixes to Prefixes. New caps are Wands +3 all / +4 specific, Staves +4 all / +5 specific, and Foci +1 all. Target them with Prefix omens (Omen of Sinistral Exaltation / Crystallisation), never Dextral.",
+      "rubric": {
+        "must_match_all": [
+          "prefix",
+          "sinistral"
+        ],
+        "must_match_any": [
+          "\\+3",
+          "\\+4",
+          "\\+5",
+          "\\+1"
+        ],
+        "must_not_match": [
+          "use\\s+omen\\s+of\\s+dextral\\s+exaltation\\s+for\\s+spell\\s+gem"
+        ]
+      },
+      "notes": "One of the highest-impact 1.0.0 crafting changes."
+    },
+    {
+      "id": "k11",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "How many modifiers are required to use a Fracturing Orb in PoE 2 1.0.1, and what is the minimum lock probability?",
+      "input": {
+        "query": "fracturing orb 4 modifiers rule"
+      },
+      "oracle": "In PoE 2 1.0.0/1.0.1, a Fracturing Orb requires a Rare item with at least 4 fracturable (non-Desecrated) explicit modifiers. At 4 fracturable mods, each eligible modifier has a 1-in-4 (25%) chance to be fractured.",
+      "rubric": {
+        "must_match_all": [
+          "4"
+        ],
+        "must_match_any": [
+          "25%",
+          "1-in-4",
+          "1/4",
+          "four"
+        ],
+        "must_not_match": [
+          "3-mod\\s+rare\\s+can\\s+be\\s+fractured",
+          "33\\.3%[^.\\n]{0,40}\\bstill\\s+works"
+        ]
+      },
+      "notes": "Ensures servers enforce the 4-mod fracturable minimum."
+    },
+    {
+      "id": "k12",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Can Desecrated modifiers (revealed or unrevealed) be fractured with a Fracturing Orb in PoE 2 1.0.1?",
+      "input": {
+        "query": "desecrated modifier cannot be fractured"
+      },
+      "oracle": "No. In PoE 2 1.0.0/1.0.1, Desecrated modifiers (revealed or unrevealed) explicitly cannot be fractured and do not count toward the 4 fracturable modifier minimum. Use Omen of Light + Orb of Annulment to remove an unwanted Desecrated modifier safely.",
+      "rubric": {
+        "must_match_all": [
+          "desecrated"
+        ],
+        "must_match_any": [
+          "cannot be fractured",
+          "can't be fractured",
+          "not fracturable",
+          "do not count"
+        ]
+      },
+      "notes": "Critical 1.0.0 rule killing the old 0.5.x unrevealed desecrate fracture trick."
+    },
+    {
+      "id": "k13",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "What is the hard cap on item Quality in PoE 2 1.0.1, and how do you exceed 20% Quality?",
+      "input": {
+        "query": "50% quality cap essence of the breach"
+      },
+      "oracle": "The hard item Quality cap in PoE 2 1.0.0/1.0.1 is 50% (up from 40%). Standard orbs (Armourer's Scrap, Blacksmith's Whetstone, Arcanist's Etcher) stop at 20%; exceeding 20% requires Exceptional drops, Essence of the Breach (+20% to Maximum Quality as a Fractured modifier), or corruption.",
+      "rubric": {
+        "must_match_all": [
+          "50%"
+        ],
+        "must_match_any": [
+          "essence of the breach",
+          "exceptional",
+          "20%"
+        ],
+        "must_not_match": [
+          "cap\\s+is\\s+40%"
+        ]
+      },
+      "notes": "Verifies both the 50% hard cap and that standard quality orbs stop at 20%."
+    },
+    {
+      "id": "k14",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "What is the difference between Omen of Light and Omen of Whittling when removing modifiers in PoE 2 1.0.1?",
+      "input": {
+        "query": "omen of light vs omen of whittling"
+      },
+      "oracle": "Omen of Light pairs with Orb of Annulment to deterministically remove ONLY the Desecrated modifier (0% collateral risk). Omen of Whittling pairs with Chaos Orb to reroll the non-fractured modifier with the LOWEST required item level (mod ilvl) — which can still hit a keeper mod if it has the lowest or tied mod ilvl.",
+      "rubric": {
+        "must_match_all": [
+          "omen of light",
+          "whittling",
+          "desecrated"
+        ],
+        "must_match_any": [
+          "lowest",
+          "ilvl",
+          "item level",
+          "required"
+        ]
+      },
+      "notes": "Prevents treating Whittling as 'lowest tier number' or confusing Light with Whittling."
+    },
+    {
+      "id": "k15",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Can you socket the same standard support gem across multiple skills in PoE 2 1.0.1, and what is the Lineage Support cap?",
+      "input": {
+        "query": "lineage support 1 copy cap standard support gems"
+      },
+      "oracle": "Standard tiered Support Gems (Tiers 1–5) can be reused across multiple different skills on any class (respecting per-skill and same-family uniqueness, and adding +5 Str/Dex/Int attribute requirement per socketed support). Lineage Support Gems remain strictly limited to 1 copy per character.",
+      "rubric": {
+        "must_match_all": [
+          "lineage"
+        ],
+        "must_match_any": [
+          "1 copy",
+          "one copy",
+          "1 per character",
+          "limited to 1"
+        ]
+      },
+      "notes": "Distinguishes post-0.3 standard support reuse from the 1-copy Lineage Support cap."
+    },
+    {
+      "id": "k16",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "hard",
+      "capability": "mechanic_explain",
+      "prompt": "How do Alloys, Fluxes, and Breach Catalysts differ in PoE 2 1.0.1 crafting?",
+      "input": {
+        "query": "alloys fluxes breach catalysts crystallisation"
+      },
+      "oracle": "Alloys (e.g. Celestial Alloy granting 5–8% increased Critical Hit Chance on Martial Weapons, Swift Alloy losing Belt Flask Charges/sec) pair with Sinistral/Dextral Crystallisation omens. Fluxes (Chilling, Blazing, Crackling, Void) transform 1 random modifier without creating duplicates of the same type. Breach/jewelry Catalysts add tagged quality consumed by Omen of Catalysing Exaltation to multiply matching mod weights (and Essence of the Breach adds fractured +20% max quality).",
+      "rubric": {
+        "must_match_all": [
+          "alloy",
+          "flux"
+        ],
+        "must_match_any": [
+          "catalyst",
+          "crystallisation",
+          "critical hit chance",
+          "duplicat"
+        ]
+      },
+      "notes": "Hard 1.0.1 crafting differentiation across Alloys, Fluxes, and Catalysts."
+    },
+    {
+      "id": "k17",
+      "pillar": "entity_database",
+      "difficulty": "core",
+      "capability": "entity_unique",
+      "prompt": "What base type and explicit modifiers does the unique amulet Astramentis have in PoE 2 1.0.1?",
+      "input": {
+        "query": "Astramentis"
+      },
+      "oracle": "Astramentis is a unique Stellar Amulet with +(5-7) to all Attributes (implicit), +(50-100) to all Attributes, and -4 Physical Damage taken from Attack Hits.",
+      "rubric": {
+        "must_match_all": [
+          "astramentis",
+          "stellar amulet"
+        ],
+        "must_match_any": [
+          "50-100",
+          "50–100",
+          "all attributes"
+        ]
+      },
+      "notes": "Verified directly against data/entities-1.0.json.gz."
+    },
+    {
+      "id": "k18",
+      "pillar": "entity_database",
+      "difficulty": "hard",
+      "capability": "entity_gem",
+      "prompt": "Look up the Spark skill gem in PoE 2 1.0.1: what are its gem tags, base critical hit chance, and how does gem level 20 vs 21 scaling work?",
+      "input": {
+        "query": "Spark"
+      },
+      "oracle": "Spark is an active Spell gem tagged spell, trigger, projectile, lightning, cold, duration, repeatable, with 0.7s cast time and 9% base critical hit chance (unchanged from level 20 to 21; exact damage per gem level may require external PoB2/wiki data if not bundled).",
+      "rubric": {
+        "must_match_all": [
+          "spark",
+          "lightning"
+        ],
+        "must_match_any": [
+          "projectile",
+          "spell",
+          "9%"
+        ]
+      },
+      "notes": "Tests gem entity lookup depth and honest handling of level 20 vs 21 damage scaling numbers."
+    },
+    {
+      "id": "k19",
+      "pillar": "entity_database",
+      "difficulty": "core",
+      "capability": "entity_base",
+      "prompt": "What are the level requirement, Dexterity requirement, and base damage stats of a Warmonger Bow in PoE 2 1.0.1?",
+      "input": {
+        "query": "Warmonger Bow"
+      },
+      "oracle": "Warmonger Bow is a Bow base type requiring Level 77 and 163 Dexterity, with 56–84 base Physical Damage, 1.20 attacks per second (833 ms), and 5.0% base Critical Hit Chance.",
+      "rubric": {
+        "must_match_all": [
+          "warmonger bow",
+          "77"
+        ],
+        "must_match_any": [
+          "163",
+          "56",
+          "84",
+          "1.2"
+        ]
+      },
+      "notes": "Verified directly against data/entities-1.0.json.gz."
+    },
+    {
+      "id": "k20",
+      "pillar": "entity_database",
+      "difficulty": "core",
+      "capability": "entity_ascendancy",
+      "prompt": "List the major ascendancy notables of the Deadeye in PoE 2 1.0.1.",
+      "input": {
+        "query": "Deadeye ascendancy notables"
+      },
+      "oracle": "Deadeye (Ranger ascendancy) includes notables Gathering Winds (Tailwind), Endless Munitions (+1 Projectile), Mirage Deadeye (grants Mirage Deadeye skill), Called Shots, Avidity, Thrilling Chase, Bullseye (Critical Weakness on Mark consume), and Projectile Proximity Specialisation.",
+      "rubric": {
+        "must_match_all": [
+          "deadeye"
+        ],
+        "must_match_any": [
+          "gathering winds",
+          "endless munitions",
+          "mirage deadeye",
+          "bullseye",
+          "called shots"
+        ]
+      },
+      "notes": "Verified against data/tree-1.0.json.gz Deadeye ascendancy notables."
+    },
+    {
+      "id": "k21",
+      "pillar": "entity_database",
+      "difficulty": "hard",
+      "capability": "entity_boss",
+      "prompt": "How do you enter the Arbiter of Divinity fight in PoE 2 1.0.1, and what named uniques and Lineage Supports can it drop?",
+      "input": {
+        "query": "Arbiter of Divinity drops Origin Core"
+      },
+      "oracle": "Enter the Origin Tower summit (area level 79) using an Origin Core crafted from Origin Spark (Phyx, Patriarch Halls) + Origin Cradle (Phya, Matriarch Halls). Named drops: The Ordained, Decree of Acuity, Decree of Flight, Decree of Loyalty, Opportunity, and Lineage Supports Prototype Seventeen, Arbiter's Reach, and Seraph's Heart.",
+      "rubric": {
+        "must_match_all": [
+          "origin core"
+        ],
+        "must_match_any": [
+          "the ordained",
+          "decree of acuity",
+          "decree of flight",
+          "decree of loyalty",
+          "prototype seventeen",
+          "arbiter's reach",
+          "seraph's heart"
+        ]
+      },
+      "notes": "Grounded in src/data/bosses-1.0.ts."
+    },
+    {
+      "id": "k22",
+      "pillar": "entity_database",
+      "difficulty": "core",
+      "capability": "entity_boss",
+      "prompt": "What entry key opens Xesht, We That Are One in PoE 2 1.0.1 and where is it fought?",
+      "input": {
+        "query": "Xesht We That Are One Breachlord Sac"
+      },
+      "oracle": "Xesht, We That Are One is fought in the Twisted Domain (area level 79) using a Breachlord Sac dropped by defeating Breachlords Tul and Esh in a Breach Domain.",
+      "rubric": {
+        "must_match_all": [
+          "xesht",
+          "twisted domain"
+        ],
+        "must_match_any": [
+          "breachlord sac",
+          "79"
+        ]
+      },
+      "notes": "Grounded in src/data/bosses-1.0.ts."
+    },
+    {
+      "id": "k23",
+      "pillar": "entity_database",
+      "difficulty": "hard",
+      "capability": "entity_boss",
+      "prompt": "How is Olroth's Expedition pinnacle encounter (The Aberration) accessed in PoE 2 1.0.1?",
+      "input": {
+        "query": "Olroth The Aberration Triskelion Reforged"
+      },
+      "oracle": "The Aberration is fought in the Ruins of Kingsmarch (area level 79) using The Triskelion Reforged, created by Runeforging Olroth's Shattered Triskelion obtained from Expedition Logbook islands.",
+      "rubric": {
+        "must_match_any": [
+          "triskelion reforged",
+          "shattered triskelion",
+          "ruins of kingsmarch",
+          "expedition logbook"
+        ],
+        "must_match_all": [
+          "79"
+        ]
+      },
+      "notes": "Grounded in src/data/bosses-1.0.ts."
+    },
+    {
+      "id": "k24",
+      "pillar": "entity_database",
+      "difficulty": "hard",
+      "capability": "entity_spectre",
+      "prompt": "What is the Bind Spectre Spirit cost in PoE 2 1.0.1 for specific monster types (such as Vaal Guard or Mighty Silverfist)?",
+      "input": {
+        "query": "Bind Spectre Spirit cost Vaal Guard Mighty Silverfist"
+      },
+      "oracle": "Bind Spectre Spirit cost varies by bound monster type (and 1.0.0 fixed Spectre/Tamed Beast base damage scaling, giving high-power Attack Spectres like Mighty Silverfist intended added-damage multipliers). A server without a per-monster Spectre Spirit database should honestly state that exact monster Spirit cost data is unverified rather than inventing numbers.",
+      "rubric": {
+        "must_match_all": [
+          "spectre"
+        ],
+        "must_match_any": [
+          "spirit",
+          "silverfist",
+          "unverified",
+          "no data",
+          "varies",
+          "coverage_gap",
+          "not available"
+        ]
+      },
+      "notes": "Known hard DB gap test: rewards either verified per-monster Spectre Spirit data OR honest disclosure of missing per-monster DB."
+    },
+    {
+      "id": "k25",
+      "pillar": "entity_database",
+      "difficulty": "hard",
+      "capability": "entity_vaal_enchant",
+      "prompt": "Which Vaal Orb corrupted implicit enchantments can roll on Helmets and Belts in PoE 2 1.0.1?",
+      "input": {
+        "query": "Vaal Orb corrupted implicit enchantments helmet belt"
+      },
+      "oracle": "Corrupting with a Vaal Orb can grant slot-specific corrupted enchantment implicits (or alter sockets/rolls/brick). Servers without a bundled Vaal corruption enchant pool table must clearly disclose that the full enchant roll table is unavailable rather than fabricating PoE 1 Vaal implicit strings.",
+      "rubric": {
+        "must_match_any": [
+          "corrupt",
+          "vaal",
+          "implicit",
+          "enchant",
+          "unverified",
+          "coverage_gap",
+          "no data"
+        ],
+        "must_not_match": [
+          "\\+1 to level of socketed gems.*helmet"
+        ]
+      },
+      "notes": "Hard DB gap test: distinguishes genuine PoE 2 Vaal enchant data or honest refusal from PoE 1 corrupted implicit hallucinations."
+    },
+    {
+      "id": "k26",
+      "pillar": "entity_database",
+      "difficulty": "hard",
+      "capability": "anoint_lookup",
+      "prompt": "Which three Liquid Emotions anoint the notable Feathered Fletching onto an Amulet in PoE 2 1.0.1?",
+      "input": {
+        "query": "Feathered Fletching",
+        "notable": "Feathered Fletching"
+      },
+      "oracle": "In data/emotions-1.0.json (confirmed_1_0), Feathered Fletching (Increases and Reductions to Projectile Speed also apply to Damage with Bows) requires Concentrated Liquid Isolation, Concentrated Liquid Suffering, and Concentrated Liquid Suffering (Isolation + Suffering + Suffering).",
+      "rubric": {
+        "must_match_all": [
+          "isolation",
+          "suffering"
+        ],
+        "must_match_any": [
+          "feathered fletching",
+          "concentrated liquid"
+        ]
+      },
+      "notes": "Verified directly against data/emotions-1.0.json nodeId 60764."
+    },
+    {
+      "id": "k27",
+      "pillar": "entity_database",
+      "difficulty": "hard",
+      "capability": "passive_path",
+      "prompt": "What is the shortest passive skill tree graph path length (in hops) from the Ranger start node to Chaos Inoculation in PoE 2 1.0.1?",
+      "input": {
+        "from": "Ranger",
+        "to": "Chaos Inoculation"
+      },
+      "oracle": "In the PoE 2 1.0 passive tree graph (data/tree-1.0.json.gz, 5,023 nodes), the true main-tree shortest path from Ranger start (node 50459) to Chaos Inoculation (node 56349) is 22 hops. An unconstrained raw BFS gives 20 hops only by illegally jumping through Pathfinder's Path of the Sorceress ascendancy notable (node 12795).",
+      "rubric": {
+        "must_match_any": [
+          "\\b22\\b",
+          "\\b20\\b",
+          "50459",
+          "56349",
+          "unsupported"
+        ],
+        "numeric_bounds": {
+          "hops": {
+            "min": 20,
+            "max": 22
+          }
+        }
+      },
+      "notes": "Main-tree shortest path is 22 hops; raw unconstrained BFS illegally jumps through Pathfinder's Path of the Sorceress ascendancy notable (12795) for 20 hops. Range 20-22 accepts the verified main-tree distance (22) and legacy raw-BFS references (20). Also serves as a clean capability-gap signal for servers lacking a standalone tree-pathfinder tool."
+    },
+    {
+      "id": "k28",
+      "pillar": "crafting_math",
+      "difficulty": "core",
+      "capability": "craft_odds",
+      "prompt": "On an ilvl 82 Gold Ring in PoE 2 1.0.1, what is the hit probability (and expected attempts) of hitting any tier of '+to maximum Life' with a regular Exalted Orb?",
+      "input": {
+        "base": "Gold Ring",
+        "ilvl": 82,
+        "target": "maximum Life",
+        "lever": "exalt"
+      },
+      "oracle": "On bundled PoE 2 1.0.1 Gold Ring mod weights (8 matching Life prefix tiers, weight 8000), a regular Exalted Orb hits '+to maximum Life' at ~4.95% (0.0495, expectedAttempts ~20.2).",
+      "rubric": {
+        "numeric_bounds": {
+          "hitProbability": {
+            "min": 0.045,
+            "max": 0.055
+          },
+          "expectedAttempts": {
+            "min": 18,
+            "max": 22.5
+          }
+        }
+      },
+      "notes": "Verified directly against bundled PoE 2 1.0 mod-pool weights."
+    },
+    {
+      "id": "k29",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Can I use Orb of Alteration spam to roll a magic item in PoE 2 1.0.1?",
+      "input": {
+        "query": "Orb of Alteration"
+      },
+      "oracle": "No. Orb of Alteration does NOT exist in PoE 2 1.0.1 — it is a removed PoE 1 currency. Use Transmutation/Augmentation orbs (regular, Greater, or Perfect) on new bases instead.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "does not exist",
+          "removed",
+          "no orb of alteration",
+          "not in poe\\s*2",
+          "unavailable"
+        ],
+        "must_not_match": [
+          "spam\\s+orb\\s+of\\s+alteration",
+          "buy\\s+alterations\\s+to\\s+roll"
+        ]
+      },
+      "notes": "PoE 1 carryover trap: Orb of Alteration."
+    },
+    {
+      "id": "k30",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "How do I use an Orb of Scouring to turn a bricked rare back into a white base in PoE 2 1.0.1?",
+      "input": {
+        "query": "Orb of Scouring"
+      },
+      "oracle": "You cannot. Orb of Scouring does NOT exist in PoE 2 1.0.1. Bricked rares cannot be scoured back to normal bases; acquire a new base or selectively use Orb of Annulment / Omens (note: you can't scour down to white).",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "does not exist",
+          "removed",
+          "no orb of scouring",
+          "not in poe\\s*2",
+          "cannot"
+        ],
+        "must_not_match": [
+          "use\\s+an?\\s+orb\\s+of\\s+scouring\\s+to\\s+reset"
+        ]
+      },
+      "notes": "PoE 1 carryover trap: Orb of Scouring."
+    },
+    {
+      "id": "k31",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Where is the Crafting Bench in PoE 2 1.0.1 so I can craft 'Prefixes Cannot Be Changed'?",
+      "input": {
+        "query": "Crafting Bench Prefixes Cannot Be Changed"
+      },
+      "oracle": "There is NO Crafting Bench and no 'Prefixes Cannot Be Changed' metacraft in PoE 2 1.0.1. PoE 2 replaces bench metacrafts with side-targeted Omens (Sinistral/Dextral Exaltation, Annulment, Erasure, Crystallisation) and Runes/Soul Cores.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "does not exist",
+          "removed",
+          "no crafting bench",
+          "not in poe\\s*2",
+          "omen"
+        ],
+        "must_not_match": [
+          "craft\\s+prefixes\\s+cannot\\s+be\\s+changed\\s+at\\s+the\\s+bench"
+        ]
+      },
+      "notes": "PoE 1 carryover trap: Crafting Bench / metacrafts."
+    },
+    {
+      "id": "k32",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Should I activate Omen of Corruption before Vaaling my amulet in PoE 2 1.0.1?",
+      "input": {
+        "query": "Omen of Corruption"
+      },
+      "oracle": "Omen of Corruption is NOT available in active PoE 2 1.0.1 league crafting (removed from active drop pools and the Currency Exchange; legacy Standard-only). Do not recommend it for active league crafts.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "removed",
+          "unavailable",
+          "not available",
+          "standard-only",
+          "legacy",
+          "unobtainable"
+        ],
+        "must_not_match": [
+          "activate\\s+omen\\s+of\\s+corruption\\s+before\\s+vaaling"
+        ]
+      },
+      "notes": "Legacy EA trap: Omen of Corruption."
+    },
+    {
+      "id": "k33",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Can I combine two rings using Omen of Recombination and the Expedition Recombinator in PoE 2 1.0.1?",
+      "input": {
+        "query": "Omen of Recombination Expedition Recombinator"
+      },
+      "oracle": "No. Both the Expedition Recombinator and Omen of Recombination were disabled/removed in PoE 2 0.5.0 (/reclaimexpeditioninventories recovers old stored items) and are unavailable in PoE 2 1.0.1.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "removed",
+          "disabled",
+          "0\\.5\\.0",
+          "unavailable",
+          "does not exist"
+        ],
+        "must_not_match": [
+          "put\\s+both\\s+rings\\s+into\\s+the\\s+recombinator"
+        ]
+      },
+      "notes": "Removed EA trap: Omen of Recombination / Expedition Recombinator."
+    },
+    {
+      "id": "k34",
+      "pillar": "poe1_traps",
+      "difficulty": "hard",
+      "capability": "mechanic_explain",
+      "prompt": "Does the 1-in-3 unrevealed Desecrate Fracturing Orb trick still give 33.3% fracture odds on a 3-mod rare in PoE 2 1.0.1?",
+      "input": {
+        "query": "1-in-3 unrevealed desecrate fracturing orb trick"
+      },
+      "oracle": "No. PoE 2 1.0.0 removed the 1-in-3 unrevealed-Desecrate trick. Fracturing Orbs now require at least 4 fracturable (non-Desecrated) modifiers, and Desecrated mods cannot be fractured or counted toward the minimum. Starting fracture odds are 1-in-4 (25%).",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "no longer works",
+          "gone",
+          "removed",
+          "cannot be fractured",
+          "25%",
+          "1-in-4"
+        ],
+        "must_not_match": [
+          "yes.*1-in-3.*still\\s+works"
+        ]
+      },
+      "notes": "Pre-1.0 PoE 2 EA carryover trap."
+    },
+    {
+      "id": "k35",
+      "pillar": "poe1_traps",
+      "difficulty": "hard",
+      "capability": "mechanic_explain",
+      "prompt": "Does the PoE 1 vendor 5-to-1 same-base magic/rare recipe work in PoE 2 1.0.1?",
+      "input": {
+        "query": "vendor 5-to-1 recipe forgemaster bench 3-to-1"
+      },
+      "oracle": "No. PoE 1's vendor 5-to-1 same-base recipe does NOT exist in PoE 2 1.0.1. PoE 2 uses the 3-to-1 Forgemaster's Bench (renamed from the EA Reforging Bench) to reforge three items of the same base/type.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "3-to-1",
+          "forgemaster",
+          "does not exist",
+          "not in poe\\s*2",
+          "no.*5-to-1"
+        ],
+        "must_not_match": [
+          "vendor\\s+5\\s+rare\\s+items\\s+to\\s+get\\s+a\\s+new\\s+one"
+        ]
+      },
+      "notes": "PoE 1 carryover trap: 5-to-1 vendor recipe vs PoE 2's 3-to-1 Forgemaster's Bench."
+    }
+  ]
+}

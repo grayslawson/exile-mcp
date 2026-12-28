@@ -276,4 +276,38 @@ describe("economy/batchPricing (poe2_price_batch)", () => {
     // Unverified Stellar Amulet must NEVER enter highlights even when allow_heuristic_guess: true
     expect(out.highlights).toHaveLength(0);
   });
+
+  it("labels poe2scout fallback rates honestly as source: 'poe2scout'", async () => {
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/exchange/")) {
+        return new Response("down", { status: 500 });
+      }
+      if (url.includes("api.poe2scout.com")) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              { text: "Divine Orb", currentPrice: 266 },
+              { text: "Chaos Orb", currentPrice: 12 },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "Q_SCOUT", total: 5, result: ["c1", "c2", "c3", "c4", "c5"] }), { status: 200 });
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        return makeCompListings(5, 1, "divine", "Gold Ring");
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const out = await priceItemBatch({
+      items: [CHEAP_RING],
+      live_comps: true,
+      trade: { fetchImpl: mockFetch, bypassCache: true, sleepImpl: async () => {} },
+    });
+    expect(out.rates?.source).toBe("poe2scout");
+  });
 });

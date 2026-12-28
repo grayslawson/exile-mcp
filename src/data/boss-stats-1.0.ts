@@ -174,12 +174,44 @@ export function enrichFromExport(stats: readonly BossStats[], pack: EntitiesPack
   });
 }
 
-function load(): readonly BossStats[] {
+let cachedBossStats: readonly BossStats[] | null = null;
+
+function loadBossStats(): readonly BossStats[] {
+  if (cachedBossStats) return cachedBossStats;
   try {
-    return enrichFromExport(BASE_BOSS_STATS, loadEntitiesPack10());
+    cachedBossStats = enrichFromExport(BASE_BOSS_STATS, loadEntitiesPack10());
   } catch {
-    return BASE_BOSS_STATS;
+    cachedBossStats = BASE_BOSS_STATS;
   }
+  return cachedBossStats;
 }
 
-export const POE2_BOSS_STATS_1_0: readonly BossStats[] = load();
+/** Lazily loads and caches boss stats enriched from `entities-1.0.json.gz`. */
+export function getPoe2BossStats10(): readonly BossStats[] {
+  return loadBossStats();
+}
+
+/**
+ * Lazy proxy over the cached boss stats array so importing this module does not
+ * synchronously decompress `entities-1.0.json.gz` until first access.
+ */
+export const POE2_BOSS_STATS_1_0: readonly BossStats[] = new Proxy([] as BossStats[], {
+  get(_target, prop, receiver) {
+    const data = loadBossStats();
+    const val = Reflect.get(data, prop, receiver);
+    return typeof val === "function" ? val.bind(data) : val;
+  },
+  has(_target, prop) {
+    return Reflect.has(loadBossStats(), prop);
+  },
+  ownKeys() {
+    return Reflect.ownKeys(loadBossStats());
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    const desc = Reflect.getOwnPropertyDescriptor(loadBossStats(), prop);
+    if (!desc) return undefined;
+    // Array proxy invariants require `length` to remain non-configurable on the target,
+    // so only expose configurable descriptors for numeric elements.
+    return prop === "length" ? { ...desc, configurable: false } : desc;
+  },
+});

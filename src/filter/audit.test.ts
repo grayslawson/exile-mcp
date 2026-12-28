@@ -911,4 +911,42 @@ Hide
     expect(sim.style).toEqual({});
     expect(sim.cascade_trace).toEqual([]);
   });
+
+  it("flags removed PoE 1 items and invalid RGBA values with verdict unsafe while allowing PoE 2 Jeweller's Orbs", () => {
+    const withRemoved = auditLootFilter({
+      filter_text: `
+Show
+    BaseType == "Orb of Alteration" "Orb of Scouring" "Chromatic Orb" "Blessed Orb" "Orb of Regret" "Omen of Corruption" "Omen of Recombination" "Expedition Recombinator"
+
+${CLEAN_JUICED_FILTER}
+`,
+    });
+    expect(withRemoved.verdict).toBe("unsafe");
+    const removedFindings = withRemoved.grammar_diagnostics.filter((d) => d.code === "removed_poe1_item");
+    expect(removedFindings).toHaveLength(8);
+    expect(removedFindings.every((d) => d.severity === "error")).toBe(true);
+
+    const withValidJewellers = auditLootFilter({
+      filter_text: `
+Show
+    Class == "Stackable Currency"
+    BaseType == "Lesser Jeweller's Orb" "Greater Jeweller's Orb" "Perfect Jeweller's Orb"
+
+${CLEAN_JUICED_FILTER}
+`,
+    });
+    expect(withValidJewellers.verdict).toBe("safe");
+    expect(withValidJewellers.grammar_diagnostics.filter((d) => d.code === "removed_poe1_item")).toHaveLength(0);
+
+    const withBadRgba = auditLootFilter({
+      filter_text: `
+Show
+    Class == "Stackable Currency"
+    SetTextColor 255 0 300 255
+
+${CLEAN_JUICED_FILTER}
+`,
+    });
+    expect(withBadRgba.verdict).toBe("unsafe");
+  });
 });

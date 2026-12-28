@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { computeCraftOdds } from "../crafting/odds.js";
 import { inspectModPool } from "./modPoolInspector.js";
+import { resolveBundledModPool } from "./pools.js";
 
 describe("inspectModPool", () => {
   it("lists all 8 Desecrated-only Bow prefixes for Warmonger Bow", () => {
@@ -145,5 +147,87 @@ describe("inspectModPool", () => {
     expect(byGroup.mods.some((m) => m.group === "654" && m.id === "MapPlayerTemporalChains1")).toBe(true);
 
     expect(() => inspectModPool({ base_type: "Totally Fake Base Item XYZ" })).toThrow(/No mod pool loaded/);
+  });
+
+  it("fails closed for unknown/invented two-word bases while resolving canonical PoE 2 classes and singulars", () => {
+    const fakeBases = [
+      "Zephyrite Greatsword",
+      "Voidforged Ring",
+      "Voidforged ES Ring",
+      "Chronomancer's Bow",
+      "Obsidian Wand",
+      "Runic Amulet",
+      "Shadowsteel Dagger",
+      "Moonlight Focus",
+      "Astral Sceptre",
+      "Generic Helmet",
+    ];
+    for (const fake of fakeBases) {
+      expect(resolveBundledModPool(fake), `should reject fake base: ${fake}`).toBeNull();
+    }
+
+    // Dragonscale Boots IS a genuine base in data/mod-pools-1.0.json.gz
+    expect(resolveBundledModPool("Dragonscale Boots")?.itemClass).toBe("Boots (DEX)");
+
+    const canonicalValid = [
+      "Gold Ring",
+      "Rings",
+      "Ring",
+      "Two Hand Swords",
+      "Bows",
+      "Bow",
+      "Amulets",
+      "Amulet",
+      "Wands",
+      "Wand",
+      "Boots",
+      "Body Armours",
+      "Helmets",
+      "Helmet",
+      "Gloves",
+      "Belts",
+      "Belt",
+      "Quivers",
+      "Quiver",
+      "Shields",
+      "Shield",
+      "Foci",
+      "Focus",
+      "Sceptres",
+      "Sceptre",
+      "Staves",
+      "Staff",
+      "Daggers",
+      "Dagger",
+      "Claws",
+      "Crossbows",
+      "Crossbow",
+      "Quarterstaves",
+      "Quarterstaff",
+      "Spears",
+      "Spear",
+      "Maces",
+      "Axes",
+      "Swords",
+      "Flails",
+      "Bucklers",
+      "Talismans",
+      "Trap Tools",
+      "ES Helmet",
+      "EV/ES Boots",
+    ];
+    for (const valid of canonicalValid) {
+      expect(resolveBundledModPool(valid), `should resolve canonical class/base: ${valid}`).not.toBeNull();
+    }
+  });
+
+  it("rejects out-of-range ilvl values in computeCraftOdds", () => {
+    const pool = resolveBundledModPool("Gold Ring")!;
+    for (const badIlvl of [0, -5, 101, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(
+        () => computeCraftOdds({ pool, ilvl: badIlvl, target: "maximum Life" }),
+        `should reject ilvl=${String(badIlvl)}`,
+      ).toThrow(/Invalid item level/);
+    }
   });
 });

@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "adapter_id": "my-poe2-mcp",
+  "display_name": "My PoE 2 MCP Server (Template)",
+  "description": "Copy this file to benchmarks/adapters/<your-server>.json and fill in your MCP server command and capability-to-tool mappings. Leave any unsupported capability as null (and omit it from declared_capabilities) so the benchmark distinguishes capability gaps from wrong answers. Template placeholders like {{input.query}} are substituted from each suite task's input object; omit keys whose placeholder resolves to undefined.",
+  "transport": "stdio",
+  "server": {
+    "command": "node",
+    "args": [
+      "path/to/my-poe2-mcp/dist/index.js"
+    ],
+    "cwd": ".",
+    "env": {}
+  },
+  "profiles": {
+    "default": {
+      "args": [
+        "path/to/my-poe2-mcp/dist/index.js"
+      ],
+      "description": "Default MCP tool surface for my-poe2-mcp."
+    }
+  },
+  "declared_capabilities": [
+    "mechanic_explain",
+    "entity_unique",
+    "entity_gem",
+    "entity_base",
+    "entity_ascendancy",
+    "entity_boss",
+    "craft_odds",
+    "craft_plan",
+    "item_parse",
+    "price_check",
+    "regex_waystone",
+    "regex_stash",
+    "pob_audit"
+  ],
+  "unsupported_capabilities": {
+    "entity_spectre": "Replace with tool mapping if your server indexes per-monster Spectre Spirit costs.",
+    "entity_vaal_enchant": "Replace with tool mapping if your server indexes Vaal Orb corrupted implicit pools.",
+    "passive_node": "Replace with tool mapping if your server supports passive node lookups.",
+    "passive_path": "Replace with tool mapping if your server computes shortest passive tree paths.",
+    "anoint_lookup": "Replace with tool mapping if your server exposes Liquid Emotion anoint recipes.",
+    "trade_url": "Replace with tool mapping if your server builds Trade2 search URLs.",
+    "pob_upgrade_swap": "Replace with tool mapping if your server compares two PoB2 builds.",
+    "pob_whatif": "Replace with tool mapping if your server runs PoB2 what-if simulations.",
+    "filter_validate": "Replace with tool mapping if your server audits PoE 2 loot filters.",
+    "farming_ev": "Replace with tool mapping if your server ranks Atlas farming EV."
+  },
+  "capabilities": {
+    "mechanic_explain": {
+      "tool": "explain_mechanic",
+      "args": {
+        "query": "{{input.query}}"
+      }
+    },
+    "entity_unique": {
+      "tool": "lookup_unique",
+      "args": {
+        "name": "{{input.query}}"
+      }
+    },
+    "entity_gem": {
+      "tool": "lookup_gem",
+      "args": {
+        "name": "{{input.query}}"
+      }
+    },
+    "entity_base": {
+      "tool": "lookup_base",
+      "args": {
+        "name": "{{input.query}}"
+      }
+    },
+    "entity_ascendancy": {
+      "tool": "lookup_ascendancy",
+      "args": {
+        "name": "{{input.query}}"
+      }
+    },
+    "entity_boss": {
+      "tool": "lookup_boss",
+      "args": {
+        "name": "{{input.query}}"
+      }
+    },
+    "entity_spectre": null,
+    "entity_vaal_enchant": null,
+    "passive_node": null,
+    "passive_path": null,
+    "craft_odds": {
+      "tool": "calc_craft_odds",
+      "args": {
+        "base": "{{input.base}}",
+        "ilvl": "{{input.ilvl}}",
+        "target": "{{input.target}}",
+        "lever": "{{input.lever}}",
+        "ex_per_div": "{{input.ex_per_div}}"
+      }
+    },
+    "craft_plan": {
+      "tool": "plan_craft",
+      "args": {
+        "base": "{{input.base}}",
+        "ilvl": "{{input.ilvl}}",
+        "targets": "{{input.targets}}",
+        "buy_div": "{{input.buy_div}}"
+      }
+    },
+    "anoint_lookup": null,
+    "item_parse": {
+      "tool": "parse_item",
+      "args": {
+        "text": "{{input.item_text}}"
+      }
+    },
+    "price_check": {
+      "tool": "price_item",
+      "args": {
+        "text": "{{input.item_text}}",
+        "league": "{{input.league}}"
+      }
+    },
+    "trade_url": null,
+    "regex_waystone": {
+      "tool": "build_waystone_regex",
+      "args": {
+        "preset": "{{input.build_preset}}",
+        "max_chars": "{{input.max_chars}}"
+      }
+    },
+    "regex_stash": {
+      "tool": "build_stash_regex",
+      "args": {
+        "must_match": "{{input.must_match}}",
+        "max_chars": "{{input.max_chars}}"
+      }
+    },
+    "pob_audit": {
+      "tool": "audit_pob",
+      "args": {
+        "xml": "{{input.code_or_xml}}"
+      }
+    },
+    "pob_upgrade_swap": null,
+    "pob_whatif": null,
+    "filter_validate": null,
+    "farming_ev": null
+  }
+}

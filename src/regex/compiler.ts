@@ -22,6 +22,7 @@ import type { CompiledRegexResult, ModTierSpec, RegexClauseResult } from "../typ
 export interface CompileRegexInput {
   domain?: string;
   must_match?: string | string[];
+  include?: string | string[];
   any_match?: string | string[];
   wanted_mods?: string | string[];
   wanted_mods_match?: "any" | "all";
@@ -41,6 +42,7 @@ export interface CompileRegexInput {
   corrupted?: boolean;
   uncorrupted?: boolean;
   min_pack_size?: number;
+  min_item_quantity?: number;
   min_item_rarity?: number;
   min_waystone_drop?: number;
   min_monster_rarity?: number;
@@ -408,6 +410,9 @@ const VENDOR_TOKEN_RULES: ReadonlyArray<{ patterns: readonly RegExp[]; token: st
   { patterns: [/\bcold\s*res(?:istance)?\b/i], token: "ld res" },
   { patterns: [/\blightning\s*res(?:istance)?\b/i], token: "ng res" },
   { patterns: [/\bchaos\s*res(?:istance)?\b/i], token: "os res" },
+  { patterns: [/\ball\s*(?:ele(?:mental)?\s*)?res(?:istance)?s?\b/i], token: "al res" },
+  { patterns: [/\bres(?:istance)?s?\b/i], token: "resis" },
+  { patterns: [/\b(?:max(?:imum)?\s*)?energy\s*shield\b/i], token: "m ener" },
   { patterns: [/\bphys(?:ical)?\s*damage\b/i], token: "ysical damage($| to)" },
   { patterns: [/\bspell\s*damage\b/i], token: "ell.*ge$" },
   { patterns: [/\belemental\s*damage\b/i], token: "\\d [cfl].+da" },
@@ -457,6 +462,81 @@ const VENDOR_TOKEN_RULES: ReadonlyArray<{ patterns: readonly RegExp[]; token: st
   { patterns: [/^shields?$/i], token: "s: sh" },
   { patterns: [/^bucklers?$/i], token: "s: bu" },
 ];
+
+/**
+ * Common benign PoE 2 mod / header / area / item words and phrases that compressed
+ * hazard tokens must NEVER falsely match (in addition to `WAYSTONE_HEADER_AND_PROPERTY_LINES`
+ * and non-excluded Waystone mods).
+ */
+const BENIGN_WAYSTONE_COLLISION_WORDS: readonly string[] = [
+  "Notes of the Vaal",
+  "Notes of Chaos",
+  "Area contains built-in shrines",
+  "25% increased Monster Pack Size",
+  "40% increased Quantity of Items found",
+  "60% increased Rarity of Items found",
+  "20% increased Monster Rarity",
+  "Area contains additional Strongboxes",
+  "Area contains additional Shrines",
+  "Area contains additional Essences",
+  "Area contains additional Breaches",
+  "notes",
+  "built",
+  "lightning",
+  "ignite",
+  "energy",
+  "shield",
+  "shrines",
+  "chaos",
+  "physical",
+  "elemental",
+  "quantity",
+  "rarity",
+  "pack",
+  "size",
+  "monsters",
+  "players",
+  "area",
+  "contains",
+  "increased",
+  "more",
+  "damage",
+  "life",
+  "mana",
+  "speed",
+  "crit",
+  "stun",
+];
+
+/**
+ * Collision-free replacements for short `WAYSTONE_MODS` tokens that otherwise match
+ * `BENIGN_WAYSTONE_COLLISION_WORDS` (e.g. `tes` -> `notes`, `bui` -> `built`,
+ * `hr` -> `shrines`, `gn` -> `ignite`). Every entry is still verified against the full
+ * `forbiddenLines` list before use.
+ */
+const SAFE_WAYSTONE_TOKEN_OVERRIDES: Readonly<Record<string, string>> = {
+  ele_pen: "ates",
+  stun_buildup: "ldu",
+  ailment_threshold: "hre",
+  ignited_ground: "nited",
+  monster_damage: "r damage$",
+  monster_life: "r li",
+  extra_lightning: "a li",
+};
+
+const VENDOR_PRESET_DEFAULT_MODS: Readonly<Record<string, readonly string[]>> = {
+  es_ci: ["maximum Energy Shield", "Resistance", "Movement Speed"],
+  es_evasion: ["maximum Energy Shield", "Movement Speed", "Resistance"],
+  mana_stacker: ["maximum Mana", "Spirit", "Cast Speed"],
+  minion: ["Minion Skills", "Spirit", "maximum Life"],
+  crit: ["Movement Speed", "maximum Life", "Resistance"],
+  melee: ["Physical Damage", "Attack Speed", "maximum Life"],
+  bleed: ["Physical Damage", "Attack Speed", "maximum Life"],
+  cold_freeze: ["Cold Damage", "Movement Speed", "maximum Life"],
+  chaos_low: ["Chaos Resistance", "maximum Life", "Movement Speed"],
+  evasion: ["Movement Speed", "maximum Life", "Resistance"],
+  leech: ["Physical Damage", "Attack Speed", "maximum Life"],
+};
 
 const TABLET_TYPE_TOKENS: Record<string, string> = {
   irradiated: "rra",
@@ -565,7 +645,8 @@ function compressWaystoneTokens(
 
   for (const id of remainingIds) {
     const mod = idToMod.get(id);
-    if (mod?.token) chosen.push(mod.token);
+    const safeToken = mod ? (SAFE_WAYSTONE_TOKEN_OVERRIDES[mod.id] ?? mod.token) : undefined;
+    if (safeToken) chosen.push(safeToken);
   }
   chosen.push(...directFallback);
 
@@ -1106,7 +1187,7 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
   const warnings: string[] = [];
 
   const excludeTerms = asList(input.exclude);
-  const mustTerms = asList(input.must_match);
+  const mustTerms = [...asList(input.must_match), ...asList(input.include)];
   const anyTerms = asList(input.any_match);
   const wantedMods = asList(input.wanted_mods);
 
@@ -1179,112 +1260,99 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
     const forbiddenLines: string[] = [
       ...benignMods.flatMap(expandModLines),
       ...(usingDefaultPool ? WAYSTONE_HEADER_AND_PROPERTY_LINES : []),
+      ...(usingDefaultPool ? BENIGN_WAYSTONE_COLLISION_WORDS : []),
     ];
 
-    let keptTokens: string[] = [];
-    if (targetList.length > 0 || unmatchedExcludeTerms.length > 0) {
-      // Collect per-mod tokens: prefer verified poe2.re tokens when poe2ReCompatible & 0-FP
-      const directTokens: string[] = [];
-      const fallbackMods: WaystoneMod[] = [];
+    // 2. Priority 1: Explicitly requested numeric juice clauses + tier BEFORE hazard exclusions
+    // so tight 50-char limits never silently drop Rarity / Quantity / Pack Size / Tier filters.
+    const quantifierSpecs: Array<{
+      val: number | undefined;
+      fullPrefix: string;
+      compactPrefix: string;
+      label: string;
+    }> = [
+      { val: input.min_item_quantity, fullPrefix: "quan.*", compactPrefix: "m q.*", label: "Item Quantity" },
+      { val: input.min_item_rarity, fullPrefix: "m rar.*", compactPrefix: "m r.*", label: "Item Rarity" },
+      { val: input.min_monster_rarity, fullPrefix: "r rar.*", compactPrefix: "r r.*", label: "Monster Rarity" },
+      { val: input.min_pack_size, fullPrefix: "k s.*", compactPrefix: "k s.*", label: "Pack Size" },
+      { val: input.min_waystone_drop, fullPrefix: "p c.*", compactPrefix: "p c.*", label: "Waystone Drop" },
+      { val: input.min_monster_effectiveness, fullPrefix: "r ef.*", compactPrefix: "r ef.*", label: "Monster Effectiveness" },
+    ];
 
-      for (const m of targetList) {
-        if (poe2ReCompatible && m.token) {
-          let safe = false;
-          try {
-            const re = new RegExp(m.token, "i");
-            safe = forbiddenLines.every((line) => !re.test(line));
-          } catch {
-            safe = false;
-          }
-          if (safe) {
-            directTokens.push(m.token);
-            continue;
-          }
-        }
-        fallbackMods.push(m);
-      }
-
-      if (fallbackMods.length > 0) {
-        directTokens.push(
-          ...minimalExcludeTokens(
-            fallbackMods.map((m) => m.text),
-            forbiddenLines,
-          ),
-        );
-      }
-
-      let candidateTokens = [
-        ...new Set([...directTokens, ...unmatchedExcludeTerms]),
-      ];
-
-      const budget = maxChars - 3; // for `"!..."`
-      const directJoinedLen = candidateTokens.join("|").length;
-
-      // Apply safe poe2.re optimizationTable compression when requested or needed to fit maxChars
-      if (
-        poe2ReCompatible &&
-        usingDefaultPool &&
-        fallbackMods.length === 0 &&
-        (input.optimize_tokens || directJoinedLen > budget)
-      ) {
-        const compressed = compressWaystoneTokens(targetList, forbiddenLines);
-        const compressedWithExtra = [...new Set([...compressed, ...unmatchedExcludeTerms])];
-        if (compressedWithExtra.join("|").length <= directJoinedLen) {
-          candidateTokens = compressedWithExtra;
-        }
-      }
-
-      let usedLen = 0;
-      for (const tok of candidateTokens) {
-        const addLen = keptTokens.length === 0 ? tok.length : tok.length + 1;
-        if (usedLen + addLen <= budget) {
-          keptTokens.push(tok);
-          usedLen += addLen;
-        } else {
-          omitted.push(`exclude:${tok}`);
-        }
-      }
-
-      if (keptTokens.length > 0) {
-        const pat = keptTokens.join("|");
-        const formatted = formatNegatedGroup(keptTokens);
-        // Escape user-provided unmatched terms when building the internal verification RegExp
-        // to prevent SyntaxError crashes or ReDoS backtracking on untrusted input.
-        const unmatchedSet = new Set(unmatchedExcludeTerms);
-        const safePat = keptTokens.map((t) => (unmatchedSet.has(t) ? escapeRegExpLiteral(t) : t)).join("|");
-        let re: RegExp | null = null;
-        try {
-          re = new RegExp(safePat, "i");
-        } catch {
-          re = null;
-        }
-        const matchedExcludedTexts = re
-          ? targetList
-              .filter((m) => expandModLines(m).some((line) => re!.test(line)))
-              .map((m) => m.text)
-          : [];
-        parts.push(formatted);
-        clauses.push({
-          kind: "exclude",
-          label: `Exclude (${matchedExcludedTexts.length || keptTokens.length} hazards)`,
-          pattern: pat,
-          formatted,
-          negated: true,
-          matched_mods: matchedExcludedTexts,
-        });
-
-        if (re) {
-          for (const line of forbiddenLines) {
-            if (re.test(line)) falsePositives++;
-          }
-          for (const m of targetList) {
-            if (!expandModLines(m).some((line) => re!.test(line))) falseNegatives++;
+    const buildQuantifierClauses = (compact: boolean): Array<{ formatted: string; clause: RegexClauseResult }> => {
+      const out: Array<{ formatted: string; clause: RegexClauseResult }> = [];
+      for (const q of quantifierSpecs) {
+        if (q.val && q.val > 0) {
+          const numRe = generatePoe2NumberRegex(q.val, round10);
+          if (numRe) {
+            const prefix = compact ? q.compactPrefix : q.fullPrefix;
+            const pat = `${prefix}${numRe}%`;
+            const formatted = `"${pat}"`;
+            out.push({
+              formatted,
+              clause: {
+                kind: "numeric",
+                label: `${q.label} >= ${q.val}%`,
+                pattern: pat,
+                formatted,
+                negated: false,
+                matched_mods: [],
+              },
+            });
           }
         }
       }
+      return out;
+    };
+
+    const fullQuantClauses = buildQuantifierClauses(false);
+    const compactQuantClauses = buildQuantifierClauses(true);
+    const tierClause = generateWaystoneTierRegex(input.min_tier, input.max_tier);
+
+    const countFitting = (items: ReadonlyArray<{ formatted: string }>): { count: number; totalLen: number } => {
+      let len = 0;
+      let count = 0;
+      for (const item of items) {
+        const add = count === 0 ? item.formatted.length : item.formatted.length + 1;
+        if (len + add <= maxChars) {
+          len += add;
+          count++;
+        }
+      }
+      if (tierClause) {
+        const add = count === 0 ? tierClause.length : tierClause.length + 1;
+        if (len + add <= maxChars) {
+          len += add;
+          count++;
+        }
+      }
+      return { count, totalLen: len };
+    };
+
+    const fullFit = countFitting(fullQuantClauses);
+    const compactFit = countFitting(compactQuantClauses);
+    const totalPriority1 = fullQuantClauses.length + (tierClause ? 1 : 0);
+    const useCompactQuant =
+      compactFit.count > fullFit.count ||
+      (totalPriority1 > 0 && fullFit.count < totalPriority1 && compactFit.totalLen < fullFit.totalLen);
+    const chosenQuantClauses = useCompactQuant ? compactQuantClauses : fullQuantClauses;
+
+    for (const q of chosenQuantClauses) {
+      tryAdd(q.formatted, q.clause);
     }
 
-    // 2. Waystone Rarity, Tier, Revives, State, Wanted Mods, Quantifiers (matching poe2.re WaystoneResult.ts)
+    if (tierClause) {
+      tryAdd(tierClause, {
+        kind: "numeric",
+        label: `Tier ${input.min_tier ?? 1}-${input.max_tier ?? 16}`,
+        pattern: tierClause.slice(1, -1),
+        formatted: tierClause,
+        negated: false,
+        matched_mods: [],
+      });
+    }
+
+    // 3. Priority 2: Rarity, Revives, State, Wanted Mods
     const rarityClause = generateRarityRegex(input.rarity);
     if (rarityClause) {
       tryAdd(rarityClause, {
@@ -1292,18 +1360,6 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
         label: `Rarity (${asList(input.rarity).join("/")})`,
         pattern: rarityClause.slice(1, -1),
         formatted: rarityClause,
-        negated: false,
-        matched_mods: [],
-      });
-    }
-
-    const tierClause = generateWaystoneTierRegex(input.min_tier, input.max_tier);
-    if (tierClause) {
-      tryAdd(tierClause, {
-        kind: "numeric",
-        label: `Tier ${input.min_tier ?? 1}-${input.max_tier ?? 16}`,
-        pattern: tierClause.slice(1, -1),
-        formatted: tierClause,
         negated: false,
         matched_mods: [],
       });
@@ -1387,28 +1443,117 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
       }
     }
 
-    // Quantifiers using exact poe2.re WaystoneResult.ts prefixes
-    const quantifiers: Array<{ val: number | undefined; prefix: string; label: string }> = [
-      { val: input.min_item_rarity, prefix: "m rar.*", label: "Item Rarity" },
-      { val: input.min_waystone_drop, prefix: "p c.*", label: "Waystone Drop" },
-      { val: input.min_monster_effectiveness, prefix: "r ef.*", label: "Monster Effectiveness" },
-      { val: input.min_monster_rarity, prefix: "r rar.*", label: "Monster Rarity" },
-      { val: input.min_pack_size, prefix: "k s.*", label: "Pack Size" },
-    ];
-    for (const q of quantifiers) {
-      if (q.val && q.val > 0) {
-        const numRe = generatePoe2NumberRegex(q.val, round10);
-        if (numRe) {
-          const pat = `${q.prefix}${numRe}%`;
-          const formatted = `"${pat}"`;
-          tryAdd(formatted, {
-            kind: "numeric",
-            label: `${q.label} >= ${q.val}%`,
-            pattern: pat,
-            formatted,
-            negated: false,
-            matched_mods: [],
-          });
+    // 4. Priority 3: Hazard exclusions fitted into the remaining char budget
+    let keptTokens: string[] = [];
+    if (targetList.length > 0 || unmatchedExcludeTerms.length > 0) {
+      // Collect per-mod tokens: prefer verified collision-free tokens (checking safe overrides
+      // first so short tokens never collide with benign PoE 2 area/mod/header words).
+      const directTokens: string[] = [];
+      const fallbackMods: WaystoneMod[] = [];
+      const tokenToModId = new Map<string, string>();
+
+      for (const m of targetList) {
+        const preferredToken =
+          usingDefaultPool && SAFE_WAYSTONE_TOKEN_OVERRIDES[m.id]
+            ? SAFE_WAYSTONE_TOKEN_OVERRIDES[m.id]!
+            : m.token;
+        if (poe2ReCompatible && preferredToken) {
+          let safe = false;
+          try {
+            const re = new RegExp(preferredToken, "i");
+            safe = forbiddenLines.every((line) => !re.test(line));
+          } catch {
+            safe = false;
+          }
+          if (safe) {
+            directTokens.push(preferredToken);
+            tokenToModId.set(preferredToken, m.id);
+            continue;
+          }
+        }
+        fallbackMods.push(m);
+      }
+
+      if (fallbackMods.length > 0) {
+        directTokens.push(
+          ...minimalExcludeTokens(
+            fallbackMods.map((m) => m.text),
+            forbiddenLines,
+          ),
+        );
+      }
+
+      let candidateTokens = [
+        ...new Set([...directTokens, ...unmatchedExcludeTerms]),
+      ];
+
+      const currentLen = parts.length ? parts.join(" ").length : 0;
+      const overhead = parts.length ? 4 : 3; // `"!..."` plus optional leading space
+      const budget = maxChars - currentLen - overhead;
+      const directJoinedLen = candidateTokens.join("|").length;
+
+      // Apply safe optimizationTable compression when requested or needed to fit remaining budget
+      if (
+        poe2ReCompatible &&
+        usingDefaultPool &&
+        fallbackMods.length === 0 &&
+        budget > 0 &&
+        (input.optimize_tokens || directJoinedLen > budget)
+      ) {
+        const compressed = compressWaystoneTokens(targetList, forbiddenLines);
+        const compressedWithExtra = [...new Set([...compressed, ...unmatchedExcludeTerms])];
+        if (compressedWithExtra.join("|").length <= directJoinedLen) {
+          candidateTokens = compressedWithExtra;
+        }
+      }
+
+      let usedLen = 0;
+      for (const tok of candidateTokens) {
+        const addLen = keptTokens.length === 0 ? tok.length : tok.length + 1;
+        if (budget > 0 && usedLen + addLen <= budget) {
+          keptTokens.push(tok);
+          usedLen += addLen;
+        } else {
+          const modId = tokenToModId.get(tok);
+          omitted.push(modId ? `exclude:${tok} (${modId})` : `exclude:${tok}`);
+        }
+      }
+
+      if (keptTokens.length > 0) {
+        const pat = keptTokens.join("|");
+        const formatted = formatNegatedGroup(keptTokens);
+        // Escape user-provided unmatched terms when building the internal verification RegExp
+        // to prevent SyntaxError crashes or ReDoS backtracking on untrusted input.
+        const unmatchedSet = new Set(unmatchedExcludeTerms);
+        const safePat = keptTokens.map((t) => (unmatchedSet.has(t) ? escapeRegExpLiteral(t) : t)).join("|");
+        let re: RegExp | null = null;
+        try {
+          re = new RegExp(safePat, "i");
+        } catch {
+          re = null;
+        }
+        const matchedExcludedTexts = re
+          ? targetList
+              .filter((m) => expandModLines(m).some((line) => re!.test(line)))
+              .map((m) => m.text)
+          : [];
+        parts.push(formatted);
+        clauses.push({
+          kind: "exclude",
+          label: `Exclude (${matchedExcludedTexts.length || keptTokens.length} hazards)`,
+          pattern: pat,
+          formatted,
+          negated: true,
+          matched_mods: matchedExcludedTexts,
+        });
+
+        if (re) {
+          for (const line of forbiddenLines) {
+            if (re.test(line)) falsePositives++;
+          }
+          for (const m of targetList) {
+            if (!expandModLines(m).some((line) => re!.test(line))) falseNegatives++;
+          }
         }
       }
     }
@@ -1436,6 +1581,74 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
       if (tokens.length > 0) {
         const formatted = formatNegatedGroup(tokens);
         tryAdd(formatted, { kind: "exclude", label: `Exclude (${tokens.length})`, pattern: tokens.join("|"), formatted, negated: true, matched_mods: [] });
+      }
+    }
+
+    let vendorWanted = wantedMods;
+    if (
+      vendorWanted.length === 0 &&
+      mustTerms.length === 0 &&
+      anyTerms.length === 0 &&
+      parts.length === 0 &&
+      input.build_preset
+    ) {
+      const presetKey = resolvePreset(input.build_preset);
+      vendorWanted = [...(presetKey ? VENDOR_PRESET_DEFAULT_MODS[presetKey] ?? [] : ["Movement Speed", "maximum Life", "Resistance"])];
+    }
+
+    if (vendorWanted.length > 0) {
+      const resolvedEntries: Array<{ raw: string; token: string }> = [];
+      const seenTokens = new Set<string>();
+      for (const w of vendorWanted) {
+        const token = resolveVendorToken(w);
+        if (!token || seenTokens.has(token)) continue;
+        seenTokens.add(token);
+        resolvedEntries.push({ raw: sanitizeUserTerm(w), token });
+      }
+
+      if (resolvedEntries.length > 0) {
+        if (input.wanted_mods_match === "all") {
+          for (const entry of resolvedEntries) {
+            const f = formatIncludeClause(entry.token);
+            tryAdd(f, {
+              kind: "include",
+              label: `Want: ${entry.raw}`,
+              pattern: entry.token,
+              formatted: f,
+              negated: false,
+              matched_mods: [],
+            });
+          }
+        } else {
+          const currentLen = parts.length ? parts.join(" ").length : 0;
+          const overhead = parts.length ? 3 : 2; // quotes plus optional leading space
+          const budget = maxChars - currentLen - overhead;
+          const kept: Array<{ raw: string; token: string }> = [];
+          let usedLen = 0;
+
+          for (const entry of resolvedEntries) {
+            const addLen = kept.length === 0 ? entry.token.length : entry.token.length + 1;
+            if (budget > 0 && usedLen + addLen <= budget) {
+              kept.push(entry);
+              usedLen += addLen;
+            } else {
+              omitted.push(`Want: ${entry.raw}`);
+            }
+          }
+
+          if (kept.length > 0) {
+            const pat = kept.map((e) => e.token).join("|");
+            const f = `"${pat}"`;
+            tryAdd(f, {
+              kind: "include",
+              label: `Want any (${kept.map((e) => e.raw).join(" | ")})`,
+              pattern: pat,
+              formatted: f,
+              negated: false,
+              matched_mods: [],
+            });
+          }
+        }
       }
     }
   } else if (domain === "tablet") {

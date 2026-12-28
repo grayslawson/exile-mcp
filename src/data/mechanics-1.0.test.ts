@@ -9,10 +9,14 @@ const NEW_1_0_1_IDS = [
   "genesis-tree-wombgifts-breach-passives-1-0",
   "rarity-socketable-traps-1-0",
   "patch-1-0-1-notable-updates",
+  "armour-formula-mitigation",
+  "elemental-ailment-threshold",
+  "cast-on-elemental-ailment-trigger-energy",
+  "endgame-map-resistance-penalty",
 ] as const;
 
 describe("PoE2 1.0.1 mechanics & anti-hallucination entries", () => {
-  it("contains all five verified entries with unique ids and clean glossary copy", () => {
+  it("contains all nine verified entries with unique ids and clean glossary copy", () => {
     const ids = POE2_MECHANICS_1_0.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
 
@@ -48,6 +52,11 @@ describe("PoE2 1.0.1 mechanics & anti-hallucination entries", () => {
     ["Bloodvial of Eldra shield focus buckler 1.0.1", "patch-1-0-1-notable-updates"],
     ["Winter's Bite guaranteed freeze once per enemy", "patch-1-0-1-notable-updates"],
     ["Sevira Sovereign of Silas 1.0.1 rework unlimited revives", "patch-1-0-1-notable-updates"],
+    ["how does armour formula work against big hits?", "armour-formula-mitigation"],
+    ["how does armor formula work against big hits?", "armour-formula-mitigation"],
+    ["how does elemental ailment threshold work?", "elemental-ailment-threshold"],
+    ["how does cast on freeze trigger energy work?", "cast-on-elemental-ailment-trigger-energy"],
+    ["how much elemental resistance penalty do you get in endgame maps?", "endgame-map-resistance-penalty"],
   ])("discovers %s -> %s via searchKnowledge and explainMechanic", (query, expectedId) => {
     const sr = searchKnowledge(query);
     expect(sr.coverage_gap).toBeUndefined();
@@ -88,5 +97,59 @@ describe("PoE2 1.0.1 mechanics & anti-hallucination entries", () => {
     expect(p101.rules.join(" ")).toMatch(/Bloodvial of Eldra.*Shield, Focus, and Buckler/i);
     expect(p101.rules.join(" ")).toMatch(/Winter's Bite.*guaranteed freeze on each enemy ONCE/i);
     expect(p101.rules.join(" ")).toMatch(/Sevira.*50% more Life.*Corrupted Blood.*unlimited revives.*pausing is disabled/i);
+
+    const armour = byId("armour-formula-mitigation");
+    expect(armour.patch).toBe("1.0.1");
+    expect(armour.rules.join(" ")).toMatch(/Armour \/ \(Armour \+ 10 \* HitDamage\)/);
+    expect(armour.rules.join(" ")).toMatch(/90%/);
+    expect(armour.rules.join(" ")).toMatch(/10×/);
+    expect(armour.rules.join(" ")).toMatch(/90×/);
+
+    const threshold = byId("elemental-ailment-threshold");
+    expect(threshold.patch).toBe("1.0.1");
+    expect(threshold.rules.join(" ")).toMatch(/50%.*Maximum Life|half.*Maximum Life/i);
+    expect(threshold.rules.join(" ")).toMatch(/100% of Maximum Life is Stun Threshold/i);
+    expect(threshold.rules.join(" ")).toMatch(/Ignite lasts 5 seconds/i);
+    expect(threshold.rules.join(" ")).toMatch(/Shock lasts 4 seconds/i);
+    expect(threshold.rules.join(" ")).toMatch(/Freeze lasts 4 seconds/i);
+
+    const trigger = byId("cast-on-elemental-ailment-trigger-energy");
+    expect(trigger.patch).toBe("1.0.1");
+    expect(trigger.rules.join(" ")).toMatch(/Cast on Elemental Ailment/);
+    expect(trigger.rules.join(" ")).toMatch(/100%/);
+    expect(trigger.rules.join(" ")).toMatch(/Monster Power/);
+
+    const resPenalty = byId("endgame-map-resistance-penalty");
+    expect(resPenalty.patch).toBe("1.0.1");
+    expect(resPenalty.rules.join(" ")).toMatch(/-60%/);
+    expect(resPenalty.rules.join(" ")).toMatch(/135%/);
+    expect(resPenalty.rules.join(" ")).toMatch(/160%\+/);
+    expect(resPenalty.rules.join(" ")).toMatch(/Chaos Resistance has NO permanent/i);
+  });
+
+  it("matches Omen of Corruption and Omen of Recombination directly to the removed-omens 1.0.1 entry", () => {
+    const entry = POE2_MECHANICS_1_0.find((e) => e.id === "omen-of-corruption-removed-1-0");
+    expect(entry).toBeDefined();
+    expect(entry!.patch).toBe("1.0.1");
+
+    const text = [entry!.topic, entry!.summary, ...entry!.rules, ...entry!.poe1Traps].join("\n");
+    expect(checkPoe2Copy(text).issues).toEqual([]);
+    expect(entry!.summary).toMatch(/removed/i);
+    expect(entry!.summary).toMatch(/unavailable/i);
+    expect(entry!.summary).toMatch(/Omen of Corruption/i);
+    expect(entry!.summary).toMatch(/Omen of Recombination/i);
+
+    for (const q of ["Omen of Corruption", "Omen of Recombination"]) {
+      const sr = searchKnowledge(q);
+      expect(sr.coverage_gap).toBeUndefined();
+      expect(sr.results[0]?.id, `searchKnowledge("${q}")`).toBe("omen-of-corruption-removed-1-0");
+
+      const ex = explainMechanic(q);
+      expect(ex.matched?.id, `explainMechanic("${q}")`).toBe("omen-of-corruption-removed-1-0");
+      expect(ex.matched?.summary).toMatch(/removed.*unavailable|unavailable.*removed/i);
+    }
+
+    // Ensure Omen of Light still routes to desecrate-fracture-omen-of-light.
+    expect(explainMechanic("omen of light").matched?.id).toBe("desecrate-fracture-omen-of-light");
   });
 });

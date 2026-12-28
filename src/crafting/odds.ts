@@ -945,6 +945,11 @@ export function collectPoe2100CraftWarnings(input: Poe2100WarningInput): string[
  * jewelry catalyst tag weight multipliers.
  */
 export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDetails {
+  if (!Number.isFinite(input.ilvl) || input.ilvl < 1 || input.ilvl > 100) {
+    throw new RangeError(
+      `Invalid item level (${String(input.ilvl)}): ilvl must be a finite number between 1 and 100.`,
+    );
+  }
   const { lever, minModLevel, isDesecrate } = resolveLeverMinLevel(input.lever);
   const { normalized: omens, display: omen, embeddedCatalystHint } = parseOmensInput(input.omen, input.omens);
   const blocked = new Set((input.existingGroups ?? []).map((g) => g.toLowerCase()));

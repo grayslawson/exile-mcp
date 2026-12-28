@@ -882,4 +882,16 @@ describe("evaluateCandidateConstraints and slot_constraints ranking", () => {
     expect(res.candidates[2]!.constraint_check?.passes_all_caps).toBe(false);
     expect(res.candidates[2]!.constraint_check?.rune_recoverable).toBe(false);
   });
+
+  it("rejects zero, negative, NaN, and infinite budget_div values", async () => {
+    for (const badBudget of [0, -1, -100, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      await expect(
+        searchUpgrades({
+          slot: "ring",
+          budget_div: badBudget,
+          preferences: { dry_run: true },
+        }),
+      ).rejects.toThrow(/Invalid budget_div/);
+    }
+  });
 });

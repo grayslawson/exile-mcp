@@ -25,7 +25,7 @@ import {
   type SlotConstraintLedger,
 } from "./buildIntelligence.js";
 import { isAutoScaledGrantedSkill, POE2_REMOVED_SUPPORTS_1_0 } from "./supports.js";
-import { analyzePobTree } from "./tree.js";
+import { analyzePobTree, lookupTreeNode } from "./tree.js";
 
 export interface PobAuditGearEntry {
   slot: string;
@@ -87,7 +87,7 @@ export interface PobAuditResult {
       | "pob_engine_pinnacle_boss"
       | "pob_engine_required"
       | "none";
-    estimation_method?: "pob_engine" | "pob_engine_required" | "none";
+    estimation_method?: "pob_engine" | "pob_engine_required" | "static_xml_baseline" | "none";
     /** Actionable setup command when PoB2 engine calculation is required but unavailable. */
     setup_hint?: string;
     /** Set when a PoB engine call failed and the audit could not simulate boss/charge adjustments. */
@@ -658,6 +658,86 @@ function normalizeIgnoredResistSet(
   return out;
 }
 
+const FLAT_LIFE_MOD_RE = /\+\s*(\d+)\s+to\s+maximum\s+Life\b/i;
+const FLAT_ES_MOD_RE = /\+\s*(\d+)\s+to\s+maximum\s+Energy\s+Shield\b/i;
+const FLAT_STR_MOD_RE = /\+\s*(\d+)\s+to\s+Strength\b/i;
+const FLAT_INT_MOD_RE = /\+\s*(\d+)\s+to\s+Intelligence\b/i;
+const FLAT_ALL_ATTR_MOD_RE = /\+\s*(\d+)\s+to\s+all\s+Attributes\b/i;
+const HEADER_ES_LINE_RE = /^Energy Shield:\s*(\d+)/im;
+
+interface StaticXmlBaseline {
+  baseLife: number;
+  flatLife: number;
+  flatEs: number;
+  flatStr: number;
+  flatInt: number;
+  life: number;
+  es: number;
+  ehp: number;
+}
+
+/**
+ * Computes a conservative static Life/ES/EHP baseline when a valid PoB2 XML omits pre-baked
+ * `<PlayerStat>` defensive pool tags (`Life`, `EnergyShield`, `TotalEHP`, `EHP`).
+ * Uses PoE2 level base Life (`28 + 12 * level`) plus flat Life/ES/Str/Int from active items
+ * and allocated passive tree nodes. Never fabricates DPS.
+ */
+function estimateStaticXmlBaseline(build: ParsedPobBuild): StaticXmlBaseline {
+  const level = Math.max(1, build.level || 1);
+  const baseLife = 28 + 12 * level;
+  let flatLife = 0;
+  let flatEs = 0;
+  let flatStr = 0;
+  let flatInt = 0;
+
+  const addModLine = (line: string, skipEs: boolean) => {
+    const clean = line.replace(/\{[^}]*\}/g, "");
+    const lm = clean.match(FLAT_LIFE_MOD_RE);
+    if (lm) flatLife += Number(lm[1]);
+    if (!skipEs) {
+      const em = clean.match(FLAT_ES_MOD_RE);
+      if (em) flatEs += Number(em[1]);
+    }
+    const sm = clean.match(FLAT_STR_MOD_RE);
+    if (sm) flatStr += Number(sm[1]);
+    const im = clean.match(FLAT_INT_MOD_RE);
+    if (im) flatInt += Number(im[1]);
+    const am = clean.match(FLAT_ALL_ATTR_MOD_RE);
+    if (am) {
+      const v = Number(am[1]);
+      flatStr += v;
+      flatInt += v;
+    }
+  };
+
+  for (const item of build.items) {
+    if (item.isSwap) continue;
+    const headerEsMatch = item.raw.match(HEADER_ES_LINE_RE);
+    const hasHeaderEs = Boolean(headerEsMatch);
+    if (headerEsMatch) flatEs += Number(headerEsMatch[1]);
+    for (const mod of [...(item.implicits ?? []), ...(item.explicits ?? [])]) {
+      addModLine(mod, hasHeaderEs);
+    }
+  }
+
+  const seenNodes = new Set<number>();
+  for (const nodeId of build.passiveNodeIds) {
+    if (seenNodes.has(nodeId)) continue;
+    seenNodes.add(nodeId);
+    const looked = lookupTreeNode(nodeId);
+    if (!looked?.stats?.length) continue;
+    for (const st of looked.stats) {
+      addModLine(st, false);
+    }
+  }
+
+  const lifeFromStr = hasGiantsBloodKeystone(build) ? flatStr : flatStr * 2;
+  const life = Math.round(baseLife + flatLife + lifeFromStr);
+  const es = Math.round(flatEs);
+  const ehp = Math.round(life + es);
+  return { baseLife, flatLife, flatEs, flatStr, flatInt, life, es, ehp };
+}
+
 /**
  * Pinnacle Boss Dewatering & Telemetry Audit:
  * - Extracts full DPS breakdown (hit vs Bleed/Ignite/Poison DoT) and max-hit defensive profile
@@ -672,9 +752,17 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
   const damage_breakdown = extractBuildDps(s);
   const dps = damage_breakdown.primary_dps;
 
-  const ehp = pickPositiveStat(s, "TotalEHP", "EHP");
-  const life = pickPositiveStat(s, "Life");
-  const es = pickPositiveStat(s, "EnergyShield", "Spec:EnergyShield");
+  const hasPrebakedPoolStats =
+    s.TotalEHP !== undefined ||
+    s.EHP !== undefined ||
+    s.Life !== undefined ||
+    s.EnergyShield !== undefined ||
+    s["Spec:EnergyShield"] !== undefined;
+  const staticBaseline = !hasPrebakedPoolStats && build.level >= 1 ? estimateStaticXmlBaseline(build) : null;
+
+  const ehp = staticBaseline ? staticBaseline.ehp : pickPositiveStat(s, "TotalEHP", "EHP");
+  const life = staticBaseline ? staticBaseline.life : pickPositiveStat(s, "Life");
+  const es = staticBaseline ? staticBaseline.es : pickPositiveStat(s, "EnergyShield", "Spec:EnergyShield");
   const spirit = pickPositiveStat(s, "Spirit", "MaximumSpirit");
   const spiritUnreserved = typeof s.SpiritUnreserved === "number" && Number.isFinite(s.SpiritUnreserved)
     ? Math.round(s.SpiritUnreserved)
@@ -1300,8 +1388,9 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
   const pinnacle_boss_dps: number | null = null;
   const dps_adjustment_method: PobAuditResult["stats"]["dps_adjustment_method"] = "pob_engine_required";
 
-  const dps_adjustment_note =
-    inflation_flags.length === 0
+  const dps_adjustment_note = staticBaseline
+    ? `Static XML baseline (no pre-baked <PlayerStat> tags): estimated conservative Life ${staticBaseline.life.toLocaleString()} (base ${staticBaseline.baseLife.toLocaleString()} at lv${build.level} + ${staticBaseline.flatLife} flat Life + ${staticBaseline.flatStr} Str), ES ${staticBaseline.es.toLocaleString()} (${staticBaseline.flatInt} flat Int noted), and EHP ${staticBaseline.ehp.toLocaleString()}. Full DPS, mitigation, and Pinnacle Boss numbers require PoB2 LuaJIT. Setup: ${setup_hint}`
+    : inflation_flags.length === 0
       ? `PoB2 engine required for simulated Pinnacle Boss / sustained DPS; raw XML snapshot DPS (${dps.toLocaleString()}) is shown unadjusted. Setup: ${setup_hint}`
       : `PoB2 engine required — ${inflation_flags.length} config flag(s) detected, but no fabricated % discount is applied. Raw XML snapshot DPS (${dps.toLocaleString()}) is shown unadjusted. Setup: ${setup_hint}`;
 
@@ -1987,8 +2076,9 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
         ? `${damage_breakdown.dot_share_pct}% DoT`
         : "hit-focused";
 
-  const verdict =
-    inflation_flags.length > 0
+  const verdict = staticBaseline
+    ? `No pre-baked <PlayerStat> tags found — computed conservative static_xml_baseline (${staticBaseline.life.toLocaleString()} Life, ${staticBaseline.es.toLocaleString()} ES, ${staticBaseline.ehp.toLocaleString()} EHP from level ${build.level} + parsed flat gear/tree stats). Full DPS requires PoB2 LuaJIT (no fake DPS fabricated).${total_bottlenecks_found > 0 ? ` Found ${total_bottlenecks_found} bottleneck(s).` : ""}`
+    : inflation_flags.length > 0
       ? `Found ${total_bottlenecks_found} bottleneck(s)${omitted_count > 0 ? ` (showing top ${topBottlenecks.length}, ${omitted_count} omitted)` : ""} and ${inflation_flags.length} config flag(s). Raw XML snapshot DPS is ${dps.toLocaleString()} (${profileSummary}); PoB2 engine required for simulated Pinnacle Boss / sustained DPS (no fabricated % discount applied).`
       : total_bottlenecks_found === 0
         ? `Clean PoB config (${dps.toLocaleString()} raw XML snapshot DPS, ${Math.round(ehp).toLocaleString()} EHP; no major bottlenecks flagged; PoB2 engine required for simulated Pinnacle Boss DPS).`
@@ -2081,6 +2171,11 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
   };
 
   const config_warnings: string[] = build.questRewardNote ? [build.questRewardNote] : [];
+  if (staticBaseline) {
+    config_warnings.push(
+      `Static XML baseline (estimation_method: "static_xml_baseline"): XML omitted <PlayerStat> pool tags, so Life/ES/EHP are conservatively estimated from level ${build.level} + parsed flat gear/tree mods (full DPS and defensive mitigation require PoB2 LuaJIT).`,
+    );
+  }
   if (barrageInflated && dpsWithoutBarrage !== null) {
     config_warnings.push(
       `Barrage cooldown upper bound: headline DPS (${Math.round(dps).toLocaleString()}) counts Barrage repeats on every shot. DPS without Barrage is ${dpsWithoutBarrage.toLocaleString()}; sustained DPS lies between the two.`,
@@ -2151,7 +2246,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
       pinnacle_boss_dps,
       dps_source_stat: damage_breakdown.source_stat,
       dps_adjustment_method,
-      estimation_method: "pob_engine_required",
+      estimation_method: staticBaseline ? "static_xml_baseline" : "pob_engine_required",
       setup_hint,
       dps_adjustment_note,
       damage_breakdown,

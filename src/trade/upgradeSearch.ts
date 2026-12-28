@@ -967,6 +967,11 @@ export async function searchUpgrades(
   params: UpgradeSearchParams,
   opts: UpgradeSearchOptions = {},
 ): Promise<UpgradeSearchResult> {
+  if (typeof params.budget_div !== "number" || !Number.isFinite(params.budget_div) || params.budget_div <= 0) {
+    throw new RangeError(
+      `Invalid budget_div (${String(params.budget_div)}): budget_div must be a positive finite number.`,
+    );
+  }
   const character = params.character ?? {};
   const prefs = params.preferences ?? {};
   const slotConstraints = params.slot_constraints ?? opts.slot_constraints;

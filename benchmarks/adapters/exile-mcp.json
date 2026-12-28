@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "adapter_id": "exile-mcp",
+  "display_name": "exile-mcp",
+  "transport": "stdio",
+  "server": {
+    "command": "node",
+    "args": [
+      "dist/mcp/cli.js",
+      "--profile=full"
+    ],
+    "cwd": ".",
+    "env": {
+      "EXILE_MCP_LIVE_COMPS": "0"
+    }
+  },
+  "profiles": {
+    "core": {
+      "args": [
+        "dist/mcp/cli.js",
+        "--profile=core"
+      ],
+      "description": "10-tool core surface using poe2_module dispatcher for extended capabilities."
+    },
+    "full": {
+      "args": [
+        "dist/mcp/cli.js",
+        "--profile=full"
+      ],
+      "description": "Full 68-tool MCP surface with every tool directly callable."
+    }
+  },
+  "declared_capabilities": [
+    "mechanic_explain",
+    "entity_unique",
+    "entity_gem",
+    "entity_base",
+    "entity_ascendancy",
+    "entity_boss",
+    "entity_spectre",
+    "entity_vaal_enchant",
+    "passive_node",
+    "craft_odds",
+    "craft_plan",
+    "anoint_lookup",
+    "passive_path",
+    "item_parse",
+    "price_check",
+    "trade_url",
+    "regex_waystone",
+    "regex_stash",
+    "pob_audit",
+    "pob_upgrade_swap",
+    "pob_whatif",
+    "filter_validate",
+    "farming_ev"
+  ],
+  "unsupported_capabilities": {},
+  "capabilities": {
+    "mechanic_explain": {
+      "tool": "poe2_explain_mechanic",
+      "args": {
+        "topic": "{{input.query}}"
+      }
+    },
+    "entity_unique": {
+      "tool": "poe2_entity",
+      "args": {
+        "kind": "unique",
+        "query": "{{input.query}}"
+      }
+    },
+    "entity_gem": {
+      "tool": "poe2_entity",
+      "args": {
+        "kind": "gem",
+        "query": "{{input.query}}"
+      }
+    },
+    "entity_base": {
+      "tool": "poe2_entity",
+      "args": {
+        "kind": "base",
+        "query": "{{input.query}}"
+      }
+    },
+    "entity_ascendancy": {
+      "tool": "poe2_entity",
+      "args": {
+        "kind": "ascendancy",
+        "query": "{{input.query}}"
+      }
+    },
+    "entity_boss": {
+      "tool": "poe2_entity",
+      "args": {
+        "kind": "boss",
+        "query": "{{input.query}}"
+      }
+    },
+    "entity_spectre": {
+      "tool": "poe2_entity",
+      "args": {
+        "kind": "spectre",
+        "query": "{{input.query}}"
+      }
+    },
+    "entity_vaal_enchant": {
+      "tool": "poe2_entity",
+      "args": {
+        "kind": "vaal_enchant",
+        "query": "{{input.query}}"
+      }
+    },
+    "passive_node": {
+      "tool": "poe2_search_knowledge",
+      "args": {
+        "query": "{{input.query}}"
+      }
+    },
+    "passive_path": {
+      "tool": "poe2_pob_tree",
+      "args": {
+        "from": "{{input.from}}",
+        "to": "{{input.to}}"
+      }
+    },
+    "craft_odds": {
+      "tool": "poe2_craft_odds",
+      "args": {
+        "base": "{{input.base}}",
+        "ilvl": "{{input.ilvl}}",
+        "target": "{{input.target}}",
+        "lever": "{{input.lever}}",
+        "omen": "{{input.omen}}",
+        "catalyst": "{{input.catalyst}}",
+        "quality": "{{input.quality}}",
+        "compare_levers": "{{input.compare_levers}}",
+        "ex_per_div": "{{input.ex_per_div}}"
+      }
+    },
+    "craft_plan": {
+      "tool": "poe2_craft_plan",
+      "args": {
+        "base": "{{input.base}}",
+        "ilvl": "{{input.ilvl}}",
+        "targets": "{{input.targets}}",
+        "buy_exalted": "{{input.buy_exalted}}",
+        "buy_div": "{{input.buy_div}}",
+        "divine_in_exalted": "{{input.divine_in_exalted}}",
+        "sims": 400
+      }
+    },
+    "anoint_lookup": {
+      "tool": "poe2_anoint_plan",
+      "args": {
+        "notable": "{{input.query}}"
+      }
+    },
+    "item_parse": {
+      "tool": "poe2_parse_item",
+      "args": {
+        "text": "{{input.item_text}}",
+        "include_sources": true
+      }
+    },
+    "price_check": {
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "{{input.item_text}}",
+        "league": "{{input.league}}",
+        "league_stage": "{{input.league_stage}}",
+        "divine_in_exalted": "{{input.divine_in_exalted}}",
+        "chaos_per_divine": "{{input.chaos_per_divine}}",
+        "live_comps": "{{input.live_comps}}"
+      }
+    },
+    "trade_url": {
+      "tool": "poe2_trade_url",
+      "args": {
+        "base_type": "{{input.base_type}}",
+        "unique_name": "{{input.unique_name}}",
+        "min_ilvl": "{{input.min_ilvl}}",
+        "open_prefixes": "{{input.open_prefixes}}",
+        "open_suffixes": "{{input.open_suffixes}}",
+        "max_price": "{{input.max_price}}",
+        "league": "{{input.league}}"
+      }
+    },
+    "regex_waystone": {
+      "tool": "poe2_regex",
+      "args": {
+        "domain": "waystone",
+        "build_preset": "{{input.build_preset}}",
+        "max_chars": "{{input.max_chars}}",
+        "exclude": "{{input.exclude}}",
+        "must_match": "{{input.must_match}}",
+        "any_match": "{{input.any_match}}"
+      }
+    },
+    "regex_stash": {
+      "tool": "poe2_regex",
+      "args": {
+        "domain": "stash",
+        "must_match": "{{input.must_match}}",
+        "any_match": "{{input.any_match}}",
+        "exclude": "{{input.exclude}}",
+        "max_chars": "{{input.max_chars}}"
+      }
+    },
+    "pob_audit": {
+      "tool": "poe2_pob_audit",
+      "args": {
+        "code_or_xml": "{{input.code_or_xml}}"
+      }
+    },
+    "pob_upgrade_swap": {
+      "tool": "poe2_pob_compare",
+      "args": {
+        "code_a": "{{input.code_a}}",
+        "code_b": "{{input.code_b}}"
+      }
+    },
+    "pob_whatif": {
+      "tool": "poe2_whatif",
+      "args": {
+        "code_or_xml": "{{input.code_or_xml}}",
+        "changes": "{{input.changes}}",
+        "compare": "{{input.compare}}"
+      }
+    },
+    "filter_validate": {
+      "tool": "poe2_filter_audit",
+      "args": {
+        "filter_text": "{{input.filter_text}}",
+        "strictness": "{{input.strictness}}"
+      }
+    },
+    "farming_ev": {
+      "tool": "poe2_farming_strategy",
+      "args": {
+        "stage": "{{input.stage}}",
+        "budget": "{{input.budget}}"
+      }
+    }
+  }
+}

@@ -749,11 +749,28 @@ function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>, envOverride?:
       buf = buf.slice(nl + 1);
       if (line === "READY") onReady();
       else if (line.startsWith("@@")) {
+        const raw = line.slice(2);
+        let msg: Record<string, unknown>;
         try {
-          const msg = JSON.parse(line.slice(2)) as Record<string, unknown>;
-          const p = l.pending.get(String(msg.id));
-          if (p) { l.pending.delete(String(msg.id)); p.resolve(msg); }
-        } catch { /* PoB's own log noise */ }
+          msg = JSON.parse(raw) as Record<string, unknown>;
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : String(err);
+          const idMatch = raw.match(/"id"\s*:\s*"?([^",}\s]+)"?/);
+          if (idMatch?.[1]) {
+            const p = l.pending.get(idMatch[1]);
+            if (p) {
+              l.pending.delete(idMatch[1]);
+              p.reject(new EngineError("protocol", `PoB engine returned malformed @@ JSON for request ${idMatch[1]}: ${detail}`));
+            }
+          } else if (raw.trimStart().startsWith("{") && l.pending.size === 1) {
+            const [[onlyId, p]] = l.pending.entries();
+            l.pending.delete(onlyId);
+            p.reject(new EngineError("protocol", `PoB engine returned malformed @@ JSON: ${detail}`));
+          }
+          continue;
+        }
+        const p = l.pending.get(String(msg.id));
+        if (p) { l.pending.delete(String(msg.id)); p.resolve(msg); }
       }
     }
   });

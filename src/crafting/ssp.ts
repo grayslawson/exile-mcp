@@ -1,5 +1,5 @@
 import type { AffixSide, CraftPrices, ForgemarkConfig, ModPoolSpec, ModTierSpec } from "../types.js";
-import { DEFAULT_EX_PER_CHAOS, DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
+import { DEFAULT_CRAFT_CURRENCY_EX, DEFAULT_EX_PER_CHAOS, DEFAULT_EX_PER_DIV } from "../economy/defaultPrices.js";
 import { ALLOY_CATALOG_1_0, type AlloySpec } from "../data/alloys-1.0.js";
 import {
   BLOODFORGED_KNOWN_MODS,
@@ -202,36 +202,36 @@ export const DEFAULT_CRAFT_PRICES: Required<CraftPrices> & {
   liegeEx: number;
   blackbloodedEx: number;
 } = {
-  baseEx: 15,
-  alchemyEx: 1.42,
-  exaltEx: 1,
-  greaterExaltEx: 8,
-  perfectExaltEx: 667.03,
-  sinistralExaltEx: 12.32,
-  dextralExaltEx: 13.34,
-  greaterExaltOmenEx: 6.03,
-  whittlingEx: 1163.06,
+  baseEx: DEFAULT_CRAFT_CURRENCY_EX.baseEx,
+  alchemyEx: DEFAULT_CRAFT_CURRENCY_EX.alchemyEx,
+  exaltEx: DEFAULT_CRAFT_CURRENCY_EX.exaltEx,
+  greaterExaltEx: DEFAULT_CRAFT_CURRENCY_EX.greaterExaltEx,
+  perfectExaltEx: DEFAULT_CRAFT_CURRENCY_EX.perfectExaltEx,
+  sinistralExaltEx: DEFAULT_CRAFT_CURRENCY_EX.sinistralExaltEx,
+  dextralExaltEx: DEFAULT_CRAFT_CURRENCY_EX.dextralExaltEx,
+  greaterExaltOmenEx: DEFAULT_CRAFT_CURRENCY_EX.greaterExaltOmenEx,
+  whittlingEx: DEFAULT_CRAFT_CURRENCY_EX.whittlingEx,
   chaosEx: DEFAULT_EX_PER_CHAOS,
-  greaterChaosEx: 32.24,
-  perfectChaosEx: 891.48,
-  catalysingEx: 24.57,
-  sinistralAnnulEx: 1408.6,
-  dextralAnnulEx: 1370.09,
-  annulEx: 113.85,
-  greaterEssenceEx: 3.16,
-  perfectEssenceEx: 4.29,
-  sinistralCrystallisationEx: 57.79,
-  dextralCrystallisationEx: 76.57,
-  forgemarkEx: 260, // provisional placeholder (no live 1.0.0c poe2scout/poecp telemetry)
-  bloodvialEx: 110, // provisional placeholder (no live 1.0.0c poe2scout/poecp telemetry)
-  fracturingOrbEx: 506,
-  sovereignEx: 1.7,
-  liegeEx: 2.9,
-  blackbloodedEx: 15.4,
+  greaterChaosEx: DEFAULT_CRAFT_CURRENCY_EX.greaterChaosEx,
+  perfectChaosEx: DEFAULT_CRAFT_CURRENCY_EX.perfectChaosEx,
+  catalysingEx: DEFAULT_CRAFT_CURRENCY_EX.catalysingEx,
+  sinistralAnnulEx: DEFAULT_CRAFT_CURRENCY_EX.sinistralAnnulEx,
+  dextralAnnulEx: DEFAULT_CRAFT_CURRENCY_EX.dextralAnnulEx,
+  annulEx: DEFAULT_CRAFT_CURRENCY_EX.annulEx,
+  greaterEssenceEx: DEFAULT_CRAFT_CURRENCY_EX.greaterEssenceEx,
+  perfectEssenceEx: DEFAULT_CRAFT_CURRENCY_EX.perfectEssenceEx,
+  sinistralCrystallisationEx: DEFAULT_CRAFT_CURRENCY_EX.sinistralCrystallisationEx,
+  dextralCrystallisationEx: DEFAULT_CRAFT_CURRENCY_EX.dextralCrystallisationEx,
+  forgemarkEx: DEFAULT_CRAFT_CURRENCY_EX.forgemarkEx, // provisional placeholder (no live 1.0.0c poe2scout/poecp telemetry)
+  bloodvialEx: DEFAULT_CRAFT_CURRENCY_EX.bloodvialEx, // provisional placeholder (no live 1.0.0c poe2scout/poecp telemetry)
+  fracturingOrbEx: DEFAULT_CRAFT_CURRENCY_EX.fracturingOrbEx,
+  sovereignEx: DEFAULT_CRAFT_CURRENCY_EX.sovereignEx,
+  liegeEx: DEFAULT_CRAFT_CURRENCY_EX.liegeEx,
+  blackbloodedEx: DEFAULT_CRAFT_CURRENCY_EX.blackbloodedEx,
 };
 
 const EXTRA_DEFAULT_CRAFT_PRICES = {
-  alloyEx: 150, // provisional placeholder (no live 1.0.0c poe2scout/poecp Alloy telemetry)
+  alloyEx: DEFAULT_CRAFT_CURRENCY_EX.alloyEx, // provisional placeholder (no live 1.0.0c poe2scout/poecp Alloy telemetry)
   lesserEssenceEx: 1,
   normalEssenceEx: 2,
   sinistralErasureEx: 674.9,
@@ -255,19 +255,19 @@ const EXTRA_DEFAULT_CRAFT_PRICES = {
   regalEx: 0.5,
   greaterRegalEx: 3,
   perfectRegalEx: 15,
-  fractureOrbEx: 506,
+  fractureOrbEx: DEFAULT_CRAFT_CURRENCY_EX.fracturingOrbEx,
   upgradingForgemarkEx: 45,
-  sovereignOmenEx: 1.7,
-  liegeOmenEx: 2.9,
-  blackbloodedOmenEx: 15.4,
+  sovereignOmenEx: DEFAULT_CRAFT_CURRENCY_EX.sovereignEx,
+  liegeOmenEx: DEFAULT_CRAFT_CURRENCY_EX.liegeEx,
+  blackbloodedOmenEx: DEFAULT_CRAFT_CURRENCY_EX.blackbloodedEx,
   putrefactionEx: 250,
   divineEx: DEFAULT_EX_PER_DIV,
-  hinekoraLockEx: 2000,
-  vaalEx: 2,
-  sanctificationEx: 200,
-  artificerOrbEx: 1,
-  chanceOrbEx: 1,
-  omenOfChanceEx: 5,
+  hinekoraLockEx: DEFAULT_CRAFT_CURRENCY_EX.hinekoraLockEx,
+  vaalEx: DEFAULT_CRAFT_CURRENCY_EX.vaalEx,
+  sanctificationEx: DEFAULT_CRAFT_CURRENCY_EX.sanctificationEx,
+  artificerOrbEx: DEFAULT_CRAFT_CURRENCY_EX.artificerOrbEx,
+  chanceOrbEx: DEFAULT_CRAFT_CURRENCY_EX.chanceOrbEx,
+  omenOfChanceEx: DEFAULT_CRAFT_CURRENCY_EX.omenOfChanceEx,
 };
 
 export const DEFAULT_EXTENDED_CRAFT_PRICES: Omit<ExtendedCraftPrices, "catalystPrices" | "essencePrices" | "fluxPrices" | "alloyPrices"> = {
@@ -2227,8 +2227,69 @@ export function solveCraftSspMdp(
   };
   const catMult = 1 + CATALYST_QUALITY_MULTIPLIER_PER_PCT * catalystQuality;
 
-  // Cache single-draw distributions by (hitMask, openP, openS, lever, omen, catalyst, bhw, allowSanguar).
-  const drawCache = new Map<string, { outcomes: DrawOutcome[]; extraCostEx: number; usedFlux: boolean; provisionalFlux: boolean; usedSanguar: boolean; fluxNames: string[] }>();
+  // Cache single-draw distributions using integer keys (avoiding 8-part template string allocation on hot path).
+  type DrawResult = { outcomes: DrawOutcome[]; extraCostEx: number; usedFlux: boolean; provisionalFlux: boolean; usedSanguar: boolean; fluxNames: string[] };
+  const drawCacheByInt = new Map<number, Map<number, DrawResult>>();
+  const drawCacheFallback = new Map<string, DrawResult>();
+  const leverIdMap = new Map<string, number>();
+  const omenIdMap = new Map<string, number>();
+  const catIdMap = new Map<string, number>();
+  const internId = (m: Map<string, number>, key: string | null): number => {
+    if (key === null) return 0;
+    let id = m.get(key);
+    if (id === undefined) {
+      id = m.size + 1;
+      m.set(key, id);
+    }
+    return id;
+  };
+  const lookupDrawCache = (
+    hitMask: number,
+    openP: number,
+    openS: number,
+    lever: string,
+    omen: string | null,
+    catalyst: string | null,
+    bhwBlocked: boolean,
+    allowSanguar: boolean,
+  ): {
+    hit: DrawResult | undefined;
+    save: (res: DrawResult) => DrawResult;
+  } => {
+    const lId = internId(leverIdMap, lever);
+    const oId = internId(omenIdMap, omen);
+    const cId = internId(catIdMap, catalyst);
+    if (hitMask < 1024 && openP < 16 && openS < 16 && lId < 128 && oId < 64 && cId < 64) {
+      const stateBits =
+        hitMask |
+        (openP << 10) |
+        (openS << 14) |
+        ((bhwBlocked ? 1 : 0) << 18) |
+        ((allowSanguar ? 1 : 0) << 19);
+      const comboId = (lId << 12) | (oId << 6) | cId;
+      let inner = drawCacheByInt.get(stateBits);
+      const hit = inner?.get(comboId);
+      return {
+        hit,
+        save: (res: DrawResult) => {
+          if (!inner) {
+            inner = new Map<number, DrawResult>();
+            drawCacheByInt.set(stateBits, inner);
+          }
+          inner.set(comboId, res);
+          return res;
+        },
+      };
+    }
+    const fallbackKey = `${hitMask}:${openP}:${openS}:${lId}:${oId}:${cId}:${bhwBlocked ? 1 : 0}:${allowSanguar ? 1 : 0}`;
+    return {
+      hit: drawCacheFallback.get(fallbackKey),
+      save: (res: DrawResult) => {
+        drawCacheFallback.set(fallbackKey, res);
+        return res;
+      },
+    };
+  };
 
   const getSingleDraw = (
     hitMask: number,
@@ -2240,9 +2301,10 @@ export function solveCraftSspMdp(
     bhwBlocked = false,
     allowSanguar = false,
   ) => {
-    const cacheKey = `${hitMask}:${openP}:${openS}:${lever}:${omen ?? "none"}:${catalyst ?? "none"}:${bhwBlocked ? 1 : 0}:${allowSanguar ? 1 : 0}`;
-    const cached = drawCache.get(cacheKey);
-    if (cached) return cached;
+    const slot = lookupDrawCache(hitMask, openP, openS, lever, omen, catalyst, bhwBlocked, allowSanguar);
+    if (slot.hit) return slot.hit;
+    const drawCache = { set: (_k: unknown, v: DrawResult) => slot.save(v) };
+    const cacheKey = 0;
 
     const emptyRes = { outcomes: [] as DrawOutcome[], extraCostEx: 0, usedFlux: false, provisionalFlux: false, usedSanguar: false, fluxNames: [] as string[] };
     const hasSinistral = Boolean(omen?.includes("sinistral"));
@@ -2735,14 +2797,15 @@ export function solveCraftSspMdp(
   };
 
   type TransitionAcc = {
+    toIdx: number;
     hitMask: number;
     junkP: number;
     junkS: number;
-    usedEssence?: 0 | 1 | 2;
-    reforged?: 0 | 1;
-    hasDesecrated?: 0 | 1;
-    fracturedLocked?: 0 | 1;
-    blockedHighWeight?: 0 | 1;
+    usedEssence: 0 | 1 | 2;
+    reforged: 0 | 1;
+    hasDesecrated: 0 | 1;
+    fracturedLocked: 0 | 1;
+    blockedHighWeight: 0 | 1;
     exclusivePool?: "bloodforged";
     prob: number;
   };
@@ -2751,35 +2814,16 @@ export function solveCraftSspMdp(
     const out: ActionSpec["transitions"] = [];
     for (const v of map.values()) {
       if (v.prob <= 1e-15) continue;
-      const dims = normalizeStateDims(
-        v.hitMask,
-        v.junkP,
-        v.junkS,
-        v.usedEssence ?? 0,
-        v.reforged ?? 0,
-        v.hasDesecrated ?? 0,
-        v.fracturedLocked ?? 0,
-        v.blockedHighWeight ?? 0,
-      );
-      const isGoal = isTerminalGoal(v.hitMask, v.junkP, v.junkS);
-      const toIdx = isGoal
-        ? -1
-        : stateIndex.get(sspStateKey(v.hitMask, v.junkP, v.junkS, dims.ue, dims.rf, dims.hd, dims.fl, dims.bhw));
-      if (!isGoal && toIdx == null) {
-        throw new Error(
-          `Missing SSP state ${sspStateKey(v.hitMask, v.junkP, v.junkS, dims.ue, dims.rf, dims.hd, dims.fl, dims.bhw)}`,
-        );
-      }
       out.push({
-        toIdx: toIdx ?? -1,
+        toIdx: v.toIdx,
         hitMask: v.hitMask,
         junkP: v.junkP,
         junkS: v.junkS,
-        ...(dims.ue > 0 ? { usedEssence: dims.ue } : {}),
-        ...(dims.rf === 1 ? { reforged: 1 } : {}),
-        ...(dims.hd === 1 ? { hasDesecrated: 1 } : {}),
-        ...(dims.fl === 1 ? { fracturedLocked: 1 } : {}),
-        ...(dims.bhw === 1 ? { blockedHighWeight: 1 } : {}),
+        ...(v.usedEssence > 0 ? { usedEssence: v.usedEssence } : {}),
+        ...(v.reforged === 1 ? { reforged: 1 } : {}),
+        ...(v.hasDesecrated === 1 ? { hasDesecrated: 1 } : {}),
+        ...(v.fracturedLocked === 1 ? { fracturedLocked: 1 } : {}),
+        ...(v.blockedHighWeight === 1 ? { blockedHighWeight: 1 } : {}),
         ...(v.exclusivePool ? { exclusivePool: v.exclusivePool } : {}),
         prob: v.prob,
       });
@@ -2800,6 +2844,7 @@ export function solveCraftSspMdp(
     blockedHighWeight: 0 | 1 = 0,
     exclusivePool?: "bloodforged",
   ) => {
+    if (prob <= 0) return;
     const dims = normalizeStateDims(
       hitMask,
       junkP,
@@ -2810,25 +2855,31 @@ export function solveCraftSspMdp(
       fracturedLocked,
       blockedHighWeight,
     );
-    const k =
-      sspStateKey(hitMask, junkP, junkS, dims.ue, dims.rf, dims.hd, dims.fl, dims.bhw) +
-      (exclusivePool ? `:${exclusivePool}` : "");
+    const stateKey = sspStateKey(hitMask, junkP, junkS, dims.ue, dims.rf, dims.hd, dims.fl, dims.bhw);
+    const k = exclusivePool ? `${stateKey}:${exclusivePool}` : stateKey;
     const prev = map.get(k);
-    if (prev) prev.prob += prob;
-    else {
-      map.set(k, {
-        hitMask,
-        junkP,
-        junkS,
-        ...(dims.ue > 0 ? { usedEssence: dims.ue } : {}),
-        ...(dims.rf === 1 ? { reforged: 1 } : {}),
-        ...(dims.hd === 1 ? { hasDesecrated: 1 } : {}),
-        ...(dims.fl === 1 ? { fracturedLocked: 1 } : {}),
-        ...(dims.bhw === 1 ? { blockedHighWeight: 1 } : {}),
-        ...(exclusivePool ? { exclusivePool } : {}),
-        prob,
-      });
+    if (prev) {
+      prev.prob += prob;
+      return;
     }
+    const isGoal = isTerminalGoal(hitMask, junkP, junkS);
+    const toIdx = isGoal ? -1 : stateIndex.get(stateKey);
+    if (!isGoal && toIdx == null) {
+      throw new Error(`Missing SSP state ${stateKey}`);
+    }
+    map.set(k, {
+      toIdx: toIdx ?? -1,
+      hitMask,
+      junkP,
+      junkS,
+      usedEssence: dims.ue,
+      reforged: dims.rf,
+      hasDesecrated: dims.hd,
+      fracturedLocked: dims.fl,
+      blockedHighWeight: dims.bhw,
+      ...(exclusivePool ? { exclusivePool } : {}),
+      prob,
+    });
   };
 
   const catUnitPriceById = new Map<string, number>();
@@ -4260,12 +4311,18 @@ export function solveCraftSspMdp(
 
   const nzCols = new Int32Array(M + 1);
   const xElim = new Float64Array(M);
+  let denseMat: Float64Array[] | null = null;
 
   const evaluatePolicyDense = (pi: Int32Array): Float64Array | null => {
-    const mat: Float64Array[] = new Array(M);
+    if (!denseMat) {
+      denseMat = new Array(M);
+      for (let r = 0; r < M; r++) denseMat[r] = new Float64Array(M + 1);
+    }
+    const mat = denseMat;
     for (let r = 0; r < M; r++) {
       const i = elimOrder[r]!;
-      const row = new Float64Array(M + 1);
+      const row = mat[r]!;
+      row.fill(0);
       row[r] = 1;
       const act = actionsByState[i]![pi[i]!]!;
       row[M] = act.costEx;
@@ -4277,7 +4334,6 @@ export function solveCraftSspMdp(
           row[c] = row[c]! - tr.prob;
         }
       }
-      mat[r] = row;
     }
 
     for (let col = 0; col < M; col++) {

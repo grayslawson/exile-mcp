@@ -188,7 +188,7 @@ export function classifyToolModule(toolName: string): ExileMcpModule {
 export const POE2_MODULE_TOOL_DEF: McpToolDefinition = {
   name: "poe2_module",
   description:
-    "List, search, describe, or call exile-mcp tools without loading every schema upfront. Actions: list (compact summaries grouped by module), search (keyword), describe (full schema and long notes for a tool or module), call (run a tool by name), batch (up to 8 calls). Read exile-mcp://tools/guide for full tool notes and routing.",
+    "List, search, describe, or call exile-mcp tools (list, search, describe, call, batch). See exile-mcp://tools/guide.",
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   inputSchema: {
     type: "object",
@@ -196,40 +196,38 @@ export const POE2_MODULE_TOOL_DEF: McpToolDefinition = {
       action: {
         type: "string",
         enum: ["list", "search", "describe", "call", "batch"],
-        description:
-          "Module operation: 'list' returns modules with tool counts and 1-line summaries; 'describe' returns full schemas for a module or single tool; 'call' invokes a named tool with args.",
+        description: "Op",
       },
       module: {
         type: "string",
         enum: [...EXILE_MCP_MODULES],
-        description:
-          "Optional module name to filter 'list' or inspect with 'describe' (knowledge, crafting, pob, trade, economy, filter, meta, memory).",
+        description: "Module",
       },
-      query: { type: "string", description: "Keywords for action='search' (matched against tool name, module, and description)." },
-      limit: { type: "number", description: "Max results for action='search' (default 10)." },
+      query: { type: "string", description: "Keywords" },
+      limit: { type: "number", description: "Max hits" },
       tool: {
         type: "string",
-        description: "Tool name for action='describe' (single tool schema) or action='call' (target tool to invoke).",
+        description: "Tool name",
       },
       args: {
         type: "object",
-        description: "JSON object of input arguments forwarded to the target tool when action='call'.",
+        description: "Tool args",
       },
       calls: {
         type: "array",
         maxItems: 8,
-        description: "For action='batch': up to 8 independent tool calls run in parallel; returns { results: [{ tool, ok, result?, error? }] }.",
+        description: "Batch (<=8)",
         items: {
           type: "object",
-          description: "A single tool invocation inside a batch request.",
+          description: "Call",
           properties: {
             tool: {
               type: "string",
-              description: "Target tool name to invoke inside the batch (cannot be poe2_module).",
+              description: "Tool",
             },
             args: {
               type: "object",
-              description: "Optional JSON object of input arguments forwarded to the target tool.",
+              description: "Args",
             },
           },
           required: ["tool"],
@@ -237,7 +235,7 @@ export const POE2_MODULE_TOOL_DEF: McpToolDefinition = {
       },
       compact: {
         type: "boolean",
-        description: "For action='batch': when true, strips redundant ui_card, next_tools, and elicitation_hint fields from inner results.",
+        description: "Compact",
       },
     },
     required: ["action"],

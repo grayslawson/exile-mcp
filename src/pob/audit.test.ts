@@ -35,6 +35,56 @@ describe("poe2_pob_audit summary_table", () => {
     const b = mk('<PlayerStat stat="DeflectChance" value="23"/>');
     expect(b.summary_table?.raw.deflect_pct).toBe(23);
   });
+
+  it("computes conservative static_xml_baseline Life/ES/EHP when XML has no PlayerStat tags without fabricating DPS", () => {
+    const bareXml = `<PathOfBuilding2>
+      <Build level="90" className="Ranger" ascendClassName="Deadeye" />
+      <Tree activeSpec="1"><Spec treeVersion="0_2" nodes="1,2,3" /></Tree>
+      <Skills activeSkillSet="1"><SkillSet id="1"><Skill enabled="true" slot="Weapon 1" mainActiveSkill="1">
+        <Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemSpark" nameSpec="Spark" level="20" quality="20" />
+      </Skill></SkillSet></Skills>
+      <Items activeItemSet="1"><Item id="1">Rarity: RARE
+Test Bow
+Dualstring Bow
+Adds 20 to 40 Physical Damage</Item></Items>
+    </PathOfBuilding2>`;
+    const bareAudit = auditPobBuild(parsePobBuild(bareXml));
+    expect(bareAudit.stats.estimation_method).toBe("static_xml_baseline");
+    expect(bareAudit.stats.life).toBe(28 + 12 * 90);
+    expect(bareAudit.stats.es).toBe(0);
+    expect(bareAudit.stats.ehp).toBe(28 + 12 * 90);
+    expect(bareAudit.stats.dps).toBe(0);
+    expect(bareAudit.stats.dewatered_dps).toBeNull();
+    expect(bareAudit.summary_table?.raw.ehp).toBe(28 + 12 * 90);
+    expect(bareAudit.config_warnings?.some((w) => /static_xml_baseline/i.test(w) && /LuaJIT/i.test(w))).toBe(true);
+    expect(bareAudit.verdict).toMatch(/static_xml_baseline/i);
+
+    const gearedXml = `<PathOfBuilding2>
+      <Build level="80" className="Witch" ascendClassName="Stormweaver" />
+      <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="50459" /></Tree>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Test Robe
+Vile Robe
+Energy Shield: 350
+Implicits: 0
++80 to maximum Life
++120 to maximum Energy Shield
++25 to Strength
++30 to Intelligence</Item>
+        <ItemSet id="1">
+          <Slot name="Body Armour" itemId="1"/>
+        </ItemSet>
+      </Items>
+    </PathOfBuilding2>`;
+    const gearedAudit = auditPobBuild(parsePobBuild(gearedXml));
+    expect(gearedAudit.stats.estimation_method).toBe("static_xml_baseline");
+    // Base Life (28 + 12 * 80 = 988) + 80 flat Life + 25*2 from Str = 1118; header ES = 350 (no double count).
+    expect(gearedAudit.stats.life).toBe(1118);
+    expect(gearedAudit.stats.es).toBe(350);
+    expect(gearedAudit.stats.ehp).toBe(1468);
+    expect(gearedAudit.stats.dps).toBe(0);
+  });
 });
 
 describe("poe2_pob_audit high-signal PoE2 1.0 bottlenecks", () => {

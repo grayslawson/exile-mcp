@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { lruGet, lruSet } from "../net/httpLimits.js";
 import type { ModPoolSpec } from "../types.js";
 
 export interface BundledModPoolPack {
@@ -22,6 +23,8 @@ interface IndexedPack {
 }
 
 const packCache = new Map<string, IndexedPack>();
+const resolveMemoCache = new Map<string, ModPoolSpec | null>();
+const MAX_RESOLVE_MEMO_ENTRIES = 512;
 let resolvedDefaultPackPath: string | null = null;
 
 const BUNDLED_PACK_PATH = fileURLToPath(new URL("../../data/mod-pools-1.0.json.gz", import.meta.url));
@@ -34,6 +37,7 @@ export function getUserDataDir(): string {
 /** Clears the in-memory mod-pool cache (e.g. after `exile-mcp update-data` writes a hotfix pack). */
 export function clearModPoolCache(): void {
   packCache.clear();
+  resolveMemoCache.clear();
   resolvedDefaultPackPath = null;
 }
 
@@ -91,7 +95,7 @@ function loadPack(dataPath?: string): IndexedPack {
     baseByLower.set(baseName.toLowerCase(), cls);
   }
   const basesByLen = [...baseByLower.entries()]
-    .filter(([baseName]) => baseName.length >= 6)
+    .filter(([baseName]) => baseName.length >= 6 && baseName.includes(" "))
     .sort((a, b) => b[0].length - a[0].length);
   const classesByLen = classKeys
     .map((cls) => {
@@ -131,31 +135,58 @@ function stripVariantSuffix(cls: string): string {
   return cls.replace(/\s*\([^)]*\)\s*$/, "").trim().toLowerCase();
 }
 
-function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function isWordChar(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) || // 0-9
+    (code >= 65 && code <= 90) || // A-Z
+    (code >= 97 && code <= 122) // a-z
+  );
 }
 
+/** Fast allocation-free word-boundary substring check (both inputs already lowercased). */
 function hasWord(hay: string, word: string): boolean {
-  if (!hay.includes(word)) return false;
-  return new RegExp(`(?:^|[^a-z0-9])${escapeRe(word)}(?:$|[^a-z0-9])`, "i").test(hay);
+  const wLen = word.length;
+  if (wLen === 0 || hay.length < wLen) return false;
+  let from = 0;
+  while (from <= hay.length - wLen) {
+    const idx = hay.indexOf(word, from);
+    if (idx === -1) return false;
+    const beforeOk = idx === 0 || !isWordChar(hay.charCodeAt(idx - 1));
+    const afterIdx = idx + wLen;
+    const afterOk = afterIdx === hay.length || !isWordChar(hay.charCodeAt(afterIdx));
+    if (beforeOk && afterOk) return true;
+    from = idx + 1;
+  }
+  return false;
 }
+
+const DEFENSE_TOKEN_STRIP_RE =
+  /(?:^|[\s/,-]+)(?:ar|arm|armour|armor|str|ev|eva|evasion|dex|es|energy\s+shield|int)(?=$|[\s/,-]+)/gi;
 
 /**
  * Extracts PoE2 armor defense variant tag from player shorthand such as:
  * "ES Helmet" -> "(int)", "EV/ES Boots" -> "(dex/int)", "AR/ES Body Armour" -> "(str/int)".
+ * Also returns the remaining class text with leading/trailing defense tokens stripped so
+ * arbitrary unknown names like "Voidforged ES Ring" fail closed.
  */
-function detectDefenseVariant(q: string): string | null {
+function parseDefenseVariantQuery(q: string): { variant: string; remainder: string } | null {
   // Strip "body armour"/"body armor" so "ES Body Armour" does not falsely trigger STR ("armour")
-  const stripped = q.replace(/\bbody\s*armou?r(?:s)?\b/gi, " ");
-  const hasStr = /(?:^|[^a-z])(?:ar|arm|armour|armor|str)(?:$|[^a-z])/i.test(stripped);
-  const hasDex = /(?:^|[^a-z])(?:ev|eva|evasion|dex)(?:$|[^a-z])/i.test(stripped);
-  const hasInt = /(?:^|[^a-z])(?:es|energy\s+shield|int)(?:$|[^a-z])/i.test(stripped);
+  const bodyMarker = "\u0000body_armour\u0000";
+  const masked = q.replace(/\bbody\s*armou?r(?:s)?\b/gi, bodyMarker);
+  const hasStr = hasWord(masked, "ar") || hasWord(masked, "arm") || hasWord(masked, "armour") || hasWord(masked, "armor") || hasWord(masked, "str");
+  const hasDex = hasWord(masked, "ev") || hasWord(masked, "eva") || hasWord(masked, "evasion") || hasWord(masked, "dex");
+  const hasInt = hasWord(masked, "es") || hasWord(masked, "int") || masked.includes("energy shield");
   const parts: string[] = [];
   if (hasStr) parts.push("str");
   if (hasDex) parts.push("dex");
   if (hasInt) parts.push("int");
   if (parts.length === 0) return null;
-  return `(${parts.join("/")})`;
+  const remainder = masked
+    .replace(DEFENSE_TOKEN_STRIP_RE, " ")
+    .replaceAll(bodyMarker, "body armour")
+    .replace(/\s+/g, " ")
+    .trim();
+  return { variant: `(${parts.join("/")})`, remainder };
 }
 
 /** Pre-1.0 base names -> 1.0 names, so old items still resolve (PoB2 0.26.0 Data/RenamedBases_1_0.lua). */
@@ -228,46 +259,133 @@ function lookupClassWithShieldAlias(pack: IndexedPack, keyLower: string): ModPoo
   return null;
 }
 
-/** Common player shorthand aliases for PoE2 base item classes. */
-const PLAYER_CLASS_ALIASES: Array<[RegExp, string]> = [
-  [/\b(?:tiara|circlet|crown)\b/i, "helmets (int)"],
-  [/\bfocus\b|\bfoci\b/i, "foci"],
-  [/\bquarterstaff\b|\bquarterstaves\b|\bqstaff\b/i, "quarterstaves"],
-  [/\bcrossbow(?:s)?\b|\bxbow\b/i, "crossbows"],
-  [/\bbody\s*armou?r(?:s)?\b|\bchest(?:\s*piece)?\b|\bvestment\b|\brobe\b|\bregalia\b|\bjacket\b|\bcoat\b|\bplate\b/i, "body armours"],
-  [/\bhelmet(?:s)?\b|\bhelm(?:s)?\b|\bmask\b|\bhood\b|\bgreathelm\b/i, "helmets"],
-  [/\bglove(?:s)?\b|\bgauntlet(?:s)?\b|\bbracer(?:s)?\b|\bwrap(?:s)?\b|\bmitt(?:s)?\b/i, "gloves"],
-  [/\bboot(?:s)?\b|\bgreave(?:s)?\b|\bsandal(?:s)?\b|\bslipper(?:s)?\b|\bsabaton(?:s)?\b/i, "boots"],
-  [/\btower\s+shield(?:s)?\b/i, "shields (str)"],
-  [/\bcrest\s+shield(?:s)?\b/i, "shields (str/int)"],
-  [/\btarge(?:s)?\b/i, "shields (str/dex)"],
-  [/\bbuckler(?:s)?\b/i, "bucklers"],
-  [/\bshield(?:s)?\b/i, "shields (str)"],
-  [/\bsceptre(?:s)?\b|\bscepter(?:s)?\b/i, "sceptres"],
-  [/\bwand(?:s)?\b/i, "wands"],
-  [/\bstaff\b|\bstaves\b/i, "staves"],
-  [/\bbow(?:s)?\b/i, "bows"],
-  [/\bquiver(?:s)?\b/i, "quivers"],
-  [/\bamulet(?:s)?\b/i, "amulets"],
-  [/\bring(?:s)?\b/i, "rings"],
-  [/\bbelt(?:s)?\b|\bsash\b/i, "belts"],
-  [/\b(?:dagger(?:s)?|knife|knives|dirk|kris|cinquedea)\b/i, "daggers"],
-  [/\bspear(?:s)?\b/i, "spears"],
-  [/\b(?:two[\s-]?hand\s+sword(?:s)?|2h\s+sword(?:s)?|greatsword(?:s)?|greatblade(?:s)?|claymore(?:s)?|longsword(?:s)?)\b/i, "two hand swords"],
-  [/\b(?:one[\s-]?hand\s+sword(?:s)?|1h\s+sword(?:s)?|shortsword(?:s)?|broadsword(?:s)?|cutlass(?:es)?|falchion(?:s)?|sword(?:s)?)\b/i, "one hand swords"],
-  [/\bclaw(?:s)?\b/i, "claws"],
-  [/\bflail(?:s)?\b/i, "flails"],
-  [/\btrap(?:s)?\b/i, "traps"],
-  [/\babyss(?:\s+precursor)?\s+tablet(?:s)?\b/i, "abyss tablet"],
-  [/\bbreach(?:\s+precursor)?\s+tablet(?:s)?\b/i, "breach tablet"],
-  [/\bdelirium(?:\s+precursor)?\s+tablet(?:s)?\b/i, "delirium tablet"],
-  [/\bexpedition(?:\s+precursor)?\s+tablet(?:s)?\b/i, "expedition tablet"],
-  [/\birradiated(?:\s+precursor)?\s+tablet(?:s)?\b/i, "irradiated tablet"],
-  [/\boverseer(?:\s+precursor)?\s+tablet(?:s)?\b/i, "overseer tablet"],
-  [/\britual(?:\s+precursor)?\s+tablet(?:s)?\b/i, "ritual tablet"],
-  [/\btemple(?:\s+precursor)?\s+tablet(?:s)?\b/i, "temple tablet"],
-  [/\bwaystone(?:s)?\b/i, "waystones (high)"],
-];
+/** Exact canonical class/shorthand aliases for PoE2 base item classes (anchored — never matches arbitrary invented names). */
+const EXACT_PLAYER_CLASS_ALIASES: Record<string, string> = {
+  tiara: "helmets (int)",
+  circlet: "helmets (int)",
+  crown: "helmets (int)",
+  focus: "foci",
+  foci: "foci",
+  quarterstaff: "quarterstaves",
+  quarterstaves: "quarterstaves",
+  qstaff: "quarterstaves",
+  crossbow: "crossbows",
+  crossbows: "crossbows",
+  xbow: "crossbows",
+  "body armour": "body armours",
+  "body armours": "body armours",
+  "body armor": "body armours",
+  "body armors": "body armours",
+  chest: "body armours",
+  chestpiece: "body armours",
+  "chest piece": "body armours",
+  helmet: "helmets",
+  helmets: "helmets",
+  helm: "helmets",
+  helms: "helmets",
+  glove: "gloves",
+  gloves: "gloves",
+  boot: "boots",
+  boots: "boots",
+  "tower shield": "shields (str)",
+  "tower shields": "shields (str)",
+  "crest shield": "shields (str/int)",
+  "crest shields": "shields (str/int)",
+  targe: "shields (str/dex)",
+  targes: "shields (str/dex)",
+  buckler: "bucklers",
+  bucklers: "bucklers",
+  shield: "shields (str)",
+  shields: "shields (str)",
+  sceptre: "sceptres",
+  sceptres: "sceptres",
+  scepter: "sceptres",
+  scepters: "sceptres",
+  wand: "wands",
+  wands: "wands",
+  staff: "staves",
+  staves: "staves",
+  bow: "bows",
+  bows: "bows",
+  quiver: "quivers",
+  quivers: "quivers",
+  amulet: "amulets",
+  amulets: "amulets",
+  ring: "rings",
+  rings: "rings",
+  belt: "belts",
+  belts: "belts",
+  dagger: "daggers",
+  daggers: "daggers",
+  spear: "spears",
+  spears: "spears",
+  "two hand sword": "two hand swords",
+  "two hand swords": "two hand swords",
+  "two-hand sword": "two hand swords",
+  "two-hand swords": "two hand swords",
+  "2h sword": "two hand swords",
+  "2h swords": "two hand swords",
+  "one hand sword": "one hand swords",
+  "one hand swords": "one hand swords",
+  "one-hand sword": "one hand swords",
+  "one-hand swords": "one hand swords",
+  "1h sword": "one hand swords",
+  "1h swords": "one hand swords",
+  sword: "one hand swords",
+  swords: "one hand swords",
+  "two hand axe": "two hand axes",
+  "two hand axes": "two hand axes",
+  "one hand axe": "one hand axes",
+  "one hand axes": "one hand axes",
+  axe: "one hand axes",
+  axes: "one hand axes",
+  "two hand mace": "two hand maces",
+  "two hand maces": "two hand maces",
+  "one hand mace": "one hand maces",
+  "one hand maces": "one hand maces",
+  mace: "one hand maces",
+  maces: "one hand maces",
+  claw: "claws",
+  claws: "claws",
+  flail: "flails",
+  flails: "flails",
+  talisman: "talismans",
+  talismans: "talismans",
+  trap: "traps",
+  traps: "traps",
+  "trap tool": "traps",
+  "trap tools": "traps",
+  "abyss precursor tablet": "abyss tablet",
+  "abyss tablet": "abyss tablet",
+  "abyss tablets": "abyss tablet",
+  "breach precursor tablet": "breach tablet",
+  "breach tablet": "breach tablet",
+  "breach tablets": "breach tablet",
+  "delirium precursor tablet": "delirium tablet",
+  "delirium tablet": "delirium tablet",
+  "delirium tablets": "delirium tablet",
+  "expedition precursor tablet": "expedition tablet",
+  "expedition tablet": "expedition tablet",
+  "expedition tablets": "expedition tablet",
+  "irradiated precursor tablet": "irradiated tablet",
+  "irradiated tablet": "irradiated tablet",
+  "irradiated tablets": "irradiated tablet",
+  "overseer precursor tablet": "overseer tablet",
+  "overseer tablet": "overseer tablet",
+  "overseer tablets": "overseer tablet",
+  "ritual precursor tablet": "ritual tablet",
+  "ritual tablet": "ritual tablet",
+  "ritual tablets": "ritual tablet",
+  "temple precursor tablet": "temple tablet",
+  "temple tablet": "temple tablet",
+  "temple tablets": "temple tablet",
+  waystone: "waystones (high)",
+  waystones: "waystones (high)",
+};
+
+const RENAMED_TABLET_ALIASES = Object.entries(RENAMED_BASE_ALIASES)
+  .filter(([alias]) => alias.endsWith(" precursor tablet"))
+  .sort((a, b) => b[0].length - a[0].length);
 
 /**
  * Resolves a bundled PoE2 1.0 mod pool by item class, base name, or player shorthand
@@ -320,12 +438,21 @@ export function localizeItemClass(raw: string): string {
   return LOCALIZED_ITEM_CLASS_ALIASES[lowered] ?? LOCALIZED_ITEM_CLASS_ALIASES[trimmed] ?? trimmed;
 }
 
-export function resolveBundledModPool(baseOrClass: string, dataPath?: string): ModPoolSpec | null {
-  const rawQ = localizeItemClass(baseOrClass).trim().toLowerCase();
-  if (!rawQ) return null;
+function resolveExactAliasTarget(pack: IndexedPack, target: string, variant?: string): ModPoolSpec | null {
+  if (variant && !target.includes("(")) {
+    const withVariant = lookupClassWithShieldAlias(pack, `${target} ${variant}`);
+    if (withVariant) return withVariant;
+  }
+  const direct = lookupClassWithShieldAlias(pack, target);
+  if (direct) return direct;
+  const baseVariant = pack.classByLower.get(`${target} (base)`);
+  if (baseVariant) return pack.raw.classes[baseVariant] ?? null;
+  const firstPrefix = pack.classKeys.find((k) => stripVariantSuffix(k) === target);
+  if (firstPrefix) return pack.raw.classes[firstPrefix] ?? null;
+  return null;
+}
 
-  const pack = loadPack(dataPath);
-
+function resolveBundledModPoolUncached(rawQ: string, pack: IndexedPack): ModPoolSpec | null {
   // 1. Exact case-insensitive class match (including bidirectional Shield 3-way split aliases)
   const exactPool = lookupClassWithShieldAlias(pack, rawQ);
   if (exactPool) return exactPool;
@@ -337,10 +464,12 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
   }
 
   // 2b. Strip deprecated EA / magic quality prefixes (e.g. "Expert Dualstring Bow", "Superior Breach Ring")
+  // and magic "of ..." suffixes (e.g. "Swift Intrepid Gloves of the Lynx")
   const cleaned = rawQ
     .replace(/^(?:expert|advanced|exceptional|superior|corrupted|sanctified)\s+/i, "")
     .replace(/\s+of\s+.+$/i, "")
     .trim();
+  const lookupKey = cleaned || rawQ;
   if (cleaned && cleaned !== rawQ) {
     const cleanPool = lookupClassWithShieldAlias(pack, cleaned);
     if (cleanPool) return cleanPool;
@@ -351,81 +480,90 @@ export function resolveBundledModPool(baseOrClass: string, dataPath?: string): M
   }
 
   // 2b2. PoE2 1.0.0 base item renames (e.g. "Bladed Spear" <- "Sword Spear")
-  const renamedTarget = RENAMED_BASE_ALIASES[cleaned || rawQ];
+  const renamedTarget = RENAMED_BASE_ALIASES[lookupKey];
   if (renamedTarget) {
     const renamedCls = pack.baseByLower.get(renamedTarget);
     if (renamedCls) return pack.raw.classes[renamedCls] ?? null;
   }
 
-  // 2c. Exact base item name contained as whole words inside magic item name (e.g. "Swift Intrepid Gloves of the Lynx")
+  // 2b3. Multi-word legacy precursor tablet names inside magic tablet titles (e.g. "rich ritual precursor tablet of the omen")
+  for (const [legacyAlias, canonical] of RENAMED_TABLET_ALIASES) {
+    if (hasWord(lookupKey, legacyAlias)) {
+      const targetCls = pack.baseByLower.get(canonical) ?? pack.classByLower.get(canonical);
+      if (targetCls) return pack.raw.classes[targetCls] ?? null;
+    }
+  }
+
+  // 2c. Exact MULTI-WORD base item name contained as whole words inside magic item name (e.g. "Swift Intrepid Gloves of the Lynx").
+  // Restricting to multi-word bases prevents invented two-word names like "Zephyrite Greatsword" from matching 1-word "Greatsword".
   for (const [baseName, cls] of pack.basesByLen) {
     if (hasWord(rawQ, baseName)) {
       return pack.raw.classes[cls] ?? null;
     }
   }
 
-  // 3. Defense-variant + armour class shorthand (e.g. "ES Helmet" -> "Helmets (INT)", "EV/ES Boots" -> "Boots (DEX/INT)")
-  const defVariant = detectDefenseVariant(rawQ);
-
-  // 4. Exact match ignoring plural/variant suffix
-  const qSing = singularize(cleaned || rawQ);
-  if (defVariant) {
+  // 3. Defense-variant + exact armour class shorthand (e.g. "ES Helmet" -> "Helmets (INT)", "EV/ES Boots" -> "Boots (DEX/INT)")
+  const defParsed = parseDefenseVariantQuery(lookupKey);
+  if (defParsed && defParsed.remainder) {
+    const remSing = singularize(defParsed.remainder);
     for (const cls of pack.classKeys) {
       const bare = stripVariantSuffix(cls);
       const bareSing = singularize(bare);
-      if ((hasWord(rawQ, bare) || hasWord(rawQ, bareSing) || bareSing === qSing) && cls.toLowerCase().endsWith(defVariant)) {
+      if ((bare === defParsed.remainder || bareSing === remSing) && cls.toLowerCase().endsWith(defParsed.variant)) {
         return pack.raw.classes[cls] ?? null;
       }
     }
-    if (hasWord(rawQ, "shield") || hasWord(rawQ, "shields")) {
-      const shieldPool = lookupClassWithShieldAlias(pack, `shields ${defVariant}`);
+    if (defParsed.remainder === "shield" || defParsed.remainder === "shields") {
+      const shieldPool = lookupClassWithShieldAlias(pack, `shields ${defParsed.variant}`);
       if (shieldPool) return shieldPool;
     }
+    const defAliasTarget = EXACT_PLAYER_CLASS_ALIASES[defParsed.remainder];
+    if (defAliasTarget) {
+      const pool = resolveExactAliasTarget(pack, defAliasTarget, defParsed.variant);
+      if (pool) return pool;
+    }
   }
+
+  // 4. Exact match ignoring plural/variant suffix (fail-closed: never substring-matches invented multi-word names)
+  const qSing = singularize(lookupKey);
   for (const cls of pack.classKeys) {
     const bare = stripVariantSuffix(cls);
     const bareSing = singularize(bare);
-    if ((bare === rawQ || bareSing === qSing) && cls.toLowerCase().includes("(base)")) {
+    if ((bare === lookupKey || bareSing === qSing) && cls.toLowerCase().includes("(base)")) {
       return pack.raw.classes[cls] ?? null;
     }
   }
   for (const cls of pack.classKeys) {
     const bare = stripVariantSuffix(cls);
     const bareSing = singularize(bare);
-    if (bare === rawQ || bareSing === qSing) {
+    if (bare === lookupKey || bareSing === qSing) {
       return pack.raw.classes[cls] ?? null;
     }
   }
 
-  // 5. Player alias table (e.g. "Focus" -> "Foci", "Tiara" -> "Helmets (INT)", "ES Body Armour" -> "Body Armours (INT)")
-  for (const [re, target] of PLAYER_CLASS_ALIASES) {
-    if (!re.test(rawQ)) continue;
-    if (defVariant && !target.includes("(")) {
-      const withVariant = lookupClassWithShieldAlias(pack, `${target} ${defVariant}`);
-      if (withVariant) return withVariant;
-    }
-    const direct = lookupClassWithShieldAlias(pack, target);
-    if (direct) return direct;
-    const baseVariant = pack.classByLower.get(`${target} (base)`);
-    if (baseVariant) return pack.raw.classes[baseVariant] ?? null;
-    const firstPrefix = pack.classKeys.find((k) => stripVariantSuffix(k) === target);
-    if (firstPrefix) return pack.raw.classes[firstPrefix] ?? null;
+  // 5. Exact player class alias table (e.g. "Focus" -> "Foci", "Tiara" -> "Helmets (INT)", "Ring" -> "Rings")
+  const aliasTarget = EXACT_PLAYER_CLASS_ALIASES[lookupKey];
+  if (aliasTarget) {
+    return resolveExactAliasTarget(pack, aliasTarget);
   }
 
-  // 6. Longest WORD-BOUNDARY match (prevents "Dualstring Bow" from matching "Rings"!)
-  for (const { cls, bare, bareSing, lower } of pack.classesByLen) {
-    if (bareSing.length < 3) continue;
-    if (hasWord(rawQ, bare) || hasWord(rawQ, bareSing)) {
-      if (defVariant && lower.endsWith(defVariant)) {
-        return pack.raw.classes[cls] ?? null;
-      }
-      if (lower.includes("(base)") || !pack.classByLower.has(`${bare} (base)`)) {
-        return pack.raw.classes[cls] ?? null;
-      }
-    }
-  }
-
+  // Fail closed: unknown / invented base names return null instead of fabricating odds from a substring class match.
   return null;
+}
+
+export function resolveBundledModPool(baseOrClass: string, dataPath?: string): ModPoolSpec | null {
+  const rawQ = localizeItemClass(baseOrClass).trim().toLowerCase();
+  if (!rawQ) return null;
+
+  const filePath = resolveDataFile(dataPath);
+  const memoKey = `${filePath}\0${rawQ}`;
+  const cached = lruGet(resolveMemoCache, memoKey);
+  if (cached !== undefined) return cached;
+
+  const pack = loadPack(dataPath);
+  const resolved = resolveBundledModPoolUncached(rawQ, pack);
+  lruSet(resolveMemoCache, memoKey, resolved, MAX_RESOLVE_MEMO_ENTRIES);
+  return resolved;
 }
 
 /**

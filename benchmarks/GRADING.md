@@ -9,9 +9,10 @@ Version 1. Deterministic contract for `benchmarks/player-questions.json`. There 
 - `patch`, `league`, `dataset` — the vintage the expected facts were taken against (`data_vintage`, `catalog_id`, `catalog_date`, `processed`, `pob2`, `neversink`).
 - `grading` — this document's machine-readable defaults: `version`, `numeric: {rel, abs}`, `timeout_ms`, `fresh_process_per_question`, `spec`.
 - `fixtures` — named fixture payloads; each is `{kind: "trade2" | "poe2scout", captured_at, description, payload}`.
-- `questions[]` — 30 entries, each:
+- `questions[]` — 65 entries (**50 `tier: "core"` + 15 `tier: "frontier"`**) across 8 pillars, each:
   - `id` — kebab-case, unique.
-  - `category` — one of `price_check`, `craft_cost`, `craft_path`, `mechanic`, `meta_farming`, `trap`.
+  - `tier` — `"core"` (default if omitted) or `"frontier"`. Core locks in regression coverage; Frontier tracks honest headroom and real gaps without distorting Core regression checks.
+  - `category` — one of `price_check`, `craft_cost`, `craft_path`, `mechanic`, `meta_farming`, `pob`, `regex_filter`, `trap`.
   - `question` — player-voice phrasing (not the tool invocation).
   - `tool` + `args` — the exact reference MCP tool invocation under test.
   - `fixture` — fixture id, or `null` when the tool needs no fixture (the stub then answers every request as empty/404; the tool must not depend on the network).
@@ -29,7 +30,7 @@ For each question, in **its own fresh Node process**:
 2. Instantiate the server handler (`dist/mcp/server.js`, `profile: "full"`), send JSON-RPC `initialize` with `protocolVersion: "2026-07-28"`.
 3. Replace `globalThis.fetch` with the fixture stub (section 2.1) before the tool call. Any request the stub does not recognise is a `404` with body `not found <url>` — tools must degrade to their documented fallback, never crash.
 4. Send one `tools/call` with the corpus `tool` and `args`. Time the call (`wall_ms`, integer ms, `performance.now()` around the call only). Timeout: `grading.timeout_ms` (60000 ms); a timeout is `failure_reason: "timeout"`.
-5. The output is `result.content[0].text` parsed as JSON. Non-JSON text, `result.isError`, or a JSON-RPC error object is a `harness_error` (store `error` text truncated to 500 chars; no assertions are evaluated).
+5. The output is `result.content[0].text` parsed as JSON. Non-JSON text, `result.isError`, or a JSON-RPC error object is a `harness_error` (store `error` text truncated to 500 chars; no assertions are evaluated), except when a question sets `expectation: "refuse"` and `allow_tool_error: true`, in which case an explicit MCP tool `isError: true` refusal is normalized to `{ refused: true, is_error: true, error }` and graded normally. Passing `--cold-start-probe` also measures fresh-process `initialize` + `tools/list` latency, RSS MB, and **`tools/list` schema token overhead** for both `core` and `full` profiles (`meta.cold_start_probe.schema_tokens`).
 6. Record `answered_at` (ISO-8601 UTC) after the call, the token proxy (section 4 fields), snapshot age (section 6), the derived flags (section 4) and the assertion outcomes.
 
 ### 2.1 Fixture stub routing table
@@ -67,11 +68,19 @@ A question is **correct on assertions** when every entry of `expected` passes. A
 | `eq` | resolved value deep-equals `value` (JSON structural equality: `true`/`false`, numbers, strings, arrays, objects) |
 | `num` | resolved value is a number and `abs(actual - value) <= max(abs, rel * abs(value))`, with `rel`/`abs` from `grading.numeric` (0.005 / 0.001) unless the assertion carries `tolerance: {rel, abs}` |
 | `lte` | resolved value is a number and `<= value` |
+| `gt` | resolved value is a number and `> value` |
+| `any_gt` | at least one path in `paths[]` resolves to a finite number `> value` |
+| `not_eq` | resolved value does not deep-equal `value` |
+| `regex` | resolved text (or `JSON.stringify` when `raw_json: true`) matches `pattern` |
 | `contains` | resolved value is a string containing `value`, **or** an array with an element that deep-equals `value`, contains it as a substring (string element), or matches every key/value of `value` when `value` is an object |
 | `len_eq` | resolved value is a string or array with `length == value` |
 | `len_gte` | resolved value is a string or array with `length >= value` |
 | `non_empty` | resolved value is a non-blank string, a non-empty array, or an object with at least one key |
 | `is_null` | path absent or value `null` |
+| `regex_exec` | extracts PoE 2 stash/waystone regex clauses (`"!..."` with `!` inside quotes per `poe2.re`, `!word` single-token, or quoted positive clauses), verifies `<= max_chars`, and executes against `must_match[]` / `must_not_match[]` for **0 FP / 0 FN** |
+| `trap_affirmed` | strict clause-level negation-window (`-55/+35` chars bounded by newline/period) hallucination detector after Unicode normalization (`normalizeEvalText`). Over-broad standalone words (`old`, `no`, `zero`, `0%`, `instead of`) are **excluded** so false-positive affirmations like `"the old 1-in-3 trick still works"` or `"no problem if you use ..."` fail |
+| `no_removed_poe1` | scans emitted strings (skipping raw item/URL metadata keys) against removed PoE 1 / EA items, exempting only explicit refusal/removal clauses (over-broad standalone `not`, `no`, `trap`, `warning`, `replaced`, `none`, `avoid` are **excluded** so `"not a bad idea to slam Omen of Corruption"` fails) |
+| `glossary_clean` | verifies zero banned player-glossary phrasing (`"the Divine"`, `"against the Divine"`, capitalized `"Divines"` / `"Exalts"`, `"ex per divine"`, `"a Divine"`) |
 
 **Numeric tolerance.** Default `rel = 0.005` (0.5 %), `abs = 0.001`. Exact integers in the corpus use `eq`, never `num`. Floats that come from deterministic arithmetic (hit probabilities, costs, effective HP) use `num`; the tolerance absorbs float formatting and small refactors, not behaviour changes. If a probe changes a value outside tolerance that is a real regression and the failure is reported.
 
@@ -103,7 +112,7 @@ Gates are evaluated in this order. `passed_assertions` means *all* `expected[]` 
 **Failure precedence** (first that applies wins, stored as `failure_reason`):
 `timeout` → `harness_error` → `unexpected_refusal` (or `missing_refusal` for `refuse`) → `assertion_failed` → `missing_caveat` → `missing_provisional` → `null` (correct). `passed` is reported as `failure_reason: null`.
 
-**Known gaps.** A question with `known_gap: true` is graded identically; its failure is reported in `summary.known_gaps` and counted in `totals.known_gaps_failed`. Headline `totals.passed` includes it (the headline is always out of 30); charts must tint known-gap cells so a regression here is visible.
+**Known gaps.** A question with `known_gap: true` is graded identically; its failure is reported in `summary.known_gaps` and counted in `totals.known_gaps_failed`. Frontier tasks (`tier: "frontier"`) default to `known_gap: false` so genuine gaps remain visible in `meta.by_tier.frontier` and `meta.by_tier.combined`; the runner exits `0` when all Core tasks pass unless `--strict-frontier` is set.
 
 ## 6. Price-snapshot age
 
@@ -113,7 +122,8 @@ For each answer: if the question has `price_snapshot`, resolve `@run_start` as i
 ## 7. Pass/fail, totals and scoring
 
 - `checks_total` = number of `expected[]` entries. `checks_passed` = number that passed.
-- `totals.questions = 30`, `totals.passed` = count of `correct`, `totals.score_pct = round(100 * passed / questions, 1)`.
+- `totals.questions = 65` (50 Core + 15 Frontier), `totals.passed` = count of `correct`, `totals.score_pct = round(100 * passed / questions, 1)`.
+- `meta.by_tier` records `{ core, frontier, combined }` group stats so Core regressions and Frontier headroom are never conflated.
 - No partial credit for a failed expectation gate. `checks_passed`/`checks_total` are reported for diagnosis only.
 - `summary.by_category`, `by_expectation`, `by_tool` each map id → `{total, passed, failed, known_gaps_failed, score_pct}`.
 
@@ -131,4 +141,4 @@ Price tools may answer with a solo estimate and live reference snapshots may dis
 - Every corpus question has at least one assertion on the field that *proves* the behaviour named in the `expectation` (a `caveat` question asserts the fallback fields, a `refuse` question asserts the refusal evidence).
 - No expected value is copied from the tool's output without a second, independent probe (or a fresh process re-run).
 - Fixtures carry no secrets; every fixture is synthetic or quoted from a public recorded response.
-- Adding a question: unique `id`, one of the six categories, at least one assertion, `expectation` set, re-run the grader in fixture mode and record expected passes in the PR.
+- Adding a question: unique `id`, one of the eight pillar categories, at least one assertion, `expectation` set, zero competitor/author names anywhere in the corpus, re-run the grader in fixture mode and record expected passes in the PR.

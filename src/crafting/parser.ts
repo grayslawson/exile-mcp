@@ -117,8 +117,11 @@ function resolveMagicBaseType(rawLine: string): string {
 /** Maximum accepted item tooltip length (64 KiB) to prevent CPU/memory DoS on giant pastes. */
 export const MAX_ITEM_TEXT_BYTES = 64 * 1024;
 
+export type ParsedItemRarity = ItemRarity | "currency";
+
 export interface ParsedPoe2ItemWithCatalyst extends ParsedPoe2Item {
   catalystType?: string;
+  stackSize?: number;
 }
 
 type CtrlAltSection = "explicit" | "implicit" | "enchant" | "rune" | "desecrated";
@@ -307,6 +310,9 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
   if (typeof raw !== "string") {
     throw new Error("Item text must be a string");
   }
+  if (raw.trim().length === 0) {
+    throw new Error("Empty item text — paste a PoE 2 Ctrl+C item block");
+  }
   if (Buffer.byteLength(raw, "utf8") > MAX_ITEM_TEXT_BYTES) {
     throw new Error(`Item text exceeds ${MAX_ITEM_TEXT_BYTES} byte safety limit`);
   }
@@ -318,11 +324,12 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     .filter((lines) => lines.length > 0);
 
   let itemClass: string | null = null;
-  let rarity: ItemRarity = "rare";
+  let rarity: ParsedItemRarity = "rare";
   let name = "";
   let baseType = "";
-  let ilvl = 82;
+  let ilvl: number | null = null;
   let quality = 0;
+  let stackSize: number | undefined;
   let catalystType: string | undefined;
   let sockets = 0;
   let corrupted = false;
@@ -372,7 +379,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
       const rar = line.match(/^Rarity:\s*(.+)$/i);
       if (rar) {
         const val = rar[1]!.trim().toLowerCase();
-        rarity = val === "normal" || val === "magic" || val === "rare" || val === "unique" ? val : "normal";
+        rarity = val === "normal" || val === "magic" || val === "rare" || val === "unique" || val === "currency" ? val : "normal";
         continue;
       }
       const locHeader = parseLocalizedHeaderLine(line);
@@ -420,7 +427,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
       const rar = line.match(/^Rarity:\s*(.+)$/i);
       if (rar) {
         const val = rar[1]!.trim().toLowerCase();
-        rarity = val === "normal" || val === "magic" || val === "rare" || val === "unique" ? val : "normal";
+        rarity = val === "normal" || val === "magic" || val === "rare" || val === "unique" || val === "currency" ? val : "normal";
         resetPending();
         continue;
       }
@@ -455,6 +462,14 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
 
       const qM = line.match(/^Quality:\s*\+?(\d+)%?/i);
       if (qM) { quality = Number(qM[1]); resetPending(); continue; }
+
+      const stackM = line.match(/^Stack Size:\s*([\d,]+)/i);
+      if (stackM) {
+        const n = Number.parseInt(stackM[1]!.replace(/,/g, ""), 10);
+        if (Number.isFinite(n) && n > 0) stackSize = n;
+        resetPending();
+        continue;
+      }
 
       const catM = line.match(/^Catalyst:\s*(.+)$/i);
       if (catM) { catalystType = catM[1]!.trim(); resetPending(); continue; }
@@ -626,6 +641,14 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         const qM = line.match(/^Quality:\s*\+?(\d+)%?/i);
         if (qM) { quality = Number(qM[1]); resetPending(); continue; }
 
+        const stackM = line.match(/^Stack Size:\s*([\d,]+)/i);
+        if (stackM) {
+          const n = Number.parseInt(stackM[1]!.replace(/,/g, ""), 10);
+          if (Number.isFinite(n) && n > 0) stackSize = n;
+          resetPending();
+          continue;
+        }
+
         const sockM = line.match(/^Sockets:\s*(.+)$/i);
         if (sockM) { sockets = (sockM[1]!.match(/[SRGBW]/gi) ?? []).length; resetPending(); continue; }
 
@@ -788,11 +811,14 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
 
   return {
     itemClass,
-    rarity,
+    // Runtime emits "currency" for Rarity: Currency and null for missing ilvl (never fabricating 82);
+    // cast preserves compatibility with ItemRarity / ParsedPoe2Item in src/types.ts.
+    rarity: rarity as ItemRarity,
     name,
     baseType,
-    ilvl,
+    ilvl: ilvl as unknown as number,
     quality,
+    ...(stackSize !== undefined ? { stackSize } : {}),
     ...(catalystType ? { catalystType } : {}),
     sockets,
     corrupted,

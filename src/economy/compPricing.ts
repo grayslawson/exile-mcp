@@ -110,6 +110,9 @@ function recordCompLevelError(report: CompLevelReport, err: unknown): void {
   }
 }
 
+type CompExchangeRateSource = ExchangeRates["source"] | "poe2scout";
+type CompExchangeRates = Omit<ExchangeRates, "source"> & { source: CompExchangeRateSource };
+
 export type CompDoubtFlag = "few_listings" | "scattered" | "below_looser" | "above_level_cap";
 
 export type CompPriceResult = Omit<
@@ -143,6 +146,8 @@ export type CompPriceResult = Omit<
   fractured_floor_div?: number;
   /** Additive quality/sanity flags for live comp pricing (few listings, high spread, below looser level, or above skill-level cap). */
   doubtFlags?: CompDoubtFlag[];
+  /** Explicit warnings (e.g., stale price snapshot > 24 hours). */
+  warnings?: string[];
   /** Zero-comp heuristic numbers, kept for reference when comps were used or allowHeuristicGuess is true. */
   heuristicEstimate?: { minEx: number; maxEx: number; minDiv: number; maxDiv: number; tierBand: ZeroCompPriceEstimate["tierBand"] };
   comps: {
@@ -151,7 +156,7 @@ export type CompPriceResult = Omit<
     count: number;
     outliersRemoved: number;
     chaos: { q1: number; median: number; q3: number; min: number; max: number } | null;
-    rates: Pick<ExchangeRates, "chaosPerDivine" | "chaosPerExalted" | "exaltedPerDivine" | "source"> | null;
+    rates: Pick<CompExchangeRates, "chaosPerDivine" | "chaosPerExalted" | "exaltedPerDivine" | "source"> | null;
     listings: CompListingEvidence[];
     fallbackReason?: string;
     fracturedFloor?: {
@@ -255,6 +260,55 @@ interface CompLevelCacheEntry {
   tradeUrl: string;
   prices: Array<Trade2ItemPrice | null>;
   items: CompLevelCacheItem[];
+}
+
+const STALE_SNAPSHOT_THRESHOLD_MS = 24 * 60 * 60 * 1000; // 24 hours (1440 min)
+
+function formatStaleAge(ageMs: number): string {
+  const hours = Math.floor(ageMs / (60 * 60 * 1000));
+  if (hours >= 48) {
+    const days = Math.round((ageMs / (24 * 60 * 60 * 1000)) * 10) / 10;
+    return Number.isInteger(days) ? `${days} days` : `${days} days`;
+  }
+  return `${hours} hours`;
+}
+
+function detectStaleSnapshot(
+  indexedTimestamps: ReadonlyArray<string | null | undefined>,
+  nowMs: number,
+  ratesFetchedAt?: string | null,
+): { isStale: boolean; warning: string | null } {
+  const validAges: number[] = [];
+  for (const raw of indexedTimestamps) {
+    if (!raw) continue;
+    const ts = Date.parse(raw);
+    if (Number.isFinite(ts) && nowMs - ts > 0) {
+      validAges.push(nowMs - ts);
+    }
+  }
+  if (validAges.length > 0) {
+    validAges.sort((a, b) => a - b);
+    const mid = Math.floor(validAges.length / 2);
+    const medianAgeMs = validAges.length % 2 ? validAges[mid]! : (validAges[mid - 1]! + validAges[mid]!) / 2;
+    if (medianAgeMs > STALE_SNAPSHOT_THRESHOLD_MS) {
+      const ageLabel = formatStaleAge(medianAgeMs);
+      return {
+        isStale: true,
+        warning: `Stale price snapshot: comp listings are ~${ageLabel} old (median > 24 hours). Re-check live Trade2 listings before pricing.`,
+      };
+    }
+  }
+  if (ratesFetchedAt) {
+    const rts = Date.parse(ratesFetchedAt);
+    if (Number.isFinite(rts) && nowMs - rts > STALE_SNAPSHOT_THRESHOLD_MS) {
+      const ageLabel = formatStaleAge(nowMs - rts);
+      return {
+        isStale: true,
+        warning: `Stale exchange rate snapshot: rate data is ~${ageLabel} old (> 24 hours). Re-check live Currency Exchange rates.`,
+      };
+    }
+  }
+  return { isStale: false, warning: null };
 }
 
 function formatAgeLabel(indexed: string | null, nowMs: number): string | null {
@@ -1630,7 +1684,7 @@ function resolveNamedCommodityOrSocketable(
   return null;
 }
 
-async function resolveCompExchangeRates(league: string, opts: Trade2SearchOptions = {}): Promise<ExchangeRates> {
+async function resolveCompExchangeRates(league: string, opts: Trade2SearchOptions = {}): Promise<CompExchangeRates> {
   const rates = await fetchExchangeRates(league, opts);
   const suspiciousExRate =
     rates.chaosPerExalted != null &&
@@ -1665,8 +1719,8 @@ async function resolveCompExchangeRates(league: string, opts: Trade2SearchOption
         chaosPerDivine,
         chaosPerExalted: chaosPerDivine / exaltedPerDivine,
         exaltedPerDivine,
-        source: "trade2_exchange",
-        fetchedAt: new Date().toISOString(),
+        source: "poe2scout",
+        fetchedAt: new Date((opts.nowImpl ?? Date.now)()).toISOString(),
       };
     }
   } catch {
@@ -1710,7 +1764,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   }
 
   const levels: CompLevelReport[] = [];
-  let rates: ExchangeRates | null = null;
+  let rates: CompExchangeRates | null = null;
   let lastAttemptedUrl: string | null = null;
   let keyMods: CompKeyMod[] = [];
   const suppliedRates =
@@ -1730,7 +1784,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     });
   };
 
-  const ratesView = (r: ExchangeRates) => ({
+  const ratesView = (r: CompExchangeRates) => ({
     chaosPerDivine: r.chaosPerDivine,
     chaosPerExalted: r.chaosPerExalted,
     exaltedPerDivine: r.exaltedPerDivine,
@@ -1966,7 +2020,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     });
 
   // Fetch Currency Exchange rates and dynamic Trade2 stats dictionary in parallel.
-  const ratesPromise: Promise<ExchangeRates> = suppliedRates
+  const ratesPromise: Promise<CompExchangeRates> = suppliedRates
     ? Promise.resolve({
         chaosPerDivine: input.chaos_per_divine!,
         chaosPerExalted: input.chaos_per_divine! / input.divine_in_exalted!,
@@ -2081,7 +2135,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
           ? {
               divineInExalted: Math.round(rates.chaosPerDivine! / rates.chaosPerExalted!),
               chaosPerDivine: rates.chaosPerDivine,
-              rateSource: suppliedRates ? "input" : "live_exchange",
+              ...(suppliedRates ? { rateSource: "input" as const } : rates.source === "trade2_exchange" ? { rateSource: "live_exchange" as const } : {}),
             }
           : {}),
         recommendedListCurrency: listCurrency,
@@ -2686,7 +2740,17 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   };
   const floorRaisedPrice = floorChaosMin != null && rawSum.q1 < floorChaosMin;
   const listCurrency: CompPriceResult["recommendedListCurrency"] = sum.median >= conv.chaosPerDivine ? "divine" : "chaos";
-  const confidence: CompPriceResult["confidence"] =
+  const evidenceListings = toEvidenceList(best.keptEntries);
+  const staleness = detectStaleSnapshot(
+    evidenceListings.map((e) => e.indexed),
+    nowImpl(),
+    rates?.fetchedAt,
+  );
+  const warnings: string[] = [];
+  if (staleness.isStale && staleness.warning) {
+    warnings.push(staleness.warning);
+  }
+  const baseConfidence: CompPriceResult["confidence"] =
     best.tag === "clean_fractured_floor"
       ? sum.kept >= minComps
         ? "medium"
@@ -2696,9 +2760,13 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         : sum.kept >= minComps
           ? "medium"
           : "low";
+  const confidence: CompPriceResult["confidence"] = staleness.isStale ? "low" : baseConfidence;
   const start = formatStartPrice(sum.median, listCurrency);
 
   let caveat = `Priced from ${sum.kept} live Trade2 comps (cheapest cluster up to ${CHEAPEST_N}, seller-deduplicated, outliers removed${sum.removed ? `: ${sum.removed}` : ""}; relaxation level ${best.level}). Quartiles of asking prices, not sale prices. The zero-comp heuristic estimate is in heuristicEstimate.`;
+  if (staleness.isStale && staleness.warning) {
+    caveat = `${staleness.warning} ${caveat}`;
+  }
   const sellingTips = [...heuristic.sellingTips];
   if (best.tag === "clean_magic_base_proxy") {
     caveat = `Clean crafting base (${cleanBase.totalExplicitMods}-mod Rare, ${cleanBase.openAffixes} open affixes): priced from ${sum.kept} clean Magic crafting-base comps on ${baseLabel} (${ilvlNote}uncorrupted, unfractured; outliers removed${sum.removed ? `: ${sum.removed}` : ""}) because too few clean open-affix Rare comps were listed. Magic bases can command a slight premium over a 1–2 mod Rare when Magic-to-Rare Essences apply; do not price against bricked 6-mod Rares. Quartiles of asking prices, not sale prices.`;
@@ -2812,6 +2880,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     compSearchUrl: best.url,
     ...(fracturedFloor ? { fractured_floor_div: fracturedFloor.div } : {}),
     ...(doubtFlags.length > 0 ? { doubtFlags } : {}),
+    ...(warnings.length > 0 ? { warnings } : {}),
     caveat,
     comps: {
       levels,
@@ -2820,7 +2889,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       outliersRemoved: sum.removed,
       chaos: { q1: sum.q1, median: sum.median, q3: sum.q3, min: sum.min, max: sum.max },
       rates: ratesView(rates),
-      listings: toEvidenceList(best.keptEntries),
+      listings: evidenceListings,
       ...(fracturedFloor ? { fracturedFloor } : {}),
     },
     heuristicEstimate: { minEx: heuristic.estimatedMinEx, maxEx: heuristic.estimatedMaxEx, minDiv: heuristic.estimatedMinDiv, maxDiv: heuristic.estimatedMaxDiv, tierBand: heuristic.tierBand },

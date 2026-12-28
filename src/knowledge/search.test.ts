@@ -440,6 +440,34 @@ describe("knowledge search & explainMechanic", () => {
       );
     });
 
+    it("routes canonical 1.0.1 defence, ailment threshold, trigger energy & resistance penalty queries accurately", () => {
+      const armour = explainMechanic("how does armour formula work against big hits?");
+      expect(armour.matched?.id).toBe("armour-formula-mitigation");
+      expect(armour.matched?.id).not.toBe("crit-jewels-gloves-armour-overhaul-1-0");
+      expect(explainMechanic("how does armor formula work against big hits?").matched?.id).toBe(
+        "armour-formula-mitigation",
+      );
+
+      const threshold = explainMechanic("how does elemental ailment threshold work?");
+      expect(threshold.matched?.id).toBe("elemental-ailment-threshold");
+      expect(threshold.matched?.id).not.toBe("bleed-ailment-scaling");
+      expect(threshold.matched?.id).not.toBe("ailments-exposure-atlas-1-0");
+
+      const trigger = explainMechanic("how does cast on freeze trigger energy work?");
+      expect(trigger.matched?.id).toBe("cast-on-elemental-ailment-trigger-energy");
+      expect(trigger.matched?.id).not.toBe("skills-totems-minions-qol-1-0");
+      expect(explainMechanic("how does cast on shock work?").matched?.id).toBe(
+        "cast-on-elemental-ailment-trigger-energy",
+      );
+      expect(explainMechanic("how does cast on ignite work?").matched?.id).toBe(
+        "cast-on-elemental-ailment-trigger-energy",
+      );
+
+      const resPenalty = explainMechanic("how much elemental resistance penalty do you get in endgame maps?");
+      expect(resPenalty.matched?.id).toBe("endgame-map-resistance-penalty");
+      expect(searchKnowledge("map res penalty 135%").results[0]?.id).toBe("endgame-map-resistance-penalty");
+    });
+
     it("rejects empty and whitespace-only queries with a validation error", () => {
       for (const q of ["", "   ", "\t\n"]) {
         expect(() => searchKnowledge(q)).toThrow(KnowledgeQueryError);

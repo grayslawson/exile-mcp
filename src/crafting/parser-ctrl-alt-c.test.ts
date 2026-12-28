@@ -218,9 +218,27 @@ and not consuming this Omen`;
 
     const parsed = parsePoe2Item(omenRaw);
     expect(parsed.itemClass).toBe("Omen");
-    expect(parsed.rarity).toBe("normal");
+    expect(parsed.rarity).toBe("currency");
+    expect(parsed.ilvl).toBeNull();
+    expect(parsed.stackSize).toBe(1);
     expect(parsed.name).toBe("Omen of Gambling");
     expect(parsed.baseType).toBe("Omen of Gambling");
+
+    const divRaw = `Item Class: Stackable Currency
+Rarity: Currency
+Divine Orb
+--------
+Stack Size: 5/20
+--------
+Randomises the values of the random modifiers on an item`;
+    const parsedDiv = parsePoe2Item(divRaw);
+    expect(parsedDiv.rarity).toBe("currency");
+    expect(parsedDiv.ilvl).toBeNull();
+    expect(parsedDiv.stackSize).toBe(5);
+    expect(parsedDiv.baseType).toBe("Divine Orb");
+
+    expect(() => parsePoe2Item("")).toThrow(/Empty item text/);
+    expect(() => parsePoe2Item("   \n\t  ")).toThrow(/Empty item text/);
 
     const gemRaw = `Item Class: Skill Gems
 Rarity: Gem
@@ -229,6 +247,7 @@ Spark
 Level: 20`;
     const parsedGem = parsePoe2Item(gemRaw);
     expect(parsedGem.rarity).toBe("normal");
+    expect(parsedGem.ilvl).toBeNull();
     expect(parsedGem.name).toBe("Spark");
     expect(parsedGem.baseType).toBe("Spark");
   });

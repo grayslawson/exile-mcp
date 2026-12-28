@@ -22,6 +22,7 @@ const CATALOG_PATH = resolve(ROOT, "data", "live-catalog-1.0.json");
 const DEFAULT_OUT = resolve(ROOT, "website", "public", "data", "live-prices.json");
 const DEFAULT_LEAGUE = "Conquerors of Wraeclast";
 const DEFAULT_PATCH = "1.0.1";
+const DEFAULT_EX_PER_DIV = 266;
 const USER_AGENT = "exile-mcp-site-builder/1.0 (+https://exilemcp.com)";
 const FETCH_TIMEOUT_MS = 8000;
 
@@ -31,7 +32,7 @@ const FETCH_TIMEOUT_MS = 8000;
  */
 const TRACKED_ITEMS = [
   // Core currency
-  { name: "Divine Orb", category: "currency", fallbackEx: 120 },
+  { name: "Divine Orb", category: "currency", fallbackEx: DEFAULT_EX_PER_DIV },
   { name: "Exalted Orb", category: "currency", fallbackEx: 1 },
   { name: "Chaos Orb", category: "currency", fallbackEx: 14 },
   { name: "Orb of Annulment", category: "currency", fallbackEx: 60 },
@@ -187,7 +188,7 @@ async function main() {
   }
 
   const divLive = liveByName.get("Divine Orb");
-  const exPerDiv = roundPrice(typeof divLive === "number" && divLive > 0 ? divLive : 120);
+  const exPerDiv = roundPrice(typeof divLive === "number" && divLive > 0 ? divLive : DEFAULT_EX_PER_DIV);
 
   const prices = {};
   const skipped = [];
