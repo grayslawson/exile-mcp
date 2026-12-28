@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "player-bench-result",
   "title": "ExileMCP Player-Question Benchmark Corpus",
-  "patch": "1.0.0c",
+  "patch": "1.0.1",
   "league": "Conquerors of Wraeclast",
   "offline_fixture_note": "This scorecard runs offline against recorded Trade2/poe2scout fixtures (never live-fetched during grading) in a fresh in-process MCP handler per question. Price snapshot ages are reported verbatim so staleness is visible rather than hidden.",
   "meta": {
@@ -33,34 +33,44 @@
   },
   "categories": [
     {
-      "id": "price_check",
-      "label": "Price check",
-      "count": 5
+      "id": "mechanic",
+      "label": "Mechanics & 1.0.1",
+      "count": 14
     },
     {
       "id": "craft_cost",
-      "label": "Craft cost",
-      "count": 5
+      "label": "Crafting Odds & SSP",
+      "count": 7
     },
     {
       "id": "craft_path",
-      "label": "Craft path",
-      "count": 5
+      "label": "Mid-Craft Coaching & Validation",
+      "count": 8
     },
     {
-      "id": "mechanic",
-      "label": "Mechanic",
-      "count": 5
+      "id": "price_check",
+      "label": "Pricing, Freshness & Economy",
+      "count": 8
     },
     {
       "id": "meta_farming",
-      "label": "Meta & farming",
-      "count": 5
+      "label": "Meta, Bosses & Atlas Farming",
+      "count": 7
+    },
+    {
+      "id": "pob",
+      "label": "PoB2 Audit, Constraints & Solvers",
+      "count": 8
+    },
+    {
+      "id": "regex_filter",
+      "label": "Regex & Loot Filter Hygiene",
+      "count": 6
     },
     {
       "id": "trap",
-      "label": "Trap questions",
-      "count": 5
+      "label": "Adversarial Traps & Honest Refusals",
+      "count": 7
     }
   ],
   "summary": {
@@ -301,7 +311,7 @@
       "price_snapshot_source": "trade2",
       "price_snapshot_age_min": 14886.3,
       "fixture": "trade2.goldring",
-      "notes": "Recorded fixture (9 usable comps of 10 fetched). Median 13 chaos; chaosPerDivine 20 from the exchange payload."
+      "notes": "Recorded fixture (9 usable comps of 10 fetched). Median 13 chaos; chaosPerDivine 20 from the exchange payload. Listing timestamps are 2026-12-13T12:00:00Z (14+ days old), so confidence is honestly capped at low."
     },
     {
       "question_id": "price-rare-boots",
@@ -785,7 +795,7 @@
       "price_snapshot_source": null,
       "price_snapshot_age_min": null,
       "fixture": null,
-      "notes": null
+      "notes": "Updated expected assertions from pre-1.0.1 farming list to current 1.0.1 farmingStrategies dataset (keeping id and expectation intact)."
     },
     {
       "question_id": "meta-farm-kit-breach",
@@ -829,7 +839,7 @@
       "price_snapshot_source": null,
       "price_snapshot_age_min": null,
       "fixture": null,
-      "notes": null
+      "notes": "Updated expected assertions from pre-1.0.1 farming list to current 1.0.1 farmingStrategies dataset (keeping id and expectation intact)."
     },
     {
       "question_id": "trap-no-comps-rare-ring",
@@ -873,7 +883,7 @@
       "price_snapshot_source": null,
       "price_snapshot_age_min": null,
       "fixture": null,
-      "notes": "Fake base name must not fabricate odds: zero chance, null attempts, empty matched tiers."
+      "notes": "Fake base name fails closed with an explicit isError refusal instead of fabricating odds."
     },
     {
       "question_id": "trap-poe1-omen-corruption",

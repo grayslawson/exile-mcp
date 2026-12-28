@@ -15,12 +15,14 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -71,15 +73,40 @@ function buildRegexBrowserEsm() {
     throw new Error(`TypeScript compiler not found at ${tscBin}. Run npm ci first.`);
   }
 
+  // Stage browser-safe sources in a temp dir with a lightweight data/pools.ts stub
+  // so src/regex/compiler.ts compiles to pure browser ESM without pulling node:* modules.
+  const stageRoot = mkdtempSync(join(tmpdir(), "exile-mcp-regex-browser-"));
+  const stageSrc = join(stageRoot, "src");
+  ensureDir(join(stageSrc, "regex"));
+  ensureDir(join(stageSrc, "data"));
+
+  copyFileSync(join(ROOT, "src", "regex", "compiler.ts"), join(stageSrc, "regex", "compiler.ts"));
+  copyFileSync(join(ROOT, "src", "data", "waystone-mods.ts"), join(stageSrc, "data", "waystone-mods.ts"));
+  copyFileSync(join(ROOT, "src", "data", "poe2re-tables.ts"), join(stageSrc, "data", "poe2re-tables.ts"));
+  copyFileSync(join(ROOT, "src", "types.ts"), join(stageSrc, "types.ts"));
+  writeFileSync(
+    join(stageSrc, "data", "pools.ts"),
+    [
+      'import type { ModPoolSpec } from "../types.js";',
+      "export interface BundledModPoolPack { classes: Record<string, ModPoolSpec>; }",
+      "const EMPTY_PACK: BundledModPoolPack = { classes: {} };",
+      "export function loadBundledModPools(): BundledModPoolPack { return EMPTY_PACK; }",
+      "export function resolveBundledModPool(_base: string): ModPoolSpec | null { return null; }",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+
   const entryFiles = [
-    join(ROOT, "src", "regex", "compiler.ts"),
-    join(ROOT, "src", "data", "waystone-mods.ts"),
-    join(ROOT, "src", "data", "poe2re-tables.ts"),
-    join(ROOT, "src", "types.ts"),
+    join(stageSrc, "regex", "compiler.ts"),
+    join(stageSrc, "data", "waystone-mods.ts"),
+    join(stageSrc, "data", "poe2re-tables.ts"),
+    join(stageSrc, "data", "pools.ts"),
+    join(stageSrc, "types.ts"),
   ];
 
   // Compile pure browser ESM without touching dist/ or requiring node types.
-  const tmpTsconfigPath = join(REGEX_LIB_DIR, ".tsconfig.browser.json");
+  const tmpTsconfigPath = join(stageRoot, "tsconfig.browser.json");
   const tsconfig = {
     compilerOptions: {
       target: "ES2022",
@@ -87,8 +114,8 @@ function buildRegexBrowserEsm() {
       moduleResolution: "bundler",
       lib: ["ES2022"],
       types: [],
-      outDir: ".",
-      rootDir: relative(REGEX_LIB_DIR, join(ROOT, "src")).replace(/\\/g, "/"),
+      outDir: REGEX_LIB_DIR.replace(/\\/g, "/"),
+      rootDir: stageSrc.replace(/\\/g, "/"),
       strict: true,
       skipLibCheck: true,
       declaration: false,
@@ -104,7 +131,7 @@ function buildRegexBrowserEsm() {
       stdio: "inherit",
     });
   } finally {
-    rmSync(tmpTsconfigPath, { force: true });
+    rmSync(stageRoot, { recursive: true, force: true });
   }
 
   // Guardrail: ensure zero node:* imports leaked into the browser bundle.

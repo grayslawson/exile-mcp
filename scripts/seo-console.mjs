@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 
 export const DEFAULT_GSC_OAUTH_CLIENT_PATH = join(homedir(), ".exile-mcp", "gsc-oauth-client.json");
 export const DEFAULT_GSC_OAUTH_TOKEN_PATH = join(homedir(), ".exile-mcp", "gsc-oauth-token.json");
+export const DEFAULT_BING_API_KEY_PATH = join(homedir(), ".exile-mcp", "bing-api-key.txt");
 
 export const DEFAULT_HOST = "exilemcp.com";
 export const DEFAULT_SITE_ORIGIN = `https://${DEFAULT_HOST}`;
@@ -352,7 +353,14 @@ export async function runSeoConsole(argv = [], deps = {}) {
   const gscSiteUrl = env.GSC_SITE_URL?.trim() || DEFAULT_GSC_SITE_URL;
   const host = normalizeHost(gscSiteUrl);
   const bingSiteUrl = normalizeBingSiteUrl(gscSiteUrl);
-  const bingApiKey = env.BING_WEBMASTER_API_KEY?.trim() || "";
+  let bingApiKey = env.BING_WEBMASTER_API_KEY?.trim() || "";
+  if (!bingApiKey && existsSync(DEFAULT_BING_API_KEY_PATH)) {
+    try {
+      bingApiKey = readFileImpl(DEFAULT_BING_API_KEY_PATH, "utf8").trim();
+    } catch {
+      // ignore unreadable key file
+    }
+  }
   const indexNowKey = env.INDEXNOW_KEY?.trim() || DEFAULT_INDEXNOW_KEY;
 
   if (command === "indexnow") {
