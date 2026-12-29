@@ -3,7 +3,7 @@
   "manifest_version": "0.3",
   "name": "exile-mcp",
   "display_name": "Exile MCP — PoE 2",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "MIT-licensed Path of Exile 2 (1.0.1) MCP server and CLI (68 tools, 10 core): crafting calculator, ilvl sweetspot checks, mid-craft Ctrl+C coaching, PoB2 build audits and upgrade roadmap, live Trade2 price checker, clean waystone regex (0 false positives), loot filter healer, and local player memory.",
   "author": {
     "name": "Grayswandir",

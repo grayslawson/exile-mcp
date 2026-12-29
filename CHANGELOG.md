@@ -3,6 +3,56 @@
 All notable changes to **`exile-mcp`** are documented in this file.
 Releases are automated via [Release Please](https://github.com/googleapis/release-please) using [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.1.0](https://github.com/grayslawson/exile-mcp/compare/v1.0.0...v1.1.0) (2026-12-29)
+
+
+### Features
+
+* **builds,telemetry:** add 10 verified 1.0 builds, YouTube RSS creator ingestion, and fix /api/ecosystem mapping ([#241](https://github.com/grayslawson/exile-mcp/issues/241)) ([e98bd5b](https://github.com/grayslawson/exile-mcp/commit/e98bd5b07f3adab04bb2409fb69ef4eb1ba13120))
+* **data,pob,trade:** integrate PoE2 1.0.1, automated patch sync, build intelligence, and invariant verifier ([#261](https://github.com/grayslawson/exile-mcp/issues/261)) ([d6fa0c7](https://github.com/grayslawson/exile-mcp/commit/d6fa0c757c55487b726d81384c646954fd736b14))
+* **economy:** add PoE2 1.0 farming strategy database and rolling index ([#244](https://github.com/grayslawson/exile-mcp/issues/244)) ([7f35873](https://github.com/grayslawson/exile-mcp/commit/7f358733fdc6465246f47ad4780853d55c2fd1f8))
+* **growth,seo:** 1-click README installs, 49 programmatic PoE 2 SEO hubs, 100% OG/JSON-LD, shareable URLs & GameDB hygiene ([#272](https://github.com/grayslawson/exile-mcp/issues/272)) ([1a00caf](https://github.com/grayslawson/exile-mcp/commit/1a00cafbeceacfb922eb81b6800dce5737a80473))
+* **launch,seo,plg:** ship SEO/GEO overhaul, zero-backend web tools, SVG/PNG receipt cards, digest workflow, and engineering blog ([#235](https://github.com/grayslawson/exile-mcp/issues/235)) ([0b048b0](https://github.com/grayslawson/exile-mcp/commit/0b048b04959ea126d4e291624e6ffbbfa70325aa))
+* **mcp:** append visible human-readable update banner block on once-per-session update poke ([#226](https://github.com/grayslawson/exile-mcp/issues/226)) ([660becd](https://github.com/grayslawson/exile-mcp/commit/660becded6056f44d00dbbfe9ff9c27240cd4232))
+* **mcp:** cut tokens ~50%, 3x faster cold start, 2026-07-28 MCP spec, mobile layout CI & core engine fixes ([#270](https://github.com/grayslawson/exile-mcp/issues/270)) ([e44ed0b](https://github.com/grayslawson/exile-mcp/commit/e44ed0b9c941c7a71167aa6634668b64beeadbaa))
+* **meta:** harden build-index store and seed from sanctioned sources ([#239](https://github.com/grayslawson/exile-mcp/issues/239)) ([5642c45](https://github.com/grayslawson/exile-mcp/commit/5642c45677798a81131ba4ae17360438a895c317))
+* **nightly:** add nightly install UI/docs and opt-out diagnostics ([#248](https://github.com/grayslawson/exile-mcp/issues/248)) ([34f2f59](https://github.com/grayslawson/exile-mcp/commit/34f2f5995c0da3690a5cba0f8259bffea362f590))
+* **pob,trade,overlay:** Timeless Jewel seed solver, PoB2 respec/swap/slot-impact upgrades, in-app release notices & v1.1.0 release hardening ([#280](https://github.com/grayslawson/exile-mcp/issues/280)) ([1cc2fe3](https://github.com/grayslawson/exile-mcp/commit/1cc2fe34b5d8cadaf816e51b3af50fb404f7d648))
+* **pob:** export mutated PoB2 code and local XML from poe2_whatif ([#253](https://github.com/grayslawson/exile-mcp/issues/253)) ([feb41c2](https://github.com/grayslawson/exile-mcp/commit/feb41c2beb6b53ed14480615f2895e9398e923ca))
+* **pob:** support weapon_set passive allocation and active_weapon_set in poe2_whatif ([#254](https://github.com/grayslawson/exile-mcp/issues/254)) ([3300b3f](https://github.com/grayslawson/exile-mcp/commit/3300b3f0d2d5ead4a0152fcf01719a44b7eb03c3))
+* PoE2 1.0.1 accuracy, constraint ledger, memory v2, SVG visuals & docs polish ([#266](https://github.com/grayslawson/exile-mcp/issues/266)) ([29d9f3d](https://github.com/grayslawson/exile-mcp/commit/29d9f3d86d536f23ee1a27fcdbc4200672f54592))
+* **telemetry:** upgrade Observatory dashboard to v2 ([#240](https://github.com/grayslawson/exile-mcp/issues/240)) ([5746390](https://github.com/grayslawson/exile-mcp/commit/574639073f19b654cfbe0ef0f25adc25d26c01de))
+* **trade:** harden Trade2 queue, rate limiter, persistence, and caller bursts ([#243](https://github.com/grayslawson/exile-mcp/issues/243)) ([6abccf8](https://github.com/grayslawson/exile-mcp/commit/6abccf81614f61a1e06c16bef8629efa8f79a40e))
+* universal 113-case benchmark, clean-room MIT GameDB, passive tree graph, fail-closed validation & schema diet ([#268](https://github.com/grayslawson/exile-mcp/issues/268)) ([bc0420e](https://github.com/grayslawson/exile-mcp/commit/bc0420e42226d48c720cfc82c7d7528e2d2eeaff))
+* **website,pob,mcp:** launch exilemcp.com (36 Field Manuals + 6 tools), setup-pob, and fix [#257](https://github.com/grayslawson/exile-mcp/issues/257)/[#256](https://github.com/grayslawson/exile-mcp/issues/256)/[#251](https://github.com/grayslawson/exile-mcp/issues/251) ([#258](https://github.com/grayslawson/exile-mcp/issues/258)) ([6ccf021](https://github.com/grayslawson/exile-mcp/commit/6ccf02151f63ff3a2b517fc42efc39fe699c4b16))
+* **website:** add Conquerors 1.0.1 guide, full sitemap/SEO/JSON-LD, unified 7-tool nav & viral share buttons ([#269](https://github.com/grayslawson/exile-mcp/issues/269)) ([b61174c](https://github.com/grayslawson/exile-mcp/commit/b61174cdbda9942a77fd9510987ba2c555c6bd36))
+* **website:** cartographic /war/ map overhaul, unified NavDock toolbar & Google/Bing SEO CLI + IndexNow ([#271](https://github.com/grayslawson/exile-mcp/issues/271)) ([bcf5e65](https://github.com/grayslawson/exile-mcp/commit/bcf5e6520065312c80490aed40d3d2511a90e2df))
+
+
+### Bug Fixes
+
+* **builds:** fix 404/stale 1.0 guide URLs and dedup creator RSS builds ([#242](https://github.com/grayslawson/exile-mcp/issues/242)) ([3e5bb69](https://github.com/grayslawson/exile-mcp/commit/3e5bb69ca86976bbbab740aa4baf834f3991142d))
+* **digest:** price Discord announcements and digest in chaos/div ([#238](https://github.com/grayslawson/exile-mcp/issues/238)) ([8541eb4](https://github.com/grayslawson/exile-mcp/commit/8541eb4e202cfdb9405dfa205202913caa0e605b))
+* **knowledge:** document 2-row Conquerors army deployment grid and block middle-row hallucinations ([#276](https://github.com/grayslawson/exile-mcp/issues/276)) ([d6c79ac](https://github.com/grayslawson/exile-mcp/commit/d6c79ac3119ee8b1514760ea400b362f10b46fa3))
+* **parser:** recognize anoints and telemetry-reported 1.0 mod wordings ([#231](https://github.com/grayslawson/exile-mcp/issues/231)) ([c513d04](https://github.com/grayslawson/exile-mcp/commit/c513d04cf0d523229a93497f6b2539897d977873))
+* **pob,trade,knowledge:** hard gear-slot constraints, Shaman Bonded guard, stepped Trade2 relaxation, and 1.0.1 mechanics ([#278](https://github.com/grayslawson/exile-mcp/issues/278)) ([09686f3](https://github.com/grayslawson/exile-mcp/commit/09686f3a0ad06040957a7dad2e5f448a8dfcf8c8))
+* **pob,trade,pricing,mcp:** Giant's Blood 2H upgrades, audit key_mods, supports warning, compact whatif, and bare rune pricing ([#249](https://github.com/grayslawson/exile-mcp/issues/249)) ([1bfaf5f](https://github.com/grayslawson/exile-mcp/commit/1bfaf5f0f50e44628c60651b36b97a5a64bd2688))
+* **pob:** keep event loop ref while probing local LuaJIT engine ([#229](https://github.com/grayslawson/exile-mcp/issues/229)) ([203458f](https://github.com/grayslawson/exile-mcp/commit/203458f3d8d37219d10d3c42f855cbeafd5deec4))
+* **pob:** use platform-specific LUA_CPATH and preserve inherited path ([#232](https://github.com/grayslawson/exile-mcp/issues/232)) ([ae2f0c4](https://github.com/grayslawson/exile-mcp/commit/ae2f0c4df3fb235405be4a43f770c719351c9ec5))
+* **regex:** fix tier 1-9 prefix, 20-use cap, 4-digit rolls, ^/$ anchors, and tablet guide syntax ([#277](https://github.com/grayslawson/exile-mcp/issues/277)) ([6d456f7](https://github.com/grayslawson/exile-mcp/commit/6d456f720b75e31b28a4256255524d501ce205fc))
+* **telemetry:** deduplicate closed auto-triage issues to stop duplicate reopen spam ([#200](https://github.com/grayslawson/exile-mcp/issues/200)) ([a8f4976](https://github.com/grayslawson/exile-mcp/commit/a8f49762099f088e79f171a98a61ed9791b43f08))
+* **telemetry:** pass version into gate helpers for nightly test parity ([#250](https://github.com/grayslawson/exile-mcp/issues/250)) ([f2e567e](https://github.com/grayslawson/exile-mcp/commit/f2e567eadbc091aa5d1269306acfcccae1f7460b))
+* **trade,economy,pob,crafting,mcp,overlay,data:** PoE2 1.0.1 resilience, pricing calibration, PoB2/crafting/overlay fixes ([#255](https://github.com/grayslawson/exile-mcp/issues/255)) ([8395ed4](https://github.com/grayslawson/exile-mcp/commit/8395ed442716d78d9a20b0e636341af7ad9c5304))
+* **trade,pob,knowledge,meta:** harden Trade2 URLs/locked runes, live PoB2 stats, Tier-0 guardrails, meta fallback, and endgame base filters ([#233](https://github.com/grayslawson/exile-mcp/issues/233)) ([0052916](https://github.com/grayslawson/exile-mcp/commit/00529165a10164d779002f9389643797690dcc9b))
+* **trade2:** accept Expedition Logbook base_type and hint non-gear catalog items ([#252](https://github.com/grayslawson/exile-mcp/issues/252)) ([5bedba8](https://github.com/grayslawson/exile-mcp/commit/5bedba8c783fb37fda210f07919c344f3159d647))
+* **trade2:** alias dotted weapon.quarterstaff and common prefixed categories ([#230](https://github.com/grayslawson/exile-mcp/issues/230)) ([67d12d9](https://github.com/grayslawson/exile-mcp/commit/67d12d9fc88484bec6797ea6e6f7a90e2515d58d))
+* **trade2:** map 'Require # fewer enemies to be Surrounded' with negated bounds ([#260](https://github.com/grayslawson/exile-mcp/issues/260)) ([9478539](https://github.com/grayslawson/exile-mcp/commit/94785397dd00f8f281137eb8ccc5f05510bf9807))
+
+
+### Performance & Math
+
+* **overlay:** overhaul native Tauri overlay, WebView2 UI, and progressive inspect pipeline ([#273](https://github.com/grayslawson/exile-mcp/issues/273)) ([a30ddd5](https://github.com/grayslawson/exile-mcp/commit/a30ddd5342d2b5bf2e62556be2a2d0bbc02163a3))
+
 ## [1.0.0](https://github.com/grayslawson/exile-mcp/compare/v0.2.0-alpha.12...v1.0.0) (2026-12-23)
 
 First general-availability release of **`exile-mcp`** for Path of Exile 2 (`1.0.1` — *Conquerors of Wraeclast*).
