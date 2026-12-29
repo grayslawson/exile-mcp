@@ -3234,6 +3234,20 @@ export function relaxTrade2QueryStatSet(payload: Record<string, unknown>): Recor
   return next;
 }
 
+/** True when the query explicitly caps Energy Shield at 0 (`equipment_filters.filters.es.max === 0`). */
+function hasZeroEsMaxConstraint(payload: Record<string, unknown>): boolean {
+  const q = trade2PayloadQuery(payload);
+  if (!q) return false;
+  const filters = q.filters;
+  if (!filters || typeof filters !== "object" || Array.isArray(filters)) return false;
+  const eq = (filters as Record<string, unknown>).equipment_filters;
+  const inner = eq && typeof eq === "object" && !Array.isArray(eq) ? (eq as Record<string, unknown>).filters : undefined;
+  if (!inner || typeof inner !== "object" || Array.isArray(inner)) return false;
+  const es = (inner as Record<string, unknown>).es;
+  if (!es || typeof es !== "object" || Array.isArray(es)) return false;
+  return (es as Record<string, unknown>).max === 0;
+}
+
 /** True when the payload constrains stats or stat ranges (used to decide if relaxing the base type is meaningful). */
 function payloadHasStatOrRangeConstraint(payload: Record<string, unknown>): boolean {
   const q = trade2PayloadQuery(payload);
@@ -3852,10 +3866,12 @@ export async function searchTrade2(
   }
   const tradeUrl = usedFallback ? qTradeUrl : apiTradeUrl;
 
+  const esMaxZero = hasZeroEsMaxConstraint(fullPayload as Record<string, unknown>);
+  const hasExcludeBaseTypes = Boolean(params.exclude_base_types && params.exclude_base_types.length > 0);
   let items: Trade2SearchItem[] = [];
   if (queryId && allIds.length > 0 && total > 0) {
     const fetchTargetLimit =
-      params.exclude_base_types && params.exclude_base_types.length > 0
+      hasExcludeBaseTypes || esMaxZero
         ? Math.min(10, Math.max(limit * 2, limit + 4))
         : limit;
     const batchIds = params.spread_sample
@@ -3884,9 +3900,32 @@ export async function searchTrade2(
     }
   }
 
-  if (params.exclude_base_types && params.exclude_base_types.length > 0 && items.length > 0) {
-    const excluded = new Set(params.exclude_base_types.map((b) => b.trim().toLowerCase()).filter(Boolean));
-    items = items.filter((item) => !excluded.has(item.baseType.trim().toLowerCase())).slice(0, limit);
+  if (hasExcludeBaseTypes && items.length > 0) {
+    const excluded = new Set(params.exclude_base_types!.map((b) => b.trim().toLowerCase()).filter(Boolean));
+    items = items.filter((item) => !excluded.has(item.baseType.trim().toLowerCase()));
+  }
+
+  if (esMaxZero && items.length > 0) {
+    const cleanItems: Trade2SearchItem[] = [];
+    const excludedEsItems: string[] = [];
+    for (const item of items) {
+      if (item.es !== null && item.es > 0) {
+        const label = item.name || item.baseType || item.id;
+        excludedEsItems.push(`${label} (${item.es} ES)`);
+      } else {
+        cleanItems.push(item);
+      }
+    }
+    if (excludedEsItems.length > 0) {
+      warnings.push(
+        `Excluded ${excludedEsItems.length} listing(s) with ES > 0 despite equipment_filters.es.max = 0: ${excludedEsItems.slice(0, 5).join(", ")}${excludedEsItems.length > 5 ? ", ..." : ""}.`,
+      );
+      items = cleanItems;
+    }
+  }
+
+  if (!usedFallback && (hasExcludeBaseTypes || esMaxZero) && items.length > limit) {
+    items = items.slice(0, limit);
   }
 
   if (usedFallback && items.length > 0) {

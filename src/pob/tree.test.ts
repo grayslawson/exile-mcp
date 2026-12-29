@@ -1,9 +1,18 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
+import { afterAll, describe, expect, it } from "vitest";
 import { auditPobBuild } from "./audit.js";
 import { parsePobBuild } from "./parser.js";
-import { analyzePobTree, clearTreeCache, planNextTreeNodes } from "./tree.js";
+import {
+  analyzePobTree,
+  clearTreeCache,
+  MANIFOLD_MASTER_NODE_ID,
+  planNextTreeNodes,
+  rankNextTreeNodes,
+  validateTreeLegality,
+} from "./tree.js";
 
 const DEADEYE_POB = resolve(process.cwd(), "src/eval/fixtures/pobs/deadeye-lightning-arrow.pob");
 const STORMWEAVER_POB = resolve(process.cwd(), "src/eval/fixtures/pobs/stormweaver-ci-orb-of-storms.pob");
@@ -179,5 +188,309 @@ Notable Passive Skills in Radius also grant +8 to Spirit
     expect(openSocket).toBeDefined();
     expect(openSocket?.blocked_by_weapon_set).toBe(false);
     expect(openSocket?.points_needed).toBe(1);
+  });
+});
+
+describe("pob/tree validateTreeLegality & Weapon Set 3", () => {
+  const dir = mkdtempSync(join(tmpdir(), "exile-tree-legality-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const ICE_SHOT_XML = readFileSync(resolve(process.cwd(), "src/eval/fixtures/pobs/deadeye-ice-shot-lvl92.xml"), "utf8");
+
+  function writeSyntheticTree(filename: string, payload: unknown): string {
+    const p = join(dir, filename);
+    writeFileSync(p, gzipSync(JSON.stringify(payload)));
+    return p;
+  }
+
+  it("passes legality on a valid PoE2 1.0 dual-weapon-set build (deadeye-ice-shot-lvl92.xml)", () => {
+    const build = parsePobBuild(ICE_SHOT_XML);
+    const analysis = analyzePobTree(build);
+    expect(analysis.legality.legal).toBe(true);
+    expect(analysis.legality.has_manifold_master).toBe(false);
+    expect(analysis.legality.violations).toEqual([]);
+    expect(analysis.legality.ws1_count).toBe(22);
+    expect(analysis.legality.ws2_count).toBe(22);
+    expect(analysis.legality.ws3_count).toBe(0);
+    expect(analysis.legality.weapon_set_budgets.ws1).toMatchObject({
+      regular_nodes: 22,
+      regular_budget: 24,
+      weapon_mastery_nodes: 0,
+      weapon_mastery_budget: 0,
+      max_total_nodes: 24,
+      within_budget: true,
+    });
+  });
+
+  it("detects illegal Weapon Set nodes bridging between Global nodes", () => {
+    // 1 (DUELIST start, Global) -- 2 (WS1 bridge!) -- 3 (Global notable)
+    const dataPath = writeSyntheticTree("bridge.json.gz", {
+      version: "1_0",
+      nodeCount: 3,
+      classes: { Duelist: { integerId: 3, ascendancies: ["Master at Arms"] } },
+      classStartIds: [1],
+      nodes: {
+        "1": { n: "DUELIST", k: "small" },
+        "2": { n: "Bridge Small", k: "small" },
+        "3": { n: "Island Notable", k: "notable" },
+      },
+      smallNodeIds: [1, 2],
+      adj: { "1": [2], "2": [1, 3], "3": [2] },
+    });
+
+    const xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="90"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" nodes="1,2,3">
+          <WeaponSet1 nodes="2"/>
+        </Spec>
+      </Tree>
+    </PathOfBuilding2>`;
+
+    const build = parsePobBuild(xml);
+    const report = validateTreeLegality(build, { dataPath });
+    expect(report.legal).toBe(false);
+    expect(report.global_disconnected_node_ids).toEqual([3]);
+    expect(report.ws_bridge_node_ids).toEqual([2]);
+    expect(report.violations.some((v) => v.code === "ws_bridge")).toBe(true);
+
+    const analysis = analyzePobTree(build, { dataPath });
+    expect(analysis.legality.legal).toBe(false);
+    expect(analysis.warnings.some((w) => w.includes("[Legality: ws_bridge]"))).toBe(true);
+  });
+
+  it("detects WS1/WS2 overlap, explicit Global/WS overlap, and disconnected WS islands", () => {
+    const dataPath = writeSyntheticTree("overlap.json.gz", {
+      version: "1_0",
+      nodeCount: 5,
+      classes: { Duelist: { integerId: 3, ascendancies: ["Master at Arms"] } },
+      classStartIds: [1],
+      nodes: {
+        "1": { n: "DUELIST", k: "small" },
+        "2": { n: "Shared Small", k: "small" },
+        "3": { n: "WS2 Notable", k: "notable" },
+        "4": { n: "Disconnected WS2", k: "small" },
+      },
+      smallNodeIds: [1, 2, 4],
+      adj: { "1": [2], "2": [1, 3], "3": [2], "4": [] },
+    });
+
+    const report = validateTreeLegality(
+      {
+        className: "Duelist",
+        globalNodeIds: [1, 2],
+        weaponSet1NodeIds: [2],
+        weaponSet2NodeIds: [2, 3, 4],
+        weaponSet3NodeIds: [],
+      },
+      { dataPath },
+    );
+
+    expect(report.legal).toBe(false);
+    expect(report.overlaps.global_ws1).toEqual([2]);
+    expect(report.overlaps.global_ws2).toEqual([2]);
+    expect(report.overlaps.ws1_ws2).toEqual([2]);
+    expect(report.ws_disconnected_node_ids.ws2).toEqual([4]);
+    expect(report.violations.some((v) => v.code === "ws_overlap")).toBe(true);
+    expect(report.violations.some((v) => v.code === "global_ws_overlap")).toBe(true);
+    expect(report.violations.some((v) => v.code === "ws_disconnected")).toBe(true);
+  });
+
+  it("detects Keystones and Jewel Sockets allocated inside Weapon Sets", () => {
+    const dataPath = writeSyntheticTree("keystone-socket.json.gz", {
+      version: "1_0",
+      nodeCount: 3,
+      classes: { Ranger: { integerId: 2, ascendancies: ["Deadeye"] } },
+      classStartIds: [1],
+      nodes: {
+        "1": { n: "RANGER", k: "small" },
+        "2": { n: "Bad Keystone", k: "keystone" },
+        "3": { n: "Jewel Socket", k: "jewel", js: 1 },
+      },
+      smallNodeIds: [1],
+      adj: { "1": [2, 3], "2": [1], "3": [1] },
+    });
+
+    const report = validateTreeLegality(
+      {
+        className: "Ranger",
+        passiveNodeIds: [1, 2, 3],
+        weaponSet1NodeIds: [2],
+        weaponSet2NodeIds: [3],
+      },
+      { dataPath },
+    );
+
+    expect(report.legal).toBe(false);
+    expect(report.illegal_weapon_set_nodes).toEqual([
+      { node_id: 2, name: "Bad Keystone", set: 1, reason: "keystone" },
+      { node_id: 3, name: "Jewel Socket", set: 2, reason: "jewel_socket" },
+    ]);
+    expect(report.violations.some((v) => v.code === "keystone_in_weapon_set")).toBe(true);
+    expect(report.violations.some((v) => v.code === "jewel_socket_in_weapon_set")).toBe(true);
+  });
+
+  it("accounts for Manifold Master (50042) 30 regular + 1 free Weapon Mastery per set across WS1/WS2/WS3", () => {
+    const regularIds = (offset: number, count: number) => Array.from({ length: count }, (_, i) => offset + i);
+    const ws1Reg = regularIds(100, 30);
+    const ws2Reg = regularIds(200, 30);
+    const ws3Reg = regularIds(300, 30);
+    const wm1 = 8478;
+    const wm2 = 13437;
+    const wm3 = 18262;
+    const wmExtra = 18378;
+
+    const nodes: Record<string, unknown> = {
+      "1": { n: "DUELIST", k: "small" },
+      [String(MANIFOLD_MASTER_NODE_ID)]: { n: "Manifold Master", k: "ascendancy", a: "Master at Arms", nb: 1 },
+      [String(wm1)]: { n: "Weapon Mastery: Malice", k: "ascendancy", a: "Master at Arms", fa: 1 },
+      [String(wm2)]: { n: "Weapon Mastery: Conviction", k: "ascendancy", a: "Master at Arms", fa: 1 },
+      [String(wm3)]: { n: "Weapon Mastery: Consideration", k: "ascendancy", a: "Master at Arms", fa: 1 },
+      [String(wmExtra)]: { n: "Weapon Mastery: Bombardment", k: "ascendancy", a: "Master at Arms", fa: 1 },
+    };
+    const adj: Record<string, number[]> = {
+      "1": [MANIFOLD_MASTER_NODE_ID, ws1Reg[0]!, ws2Reg[0]!, ws3Reg[0]!],
+      [String(MANIFOLD_MASTER_NODE_ID)]: [1, wm1, wm2, wm3, wmExtra],
+      [String(wm1)]: [MANIFOLD_MASTER_NODE_ID],
+      [String(wm2)]: [MANIFOLD_MASTER_NODE_ID],
+      [String(wm3)]: [MANIFOLD_MASTER_NODE_ID],
+      [String(wmExtra)]: [MANIFOLD_MASTER_NODE_ID],
+    };
+    const linkChain = (ids: number[]) => {
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i]!;
+        nodes[String(id)] = { n: `WS Node ${id}`, k: "small" };
+        const nbrs: number[] = [];
+        nbrs.push(i === 0 ? 1 : ids[i - 1]!);
+        if (i + 1 < ids.length) nbrs.push(ids[i + 1]!);
+        adj[String(id)] = nbrs;
+      }
+    };
+    linkChain(ws1Reg);
+    linkChain(ws2Reg);
+    linkChain(ws3Reg);
+    // Extra regular node for over-budget test
+    nodes["199"] = { n: "WS Node 199", k: "small" };
+    adj["199"] = [1];
+    adj["1"]!.push(199);
+
+    const dataPath = writeSyntheticTree("manifold-master.json.gz", {
+      version: "1_0",
+      nodeCount: Object.keys(nodes).length,
+      classes: { Duelist: { integerId: 3, ascendancies: ["Master at Arms"] } },
+      classStartIds: [1],
+      nodes,
+      smallNodeIds: [1, ...ws1Reg, ...ws2Reg, ...ws3Reg, 199],
+      adj,
+    });
+
+    const validWs1 = [...ws1Reg, wm1];
+    const validWs2 = [...ws2Reg, wm2];
+    const validWs3 = [...ws3Reg, wm3];
+    const validXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="95"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" nodes="${[1, MANIFOLD_MASTER_NODE_ID, ...validWs1, ...validWs2, ...validWs3].join(",")}">
+          <WeaponSet1 nodes="${validWs1.join(",")}"/>
+          <WeaponSet2 nodes="${validWs2.join(",")}"/>
+          <WeaponSet3 nodes="${validWs3.join(",")}"/>
+        </Spec>
+      </Tree>
+    </PathOfBuilding2>`;
+
+    const validBuild = parsePobBuild(validXml);
+    const validReport = validateTreeLegality(validBuild, { dataPath });
+    expect(validReport.legal).toBe(true);
+    expect(validReport.has_manifold_master).toBe(true);
+    for (const key of ["ws1", "ws2", "ws3"] as const) {
+      expect(validReport.weapon_set_budgets[key]).toMatchObject({
+        total_nodes: 31,
+        regular_nodes: 30,
+        regular_budget: 30,
+        weapon_mastery_nodes: 1,
+        weapon_mastery_budget: 1,
+        max_total_nodes: 31,
+        within_budget: true,
+      });
+    }
+    // 1 Global (DUELIST start) + 30 regular WS points (free Weapon Mastery node NOT counted as spent!)
+    expect(analyzePobTree(validBuild, { dataPath }).regular_points_spent).toBe(31);
+
+    // 31 regular nodes in WS1 exceeds Manifold Master's 30 regular budget
+    const overRegular = validateTreeLegality(
+      {
+        className: "Duelist",
+        passiveNodeIds: [1, MANIFOLD_MASTER_NODE_ID, ...ws1Reg, 199],
+        weaponSet1NodeIds: [...ws1Reg, 199],
+      },
+      { dataPath },
+    );
+    expect(overRegular.legal).toBe(false);
+    expect(overRegular.violations.some((v) => v.code === "ws_budget_exceeded")).toBe(true);
+
+    // 2 Weapon Mastery nodes in WS1 exceeds Manifold Master's 1 free mastery per set
+    const overMastery = validateTreeLegality(
+      {
+        className: "Duelist",
+        passiveNodeIds: [1, MANIFOLD_MASTER_NODE_ID, ...ws1Reg, wm1, wmExtra],
+        weaponSet1NodeIds: [...ws1Reg, wm1, wmExtra],
+      },
+      { dataPath },
+    );
+    expect(overMastery.legal).toBe(false);
+    expect(overMastery.violations.some((v) => v.code === "ws_weapon_mastery_exceeded")).toBe(true);
+
+    // WS3 without Manifold Master fails legality
+    const noMm = validateTreeLegality(
+      {
+        className: "Duelist",
+        passiveNodeIds: [1, ...ws3Reg],
+        weaponSet3NodeIds: ws3Reg,
+      },
+      { dataPath },
+    );
+    expect(noMm.legal).toBe(false);
+    expect(noMm.violations.some((v) => v.code === "ws3_without_manifold_master")).toBe(true);
+    expect(noMm.violations.some((v) => v.code === "ws_budget_exceeded")).toBe(true);
+  });
+
+  it("supports weapon_set: 3 in planNextTreeNodes and rankNextTreeNodes with clean pathing fallback", async () => {
+    // 1 (Global) -- 2 (WS1) -- 4 (WS1 Notable)
+    // 1 (Global) -- 3 (WS3) -- 6 (WS3 Notable) & 7 (Keystone blocked on WS3)
+    const dataPath = writeSyntheticTree("ws3-next.json.gz", {
+      version: "1_0",
+      nodeCount: 6,
+      classes: { Duelist: { integerId: 3, ascendancies: ["Master at Arms"] } },
+      classStartIds: [1],
+      nodes: {
+        "1": { n: "DUELIST", k: "small" },
+        "2": { n: "WS1 Small", k: "small" },
+        "3": { n: "WS3 Small", k: "small" },
+        "4": { n: "WS1 Notable", k: "notable", s: ["10% increased Attack Speed"] },
+        "6": { n: "WS3 Notable", k: "notable", s: ["20% increased Projectile Damage"] },
+        "7": { n: "WS3 Keystone", k: "keystone", s: ["Some Keystone"] },
+      },
+      smallNodeIds: [1, 2, 3],
+      adj: { "1": [2, 3], "2": [1, 4], "3": [1, 6, 7], "4": [2], "6": [3], "7": [3] },
+    });
+
+    const xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="95"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" nodes="1,2,3">
+          <WeaponSet1 nodes="2"/>
+          <WeaponSet3 nodes="3"/>
+        </Spec>
+      </Tree>
+    </PathOfBuilding2>`;
+
+    const ranked = await rankNextTreeNodes({ code_or_xml: xml, weapon_set: 3, max_distance: 2, dataPath });
+    expect(ranked.calculation).toBe("pathing_only");
+    expect(ranked.weapon_set_3_count).toBe(1);
+    expect(ranked.warnings.some((w) => /Weapon Set 3/i.test(w) && /pathing_only/i.test(w))).toBe(true);
+    expect(ranked.candidates.map((c) => c.node_id)).toEqual([6]);
+    expect(ranked.candidates.some((c) => c.node_id === 4)).toBe(false);
+    expect(ranked.blocked_jewel_or_keystone_paths.map((c) => c.node_id)).toEqual([7]);
+    expect(ranked.blocked_jewel_or_keystone_paths[0]?.block_reason).toMatch(/Weapon Set 3/i);
   });
 });

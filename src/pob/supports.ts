@@ -47,6 +47,7 @@ export const POE2_REMOVED_SUPPORTS_1_0: readonly string[] = [
   "Lighting Penetration",
   "Lightning Penetration",
   "Glaciation",
+  "Inexorable Critical",
   "Inexorable Critical I",
   "Inexorable Critical II",
   "Pinpoint Critical",

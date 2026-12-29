@@ -124,7 +124,7 @@ const CONFIG_FLAG_GENERATORS: ReadonlyArray<{
     flag: "useFrenzyCharges",
     pattern:
       /\bfrenzy\s+charge|\bcombat\s+frenzy\b|\bsniper'?s\s+mark\b|\bcharge\s+infusion\b|\bprofane\s+ritual\b|\bresonance\b|\bhand\s+of\s+chayula\b/i,
-    hint: "Combat Frenzy, Sniper's Mark, Resonance, or a Frenzy Charge generator",
+    hint: "Combat Frenzy, Sniper's Mark, Engage + Greentusk, Resonance, or a Frenzy Charge generator",
   },
   {
     flag: "usePowerCharges",
@@ -234,6 +234,14 @@ function loadTreeContext(
   } catch {
     return { hasCiKeystone: false, text: "" };
   }
+}
+
+function hasEngageGreentuskFrenzyCombo(build: ParsedPobBuild): boolean {
+  const hasEngage = build.skillGroups.some(
+    (group) => group.enabled && group.gems.some((gem) => gem.enabled && /\bengage\b/i.test(gem.name)),
+  );
+  if (!hasEngage) return false;
+  return build.items.some((item) => /\bgreentusk\b/i.test(`${item.name} ${item.base}`));
 }
 
 function buildGeneratorCorpus(build: ParsedPobBuild, treeText: string): string {
@@ -562,6 +570,7 @@ export function verifyPobBuildInvariants(
   const corpus = buildGeneratorCorpus(build, treeCtx.text);
   for (const check of CONFIG_FLAG_GENERATORS) {
     if (build.config[check.flag] !== true) continue;
+    if (check.flag === "useFrenzyCharges" && hasEngageGreentuskFrenzyCombo(build)) continue;
     if (!check.pattern.test(corpus)) {
       unbacked_config_flags.push(check.flag);
       violations.push({

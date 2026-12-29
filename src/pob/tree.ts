@@ -81,9 +81,428 @@ export interface PobTreeAnalysis {
   jewel_sockets: DecodedJewelSocket[];
   empty_jewel_sockets: number;
   unknown_node_ids: number[];
+  /** Passive tree legality audit (disjointness, Global-only connectivity, WS bridges, keystones/sockets in WS, WS budgets). */
+  legality: TreeLegalityReport;
   /** Σ folded numeric passive stat summary across all allocated passive nodes, grouped by family. */
   stat_summary: PassiveStatSummary;
   warnings: string[];
+}
+
+export const MANIFOLD_MASTER_NODE_ID = 50042;
+export const DEFAULT_WS_REGULAR_BUDGET = 24;
+export const MANIFOLD_MASTER_BONUS_WS_POINTS = 6;
+export const MANIFOLD_MASTER_FREE_MASTERY_PER_SET = 1;
+
+export type TreeLegalitySetName = "global" | "ws1" | "ws2" | "ws3";
+
+export interface TreeLegalityViolation {
+  code:
+    | "ws_overlap"
+    | "global_ws_overlap"
+    | "ws_bridge"
+    | "global_disconnected"
+    | "ws_disconnected"
+    | "keystone_in_weapon_set"
+    | "jewel_socket_in_weapon_set"
+    | "ws_budget_exceeded"
+    | "ws_weapon_mastery_exceeded"
+    | "ws3_without_manifold_master";
+  severity: "error" | "warning";
+  node_ids: number[];
+  sets?: TreeLegalitySetName[];
+  message: string;
+}
+
+export interface WeaponSetBudgetStatus {
+  set: 1 | 2 | 3;
+  total_nodes: number;
+  regular_nodes: number;
+  regular_budget: number;
+  weapon_mastery_nodes: number;
+  weapon_mastery_budget: number;
+  max_total_nodes: number;
+  within_budget: boolean;
+}
+
+export interface TreeLegalityInput {
+  /** Full allocated node list (PoB2 `<Spec nodes="...">`). Used when `globalNodeIds` is omitted. */
+  passiveNodeIds?: number[];
+  /** Explicit Global-only node IDs. When provided, pairwise disjointness is also checked against WS1/WS2/WS3. */
+  globalNodeIds?: number[];
+  weaponSet1NodeIds?: number[];
+  weaponSet2NodeIds?: number[];
+  weaponSet3NodeIds?: number[];
+  className?: string;
+  ascendancy?: string;
+  dataPath?: string;
+}
+
+export interface TreeLegalityReport {
+  legal: boolean;
+  has_manifold_master: boolean;
+  class_start_node_ids: number[];
+  global_count: number;
+  ws1_count: number;
+  ws2_count: number;
+  ws3_count: number;
+  overlaps: {
+    global_ws1: number[];
+    global_ws2: number[];
+    global_ws3: number[];
+    ws1_ws2: number[];
+    ws1_ws3: number[];
+    ws2_ws3: number[];
+  };
+  global_disconnected_node_ids: number[];
+  ws_bridge_node_ids: number[];
+  ws_disconnected_node_ids: {
+    ws1: number[];
+    ws2: number[];
+    ws3: number[];
+  };
+  illegal_weapon_set_nodes: Array<{
+    node_id: number;
+    name: string;
+    set: 1 | 2 | 3;
+    reason: "keystone" | "jewel_socket";
+  }>;
+  weapon_set_budgets: {
+    ws1: WeaponSetBudgetStatus;
+    ws2: WeaponSetBudgetStatus;
+    ws3: WeaponSetBudgetStatus;
+  };
+  violations: TreeLegalityViolation[];
+}
+
+function isWeaponMasteryNode(node: BundledTreeNode | undefined): boolean {
+  return Boolean(node && /^Weapon Mastery:/i.test(node.n));
+}
+
+function toPositiveIntSet(ids: ReadonlyArray<number> | undefined): Set<number> {
+  const out = new Set<number>();
+  if (!ids) return out;
+  for (const id of ids) {
+    if (Number.isInteger(id) && id > 0) out.add(id);
+  }
+  return out;
+}
+
+function setIntersectionSorted(a: ReadonlySet<number>, b: ReadonlySet<number>): number[] {
+  const out: number[] = [];
+  for (const id of a) {
+    if (b.has(id)) out.push(id);
+  }
+  return out.sort((x, y) => x - y);
+}
+
+/**
+ * Validates PoE2 1.0 passive tree legality against the bundled tree graph:
+ * - Strict pairwise disjointness across WS1, WS2, WS3 (and Global when `globalNodeIds` is provided)
+ * - Global-only connectivity from class start (detects Weapon Set nodes acting as illegal bridges)
+ * - Per-Weapon-Set connectivity (`Global + WS_i`)
+ * - No Keystones or Jewel Sockets allocated in any Weapon Set
+ * - Exact Weapon Set point budget accounting for `Manifold Master` (`50042`: 30 regular + 1 free Weapon Mastery per set vs 24 default)
+ */
+export function validateTreeLegality(
+  buildOrInput: ParsedPobBuild | TreeLegalityInput,
+  opts: { dataPath?: string } = {},
+): TreeLegalityReport {
+  const dataPath = opts.dataPath ?? ("dataPath" in buildOrInput ? buildOrInput.dataPath : undefined);
+  const { raw: pack } = resolveTreePack({ dataPath });
+  const graphAdj = pack.adj ?? {};
+  const nodes = pack.nodes ?? {};
+  const classStartSet = new Set(pack.classStartIds ?? []);
+
+  const ws1 = toPositiveIntSet(buildOrInput.weaponSet1NodeIds);
+  const ws2 = toPositiveIntSet(buildOrInput.weaponSet2NodeIds);
+  const ws3 = toPositiveIntSet(buildOrInput.weaponSet3NodeIds);
+  const wsUnion = new Set<number>([...ws1, ...ws2, ...ws3]);
+
+  const hasExplicitGlobal = "globalNodeIds" in buildOrInput && Array.isArray(buildOrInput.globalNodeIds);
+  const explicitGlobal = hasExplicitGlobal ? toPositiveIntSet(buildOrInput.globalNodeIds) : null;
+  const globalSet = explicitGlobal
+    ? explicitGlobal
+    : new Set<number>([...toPositiveIntSet(buildOrInput.passiveNodeIds)].filter((id) => !wsUnion.has(id)));
+  const allAllocated = new Set<number>([...globalSet, ...wsUnion]);
+
+  const violations: TreeLegalityViolation[] = [];
+  const labelNode = (id: number): string => nodes[String(id)]?.n?.trim() || `#${id}`;
+
+  // 1. Pairwise disjointness across WS1, WS2, WS3 (and Global when explicitly passed)
+  const overlaps = {
+    global_ws1: explicitGlobal ? setIntersectionSorted(explicitGlobal, ws1) : [],
+    global_ws2: explicitGlobal ? setIntersectionSorted(explicitGlobal, ws2) : [],
+    global_ws3: explicitGlobal ? setIntersectionSorted(explicitGlobal, ws3) : [],
+    ws1_ws2: setIntersectionSorted(ws1, ws2),
+    ws1_ws3: setIntersectionSorted(ws1, ws3),
+    ws2_ws3: setIntersectionSorted(ws2, ws3),
+  };
+
+  const overlapChecks: Array<{
+    ids: number[];
+    sets: [TreeLegalitySetName, TreeLegalitySetName];
+    label: string;
+    code: "ws_overlap" | "global_ws_overlap";
+  }> = [
+    { ids: overlaps.global_ws1, sets: ["global", "ws1"], label: "Global and Weapon Set 1", code: "global_ws_overlap" },
+    { ids: overlaps.global_ws2, sets: ["global", "ws2"], label: "Global and Weapon Set 2", code: "global_ws_overlap" },
+    { ids: overlaps.global_ws3, sets: ["global", "ws3"], label: "Global and Weapon Set 3", code: "global_ws_overlap" },
+    { ids: overlaps.ws1_ws2, sets: ["ws1", "ws2"], label: "Weapon Set 1 and Weapon Set 2", code: "ws_overlap" },
+    { ids: overlaps.ws1_ws3, sets: ["ws1", "ws3"], label: "Weapon Set 1 and Weapon Set 3", code: "ws_overlap" },
+    { ids: overlaps.ws2_ws3, sets: ["ws2", "ws3"], label: "Weapon Set 2 and Weapon Set 3", code: "ws_overlap" },
+  ];
+  for (const check of overlapChecks) {
+    if (check.ids.length === 0) continue;
+    violations.push({
+      code: check.code,
+      severity: "error",
+      node_ids: check.ids,
+      sets: check.sets,
+      message: `${check.label} overlap on ${check.ids.length} node(s): ${check.ids.slice(0, 8).map((id) => `${labelNode(id)} (#${id})`).join(", ")}.`,
+    });
+  }
+
+  // Helper: is this node expected to sit on the passive tree graph? (quest rewards are off-graph)
+  const isGraphNode = (id: number): boolean => {
+    const node = nodes[String(id)];
+    if (node?.q === 1) return false;
+    return Boolean(graphAdj[String(id)]);
+  };
+
+  const globalGraphNodes = [...globalSet].filter(isGraphNode).sort((a, b) => a - b);
+
+  // Resolve class start root(s) in Global
+  let startRoots = globalGraphNodes.filter((id) => classStartSet.has(id));
+  if (startRoots.length === 0 && buildOrInput.className) {
+    const wantedClass = buildOrInput.className.trim().toUpperCase();
+    startRoots = globalGraphNodes.filter((id) => nodes[String(id)]?.n?.trim().toUpperCase() === wantedClass);
+  }
+  if (startRoots.length === 0 && classStartSet.size === 0 && globalGraphNodes.length > 0) {
+    startRoots = [globalGraphNodes[0]!];
+  }
+
+  const bfsReach = (allowed: ReadonlySet<number>): { visited: Set<number>; parent: Map<number, number | null> } => {
+    const visited = new Set<number>();
+    const parent = new Map<number, number | null>();
+    const queue: number[] = [];
+    for (const r of startRoots) {
+      if (!allowed.has(r) || visited.has(r)) continue;
+      visited.add(r);
+      parent.set(r, null);
+      queue.push(r);
+    }
+    let head = 0;
+    while (head < queue.length) {
+      const cur = queue[head++]!;
+      for (const nbr of graphAdj[String(cur)] ?? []) {
+        if (!allowed.has(nbr) || visited.has(nbr)) continue;
+        visited.add(nbr);
+        parent.set(nbr, cur);
+        queue.push(nbr);
+      }
+    }
+    return { visited, parent };
+  };
+
+  // 2. Global-only connectivity from class start + Weapon Set bridge detection
+  const globalBfs = bfsReach(globalSet);
+  const global_disconnected_node_ids = globalGraphNodes.filter((id) => !globalBfs.visited.has(id));
+  const bridgeSet = new Set<number>();
+
+  if (global_disconnected_node_ids.length > 0 && wsUnion.size > 0 && startRoots.length > 0) {
+    const combinedBfs = bfsReach(allAllocated);
+    const bridgedGlobalIds: number[] = [];
+    for (const gId of global_disconnected_node_ids) {
+      if (!combinedBfs.visited.has(gId)) continue;
+      bridgedGlobalIds.push(gId);
+      let cursor: number | null = gId;
+      while (cursor !== null) {
+        if (wsUnion.has(cursor) && !globalSet.has(cursor)) {
+          bridgeSet.add(cursor);
+        }
+        cursor = combinedBfs.parent.get(cursor) ?? null;
+      }
+    }
+    if (bridgeSet.size > 0) {
+      const bridgeIds = [...bridgeSet].sort((a, b) => a - b);
+      violations.push({
+        code: "ws_bridge",
+        severity: "error",
+        node_ids: bridgeIds,
+        sets: ["global"],
+        message: `Weapon Set node(s) illegally bridge ${bridgedGlobalIds.length} Global node(s) back to class start: bridge=${bridgeIds.slice(0, 8).map((id) => `${labelNode(id)} (#${id})`).join(", ")}; bridged Global=${bridgedGlobalIds.slice(0, 8).map((id) => `${labelNode(id)} (#${id})`).join(", ")}.`,
+      });
+    }
+    const unbridgedGlobalIds = global_disconnected_node_ids.filter((id) => !combinedBfs.visited.has(id));
+    if (unbridgedGlobalIds.length > 0) {
+      violations.push({
+        code: "global_disconnected",
+        severity: "error",
+        node_ids: unbridgedGlobalIds,
+        sets: ["global"],
+        message: `${unbridgedGlobalIds.length} Global passive node(s) are disconnected from class start: ${unbridgedGlobalIds.slice(0, 8).map((id) => `${labelNode(id)} (#${id})`).join(", ")}.`,
+      });
+    }
+  } else if (global_disconnected_node_ids.length > 0) {
+    violations.push({
+      code: "global_disconnected",
+      severity: "error",
+      node_ids: global_disconnected_node_ids,
+      sets: ["global"],
+      message:
+        startRoots.length === 0
+          ? `No class start node allocated in Global; ${global_disconnected_node_ids.length} Global passive node(s) are disconnected.`
+          : `${global_disconnected_node_ids.length} Global passive node(s) are disconnected from class start: ${global_disconnected_node_ids.slice(0, 8).map((id) => `${labelNode(id)} (#${id})`).join(", ")}.`,
+    });
+  }
+
+  // 3. Per-WS connectivity (Global + WS_i)
+  const checkWsConnectivity = (setNum: 1 | 2 | 3, wsSet: ReadonlySet<number>): number[] => {
+    const wsGraphNodes = [...wsSet].filter(isGraphNode).sort((a, b) => a - b);
+    if (wsGraphNodes.length === 0) return [];
+    const allowed = new Set<number>([...globalSet, ...wsSet]);
+    const reach = bfsReach(allowed);
+    const disconnected = wsGraphNodes.filter((id) => !reach.visited.has(id));
+    if (disconnected.length > 0) {
+      const setName: TreeLegalitySetName = `ws${setNum}`;
+      violations.push({
+        code: "ws_disconnected",
+        severity: "error",
+        node_ids: disconnected,
+        sets: [setName],
+        message: `Weapon Set ${setNum} has ${disconnected.length} node(s) disconnected from Global + WS${setNum}: ${disconnected.slice(0, 8).map((id) => `${labelNode(id)} (#${id})`).join(", ")}.`,
+      });
+    }
+    return disconnected;
+  };
+
+  const ws_disconnected_node_ids = {
+    ws1: checkWsConnectivity(1, ws1),
+    ws2: checkWsConnectivity(2, ws2),
+    ws3: checkWsConnectivity(3, ws3),
+  };
+
+  // 4. No Keystones or Jewel Sockets in any Weapon Set
+  const illegal_weapon_set_nodes: TreeLegalityReport["illegal_weapon_set_nodes"] = [];
+  const wsEntries: ReadonlyArray<[1 | 2 | 3, ReadonlySet<number>]> = [
+    [1, ws1],
+    [2, ws2],
+    [3, ws3],
+  ];
+  for (const [setNum, wsSet] of wsEntries) {
+    for (const id of [...wsSet].sort((a, b) => a - b)) {
+      const node = nodes[String(id)];
+      if (!node) continue;
+      if (node.k === "keystone") {
+        const name = node.n || `Node #${id}`;
+        illegal_weapon_set_nodes.push({ node_id: id, name, set: setNum, reason: "keystone" });
+        violations.push({
+          code: "keystone_in_weapon_set",
+          severity: "error",
+          node_ids: [id],
+          sets: [`ws${setNum}`],
+          message: `Keystone "${name}" (#${id}) is allocated in Weapon Set ${setNum}; PoE2 requires Keystones to use Global passive points.`,
+        });
+      } else if (node.k === "jewel" || node.js === 1) {
+        const name = node.n || "Jewel Socket";
+        illegal_weapon_set_nodes.push({ node_id: id, name, set: setNum, reason: "jewel_socket" });
+        violations.push({
+          code: "jewel_socket_in_weapon_set",
+          severity: "error",
+          node_ids: [id],
+          sets: [`ws${setNum}`],
+          message: `Jewel Socket "${name}" (#${id}) is allocated in Weapon Set ${setNum}; PoE2 requires Jewel Sockets to use Global passive points.`,
+        });
+      }
+    }
+  }
+
+  // 5. Exact Weapon Set point budget accounting (Manifold Master 50042: 30 regular + 1 free Weapon Mastery per set vs 24 default)
+  const has_manifold_master = allAllocated.has(MANIFOLD_MASTER_NODE_ID);
+  const regular_budget = has_manifold_master
+    ? DEFAULT_WS_REGULAR_BUDGET + MANIFOLD_MASTER_BONUS_WS_POINTS
+    : DEFAULT_WS_REGULAR_BUDGET;
+  const weapon_mastery_budget = has_manifold_master ? MANIFOLD_MASTER_FREE_MASTERY_PER_SET : 0;
+  const max_total_nodes = regular_budget + weapon_mastery_budget;
+
+  const evaluateWsBudget = (setNum: 1 | 2 | 3, wsSet: ReadonlySet<number>): WeaponSetBudgetStatus => {
+    const masteryIds: number[] = [];
+    let regularNodes = 0;
+    for (const id of wsSet) {
+      if (isWeaponMasteryNode(nodes[String(id)])) {
+        masteryIds.push(id);
+      } else {
+        regularNodes++;
+      }
+    }
+    masteryIds.sort((a, b) => a - b);
+    const total_nodes = wsSet.size;
+    const within_budget = regularNodes <= regular_budget && masteryIds.length <= weapon_mastery_budget;
+
+    if (setNum === 3 && total_nodes > 0 && !has_manifold_master) {
+      violations.push({
+        code: "ws3_without_manifold_master",
+        severity: "error",
+        node_ids: [...wsSet].sort((a, b) => a - b),
+        sets: ["ws3"],
+        message: `Weapon Set 3 has ${total_nodes} allocated node(s), but Manifold Master (#${MANIFOLD_MASTER_NODE_ID}) is not allocated.`,
+      });
+    }
+    if (regularNodes > regular_budget) {
+      violations.push({
+        code: "ws_budget_exceeded",
+        severity: "error",
+        node_ids: [...wsSet].filter((id) => !isWeaponMasteryNode(nodes[String(id)])).sort((a, b) => a - b),
+        sets: [`ws${setNum}`],
+        message: `Weapon Set ${setNum} spends ${regularNodes}/${regular_budget} regular Weapon Set points${has_manifold_master ? " (Manifold Master: 24 + 6)" : ""}.`,
+      });
+    }
+    if (masteryIds.length > weapon_mastery_budget) {
+      violations.push({
+        code: "ws_weapon_mastery_exceeded",
+        severity: "error",
+        node_ids: masteryIds,
+        sets: [`ws${setNum}`],
+        message: has_manifold_master
+          ? `Weapon Set ${setNum} allocates ${masteryIds.length} Weapon Mastery nodes (Manifold Master allows ${weapon_mastery_budget} free Weapon Mastery per set).`
+          : `Weapon Set ${setNum} allocates ${masteryIds.length} Weapon Mastery node(s) without Manifold Master (#${MANIFOLD_MASTER_NODE_ID}).`,
+      });
+    }
+
+    return {
+      set: setNum,
+      total_nodes,
+      regular_nodes: regularNodes,
+      regular_budget,
+      weapon_mastery_nodes: masteryIds.length,
+      weapon_mastery_budget,
+      max_total_nodes,
+      within_budget,
+    };
+  };
+
+  const weapon_set_budgets = {
+    ws1: evaluateWsBudget(1, ws1),
+    ws2: evaluateWsBudget(2, ws2),
+    ws3: evaluateWsBudget(3, ws3),
+  };
+
+  return {
+    legal: violations.every((v) => v.severity !== "error"),
+    has_manifold_master,
+    class_start_node_ids: startRoots,
+    global_count: globalSet.size,
+    ws1_count: ws1.size,
+    ws2_count: ws2.size,
+    ws3_count: ws3.size,
+    overlaps,
+    global_disconnected_node_ids,
+    ws_bridge_node_ids: [...bridgeSet].sort((a, b) => a - b),
+    ws_disconnected_node_ids,
+    illegal_weapon_set_nodes,
+    weapon_set_budgets,
+    violations,
+  };
 }
 
 export type PassiveStatFamily =
@@ -548,7 +967,19 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
     }
   }
 
-  regular_points_spent += Math.max(...weaponSets.map((s) => s.size));
+  regular_points_spent += Math.max(
+    ...weaponSets.map((s) => {
+      let count = 0;
+      for (const id of s) {
+        const node = pack.nodes[String(id)];
+        if (node && (node.q || node.as || node.fa || node.mc || node.k === "ascendancy" || isWeaponMasteryNode(node))) {
+          continue;
+        }
+        count++;
+      }
+      return count;
+    }),
+  );
 
   // Include any <Socket> jewel entries whose nodeId wasn't listed in passiveNodeIds (unallocated socket).
   for (const [nodeId, j] of jewelByNodeId.entries()) {
@@ -591,6 +1022,13 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
     );
   }
 
+  const legality = validateTreeLegality(build, opts);
+  for (const v of legality.violations) {
+    if (v.severity === "error") {
+      warnings.push(`[Legality: ${v.code}] ${v.message}`);
+    }
+  }
+
   const stat_summary = summarizePassiveStats(statNodes);
 
   return {
@@ -610,6 +1048,7 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
     jewel_sockets,
     empty_jewel_sockets,
     unknown_node_ids,
+    legality,
     stat_summary,
     warnings,
   };
@@ -915,7 +1354,8 @@ export interface PlanNextTreeNodesInput {
   /** Optional granular ranking metric (respects `focus` when omitted). */
   metric?: TreeRankingMetric;
   limit?: number;
-  weapon_set?: 0 | 1 | 2;
+  /** Target weapon set (`0` = global only, `1`/`2`/`3` = Weapon Set 1/2/3; WS3 uses bundled graph/pathing for Master at Arms builds). */
+  weapon_set?: 0 | 1 | 2 | 3;
   /** Skill group to rank DPS against: 1-based socket group index, or a group label / gem name substring. Default: the build's main group. */
   main_skill?: string | number;
   /** Path of Building Configuration-tab overrides (e.g. { enemyIsBoss: "Pinnacle", usePowerCharges: true }). */
@@ -953,6 +1393,7 @@ export interface PlanNextTreeNodesResult {
   allocated_count: number;
   weapon_set_1_count: number;
   weapon_set_2_count: number;
+  weapon_set_3_count: number;
   max_distance: number;
   focus: "balanced" | "dps" | "ehp" | "jewel";
   mode?: TreeRankingMode;
@@ -1451,10 +1892,16 @@ function planSettings(params: PlanNextTreeNodesInput) {
     mode: (params.mode ?? "allocate") as TreeRankingMode,
     metric: params.metric,
     limit: Math.max(1, Math.min(40, params.limit ?? 12)),
-    ws: params.weapon_set === 1 || params.weapon_set === 2 ? params.weapon_set : undefined,
+    ws: params.weapon_set === 1 || params.weapon_set === 2 || params.weapon_set === 3 ? params.weapon_set : undefined,
     allocatedIds: [...new Set([...build.passiveNodeIds, ...ws1, ...ws2, ...ws3])],
     ws1Count: new Set(ws1).size,
     ws2Count: new Set(ws2).size,
+    ws3Count: new Set(ws3).size,
+    wsSets: {
+      1: new Set(ws1),
+      2: new Set(ws2),
+      3: new Set(ws3),
+    } as Record<1 | 2 | 3, Set<number>>,
     wsAllSet: new Set([...ws1, ...ws2, ...ws3]),
   };
 }
@@ -1504,7 +1951,7 @@ function makeCandidate(
       ? {
           block_reason: cfg.ws !== undefined
             ? `PoE2 forbids allocating ${node.kind === "jewel" ? "Jewel Sockets" : "Keystones"} with Weapon Set ${cfg.ws} points — use global passive points.`
-            : `Nearest path crosses Weapon Set 1/2 passives; PoE2 requires an unbroken global passive path to allocate this ${node.kind === "jewel" ? "Jewel Socket" : "Keystone"}.`,
+            : `Nearest path crosses Weapon Set 1/2/3 passives; PoE2 requires an unbroken global passive path to allocate this ${node.kind === "jewel" ? "Jewel Socket" : "Keystone"}.`,
         }
       : {}),
   };
@@ -1547,6 +1994,7 @@ function finishPlan(
     allocated_count: cfg.allocatedIds.length,
     weapon_set_1_count: cfg.ws1Count,
     weapon_set_2_count: cfg.ws2Count,
+    weapon_set_3_count: cfg.ws3Count,
     max_distance: cfg.maxDistance,
     focus: cfg.focus,
     ...(cfg.mode !== "allocate" ? { mode: cfg.mode } : {}),
@@ -1575,7 +2023,12 @@ export function planNextTreeNodes(params: PlanNextTreeNodesInput): PlanNextTreeN
   // If user didn't specify a tree at all, seed from class start node if known
   const effectiveGlobalStarts = globalAllocated.length > 0 ? globalAllocated : allocatedIds;
   const globalBfs = bfsReachable(effectiveGlobalStarts, allocatedSet, wsAllSet, pack, build, maxDistance, false);
-  const fullBfs = bfsReachable(allocatedIds, allocatedSet, new Set<number>(), pack, build, maxDistance, false);
+  const fullStarts = cfg.ws !== undefined ? [...globalAllocated, ...cfg.wsSets[cfg.ws]] : allocatedIds;
+  const forbiddenOtherWs =
+    cfg.ws !== undefined
+      ? new Set<number>([...wsAllSet].filter((id) => !cfg.wsSets[cfg.ws!].has(id)))
+      : new Set<number>();
+  const fullBfs = bfsReachable(fullStarts, allocatedSet, forbiddenOtherWs, pack, build, maxDistance, false);
 
   const all: NextTreeNodeCandidate[] = [];
   for (const [nodeId, rawReach] of fullBfs.entries()) {
@@ -1660,6 +2113,7 @@ export async function rankNextTreeNodes(
       allocated_count: cfg.allocatedIds.length,
       weapon_set_1_count: cfg.ws1Count,
       weapon_set_2_count: cfg.ws2Count,
+      weapon_set_3_count: cfg.ws3Count,
       max_distance: cfg.maxDistance,
       focus: cfg.focus,
       mode: "respec",
@@ -1671,6 +2125,24 @@ export async function rankNextTreeNodes(
       respec_candidates: respec.candidates,
       warnings,
     };
+  }
+
+  // Headless PoB2 `passives` op only simulates Weapon Sets 1 and 2; fall back cleanly to graph/pathing for WS3.
+  if (cfg.ws === 3) {
+    const plan = planNextTreeNodes(params);
+    plan.warnings.unshift(
+      'Weapon Set 3 (Master at Arms / Manifold Master) is not simulated by headless PoB2 passives op (supports Weapon Sets 1 and 2 only); fell back to bundled graph/pathing for WS3 (calculation: "pathing_only", DPS/EHP deltas are null).',
+    );
+    if (cfg.mode === "both") {
+      const respec = await computeRespecCandidates(cfg, params, effectiveMetric, opts);
+      return {
+        ...plan,
+        mode: "both",
+        metric: effectiveMetric,
+        respec_candidates: respec.candidates,
+      };
+    }
+    return plan;
   }
 
   let raw: EnginePassives;

@@ -222,4 +222,58 @@ describe("PoE2 1.0 guardrail knowledge entries", () => {
       obtainable: true,
     });
   });
+
+  it("blocks suggesting Divining a Mageblood in PoE2 1.0", () => {
+    const s = searchKnowledge("divine mageblood");
+    expect(s.results[0]?.id).toBe("mageblood-divine-orb-trap-1-0");
+    const e = explainMechanic("divine mageblood");
+    expect(e.matched?.id).toBe("mageblood-divine-orb-trap-1-0");
+    const text = joinedEntryText(e.matched);
+    expect(text).toMatch(/NEVER suggest using a Divine Orb on a Mageblood/i);
+    expect(text).toMatch(/rerolls all 4 Legacy/i);
+  });
+
+  it("includes and indexes all session-learned guardrail IDs with clean glossary copy", () => {
+    const cases: Array<{ id: string; query: string; patterns: RegExp[] }> = [
+      {
+        id: "conquerors-multi-fractured-base-audit-1-0",
+        query: "multi-fractured crafting base",
+        patterns: [/audit every fractured line/i, /Conquerors of Wraeclast/i, /Life per enemy killed/i, /affix slot/i],
+      },
+      {
+        id: "armour-low-int-es-base-mismatch-1-0",
+        query: "Sirenscale Gloves Iron Reflexes",
+        patterns: [/Bound Cuffs/i, /Vaal Gloves/i, /Sirenscale Gloves/i, /Intelligence/i, /Armour-to-Elemental/i],
+      },
+      {
+        id: "manifold-master-weapon-set-budget-1-0",
+        query: "Manifold Master weapon set points",
+        patterns: [/\+6 Weapon Set points/, /24 campaign \+ 6 = 30/, /1 free Weapon Mastery/, /31 nodes/, /strictly disjoint/i],
+      },
+      {
+        id: "charge-regulation-level-14-int-tech-1-0",
+        query: "Charge Regulation level 14",
+        patterns: [/Level 14/, /Level 20/, /Intelligence/i, /per-Frenzy/i, /Skill Speed/i],
+      },
+    ];
+
+    const byId = new Map(POE2_GUARDRAIL_MECHANICS_1_0.map((entry) => [entry.id, entry]));
+    for (const c of cases) {
+      const entry = byId.get(c.id);
+      expect(entry, `missing guardrail entry: ${c.id}`).toBeDefined();
+      const glossaryCheck = checkPoe2Copy(
+        [entry!.topic, entry!.summary, ...entry!.rules, ...entry!.poe1Traps].join("\n"),
+      );
+      expect(glossaryCheck.issues, `glossary issues in ${c.id}`).toEqual([]);
+
+      const s = searchKnowledge(c.query);
+      expect(s.results[0]?.id, `searchKnowledge("${c.query}")`).toBe(c.id);
+      const e = explainMechanic(c.query);
+      expect(e.matched?.id, `explainMechanic("${c.query}")`).toBe(c.id);
+      const text = joinedEntryText(e.matched);
+      for (const re of c.patterns) {
+        expect(text, `${c.id} should match ${re}`).toMatch(re);
+      }
+    }
+  });
 });

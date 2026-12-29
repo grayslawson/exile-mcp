@@ -1658,4 +1658,86 @@ describe("extractStatValueFromTemplate, twin stat IDs, loose-match guards, and s
     // Passive-tree-only stat not present in Trade2 /api/trade2/data/stats must fail closed.
     expect(resolveTrade2StatId("increased Damage with Two Handed Weapons")).toBeNull();
   });
+
+  it("forwards nested and flattened equipment_filters and req_filters without clobbering defaults", () => {
+    const nestedInput = {
+      equipment_filters: {
+        filters: {
+          ar: { min: 150 },
+          es: { max: 0 },
+          ev: { max: 0 },
+          ward: { min: 50 },
+        },
+      },
+      req_filters: {
+        filters: {
+          int: { max: 79 },
+          str: { max: 120 },
+          dex: { max: 90 },
+          lvl: { max: 80 },
+        },
+      },
+      trade_filters: {
+        filters: {
+          indexed: { option: "1day" },
+        },
+      },
+    };
+    const snapshot = JSON.stringify(nestedInput);
+
+    const nestedRes = buildTrade2SearchUrl({
+      category: "armour.gloves",
+      rarity: "rare",
+      filters: nestedInput,
+    });
+    expect(JSON.stringify(nestedInput)).toBe(snapshot);
+    const nestedFilters = (nestedRes.query.query as { filters: Record<string, { filters: Record<string, unknown> }> }).filters;
+    expect(nestedFilters.type_filters?.filters).toEqual({
+      category: { option: "armour.gloves" },
+      rarity: { option: "rare" },
+    });
+    expect(nestedFilters.equipment_filters?.filters).toEqual({
+      ar: { min: 150 },
+      es: { max: 0 },
+      ev: { max: 0 },
+      ward: { min: 50 },
+    });
+    expect(nestedFilters.req_filters?.filters).toEqual({
+      int: { max: 79 },
+      str: { max: 120 },
+      dex: { max: 90 },
+      lvl: { max: 80 },
+    });
+    expect(nestedFilters.trade_filters?.filters).toEqual({
+      indexed: { option: "1day" },
+    });
+    expect(nestedRes.filters).toEqual(
+      expect.arrayContaining(["Armour 150+", "ES <= 0", "Evasion <= 0", "Ward 50+", "req int <= 79"]),
+    );
+
+    // Flattened shape matching MCP mergeTradeMapFiltersArg(args)
+    const flatRes = buildTrade2SearchUrl({
+      category: "armour.gloves",
+      min_armour: 200,
+      equipment_filters: {
+        filters: { ar: { min: 150, max: 400 }, es: { max: 0 }, ev: { max: 0 } },
+      },
+      req_filters: {
+        filters: { int: { max: 79 } },
+      },
+      misc_filters: {
+        disabled: true,
+        filters: { corrupted: { option: "true" } },
+      },
+    });
+    const flatFilters = (flatRes.query.query as { filters: Record<string, { filters: Record<string, unknown> }> }).filters;
+    expect(flatFilters.equipment_filters?.filters).toEqual({
+      ar: { min: 200, max: 400 },
+      es: { max: 0 },
+      ev: { max: 0 },
+    });
+    expect(flatFilters.req_filters?.filters).toEqual({ int: { max: 79 } });
+    expect(flatFilters.misc_filters).toBeUndefined();
+    expect(flatFilters.trade_filters?.filters).toEqual({ indexed: { option: "2weeks" } });
+  });
 });

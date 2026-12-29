@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { importBuild } from "../character/import.js";
 import { loadBasesPack10, loadQuestsPack10 } from "../data/gamedata.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { EngineError, NoEngineError, pobSetupCommand, resolveEngine, runOp } from "./engine.js";
@@ -27,6 +28,7 @@ import {
   type SlotConstraintLedger,
 } from "./buildIntelligence.js";
 import { isAutoScaledGrantedSkill, POE2_REMOVED_SUPPORTS_1_0 } from "./supports.js";
+import { isSocketBoundRune } from "./runes.js";
 import { analyzePobTree, lookupTreeNode } from "./tree.js";
 
 export interface PobAuditGearEntry {
@@ -38,6 +40,7 @@ export interface PobAuditGearEntry {
   corrupted?: boolean;
   is_swap: boolean;
   runes?: string[];
+  socket_bound_runes?: string[];
   key_mods: string[];
 }
 
@@ -1910,17 +1913,21 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     return Boolean(item.isSwap || /\b(?:Swap|Set 3)$/i.test(item.slot));
   };
 
-  const equipped: PobAuditGearEntry[] = build.items.map((item) => ({
-    slot: item.slot,
-    name: item.name,
-    base: item.base,
-    rarity: item.rarity,
-    ...(item.ilvl ? { ilvl: item.ilvl } : {}),
-    ...(item.corrupted ? { corrupted: true } : {}),
-    is_swap: isSwapItem(item),
-    ...(item.runes && item.runes.length > 0 ? { runes: item.runes } : {}),
-    key_mods: summarizeItemKeyMods(item),
-  }));
+  const equipped: PobAuditGearEntry[] = build.items.map((item) => {
+    const socketBoundRunes = (item.runes ?? []).filter((r) => isSocketBoundRune(r));
+    return {
+      slot: item.slot,
+      name: item.name,
+      base: item.base,
+      rarity: item.rarity,
+      ...(item.ilvl ? { ilvl: item.ilvl } : {}),
+      ...(item.corrupted ? { corrupted: true } : {}),
+      is_swap: isSwapItem(item),
+      ...(item.runes && item.runes.length > 0 ? { runes: item.runes } : {}),
+      ...(socketBoundRunes.length > 0 ? { socket_bound_runes: socketBoundRunes } : {}),
+      key_mods: summarizeItemKeyMods(item),
+    };
+  });
 
   const weapon_swap_items = build.items
     .filter((i) => isSwapItem(i))
@@ -2070,6 +2077,27 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     }
   }
 
+  // Socket-bound runes (e.g. Astrid's Creativity, Serle's Triumph, Legacy of ...) permanently lock their socket and can NEVER be replaced
+  const socketBoundSlots: string[] = [];
+  for (const item of build.items) {
+    const bound = (item.runes ?? []).filter((r) => isSocketBoundRune(r));
+    if (bound.length === 0) continue;
+    const swapTag = isSwapItem(item) ? " (swap)" : "";
+    socketBoundSlots.push(`${item.slot}${swapTag} (${item.name}: ${bound.join(", ")})`);
+  }
+  if (socketBoundSlots.length > 0) {
+    notable_interactions.push(
+      `SOCKET-BOUND rune(s) permanently locked on ${socketBoundSlots.join("; ")} — socket-bound runes can NEVER be replaced or overwritten once socketed, even with 0 crafted modifiers (never suggest swapping them out).`,
+    );
+  }
+
+  // Mageblood in PoE2 1.0: Divine Orbs reroll all 4 Legacy of ... modifiers (never suggest Divining Mageblood)
+  if (build.items.some((i) => /\bmageblood\b/i.test(i.name))) {
+    notable_interactions.push(
+      "Mageblood equipped — NEVER suggest using a Divine Orb on Mageblood to roll its duplicate-effect %; in PoE2 1.0 a Divine Orb rerolls all 4 Legacy of ... modifiers.",
+    );
+  }
+
   const staleOverlapSkills: string[] = [];
   for (const g of build.skillGroups) {
     if (!g.enabled) continue;
@@ -2091,6 +2119,17 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     notable_interactions.push(
       `Skill(s) with overlapping PoB2 XML weapon-set flags (set1="true" set2="true"): ${staleOverlapSkills.join(", ")} — verify weapon-set bindings in-game (PoB2 XML imports can be stale).`,
     );
+  }
+
+  const removedSkillGroups = build.removedSkillGroups ?? [];
+  let removedSkillsWarning: string | null = null;
+  if (removedSkillGroups.length > 0) {
+    const details = removedSkillGroups.map((g) => {
+      const meta = [g.source, g.slot].filter(Boolean).join(", ");
+      return meta ? `${g.label} (${meta})` : g.label;
+    });
+    removedSkillsWarning = `${removedSkillGroups.length} stale removed="true" skill group(s) — delete in PoB2 to avoid false skill-slot overflow: ${details.join("; ")}.`;
+    notable_interactions.push(removedSkillsWarning);
   }
 
   const hoiGroup = build.skillGroups.find(
@@ -2702,6 +2741,9 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
   };
 
   const config_warnings: string[] = build.questRewardNote ? [build.questRewardNote] : [];
+  if (removedSkillsWarning) {
+    config_warnings.push(removedSkillsWarning);
+  }
   if (staticBaseline) {
     config_warnings.push(
       `Static XML baseline (estimation_method: "static_xml_baseline"): XML omitted <PlayerStat> pool tags, so Life/ES/EHP are conservatively estimated from level ${build.level} + parsed flat gear/tree mods (full DPS and defensive mitigation require PoB2 LuaJIT).`,
@@ -3374,8 +3416,10 @@ export async function comparePobBuildsWithEngine(
   bCodeOrXml: string,
   opts: PobCompareWithEngineOptions = {},
 ): Promise<PobCompareWithEngineResult> {
-  const aXml = decodePobCodeToXml(aCodeOrXml);
-  const bXml = decodePobCodeToXml(bCodeOrXml);
+  const [{ xml: aXml }, { xml: bXml }] = await Promise.all([
+    importBuild(aCodeOrXml),
+    importBuild(bCodeOrXml),
+  ]);
   const buildA = parsePobBuild(aXml);
   const buildB = parsePobBuild(bXml);
   const base = comparePobBuilds(buildA, buildB);

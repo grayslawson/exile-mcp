@@ -3342,7 +3342,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                   ? (args.mode as TreeRankingMode)
                   : undefined,
               metric: typeof args.metric === "string" ? (args.metric as TreeRankingMetric) : undefined,
-              weapon_set: wsRaw === 0 || wsRaw === 1 || wsRaw === 2 ? wsRaw : undefined,
+              weapon_set: wsRaw === 0 || wsRaw === 1 || wsRaw === 2 || wsRaw === 3 ? wsRaw : undefined,
               limit: typeof args.limit === "number" ? args.limit : undefined,
               main_skill: typeof args.main_skill === "string" || typeof args.main_skill === "number" ? args.main_skill : undefined,
               config:
@@ -3363,6 +3363,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                       ...parsedBuild.passiveNodeIds,
                       ...(parsedBuild.weaponSet1NodeIds ?? []),
                       ...(parsedBuild.weaponSet2NodeIds ?? []),
+                      ...(parsedBuild.weaponSet3NodeIds ?? []),
                     ]),
                   )
                 : [];
@@ -3506,9 +3507,20 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_pob_compare": {
+            const pickSide = (...keys: string[]): string => {
+              for (const k of keys) {
+                const v = args[k];
+                if (typeof v === "string" && v.trim()) return v;
+              }
+              return "";
+            };
             const [resolvedA, resolvedB] = await Promise.all([
-              resolvePobInput(String(args.code_a ?? "")),
-              resolvePobInput(String(args.code_b ?? "")),
+              resolvePobInput(
+                pickSide("code_a", "code_or_xml_a", "pob_a", "build_a", "file_a", "path_a", "xml_a"),
+              ),
+              resolvePobInput(
+                pickSide("code_b", "code_or_xml_b", "pob_b", "build_b", "file_b", "path_b", "xml_b"),
+              ),
             ]);
             const rankSwaps = args.rank_swaps === true;
             const goal =

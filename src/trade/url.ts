@@ -44,6 +44,22 @@ export type Trade2SortOption =
   | "aps_desc"
   | (`stat.explicit.stat_${string}` & {});
 
+export interface Trade2FilterBucket {
+  disabled?: boolean;
+  filters?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface Trade2ExtraFilters {
+  type_filters?: Trade2FilterBucket;
+  equipment_filters?: Trade2FilterBucket;
+  misc_filters?: Trade2FilterBucket;
+  req_filters?: Trade2FilterBucket;
+  map_filters?: Trade2FilterBucket;
+  trade_filters?: Trade2FilterBucket;
+  [bucket: string]: unknown;
+}
+
 export interface Trade2SearchParams {
   league?: string;
   base_type?: string;
@@ -138,6 +154,15 @@ export interface Trade2SearchParams {
   status?: "securable" | "available" | "onlineleague" | "online" | "any";
   sort?: Trade2SortOption | string;
   live?: boolean;
+  /** Extra raw Trade2 filter buckets (e.g. `equipment_filters`, `req_filters`). */
+  filters?: Trade2ExtraFilters;
+  /** Direct Trade2 filter buckets (also populated when MCP flattens `args.filters`). */
+  type_filters?: Trade2FilterBucket;
+  equipment_filters?: Trade2FilterBucket;
+  misc_filters?: Trade2FilterBucket;
+  req_filters?: Trade2FilterBucket;
+  map_filters?: Trade2FilterBucket;
+  trade_filters?: Trade2FilterBucket;
 }
 
 export interface ResolvedTrade2Stat {
@@ -3684,6 +3709,119 @@ export function consolidateTrade2StatBuckets(payload: Record<string, unknown>): 
   return cloned;
 }
 
+const TRADE2_FILTER_BUCKETS = [
+  "type_filters",
+  "equipment_filters",
+  "misc_filters",
+  "req_filters",
+  "map_filters",
+  "trade_filters",
+] as const;
+
+type Trade2FilterBucketName = (typeof TRADE2_FILTER_BUCKETS)[number];
+
+const EQUIPMENT_FILTER_LABELS: Readonly<Record<string, string>> = {
+  ar: "Armour",
+  ev: "Evasion",
+  es: "ES",
+  ward: "Ward",
+  dps: "DPS",
+  pdps: "pDPS",
+  edps: "eDPS",
+  spirit: "Spirit",
+  block: "Block",
+  aps: "APS",
+  crit: "Crit",
+  rune_sockets: "rune sockets",
+  total_augment_sockets: "augment sockets",
+};
+
+const REQ_FILTER_LABELS: Readonly<Record<string, string>> = {
+  lvl: "req lvl",
+  str: "req str",
+  dex: "req dex",
+  int: "req int",
+};
+
+function isPlainFilterRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function cloneFilterValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(cloneFilterValue);
+  if (isPlainFilterRecord(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v === undefined) continue;
+      out[k] = cloneFilterValue(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+function extractBucketFilters(rawBucket: unknown): Record<string, unknown> | null {
+  if (!isPlainFilterRecord(rawBucket)) return null;
+  if (rawBucket.disabled === true) return null;
+  const source = isPlainFilterRecord(rawBucket.filters) ? rawBucket.filters : rawBucket;
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(source)) {
+    if (key === "disabled" || key === "filters") continue;
+    if (val === undefined) continue;
+    out[key] = cloneFilterValue(val);
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function readExtraBucketFilters(
+  params: Trade2SearchParams,
+  bucket: Trade2FilterBucketName,
+): Record<string, unknown> | null {
+  const fromNested = isPlainFilterRecord(params.filters) ? extractBucketFilters(params.filters[bucket]) : null;
+  const fromTopLevel = extractBucketFilters(params[bucket]);
+  if (!fromNested && !fromTopLevel) return null;
+  const merged: Record<string, unknown> = {};
+  for (const src of [fromNested, fromTopLevel]) {
+    if (!src) continue;
+    for (const [k, v] of Object.entries(src)) {
+      const existing = merged[k];
+      if (isPlainFilterRecord(existing) && isPlainFilterRecord(v)) {
+        merged[k] = { ...existing, ...v };
+      } else {
+        merged[k] = v;
+      }
+    }
+  }
+  return Object.keys(merged).length > 0 ? merged : null;
+}
+
+function mergeBucketWithFlat(
+  rawBucket: Record<string, unknown> | null,
+  flatFilters: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!rawBucket) return flatFilters;
+  const out: Record<string, unknown> = { ...rawBucket };
+  for (const [k, v] of Object.entries(flatFilters)) {
+    const existing = out[k];
+    if (isPlainFilterRecord(existing) && isPlainFilterRecord(v)) {
+      out[k] = { ...existing, ...v };
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function formatRangeFilterSummary(label: string, value: unknown): string | null {
+  if (!isPlainFilterRecord(value)) return null;
+  const hasMin = typeof value.min === "number" && Number.isFinite(value.min);
+  const hasMax = typeof value.max === "number" && Number.isFinite(value.max);
+  if (hasMin && hasMax) return `${label} ${value.min}-${value.max}`;
+  if (hasMin) return `${label} ${value.min}+`;
+  if (hasMax) return `${label} <= ${value.max}`;
+  return null;
+}
+
 export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?: string): Trade2LinkResult {
   const league = resolveTradeLeague(params.league, defaultLeague);
   const statGroups: Array<Record<string, unknown>> = [];
@@ -3971,7 +4109,8 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     typeFilters.quality = { min: params.min_quality };
     summary.push(`${params.min_quality}%+ qual`);
   }
-  if (Object.keys(typeFilters).length) filters.type_filters = { filters: typeFilters };
+  const mergedTypeFilters = mergeBucketWithFlat(readExtraBucketFilters(params, "type_filters"), typeFilters);
+  if (Object.keys(mergedTypeFilters).length) filters.type_filters = { filters: mergedTypeFilters };
 
   const equipmentFilters: Record<string, unknown> = {};
   if (params.min_dps != null) {
@@ -4028,7 +4167,16 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     equipmentFilters.total_augment_sockets = { min: params.min_total_augment_sockets };
     summary.push(`${params.min_total_augment_sockets}+ augment sockets`);
   }
-  if (Object.keys(equipmentFilters).length) filters.equipment_filters = { filters: equipmentFilters };
+  const rawEquipmentFilters = readExtraBucketFilters(params, "equipment_filters");
+  if (rawEquipmentFilters) {
+    for (const [key, val] of Object.entries(rawEquipmentFilters)) {
+      if (key in equipmentFilters) continue;
+      const line = formatRangeFilterSummary(EQUIPMENT_FILTER_LABELS[key] ?? key, val);
+      if (line) summary.push(line);
+    }
+  }
+  const mergedEquipmentFilters = mergeBucketWithFlat(rawEquipmentFilters, equipmentFilters);
+  if (Object.keys(mergedEquipmentFilters).length) filters.equipment_filters = { filters: mergedEquipmentFilters };
 
   const miscFilters: Record<string, unknown> = {};
   const minGemSockets =
@@ -4126,7 +4274,8 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     miscFilters.veiled = { option: params.unrevealed ? "true" : "false" };
     summary.push(params.unrevealed ? "Unrevealed" : "Revealed");
   }
-  if (Object.keys(miscFilters).length) filters.misc_filters = { filters: miscFilters };
+  const mergedMiscFilters = mergeBucketWithFlat(readExtraBucketFilters(params, "misc_filters"), miscFilters);
+  if (Object.keys(mergedMiscFilters).length) filters.misc_filters = { filters: mergedMiscFilters };
 
   const reqFilters: Record<string, unknown> = {};
   if (params.max_level_req != null && Number.isFinite(params.max_level_req)) {
@@ -4137,7 +4286,16 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     reqFilters.str = { max: params.max_req_str };
     summary.push(`req str <= ${params.max_req_str}`);
   }
-  if (Object.keys(reqFilters).length) filters.req_filters = { filters: reqFilters };
+  const rawReqFilters = readExtraBucketFilters(params, "req_filters");
+  if (rawReqFilters) {
+    for (const [key, val] of Object.entries(rawReqFilters)) {
+      if (key in reqFilters) continue;
+      const line = formatRangeFilterSummary(REQ_FILTER_LABELS[key] ?? `req ${key}`, val);
+      if (line) summary.push(line);
+    }
+  }
+  const mergedReqFilters = mergeBucketWithFlat(rawReqFilters, reqFilters);
+  if (Object.keys(mergedReqFilters).length) filters.req_filters = { filters: mergedReqFilters };
 
   const mapFilters: Record<string, unknown> = {};
   const mapFilterSpecs = [
@@ -4167,15 +4325,17 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
           : `${label} <= ${rawMax}${suffix}`,
     );
   }
-  if (Object.keys(mapFilters).length) filters.map_filters = { filters: mapFilters };
+  const mergedMapFilters = mergeBucketWithFlat(readExtraBucketFilters(params, "map_filters"), mapFilters);
+  if (Object.keys(mergedMapFilters).length) filters.map_filters = { filters: mergedMapFilters };
 
+  const rawTradeFilters = readExtraBucketFilters(params, "trade_filters");
   const tradeFilters: Record<string, unknown> = {};
   if (params.indexed === "any") {
     // Explicitly omit indexed window filter
   } else if (typeof params.indexed === "string" && params.indexed.trim()) {
     tradeFilters.indexed = { option: params.indexed.trim() };
     summary.push(`indexed: ${params.indexed.trim()}`);
-  } else {
+  } else if (!rawTradeFilters || !("indexed" in rawTradeFilters)) {
     tradeFilters.indexed = { option: "2weeks" };
   }
   if (params.collapse !== undefined) {
@@ -4200,8 +4360,18 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
       `Could not parse max_price (${typeof params.max_price === "string" ? JSON.stringify(params.max_price) : JSON.stringify(params.max_price)}); include a currency unit such as "5 div" or "50 ex".`,
     );
   }
-  if (Object.keys(tradeFilters).length) {
-    filters.trade_filters = { filters: tradeFilters };
+  const mergedTradeFilters = mergeBucketWithFlat(rawTradeFilters, tradeFilters);
+  if (Object.keys(mergedTradeFilters).length) {
+    filters.trade_filters = { filters: mergedTradeFilters };
+  }
+
+  if (isPlainFilterRecord(params.filters)) {
+    for (const [bucketKey, rawBucket] of Object.entries(params.filters)) {
+      if ((TRADE2_FILTER_BUCKETS as readonly string[]).includes(bucketKey)) continue;
+      if (!bucketKey.endsWith("_filters")) continue;
+      const extracted = extractBucketFilters(rawBucket);
+      if (extracted) filters[bucketKey] = { filters: extracted };
+    }
   }
 
   const sortResolved = resolveTrade2Sort(params.sort, hasWeightGroup ? 0 : -1);
