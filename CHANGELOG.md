@@ -5,6 +5,21 @@ Releases are automated via [Release Please](https://github.com/googleapis/releas
 
 ## [1.1.0](https://github.com/grayslawson/exile-mcp/compare/v1.0.0...v1.1.0) (2026-12-29)
 
+First weekly Tuesday feature release of **`exile-mcp`** for Path of Exile 2 (`1.0.1` — *Conquerors of Wraeclast*).
+
+### Highlights
+
+* **Clean-room PoE 2 Timeless Jewel seed solver (`Heroic Tragedy` & `Undying Hate`):** Pure-TS `TinyMT32` 2-step seed solver inside `poe2_jewel_recommend` (`historic_jewel`) with DPS/EHP Pareto frontiers, `keep_original_node_ids`, "at least K of N" notable bucket matching, copy-pasteable PoB2 item text, Sinister Jewel Socket rejection, `Undying Hate` desecration warnings, and chunked Trade2 seed URLs (`buildTimelessSeedTradeUrls`, `poe2_trade_url` `timeless_seeds`) staying safely under Trade2's per-query stat-filter cap.
+* **Major PoB2 engine & build-audit upgrades:**
+  * `poe2_pob_audit`: unified `not_counted` ledger (dropped items, unmapped passives, unparsed mod lines) and optional `include_slot_impact` (`if_removed` marginal DPS/EHP/resist/Spirit deltas per worn slot).
+  * `poe2_pob_compare`: optional `rank_swaps` ("Next Best Upgrade") evaluating each differing gear slot one at a time against `dps`, `ehp`, `life`, or `balanced`.
+  * `poe2_pob_tree` & `poe2_pob_tree_next`: offline `Σ` folded passive stat summaries, multi-`<Spec>` progression diffs (`compare_specs`), BFS connectivity-safe `mode: "respec"` advice, and granular metric sweeps (`bleed_dps`, `ignite_dps`, `poison_dps`, `phys_max_hit`, `es`, `block`, `move_speed`, etc.).
+  * `poe2_whatif`: Weapon Set I/II passive allocation (`weapon_set` / `active_weapon_set`), mutated PoB2 code & local XML export, Giant's Blood 2H upgrade support, hard gear-slot constraints, and Shaman Bonded guards.
+* **3× faster cold start, ~50% fewer schema tokens & 70% smaller npm tarball:** Upgraded to the `2026-07-28` MCP spec with a leaner schema diet (`core` ~1,664 tokens), 15.9 ms cold-start probe, and excluded demo media from the npm tarball (**14.2 MB → 4.2 MB**) while bundling `apps/overlay/index.html` so `npx exile-mcp overlay` works out of the box.
+* **Clean-room MIT GameDB & 113/113 universal benchmark:** Bundled `data/gamedb-1.0.json.gz` (914 keywords, 26 ascendancies, 1,246 gems, 642 spectres, 1,613 extended mods, 127 Vaal enchants, 959 anoints, 543 world areas) with `< 2 ms` offline lookups, pure-TS passive tree BFS/Steiner routing, `65/65` player-bench, and `113/113` universal benchmark.
+* **Native Tauri overlay overhaul & in-app release schedule notices:** Rebuilt WebView2 overlay UI and progressive inspect pipeline, plus a dismissible in-app release-schedule banner (`#releaseNotice` + `#channelPill`), `exile-mcp_status` `release_channel` metadata, and `exile-mcp upgrade --nightly|--stable` supporting **weekly Tuesday stable releases (`@latest`)** and **daily opt-in builds (`@nightly`, 05:00 UTC)**.
+* **`exilemcp.com` launch, Conquerors 1.0.1 & Tablet guides:** Launched the full site with 36+ Field Manuals, 49 programmatic PoE 2 SEO hubs, cartographic `/war/` Conquerors map, Precursor Tablet crafting/pricing/0-FP regex guide, and fixed regex tier prefixes, 20-use caps, 4-digit rolls, and `^/$` anchors.
+* **Trade2 resilience & creator ecosystem:** Hardened Trade2 queue, stepped relaxation, rate-limit persistence, Expedition Logbook & Surrounded negated-bound mappings, 1.0 farming strategy DB, and added `Subtractem` + `Undying Hate` meta tracking.
 
 ### Features
 
