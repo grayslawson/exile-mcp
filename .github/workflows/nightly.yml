@@ -113,11 +113,15 @@ jobs:
           git tag -a "${NIGHTLY_TAG}" -m "Nightly prerelease ${NIGHTLY_TAG}"
           git push origin "refs/tags/${NIGHTLY_TAG}"
 
-      # Dispatch release.yml directly instead of a reusable workflow:
-      # npm Trusted Publishing (OIDC) is registered to release.yml, so calling it
-      # as a reusable workflow changes the OIDC identity and fails with ENEEDAUTH.
+      # Dispatch release.yml directly only when no GitHub App token is configured:
+      # when GH_APP_ID / GH_APP_PRIVATE_KEY are set, pushing the nightly tag with the App token
+      # already triggers release.yml via `on: push: tags: ["v*"]`, so dispatching here would
+      # cause a duplicate release.yml run (and duplicate Discord announcements). We use
+      # workflow_dispatch instead of a reusable workflow because npm Trusted Publishing (OIDC)
+      # is registered to release.yml, so calling it as a reusable workflow changes the OIDC
+      # identity and fails with ENEEDAUTH.
       - name: Dispatch release.yml for @nightly, :nightly GHCR, and GitHub prerelease
-        if: steps.plan.outputs.should_release == 'true'
+        if: steps.plan.outputs.should_release == 'true' && steps.app-check.outputs.enabled != 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           NIGHTLY_VERSION: ${{ steps.plan.outputs.version }}

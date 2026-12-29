@@ -168,6 +168,22 @@
     .charbar strong { color: var(--text); font-weight: 600; }
     .death-badge { color: var(--red); font-family: var(--mono); }
     .session-metrics { display: flex; gap: 8px; align-items: center; font-family: var(--mono); font-size: 10.5px; }
+    .channel-pill {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      color: var(--muted);
+      background: var(--panel-soft);
+      border: 1px solid var(--border-soft);
+      border-radius: 999px;
+      padding: 0 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .channel-pill.nightly {
+      color: var(--amber);
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+    }
 
     .body {
       flex: 1 1 auto;
@@ -193,6 +209,7 @@
 
     .hud.compact .charbar,
     .hud.compact #telemetryBanner,
+    .hud.compact #releaseNotice,
     .hud.compact #stashCard,
     .hud.compact #tradeCard,
     .hud.compact #controlsCard,
@@ -240,6 +257,61 @@
       color: var(--muted);
       white-space: pre-wrap;
       overflow-x: auto;
+    }
+
+    .release-notice {
+      background: var(--panel-soft);
+      border: 1px solid var(--border-soft);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+    .release-notice.update-available {
+      background: var(--gold-bg);
+      border-color: var(--gold-border);
+      color: var(--text);
+    }
+    .release-notice-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .release-notice-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .release-notice-text strong { color: var(--text); }
+    .release-notice-text code {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--gold);
+      background: var(--gold-bg);
+      border: 1px solid var(--gold-border);
+      border-radius: 3px;
+      padding: 0 3px;
+    }
+    .release-notice-text .nightly-code {
+      color: var(--amber);
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+    }
+    .release-notice-sub {
+      margin-top: 2px;
+      font-size: 10px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .release-notice-sub strong { color: var(--gold); }
+    .release-notice-sub code {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--cyan);
     }
 
     .empty-state { text-align: center; padding: 12px 8px; color: var(--muted); }
@@ -464,6 +536,7 @@
     <div class="charbar">
       <span id="charInfo">exile-mcp HUD · <strong>ToS-safe</strong></span>
       <span class="session-metrics">
+        <span id="channelPill" class="channel-pill" style="display:none;" title="Release channel"></span>
         <span id="mapTimerBadge" style="display:none;"></span>
         <span id="wealthBadge" style="display:none;"></span>
         <span id="deathInfo" class="death-badge" style="display:none;">Deaths: 0</span>
@@ -483,6 +556,14 @@
           <div class="craft-meta">Never sends names, PoB XML, tokens, or chat logs. Only item class/base band &amp; price ratios if you opt in.</div>
           <pre id="telemetryPreview" class="telemetry-preview"></pre>
         </div>
+      </div>
+
+      <div id="releaseNotice" class="release-notice" role="status" aria-live="polite" style="display:none;">
+        <div class="release-notice-line">
+          <div id="releaseNoticeBody" class="release-notice-text"></div>
+          <button id="releaseNoticeDismissBtn" class="micro-btn" type="button" aria-label="Dismiss release notice" title="Dismiss release notice">×</button>
+        </div>
+        <div id="releaseNoticeSub" class="release-notice-sub" style="display:none;"></div>
       </div>
 
       <div id="errorBox" class="error-banner" style="display:none;"></div>
@@ -575,6 +656,14 @@
       const telemetryDismissBtn = document.getElementById("telemetryDismissBtn");
       const telemetryDetails = document.getElementById("telemetryDetails");
       const telemetryPreview = document.getElementById("telemetryPreview");
+      const channelPill = document.getElementById("channelPill");
+      const releaseNotice = document.getElementById("releaseNotice");
+      const releaseNoticeBody = document.getElementById("releaseNoticeBody");
+      const releaseNoticeSub = document.getElementById("releaseNoticeSub");
+      const releaseNoticeDismissBtn = document.getElementById("releaseNoticeDismissBtn");
+
+      const RELEASE_NOTICE_DISMISS_KEY = "exile_mcp_release_notice_dismissed_v1";
+      let currentReleaseNoticeKey = "";
 
       const authToken = new URLSearchParams(location.search).get("token");
       let gfnMode = false;
@@ -724,6 +813,63 @@
         telemetryBanner.style.display = "none";
         try { localStorage.setItem("exileMcpTelemetryDismissed", "1"); } catch {}
       });
+      releaseNoticeDismissBtn.addEventListener("click", () => {
+        releaseNotice.style.display = "none";
+        if (currentReleaseNoticeKey) {
+          try { localStorage.setItem(RELEASE_NOTICE_DISMISS_KEY, currentReleaseNoticeKey); } catch {}
+        }
+      });
+
+      function renderReleaseNotice(status) {
+        if (!status || typeof status !== "object") return;
+        const channel = status.release_channel === "nightly" ? "nightly" : "stable";
+        const version = status.version ? String(status.version) : "";
+        const schedule = status.release_schedule && typeof status.release_schedule === "object"
+          ? status.release_schedule
+          : {};
+        const stableCadence = schedule.stable_cadence ? String(schedule.stable_cadence) : "weekly";
+        const nightlyCadence = schedule.nightly_cadence ? String(schedule.nightly_cadence) : "daily (05:00 UTC)";
+        const switchToNightly = schedule.switch_to_nightly ? String(schedule.switch_to_nightly) : "npx -y exile-mcp@nightly";
+        const switchToStable = schedule.switch_to_stable ? String(schedule.switch_to_stable) : "npx -y exile-mcp@latest";
+
+        const pillLabel = channel === "nightly" ? "nightly" : stableCadence;
+        channelPill.textContent = version ? `v${version} · ${pillLabel}` : pillLabel;
+        channelPill.className = channel === "nightly" ? "channel-pill nightly" : "channel-pill";
+        channelPill.title = schedule.summary ? String(schedule.summary) : (channel === "nightly" ? "Nightly opt-in channel" : "Weekly stable channel");
+        channelPill.style.display = "inline-block";
+
+        const update = status.update && typeof status.update === "object" ? status.update : null;
+        const hasUpdate = Boolean(update && update.update_available);
+        const updateVer = hasUpdate && update.latest_version ? String(update.latest_version) : "none";
+        const dismissKey = `${version || "unknown"}::${updateVer}`;
+        currentReleaseNoticeKey = dismissKey;
+
+        let dismissedKey = null;
+        try { dismissedKey = localStorage.getItem(RELEASE_NOTICE_DISMISS_KEY); } catch {}
+        if (dismissedKey === dismissKey) {
+          releaseNotice.style.display = "none";
+          return;
+        }
+
+        releaseNotice.classList.toggle("update-available", hasUpdate);
+        if (channel === "nightly") {
+          releaseNoticeBody.innerHTML = `<strong>Nightly</strong> (${escapeHtml(nightlyCadence)}) · stable: <code>${escapeHtml(switchToStable)}</code>`;
+        } else {
+          releaseNoticeBody.innerHTML = `<strong>${escapeHtml(stableCadence)}</strong> stable · nightly (${escapeHtml(nightlyCadence)}): <code class="nightly-code">${escapeHtml(switchToNightly)}</code>`;
+        }
+
+        if (hasUpdate) {
+          const latestStr = update.latest_version ? `v${escapeHtml(update.latest_version)}` : "newer version";
+          const cmdHtml = update.upgrade_command ? ` · <code>${escapeHtml(update.upgrade_command)}</code>` : "";
+          releaseNoticeSub.innerHTML = `Update available: <strong>${latestStr}</strong>${cmdHtml}`;
+          releaseNoticeSub.style.display = "block";
+        } else {
+          releaseNoticeSub.textContent = "";
+          releaseNoticeSub.style.display = "none";
+        }
+
+        releaseNotice.style.display = "block";
+      }
       telemetryPreviewBtn.addEventListener("click", () => {
         const open = telemetryDetails.style.display !== "none";
         if (open) {
@@ -1350,6 +1496,7 @@
             return;
           }
           if (st.mode === "gfn") applyGfnMode();
+          renderReleaseNotice(st);
           populateBuildSelect(st.build?.availableLocalBuilds || [], st.build?.path || "");
           // Avoid double initial render if SSE `state` already hydrated the HUD
           if (hasReceivedSseState) return;

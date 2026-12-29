@@ -1,4 +1,5 @@
-assets/demos/
+assets/demo-*.gif
+assets/demo-*.mp4
 dist-mcpb/
 benchmarks/
 scripts/record-*.py

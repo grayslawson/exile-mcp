@@ -13,6 +13,7 @@ import { priceItemWithComps, type CompPriceResult } from "../economy/compPricing
 import { isTabletItem, isWaystoneItem } from "../economy/endgamePricing.js";
 import { pricePoe2Item, type LeaguePricingStage, type PricingCalibrationProfile, type ZeroCompPriceEstimate } from "../economy/pricing.js";
 import { EXILE_MCP_VERSION } from "../version.js";
+import { readCachedUpdateCheck } from "../mcp/upgrade.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { engineStatus } from "../pob/engine.js";
 import { listLocalPobBuilds, readLocalPobBuild, type LocalPobBuildEntry } from "../pob/localDiscovery.js";
@@ -1256,11 +1257,40 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
       pobEngineMode = "none";
     }
 
+    const releaseChannel: "nightly" | "stable" = /-nightly(?:\.|$)/i.test(EXILE_MCP_VERSION) ? "nightly" : "stable";
+    const releaseSchedule = {
+      stable_cadence: "weekly",
+      nightly_cadence: "daily (05:00 UTC)",
+      summary: "Weekly stable releases (@latest) · Daily opt-in builds (@nightly, 05:00 UTC)",
+      switch_to_nightly: "npx -y exile-mcp@nightly",
+      switch_to_stable: "npx -y exile-mcp@latest",
+    };
+    let update: {
+      update_available: boolean;
+      latest_version: string | null;
+      upgrade_command: string;
+    } | null = null;
+    try {
+      const cachedUpdate = readCachedUpdateCheck({ currentVersion: EXILE_MCP_VERSION });
+      if (cachedUpdate) {
+        update = {
+          update_available: cachedUpdate.updateAvailable,
+          latest_version: cachedUpdate.latestVersion,
+          upgrade_command: cachedUpdate.upgradeCommand,
+        };
+      }
+    } catch {
+      update = null;
+    }
+
     const urlHost = bound.host === "::1" ? "[::1]" : bound.host;
     return {
       ok: true,
       service: "exile-mcp-overlay",
       version: EXILE_MCP_VERSION,
+      release_channel: releaseChannel,
+      release_schedule: releaseSchedule,
+      update,
       host: bound.host,
       port: bound.port,
       url: `http://${urlHost}:${bound.port}`,

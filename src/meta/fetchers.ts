@@ -1610,6 +1610,7 @@ const UNIQUE_SPECS: ReadonlyArray<{ name: string; patterns: RegExp[] }> = [
   { name: "Against the Darkness", patterns: [/\bagainst the darkness\b/gi] },
   { name: "Controlled Metamorphosis", patterns: [/\bcontrolled\s+metamorphosis\b/gi] },
   { name: "Heroic Tragedy", patterns: [/\bheroic\s+tragedy\b/gi] },
+  { name: "Undying Hate", patterns: [/\bundying\s+hate\b/gi] },
   { name: "Prism of Belief", patterns: [/\bprism of belief\b/gi] },
   { name: "Choir of the Storm", patterns: [/\bchoir of the storm\b/gi] },
   { name: "Polcirkeln", patterns: [/\bpolcirkeln\b/gi] },

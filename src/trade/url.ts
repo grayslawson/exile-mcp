@@ -112,6 +112,12 @@ export interface Trade2SearchParams {
   exclude_stats?: Array<Trade2StatFilterInput | string | unknown> | string;
   exclude_locked_sockets?: boolean;
   exclude_base_types?: string[];
+  timeless_seeds?: {
+    jewel: TimelessJewelKind;
+    leader: string;
+    seeds: number[];
+    chunk_size?: number;
+  };
   corrupted?: boolean;
   uncorrupted?: boolean;
   twice_corrupted?: boolean;
@@ -3693,8 +3699,14 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   }
 
   const resolvedCategory = resolveTrade2Category(params.category);
+  const effectiveUniqueName =
+    params.unique_name ?? (params.timeless_seeds ? resolveTimelessLeader(params.timeless_seeds.jewel, params.timeless_seeds.leader).uniqueName : undefined);
+  const effectiveCategory =
+    resolvedCategory ?? (params.timeless_seeds ? "jewel" : undefined);
+  const effectiveRarity =
+    params.rarity ?? (params.timeless_seeds ? "unique" : undefined);
   const statCtx: StatResolveContext = {
-    category: resolvedCategory ?? params.category,
+    category: effectiveCategory ?? params.category,
     base_type: effectiveBaseType,
   };
 
@@ -3836,6 +3848,40 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     summary.push(`${params.min_charm_slots}+ Charm Slots`);
   }
 
+  if (params.timeless_seeds) {
+    const spec = resolveTimelessLeader(params.timeless_seeds.jewel, params.timeless_seeds.leader);
+    const chunkSize = normalizeTimelessChunkSize(params.timeless_seeds.chunk_size);
+    const sortedSeeds = normalizeTimelessSeeds(params.timeless_seeds.seeds);
+    const activeSeeds = sortedSeeds.slice(0, chunkSize);
+    if (sortedSeeds.length > chunkSize) {
+      warnings.push(
+        `timeless_seeds contained ${sortedSeeds.length} unique seed(s); emitted the first ${chunkSize} to stay within Trade2's per-query stat-filter cap. Use buildTimelessSeedTradeUrls() for all chunks.`,
+      );
+    }
+    const seedFilters = activeSeeds.map((seed) => ({
+      id: spec.statId,
+      value: { min: seed, max: seed },
+    }));
+    statGroups.push({
+      type: "count",
+      value: { min: 1 },
+      filters: seedFilters,
+    });
+    for (const seed of activeSeeds) {
+      allResolved.push({
+        input: `${spec.statId}=${seed}`,
+        id: spec.statId,
+        text: OPTION_STAT_TEXT_BY_ID.get(spec.statId) ?? spec.statId,
+        matchType: "id",
+        min: seed,
+        max: seed,
+      });
+    }
+    summary.push(
+      `${spec.leader} seed (${activeSeeds.length}${sortedSeeds.length > activeSeeds.length ? `/${sortedSeeds.length}` : ""})`,
+    );
+  }
+
   const excludeStats = normalizeStatList(params.exclude_stats, statCtx);
   allResolved.push(...excludeStats.resolved);
   allUnresolved.push(...excludeStats.unresolved);
@@ -3890,9 +3936,9 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   };
   const filters: Record<string, unknown> = {};
 
-  if (params.unique_name) {
-    query.name = params.unique_name;
-    summary.push(params.unique_name);
+  if (effectiveUniqueName) {
+    query.name = effectiveUniqueName;
+    summary.push(effectiveUniqueName);
   }
   if (effectiveBaseType) {
     query.type = effectiveBaseType;
@@ -3900,13 +3946,13 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   }
 
   const typeFilters: Record<string, unknown> = {};
-  if (resolvedCategory) {
-    typeFilters.category = { option: resolvedCategory };
-    summary.push(resolvedCategory);
+  if (effectiveCategory) {
+    typeFilters.category = { option: effectiveCategory };
+    summary.push(effectiveCategory);
   }
-  if (params.rarity) {
-    typeFilters.rarity = { option: params.rarity };
-    summary.push(params.rarity);
+  if (effectiveRarity) {
+    typeFilters.rarity = { option: effectiveRarity };
+    summary.push(effectiveRarity);
   }
   if (params.min_ilvl != null || params.max_ilvl != null) {
     typeFilters.ilvl = {
@@ -4188,7 +4234,7 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     }
   }
 
-  const title = params.unique_name || effectiveBaseType || params.category || "PoE2 Trade Search";
+  const title = effectiveUniqueName || effectiveBaseType || effectiveCategory || "PoE2 Trade Search";
   const uniqueWarnings = [...new Set(warnings)];
   return {
     url,
@@ -4201,6 +4247,187 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     ...(allUnresolved.length > 0 ? { unresolved_stats: allUnresolved } : {}),
     ...(Object.keys(statCandidates).length > 0 ? { stat_candidates: statCandidates } : {}),
     ...(uniqueWarnings.length > 0 ? { warnings: uniqueWarnings } : {}),
+  };
+}
+
+export type TimelessJewelKind = "heroic_tragedy" | "undying_hate";
+
+export interface TimelessJewelLeaderSpec {
+  jewel: TimelessJewelKind;
+  uniqueName: string;
+  leader: string;
+  statId: string;
+}
+
+export const TIMELESS_JEWEL_LEADERS: Readonly<
+  Record<TimelessJewelKind, Readonly<Record<string, TimelessJewelLeaderSpec>>>
+> = {
+  heroic_tragedy: {
+    vorana: {
+      jewel: "heroic_tragedy",
+      uniqueName: "Heroic Tragedy",
+      leader: "Vorana",
+      statId: "explicit.stat_3418580811|21",
+    },
+    medved: {
+      jewel: "heroic_tragedy",
+      uniqueName: "Heroic Tragedy",
+      leader: "Medved",
+      statId: "explicit.stat_3418580811|22",
+    },
+    olroth: {
+      jewel: "heroic_tragedy",
+      uniqueName: "Heroic Tragedy",
+      leader: "Olroth",
+      statId: "explicit.stat_3418580811|23",
+    },
+  },
+  undying_hate: {
+    amanamu: {
+      jewel: "undying_hate",
+      uniqueName: "Undying Hate",
+      leader: "Amanamu",
+      statId: "explicit.stat_3418580811|24",
+    },
+    kulemak: {
+      jewel: "undying_hate",
+      uniqueName: "Undying Hate",
+      leader: "Kulemak",
+      statId: "explicit.stat_3418580811|25",
+    },
+    kurgal: {
+      jewel: "undying_hate",
+      uniqueName: "Undying Hate",
+      leader: "Kurgal",
+      statId: "explicit.stat_3418580811|26",
+    },
+    tecrod: {
+      jewel: "undying_hate",
+      uniqueName: "Undying Hate",
+      leader: "Tecrod",
+      statId: "explicit.stat_3418580811|27",
+    },
+    ulaman: {
+      jewel: "undying_hate",
+      uniqueName: "Undying Hate",
+      leader: "Ulaman",
+      statId: "explicit.stat_3418580811|28",
+    },
+  },
+};
+
+export const DEFAULT_TIMELESS_SEED_CHUNK_SIZE = 30;
+
+export interface TimelessSeedBatchParams {
+  jewel: TimelessJewelKind;
+  leader: string;
+  seeds: number[];
+  league?: string;
+  max_price_div?: number;
+  chunk_size?: number;
+}
+
+export interface TimelessSeedUrlChunk {
+  chunk: number;
+  seed_range: [number, number];
+  seed_count: number;
+  seeds: number[];
+  url: string;
+}
+
+export interface TimelessSeedTradeUrlsResult {
+  urls: TimelessSeedUrlChunk[];
+  leader_stat_id: string;
+  total_seeds: number;
+  chunk_size: number;
+}
+
+function resolveTimelessLeader(jewel: TimelessJewelKind, leader: string): TimelessJewelLeaderSpec {
+  const leaders = TIMELESS_JEWEL_LEADERS[jewel];
+  if (!leaders) {
+    throw new Error(`Unknown timeless jewel "${String(jewel)}"; expected "heroic_tragedy" or "undying_hate".`);
+  }
+  const key = leader.trim().toLowerCase();
+  const spec = leaders[key];
+  if (!spec) {
+    const valid = Object.values(leaders)
+      .map((l) => l.leader)
+      .join(", ");
+    throw new Error(`Unknown leader "${leader}" for ${jewel}; valid leaders: ${valid}.`);
+  }
+  return spec;
+}
+
+function normalizeTimelessChunkSize(chunkSize?: number): number {
+  if (chunkSize === undefined) return DEFAULT_TIMELESS_SEED_CHUNK_SIZE;
+  if (!Number.isInteger(chunkSize) || chunkSize < 1) {
+    throw new RangeError(`chunk_size must be a positive integer (got ${String(chunkSize)}).`);
+  }
+  return chunkSize;
+}
+
+function normalizeTimelessSeeds(seeds: number[]): number[] {
+  if (!Array.isArray(seeds) || seeds.length === 0) {
+    throw new Error("seeds must be a non-empty array of positive integer seed numbers.");
+  }
+  const unique = new Set<number>();
+  for (const s of seeds) {
+    if (typeof s !== "number" || !Number.isInteger(s) || s < 1) {
+      throw new RangeError(`Invalid timeless jewel seed "${String(s)}"; expected a positive integer.`);
+    }
+    unique.add(s);
+  }
+  return [...unique].sort((a, b) => a - b);
+}
+
+/**
+ * Splits an arbitrary list of Heroic Tragedy or Undying Hate seeds into valid Trade2-sized
+ * `count` (`min: 1`) chunks, emitting exact `min === max === seed` filters on the verified
+ * `explicit.stat_3418580811|<option>` leader stat ID.
+ */
+export function buildTimelessSeedTradeUrls(
+  params: TimelessSeedBatchParams,
+  defaultLeague?: string,
+): TimelessSeedTradeUrlsResult {
+  const spec = resolveTimelessLeader(params.jewel, params.leader);
+  const chunkSize = normalizeTimelessChunkSize(params.chunk_size);
+  const sortedSeeds = normalizeTimelessSeeds(params.seeds);
+
+  const urls: TimelessSeedUrlChunk[] = [];
+  for (let i = 0; i < sortedSeeds.length; i += chunkSize) {
+    const chunkSeeds = sortedSeeds.slice(i, i + chunkSize);
+    const built = buildTrade2SearchUrl(
+      {
+        league: params.league,
+        unique_name: spec.uniqueName,
+        category: "jewel",
+        rarity: "unique",
+        ...(params.max_price_div != null && Number.isFinite(params.max_price_div)
+          ? { max_price: { amount: params.max_price_div, currency: "divine" } }
+          : {}),
+        any_stats: chunkSeeds.map((seed) => ({
+          id: spec.statId,
+          min: seed,
+          max: seed,
+        })),
+        min_any_match: 1,
+      },
+      defaultLeague,
+    );
+    urls.push({
+      chunk: urls.length + 1,
+      seed_range: [chunkSeeds[0]!, chunkSeeds[chunkSeeds.length - 1]!],
+      seed_count: chunkSeeds.length,
+      seeds: chunkSeeds,
+      url: built.url,
+    });
+  }
+
+  return {
+    urls,
+    leader_stat_id: spec.statId,
+    total_seeds: sortedSeeds.length,
+    chunk_size: chunkSize,
   };
 }
 

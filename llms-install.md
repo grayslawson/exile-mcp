@@ -2,11 +2,11 @@
 
 [Overview](README.md) · [Players](docs/PLAYERS.md) · [Overlay & GFN](docs/OVERLAY-AND-GFN.md) · [Client setup](docs/MCP-CLIENTS.md) · [Tool reference](docs/REFERENCE.md)
 
-Use this guide to install `exile-mcp` and verify the MCP connection. The package requires Node.js 24 or later. The default `core` profile exposes **10 core tools** (9 direct + `poe2_module`), with **68 tools** and **13 resources** available total. Use `--profile=full` to advertise all 68 tools upfront.
+Use this guide to install `exile-mcp` and verify the MCP connection. The package requires Node.js 24 or later. The default `core` profile exposes **10 core tools** (9 direct + `poe2_module`), with **68 tools** and **14 resources** available total. Use `--profile=full` to advertise all 68 tools upfront.
 
 If a player only wants a quick regex or item-existence check without installing Node.js, point them to the zero-install browser tools:
-- Waystone & Stash Regex Compiler: https://grayslawson.github.io/exile-mcp/regex/
-- Is It in PoE 2? (`1.0.1` item checker): https://grayslawson.github.io/exile-mcp/check/
+- Waystone & Stash Regex Compiler: https://exilemcp.com/regex/
+- Is It in PoE 2? (`1.0.1` item checker): https://exilemcp.com/check/
 
 ## 0. Autonomous Agent Quick-Run Checklist
 
@@ -162,7 +162,7 @@ None of these are required to start or use `exile-mcp`:
 | `EXILE_MCP_POESESSID` | _(unset)_ | Optional `pathofexile.com` session cookie for signed-in Trade2 weighted searches. Same rate limits, tracked per account instead of per IP (`exile-mcp auth login` stores it in the OS keyring; sent only to `pathofexile.com`, never logged) |
 | `EXILE_MCP_LATEST` | _(unset)_ | Known-latest version for the offline `update_available` prompt (no network call) |
 | `EXILE_MCP_NO_UPDATE_CHECK` | _(unset)_ | Set `1` to disable update checks and the upgrade prompt |
-| `EXILE_MCP_DEFAULT_LEAGUE` | `Conquerors of Wraeclast` | Default PoE2 league for live `poe.ninja`, `poe2scout`, and Trade2 queries |
+| `POE2_LEAGUE` / `POE_LEAGUE` | `Conquerors of Wraeclast` | Default PoE2 league for live `poe.ninja`, `poe2scout`, and Trade2 queries |
 | `EXILE_MCP_LIVE_COMPS` | `1` | Set `0` to skip live Trade2 comp lookups in `poe2_price_item` and use offline heuristic fallback |
 | `EXILE_MCP_DATA_PATH` | Bundled `data/mod-pools-1.0.json.gz` | Override path to custom PoE2 mod-pool pack |
 | `EXILE_MCP_PORT` | `8091` | HTTP listen port in `--http` mode |

@@ -105,7 +105,6 @@ export const VERIFIED_NON_EXCHANGE_1_0 = {
   "Farrow's Verisium Anvil": { patch: "1.0.0", reason: "Kalguuran Runeforging station", sourceUrl: GGG_PATCH_1_0_URL },
 
   // Verified 1.0 unlisted socketables (low-volume or bound drops absent from poe2scout)
-  "Fox Idol": { patch: "1.0.0", reason: "PoE 2 1.0 socketable absent from poe2scout exchange snapshot", sourceUrl: GGG_PATCH_1_0_URL },
   "Rune of Liberation": { patch: "1.0.0", reason: "PoE 2 1.0 rune absent from poe2scout exchange snapshot", sourceUrl: GGG_PATCH_1_0_URL },
   "Soul Core of Vizoma": { patch: "1.0.0", reason: "PoE 2 1.0 Soul Core absent from poe2scout exchange snapshot", sourceUrl: GGG_PATCH_1_0_URL },
   "Legacy of Lifesprig Rune": { patch: "1.0.0", reason: "Bound/crafted Aldur's Legacy rune absent from poe2scout exchange snapshot", sourceUrl: GGG_PATCH_1_0_URL },
@@ -400,7 +399,9 @@ async function fetchLiveSnapshot(league) {
       const names = new Set();
       for (const row of res.items ?? []) {
         if (row.name && (row.quantity == null || row.quantity > 0)) {
-          names.add(row.name.trim());
+          const name = row.name.trim();
+          if (REMOVED_OR_LEGACY_LOWER.has(name.toLowerCase())) continue;
+          names.add(name);
         }
       }
       categories[cat] = [...names].sort((a, b) => a.localeCompare(b));

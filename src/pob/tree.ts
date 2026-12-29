@@ -81,7 +81,211 @@ export interface PobTreeAnalysis {
   jewel_sockets: DecodedJewelSocket[];
   empty_jewel_sockets: number;
   unknown_node_ids: number[];
+  /** Σ folded numeric passive stat summary across all allocated passive nodes, grouped by family. */
+  stat_summary: PassiveStatSummary;
   warnings: string[];
+}
+
+export type PassiveStatFamily =
+  | "attributes"
+  | "life_mana_es"
+  | "resistances"
+  | "defence"
+  | "damage"
+  | "utility"
+  | "other";
+
+export interface FoldedPassiveStat {
+  stat: string;
+  family: PassiveStatFamily;
+  values: number[];
+  count: number;
+}
+
+export interface PassiveStatSummary {
+  total_lines: number;
+  folded_lines: number;
+  by_family: Record<PassiveStatFamily, FoldedPassiveStat[]>;
+  flat: FoldedPassiveStat[];
+}
+
+const PASSIVE_STAT_FAMILIES: readonly PassiveStatFamily[] = [
+  "attributes",
+  "life_mana_es",
+  "resistances",
+  "defence",
+  "damage",
+  "utility",
+  "other",
+];
+
+const STAT_NUM_RE = /(^|[\s(])([+-]?\d+(?:\.\d+)?)(?=$|[\s%),./:;])/g;
+
+function roundStatNum(n: number): number {
+  const r = Math.round(n * 100) / 100;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function classifyPassiveStatFamily(line: string): PassiveStatFamily {
+  const s = line.toLowerCase();
+  if (/\bresistances?\b/.test(s) && !/\b(enemy|penetrat|reduces?\s+enemy|lower\s+enemy)\b/.test(s)) {
+    return "resistances";
+  }
+  if (
+    /\b(strength|dexterity|intelligence|all attributes)\b/.test(s) &&
+    !/\b(damage|attack|spell|critical|crit|accuracy|evasion|armour|energy shield|mana|life|spirit|minion|requirement)\b/.test(s)
+  ) {
+    return "attributes";
+  }
+  if (
+    /\b(flask|charm|reservation|movement speed|move speed|light radius|item rarity|gold|pickup|attribute requirement|requirements|skill speed|charge duration|maximum.*charges)\b/.test(
+      s,
+    )
+  ) {
+    return "utility";
+  }
+  if (/\b(life|mana|energy shield|es recharge|recharge|recoup)\b/.test(s) && !/\b(minion|damage|attack|spell)\b/.test(s)) {
+    return "life_mana_es";
+  }
+  if (
+    /\b(armour|evasion|evade|block|deflect|stun threshold|ailment threshold|damage reduction|damage taken|hits? against you|avoid)\b/.test(
+      s,
+    )
+  ) {
+    return "defence";
+  }
+  if (
+    /\b(damage|attack|spell|cast speed|attack speed|critical|crit|accuracy|pierce|chain|fork|projectile|bleed|bleeding|ignite|poison|shock|freeze|chill|ailment|flammability|penetrat|enemy.*resist|minion|totem|rage|impale|cull|exposure|stun buildup|freeze buildup|electrocute|blind)\b/.test(
+      s,
+    )
+  ) {
+    return "damage";
+  }
+  if (/\b(spirit|cooldown|duration|area of effect|curse|mark|warcry|aura|herald|banner|presence|charge|range|socket|companion|skill effect)\b/.test(s)) {
+    return "utility";
+  }
+  return "other";
+}
+
+interface ParsedStatTemplate {
+  key: string;
+  template: string;
+  values: number[];
+  hasPlus: boolean[];
+  family: PassiveStatFamily;
+}
+
+function parseStatTemplate(rawLine: string): ParsedStatTemplate | null {
+  const cleaned = rawLine.replace(/\s+/g, " ").trim();
+  if (!cleaned) return null;
+  const values: number[] = [];
+  const hasPlus: boolean[] = [];
+  const template = cleaned.replace(STAT_NUM_RE, (_m, prefix: string, numStr: string) => {
+    const idx = values.length;
+    values.push(Number(numStr));
+    hasPlus.push(numStr.startsWith("+"));
+    return `${prefix}\u0000${idx}\u0000`;
+  });
+  return {
+    key: template.toLowerCase(),
+    template,
+    values,
+    hasPlus,
+    family: classifyPassiveStatFamily(cleaned),
+  };
+}
+
+function formatFoldedStat(template: string, values: number[], hasPlus: boolean[]): string {
+  return template.replace(/\u0000(\d+)\u0000/g, (_m, idxStr: string) => {
+    const idx = Number(idxStr);
+    const val = roundStatNum(values[idx] ?? 0);
+    if (val < 0) return String(val);
+    return hasPlus[idx] ? `+${val}` : String(val);
+  });
+}
+
+function foldStatEntries(nodes: ReadonlyArray<{ stats?: ReadonlyArray<string> } | string>): {
+  summary: PassiveStatSummary;
+  byKey: Map<string, { template: string; values: number[]; hasPlus: boolean[]; count: number; family: PassiveStatFamily }>;
+} {
+  const byKey = new Map<
+    string,
+    { template: string; values: number[]; hasPlus: boolean[]; count: number; family: PassiveStatFamily }
+  >();
+  let total_lines = 0;
+
+  for (const entry of nodes) {
+    const lines = typeof entry === "string" ? [entry] : (entry.stats ?? []);
+    for (const rawLine of lines) {
+      const parsed = parseStatTemplate(rawLine);
+      if (!parsed) continue;
+      total_lines++;
+      const existing = byKey.get(parsed.key);
+      if (existing) {
+        existing.count++;
+        for (let i = 0; i < parsed.values.length; i++) {
+          existing.values[i] = roundStatNum((existing.values[i] ?? 0) + (parsed.values[i] ?? 0));
+          existing.hasPlus[i] = Boolean(existing.hasPlus[i] || parsed.hasPlus[i]);
+        }
+      } else {
+        byKey.set(parsed.key, {
+          template: parsed.template,
+          values: [...parsed.values],
+          hasPlus: [...parsed.hasPlus],
+          count: 1,
+          family: parsed.family,
+        });
+      }
+    }
+  }
+
+  const by_family: Record<PassiveStatFamily, FoldedPassiveStat[]> = {
+    attributes: [],
+    life_mana_es: [],
+    resistances: [],
+    defence: [],
+    damage: [],
+    utility: [],
+    other: [],
+  };
+  const flat: FoldedPassiveStat[] = [];
+
+  for (const item of byKey.values()) {
+    const folded: FoldedPassiveStat = {
+      stat: formatFoldedStat(item.template, item.values, item.hasPlus),
+      family: item.family,
+      values: item.values.map(roundStatNum),
+      count: item.count,
+    };
+    by_family[item.family].push(folded);
+    flat.push(folded);
+  }
+
+  const cmp = (a: FoldedPassiveStat, b: FoldedPassiveStat) =>
+    b.count - a.count || Math.abs(b.values[0] ?? 0) - Math.abs(a.values[0] ?? 0) || a.stat.localeCompare(b.stat);
+  for (const fam of PASSIVE_STAT_FAMILIES) {
+    by_family[fam].sort(cmp);
+  }
+  flat.sort(cmp);
+
+  return {
+    summary: {
+      total_lines,
+      folded_lines: flat.length,
+      by_family,
+      flat,
+    },
+    byKey,
+  };
+}
+
+/**
+ * Folds identical numeric passive stat lines across allocated nodes by summing their numbers
+ * and grouping entries into clean stat families (`attributes`, `life_mana_es`, `resistances`,
+ * `defence`, `damage`, `utility`, `other`).
+ */
+export function summarizePassiveStats(nodes: ReadonlyArray<{ stats?: ReadonlyArray<string> } | string>): PassiveStatSummary {
+  return foldStatEntries(nodes).summary;
 }
 
 interface IndexedTreePack {
@@ -251,6 +455,7 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
   const ascendancy_notables: DecodedTreeNode[] = [];
   const quest_rewards: DecodedTreeNode[] = [];
   const jewel_sockets: DecodedJewelSocket[] = [];
+  const statNodes: Array<{ stats: string[] }> = [];
   const unknown_node_ids: number[] = [];
   const seenSocketNodeIds = new Set<number>();
 
@@ -276,6 +481,9 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
     }
 
     const resolved = resolveNodeForBuild(id, node, build);
+    if (resolved.stats.length > 0) {
+      statNodes.push({ stats: resolved.stats });
+    }
     if (node.q) {
       quest_rewards.push({ id, name: resolved.name, stats: resolved.stats, is_free: true });
       continue;
@@ -383,6 +591,8 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
     );
   }
 
+  const stat_summary = summarizePassiveStats(statNodes);
+
   return {
     tree_version_bundled: "1_0",
     pob_tree_version: pobTreeVersion,
@@ -400,8 +610,299 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
     jewel_sockets,
     empty_jewel_sockets,
     unknown_node_ids,
+    stat_summary,
     warnings,
   };
+}
+
+function localXmlAttr(tag: string, name: string): string | null {
+  const re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i");
+  const m = tag.match(re);
+  if (!m) return null;
+  return (m[1] ?? m[2] ?? "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+}
+
+function parseLocalNodeIdList(raw: string | null): number[] {
+  if (!raw) return [];
+  const ids: number[] = [];
+  for (const part of raw.split(",")) {
+    const n = Number(part.trim());
+    if (Number.isFinite(n) && n > 0) ids.push(n);
+  }
+  return ids;
+}
+
+export interface TreeSpecSummary {
+  index: number;
+  title: string;
+  tree_version: string | null;
+  is_active: boolean;
+  node_count: number;
+  regular_points_spent: number;
+  ascendancy_points_spent: number;
+  keystones: string[];
+  notables: string[];
+  stat_summary: PassiveStatSummary;
+}
+
+export interface PassiveStatDelta {
+  stat: string;
+  family: PassiveStatFamily;
+  before: number[];
+  after: number[];
+  delta: number[];
+  change: "added" | "removed" | "increased" | "decreased" | "changed";
+}
+
+export interface TreeSpecStepDiff {
+  from_index: number;
+  from_title: string;
+  to_index: number;
+  to_title: string;
+  added_node_ids: number[];
+  removed_node_ids: number[];
+  added_nodes: Array<{ id: number; name: string; kind: BundledTreeNode["k"]; stats: string[] }>;
+  removed_nodes: Array<{ id: number; name: string; kind: BundledTreeNode["k"]; stats: string[] }>;
+  points_delta: number;
+  stat_deltas: PassiveStatDelta[];
+}
+
+export interface CompareTreeSpecsResult {
+  class_name: string;
+  ascendancy: string;
+  active_spec_index: number;
+  spec_count: number;
+  specs: TreeSpecSummary[];
+  diffs: TreeSpecStepDiff[];
+}
+
+/**
+ * Pure offline comparison of multiple `<Spec>` entries inside a PoB2 XML/export code.
+ * Produces step-to-step node additions/removals and folded `stat_summary` diffs across
+ * progression stages (e.g. Leveling → Maps → Endgame).
+ */
+export function compareTreeSpecs(codeOrXml: string, opts: { dataPath?: string } = {}): CompareTreeSpecsResult {
+  const xml = decodePobCodeToXml(codeOrXml)
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<Notes\b(?![^>]*\/>)[^>]*>[\s\S]*?<\/Notes>/gi, "");
+  const baseBuild = parsePobBuild(xml);
+  const { raw: pack } = resolveTreePack(opts);
+
+  const treeMatch = xml.match(/<Tree\b([^>]*)>([\s\S]*?)<\/Tree>/i);
+  const activeSpecIdx = Math.max(1, Number(treeMatch ? (localXmlAttr(treeMatch[1] ?? "", "activeSpec") ?? 1) : 1) || 1);
+  const treeSection = treeMatch?.[2] ?? xml;
+  const specMatches = [...treeSection.matchAll(/<Spec\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Spec>)/gi)];
+
+  const specs: TreeSpecSummary[] = [];
+  const specNodeSets: Array<Set<number>> = [];
+  const specBuilds: ParsedPobBuild[] = [];
+  const specStatMaps: Array<ReturnType<typeof foldStatEntries>["byKey"]> = [];
+
+  for (let i = 0; i < specMatches.length; i++) {
+    const match = specMatches[i]!;
+    const attrs = match[1] ?? "";
+    const body = match[2] ?? "";
+    const index = i + 1;
+    const title = localXmlAttr(attrs, "title")?.trim() || `Spec ${index}`;
+    const treeVersion = localXmlAttr(attrs, "treeVersion") ?? undefined;
+    const passiveNodeIds = parseLocalNodeIdList(localXmlAttr(attrs, "nodes"));
+    const variantOverrides: Record<number, number> = {};
+    const weaponSet1NodeIds: number[] = [];
+    const weaponSet2NodeIds: number[] = [];
+    const weaponSet3NodeIds: number[] = [];
+
+    if (body) {
+      for (const om of body.matchAll(/<VariantOverride\b([^>]*)\/?>/gi)) {
+        const oa = om[1] ?? "";
+        const nodeId = Number(localXmlAttr(oa, "nodeId"));
+        const effectId = Number(localXmlAttr(oa, "effectId"));
+        if (Number.isFinite(nodeId) && Number.isFinite(effectId)) {
+          variantOverrides[nodeId] = effectId;
+        }
+      }
+      const ws1 = body.match(/<WeaponSet1\b([^>]*)\/?>/i);
+      if (ws1) weaponSet1NodeIds.push(...parseLocalNodeIdList(localXmlAttr(ws1[1] ?? "", "nodes")));
+      const ws2 = body.match(/<WeaponSet2\b([^>]*)\/?>/i);
+      if (ws2) weaponSet2NodeIds.push(...parseLocalNodeIdList(localXmlAttr(ws2[1] ?? "", "nodes")));
+      const ws3 = body.match(/<WeaponSet3\b([^>]*)\/?>/i);
+      if (ws3) weaponSet3NodeIds.push(...parseLocalNodeIdList(localXmlAttr(ws3[1] ?? "", "nodes")));
+    }
+
+    const specBuild: ParsedPobBuild = {
+      ...baseBuild,
+      treeVersion,
+      passiveNodeIds,
+      variantOverrides,
+      weaponSet1NodeIds,
+      weaponSet2NodeIds,
+      weaponSet3NodeIds,
+    };
+
+    const analysis = analyzePobTree(specBuild, opts);
+    const uniqueIds = new Set<number>();
+    const resolvedStatNodes: Array<{ stats: string[] }> = [];
+    for (const id of [...passiveNodeIds, ...weaponSet1NodeIds, ...weaponSet2NodeIds, ...weaponSet3NodeIds]) {
+      if (!Number.isFinite(id) || id <= 0 || uniqueIds.has(id)) continue;
+      uniqueIds.add(id);
+      const node = pack.nodes[String(id)];
+      if (node) {
+        const resolved = resolveNodeForBuild(id, node, specBuild);
+        if (resolved.stats.length > 0) resolvedStatNodes.push({ stats: resolved.stats });
+      }
+    }
+
+    const folded = foldStatEntries(resolvedStatNodes);
+    specs.push({
+      index,
+      title,
+      tree_version: treeVersion ?? null,
+      is_active: index === activeSpecIdx,
+      node_count: uniqueIds.size,
+      regular_points_spent: analysis.regular_points_spent,
+      ascendancy_points_spent: analysis.ascendancy_points_spent,
+      keystones: analysis.keystones.map((n) => n.name),
+      notables: analysis.notables.map((n) => n.name),
+      stat_summary: folded.summary,
+    });
+    specNodeSets.push(uniqueIds);
+    specBuilds.push(specBuild);
+    specStatMaps.push(folded.byKey);
+  }
+
+  const describeNode = (id: number, build: ParsedPobBuild) => {
+    const node = pack.nodes[String(id)];
+    if (!node) return { id, name: `Small Passive #${id}`, kind: "small" as BundledTreeNode["k"], stats: [] as string[] };
+    const resolved = resolveNodeForBuild(id, node, build);
+    return {
+      id,
+      name: resolved.name || `Node #${id}`,
+      kind: node.k,
+      stats: resolved.stats,
+    };
+  };
+
+  const diffs: TreeSpecStepDiff[] = [];
+  for (let i = 1; i < specs.length; i++) {
+    const prevSpec = specs[i - 1]!;
+    const nextSpec = specs[i]!;
+    const prevSet = specNodeSets[i - 1]!;
+    const nextSet = specNodeSets[i]!;
+    const prevBuild = specBuilds[i - 1]!;
+    const nextBuild = specBuilds[i]!;
+    const prevStats = specStatMaps[i - 1]!;
+    const nextStats = specStatMaps[i]!;
+
+    const added_node_ids = [...nextSet].filter((id) => !prevSet.has(id)).sort((a, b) => a - b);
+    const removed_node_ids = [...prevSet].filter((id) => !nextSet.has(id)).sort((a, b) => a - b);
+
+    const allStatKeys = new Set([...prevStats.keys(), ...nextStats.keys()]);
+    const stat_deltas: PassiveStatDelta[] = [];
+    for (const key of allStatKeys) {
+      const a = prevStats.get(key);
+      const b = nextStats.get(key);
+      if (!a && b) {
+        stat_deltas.push({
+          stat: formatFoldedStat(b.template, b.values, b.hasPlus),
+          family: b.family,
+          before: b.values.map(() => 0),
+          after: b.values.map(roundStatNum),
+          delta: b.values.map(roundStatNum),
+          change: "added",
+        });
+      } else if (a && !b) {
+        stat_deltas.push({
+          stat: formatFoldedStat(a.template, a.values, a.hasPlus),
+          family: a.family,
+          before: a.values.map(roundStatNum),
+          after: a.values.map(() => 0),
+          delta: a.values.map((v) => roundStatNum(-v)),
+          change: "removed",
+        });
+      } else if (a && b) {
+        if (b.values.length === 0) {
+          if (a.count === b.count) continue;
+          stat_deltas.push({
+            stat: formatFoldedStat(b.template, [], []),
+            family: b.family,
+            before: [],
+            after: [],
+            delta: [],
+            change: b.count > a.count ? "increased" : "decreased",
+          });
+          continue;
+        }
+        const delta = b.values.map((v, idx) => roundStatNum(v - (a.values[idx] ?? 0)));
+        if (delta.every((d) => d === 0)) continue;
+        const allPos = delta.every((d) => d >= 0);
+        const allNeg = delta.every((d) => d <= 0);
+        stat_deltas.push({
+          stat: formatFoldedStat(b.template, delta, b.hasPlus),
+          family: b.family,
+          before: a.values.map(roundStatNum),
+          after: b.values.map(roundStatNum),
+          delta,
+          change: allPos ? "increased" : allNeg ? "decreased" : "changed",
+        });
+      }
+    }
+
+    stat_deltas.sort(
+      (a, b) =>
+        Math.abs(b.delta[0] ?? 0) - Math.abs(a.delta[0] ?? 0) ||
+        a.family.localeCompare(b.family) ||
+        a.stat.localeCompare(b.stat),
+    );
+
+    diffs.push({
+      from_index: prevSpec.index,
+      from_title: prevSpec.title,
+      to_index: nextSpec.index,
+      to_title: nextSpec.title,
+      added_node_ids,
+      removed_node_ids,
+      added_nodes: added_node_ids.map((id) => describeNode(id, nextBuild)),
+      removed_nodes: removed_node_ids.map((id) => describeNode(id, prevBuild)),
+      points_delta: nextSpec.regular_points_spent - prevSpec.regular_points_spent,
+      stat_deltas,
+    });
+  }
+
+  return {
+    class_name: baseBuild.className,
+    ascendancy: baseBuild.ascendancy,
+    active_spec_index: activeSpecIdx,
+    spec_count: specs.length,
+    specs,
+    diffs,
+  };
+}
+
+export type TreeRankingMode = "allocate" | "respec" | "both";
+
+export type TreeRankingMetric =
+  | "dps"
+  | "ehp"
+  | "life"
+  | "es"
+  | "phys_max_hit"
+  | "ele_max_hit"
+  | "dot_dps"
+  | "bleed_dps"
+  | "ignite_dps"
+  | "poison_dps"
+  | "crit"
+  | "block"
+  | "move_speed";
+
+export interface RespecCandidate {
+  node_id: number;
+  name: string;
+  kind: BundledTreeNode["k"];
+  stats: string[];
+  dps_delta_pct: number | null;
+  ehp_delta_pct: number | null;
+  metric_score: number;
+  reason: string;
 }
 
 export interface PlanNextTreeNodesInput {
@@ -409,6 +910,10 @@ export interface PlanNextTreeNodesInput {
   build?: ParsedPobBuild;
   max_distance?: number;
   focus?: "balanced" | "dps" | "ehp" | "jewel";
+  /** "allocate" (default), "respec" (removable leaf nodes), or "both". */
+  mode?: TreeRankingMode;
+  /** Optional granular ranking metric (respects `focus` when omitted). */
+  metric?: TreeRankingMetric;
   limit?: number;
   weapon_set?: 0 | 1 | 2;
   /** Skill group to rank DPS against: 1-based socket group index, or a group label / gem name substring. Default: the build's main group. */
@@ -432,6 +937,8 @@ export interface NextTreeNodeCandidate {
   dps_per_point_pct: number | null;
   ehp_per_point_pct: number | null;
   value_per_point: number | null;
+  /** Per-point score for the requested granular `metric` when `metric` is set. */
+  metric_score?: number;
   /** Set when the shortest path starts on a Weapon Set passive. */
   attaches_to_weapon_set?: number;
   /** Points needed using global passive points only, when the path above starts on a Weapon Set passive. */
@@ -448,6 +955,8 @@ export interface PlanNextTreeNodesResult {
   weapon_set_2_count: number;
   max_distance: number;
   focus: "balanced" | "dps" | "ehp" | "jewel";
+  mode?: TreeRankingMode;
+  metric?: TreeRankingMetric;
   /** "pob": DPS/EHP come from Path of Building. "pathing_only": no engine ran, so there are no DPS/EHP numbers. */
   calculation: "pob" | "pathing_only";
   main_skill?: string;
@@ -459,6 +968,8 @@ export interface PlanNextTreeNodesResult {
   base_ehp?: number;
   candidates: NextTreeNodeCandidate[];
   blocked_jewel_or_keystone_paths: NextTreeNodeCandidate[];
+  /** Weakest removable allocated leaf nodes when `mode` is "respec" or "both". */
+  respec_candidates?: RespecCandidate[];
   warnings: string[];
 }
 
@@ -526,6 +1037,404 @@ type Focus = PlanNextTreeNodesResult["focus"];
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+interface MetricRule {
+  re: RegExp;
+  weight: number;
+  /** Exclude matches when this regex hits (e.g. enemy resistance for player resist metrics). */
+  exclude?: RegExp;
+  /** Do not negate weight when the line uses "reduced"/"less" (e.g. "reduced Damage taken"). */
+  reductionIsPositive?: boolean;
+}
+
+const METRIC_RULES: Record<TreeRankingMetric, readonly MetricRule[]> = {
+  dps: [
+    { re: /\bpenetrat\w*\b.*\bresist/i, weight: 2.5 },
+    { re: /\b(attack speed|cast speed)\b/i, weight: 1.8 },
+    { re: /\b(critical hit chance|critical strike chance|critical chance|critical damage bonus|critical strike multiplier)\b/i, weight: 1.6 },
+    { re: /\b(damage|ailment\w*.*faster|double damage)\b/i, weight: 1.0, exclude: /\b(damage taken|damage reduction|critical damage bonus.*against you)\b/i },
+    { re: /\baccuracy\b/i, weight: 0.5 },
+    { re: /\b(strength|dexterity|intelligence|all attributes)\b/i, weight: 0.2 },
+  ],
+  ehp: [
+    { re: /\b(damage reduction|damage taken)\b/i, weight: 2.5, reductionIsPositive: true },
+    { re: /\bblock chance\b/i, weight: 2.2 },
+    { re: /\bresistances?\b/i, weight: 2.0, exclude: /\b(enemy|penetrat)\b/i },
+    { re: /\b(maximum life|maximum energy shield)\b/i, weight: 1.5 },
+    { re: /\b(armour|evasion)\b/i, weight: 0.8 },
+    { re: /\b(life regeneration|energy shield recharge|energy shield regeneration|recoup)\b/i, weight: 0.7 },
+    { re: /\b(strength|dexterity|intelligence|all attributes)\b/i, weight: 0.1 },
+  ],
+  life: [
+    { re: /\bmaximum life\b/i, weight: 3.0 },
+    { re: /\b(life regeneration|life recovery|life on kill|life on hit|life leech|recoup)\b/i, weight: 1.0 },
+    { re: /\b(strength|all attributes)\b/i, weight: 0.4 },
+    { re: /\blife flask\b/i, weight: 0.3 },
+  ],
+  es: [
+    { re: /\bmaximum energy shield\b/i, weight: 3.0 },
+    { re: /\b(energy shield recharge|faster start of energy shield recharge|energy shield regeneration|energy shield recovery|delay before energy shield recharge)\b/i, weight: 1.4, reductionIsPositive: true },
+    { re: /\b(chaos inoculation|energy shield)\b/i, weight: 1.0, exclude: /\bdoes not recharge\b/i },
+    { re: /\b(intelligence|all attributes)\b/i, weight: 0.25 },
+  ],
+  phys_max_hit: [
+    { re: /\bphysical damage (reduction|taken)\b/i, weight: 3.5, reductionIsPositive: true },
+    { re: /\barmour\b/i, weight: 2.0 },
+    { re: /\b(maximum life|maximum energy shield)\b/i, weight: 1.5 },
+    { re: /\bblock chance\b/i, weight: 1.0 },
+    { re: /\bstun threshold\b/i, weight: 0.3 },
+  ],
+  ele_max_hit: [
+    { re: /\bmaximum (fire|cold|lightning|elemental) resistance/i, weight: 5.0 },
+    { re: /\belemental damage (reduction|taken)\b/i, weight: 3.5, reductionIsPositive: true },
+    { re: /\b(fire|cold|lightning|elemental) resistances?\b/i, weight: 2.2, exclude: /\b(enemy|penetrat)\b/i },
+    { re: /\b(maximum life|maximum energy shield)\b/i, weight: 1.5 },
+  ],
+  dot_dps: [
+    { re: /\bdamage over time\b/i, weight: 3.0 },
+    { re: /\b(damaging ailments?|ailment magnitude|ailments? deal damage.*faster)\b/i, weight: 2.2 },
+    { re: /\b(bleed|bleeding|ignite|poison|flammability)\b/i, weight: 2.0 },
+    { re: /\b(physical|fire|chaos|elemental) damage\b/i, weight: 0.6 },
+    { re: /\bskill effect duration\b/i, weight: 0.5 },
+  ],
+  bleed_dps: [
+    { re: /\b(bleed|bleeding|aggravat\w*.*bleed)\b/i, weight: 3.5 },
+    { re: /\b(damaging ailments?|ailment magnitude|ailments? deal damage.*faster)\b/i, weight: 2.0 },
+    { re: /\bdamage over time\b/i, weight: 2.0 },
+    { re: /\bphysical damage\b/i, weight: 0.9 },
+    { re: /\battack damage\b/i, weight: 0.6 },
+  ],
+  ignite_dps: [
+    { re: /\b(ignite|flammability|ignited)\b/i, weight: 3.5 },
+    { re: /\b(damaging ailments?|ailment magnitude|ailments? deal damage.*faster)\b/i, weight: 2.0 },
+    { re: /\bdamage over time\b/i, weight: 2.0 },
+    { re: /\bfire damage\b/i, weight: 0.9 },
+    { re: /\belemental damage\b/i, weight: 0.7 },
+  ],
+  poison_dps: [
+    { re: /\b(poison|poisons|poisoned)\b/i, weight: 3.5 },
+    { re: /\b(damaging ailments?|ailment magnitude|ailments? deal damage.*faster)\b/i, weight: 2.0 },
+    { re: /\bdamage over time\b/i, weight: 2.0 },
+    { re: /\bchaos damage\b/i, weight: 0.9 },
+    { re: /\bskill effect duration\b/i, weight: 0.6 },
+  ],
+  crit: [
+    { re: /\b(critical hit chance|critical strike chance|critical chance)\b/i, weight: 3.0 },
+    { re: /\b(critical damage bonus|critical strike multiplier)\b/i, weight: 3.0, exclude: /\bagainst you\b/i },
+    { re: /\bcritical\b/i, weight: 1.5, exclude: /\bagainst you\b/i },
+    { re: /\b(accuracy|attack speed|cast speed)\b/i, weight: 0.4 },
+  ],
+  block: [
+    { re: /\b(block chance|spell block)\b/i, weight: 3.5 },
+    { re: /\b(block|defences from equipped shield)\b/i, weight: 1.8 },
+    { re: /\b(armour|evasion)\b/i, weight: 0.3 },
+  ],
+  move_speed: [
+    { re: /\b(movement speed|move speed)\b/i, weight: 4.0 },
+    { re: /\b(tailwind|onslaught|action speed|skill speed)\b/i, weight: 1.8 },
+    { re: /\bslow\w*\b/i, weight: 1.5, reductionIsPositive: true },
+    { re: /\b(attack speed|cast speed)\b/i, weight: 0.3 },
+  ],
+};
+
+function lineNumericMagnitude(line: string): { mag: number; signedNegative: boolean } {
+  const nums: number[] = [];
+  for (const m of line.matchAll(STAT_NUM_RE)) {
+    const v = Number(m[2]);
+    if (Number.isFinite(v)) nums.push(v);
+  }
+  if (nums.length === 0) return { mag: 1, signedNegative: false };
+  const first = nums[0]!;
+  return { mag: Math.max(1, Math.abs(first)), signedNegative: first < 0 };
+}
+
+/** Scores passive stat lines offline against a granular target metric. */
+export function scoreStatsForMetric(
+  stats: ReadonlyArray<string>,
+  metric: TreeRankingMetric,
+): { score: number; matched: string[] } {
+  const rules = METRIC_RULES[metric];
+  let total = 0;
+  const matched: string[] = [];
+
+  for (const raw of stats) {
+    const line = raw.replace(/\s+/g, " ").trim();
+    if (!line) continue;
+    const { mag, signedNegative } = lineNumericMagnitude(line);
+    const hasReductionWord = /\b(reduced|less)\b/i.test(line);
+
+    let bestRule: MetricRule | null = null;
+    for (const rule of rules) {
+      if (rule.exclude && rule.exclude.test(line)) continue;
+      if (rule.re.test(line)) {
+        bestRule = rule;
+        break;
+      }
+    }
+    if (!bestRule) continue;
+
+    // A "reduced X" line is negative unless that rule marks reduction as beneficial (e.g. reduced damage taken).
+    let sign = signedNegative ? -1 : 1;
+    if (hasReductionWord) {
+      sign = bestRule.reductionIsPositive ? (signedNegative ? -1 : 1) : -1;
+    }
+    // Cap raw flat magnitudes (e.g. "+60 to maximum Life") smoothly so % and flat stats stay comparable.
+    const effectiveMag = Math.min(mag, 60);
+    total += effectiveMag * bestRule.weight * sign;
+    matched.push(line);
+  }
+
+  return { score: round2(total), matched };
+}
+
+/**
+ * Finds allocated regular passive node IDs whose removal does NOT disconnect the remaining
+ * allocated passive tree from the class start node (pure BFS connectivity check).
+ * Class start nodes, quest rewards, ascendancy nodes, and occupied jewel sockets are pinned.
+ */
+export function findRemovableLeafNodes(
+  allocatedIds: ReadonlyArray<number>,
+  pack: IndexedTreePack,
+  opts: { build?: ParsedPobBuild; occupiedSocketIds?: ReadonlySet<number> } = {},
+): number[] {
+  const adj = pack.raw.adj;
+  if (!adj || Object.keys(adj).length === 0) return [];
+
+  const classStartSet = new Set(pack.raw.classStartIds ?? []);
+  const graphAllocated = new Set<number>();
+  for (const id of allocatedIds) {
+    if (!Number.isFinite(id) || id <= 0) continue;
+    const node = pack.raw.nodes[String(id)];
+    if (node?.q === 1) continue;
+    if (node?.as === 1) continue;
+    if (node && (node.k === "ascendancy" || Boolean(node.a))) continue;
+    if (!adj[String(id)]) continue;
+    graphAllocated.add(id);
+  }
+  if (graphAllocated.size === 0) return [];
+
+  // Anchor connectivity at the class start node(s) in the allocated tree.
+  let startRoots = [...graphAllocated].filter((id) => classStartSet.has(id));
+  if (startRoots.length === 0 && opts.build?.className) {
+    const wantedClass = opts.build.className.trim().toUpperCase();
+    const byName = [...graphAllocated].filter((id) => pack.raw.nodes[String(id)]?.n?.trim().toUpperCase() === wantedClass);
+    if (byName.length > 0) startRoots = byName;
+  }
+  if (startRoots.length === 0) {
+    startRoots = [[...graphAllocated][0]!];
+  }
+  const rootSet = new Set(startRoots);
+
+  // Compute the connected component containing startRoots.
+  const inRootComp = new Set<number>();
+  const initQueue: number[] = [];
+  for (const r of startRoots) {
+    if (!inRootComp.has(r)) {
+      inRootComp.add(r);
+      initQueue.push(r);
+    }
+  }
+  let initHead = 0;
+  while (initHead < initQueue.length) {
+    const cur = initQueue[initHead++]!;
+    for (const nbr of adj[String(cur)] ?? []) {
+      if (graphAllocated.has(nbr) && !inRootComp.has(nbr)) {
+        inRootComp.add(nbr);
+        initQueue.push(nbr);
+      }
+    }
+  }
+
+  const removable: number[] = [];
+  for (const id of graphAllocated) {
+    if (rootSet.has(id) || classStartSet.has(id)) continue;
+    if (!inRootComp.has(id)) continue;
+    if (opts.occupiedSocketIds?.has(id)) continue;
+
+    const allocNbrs = (adj[String(id)] ?? []).filter((nbr) => inRootComp.has(nbr) && nbr !== id);
+    if (allocNbrs.length <= 1) {
+      removable.push(id);
+      continue;
+    }
+
+    // Articulation check: removing `id` is safe iff every allocated neighbor still reaches `startRoots`.
+    const seen = new Set<number>();
+    const queue: number[] = [];
+    for (const r of startRoots) {
+      if (r === id || seen.has(r)) continue;
+      seen.add(r);
+      queue.push(r);
+    }
+    let head = 0;
+    const needed = new Set(allocNbrs);
+    for (const r of startRoots) needed.delete(r);
+    while (head < queue.length && needed.size > 0) {
+      const cur = queue[head++]!;
+      for (const nbr of adj[String(cur)] ?? []) {
+        if (nbr === id || !inRootComp.has(nbr) || seen.has(nbr)) continue;
+        seen.add(nbr);
+        needed.delete(nbr);
+        queue.push(nbr);
+      }
+    }
+    if (needed.size === 0) {
+      removable.push(id);
+    }
+  }
+
+  return removable.sort((a, b) => a - b);
+}
+
+function extractEngineMetric(stats: Record<string, number | undefined>, metric: TreeRankingMetric): number | null {
+  switch (metric) {
+    case "dps":
+      return stats.FullDPS ?? stats.CombinedDPS ?? stats.TotalDPS ?? null;
+    case "ehp":
+      return stats.TotalEHP ?? null;
+    case "life":
+      return stats.Life ?? null;
+    case "es":
+      return stats.EnergyShield ?? null;
+    case "phys_max_hit":
+      return stats.PhysicalMaximumHitTaken ?? null;
+    case "ele_max_hit": {
+      const vals = [stats.FireMaximumHitTaken, stats.ColdMaximumHitTaken, stats.LightningMaximumHitTaken].filter(
+        (v): v is number => typeof v === "number" && Number.isFinite(v),
+      );
+      return vals.length ? Math.min(...vals) : null;
+    }
+    case "dot_dps":
+    case "bleed_dps":
+    case "ignite_dps":
+    case "poison_dps":
+      return stats.TotalDotDPS ?? stats.CombinedDPS ?? null;
+    case "crit": {
+      const cc = stats.CritChance ?? 0;
+      const cm = stats.CritMultiplier ?? 100;
+      return cc * (cm / 100);
+    }
+    case "block":
+      return stats.BlockChance ?? null;
+    case "move_speed":
+      return stats.MovementSpeedMod ?? null;
+  }
+}
+
+function resolveEffectiveMetric(params: PlanNextTreeNodesInput): TreeRankingMetric {
+  if (params.metric) return params.metric;
+  if (params.focus === "ehp") return "ehp";
+  return "dps";
+}
+
+function buildOfflineRespecCandidates(
+  removableIds: number[],
+  pack: IndexedTreePack,
+  build: ParsedPobBuild,
+  metric: TreeRankingMetric,
+  limit: number,
+): RespecCandidate[] {
+  const candidates: RespecCandidate[] = removableIds.map((nodeId) => {
+    const node = pack.raw.nodes[String(nodeId)];
+    const resolved = node ? resolveNodeForBuild(nodeId, node, build) : { name: `Small Passive #${nodeId}`, stats: [] };
+    const kind: BundledTreeNode["k"] = node?.k ?? "small";
+    const { score, matched } = scoreStatsForMetric(resolved.stats, metric);
+    const reason =
+      score < 0
+        ? `Negative ${metric} contribution (${score}) on removable ${kind} leaf node`
+        : score === 0
+          ? matched.length === 0
+            ? `Off-metric removable ${kind} leaf node with no ${metric} stats`
+            : `Zero net ${metric} stat score on removable ${kind} leaf node`
+          : `Lowest ${metric} stat score (${score}) among removable leaf nodes`;
+    return {
+      node_id: nodeId,
+      name: resolved.name || (kind === "jewel" ? "Jewel Socket" : `Node #${nodeId}`),
+      kind,
+      stats: resolved.stats,
+      dps_delta_pct: null,
+      ehp_delta_pct: null,
+      metric_score: score,
+      reason,
+    };
+  });
+
+  // Sort weakest-first (lowest score first; small passives before notables/keystones on ties).
+  const kindOrder: Record<BundledTreeNode["k"], number> = { small: 0, notable: 1, jewel: 2, keystone: 3, ascendancy: 4 };
+  candidates.sort(
+    (a, b) => a.metric_score - b.metric_score || kindOrder[a.kind] - kindOrder[b.kind] || a.node_id - b.node_id,
+  );
+  return candidates.slice(0, limit);
+}
+
+interface EngineWhatifResult {
+  before: Record<string, number | undefined>;
+  after: Record<string, number | undefined>;
+}
+
+async function computeRespecCandidates(
+  cfg: ReturnType<typeof planSettings>,
+  params: PlanNextTreeNodesInput,
+  metric: TreeRankingMetric,
+  opts: { env?: Record<string, string | undefined> },
+): Promise<{ candidates: RespecCandidate[]; usedEngine: boolean }> {
+  const pack = resolveTreePack({ dataPath: params.dataPath });
+  const occupiedSocketIds = new Set<number>((cfg.build.jewels ?? []).map((j) => j.nodeId));
+  const removableIds = findRemovableLeafNodes(cfg.allocatedIds, pack, { build: cfg.build, occupiedSocketIds });
+  if (removableIds.length === 0) return { candidates: [], usedEngine: false };
+
+  const offlinePool = buildOfflineRespecCandidates(removableIds, pack, cfg.build, metric, Math.max(cfg.limit, 12));
+  if (!params.code_or_xml) return { candidates: offlinePool.slice(0, cfg.limit), usedEngine: false };
+
+  const xml = decodePobCodeToXml(params.code_or_xml);
+  const baseChanges = [
+    ...(params.main_skill !== undefined && params.main_skill !== "" ? [{ kind: "mainSkill", group: params.main_skill }] : []),
+    ...Object.entries(params.config ?? {}).map(([key, value]) => ({ kind: "config", key, value })),
+  ];
+
+  const evaluated: RespecCandidate[] = [];
+  let usedEngine = false;
+  for (const cand of offlinePool) {
+    try {
+      const res = await runOp<EngineWhatifResult>(
+        "whatif",
+        xml,
+        { changes: [...baseChanges, { kind: "nodes", remove: [cand.node_id] }] },
+        opts,
+      );
+      usedEngine = true;
+      const beforeDps = res.before.FullDPS ?? res.before.CombinedDPS ?? res.before.TotalDPS ?? 0;
+      const afterDps = res.after.FullDPS ?? res.after.CombinedDPS ?? res.after.TotalDPS ?? 0;
+      const beforeEhp = res.before.TotalEHP ?? 0;
+      const afterEhp = res.after.TotalEHP ?? 0;
+      const dpsDeltaPct = round2(pct(afterDps, beforeDps));
+      const ehpDeltaPct = round2(pct(afterEhp, beforeEhp));
+      const beforeM = extractEngineMetric(res.before, metric);
+      const afterM = extractEngineMetric(res.after, metric);
+      // Higher loss on refund = larger positive value kept = worse respec candidate.
+      // So metric_score = value lost by refunding (positive = hurts to remove; 0 or negative = safe/gain to remove).
+      const lossPct = beforeM !== null && afterM !== null ? round2(-pct(afterM, beforeM)) : cand.metric_score;
+      const reason =
+        lossPct <= 0
+          ? `Refunding causes zero or negative ${metric} loss (${dpsDeltaPct}% DPS, ${ehpDeltaPct}% EHP)`
+          : `Low marginal ${metric} loss (${lossPct}% ${metric} lost; ${dpsDeltaPct}% DPS, ${ehpDeltaPct}% EHP on refund)`;
+      evaluated.push({
+        ...cand,
+        dps_delta_pct: dpsDeltaPct,
+        ehp_delta_pct: ehpDeltaPct,
+        metric_score: lossPct,
+        reason,
+      });
+    } catch {
+      if (!usedEngine) {
+        return { candidates: offlinePool.slice(0, cfg.limit), usedEngine: false };
+      }
+      evaluated.push(cand);
+    }
+  }
+
+  evaluated.sort((a, b) => a.metric_score - b.metric_score || a.node_id - b.node_id);
+  return { candidates: evaluated.slice(0, cfg.limit), usedEngine };
+}
+
 function planSettings(params: PlanNextTreeNodesInput) {
   const build = params.build ?? (params.code_or_xml ? parsePobBuild(params.code_or_xml) : null);
   if (!build) {
@@ -539,6 +1448,8 @@ function planSettings(params: PlanNextTreeNodesInput) {
     build,
     maxDistance: Math.max(1, Math.min(10, params.max_distance ?? 4)),
     focus: (params.focus ?? "balanced") as Focus,
+    mode: (params.mode ?? "allocate") as TreeRankingMode,
+    metric: params.metric,
     limit: Math.max(1, Math.min(40, params.limit ?? 12)),
     ws: params.weapon_set === 1 || params.weapon_set === 2 ? params.weapon_set : undefined,
     allocatedIds: [...new Set([...build.passiveNodeIds, ...ws1, ...ws2, ...ws3])],
@@ -568,6 +1479,16 @@ function makeCandidate(
         : cfg.focus === "jewel"
           ? (node.kind === "jewel" ? 50 : 0) + dpsPt + ehpPt * 0.6
           : dpsPt + ehpPt * 0.7;
+  const metricScore =
+    cfg.metric !== undefined
+      ? round2(
+          gain && cfg.metric === "dps"
+            ? dpsPt
+            : gain && cfg.metric === "ehp"
+              ? ehpPt
+              : scoreStatsForMetric(node.stats, cfg.metric).score / points,
+        )
+      : undefined;
   return {
     ...node,
     points_needed: points,
@@ -576,6 +1497,7 @@ function makeCandidate(
     dps_per_point_pct: gain ? round2(dpsPt) : null,
     ehp_per_point_pct: gain ? round2(ehpPt) : null,
     value_per_point: gain ? round2(value) : null,
+    ...(metricScore !== undefined ? { metric_score: metricScore } : {}),
     ...extra,
     blocked_by_weapon_set: isBlocked,
     ...(isBlocked
@@ -597,9 +1519,19 @@ function finishPlan(
   const jewelFirst = (c: NextTreeNodeCandidate) => (cfg.focus === "jewel" && c.kind === "jewel" ? 1 : 0);
   const candidates = all.filter((c) => !c.blocked_by_weapon_set);
   const blocked = all.filter((c) => c.blocked_by_weapon_set);
-  candidates.sort(
-    (a, b) => jewelFirst(b) - jewelFirst(a) || (b.value_per_point ?? 0) - (a.value_per_point ?? 0) || a.points_needed - b.points_needed,
-  );
+  if (cfg.metric !== undefined) {
+    candidates.sort(
+      (a, b) =>
+        jewelFirst(b) - jewelFirst(a) ||
+        (b.metric_score ?? 0) - (a.metric_score ?? 0) ||
+        (b.value_per_point ?? 0) - (a.value_per_point ?? 0) ||
+        a.points_needed - b.points_needed,
+    );
+  } else {
+    candidates.sort(
+      (a, b) => jewelFirst(b) - jewelFirst(a) || (b.value_per_point ?? 0) - (a.value_per_point ?? 0) || a.points_needed - b.points_needed,
+    );
+  }
   blocked.sort((a, b) => a.points_needed - b.points_needed || (b.value_per_point ?? 0) - (a.value_per_point ?? 0));
   if (blocked.length > 0) {
     warnings.push(
@@ -617,6 +1549,8 @@ function finishPlan(
     weapon_set_2_count: cfg.ws2Count,
     max_distance: cfg.maxDistance,
     focus: cfg.focus,
+    ...(cfg.mode !== "allocate" ? { mode: cfg.mode } : {}),
+    ...(cfg.metric !== undefined ? { metric: cfg.metric } : {}),
     calculation,
     candidates: candidates.slice(0, cfg.limit),
     blocked_jewel_or_keystone_paths: blocked.slice(0, 10),
@@ -710,6 +1644,35 @@ export async function rankNextTreeNodes(
   opts: { env?: Record<string, string | undefined> } = {},
 ): Promise<PlanNextTreeNodesResult> {
   const cfg = planSettings(params);
+  const effectiveMetric = resolveEffectiveMetric(params);
+
+  if (cfg.mode === "respec") {
+    const respec = await computeRespecCandidates(cfg, params, effectiveMetric, opts);
+    const warnings: string[] = [];
+    if (!respec.usedEngine) {
+      warnings.push(
+        `Respec candidates ranked offline by ${effectiveMetric} stat relevance (Path of Building engine not run; DPS/EHP deltas are null).`,
+      );
+    }
+    return {
+      class_name: cfg.build.className,
+      ascendancy: cfg.build.ascendancy,
+      allocated_count: cfg.allocatedIds.length,
+      weapon_set_1_count: cfg.ws1Count,
+      weapon_set_2_count: cfg.ws2Count,
+      max_distance: cfg.maxDistance,
+      focus: cfg.focus,
+      mode: "respec",
+      metric: effectiveMetric,
+      calculation: respec.usedEngine ? "pob" : "pathing_only",
+      ...(params.config && Object.keys(params.config).length ? { config: params.config } : {}),
+      candidates: [],
+      blocked_jewel_or_keystone_paths: [],
+      respec_candidates: respec.candidates,
+      warnings,
+    };
+  }
+
   let raw: EnginePassives;
   try {
     if (!params.code_or_xml) throw new Error("no build XML to calculate");
@@ -729,6 +1692,15 @@ export async function rankNextTreeNodes(
     plan.warnings.unshift(
       `No DPS/EHP numbers: Path of Building did not run (${e instanceof Error ? e.message : String(e)}). Candidates are listed by path length only.`,
     );
+    if (cfg.mode === "both") {
+      const respec = await computeRespecCandidates(cfg, params, effectiveMetric, opts);
+      return {
+        ...plan,
+        mode: "both",
+        metric: effectiveMetric,
+        respec_candidates: respec.candidates,
+      };
+    }
     return plan;
   }
 
@@ -761,13 +1733,17 @@ export async function rankNextTreeNodes(
     );
   }
   const plan = finishPlan(cfg, all, "pob", warnings);
+  const respec = cfg.mode === "both" ? await computeRespecCandidates(cfg, params, effectiveMetric, opts) : undefined;
   return {
     ...plan,
+    ...(cfg.mode !== "allocate" ? { mode: cfg.mode } : {}),
+    ...(cfg.metric !== undefined ? { metric: cfg.metric } : {}),
     ...(raw.main_skill ? { main_skill: raw.main_skill } : {}),
     ...(typeof raw.main_socket_group === "number" ? { main_socket_group: raw.main_socket_group } : {}),
     ...(params.config && Object.keys(params.config).length ? { config: params.config } : {}),
     base_dps: Math.round(raw.base.dps),
     base_ehp: Math.round(raw.base.ehp),
+    ...(respec ? { respec_candidates: respec.candidates } : {}),
   };
 }
 

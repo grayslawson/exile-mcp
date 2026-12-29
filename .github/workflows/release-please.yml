@@ -50,11 +50,15 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-      # Dispatch the release workflow directly instead of calling it as a reusable workflow:
-      # npm Trusted Publishing (OIDC) is registered to release.yml, and a reusable-workflow
-      # call carries the caller workflow's identity, which npm rejects with ENEEDAUTH.
+      # Dispatch the release workflow directly only when no GitHub App token is configured:
+      # when GH_APP_ID / GH_APP_PRIVATE_KEY are set, pushing the tag with the App token already
+      # triggers release.yml via `on: push: tags: ["v*"]`, so dispatching here would cause a
+      # duplicate release.yml run (and duplicate Discord announcements). We use workflow_dispatch
+      # instead of a reusable workflow because npm Trusted Publishing (OIDC) is registered to
+      # release.yml, and a reusable-workflow call carries the caller workflow's identity, which
+      # npm rejects with ENEEDAUTH.
       - name: Trigger release workflow for the new tag
-        if: ${{ steps.release.outputs.release_created == 'true' }}
+        if: ${{ steps.release.outputs.release_created == 'true' && steps.app-check.outputs.enabled != 'true' }}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           RELEASE_VERSION: ${{ steps.release.outputs.version }}

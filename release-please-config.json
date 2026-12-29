@@ -35,7 +35,9 @@
         { "type": "json", "path": "manifest.json", "jsonpath": "$.version" },
         { "type": "generic", "path": "charts/exile-mcp/Chart.yaml" },
         { "type": "generic", "path": "deploy/flux/helmrelease.yaml" },
-        { "type": "generic", "path": "flake.nix" }
+        { "type": "generic", "path": "flake.nix" },
+        { "type": "json", "path": "apps/desktop/src-tauri/tauri.conf.json", "jsonpath": "$.version" },
+        { "type": "toml", "path": "apps/desktop/src-tauri/Cargo.toml", "jsonpath": "$.package.version" }
       ]
     }
   }

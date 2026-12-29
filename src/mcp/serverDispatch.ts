@@ -99,7 +99,13 @@ import { importBuild } from "../character/import.js";
 import type { Character, CharacterStats } from "../character/model.js";
 import { computeCharacter, runWhatIf } from "../character/whatif.js";
 import { planAmuletAnoint, type AnointPlanParams } from "../pob/anoint.js";
-import { auditPobBuild, auditPobBuildWithEngine, comparePobBuilds } from "../pob/audit.js";
+import {
+  auditPobBuild,
+  auditPobBuildWithEngine,
+  comparePobBuilds,
+  comparePobBuildsWithEngine,
+  type PobCompareGoal,
+} from "../pob/audit.js";
 import { EngineError, NoEngineError, resolveEngine } from "../pob/engine.js";
 import {
   buildBundleToIndexedBuild,
@@ -121,7 +127,13 @@ import { compareRunes, solveResistAndAttrGaps, type CompareRunesParams } from ".
 import { simulateUpgradeEfficiency, type UpgradeEfficiencyParams } from "../pob/simulator.js";
 import { solveSpiritKnapsack } from "../pob/spirit.js";
 import { rankSupportGemsWithEngine } from "../pob/supports.js";
-import { analyzePobTree, rankNextTreeNodes } from "../pob/tree.js";
+import {
+  analyzePobTree,
+  compareTreeSpecs,
+  rankNextTreeNodes,
+  type TreeRankingMetric,
+  type TreeRankingMode,
+} from "../pob/tree.js";
 import { computePobStatWeights } from "../pob/weights.js";
 import { compilePoe2Regex, diagnosePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
 import {
@@ -153,7 +165,12 @@ import {
   type FinishedListingInput,
   type SemiFinishedListingInput,
 } from "../trade/semiFinished.js";
-import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
+import {
+  buildTimelessSeedTradeUrls,
+  buildTrade2ExchangeUrl,
+  buildTrade2SearchUrl,
+  type TimelessSeedBatchParams,
+} from "../trade/url.js";
 import type { ModPoolSpec, ParsedPoe2Item } from "../types.js";
 import {
   renderItemTooltipSvg,
@@ -2405,6 +2422,14 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                   name: "exile-mcp",
                   version: EXILE_MCP_VERSION,
                   license: "MIT",
+                  release_channel: {
+                    current: isNightlyVersion(EXILE_MCP_VERSION) ? "nightly" : "stable",
+                    stable_cadence: "weekly",
+                    nightly_cadence: "daily (05:00 UTC)",
+                    summary: "Weekly stable releases (@latest) · Daily opt-in builds (@nightly, 05:00 UTC)",
+                    switch_to_nightly: "npx -y exile-mcp@nightly",
+                    switch_to_stable: "npx -y exile-mcp@latest",
+                  },
                   patch,
                   data_vintage: getDataVintage(opts.dataPath),
                   mcp_profile: profile,
@@ -3048,11 +3073,12 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               "";
             const pobInput = explicitPob || (allowLocalFiles ? (getAutoHydratedProfile()?.pob_path ?? "") : "");
             const resolved = await resolvePobInput(pobInput);
+            const includeSlotImpact = args.include_slot_impact === true;
             const engineMode = resolveEngine().mode;
             const audit =
               engineMode !== "none"
-                ? await auditPobBuildWithEngine(resolved)
-                : auditPobBuild(parsePobBuild(resolved));
+                ? await auditPobBuildWithEngine(resolved, { include_slot_impact: includeSlotImpact })
+                : auditPobBuild(parsePobBuild(resolved), { include_slot_impact: includeSlotImpact });
             const calculationMethod =
               audit.stats.estimation_method === "pob_engine"
                 ? "pob_engine"
@@ -3226,10 +3252,15 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               );
             }
             const resolved = await resolvePobInput(rawCode);
+            const analysis = analyzePobTree(parsePobBuild(resolved));
+            const specComparison = args.compare_specs === true ? compareTreeSpecs(resolved, { dataPath: opts.dataPath }) : undefined;
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(analyzePobTree(parsePobBuild(resolved)), patch),
+              result: textResult(
+                specComparison ? { ...analysis, spec_comparison: specComparison } : analysis,
+                patch,
+              ),
             };
           }
           case "poe2_pob_spirit": {
@@ -3306,6 +3337,11 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               code_or_xml: resolvedTree,
               max_distance: typeof args.max_distance === "number" ? args.max_distance : undefined,
               focus: typeof args.focus === "string" ? (args.focus as "balanced" | "dps" | "ehp" | "jewel") : undefined,
+              mode:
+                args.mode === "allocate" || args.mode === "respec" || args.mode === "both"
+                  ? (args.mode as TreeRankingMode)
+                  : undefined,
+              metric: typeof args.metric === "string" ? (args.metric as TreeRankingMetric) : undefined,
               weapon_set: wsRaw === 0 || wsRaw === 1 || wsRaw === 2 ? wsRaw : undefined,
               limit: typeof args.limit === "number" ? args.limit : undefined,
               main_skill: typeof args.main_skill === "string" || typeof args.main_skill === "number" ? args.main_skill : undefined,
@@ -3474,10 +3510,23 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               resolvePobInput(String(args.code_a ?? "")),
               resolvePobInput(String(args.code_b ?? "")),
             ]);
+            const rankSwaps = args.rank_swaps === true;
+            const goal =
+              args.goal === "dps" || args.goal === "ehp" || args.goal === "life" || args.goal === "balanced"
+                ? (args.goal as PobCompareGoal)
+                : undefined;
+            const maxSwaps = typeof args.max_swaps === "number" ? args.max_swaps : undefined;
+            const result = rankSwaps
+              ? await comparePobBuildsWithEngine(resolvedA, resolvedB, {
+                  rank_swaps: true,
+                  goal,
+                  max_swaps: maxSwaps,
+                })
+              : comparePobBuilds(parsePobBuild(resolvedA), parsePobBuild(resolvedB));
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(comparePobBuilds(parsePobBuild(resolvedA), parsePobBuild(resolvedB)), patch),
+              result: textResult(result, patch),
             };
           }
           case "poe2_boss_ev":
@@ -3674,15 +3723,42 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
-          case "poe2_trade_url":
+          case "poe2_trade_url": {
+            const effectiveLeague = resolveEffectiveDefaultLeague(args.league);
+            if (args.timeless_seeds && typeof args.timeless_seeds === "object" && !Array.isArray(args.timeless_seeds)) {
+              const ts = args.timeless_seeds as Partial<TimelessSeedBatchParams>;
+              if (
+                (ts.jewel === "heroic_tragedy" || ts.jewel === "undying_hate") &&
+                typeof ts.leader === "string" &&
+                Array.isArray(ts.seeds) &&
+                ts.seeds.length > 0
+              ) {
+                const chunked = buildTimelessSeedTradeUrls(
+                  {
+                    jewel: ts.jewel,
+                    leader: ts.leader,
+                    seeds: ts.seeds.map(Number),
+                    league: typeof args.league === "string" ? args.league : ts.league,
+                    chunk_size: typeof ts.chunk_size === "number" ? ts.chunk_size : undefined,
+                  },
+                  effectiveLeague,
+                );
+                return {
+                  jsonrpc: "2.0",
+                  id,
+                  result: textResult(chunked, patch),
+                };
+              }
+            }
             return {
               jsonrpc: "2.0",
               id,
               result: textResult(
-                buildTrade2SearchUrl(mergeTradeMapFiltersArg(args), resolveEffectiveDefaultLeague(args.league)),
+                buildTrade2SearchUrl(mergeTradeMapFiltersArg(args), effectiveLeague),
                 patch,
               ),
             };
+          }
           case "poe2_trade_search": {
             const searchArgs = mergeTradeMapFiltersArg(args) as Trade2LiveSearchParams;
             const out = await searchTrade2(

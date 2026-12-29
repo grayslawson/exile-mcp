@@ -195,6 +195,60 @@ export interface PobAuditResult {
   scaling_profile?: BuildScalingProfile;
   build_interactions?: BuildInteractionSummary;
   slot_constraints?: SlotConstraintLedger;
+  not_counted?: PobNotCountedLedger;
+  slot_impacts?: SlotImpactEntry[];
+}
+
+export interface PobNotCountedLedger {
+  dropped_items: Array<{ slot: string; item_id: number }>;
+  unmapped_passives: number[];
+  unparsed_mod_lines: Array<{ slot: string; line: string }>;
+}
+
+export interface SlotImpactEntry {
+  slot: string;
+  item_name: string;
+  dps_delta_pct: number;
+  ehp_delta_pct: number;
+  life_delta: number;
+  es_delta: number;
+  fire_res_delta: number;
+  cold_res_delta: number;
+  lightning_res_delta: number;
+  chaos_res_delta: number;
+  spirit_delta: number;
+  calculation_method: "pob_engine" | "offline_heuristic";
+}
+
+export type PobCompareGoal = "dps" | "ehp" | "life" | "balanced";
+
+export interface RankedSwapUpgrade {
+  slot: string;
+  from_item: string;
+  to_item: string;
+  score: number;
+  dps_delta_pct: number | null;
+  ehp_delta_pct: number | null;
+  life_delta: number;
+  es_delta: number;
+  fire_res_delta: number;
+  cold_res_delta: number;
+  lightning_res_delta: number;
+  chaos_res_delta: number;
+  calculation_method: "pob_engine" | "offline_heuristic";
+}
+
+export interface PobCompareWithEngineOptions {
+  goal?: PobCompareGoal;
+  rank_swaps?: boolean;
+  max_swaps?: number;
+  env?: Record<string, string | undefined>;
+}
+
+export interface PobCompareWithEngineResult extends PobCompareResult {
+  goal?: PobCompareGoal;
+  calculation_method?: "pob_engine" | "offline_heuristic";
+  ranked_upgrades?: RankedSwapUpgrade[];
 }
 
 export interface PobCompareResult {
@@ -643,6 +697,9 @@ function chargeNames(keys: readonly string[]): string {
 export interface AuditPobBuildOptions {
   ignoredResists?: readonly string[];
   dpsWithoutBarrage?: number | null;
+  include_slot_impact?: boolean;
+  notCounted?: PobNotCountedLedger;
+  slotImpacts?: SlotImpactEntry[];
 }
 
 function normalizeIgnoredResistSet(
@@ -738,6 +795,438 @@ function estimateStaticXmlBaseline(build: ParsedPobBuild): StaticXmlBaseline {
   const es = Math.round(flatEs);
   const ehp = Math.round(life + es);
   return { baseLife, flatLife, flatEs, flatStr, flatInt, life, es, ehp };
+}
+
+const OFFLINE_EXPLICIT_UNPARSED_RE =
+  /\{custom\}|\b(?:unrecogni[sz]ed|unsupported|unknown\s+mod|unparsed)\b|^custom:/i;
+
+const OFFLINE_KNOWN_MOD_WORD_RE =
+  /\b(?:increased|reduced|more|less|added|adds?|gain|gains|grants?|allocates?|cannot|never|always|your|you|enemies|enemy|allies|nearby|converted|counts?|immune|unaffected|lucky|unlucky|culled|culling|onslaught|phasing|tailwind|adrenaline|rage|fortif|corrupted|sanctified|mirrored|fractured|synthesised|split|double|triple|halved|ignore|ignores?|invert|inverts?|recover|regenerate|regeneration|leech|block|evade|evasion|armour|deflect|resistance|resist|life|mana|energy|shield|spirit|strength|dexterity|intelligence|attribute|damage|attack|cast|speed|critical|crit|level|skill|gem|socket|projectile|chain|fork|pierce|area|duration|cooldown|reservation|mana\s+cost|charge|bleed|ignite|poison|shock|chill|freeze|electrocute|impale|expose|exposure|curse|aura|herald|minion|totem|trap|mine|flask|charm|rarity|quantity|movement|stun|freeze|slow|blind|maim|hinder|wither|intimidate|unnerve|shatter|burn|hit|hits|kill|kills|weapon|shield|quiver|ring|amulet|belt|helm|gloves|boots|body|armour|staff|bow|crossbow|wand|sceptre|spear|mace|axe|sword|dagger|claw|flail)\b/i;
+
+const HEADER_ARMOUR_LINE_RE = /^Armour:\s*(\d+)/im;
+const HEADER_EVASION_LINE_RE = /^Evasion(?: Rating)?:\s*(\d+)/im;
+const HEADER_SPIRIT_LINE_RE = /^Spirit:\s*(\d+)/im;
+const HEADER_PHYS_DMG_RE = /^Physical Dmg:\s*(\d+)-(\d+)/im;
+const HEADER_ELE_DMG_RE = /^Elemental Dmg:\s*(\d+)-(\d+)/im;
+const HEADER_CHAOS_DMG_RE = /^Chaos Dmg:\s*(\d+)-(\d+)/im;
+const HEADER_APS_RE = /^Attacks per Second:\s*(\d+(?:\.\d+)?)/im;
+
+const FLAT_DEX_MOD_RE = /([+-]\s*\d+)\s+to\s+Dexterity\b/i;
+const FLAT_SPIRIT_MOD_RE = /([+-]\s*\d+)\s+to\s+Spirit\b/i;
+const SIGNED_LIFE_MOD_RE = /([+-]\s*\d+)\s+to\s+maximum\s+Life\b/i;
+const SIGNED_ES_MOD_RE = /([+-]\s*\d+)\s+to\s+maximum\s+Energy\s+Shield\b/i;
+const SIGNED_STR_MOD_RE = /([+-]\s*\d+)\s+to\s+Strength\b/i;
+const SIGNED_INT_MOD_RE = /([+-]\s*\d+)\s+to\s+Intelligence\b/i;
+const SIGNED_ALL_ATTR_MOD_RE = /([+-]\s*\d+)\s+to\s+all\s+Attributes\b/i;
+const SINGLE_RES_MOD_RE = /([+-]\s*\d+)%\s+to\s+(Fire|Cold|Lightning|Chaos)\s+Resistance\b/i;
+const DUAL_RES_MOD_RE = /([+-]\s*\d+)%\s+to\s+(Fire|Cold|Lightning|Chaos)\s+and\s+(Fire|Cold|Lightning|Chaos)\s+Resistances?\b/i;
+const ALL_ELE_RES_MOD_RE = /([+-]\s*\d+)%\s+to\s+all\s+Elemental\s+Resistances\b/i;
+const GEM_LEVEL_MOD_RE = /\+\s*(\d+)\s+to\s+(?:the\s+)?Level\s+of\s+.*Skills?\b/i;
+const INC_DMG_MOD_RE = /(\d+)%\s+(?:increased|more)\s+(?:.*?\s+)?(?:Damage|Spell Damage|Attack Damage|Elemental Damage|Physical Damage|Chaos Damage|Fire Damage|Cold Damage|Lightning Damage)\b/i;
+const INC_SPEED_MOD_RE = /(\d+)%\s+increased\s+(?:Attack|Cast|Skill)\s+Speed\b/i;
+const CRIT_MOD_RE = /(\d+)%\s+increased\s+Critical\s+(?:Hit\s+Chance|Strike\s+Chance|Damage\s+Bonus)\b/i;
+const FLAT_ADDED_DMG_RE = /Adds\s+(\d+)\s+to\s+(\d+)\s+(?:Physical|Fire|Cold|Lightning|Chaos)\s+Damage\b/i;
+
+function parseSignedInt(raw: string): number {
+  const cleaned = raw.replace(/\s+/g, "");
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/**
+ * Compares `<Slot name="..." itemId="N">` in the active `<ItemSet>` (or `<Items>`)
+ * against `<Item id="N">` definitions in raw PoB2 XML to surface silently dropped items offline.
+ */
+function findDroppedItemsInXml(xml: string): Array<{ slot: string; item_id: number }> {
+  const dropped: Array<{ slot: string; item_id: number }> = [];
+  if (!xml) return dropped;
+  const itemsMatch = xml.match(/<Items\b([^>]*)>([\s\S]*?)<\/Items>/i);
+  if (!itemsMatch) return dropped;
+  const itemsAttrs = itemsMatch[1] ?? "";
+  const itemsBody = itemsMatch[2] ?? "";
+
+  const definedIds = new Set<number>();
+  for (const m of itemsBody.matchAll(/<Item\b[^>]*\bid="(\d+)"/gi)) {
+    const id = Number(m[1]);
+    if (Number.isFinite(id) && id > 0) definedIds.add(id);
+  }
+
+  const activeSetId = itemsAttrs.match(/\bactiveItemSet="([^"]*)"/i)?.[1];
+  let slotSource = itemsBody;
+  let foundSet = false;
+  let firstSetBody: string | null = null;
+  for (const m of itemsBody.matchAll(/<ItemSet\b([^>]*)>([\s\S]*?)<\/ItemSet>/gi)) {
+    foundSet = true;
+    const setAttrs = m[1] ?? "";
+    const setBody = m[2] ?? "";
+    if (firstSetBody === null) firstSetBody = setBody;
+    const sid = setAttrs.match(/\bid="([^"]*)"/i)?.[1];
+    if (activeSetId && sid === activeSetId) {
+      slotSource = setBody;
+      firstSetBody = null;
+      break;
+    }
+  }
+  if (foundSet && firstSetBody !== null) slotSource = firstSetBody;
+
+  for (const m of slotSource.matchAll(/<Slot\b([^>]*)>/gi)) {
+    const attrs = m[1] ?? "";
+    const slotName = attrs.match(/\bname="([^"]*)"/i)?.[1];
+    const idRaw = attrs.match(/\bitemId="(\d+)"/i)?.[1];
+    const id = idRaw ? Number(idRaw) : 0;
+    if (slotName && id > 0 && !definedIds.has(id)) {
+      dropped.push({ slot: slotName, item_id: id });
+    }
+  }
+  return dropped;
+}
+
+function buildOfflineNotCounted(
+  build: ParsedPobBuild,
+  droppedItems: Array<{ slot: string; item_id: number }> = [],
+): PobNotCountedLedger {
+  const unmapped_passives: number[] = [];
+  const seenNodes = new Set<number>();
+  for (const nodeId of build.passiveNodeIds) {
+    if (seenNodes.has(nodeId)) continue;
+    seenNodes.add(nodeId);
+    try {
+      if (!lookupTreeNode(nodeId)) {
+        unmapped_passives.push(nodeId);
+      }
+    } catch {
+      // Tree pack unavailable; skip offline unmapped node lookup safely.
+      break;
+    }
+  }
+  unmapped_passives.sort((a, b) => a - b);
+
+  const unparsed_mod_lines: Array<{ slot: string; line: string }> = [];
+  const seenLines = new Set<string>();
+  for (const item of build.items) {
+    if (item.isSwap) continue;
+    for (const rawLine of [...(item.implicits ?? []), ...(item.explicits ?? [])]) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+      const stripped = trimmed.replace(/\{[^}]*\}/g, "").trim();
+      const explicitUnparsed = OFFLINE_EXPLICIT_UNPARSED_RE.test(trimmed);
+      const looksUnrecognized =
+        !explicitUnparsed &&
+        stripped.length >= 8 &&
+        !/\d/.test(stripped) &&
+        !OFFLINE_KNOWN_MOD_WORD_RE.test(stripped);
+      if (explicitUnparsed || looksUnrecognized) {
+        const display = stripped || trimmed;
+        const key = `${item.slot}\0${display}`;
+        if (!seenLines.has(key)) {
+          seenLines.add(key);
+          unparsed_mod_lines.push({ slot: item.slot, line: display });
+        }
+      }
+    }
+  }
+
+  return {
+    dropped_items: droppedItems.map((d) => ({ slot: d.slot, item_id: d.item_id })),
+    unmapped_passives,
+    unparsed_mod_lines,
+  };
+}
+
+interface ItemStatProfile {
+  life: number;
+  es: number;
+  armour: number;
+  evasion: number;
+  spirit: number;
+  fireRes: number;
+  coldRes: number;
+  lightningRes: number;
+  chaosRes: number;
+  str: number;
+  dex: number;
+  int: number;
+  gemLevels: number;
+  dpsScore: number;
+}
+
+function emptyItemStatProfile(): ItemStatProfile {
+  return {
+    life: 0,
+    es: 0,
+    armour: 0,
+    evasion: 0,
+    spirit: 0,
+    fireRes: 0,
+    coldRes: 0,
+    lightningRes: 0,
+    chaosRes: 0,
+    str: 0,
+    dex: 0,
+    int: 0,
+    gemLevels: 0,
+    dpsScore: 0,
+  };
+}
+
+function extractItemStatProfile(item: PobItemSlot): ItemStatProfile {
+  const p = emptyItemStatProfile();
+  const raw = item.raw ?? "";
+
+  const headerEs = raw.match(HEADER_ES_LINE_RE);
+  const hasHeaderEs = Boolean(headerEs);
+  if (headerEs) p.es += Number(headerEs[1]);
+
+  const headerArmour = raw.match(HEADER_ARMOUR_LINE_RE);
+  if (headerArmour) p.armour += Number(headerArmour[1]);
+
+  const headerEvasion = raw.match(HEADER_EVASION_LINE_RE);
+  if (headerEvasion) p.evasion += Number(headerEvasion[1]);
+
+  const headerSpirit = raw.match(HEADER_SPIRIT_LINE_RE);
+  if (headerSpirit) p.spirit += Number(headerSpirit[1]);
+
+  const aps = Number(raw.match(HEADER_APS_RE)?.[1] ?? 1) || 1;
+  const physDmg = raw.match(HEADER_PHYS_DMG_RE);
+  if (physDmg) p.dpsScore += ((Number(physDmg[1]) + Number(physDmg[2])) / 2) * aps;
+  const eleDmg = raw.match(HEADER_ELE_DMG_RE);
+  if (eleDmg) p.dpsScore += ((Number(eleDmg[1]) + Number(eleDmg[2])) / 2) * aps;
+  const chaosDmg = raw.match(HEADER_CHAOS_DMG_RE);
+  if (chaosDmg) p.dpsScore += ((Number(chaosDmg[1]) + Number(chaosDmg[2])) / 2) * aps;
+
+  for (const mod of [...(item.implicits ?? []), ...(item.explicits ?? [])]) {
+    const clean = mod.replace(/\{[^}]*\}/g, "").trim();
+    if (!clean) continue;
+
+    const lm = clean.match(SIGNED_LIFE_MOD_RE);
+    if (lm) p.life += parseSignedInt(lm[1]!);
+
+    if (!hasHeaderEs) {
+      const em = clean.match(SIGNED_ES_MOD_RE);
+      if (em) p.es += parseSignedInt(em[1]!);
+    }
+
+    const sm = clean.match(SIGNED_STR_MOD_RE);
+    if (sm) p.str += parseSignedInt(sm[1]!);
+
+    const dm = clean.match(FLAT_DEX_MOD_RE);
+    if (dm) p.dex += parseSignedInt(dm[1]!);
+
+    const im = clean.match(SIGNED_INT_MOD_RE);
+    if (im) p.int += parseSignedInt(im[1]!);
+
+    const am = clean.match(SIGNED_ALL_ATTR_MOD_RE);
+    if (am) {
+      const v = parseSignedInt(am[1]!);
+      p.str += v;
+      p.dex += v;
+      p.int += v;
+    }
+
+    const spm = clean.match(FLAT_SPIRIT_MOD_RE);
+    if (spm) p.spirit += parseSignedInt(spm[1]!);
+
+    const allRes = clean.match(ALL_ELE_RES_MOD_RE);
+    if (allRes) {
+      const v = parseSignedInt(allRes[1]!);
+      p.fireRes += v;
+      p.coldRes += v;
+      p.lightningRes += v;
+    } else {
+      const dualRes = clean.match(DUAL_RES_MOD_RE);
+      if (dualRes) {
+        const v = parseSignedInt(dualRes[1]!);
+        for (const el of [dualRes[2]!.toLowerCase(), dualRes[3]!.toLowerCase()]) {
+          if (el === "fire") p.fireRes += v;
+          else if (el === "cold") p.coldRes += v;
+          else if (el === "lightning") p.lightningRes += v;
+          else if (el === "chaos") p.chaosRes += v;
+        }
+      } else {
+        const sRes = clean.match(SINGLE_RES_MOD_RE);
+        if (sRes) {
+          const v = parseSignedInt(sRes[1]!);
+          const el = sRes[2]!.toLowerCase();
+          if (el === "fire") p.fireRes += v;
+          else if (el === "cold") p.coldRes += v;
+          else if (el === "lightning") p.lightningRes += v;
+          else if (el === "chaos") p.chaosRes += v;
+        }
+      }
+    }
+
+    const gemLvl = clean.match(GEM_LEVEL_MOD_RE);
+    if (gemLvl) {
+      const lvl = Number(gemLvl[1]);
+      p.gemLevels += lvl;
+      p.dpsScore += lvl * 45;
+    }
+
+    const addedDmg = clean.match(FLAT_ADDED_DMG_RE);
+    if (addedDmg) {
+      p.dpsScore += (Number(addedDmg[1]) + Number(addedDmg[2])) / 2;
+    }
+
+    const incDmg = clean.match(INC_DMG_MOD_RE);
+    if (incDmg) p.dpsScore += Number(incDmg[1]) * 1.2;
+
+    const incSpd = clean.match(INC_SPEED_MOD_RE);
+    if (incSpd) p.dpsScore += Number(incSpd[1]) * 2.5;
+
+    const crit = clean.match(CRIT_MOD_RE);
+    if (crit) p.dpsScore += Number(crit[1]) * 0.8;
+  }
+
+  return p;
+}
+
+function computeOfflineSlotImpacts(
+  build: ParsedPobBuild,
+  baseLife: number,
+  baseEs: number,
+  baseEhp: number,
+): SlotImpactEntry[] {
+  const worn = build.items.filter((i) => !i.isSwap && !/^Jewel\s/i.test(i.slot));
+  if (worn.length === 0) return [];
+  const giantsBlood = hasGiantsBloodKeystone(build);
+  const profiles = worn.map((item) => ({ item, prof: extractItemStatProfile(item) }));
+  const totalDpsScore = profiles.reduce((acc, x) => acc + Math.max(0, x.prof.dpsScore), 0);
+  const poolDenom = Math.max(1, baseEhp > 0 ? baseEhp : baseLife + baseEs);
+
+  return profiles.map(({ item, prof }) => {
+    const lifeDelta = -Math.round(prof.life + prof.str * (giantsBlood ? 1 : 2));
+    const esDelta = -Math.round(prof.es);
+    const ehpLost = Math.max(0, -lifeDelta) + Math.max(0, -esDelta) + (prof.armour + prof.evasion) * 0.05;
+    const ehpDeltaPct =
+      prof.life === 0 && prof.es === 0 && prof.str === 0 && prof.armour === 0 && prof.evasion === 0
+        ? 0
+        : -Math.min(100, round1((ehpLost / poolDenom) * 100));
+    const dpsDeltaPct =
+      totalDpsScore > 0 && prof.dpsScore > 0
+        ? -Math.min(100, round1((prof.dpsScore / totalDpsScore) * 100))
+        : 0;
+    return {
+      slot: item.slot,
+      item_name: stripPobColorCodes(item.name || item.base || ""),
+      dps_delta_pct: dpsDeltaPct === 0 ? 0 : dpsDeltaPct,
+      ehp_delta_pct: ehpDeltaPct === 0 ? 0 : ehpDeltaPct,
+      life_delta: lifeDelta === 0 ? 0 : lifeDelta,
+      es_delta: esDelta === 0 ? 0 : esDelta,
+      fire_res_delta: -Math.round(prof.fireRes) || 0,
+      cold_res_delta: -Math.round(prof.coldRes) || 0,
+      lightning_res_delta: -Math.round(prof.lightningRes) || 0,
+      chaos_res_delta: -Math.round(prof.chaosRes) || 0,
+      spirit_delta: -Math.round(prof.spirit) || 0,
+      calculation_method: "offline_heuristic",
+    };
+  });
+}
+
+function mergeDroppedItems(
+  a: ReadonlyArray<{ slot: string; item_id: number }>,
+  b: ReadonlyArray<{ slot: string; item_id: number }>,
+): Array<{ slot: string; item_id: number }> {
+  const out: Array<{ slot: string; item_id: number }> = [];
+  const seen = new Set<string>();
+  for (const d of [...a, ...b]) {
+    if (!d || typeof d.slot !== "string" || typeof d.item_id !== "number") continue;
+    const key = `${d.slot}\0${d.item_id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ slot: d.slot, item_id: d.item_id });
+  }
+  return out;
+}
+
+function normalizeEngineNotCounted(
+  raw: unknown,
+  fallback: PobNotCountedLedger,
+): PobNotCountedLedger {
+  if (!raw || typeof raw !== "object") return fallback;
+  const obj = raw as Record<string, unknown>;
+  const droppedRaw = Array.isArray(obj.dropped_items)
+    ? (obj.dropped_items as Array<{ slot?: unknown; item_id?: unknown }>)
+        .filter((d): d is { slot: string; item_id: number } => typeof d?.slot === "string" && typeof d?.item_id === "number")
+    : [];
+  const unmappedRaw = Array.isArray(obj.unmapped_passives)
+    ? (obj.unmapped_passives as unknown[]).filter((n): n is number => typeof n === "number" && Number.isFinite(n))
+    : [];
+  const unparsedRaw = Array.isArray(obj.unparsed_mod_lines)
+    ? (obj.unparsed_mod_lines as Array<{ slot?: unknown; line?: unknown }>)
+        .filter((l): l is { slot: string; line: string } => typeof l?.slot === "string" && typeof l?.line === "string")
+    : [];
+
+  const mergedUnmapped = [...new Set([...unmappedRaw, ...fallback.unmapped_passives])].sort((x, y) => x - y);
+  const mergedUnparsed: Array<{ slot: string; line: string }> = [];
+  const seenLines = new Set<string>();
+  for (const l of [...unparsedRaw, ...fallback.unparsed_mod_lines]) {
+    const key = `${l.slot}\0${l.line}`;
+    if (seenLines.has(key)) continue;
+    seenLines.add(key);
+    mergedUnparsed.push({ slot: l.slot, line: l.line });
+  }
+  return {
+    dropped_items: mergeDroppedItems(droppedRaw, fallback.dropped_items),
+    unmapped_passives: mergedUnmapped,
+    unparsed_mod_lines: mergedUnparsed,
+  };
+}
+
+function normalizeEngineSlotImpacts(raw: unknown): SlotImpactEntry[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: SlotImpactEntry[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const o = entry as Record<string, unknown>;
+    if (typeof o.slot !== "string") continue;
+    const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+    out.push({
+      slot: o.slot,
+      item_name: typeof o.item_name === "string" ? o.item_name : "",
+      dps_delta_pct: round1(n(o.dps_delta_pct)),
+      ehp_delta_pct: round1(n(o.ehp_delta_pct)),
+      life_delta: Math.round(n(o.life_delta)),
+      es_delta: Math.round(n(o.es_delta)),
+      fire_res_delta: Math.round(n(o.fire_res_delta)),
+      cold_res_delta: Math.round(n(o.cold_res_delta)),
+      lightning_res_delta: Math.round(n(o.lightning_res_delta)),
+      chaos_res_delta: Math.round(n(o.chaos_res_delta)),
+      spirit_delta: Math.round(n(o.spirit_delta)),
+      calculation_method: "pob_engine",
+    });
+  }
+  return out;
+}
+
+function scoreSwapForGoal(
+  goal: PobCompareGoal,
+  deltas: {
+    dps_delta_pct: number | null;
+    ehp_delta_pct: number | null;
+    life_delta: number;
+    es_delta: number;
+  },
+): number {
+  const dps = deltas.dps_delta_pct ?? 0;
+  const ehp = deltas.ehp_delta_pct ?? 0;
+  switch (goal) {
+    case "dps":
+      return round2(dps);
+    case "ehp":
+      return round2(ehp);
+    case "life":
+      return Math.round(deltas.life_delta);
+    case "balanced":
+      return round2(dps * 0.5 + ehp * 0.5);
+  }
 }
 
 /**
@@ -2274,6 +2763,11 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     notable_interactions.push(slot_constraints.es_int_risk_warning);
   }
 
+  const not_counted = opts.notCounted ?? buildOfflineNotCounted(build);
+  const slot_impacts = opts.include_slot_impact
+    ? opts.slotImpacts ?? computeOfflineSlotImpacts(build, life, es, ehp)
+    : undefined;
+
   return {
     build: {
       className: build.className,
@@ -2363,6 +2857,8 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     scaling_profile,
     build_interactions,
     slot_constraints,
+    not_counted,
+    ...(slot_impacts !== undefined ? { slot_impacts } : {}),
   };
 }
 
@@ -2517,6 +3013,13 @@ type EngineStatMap = Record<string, number | string[] | undefined>;
 interface EngineBossWhatIf {
   before?: { stats?: EngineStatMap };
   after?: { stats?: EngineStatMap };
+  dropped_items?: Array<{ slot: string; item_id: number }>;
+}
+
+interface EngineCharacterResult {
+  not_counted?: unknown;
+  slot_impacts?: unknown;
+  dropped_items?: Array<{ slot: string; item_id: number }>;
 }
 
 const AUDIT_ENGINE_CACHE_MAX = 16;
@@ -2578,12 +3081,22 @@ function mergeLiveEngineStats(xmlStats: Record<string, number>, liveStats: Engin
  */
 export async function auditPobBuildWithEngine(
   codeOrXml: string,
-  opts: { env?: Record<string, string | undefined>; assumeQuestRewards?: boolean } = {},
+  opts: {
+    env?: Record<string, string | undefined>;
+    assumeQuestRewards?: boolean;
+    include_slot_impact?: boolean;
+  } = {},
 ): Promise<PobAuditResult> {
   const xml = decodePobCodeToXml(codeOrXml);
   const assumeQuestRewards = opts.assumeQuestRewards !== false;
+  const includeSlotImpact = opts.include_slot_impact === true;
   const build = parsePobBuild(xml, { assumeQuestRewards });
-  const base = auditPobBuild(build);
+  const xmlDroppedItems = findDroppedItemsInXml(xml);
+  const offlineNotCounted = buildOfflineNotCounted(build, xmlDroppedItems);
+  const base = auditPobBuild(build, {
+    notCounted: offlineNotCounted,
+    include_slot_impact: includeSlotImpact,
+  });
   const engineCfg = resolveEngine(opts.env);
   if (engineCfg.mode === "none") {
     return base;
@@ -2594,7 +3107,7 @@ export async function auditPobBuildWithEngine(
   const needsBoss = enemyIsBoss !== "Pinnacle";
 
   const engineKey = engineCfg.mode === "http" ? `http:${engineCfg.url}` : `local:${engineCfg.luajit}:${engineCfg.src}`;
-  const cacheKey = `${engineKey}|q=${assumeQuestRewards ? 1 : 0}|${createHash("sha1").update(xml).digest("hex")}`;
+  const cacheKey = `${engineKey}|q=${assumeQuestRewards ? 1 : 0}|si=${includeSlotImpact ? 1 : 0}|${createHash("sha1").update(xml).digest("hex")}`;
   const cached = lruGet(auditEngineCache, cacheKey);
   if (cached) return cached;
 
@@ -2630,6 +3143,30 @@ export async function auditPobBuildWithEngine(
     const afterDps = dpsOf(res.after);
     if (!(afterDps > 0)) return base;
 
+    let mergedNotCounted = normalizeEngineNotCounted(
+      res.dropped_items ? { dropped_items: res.dropped_items } : undefined,
+      offlineNotCounted,
+    );
+    let engineSlotImpacts: SlotImpactEntry[] | null = null;
+    if (includeSlotImpact) {
+      try {
+        const charRes = await runOp<EngineCharacterResult>(
+          "character",
+          xml,
+          { include_slot_impact: true },
+          { env: opts.env, assumeQuestRewards: opts.assumeQuestRewards },
+        );
+        if (charRes?.not_counted) {
+          mergedNotCounted = normalizeEngineNotCounted(charRes.not_counted, mergedNotCounted);
+        } else if (Array.isArray(charRes?.dropped_items)) {
+          mergedNotCounted = normalizeEngineNotCounted({ dropped_items: charRes.dropped_items }, mergedNotCounted);
+        }
+        engineSlotImpacts = normalizeEngineSlotImpacts(charRes?.slot_impacts);
+      } catch {
+        // Older engines or mock servers may not support character/slot_impacts; fall back to offline heuristic.
+      }
+    }
+
     const rawAfterStats = res.after?.stats ?? res.before?.stats;
     const ignoredResists = Array.isArray(rawAfterStats?.ignored_resists)
       ? rawAfterStats.ignored_resists.filter((x): x is string => typeof x === "string")
@@ -2643,7 +3180,13 @@ export async function auditPobBuildWithEngine(
       ...build,
       stats: mergeLiveEngineStats(build.stats, rawAfterStats),
     };
-    const liveAudit = auditPobBuild(liveBuild, { ignoredResists, dpsWithoutBarrage });
+    const liveAudit = auditPobBuild(liveBuild, {
+      ignoredResists,
+      dpsWithoutBarrage,
+      notCounted: mergedNotCounted,
+      include_slot_impact: includeSlotImpact,
+      slotImpacts: engineSlotImpacts ?? undefined,
+    });
 
     const disc = pctDrop(beforeDps, afterDps);
     const simulatedDps = Math.round(afterDps);
@@ -2749,4 +3292,189 @@ export async function auditPobBuildWithEngine(
     const stage = e instanceof EngineError || e instanceof NoEngineError ? e.failureStage : "unknown";
     return { ...base, stats: { ...base.stats, engine_failure_stage: stage } };
   }
+}
+
+function readEngineStat(stats: EngineStatMap | undefined, ...keys: string[]): number {
+  if (!stats) return 0;
+  for (const k of keys) {
+    const v = stats[k];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+  }
+  return 0;
+}
+
+function rankSlotSwapsOffline(
+  a: ParsedPobBuild,
+  b: ParsedPobBuild,
+  goal: PobCompareGoal,
+): RankedSwapUpgrade[] {
+  const giantsBloodA = hasGiantsBloodKeystone(a);
+  const itemsA = new Map(a.items.filter((i) => !i.isSwap).map((i) => [i.slot, i]));
+  const itemsB = new Map(b.items.filter((i) => !i.isSwap).map((i) => [i.slot, i]));
+  const allSlots = [...new Set([...itemsA.keys(), ...itemsB.keys()])];
+
+  const baseLifeA = pickPositiveStat(a.stats, "Life") || estimateStaticXmlBaseline(a).life;
+  const baseEsA = pickPositiveStat(a.stats, "EnergyShield", "Spec:EnergyShield") || estimateStaticXmlBaseline(a).es;
+  const baseEhpA = pickPositiveStat(a.stats, "TotalEHP", "EHP") || baseLifeA + baseEsA;
+  const totalOffenseA = Math.max(
+    1,
+    [...itemsA.values()].reduce((acc, it) => acc + Math.max(0, extractItemStatProfile(it).dpsScore), 0),
+  );
+
+  const upgrades: RankedSwapUpgrade[] = [];
+  for (const slot of allSlots) {
+    const itemA = itemsA.get(slot);
+    const itemB = itemsB.get(slot);
+    if (!itemB) continue;
+    const labelA = itemA ? `${stripPobColorCodes(itemA.name)}${itemA.base ? ` (${stripPobColorCodes(itemA.base)})` : ""}` : "—";
+    const labelB = `${stripPobColorCodes(itemB.name)}${itemB.base ? ` (${stripPobColorCodes(itemB.base)})` : ""}`;
+    if (itemA && itemA.raw.trim() === itemB.raw.trim() && labelA === labelB) continue;
+
+    const profA = itemA ? extractItemStatProfile(itemA) : emptyItemStatProfile();
+    const profB = extractItemStatProfile(itemB);
+    const lifeDelta = Math.round(profB.life - profA.life + (profB.str - profA.str) * (giantsBloodA ? 1 : 2));
+    const esDelta = Math.round(profB.es - profA.es);
+    const ehpDiff = lifeDelta + esDelta + (profB.armour - profA.armour) * 0.05 + (profB.evasion - profA.evasion) * 0.05;
+    const dpsDeltaPct = round1(((profB.dpsScore - profA.dpsScore) / totalOffenseA) * 100);
+    const ehpDeltaPct = baseEhpA > 0 ? round1((ehpDiff / baseEhpA) * 100) : null;
+    const score = scoreSwapForGoal(goal, {
+      dps_delta_pct: dpsDeltaPct,
+      ehp_delta_pct: ehpDeltaPct,
+      life_delta: lifeDelta,
+      es_delta: esDelta,
+    });
+    upgrades.push({
+      slot,
+      from_item: labelA,
+      to_item: labelB,
+      score,
+      dps_delta_pct: dpsDeltaPct === 0 ? 0 : dpsDeltaPct,
+      ehp_delta_pct: ehpDeltaPct === 0 ? 0 : ehpDeltaPct,
+      life_delta: lifeDelta || 0,
+      es_delta: esDelta || 0,
+      fire_res_delta: Math.round(profB.fireRes - profA.fireRes) || 0,
+      cold_res_delta: Math.round(profB.coldRes - profA.coldRes) || 0,
+      lightning_res_delta: Math.round(profB.lightningRes - profA.lightningRes) || 0,
+      chaos_res_delta: Math.round(profB.chaosRes - profA.chaosRes) || 0,
+      calculation_method: "offline_heuristic",
+    });
+  }
+  upgrades.sort((x, y) => y.score - x.score || x.slot.localeCompare(y.slot));
+  return upgrades;
+}
+
+/**
+ * Engine-enhanced PoB2 build comparison. Keeps `comparePobBuilds(a, b)` 100% backwards-compatible.
+ * When `rank_swaps` is true, evaluates swapping each differing worn slot from Build B into Build A
+ * (via PoB2 `whatif` when an engine is configured, or clean offline stat-diff scoring otherwise),
+ * sorted biggest gain first for the requested `goal` (`dps`, `ehp`, `life`, or `balanced`).
+ */
+export async function comparePobBuildsWithEngine(
+  aCodeOrXml: string,
+  bCodeOrXml: string,
+  opts: PobCompareWithEngineOptions = {},
+): Promise<PobCompareWithEngineResult> {
+  const aXml = decodePobCodeToXml(aCodeOrXml);
+  const bXml = decodePobCodeToXml(bCodeOrXml);
+  const buildA = parsePobBuild(aXml);
+  const buildB = parsePobBuild(bXml);
+  const base = comparePobBuilds(buildA, buildB);
+
+  if (!opts.rank_swaps) {
+    return base;
+  }
+
+  const goal: PobCompareGoal = opts.goal ?? "balanced";
+  const maxSwaps =
+    typeof opts.max_swaps === "number" && Number.isFinite(opts.max_swaps) && opts.max_swaps > 0
+      ? Math.trunc(opts.max_swaps)
+      : undefined;
+
+  const engineCfg = resolveEngine(opts.env);
+  if (engineCfg.mode === "none") {
+    const offline = rankSlotSwapsOffline(buildA, buildB, goal);
+    return {
+      ...base,
+      goal,
+      calculation_method: "offline_heuristic",
+      ranked_upgrades: maxSwaps ? offline.slice(0, maxSwaps) : offline,
+    };
+  }
+
+  const itemsA = new Map(buildA.items.filter((i) => !i.isSwap).map((i) => [i.slot, i]));
+  const itemsB = new Map(buildB.items.filter((i) => !i.isSwap).map((i) => [i.slot, i]));
+  const allSlots = [...new Set([...itemsA.keys(), ...itemsB.keys()])];
+  const engineUpgrades: RankedSwapUpgrade[] = [];
+  let sawEngineFailure = false;
+
+  for (const slot of allSlots) {
+    const itemA = itemsA.get(slot);
+    const itemB = itemsB.get(slot);
+    if (!itemB || !itemB.raw?.trim()) continue;
+    const labelA = itemA ? `${stripPobColorCodes(itemA.name)}${itemA.base ? ` (${stripPobColorCodes(itemA.base)})` : ""}` : "—";
+    const labelB = `${stripPobColorCodes(itemB.name)}${itemB.base ? ` (${stripPobColorCodes(itemB.base)})` : ""}`;
+    if (itemA && itemA.raw.trim() === itemB.raw.trim() && labelA === labelB) continue;
+
+    try {
+      const res = await runOp<EngineBossWhatIf>(
+        "whatif",
+        aXml,
+        { changes: [{ kind: "item", slot, text: itemB.raw }], skipSkillDps: true },
+        { env: opts.env },
+      );
+      const before = res.before?.stats;
+      const after = res.after?.stats;
+      if (!before || !after) continue;
+      const dpsBefore = readEngineStat(before, "FullDPS", "CombinedDPS", "TotalDPS");
+      const dpsAfter = readEngineStat(after, "FullDPS", "CombinedDPS", "TotalDPS");
+      const ehpBefore = readEngineStat(before, "TotalEHP", "EHP");
+      const ehpAfter = readEngineStat(after, "TotalEHP", "EHP");
+      const dpsDeltaPct = dpsBefore > 0 ? round1(((dpsAfter - dpsBefore) / dpsBefore) * 100) : null;
+      const ehpDeltaPct = ehpBefore > 0 ? round1(((ehpAfter - ehpBefore) / ehpBefore) * 100) : null;
+      const lifeDelta = Math.round(readEngineStat(after, "Life") - readEngineStat(before, "Life"));
+      const esDelta = Math.round(readEngineStat(after, "EnergyShield") - readEngineStat(before, "EnergyShield"));
+      const score = scoreSwapForGoal(goal, {
+        dps_delta_pct: dpsDeltaPct,
+        ehp_delta_pct: ehpDeltaPct,
+        life_delta: lifeDelta,
+        es_delta: esDelta,
+      });
+      engineUpgrades.push({
+        slot,
+        from_item: labelA,
+        to_item: labelB,
+        score,
+        dps_delta_pct: dpsDeltaPct,
+        ehp_delta_pct: ehpDeltaPct,
+        life_delta: lifeDelta || 0,
+        es_delta: esDelta || 0,
+        fire_res_delta: Math.round(readEngineStat(after, "FireResist") - readEngineStat(before, "FireResist")) || 0,
+        cold_res_delta: Math.round(readEngineStat(after, "ColdResist") - readEngineStat(before, "ColdResist")) || 0,
+        lightning_res_delta: Math.round(readEngineStat(after, "LightningResist") - readEngineStat(before, "LightningResist")) || 0,
+        chaos_res_delta: Math.round(readEngineStat(after, "ChaosResist") - readEngineStat(before, "ChaosResist")) || 0,
+        calculation_method: "pob_engine",
+      });
+    } catch {
+      sawEngineFailure = true;
+      break;
+    }
+  }
+
+  if (sawEngineFailure && engineUpgrades.length === 0) {
+    const offline = rankSlotSwapsOffline(buildA, buildB, goal);
+    return {
+      ...base,
+      goal,
+      calculation_method: "offline_heuristic",
+      ranked_upgrades: maxSwaps ? offline.slice(0, maxSwaps) : offline,
+    };
+  }
+
+  engineUpgrades.sort((x, y) => y.score - x.score || x.slot.localeCompare(y.slot));
+  return {
+    ...base,
+    goal,
+    calculation_method: "pob_engine",
+    ranked_upgrades: maxSwaps ? engineUpgrades.slice(0, maxSwaps) : engineUpgrades,
+  };
 }

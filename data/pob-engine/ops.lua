@@ -4,6 +4,7 @@ local M = {}
 local loadedKey = nil
 local guardedSpecTables = setmetatable({}, { __mode = "k" })
 local loadedDroppedItems = {}
+local loadedUnmappedPassives = {}
 
 -- PoB2's From Nothing jewels exported without a `Radius:` line leave item.jewelRadiusIndex nil,
 -- which crashes PassiveSpec:NodeInKeystoneRadius and PassiveSpec:NodesInIntuitiveLeapLikeRadius.
@@ -78,6 +79,201 @@ local function findDroppedItems(xml)
 		end
 	end
 	return dropped
+end
+
+-- Compare allocated node IDs in the active <Spec nodes="..."> XML against build.spec.nodes
+-- (and check build.spec.allocNodes) to surface passives missing from the loaded tree.
+local function findUnmappedPassives(xml)
+	local unmapped, seen = {}, {}
+	local function add(id)
+		local n = tonumber(id)
+		if n and n > 0 and not seen[n] then
+			seen[n] = true
+			unmapped[#unmapped + 1] = n
+		end
+	end
+	local spec = build and build.spec
+	local nodes = spec and spec.nodes
+	if type(nodes) ~= "table" then return unmapped end
+
+	if type(xml) == "string" then
+		local treeAttrs, treeBody = xml:match("<Tree%s*([^>]*)>(.-)</Tree>")
+		if treeBody then
+			local activeSpec = tonumber(treeAttrs and treeAttrs:match('activeSpec="([^"]*)"'))
+			local specIdx, chosenAttrs, firstAttrs = 0, nil, nil
+			for specAttrs in treeBody:gmatch("<Spec%s+([^>]*)>") do
+				specIdx = specIdx + 1
+				if not firstAttrs then firstAttrs = specAttrs end
+				if activeSpec and specIdx == activeSpec then
+					chosenAttrs = specAttrs
+					break
+				end
+			end
+			local attrs = chosenAttrs or firstAttrs
+			local rawNodes = attrs and attrs:match('nodes="([^"]*)"')
+			if rawNodes then
+				for tok in rawNodes:gmatch("%d+") do
+					local id = tonumber(tok)
+					if id and not nodes[id] then add(id) end
+				end
+			end
+		end
+	end
+
+	if type(spec.allocNodes) == "table" then
+		for id, node in pairs(spec.allocNodes) do
+			local nid = tonumber(id) or (type(node) == "table" and tonumber(node.id))
+			if nid and not nodes[nid] then add(nid) end
+		end
+	end
+
+	table.sort(unmapped)
+	return unmapped
+end
+
+-- Collect unparsed/unrecognized mod lines across equipped non-swap gear items.
+local function findUnparsedModLines()
+	local out, seen = {}, {}
+	local itemsTab = build and build.itemsTab
+	if not itemsTab or type(itemsTab.items) ~= "table" then return out end
+	local function push(slotName, line)
+		local cleaned = plain(line):gsub("^%s+", ""):gsub("%s+$", "")
+		if cleaned == "" then return end
+		local key = tostring(slotName) .. "\0" .. cleaned
+		if seen[key] then return end
+		seen[key] = true
+		out[#out + 1] = { slot = tostring(slotName), line = cleaned }
+	end
+	local function inspectItem(slotName, item)
+		if type(item) ~= "table" then return end
+		for _, lines in ipairs({ item.enchantModLines, item.runeModLines, item.implicitModLines, item.explicitModLines }) do
+			if type(lines) == "table" then
+				for _, l in ipairs(lines) do
+					if type(l) == "table" and l.extra then
+						push(slotName, l.line or l.extra)
+					end
+				end
+			end
+		end
+		if type(item.unknown) == "table" then
+			for _, u in ipairs(item.unknown) do
+				if type(u) == "string" then
+					push(slotName, u)
+				elseif type(u) == "table" and type(u.line) == "string" then
+					push(slotName, u.line)
+				end
+			end
+		end
+	end
+	for _, slot in ipairs(itemsTab.orderedSlots or {}) do
+		local slotName = slot and slot.slotName
+		if slotName and not tostring(slotName):find("Swap", 1, true) then
+			local item = slot.selItemId and itemsTab.items[slot.selItemId]
+			if item then inspectItem(slotName, item) end
+		end
+	end
+	return out
+end
+
+local function collectNotCounted()
+	local dropped = {}
+	for _, d in ipairs(loadedDroppedItems or {}) do
+		dropped[#dropped + 1] = d
+	end
+	local unmapped = {}
+	for _, id in ipairs(loadedUnmappedPassives or {}) do
+		unmapped[#unmapped + 1] = id
+	end
+	local ok, unparsed = pcall(findUnparsedModLines)
+	return {
+		dropped_items = dropped,
+		unmapped_passives = unmapped,
+		unparsed_mod_lines = (ok and type(unparsed) == "table") and unparsed or {},
+	}
+end
+
+local function round1(v)
+	return math.floor(v * 10 + 0.5) / 10
+end
+
+local function slotImpactDps(o)
+	if type(o) ~= "table" then return 0 end
+	local full = num(o.FullDPS)
+	if full > 0 then return full end
+	return num(o.CombinedDPS) + (o.Minion and num(o.Minion.CombinedDPS) or 0)
+end
+
+local function statsMatchCore(a, b)
+	return slotImpactDps(a) == slotImpactDps(b)
+		and num(a.TotalEHP) == num(b.TotalEHP)
+		and num(a.Life) == num(b.Life)
+		and num(a.EnergyShield) == num(b.EnergyShield)
+		and num(a.FireResist) == num(b.FireResist)
+		and num(a.ColdResist) == num(b.ColdResist)
+		and num(a.LightningResist) == num(b.LightningResist)
+		and num(a.ChaosResist) == num(b.ChaosResist)
+		and num(a.Spirit) == num(b.Spirit)
+end
+
+-- Per-worn-slot marginal if_removed deltas using GetMiscCalculator without touching socketed gems.
+local function computeSlotImpacts()
+	local impacts = {}
+	local itemsTab = build and build.itemsTab
+	local calcsTab = build and build.calcsTab
+	if not itemsTab or not calcsTab or type(calcsTab.GetMiscCalculator) ~= "function" then
+		return impacts
+	end
+	local okCalc, calc, baseOut = pcall(function() return calcsTab:GetMiscCalculator() end)
+	if not okCalc or type(calc) ~= "function" or type(baseOut) ~= "table" then
+		return impacts
+	end
+	local baseDps = slotImpactDps(baseOut)
+	local baseEhp = num(baseOut.TotalEHP)
+	local baseLife = num(baseOut.Life)
+	local baseEs = num(baseOut.EnergyShield)
+	local baseFire = num(baseOut.FireResist)
+	local baseCold = num(baseOut.ColdResist)
+	local baseLight = num(baseOut.LightningResist)
+	local baseChaos = num(baseOut.ChaosResist)
+	local baseSpirit = num(baseOut.Spirit)
+
+	for _, slot in ipairs(itemsTab.orderedSlots or {}) do
+		local slotName = slot and slot.slotName
+		local equipped = slot and slot.selItemId and slot.selItemId > 0 and itemsTab.items[slot.selItemId]
+		if slotName and equipped and not tostring(slotName):find("Swap", 1, true) and not tostring(slotName):find("^Jewel ") then
+			local okRem, out = pcall(function()
+				return calc({ repSlotName = slotName, repItem = nil })
+			end)
+			if not okRem or type(out) ~= "table" or statsMatchCore(out, baseOut) then
+				local okAlt, outAlt = pcall(function()
+					return calc({ removeItem = equipped })
+				end)
+				if okAlt and type(outAlt) == "table" then
+					out = outAlt
+				elseif not okRem or type(out) ~= "table" then
+					out = nil
+				end
+			end
+			if type(out) == "table" then
+				local remDps = slotImpactDps(out)
+				local remEhp = num(out.TotalEHP)
+				impacts[#impacts + 1] = {
+					slot = tostring(slotName),
+					item_name = plain(equipped.name or equipped.baseName or ""),
+					dps_delta_pct = baseDps > 0 and round1((remDps - baseDps) / baseDps * 100) or 0,
+					ehp_delta_pct = baseEhp > 0 and round1((remEhp - baseEhp) / baseEhp * 100) or 0,
+					life_delta = math.floor((num(out.Life) - baseLife) + 0.5),
+					es_delta = math.floor((num(out.EnergyShield) - baseEs) + 0.5),
+					fire_res_delta = math.floor((num(out.FireResist) - baseFire) + 0.5),
+					cold_res_delta = math.floor((num(out.ColdResist) - baseCold) + 0.5),
+					lightning_res_delta = math.floor((num(out.LightningResist) - baseLight) + 0.5),
+					chaos_res_delta = math.floor((num(out.ChaosResist) - baseChaos) + 0.5),
+					spirit_delta = math.floor((num(out.Spirit) - baseSpirit) + 0.5),
+				}
+			end
+		end
+	end
+	return impacts
 end
 
 local function num(v) if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then return v end return 0 end
@@ -180,6 +376,7 @@ local function ensure(req)
 	if loadedKey and loadedKey == req.key then return end
 	loadedKey = nil
 	loadedDroppedItems = {}
+	loadedUnmappedPassives = {}
 	if not req.xml or not req.xml:find("<PathOfBuilding2", 1, true) then error("not a PoE2 Path of Building build") end
 	newBuild()
 	installRadiusGuards()
@@ -190,6 +387,8 @@ local function ensure(req)
 	if not build or build.buildName ~= name then error("Path of Building could not load this build") end
 	checkIdentity(req.xml)
 	loadedDroppedItems = findDroppedItems(req.xml)
+	local okUnmapped, unmapped = pcall(findUnmappedPassives, req.xml)
+	loadedUnmappedPassives = (okUnmapped and type(unmapped) == "table") and unmapped or {}
 	if req.campaignQuests then allocCampaignQuestNodes() end
 	loadedKey = req.key
 end
@@ -1730,9 +1929,20 @@ function M.whatif(args)
 	}
 end
 
-function M.character()
+function M.character(args)
+	args = args or {}
 	local r = M.summary()
 	r.skillDps = skillDps()
+	local okNc, nc = pcall(collectNotCounted)
+	if okNc and type(nc) == "table" then
+		r.not_counted = nc
+	end
+	if args.include_slot_impact then
+		local okSi, si = pcall(computeSlotImpacts)
+		if okSi and type(si) == "table" then
+			r.slot_impacts = si
+		end
+	end
 	return r
 end
 
@@ -1742,7 +1952,7 @@ function M.handle(req)
 	if not KNOWN_OPS[req.op] then error("unknown op " .. tostring(req.op)) end
 	ensure(req)
 	if req.op == "whatif" then return M.whatif(req.args or {}) end
-	if req.op == "character" then return M.character() end
+	if req.op == "character" then return M.character(req.args or {}) end
 	return M[req.op](req.args or {})
 end
 

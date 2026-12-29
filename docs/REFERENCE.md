@@ -106,7 +106,8 @@ Build inputs accepted by PoB2 tools (and `poe2_meta_snapshot` via `code_or_xml`)
 | **Live & Builds** | `poe2_hype_scan` | Community breakout scanner (Reddit PoE2 + optional local creator transcripts) |
 | **Live & Builds** | `poe2_import_build_file` | Parse and save `.build` / `.zip` PoE2 1.0 multi-stage build bundles |
 | **Knowledge** | `poe2_explain_mechanic` | Authoritative PoE2 1.0 mechanics and anti-hallucination rule lookup |
-| **Knowledge** | `poe2_search_knowledge` | Full-text search across PoE2 1.0 mechanics, crafting, and 27 ascendancies |
+| **Knowledge** | `poe2_search_knowledge` | Full-text search across PoE2 1.0 mechanics, crafting, and ascendancies |
+| **Knowledge** | `poe2_entity` | Unified PoE2 1.0 entity lookup across uniques, skills/gems, passives, ascendancies, keywords, spectres, and anoints |
 | **Glossary & QA** | `poe2_check_copy` | Validate PoE2 guides, alerts, and chat copy against player-natural glossary rules |
 | **Glossary & QA** | `poe2_report_outcome` | Opt-in sanitized sale reporting (`dry_run` preview supported) |
 | **Glossary & QA** | `poe2_submit_feedback` | Zero-friction bug, wrong-data, or feature report sent directly to maintainers (no GitHub login, auto-strips PII/PoB codes/cookies/paths) |
@@ -136,7 +137,7 @@ exile-mcp filter restyle --filter @filter.filter --theme clean_minimal --heal-de
 
 ---
 
-## 13 MCP Resources & 6 MCP Prompts
+## 14 MCP Resources, 3 Templates & 6 MCP Prompts
 
 `tools/list` descriptions stay under 350 characters (lead sentence <= 140); long-form tool notes and routing guidance live in `exile-mcp://tools/guide`. Tool errors and empty results add `next_tools` hints pointing at the next concrete call.
 
@@ -151,6 +152,7 @@ exile-mcp filter restyle --filter @filter.filter --theme clean_minimal --heal-de
 | `exile-mcp://mod-pools` | `application/json` | Item classes and base types bundled in offline mod-pool storage |
 | `exile-mcp://builds/1.0` | `application/json` | Bundled PoE2 1.0 build index (ascendancy, main skill, key bases, desired mods, creator links) |
 | `exile-mcp://memory/profile` | `application/json` | 100% local player profile and saved notes (`~/.exile-mcp/memory.json`) for league, PoB/filter paths, budget, and goals |
+| `exile-mcp://memory/context` | `text/plain` | Compact plain-text player context summary (active character, crafts, recent upgrades, and notes) |
 | `exile-mcp://tools/guide` | `application/json` | Long-form tool notes, removed description prose, and routing guidance moved out of `tools/list` |
 | `exile-mcp://ui/craft-card` | `text/html;profile=mcp-app` | Interactive MCP Apps HTML card for Bellman SSP crafting plans |
 | `exile-mcp://ui/price-card` | `text/html;profile=mcp-app` | Interactive MCP Apps HTML card for live-comp & zero-comp rare appraisals |
@@ -181,7 +183,7 @@ exile-mcp                                  # Start MCP stdio server (default)
 exile-mcp --http --port=8091               # Localhost (127.0.0.1) HTTP MCP + OpenAPI 3.1 server
 exile-mcp --http --host=0.0.0.0 --port=8091 --token=...  # Network-exposed HTTP server (token required)
 exile-mcp init --all [--dir <path>]        # Install configs & skills for all supported agents
-exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 68 tools, 13 resources, 6 prompts
+exile-mcp doctor                           # Verify Node >=24 (LTS 26), mod pools, 68 tools, 14 resources, 6 prompts
 exile-mcp watch [--league ...] [--offline] # In-game Ctrl+C clipboard watcher for instant live Trade2 comp pricing
 exile-mcp eval [--pricing|--real]          # 33-check offline conformance, pricing backtest, or real-question evals (fixtured network)
 npm run eval:oracle                        # Independent clean-room Monte Carlo crafting oracle (6/6, zero src/crafting imports)

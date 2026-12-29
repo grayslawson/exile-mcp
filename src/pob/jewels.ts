@@ -11,6 +11,11 @@ import {
   type PobJewelSlot,
 } from "./parser.js";
 import { analyzePobTree, lookupTreeNode, type PobTreeAnalysis } from "./tree.js";
+import {
+  solveHistoricJewelSeeds,
+  type HistoricJewelSolveParams,
+  type HistoricJewelSolveResult,
+} from "./historicJewels.js";
 
 export type JewelDamageFocus =
   | "cold"
@@ -54,10 +59,20 @@ export interface JewelRecommendParams {
   live_prices?: boolean;
   /** Price overrides in divines keyed by jewel id or lowercase name. */
   price_overrides?: Record<string, number>;
+  /** Optional clean-room Heroic Tragedy / Undying Hate seed solver request. */
+  historic_jewel?: Omit<HistoricJewelSolveParams, "dataPath">;
   /** Custom data directory path. */
   dataPath?: string;
   /** Engine environment override (tests). */
   env?: Record<string, string | undefined>;
+}
+
+export interface EvaluatedTimelessJewel {
+  kind: "heroic_tragedy" | "undying_hate";
+  leader: string | null;
+  seed: number | null;
+  trade_stat_id: string | null;
+  desecrated: boolean;
 }
 
 export interface EvaluatedEquippedJewel {
@@ -72,6 +87,35 @@ export interface EvaluatedEquippedJewel {
   flags: string[];
   status: "strong" | "ok" | "weak" | "empty";
   sinister_socket?: boolean;
+  timeless_jewel?: EvaluatedTimelessJewel;
+}
+
+export interface TimelessJewelLeaderGuidance {
+  leader: string;
+  stat_id: string;
+  archetype_hint: string;
+  recommended_for_build: boolean;
+  trade_url: string;
+  unresolved_trade_stats: string[];
+}
+
+export interface TimelessJewelEntryGuidance {
+  name: "Heroic Tragedy" | "Undying Hate";
+  faction: "Kalguur" | "Abyssals";
+  sinister_socket_compatible: false;
+  deterministic_seeds: true;
+  desecration_warning?: string;
+  recommended_leaders: string[];
+  trade_url: string;
+  unresolved_trade_stats: string[];
+  leaders: TimelessJewelLeaderGuidance[];
+  notes: string[];
+}
+
+export interface TimelessJewelGuidance {
+  seed_browser_url: string;
+  trade2_chunking_note: string;
+  jewels: TimelessJewelEntryGuidance[];
 }
 
 export interface JewelRecommendation {
@@ -137,6 +181,8 @@ export interface JewelRecommendResult {
   unallocated_sockets?: UnallocatedJewelSocketEvaluation[];
   recommendations: JewelRecommendation[];
   over_budget_alternatives: JewelRecommendation[];
+  timeless_jewel_guidance: TimelessJewelGuidance;
+  historic_jewel_solution?: HistoricJewelSolveResult;
   poe2_1_0_rules: string[];
   warnings: string[];
 }
@@ -193,7 +239,326 @@ export const POE2_1_0_JEWEL_RULES: readonly string[] = [
   "Ancient Liquid Despair grants Ailment Magnitude on Emeralds and Skill Effect Duration on Sapphires; Concentrated Liquid Fear grants global Critical Hit Damage on all Jewels.",
   "Sinister Jewel Sockets (such as Zarokh's Gift, node #11184) have no radius and reject Unique jewels — socket a Rare jewel there and place Unique jewels in a normal Jewel Socket.",
   "PoE2 1.0.0 places 63 Jewel Sockets behind Notables/connectors rather than main stat highways.",
+  "Timeless Jewels — Heroic Tragedy (Kalguur: Vorana, Medved, Olroth) and Undying Hate (Abyss: Amanamu, Kulemak, Kurgal, Tecrod, Ulaman) — use deterministic seeds that rewrite passives in radius; never place them in Sinister Jewel Sockets (unique radius jewels), and beware that desecrating Undying Hate makes it unstable (can brick or destroy the jewel).",
 ];
+
+interface TimelessLeaderMeta {
+  kind: "heroic_tragedy" | "undying_hate";
+  leader: string;
+  stat_id: string;
+  archetype_hint: string;
+}
+
+const TIMELESS_LEADERS: readonly TimelessLeaderMeta[] = [
+  {
+    kind: "heroic_tragedy",
+    leader: "Vorana",
+    stat_id: "explicit.stat_3418580811|21",
+    archetype_hint: "Kalguur line — Energy Shield, caster, and STR/INT hybrid defences",
+  },
+  {
+    kind: "heroic_tragedy",
+    leader: "Medved",
+    stat_id: "explicit.stat_3418580811|22",
+    archetype_hint: "Kalguur line — Armour, melee/attack, and Physical archetypes",
+  },
+  {
+    kind: "heroic_tragedy",
+    leader: "Olroth",
+    stat_id: "explicit.stat_3418580811|23",
+    archetype_hint: "Kalguur line — INT, Evasion, and elemental/crit scaling",
+  },
+  {
+    kind: "undying_hate",
+    leader: "Amanamu",
+    stat_id: "explicit.stat_3418580811|24",
+    archetype_hint: "Abyssal tribute — minion, DoT, Chaos, and ailment archetypes",
+  },
+  {
+    kind: "undying_hate",
+    leader: "Kulemak",
+    stat_id: "explicit.stat_3418580811|25",
+    archetype_hint: "Abyssal tribute — empowered Abyss, caster, curse, and Chaos-hybrid builds",
+  },
+  {
+    kind: "undying_hate",
+    leader: "Kurgal",
+    stat_id: "explicit.stat_3418580811|26",
+    archetype_hint: "Abyssal tribute — spell, mana, Energy Shield, and elemental caster builds",
+  },
+  {
+    kind: "undying_hate",
+    leader: "Tecrod",
+    stat_id: "explicit.stat_3418580811|27",
+    archetype_hint: "Abyssal tribute — Life, melee/attack, and Physical bruiser archetypes",
+  },
+  {
+    kind: "undying_hate",
+    leader: "Ulaman",
+    stat_id: "explicit.stat_3418580811|28",
+    archetype_hint: "Abyssal tribute — Evasion, projectile, crit, and attack archetypes",
+  },
+];
+
+const TIMELESS_LEADER_BY_NAME = new Map<string, TimelessLeaderMeta>(
+  TIMELESS_LEADERS.map((entry) => [entry.leader.toLowerCase(), entry]),
+);
+
+const TIMELESS_SEED_BROWSER_URL = "https://app.solvedexile.com";
+const UNDYING_HATE_DESECRATION_WARNING =
+  "Undying Hate is unstable under desecration — desecrating it can brick or destroy the jewel, and already-desecrated rolls carry high mod variance. Verify exact rolled modifiers before buying or crafting.";
+
+function parseEquippedTimelessJewel(
+  jewel: PobJewelSlot,
+  mods: string[],
+): EvaluatedTimelessJewel | null {
+  const nameLower = jewel.name.toLowerCase();
+  const modsText = mods.join("\n");
+
+  let kind: EvaluatedTimelessJewel["kind"] | null = null;
+  if (
+    nameLower.includes("heroic tragedy") ||
+    /conquered by the kalguur|songworthy deeds by the line of/i.test(modsText)
+  ) {
+    kind = "heroic_tragedy";
+  } else if (
+    nameLower.includes("undying hate") ||
+    /conquered by the abyssals|defilement of .* souls? in tribute to/i.test(modsText)
+  ) {
+    kind = "undying_hate";
+  }
+  if (!kind) return null;
+
+  let leader: string | null = null;
+  let seed: number | null = null;
+
+  if (kind === "heroic_tragedy") {
+    const full = modsText.match(
+      /remembrancing\s+(\d[\d,]*)\s+songworthy\s+deeds\s+by\s+the\s+line\s+of\s+(vorana|medved|olroth)/i,
+    );
+    if (full) {
+      const parsedSeed = Number(full[1]!.replace(/,/g, ""));
+      seed = Number.isFinite(parsedSeed) ? parsedSeed : null;
+      leader = TIMELESS_LEADER_BY_NAME.get(full[2]!.toLowerCase())?.leader ?? null;
+    } else {
+      const leaderOnly = modsText.match(/\bline\s+of\s+(vorana|medved|olroth)\b/i);
+      if (leaderOnly) {
+        leader = TIMELESS_LEADER_BY_NAME.get(leaderOnly[1]!.toLowerCase())?.leader ?? null;
+      }
+    }
+  } else {
+    const full = modsText.match(
+      /glorifying\s+the\s+defilement\s+of\s+(\d[\d,]*)\s+souls?\s+in\s+tribute\s+to\s+(amanamu|kulemak|kurgal|tecrod|ulaman)/i,
+    );
+    if (full) {
+      const parsedSeed = Number(full[1]!.replace(/,/g, ""));
+      seed = Number.isFinite(parsedSeed) ? parsedSeed : null;
+      leader = TIMELESS_LEADER_BY_NAME.get(full[2]!.toLowerCase())?.leader ?? null;
+    } else {
+      const leaderOnly = modsText.match(/\btribute\s+to\s+(amanamu|kulemak|kurgal|tecrod|ulaman)\b/i);
+      if (leaderOnly) {
+        leader = TIMELESS_LEADER_BY_NAME.get(leaderOnly[1]!.toLowerCase())?.leader ?? null;
+      }
+    }
+  }
+
+  const statId = leader ? (TIMELESS_LEADER_BY_NAME.get(leader.toLowerCase())?.stat_id ?? null) : null;
+  const desecrated = mods.some((m) => {
+    if (/desecration\s+makes\s+this\s+item\s+unstable/i.test(m)) return false;
+    return /\{desecrated\}|\bdesecrated\b/i.test(m);
+  });
+
+  return {
+    kind,
+    leader,
+    seed,
+    trade_stat_id: statId,
+    desecrated,
+  };
+}
+
+function recommendedTimelessLeaders(
+  kind: "heroic_tragedy" | "undying_hate",
+  profile: BuildProfile,
+): string[] {
+  const ascClass = `${profile.ascendancy} ${profile.className}`.toLowerCase();
+  const picks: string[] = [];
+
+  if (kind === "heroic_tragedy") {
+    if (
+      profile.isBowOrProj ||
+      profile.damageFocus.has("cold") ||
+      profile.damageFocus.has("lightning") ||
+      /deadeye|pathfinder|invoker|acolyte|monk|ranger|huntress|amazon|infiltrator|shadow/.test(ascClass)
+    ) {
+      picks.push("Olroth");
+    }
+    if (profile.isCi || (profile.isSpell && !profile.isAttack) || /stormweaver|chronomancer|sorceress|witch|oracle|druid/.test(ascClass)) {
+      picks.push("Vorana");
+    }
+    if (
+      profile.damageFocus.has("physical") ||
+      profile.damageFocus.has("fire") ||
+      (profile.isAttack && !profile.isBowOrProj && !profile.isCi) ||
+      /titan|warbringer|smith|warrior|duelist|mercenary|witchhunter/.test(ascClass)
+    ) {
+      picks.push("Medved");
+    }
+    return picks.length > 0 ? [...new Set(picks)] : ["Olroth", "Vorana"];
+  }
+
+  if (
+    profile.damageFocus.has("minion") ||
+    profile.damageFocus.has("chaos") ||
+    profile.damageFocus.has("dot") ||
+    /infernalist|lich|acolyte|chayula|pathfinder/.test(ascClass)
+  ) {
+    picks.push("Amanamu");
+  }
+  if (
+    profile.isSpell ||
+    profile.isCi ||
+    /stormweaver|chronomancer|sorceress|witch|oracle|druid/.test(ascClass)
+  ) {
+    picks.push("Kurgal");
+    if (profile.damageFocus.has("chaos") || profile.damageFocus.has("dot") || /lich|blood mage|infernalist|witch/.test(ascClass)) {
+      picks.push("Kulemak");
+    }
+  }
+  if (profile.isAttack && profile.isBowOrProj) {
+    picks.push("Ulaman");
+  }
+  if (
+    profile.isAttack &&
+    !profile.isBowOrProj &&
+    !profile.isCi &&
+    (profile.damageFocus.has("physical") || profile.damageFocus.has("fire") || /titan|warbringer|smith|warrior|duelist/.test(ascClass))
+  ) {
+    picks.push("Tecrod");
+  }
+  return picks.length > 0 ? [...new Set(picks)] : ["Kulemak", "Amanamu"];
+}
+
+function safeTimelessTradeUrl(
+  uniqueName: "Heroic Tragedy" | "Undying Hate",
+  statIds: string[],
+  league: string,
+  budgetDiv: number | null,
+  mode: "all" | "any",
+): { url: string; unresolved: string[] } {
+  const filterEntries = statIds.map((id) => ({ id }));
+  try {
+    const res = buildTrade2SearchUrl(
+      {
+        category: "jewel",
+        league,
+        rarity: "unique",
+        unique_name: uniqueName,
+        ...(mode === "any" && filterEntries.length > 1
+          ? { any_stats: filterEntries, min_any_match: 1 }
+          : filterEntries.length > 0
+            ? { stats: filterEntries }
+            : {}),
+        ...(budgetDiv !== null ? { max_price: { amount: budgetDiv, currency: "divine" } } : {}),
+      },
+      league,
+    );
+    return { url: res.url, unresolved: res.unresolved_stats ?? [] };
+  } catch {
+    const fallback = buildTrade2SearchUrl(
+      {
+        category: "jewel",
+        league,
+        rarity: "unique",
+        unique_name: uniqueName,
+        ...(budgetDiv !== null ? { max_price: { amount: budgetDiv, currency: "divine" } } : {}),
+      },
+      league,
+    );
+    return { url: fallback.url, unresolved: statIds };
+  }
+}
+
+function buildTimelessJewelGuidance(
+  profile: BuildProfile,
+  league: string,
+  budgetDiv: number | null,
+): TimelessJewelGuidance {
+  const specs: Array<{
+    kind: "heroic_tragedy" | "undying_hate";
+    name: "Heroic Tragedy" | "Undying Hate";
+    faction: "Kalguur" | "Abyssals";
+    desecration_warning?: string;
+    notes: string[];
+  }> = [
+    {
+      kind: "heroic_tragedy",
+      name: "Heroic Tragedy",
+      faction: "Kalguur",
+      notes: [
+        "Deterministic seed rewrites passives in radius; never buy blind without checking the exact socket + seed.",
+        "Unique radius jewel — incompatible with Sinister Jewel Sockets (such as Zarokh's Gift, #11184).",
+      ],
+    },
+    {
+      kind: "undying_hate",
+      name: "Undying Hate",
+      faction: "Abyssals",
+      desecration_warning: UNDYING_HATE_DESECRATION_WARNING,
+      notes: [
+        "Deterministic seed/Tribute count rewrites passives in radius; check the exact leader line and Tribute count before buying.",
+        "Unique radius jewel — incompatible with Sinister Jewel Sockets (such as Zarokh's Gift, #11184).",
+      ],
+    },
+  ];
+
+  const jewels: TimelessJewelEntryGuidance[] = specs.map((spec) => {
+    const recLeaders = recommendedTimelessLeaders(spec.kind, profile);
+    const recSet = new Set(recLeaders.map((l) => l.toLowerCase()));
+    const leaderMetas = TIMELESS_LEADERS.filter((m) => m.kind === spec.kind);
+    const leaders: TimelessJewelLeaderGuidance[] = leaderMetas.map((m) => {
+      const link = safeTimelessTradeUrl(spec.name, [m.stat_id], league, budgetDiv, "all");
+      return {
+        leader: m.leader,
+        stat_id: m.stat_id,
+        archetype_hint: m.archetype_hint,
+        recommended_for_build: recSet.has(m.leader.toLowerCase()),
+        trade_url: link.url,
+        unresolved_trade_stats: link.unresolved,
+      };
+    });
+    const recommendedStatIds = leaderMetas
+      .filter((m) => recSet.has(m.leader.toLowerCase()))
+      .map((m) => m.stat_id);
+    const combinedLink = safeTimelessTradeUrl(
+      spec.name,
+      recommendedStatIds.length > 0 ? recommendedStatIds : leaderMetas.map((m) => m.stat_id),
+      league,
+      budgetDiv,
+      "any",
+    );
+
+    return {
+      name: spec.name,
+      faction: spec.faction,
+      sinister_socket_compatible: false,
+      deterministic_seeds: true,
+      ...(spec.desecration_warning ? { desecration_warning: spec.desecration_warning } : {}),
+      recommended_leaders: recLeaders,
+      trade_url: combinedLink.url,
+      unresolved_trade_stats: combinedLink.unresolved,
+      leaders,
+      notes: spec.notes,
+    };
+  });
+
+  return {
+    seed_browser_url: TIMELESS_SEED_BROWSER_URL,
+    trade2_chunking_note:
+      "Trade2 caps stat filters per query — after browsing exact seeds in https://app.solvedexile.com, chunk seed lists into any_stats batches with min_any_match: 1 (or K for at-least-K-of-N matching).",
+    jewels,
+  };
+}
 
 export const SINISTER_JEWEL_SOCKET_IDS: ReadonlySet<number> = new Set([
   11184, // Zarokh's Gift
@@ -420,10 +785,18 @@ function evaluateEquippedJewel(
   const mods = [...jewel.implicits, ...jewel.explicits];
   const flags: string[] = [];
   let score = 50;
+  const timeless = parseEquippedTimelessJewel(jewel, mods);
 
-  if (opts?.isSinisterSocket && jewel.rarity.toLowerCase() === "unique") {
+  if (opts?.isSinisterSocket && (jewel.rarity.toLowerCase() === "unique" || timeless !== null)) {
     flags.push("sinister_socket_rejects_unique");
+    if (timeless !== null) {
+      flags.push("timeless_jewel_sinister_socket_incompatible");
+    }
     score -= 40;
+  }
+
+  if (timeless?.kind === "undying_hate" && timeless.desecrated) {
+    flags.push("undying_hate_desecrated_unstable_variance");
   }
 
   if (jewel.rarity.toLowerCase() === "rare" && jewel.ilvl > 0 && jewel.ilvl < 70 && profile.level >= 85) {
@@ -485,6 +858,7 @@ function evaluateEquippedJewel(
     flags,
     status,
     ...(opts?.isSinisterSocket ? { sinister_socket: true } : {}),
+    ...(timeless ? { timeless_jewel: timeless } : {}),
   };
 }
 
@@ -898,9 +1272,14 @@ export async function recommendJewels(
     }),
   );
   for (const ej of equippedJewels) {
-    if (ej.sinister_socket && ej.rarity.toLowerCase() === "unique") {
+    if (ej.sinister_socket && (ej.rarity.toLowerCase() === "unique" || ej.timeless_jewel)) {
       warnings.push(
         `Unique jewel "${ej.name}" is socketed in Sinister Jewel Socket #${ej.node_id} (${ej.socket_name}). Sinister Jewel Sockets (such as Zarokh's Gift, #11184) have no radius and reject Unique jewels — socket a Rare jewel there and move "${ej.name}" to a normal Jewel Socket.`,
+      );
+    }
+    if (ej.timeless_jewel?.kind === "undying_hate" && ej.timeless_jewel.desecrated) {
+      warnings.push(
+        `Equipped Undying Hate in socket #${ej.node_id} (${ej.socket_name}) carries desecrated modifiers. ${UNDYING_HATE_DESECRATION_WARNING}`,
       );
     }
   }
@@ -1228,6 +1607,16 @@ export async function recommendJewels(
     ? "pob_engine"
     : "archetype_scored";
 
+  const timelessJewelGuidance = buildTimelessJewelGuidance(profile, league, budgetDiv);
+  const historicJewelSolution = params.historic_jewel
+    ? solveHistoricJewelSeeds({
+        ...params.historic_jewel,
+        allocated_node_ids: params.historic_jewel.allocated_node_ids ?? build?.passiveNodeIds,
+        league: params.historic_jewel.league ?? league,
+        dataPath: params.dataPath,
+      })
+    : undefined;
+
   return {
     build: {
       className: profile.className,
@@ -1247,6 +1636,8 @@ export async function recommendJewels(
     ...(unallocatedSockets ? { unallocated_sockets: unallocatedSockets } : {}),
     recommendations: inBudget,
     over_budget_alternatives: overBudget,
+    timeless_jewel_guidance: timelessJewelGuidance,
+    ...(historicJewelSolution ? { historic_jewel_solution: historicJewelSolution } : {}),
     poe2_1_0_rules: [...POE2_1_0_JEWEL_RULES],
     warnings,
   };
