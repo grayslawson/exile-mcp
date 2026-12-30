@@ -1,7 +1,8 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 
 export type InitTarget =
   | "claude"
@@ -148,20 +149,7 @@ function writeIdempotent(
       }
     }
   }
-  const tmpPath = `${filePath}.tmp-${process.pid}-${Date.now()}`;
-  try {
-    writeFileSync(tmpPath, content, "utf8");
-    renameSync(tmpPath, filePath);
-  } catch (err) {
-    if (existsSync(tmpPath)) {
-      try {
-        rmSync(tmpPath, { force: true });
-      } catch {
-        // ignore cleanup error
-      }
-    }
-    throw err;
-  }
+  writeFileAtomicSync(filePath, content, { mkdir: false });
   written.push(filePath);
 }
 

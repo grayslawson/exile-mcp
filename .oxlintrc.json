@@ -1,0 +1,47 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "warn"
+  },
+  "rules": {
+    "no-control-regex": "off",
+    "no-unsafe-optional-chaining": "error",
+    "no-unused-vars": "warn",
+    "no-useless-escape": "warn",
+    "no-extra-boolean-cast": "warn",
+    "no-unused-expressions": "warn",
+    "unicorn/no-new-array": "off",
+    "unicorn/no-useless-fallback-in-spread": "off",
+    "unicorn/no-useless-spread": "off",
+    "unicorn/prefer-string-starts-ends-with": "off"
+  },
+  "overrides": [
+    {
+      "files": ["src/**/*.ts", "src/**/*.mts", "src/**/*.js", "src/**/*.mjs"],
+      "rules": {
+        "no-console": ["error", { "allow": ["warn", "error"] }]
+      }
+    },
+    {
+      "files": ["src/mcp/cli.ts", "scripts/**"],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      "files": ["**/*.test.ts"],
+      "rules": {
+        "no-console": "off",
+        "no-unsafe-optional-chaining": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "dist/**",
+    "dist-mcpb/**",
+    "node_modules/**",
+    "website/**",
+    "data/**",
+    "apps/**"
+  ]
+}

@@ -1808,6 +1808,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       );
       printOutput(out, asJson, [
         `Trade2 Search (${out.league}, ${out.total} total, sort=${out.sort}): ${out.trade_url}`,
+        ...(out.freshness_note ? [`Freshness: ${out.freshness_note}`] : []),
         ...out.items.map((it) => {
           const title = it.name && it.name !== it.baseType ? `${it.name} (${it.baseType})` : it.baseType || it.name;
           return `  - ${it.price?.formatted ?? "unpriced"} | ${title} | ilvl ${it.ilvl ?? "?"} | ${it.account ?? "unknown"}`;
@@ -2038,6 +2039,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         `${out.item.name || out.item.baseType} (${out.resolvedPool ?? out.item.itemClass ?? "unknown"}) [${out.pricingMethod}, ${out.confidence} confidence]`,
         estimateLine,
         `Suggested list: ${out.recommendedStartPrice}`,
+        ...(out.freshness_note ? [`Freshness: ${out.freshness_note}`] : []),
         `Trade2 comp check: ${out.tradeSearchUrl}`,
       ]);
       return 0;

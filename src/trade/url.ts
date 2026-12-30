@@ -2164,6 +2164,27 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     aliases: ["require additional enemies to be surrounded"],
     negatedAliases: ["require # fewer enemies to be surrounded", "fewer enemies to be surrounded"],
   },
+
+  // --- Tablet & Map Stats (verified against /api/trade2/data/stats) ---
+  {
+    id: "explicit.stat_3793155082",
+    text: "Map has #% increased number of Rare Monsters",
+    aliases: ["increased number of rare monsters", "number of rare monsters"],
+  },
+  {
+    id: "explicit.stat_3836551197",
+    text: "#% increased Stack size of Simulacrum Splinters found in Map",
+    aliases: [
+      "#% increased Stack size of Simulacrum Splinters found in Area",
+      "increased stack size of simulacrum splinters",
+      "simulacrum splinter stack size",
+    ],
+  },
+  {
+    id: "pseudo.pseudo_number_of_uses_remaining",
+    text: "# uses remaining (Tablets)",
+    aliases: ["uses remaining", "remaining uses", "number of uses remaining", "tablet uses remaining"],
+  },
 ];
 
 const TRADE2_STAT_ID_RE =
@@ -2870,8 +2891,6 @@ function resolveTrade2StatIdInner(
       ? undefined
       : (DYNAMIC_STATS_BY_ID.get(rewrittenId) ??
         DYNAMIC_STATS_BY_ID.get(trimmed) ??
-        DYNAMIC_STATS_BY_ID.get(baseOf(rewrittenId)) ??
-        DYNAMIC_STATS_BY_ID.get(baseOf(trimmed)) ??
         DYNAMIC_STATS_BY_ID.get(domainCanonical(rewrittenId)) ??
         DYNAMIC_STATS_BY_ID.get(domainCanonical(trimmed)));
     // Fail closed: an unknown raw ID must be present in the live `/data/stats` registry (or the static

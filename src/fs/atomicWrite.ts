@@ -86,7 +86,7 @@ export function renameSyncWithRetry(
   }
 }
 
-function makeTempPath(targetPath: string): string {
+export function makeTempPath(targetPath: string): string {
   const nonce = randomBytes(4).toString("hex");
   return `${targetPath}.tmp.${process.pid}.${Date.now()}.${nonce}`;
 }

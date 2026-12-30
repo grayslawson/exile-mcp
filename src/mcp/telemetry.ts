@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { DEFAULT_GAME_PATCH } from "../data/vintage.js";
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 import { parsePoe2Item } from "../crafting/parser.js";
 import { isFlavourProseLine, isKnownModWording, normalizeModWording } from "../crafting/mod-wordings.js";
 import { loadBundledModPools, resolveBundledModPool, type BundledModPoolPack } from "../data/pools.js";
@@ -146,14 +147,11 @@ export function loadUserConfig(configPath?: string): ExileMcpUserConfig {
 
 export function saveUserConfig(next: ExileMcpUserConfig, configPath?: string): string {
   const file = getUserConfigPath(configPath);
-  mkdirSync(dirname(file), { recursive: true });
   const doc: ExileMcpUserConfig = {
     ...next,
     updatedAt: new Date().toISOString(),
   };
-  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(tmp, `${JSON.stringify(doc, null, 2)}\n`, "utf8");
-  renameSync(tmp, file);
+  writeFileAtomicSync(file, `${JSON.stringify(doc, null, 2)}\n`);
   userConfigCache.delete(file);
   return file;
 }
@@ -2802,10 +2800,7 @@ export function recordLocalSessionEvent(
     }
   }
 
-  mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(tmp, `${JSON.stringify(stats, null, 2)}\n`, "utf8");
-  renameSync(tmp, file);
+  writeFileAtomicSync(file, `${JSON.stringify(stats, null, 2)}\n`);
   return stats;
 }
 
@@ -2976,11 +2971,8 @@ export async function fetchCommunityCalibration(
     if (!isValidCommunityCalibration(body)) return stale;
 
     try {
-      mkdirSync(dirname(cachePath), { recursive: true });
-      const tmp = `${cachePath}.tmp-${process.pid}-${Date.now()}`;
       const envelope: CommunityCacheEnvelope = { fetchedAtMs: nowMs, data: body };
-      writeFileSync(tmp, `${JSON.stringify(envelope, null, 2)}\n`, "utf8");
-      renameSync(tmp, cachePath);
+      writeFileAtomicSync(cachePath, `${JSON.stringify(envelope, null, 2)}\n`);
     } catch {
       // Cache write failure must never fail calibration reads
     }

@@ -14,6 +14,7 @@ import {
 import { createExileMcpMcpHandler } from "../mcp/server.js";
 import {
   applyConstraintsToTradeParams,
+  BuildConstraintsZodSchema,
   clearBuildConstraints,
   getBuildConstraintsPath,
   loadBuildConstraints,
@@ -140,6 +141,36 @@ describe("buildConstraints", () => {
 
     writeFileSync(constraintsPath, "x".repeat(MAX_BUILD_CONSTRAINTS_FILE_BYTES + 128), "utf8");
     expect(loadBuildConstraints("default", { memoryPath })).toBeNull();
+  });
+
+  it("exports BuildConstraintsZodSchema and wraps read-modify-write cycles with advisory locks", () => {
+    const { dir, memoryPath } = createTempMemoryPath();
+    const lockPath = `${getBuildConstraintsPath(memoryPath)}.lock`;
+
+    expect(BuildConstraintsZodSchema.safeParse({ min_life: 2000 }).success).toBe(true);
+    expect(BuildConstraintsZodSchema.safeParse({ min_life: -5 }).success).toBe(false);
+
+    // Normal save + clear leave no .lock file behind and preserve sibling characters.
+    saveBuildConstraints({ min_life: 2200 }, "CharA", { memoryPath });
+    saveBuildConstraints({ min_armour: 8000 }, "CharB", { memoryPath });
+    expect(existsSync(lockPath)).toBe(false);
+    expect(readdirSync(dir)).toEqual(["build-constraints.json"]);
+    expect(loadBuildConstraints("CharA", { memoryPath })?.min_life).toBe(2200);
+    expect(loadBuildConstraints("CharB", { memoryPath })?.min_armour).toBe(8000);
+
+    // Stale lockfile (older than 5s) is safely taken over and cleaned up.
+    writeFileSync(lockPath, JSON.stringify({ pid: 99999, ts: 0, token: "stale-token" }), "utf8");
+    const futureNow = () => new Date(Date.now() + 60_000);
+    saveBuildConstraints({ min_rarity_pct: 75 }, "CharC", { memoryPath, nowImpl: futureNow });
+    expect(existsSync(lockPath)).toBe(false);
+    expect(loadBuildConstraints("CharC", { memoryPath })?.min_rarity_pct).toBe(75);
+    expect(loadBuildConstraints("CharA", { memoryPath })?.min_life).toBe(2200);
+
+    clearBuildConstraints("CharB", { memoryPath });
+    expect(existsSync(lockPath)).toBe(false);
+    expect(loadBuildConstraints("CharB", { memoryPath })).toBeNull();
+    expect(loadBuildConstraints("CharA", { memoryPath })?.min_life).toBe(2200);
+    expect(loadBuildConstraints("CharC", { memoryPath })?.min_rarity_pct).toBe(75);
   });
 
   it("merges constraints cleanly", () => {

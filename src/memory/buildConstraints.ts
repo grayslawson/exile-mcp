@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { writeFileAtomicSync } from "../fs/atomicWrite.js";
+import { z } from "zod";
+import { withAdvisoryLockSync, writeFileAtomicSync } from "../fs/atomicWrite.js";
 
 export const BUILD_CONSTRAINTS_SCHEMA_VERSION = 1 as const;
 export const BUILD_CONSTRAINTS_FILENAME = "build-constraints.json";
@@ -36,6 +37,56 @@ const NON_ARMOUR_CATEGORY_PREFIXES = [
   "card",
   "logbook",
 ];
+
+export const BuildConstraintsZodSchema = z.looseObject({
+  locked_gems: z
+    .array(z.string().describe("Gem name"))
+    .optional()
+    .describe("Gems that must stay socketed"),
+  locked_slots: z
+    .array(z.string().describe("Equipment slot"))
+    .optional()
+    .describe("Gear slots locked from swaps"),
+  min_rarity_pct: z
+    .number()
+    .finite()
+    .min(0)
+    .optional()
+    .describe("Minimum IIR% floor"),
+  banned_base_types: z
+    .array(z.string().describe("Base type"))
+    .optional()
+    .describe("Excluded base types"),
+  min_armour: z
+    .number()
+    .finite()
+    .min(0)
+    .optional()
+    .describe("Minimum Armour floor"),
+  min_life: z
+    .number()
+    .finite()
+    .min(0)
+    .optional()
+    .describe("Minimum Life floor"),
+  min_ele_overcap_pct: z
+    .number()
+    .finite()
+    .min(0)
+    .optional()
+    .describe("Min ele res overcap%"),
+  never_divine: z
+    .array(z.string().describe("Item or slot"))
+    .optional()
+    .describe("Items excluded from divine orb rolls"),
+  notes: z
+    .array(z.string().describe("Constraint note"))
+    .optional()
+    .describe("Constraint notes"),
+});
+
+const STRING_LIST_SCHEMA = z.array(z.string());
+const NON_NEGATIVE_FINITE_NUMBER_SCHEMA = z.number().finite().min(0);
 
 export interface BuildConstraints {
   locked_gems?: string[];
@@ -156,22 +207,10 @@ function findCharacterKey(
   return undefined;
 }
 
-function validateStringList(
-  value: unknown,
-  fieldName: string,
-  maxItems: number,
-  maxChars: number,
-): string[] | undefined {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value)) {
-    throw new Error(`Invalid ${fieldName}: expected an array of strings`);
-  }
+function sanitizeStringList(items: string[], maxItems: number, maxChars: number): string[] | undefined {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const item of value) {
-    if (typeof item !== "string") {
-      throw new Error(`Invalid ${fieldName}: all entries must be strings`);
-    }
+  for (const item of items) {
     const cleaned = scrubSecrets(item.trim(), maxChars).trim();
     if (!cleaned) continue;
     const key = cleaned.toLowerCase();
@@ -183,56 +222,100 @@ function validateStringList(
   return out.length > 0 ? out : undefined;
 }
 
-function validateNonNegativeNumber(value: unknown, fieldName: string): number | undefined {
+function validateStringList(
+  value: unknown,
+  fieldName: string,
+  maxItems: number,
+  maxChars: number,
+): string[] | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    throw new Error(`Invalid ${fieldName}: expected a non-negative finite number`);
+  const parsed = STRING_LIST_SCHEMA.safeParse(value);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    if (firstIssue && firstIssue.path.length > 0) {
+      throw new Error(`Invalid ${fieldName}: all entries must be strings`);
+    }
+    throw new Error(`Invalid ${fieldName}: expected an array of strings`);
   }
+  return sanitizeStringList(parsed.data, maxItems, maxChars);
+}
+
+function roundTwoDecimals(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+function validateNonNegativeNumber(value: unknown, fieldName: string): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = NON_NEGATIVE_FINITE_NUMBER_SCHEMA.safeParse(value);
+  if (!parsed.success) {
+    throw new Error(`Invalid ${fieldName}: expected a non-negative finite number`);
+  }
+  return roundTwoDecimals(parsed.data);
+}
+
+const STRING_LIST_FIELD_NAMES = new Set([
+  "locked_gems",
+  "locked_slots",
+  "banned_base_types",
+  "never_divine",
+  "notes",
+]);
+
 /**
- * Validates and sanitizes a `BuildConstraints` object.
+ * Validates and sanitizes a `BuildConstraints` object using the shared Zod v4 schema.
  * Strips empty strings, deduplicates list entries case-insensitively,
  * scrubs secrets, and rejects invalid types or negative/non-finite numbers.
  */
 export function validateBuildConstraints(raw: unknown): BuildConstraints {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new Error("Invalid build constraints: expected a JSON object");
+  const parsed = BuildConstraintsZodSchema.safeParse(raw);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    if (!firstIssue || firstIssue.path.length === 0) {
+      throw new Error("Invalid build constraints: expected a JSON object");
+    }
+    const fieldName = String(firstIssue.path[0]);
+    if (STRING_LIST_FIELD_NAMES.has(fieldName)) {
+      if (firstIssue.path.length > 1) {
+        throw new Error(`Invalid ${fieldName}: all entries must be strings`);
+      }
+      throw new Error(`Invalid ${fieldName}: expected an array of strings`);
+    }
+    throw new Error(`Invalid ${fieldName}: expected a non-negative finite number`);
   }
-  const obj = raw as Record<string, unknown>;
+
+  const data = parsed.data;
   const out: BuildConstraints = {};
 
-  const locked_gems = validateStringList(obj.locked_gems, "locked_gems", MAX_LIST_ITEMS, MAX_LIST_ITEM_CHARS);
+  const locked_gems = validateStringList(data.locked_gems, "locked_gems", MAX_LIST_ITEMS, MAX_LIST_ITEM_CHARS);
   if (locked_gems) out.locked_gems = locked_gems;
 
-  const locked_slots = validateStringList(obj.locked_slots, "locked_slots", MAX_LIST_ITEMS, MAX_LIST_ITEM_CHARS);
+  const locked_slots = validateStringList(data.locked_slots, "locked_slots", MAX_LIST_ITEMS, MAX_LIST_ITEM_CHARS);
   if (locked_slots) out.locked_slots = locked_slots;
 
-  const min_rarity_pct = validateNonNegativeNumber(obj.min_rarity_pct, "min_rarity_pct");
+  const min_rarity_pct = validateNonNegativeNumber(data.min_rarity_pct, "min_rarity_pct");
   if (min_rarity_pct !== undefined) out.min_rarity_pct = min_rarity_pct;
 
   const banned_base_types = validateStringList(
-    obj.banned_base_types,
+    data.banned_base_types,
     "banned_base_types",
     MAX_LIST_ITEMS,
     MAX_LIST_ITEM_CHARS,
   );
   if (banned_base_types) out.banned_base_types = banned_base_types;
 
-  const min_armour = validateNonNegativeNumber(obj.min_armour, "min_armour");
+  const min_armour = validateNonNegativeNumber(data.min_armour, "min_armour");
   if (min_armour !== undefined) out.min_armour = min_armour;
 
-  const min_life = validateNonNegativeNumber(obj.min_life, "min_life");
+  const min_life = validateNonNegativeNumber(data.min_life, "min_life");
   if (min_life !== undefined) out.min_life = min_life;
 
-  const min_ele_overcap_pct = validateNonNegativeNumber(obj.min_ele_overcap_pct, "min_ele_overcap_pct");
+  const min_ele_overcap_pct = validateNonNegativeNumber(data.min_ele_overcap_pct, "min_ele_overcap_pct");
   if (min_ele_overcap_pct !== undefined) out.min_ele_overcap_pct = min_ele_overcap_pct;
 
-  const never_divine = validateStringList(obj.never_divine, "never_divine", MAX_LIST_ITEMS, MAX_LIST_ITEM_CHARS);
+  const never_divine = validateStringList(data.never_divine, "never_divine", MAX_LIST_ITEMS, MAX_LIST_ITEM_CHARS);
   if (never_divine) out.never_divine = never_divine;
 
-  const notes = validateStringList(obj.notes, "notes", MAX_NOTES_ITEMS, MAX_NOTE_CHARS);
+  const notes = validateStringList(data.notes, "notes", MAX_NOTES_ITEMS, MAX_NOTE_CHARS);
   if (notes) out.notes = notes;
 
   return out;
@@ -331,9 +414,13 @@ export function loadBuildConstraints(
   return hasActiveBuildConstraints(entry) ? entry : null;
 }
 
+function getBuildConstraintsLockPath(opts: BuildConstraintsOptions = {}): string {
+  return `${getBuildConstraintsPath(opts.memoryPath)}.lock`;
+}
+
 /**
  * Validates and atomically persists `BuildConstraints` for `characterOrDefault`
- * (or the active character in `memory.json`).
+ * (or the active character in `memory.json`) under an advisory lock.
  * Passing an empty object clears the character's stored constraints entry.
  */
 export function saveBuildConstraints(
@@ -342,53 +429,69 @@ export function saveBuildConstraints(
   opts: BuildConstraintsOptions = {},
 ): SaveBuildConstraintsResult {
   const validated = validateBuildConstraints(constraints);
-  const store = loadStore(opts);
-  const target = resolveCharacterKey(characterOrDefault, opts);
-  const existingKey = findCharacterKey(store.characters, target);
-  const character = existingKey ?? target;
+  const lockPath = getBuildConstraintsLockPath(opts);
+  const nowImpl = opts.nowImpl ? () => opts.nowImpl!().getTime() : Date.now;
+  return withAdvisoryLockSync(
+    lockPath,
+    () => {
+      const store = loadStore(opts);
+      const target = resolveCharacterKey(characterOrDefault, opts);
+      const existingKey = findCharacterKey(store.characters, target);
+      const character = existingKey ?? target;
 
-  if (!hasActiveBuildConstraints(validated)) {
-    if (existingKey) {
-      delete store.characters[existingKey];
-    }
-  } else {
-    const updated_at = (opts.nowImpl ? opts.nowImpl() : new Date()).toISOString();
-    store.characters[character] = {
-      ...validated,
-      updated_at,
-    };
-  }
+      if (!hasActiveBuildConstraints(validated)) {
+        if (existingKey) {
+          delete store.characters[existingKey];
+        }
+      } else {
+        const updated_at = (opts.nowImpl ? opts.nowImpl() : new Date()).toISOString();
+        store.characters[character] = {
+          ...validated,
+          updated_at,
+        };
+      }
 
-  const path = writeStoreAtomic(store, opts);
-  return {
-    character,
-    constraints: validated,
-    path,
-  };
+      const path = writeStoreAtomic(store, opts);
+      return {
+        character,
+        constraints: validated,
+        path,
+      };
+    },
+    { nowImpl },
+  );
 }
 
 /**
  * Removes saved `BuildConstraints` for `characterOrDefault`
- * (or the active character in `memory.json`).
+ * (or the active character in `memory.json`) under an advisory lock.
  */
 export function clearBuildConstraints(
   characterOrDefault?: string,
   opts: BuildConstraintsOptions = {},
 ): ClearBuildConstraintsResult {
-  const store = loadStore(opts);
-  const target = resolveCharacterKey(characterOrDefault, opts);
-  const existingKey = findCharacterKey(store.characters, target);
-  let cleared = false;
-  if (existingKey) {
-    delete store.characters[existingKey];
-    cleared = true;
-    writeStoreAtomic(store, opts);
-  }
-  return {
-    character: existingKey ?? target,
-    cleared,
-    path: getBuildConstraintsPath(opts.memoryPath),
-  };
+  const lockPath = getBuildConstraintsLockPath(opts);
+  const nowImpl = opts.nowImpl ? () => opts.nowImpl!().getTime() : Date.now;
+  return withAdvisoryLockSync(
+    lockPath,
+    () => {
+      const store = loadStore(opts);
+      const target = resolveCharacterKey(characterOrDefault, opts);
+      const existingKey = findCharacterKey(store.characters, target);
+      let cleared = false;
+      if (existingKey) {
+        delete store.characters[existingKey];
+        cleared = true;
+        writeStoreAtomic(store, opts);
+      }
+      return {
+        character: existingKey ?? target,
+        cleared,
+        path: getBuildConstraintsPath(opts.memoryPath),
+      };
+    },
+    { nowImpl },
+  );
 }
 
 /**

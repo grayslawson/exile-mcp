@@ -18,8 +18,22 @@ export type InvariantRegressionCategory =
   | "rarity"
   | "overcap"
   | "sustain"
+  | "ailment_charm"
+  | "tankiness"
   | "constraints"
   | "socketable";
+
+/** PoE2 1.0 elemental Exposure penalty applied to uncapped resistance. */
+export const POE2_EXPOSURE_PENALTY_PCT = 30;
+
+export interface EleResistSnapshot {
+  capped: number | null;
+  max_res: number;
+  overcap: number | null;
+  uncapped: number | null;
+  /** Effective resistance after PoE2 1.0 -30% Exposure: min(max_res, uncapped - 30). */
+  post_exposure_res: number | null;
+}
 
 /** Optional user or character-level hard rules enforced during build diffs. */
 export interface BuildConstraints {
@@ -83,6 +97,15 @@ export interface BuildInvariantSnapshot {
   has_iron_reflexes: boolean;
   has_legacy_of_granite: boolean;
   armour: number;
+  evasion: number;
+  total_ehp: number;
+  max_hit_taken: {
+    physical: number;
+    fire: number;
+    cold: number;
+    lightning: number;
+    chaos: number;
+  };
   life: number;
   deflect_chance: number;
   evade_chance: number;
@@ -93,8 +116,25 @@ export interface BuildInvariantSnapshot {
     cold: number | null;
     lightning: number | null;
   };
+  ele_res: {
+    fire: EleResistSnapshot;
+    cold: EleResistSnapshot;
+    lightning: EleResistSnapshot;
+  };
   life_cost_per_sec: number;
   life_leech_rate: number;
+  life_regen_rate: number;
+  has_life_recovery_stats: boolean;
+  mana_cost_per_sec: number;
+  mana_regen_rate: number;
+  mana_leech_rate: number;
+  has_mana_recovery_stats: boolean;
+  ailment_immunities: {
+    shock: string[];
+    ignite: string[];
+    freeze: string[];
+  };
+  has_time_of_need: boolean;
   enabled_gems: string[];
   enabled_gem_labels: Record<string, string>;
   socket_bound_runes: Record<string, number>;
@@ -136,6 +176,21 @@ const NON_ENGAGE_FRENZY_GEM_RE =
 const IRON_REFLEXES_NODE_ID = 28492;
 const KARUI_ARTEFACTS_NODE_ID = 49874;
 const BESTIAL_RAGE_NODE_ID = 10873;
+
+const AILMENT_ALL_IMMUNE_RE =
+  /\b(?:immune|unaffected)\s+(?:to|by)\s+(?:all\s+)?elemental\s+ailments\b/i;
+const SHOCK_CHARM_RE =
+  /\bgrounding\s+charm\b|\bthe\s+black\s+cat\b|\bwhen\s+you\s+become\s+shocked\b/i;
+const SHOCK_IMMUNE_RE =
+  /\b(?:immune|unaffected)\s+(?:to|by)\s+shock\b|\bcannot\s+be\s+shocked\b/i;
+const IGNITE_CHARM_RE =
+  /\bdousing\s+charm\b|\bwhen\s+you\s+become\s+ignited\b/i;
+const IGNITE_IMMUNE_RE =
+  /\b(?:immune|unaffected)\s+(?:to|by)\s+ignite\b|\bcannot\s+be\s+ignited\b/i;
+const FREEZE_CHARM_RE =
+  /\bthawing\s+charm\b|\bwhen\s+you\s+become\s+frozen\b/i;
+const FREEZE_IMMUNE_RE =
+  /\b(?:immune|unaffected)\s+(?:to|by)\s+freeze\b|\bcannot\s+be\s+frozen\b/i;
 
 function normalizeText(value: string): string {
   return value.replace(/[\u2018\u2019]/g, "'").trim();
@@ -241,6 +296,47 @@ function extractOvercap(
   return null;
 }
 
+function hasFiniteStat(s: Record<string, number>, ...keys: string[]): boolean {
+  return keys.some((k) => typeof s[k] === "number" && Number.isFinite(s[k]));
+}
+
+function extractEleResistSnapshot(
+  s: Record<string, number>,
+  cappedKey: string,
+  overCapKey: string,
+  totalKey: string,
+  maxKey: string,
+): EleResistSnapshot {
+  const capped = hasFiniteStat(s, cappedKey) ? round2(s[cappedKey]!) : null;
+  const maxRaw = hasFiniteStat(s, maxKey) && s[maxKey]! > 0 ? s[maxKey]! : null;
+  const max_res = round2(maxRaw ?? Math.max(75, capped ?? 75));
+  const overcap = extractOvercap(s, cappedKey, overCapKey, totalKey);
+  const totalRaw = hasFiniteStat(s, totalKey) ? s[totalKey]! : null;
+
+  let uncapped: number | null = null;
+  if (totalRaw !== null) {
+    const derived = capped !== null && overcap !== null ? capped + overcap : totalRaw;
+    uncapped = round2(Math.max(totalRaw, derived));
+  } else if (capped !== null && overcap !== null) {
+    uncapped = round2(capped + overcap);
+  } else if (overcap !== null) {
+    uncapped = round2(max_res + overcap);
+  } else if (capped !== null) {
+    uncapped = capped;
+  }
+
+  const post_exposure_res =
+    uncapped === null ? null : round2(Math.min(max_res, uncapped - POE2_EXPOSURE_PENALTY_PCT));
+
+  return {
+    capped,
+    max_res,
+    overcap,
+    uncapped,
+    post_exposure_res,
+  };
+}
+
 function sumArmourToElePct(lines: readonly string[]): number {
   let total = 0;
   for (const line of lines) {
@@ -336,8 +432,12 @@ export function extractBuildInvariants(
   let hasRageforgedII = false;
   let hasEviscerate = false;
   let hasEngage = false;
+  let hasTimeOfNeed = false;
   const rage_sources: string[] = [];
   const frenzyGeneratorSet = new Set<string>();
+  const shockImmuneSources = new Set<string>();
+  const igniteImmuneSources = new Set<string>();
+  const freezeImmuneSources = new Set<string>();
 
   for (const group of build.skillGroups) {
     if (!group.enabled) continue;
@@ -385,6 +485,7 @@ export function extractBuildInvariants(
       if (/\bbestial\s+rage\b/i.test(clean)) rage_sources.push(`gem:${clean}`);
       if (!gm.isSupport && /^eviscerate$/i.test(clean)) hasEviscerate = true;
       if (!gm.isSupport && /^engage$/i.test(clean)) hasEngage = true;
+      if (!gm.isSupport && /^time\s+of\s+need$/i.test(clean)) hasTimeOfNeed = true;
       if (!gm.isSupport && NON_ENGAGE_FRENZY_GEM_RE.test(key)) {
         frenzyGeneratorSet.add(`gem:${clean}`);
       }
@@ -431,6 +532,15 @@ export function extractBuildInvariants(
       if (NON_ENGAGE_FRENZY_ITEM_OR_TREE_RE.test(nodeText)) {
         frenzyGeneratorSet.add(`tree:${nodeId}:${nameClean}`);
       }
+      if (SHOCK_IMMUNE_RE.test(nodeText) || AILMENT_ALL_IMMUNE_RE.test(nodeText)) {
+        shockImmuneSources.add(`tree:${nodeId}:${nameClean}`);
+      }
+      if (IGNITE_IMMUNE_RE.test(nodeText) || AILMENT_ALL_IMMUNE_RE.test(nodeText)) {
+        igniteImmuneSources.add(`tree:${nodeId}:${nameClean}`);
+      }
+      if (FREEZE_IMMUNE_RE.test(nodeText) || AILMENT_ALL_IMMUNE_RE.test(nodeText)) {
+        freezeImmuneSources.add(`tree:${nodeId}:${nameClean}`);
+      }
 
       armourToElePct += sumArmourToElePct(nodeStats);
     }
@@ -473,6 +583,29 @@ export function extractBuildInvariants(
     }
     if (NON_ENGAGE_FRENZY_ITEM_OR_TREE_RE.test(modText)) {
       frenzyGeneratorSet.add(`item:${item.slot}:${item.name}`);
+    }
+    const isCharmSlot = /^Charm\s+\d+$/i.test(item.slot);
+    const itemTextAll = `${nameBase}\n${modText}`;
+    if (
+      (isCharmSlot && SHOCK_CHARM_RE.test(itemTextAll)) ||
+      SHOCK_IMMUNE_RE.test(modText) ||
+      AILMENT_ALL_IMMUNE_RE.test(modText)
+    ) {
+      shockImmuneSources.add(`item:${item.slot}:${item.name}`);
+    }
+    if (
+      (isCharmSlot && IGNITE_CHARM_RE.test(itemTextAll)) ||
+      IGNITE_IMMUNE_RE.test(modText) ||
+      AILMENT_ALL_IMMUNE_RE.test(modText)
+    ) {
+      igniteImmuneSources.add(`item:${item.slot}:${item.name}`);
+    }
+    if (
+      (isCharmSlot && FREEZE_CHARM_RE.test(itemTextAll)) ||
+      FREEZE_IMMUNE_RE.test(modText) ||
+      AILMENT_ALL_IMMUNE_RE.test(modText)
+    ) {
+      freezeImmuneSources.add(`item:${item.slot}:${item.name}`);
     }
     armourToElePct += sumArmourToElePct(mods);
 
@@ -521,6 +654,15 @@ export function extractBuildInvariants(
     if (NON_ENGAGE_FRENZY_ITEM_OR_TREE_RE.test(modText)) {
       frenzyGeneratorSet.add(`jewel:${jewel.nodeId}:${jewel.name}`);
     }
+    if (SHOCK_IMMUNE_RE.test(modText) || AILMENT_ALL_IMMUNE_RE.test(modText)) {
+      shockImmuneSources.add(`jewel:${jewel.nodeId}:${jewel.name}`);
+    }
+    if (IGNITE_IMMUNE_RE.test(modText) || AILMENT_ALL_IMMUNE_RE.test(modText)) {
+      igniteImmuneSources.add(`jewel:${jewel.nodeId}:${jewel.name}`);
+    }
+    if (FREEZE_IMMUNE_RE.test(modText) || AILMENT_ALL_IMMUNE_RE.test(modText)) {
+      freezeImmuneSources.add(`jewel:${jewel.nodeId}:${jewel.name}`);
+    }
   }
 
   // Engage + Greentusk counts as a Frenzy generator when both are active
@@ -529,6 +671,15 @@ export function extractBuildInvariants(
   }
 
   const armour = round2(pickPositiveStat(merged, "Armour"));
+  const evasion = round2(pickPositiveStat(merged, "Evasion"));
+  const total_ehp = round2(pickPositiveStat(merged, "TotalEHP"));
+  const max_hit_taken = {
+    physical: round2(pickPositiveStat(merged, "PhysicalMaximumHitTaken")),
+    fire: round2(pickPositiveStat(merged, "FireMaximumHitTaken")),
+    cold: round2(pickPositiveStat(merged, "ColdMaximumHitTaken")),
+    lightning: round2(pickPositiveStat(merged, "LightningMaximumHitTaken")),
+    chaos: round2(pickPositiveStat(merged, "ChaosMaximumHitTaken")),
+  };
   const life = round2(pickPositiveStat(merged, "Life"));
   const deflect_chance = round2(
     pickPositiveStat(merged, "DeflectChance", "EffectiveDeflectChance", "DeflectionChance"),
@@ -548,6 +699,54 @@ export function extractBuildInvariants(
         : 0,
   );
   const life_leech_rate = round2(Math.max(0, pickStat(merged, "LifeLeechGainRate")));
+  const life_regen_rate = round2(Math.max(0, pickStat(merged, "LifeRegenRecovery", "LifeRegen")));
+  const has_life_recovery_stats = hasFiniteStat(
+    merged,
+    "LifeLeechGainRate",
+    "LifeRegenRecovery",
+    "LifeRegen",
+  );
+
+  const manaCostRaw = pickStat(merged, "ManaCost");
+  const mana_cost_per_sec = round2(
+    pickStat(merged, "ManaPerSecondCost") > 0
+      ? pickStat(merged, "ManaPerSecondCost")
+      : manaCostRaw > 0 && speedRaw > 0
+        ? manaCostRaw * speedRaw
+        : 0,
+  );
+  const mana_regen_rate = round2(Math.max(0, pickStat(merged, "ManaRegenRecovery", "ManaRegen")));
+  const mana_leech_rate = round2(Math.max(0, pickStat(merged, "ManaLeechGainRate")));
+  const has_mana_recovery_stats = hasFiniteStat(
+    merged,
+    "ManaRegenRecovery",
+    "ManaRegen",
+    "ManaLeechGainRate",
+  );
+
+  const ele_res = {
+    fire: extractEleResistSnapshot(
+      merged,
+      "FireResist",
+      "FireResistOverCap",
+      "FireResistTotal",
+      "FireResistMax",
+    ),
+    cold: extractEleResistSnapshot(
+      merged,
+      "ColdResist",
+      "ColdResistOverCap",
+      "ColdResistTotal",
+      "ColdResistMax",
+    ),
+    lightning: extractEleResistSnapshot(
+      merged,
+      "LightningResist",
+      "LightningResistOverCap",
+      "LightningResistTotal",
+      "LightningResistMax",
+    ),
+  };
 
   const shieldSkillsActive = shieldSkillNames.size > 0;
   if (shieldSkillsActive && !weaponClasses.shield_any_set) {
@@ -589,6 +788,9 @@ export function extractBuildInvariants(
     has_iron_reflexes: hasIronReflexes,
     has_legacy_of_granite: hasLegacyOfGranite,
     armour,
+    evasion,
+    total_ehp,
+    max_hit_taken,
     life,
     deflect_chance,
     evade_chance,
@@ -604,8 +806,21 @@ export function extractBuildInvariants(
         "LightningResistTotal",
       ),
     },
+    ele_res,
     life_cost_per_sec,
     life_leech_rate,
+    life_regen_rate,
+    has_life_recovery_stats,
+    mana_cost_per_sec,
+    mana_regen_rate,
+    mana_leech_rate,
+    has_mana_recovery_stats,
+    ailment_immunities: {
+      shock: [...shockImmuneSources],
+      ignite: [...igniteImmuneSources],
+      freeze: [...freezeImmuneSources],
+    },
+    has_time_of_need: hasTimeOfNeed,
     enabled_gems: [...enabledGemSet].sort(),
     enabled_gem_labels,
     socket_bound_runes,
@@ -738,6 +953,14 @@ export function diffBuildInvariants(
         'Cradle of Blood ("No Mana Recovery") zeroes out Karui Artefacts Guard (100% of Mana Flask recovery).',
       fix: "Swap Cradle of Blood for a real Mana Flask to preserve Karui Artefacts Guard, or spec out of Karui Artefacts.",
     });
+    regressions.push({
+      id: "breaks_self_sustain",
+      severity: "error",
+      category: "sustain",
+      message:
+        'Pairing Cradle of Blood ("No Mana Recovery") with Karui Artefacts zeroes out Mana-Flask Guard and removes Mana Flask sustain.',
+      fix: "Use a real Mana Flask instead of Cradle of Blood while Karui Artefacts is allocated, or spec out of Karui Artefacts.",
+    });
   }
 
   // c) Scaling-layer cliffs
@@ -826,6 +1049,199 @@ export function diffBuildInvariants(
       category: "sustain",
       message: `LifeLeechGainRate dropped ${dropPct}% (${Math.round(before.life_leech_rate)}/s -> ${Math.round(after.life_leech_rate)}/s).`,
       fix: "Restore Life Leech scaling (e.g. Life Leech III or leech mods) so sustain keeps up with skill costs.",
+    });
+  }
+
+  // e) PoE2 1.0 Exposure-overcap regression (uncapped vs maxRes + 30%)
+  for (const [el, label] of [
+    ["fire", "Fire"],
+    ["cold", "Cold"],
+    ["lightning", "Lightning"],
+  ] as const) {
+    const bRes = before.ele_res[el];
+    const aRes = after.ele_res[el];
+    if (
+      bRes.uncapped === null ||
+      aRes.uncapped === null ||
+      bRes.post_exposure_res === null ||
+      aRes.post_exposure_res === null
+    ) {
+      continue;
+    }
+    const threshold = round2(aRes.max_res + POE2_EXPOSURE_PENALTY_PCT);
+    const wasOverThreshold = bRes.uncapped >= bRes.max_res + POE2_EXPOSURE_PENALTY_PCT;
+    if (aRes.uncapped < threshold && aRes.post_exposure_res < bRes.post_exposure_res) {
+      const beforeTaken = Math.max(1, 100 - bRes.post_exposure_res);
+      const afterTaken = Math.max(1, 100 - aRes.post_exposure_res);
+      const dmgMult = round2(afterTaken / beforeTaken);
+      const severe =
+        (wasOverThreshold && threshold - aRes.uncapped >= 5) ||
+        aRes.post_exposure_res < 60 ||
+        dmgMult >= 1.5;
+      regressions.push({
+        id: "breaks_exposure_overcap",
+        severity: severe ? "error" : "warning",
+        category: "overcap",
+        message: `${label} drops below the +${POE2_EXPOSURE_PENALTY_PCT}% Exposure threshold (${aRes.uncapped}% vs ${threshold}% needed for ${aRes.max_res}% cap): post-Exposure ${bRes.post_exposure_res}% -> ${aRes.post_exposure_res}% (${dmgMult}x damage taken under -${POE2_EXPOSURE_PENALTY_PCT}% Exposure).`,
+        fix: `Add at least +${Math.ceil(threshold - aRes.uncapped)}% ${label} Resistance (gear suffixes, Runes, or jewel corrupted enchants) to stay capped under -${POE2_EXPOSURE_PENALTY_PCT}% Exposure.`,
+      });
+    }
+  }
+
+  // f) Net Life / Mana self-drain regression (cost/s > leech/s + regen/s)
+  if (
+    after.life_cost_per_sec > 0 &&
+    (before.has_life_recovery_stats || after.has_life_recovery_stats)
+  ) {
+    const bRec = before.life_leech_rate + before.life_regen_rate;
+    const aRec = after.life_leech_rate + after.life_regen_rate;
+    const bNetDrain = before.life_cost_per_sec - bRec;
+    const aNetDrain = after.life_cost_per_sec - aRec;
+    const flippedToDrain = bNetDrain <= 0 && aNetDrain >= 10;
+    const worsenedDrain = bNetDrain > 0 && aNetDrain > bNetDrain + Math.max(50, bNetDrain * 0.2);
+    if (flippedToDrain || worsenedDrain) {
+      const lifePct = after.life > 0 ? round2((aNetDrain / after.life) * 100) : null;
+      const lifePctNote = lifePct !== null ? ` (${lifePct}% max Life/s)` : "";
+      const severe =
+        flippedToDrain || (lifePct !== null && lifePct >= 20) || aNetDrain - bNetDrain >= 500;
+      regressions.push({
+        id: "breaks_self_sustain",
+        severity: severe ? "error" : "warning",
+        category: "sustain",
+        message: `Life self-drain ${flippedToDrain ? "introduced" : "worsened"}: net -${Math.round(aNetDrain).toLocaleString()}/s${lifePctNote} (${Math.round(after.life_cost_per_sec).toLocaleString()}/s cost vs ${Math.round(aRec).toLocaleString()}/s leech+regen; was ${bNetDrain > 0 ? `-${Math.round(bNetDrain).toLocaleString()}/s` : `+${Math.round(-bNetDrain).toLocaleString()}/s surplus`}).`,
+        fix: "Reduce Life cost multipliers or add Life Leech / Life Regen so recovery covers sustained skill costs.",
+      });
+    }
+  }
+
+  if (
+    after.mana_cost_per_sec > 0 &&
+    (before.has_mana_recovery_stats || after.has_mana_recovery_stats)
+  ) {
+    const bRec = before.mana_leech_rate + before.mana_regen_rate;
+    const aRec = after.mana_leech_rate + after.mana_regen_rate;
+    const bNetDrain = before.mana_cost_per_sec - bRec;
+    const aNetDrain = after.mana_cost_per_sec - aRec;
+    const flippedToDrain = bNetDrain <= 0 && aNetDrain >= 5;
+    const worsenedDrain = bNetDrain > 0 && aNetDrain > bNetDrain + Math.max(10, bNetDrain * 0.2);
+    if (flippedToDrain || worsenedDrain) {
+      regressions.push({
+        id: "breaks_self_sustain",
+        severity: flippedToDrain ? "error" : "warning",
+        category: "sustain",
+        message: `Mana self-drain ${flippedToDrain ? "introduced" : "worsened"}: net -${Math.round(aNetDrain).toLocaleString()}/s (${Math.round(after.mana_cost_per_sec).toLocaleString()}/s cost vs ${Math.round(aRec).toLocaleString()}/s leech+regen; was ${bNetDrain > 0 ? `-${Math.round(bNetDrain).toLocaleString()}/s` : `+${Math.round(-bNetDrain).toLocaleString()}/s surplus`}).`,
+        fix: "Lower Mana cost, add Mana Regen / Mana Leech, or check Mana Flask uptime so active skills do not stall.",
+      });
+    }
+  }
+
+  // g) Elemental ailment charm / immunity removal
+  const ailmentChecks: ReadonlyArray<{
+    key: "shock" | "ignite" | "freeze";
+    label: string;
+    charmHint: string;
+    timeOfNeedCovers: boolean;
+  }> = [
+    { key: "shock", label: "Shock", charmHint: "Grounding Charm / The Black Cat", timeOfNeedCovers: true },
+    { key: "ignite", label: "Ignite", charmHint: "Dousing Charm", timeOfNeedCovers: true },
+    { key: "freeze", label: "Freeze", charmHint: "Thawing Charm", timeOfNeedCovers: false },
+  ];
+  for (const check of ailmentChecks) {
+    const bSources = before.ailment_immunities[check.key];
+    const aSources = after.ailment_immunities[check.key];
+    if (bSources.length > 0 && aSources.length === 0) {
+      const cleanseNote =
+        check.timeOfNeedCovers && after.has_time_of_need
+          ? " (Time of Need remains active, verify cleanse cadence)"
+          : "";
+      const severity: InvariantRegressionSeverity =
+        check.timeOfNeedCovers && after.has_time_of_need ? "warning" : "error";
+      regressions.push({
+        id: "breaks_ailment_charm_coverage",
+        severity,
+        category: "ailment_charm",
+        message: `Removed ${check.label} immunity/charm coverage (${bSources.join(", ")}) with no replacement${cleanseNote}.`,
+        fix: `Keep or replace with ${check.charmHint} or an equivalent ${check.label} immunity source.`,
+      });
+    }
+  }
+
+  // h) Steep tankiness drops (>=25% Armour, Evasion, TotalEHP, or Max-Hit loss)
+  const dropRatio = 0.75;
+  if (before.armour >= 1000 && after.armour <= before.armour * dropRatio) {
+    const dropPct = Math.round((1 - after.armour / before.armour) * 100);
+    const lostIr =
+      before.has_iron_reflexes && !after.has_iron_reflexes && !after.has_legacy_of_granite;
+    const irHint = lostIr ? " (Iron Reflexes removed without compensating Armour)" : "";
+    regressions.push({
+      id: "drops_ehp_or_armour_sharply",
+      severity: dropPct >= 40 || lostIr ? "error" : "warning",
+      category: "tankiness",
+      message: `Armour dropped ${dropPct}% (${Math.round(before.armour).toLocaleString()} -> ${Math.round(after.armour).toLocaleString()})${irHint}.`,
+      fix: lostIr
+        ? "Keep Iron Reflexes or compensate with Legacy of Granite / high Armour gear and tree scaling."
+        : "Restore Armour scaling on gear/tree/flasks so physical mitigation does not collapse.",
+    });
+  }
+
+  const convertedEvasionToArmour =
+    !before.has_iron_reflexes && after.has_iron_reflexes && after.armour > before.armour;
+  if (
+    !convertedEvasionToArmour &&
+    before.evasion >= 1000 &&
+    after.evasion <= before.evasion * dropRatio
+  ) {
+    const dropPct = Math.round((1 - after.evasion / before.evasion) * 100);
+    regressions.push({
+      id: "drops_ehp_or_armour_sharply",
+      severity: dropPct >= 40 ? "error" : "warning",
+      category: "tankiness",
+      message: `Evasion dropped ${dropPct}% (${Math.round(before.evasion).toLocaleString()} -> ${Math.round(after.evasion).toLocaleString()}).`,
+      fix: "Restore Evasion Rating on gear/tree/flasks or ensure another avoidance/mitigation layer replaces it.",
+    });
+  }
+
+  if (before.total_ehp >= 5000 && after.total_ehp <= before.total_ehp * dropRatio) {
+    const dropPct = Math.round((1 - after.total_ehp / before.total_ehp) * 100);
+    regressions.push({
+      id: "drops_ehp_or_armour_sharply",
+      severity: dropPct >= 40 ? "error" : "warning",
+      category: "tankiness",
+      message: `Total EHP dropped ${dropPct}% (${Math.round(before.total_ehp).toLocaleString()} -> ${Math.round(after.total_ehp).toLocaleString()}).`,
+      fix: "Review Life/ES, mitigation, and resistances before trading this much EHP for DPS.",
+    });
+  }
+
+  const maxHitDrops: Array<{ label: string; before: number; after: number; dropPct: number }> = [];
+  for (const [k, label] of [
+    ["physical", "Physical"],
+    ["fire", "Fire"],
+    ["cold", "Cold"],
+    ["lightning", "Lightning"],
+    ["chaos", "Chaos"],
+  ] as const) {
+    const bHit = before.max_hit_taken[k];
+    const aHit = after.max_hit_taken[k];
+    if (bHit >= 3000 && aHit <= bHit * dropRatio) {
+      maxHitDrops.push({
+        label,
+        before: Math.round(bHit),
+        after: Math.round(aHit),
+        dropPct: Math.round((1 - aHit / bHit) * 100),
+      });
+    }
+  }
+  if (maxHitDrops.length > 0) {
+    const worstDrop = Math.max(...maxHitDrops.map((d) => d.dropPct));
+    const detail = maxHitDrops
+      .map((d) => `${d.label} ${d.before.toLocaleString()} -> ${d.after.toLocaleString()} (-${d.dropPct}%)`)
+      .join(", ");
+    regressions.push({
+      id: "drops_ehp_or_armour_sharply",
+      severity: worstDrop >= 40 ? "error" : "warning",
+      category: "tankiness",
+      message: `Max hit taken dropped sharply: ${detail}.`,
+      fix: "Restore Life/ES, max resistance, or mitigation to avoid fatal burst one-shots in endgame content.",
     });
   }
 

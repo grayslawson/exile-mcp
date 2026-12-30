@@ -406,6 +406,273 @@ describe("pob build invariants & regression engine", () => {
     });
   });
 
+  describe("e) PoE2 1.0 tankiness, Exposure-overcap, self-sustain & ailment-charm regressions", () => {
+    it("flags breaks_exposure_overcap with exact post-Exposure res and damage-taken multiplier", () => {
+      const before = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <PlayerStat stat="FireResist" value="75"/>
+        <PlayerStat stat="FireResistOverCap" value="30"/>
+        <PlayerStat stat="ColdResist" value="75"/>
+        <PlayerStat stat="ColdResistOverCap" value="40"/>
+        <PlayerStat stat="LightningResist" value="75"/>
+        <PlayerStat stat="LightningResistOverCap" value="32"/>
+      </PathOfBuilding2>`;
+      const after = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <PlayerStat stat="FireResist" value="75"/>
+        <PlayerStat stat="FireResistOverCap" value="15"/>
+        <PlayerStat stat="ColdResist" value="75"/>
+        <PlayerStat stat="ColdResistOverCap" value="30"/>
+        <PlayerStat stat="LightningResist" value="75"/>
+        <PlayerStat stat="LightningResistOverCap" value="28"/>
+      </PathOfBuilding2>`;
+
+      const regs = diffXml(before, after).filter((r) => r.id === "breaks_exposure_overcap");
+      expect(regs).toHaveLength(2);
+
+      const fire = regs.find((r) => /Fire/.test(r.message))!;
+      expect(fire.severity).toBe("error");
+      expect(fire.category).toBe("overcap");
+      expect(fire.message).toMatch(/90% vs 105%/);
+      expect(fire.message).toMatch(/75% -> 60%/);
+      expect(fire.message).toMatch(/1\.6x damage taken/);
+
+      const light = regs.find((r) => /Lightning/.test(r.message))!;
+      expect(light.severity).toBe("warning");
+      expect(light.message).toMatch(/103% vs 105%/);
+      expect(light.message).toMatch(/75% -> 73%/);
+      expect(light.message).toMatch(/1\.08x damage taken/);
+    });
+
+    it("respects raised max res (e.g. 80% cap -> 110% threshold) and avoids false positives on improving/unchanged/overcapped swaps", () => {
+      const base = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <PlayerStat stat="FireResist" value="80"/>
+        <PlayerStat stat="FireResistMax" value="80"/>
+        <PlayerStat stat="FireResistTotal" value="110"/>
+        <PlayerStat stat="ColdResist" value="75"/>
+        <PlayerStat stat="ColdResistOverCap" value="10"/>
+      </PathOfBuilding2>`;
+      // Fire drops 110 -> 100 (below 110% threshold for 80% cap -> 80% -> 70%, 1.5x taken)
+      // Cold improves 85 -> 95 (still below 105, but improved -> MUST NOT trigger!)
+      const after = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <PlayerStat stat="FireResist" value="80"/>
+        <PlayerStat stat="FireResistMax" value="80"/>
+        <PlayerStat stat="FireResistTotal" value="100"/>
+        <PlayerStat stat="ColdResist" value="75"/>
+        <PlayerStat stat="ColdResistOverCap" value="20"/>
+      </PathOfBuilding2>`;
+
+      const regs = diffXml(base, after).filter((r) => r.id === "breaks_exposure_overcap");
+      expect(regs).toHaveLength(1);
+      expect(regs[0]!.message).toMatch(/Fire/);
+      expect(regs[0]!.message).toMatch(/100% vs 110%/);
+      expect(regs[0]!.message).toMatch(/1\.5x damage taken/);
+      expect(regs[0]!.severity).toBe("error");
+
+      // Unchanged under-threshold res must not trigger
+      expect(diffXml(base, base).filter((r) => r.id === "breaks_exposure_overcap")).toEqual([]);
+
+      // Raising maxRes 75 -> 80 while staying at 108% uncapped improves post-Exposure res (75 -> 78)
+      const capUpBefore = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <PlayerStat stat="FireResist" value="75"/>
+        <PlayerStat stat="FireResistMax" value="75"/>
+        <PlayerStat stat="FireResistTotal" value="108"/>
+      </PathOfBuilding2>`;
+      const capUpAfter = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <PlayerStat stat="FireResist" value="80"/>
+        <PlayerStat stat="FireResistMax" value="80"/>
+        <PlayerStat stat="FireResistTotal" value="108"/>
+      </PathOfBuilding2>`;
+      expect(diffXml(capUpBefore, capUpAfter).filter((r) => r.id === "breaks_exposure_overcap")).toEqual([]);
+    });
+
+    it("flags breaks_self_sustain for net Life drain, net Mana drain, and Cradle of Blood + Karui Artefacts", () => {
+      const lifeBefore = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <PlayerStat stat="Life" value="4000"/>
+        <PlayerStat stat="LifePerSecondCost" value="1200"/>
+        <PlayerStat stat="LifeLeechGainRate" value="1100"/>
+        <PlayerStat stat="LifeRegenRecovery" value="250"/>
+      </PathOfBuilding2>`;
+      // Flips from +150/s surplus to -2,843/s net drain
+      const lifeAfter = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <PlayerStat stat="Life" value="4000"/>
+        <PlayerStat stat="LifePerSecondCost" value="3500"/>
+        <PlayerStat stat="LifeLeechGainRate" value="507"/>
+        <PlayerStat stat="LifeRegenRecovery" value="150"/>
+      </PathOfBuilding2>`;
+
+      const lifeRegs = diffXml(lifeBefore, lifeAfter).filter((r) => r.id === "breaks_self_sustain");
+      expect(lifeRegs).toHaveLength(1);
+      expect(lifeRegs[0]!.severity).toBe("error");
+      expect(lifeRegs[0]!.message).toMatch(/Life self-drain introduced.*-2,843\/s/);
+
+      // Mana flipping from surplus to drain
+      const manaBefore = `<PathOfBuilding2>
+        <Build className="Witch" ascendClassName="Stormweaver" level="92"/>
+        <PlayerStat stat="ManaPerSecondCost" value="120"/>
+        <PlayerStat stat="ManaRegenRecovery" value="140"/>
+      </PathOfBuilding2>`;
+      const manaAfter = `<PathOfBuilding2>
+        <Build className="Witch" ascendClassName="Stormweaver" level="92"/>
+        <PlayerStat stat="ManaPerSecondCost" value="180"/>
+        <PlayerStat stat="ManaRegenRecovery" value="90"/>
+      </PathOfBuilding2>`;
+      const manaRegs = diffXml(manaBefore, manaAfter).filter((r) => r.id === "breaks_self_sustain");
+      expect(manaRegs).toHaveLength(1);
+      expect(manaRegs[0]!.severity).toBe("error");
+      expect(manaRegs[0]!.message).toMatch(/Mana self-drain introduced.*-90\/s/);
+
+      // Cradle of Blood + Karui Artefacts pairing also emits breaks_self_sustain
+      const cradleBefore = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="49874"/></Tree>
+        <Items activeItemSet="1">
+          <Item id="1">Rarity: MAGIC\nUltimate Mana Flask\nMana Flask\nImplicits: 0</Item>
+          <ItemSet id="1"><Slot name="Flask 2" itemId="1"/></ItemSet>
+        </Items>
+      </PathOfBuilding2>`;
+      const cradleAfter = cradleBefore.replace(
+        "Ultimate Mana Flask\nMana Flask\nImplicits: 0",
+        "Cradle of Blood\nAnemic Flask\nImplicits: 0\nNo Mana Recovery",
+      );
+      expect(diffXml(cradleBefore, cradleAfter).some((r) => r.id === "breaks_self_sustain" && r.severity === "error")).toBe(true);
+
+      // Clean improvement (drain shrinks) and partial stats (no recovery stats) must NOT trigger
+      expect(diffXml(lifeAfter, lifeBefore).filter((r) => r.id === "breaks_self_sustain")).toEqual([]);
+      const costOnlyBefore = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <PlayerStat stat="LifePerSecondCost" value="400"/>
+      </PathOfBuilding2>`;
+      const costOnlyAfter = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <PlayerStat stat="LifePerSecondCost" value="600"/>
+      </PathOfBuilding2>`;
+      expect(diffXml(costOnlyBefore, costOnlyAfter).filter((r) => r.id === "breaks_self_sustain")).toEqual([]);
+    });
+
+    it("flags breaks_ailment_charm_coverage when Shock, Ignite, or Freeze charms are removed without replacement", () => {
+      const before = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <Items activeItemSet="1">
+          <Item id="1">Rarity: MAGIC\nGrounding Charm\nGrounding Charm\nImplicits: 1\nUsed when you become Shocked</Item>
+          <Item id="2">Rarity: MAGIC\nDousing Charm\nDousing Charm\nImplicits: 1\nUsed when you become Ignited</Item>
+          <Item id="3">Rarity: MAGIC\nThawing Charm\nThawing Charm\nImplicits: 1\nUsed when you become Frozen</Item>
+          <ItemSet id="1">
+            <Slot name="Charm 1" itemId="1"/>
+            <Slot name="Charm 2" itemId="2"/>
+            <Slot name="Charm 3" itemId="3"/>
+          </ItemSet>
+        </Items>
+      </PathOfBuilding2>`;
+
+      // Replace Shock & Ignite with non-ailment charms, keep Freeze
+      const afterMissing2 = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <Items activeItemSet="1">
+          <Item id="1">Rarity: MAGIC\nSilver Charm\nSilver Charm\nImplicits: 1\nUsed when you kill a Rare</Item>
+          <Item id="2">Rarity: MAGIC\nRuby Charm\nRuby Charm\nImplicits: 1\nUsed when you take Fire damage</Item>
+          <Item id="3">Rarity: MAGIC\nThawing Charm\nThawing Charm\nImplicits: 1\nUsed when you become Frozen</Item>
+          <ItemSet id="1">
+            <Slot name="Charm 1" itemId="1"/>
+            <Slot name="Charm 2" itemId="2"/>
+            <Slot name="Charm 3" itemId="3"/>
+          </ItemSet>
+        </Items>
+      </PathOfBuilding2>`;
+
+      const regs = diffXml(before, afterMissing2).filter((r) => r.id === "breaks_ailment_charm_coverage");
+      expect(regs).toHaveLength(2);
+      expect(regs.every((r) => r.severity === "error" && r.category === "ailment_charm")).toBe(true);
+      expect(regs.some((r) => /Shock/.test(r.message))).toBe(true);
+      expect(regs.some((r) => /Ignite/.test(r.message))).toBe(true);
+
+      // With Time of Need active, removing Shock/Ignite downgrades to warning (Freeze stays error)
+      const withTonBefore = before.replace(
+        "</PathOfBuilding2>",
+        '<Skills><Skill enabled="true"><Gem nameSpec="Time of Need" level="20" enabled="true"/></Skill></Skills></PathOfBuilding2>',
+      );
+      const withTonAfter = afterMissing2.replace(
+        "</PathOfBuilding2>",
+        '<Skills><Skill enabled="true"><Gem nameSpec="Time of Need" level="20" enabled="true"/></Skill></Skills></PathOfBuilding2>',
+      );
+      const tonRegs = diffXml(withTonBefore, withTonAfter).filter((r) => r.id === "breaks_ailment_charm_coverage");
+      expect(tonRegs).toHaveLength(2);
+      expect(tonRegs.every((r) => r.severity === "warning")).toBe(true);
+
+      // Replacing Grounding Charm with The Black Cat or Immune to Elemental Ailments must NOT trigger
+      const replaced = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <Items activeItemSet="1">
+          <Item id="1">Rarity: UNIQUE\nThe Black Cat\nGrounding Charm\nImplicits: 0</Item>
+          <Item id="2">Rarity: RARE\nPurified Boots\nIron Greaves\nImplicits: 0\nImmune to Ignite\nImmune to Freeze</Item>
+          <ItemSet id="1">
+            <Slot name="Charm 1" itemId="1"/>
+            <Slot name="Boots" itemId="2"/>
+          </ItemSet>
+        </Items>
+      </PathOfBuilding2>`;
+      expect(diffXml(before, replaced).filter((r) => r.id === "breaks_ailment_charm_coverage")).toEqual([]);
+    });
+
+    it("flags drops_ehp_or_armour_sharply for >=25% Armour/Evasion/EHP/Max-Hit loss while exempting Iron Reflexes Evasion conversion", () => {
+      // Yesterday's Death Summary scenario: Iron Reflexes dropped 32,000 -> 7,415 Armour
+      const irBefore = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="28492"/></Tree>
+        <PlayerStat stat="Armour" value="32000"/>
+        <PlayerStat stat="TotalEHP" value="48000"/>
+        <PlayerStat stat="PhysicalMaximumHitTaken" value="22000"/>
+      </PathOfBuilding2>`;
+      const irAfter = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <Tree activeSpec="1"><Spec treeVersion="1_0" nodes=""/></Tree>
+        <PlayerStat stat="Armour" value="7415"/>
+        <PlayerStat stat="TotalEHP" value="33600"/>
+        <PlayerStat stat="PhysicalMaximumHitTaken" value="14300"/>
+      </PathOfBuilding2>`;
+
+      const regs = diffXml(irBefore, irAfter).filter((r) => r.id === "drops_ehp_or_armour_sharply");
+      expect(regs).toHaveLength(3);
+
+      const armourReg = regs.find((r) => /Armour dropped 77%/.test(r.message))!;
+      expect(armourReg.severity).toBe("error");
+      expect(armourReg.category).toBe("tankiness");
+      expect(armourReg.message).toMatch(/Iron Reflexes removed/);
+
+      const ehpReg = regs.find((r) => /Total EHP dropped 30%/.test(r.message))!;
+      expect(ehpReg.severity).toBe("warning");
+
+      const maxHitReg = regs.find((r) => /Max hit taken dropped sharply/.test(r.message))!;
+      expect(maxHitReg.severity).toBe("warning");
+      expect(maxHitReg.message).toMatch(/Physical 22,000 -> 14,300 \(-35%\)/);
+
+      // Taking Iron Reflexes intentionally converts Evasion -> Armour: MUST NOT flag Evasion drop
+      const convBefore = `<PathOfBuilding2>
+        <Build className="Ranger" ascendClassName="Deadeye" level="92"/>
+        <Tree activeSpec="1"><Spec treeVersion="1_0" nodes=""/></Tree>
+        <PlayerStat stat="Armour" value="2000"/>
+        <PlayerStat stat="Evasion" value="24000"/>
+      </PathOfBuilding2>`;
+      const convAfter = `<PathOfBuilding2>
+        <Build className="Ranger" ascendClassName="Deadeye" level="92"/>
+        <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="28492"/></Tree>
+        <PlayerStat stat="Armour" value="26000"/>
+        <PlayerStat stat="Evasion" value="0"/>
+      </PathOfBuilding2>`;
+      expect(diffXml(convBefore, convAfter).filter((r) => r.id === "drops_ehp_or_armour_sharply")).toEqual([]);
+
+      // Small drop (<25%) must NOT trigger
+      const mildAfter = irBefore.replace('value="32000"', 'value="26000"');
+      expect(diffXml(irBefore, mildAfter).filter((r) => r.id === "drops_ehp_or_armour_sharply")).toEqual([]);
+    });
+  });
+
   describe("runWhatIf integration", () => {
     let server: Server | undefined;
 

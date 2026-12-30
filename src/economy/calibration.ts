@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 import {
   pricingCalibrationBucketKey,
   pricingIlvlBand,
@@ -590,10 +591,7 @@ export function recordLiveCalibrationObservation(
   if (!p) return false;
   try {
     const next = [...loadLiveCalibrationObservations(p), obs].slice(-LIVE_CALIBRATION_MAX_OBSERVATIONS);
-    mkdirSync(dirname(p), { recursive: true });
-    const tmp = `${p}.tmp.${process.pid}.${nowMs}`;
-    writeFileSync(tmp, JSON.stringify({ version: 1, observations: next }));
-    renameSync(tmp, p);
+    writeFileAtomicSync(p, JSON.stringify({ version: 1, observations: next }));
     LIVE_CALIBRATION_PROFILE_CACHE.delete(p);
     return true;
   } catch {

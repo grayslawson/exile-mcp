@@ -286,6 +286,13 @@ function projectChangesForInvariants(preBuild: ParsedPobBuild, changes: WhatIfCh
     weaponSet1NodeIds: preBuild.weaponSet1NodeIds ? [...preBuild.weaponSet1NodeIds] : undefined,
     weaponSet2NodeIds: preBuild.weaponSet2NodeIds ? [...preBuild.weaponSet2NodeIds] : undefined,
     weaponSet3NodeIds: preBuild.weaponSet3NodeIds ? [...preBuild.weaponSet3NodeIds] : undefined,
+    jewels: preBuild.jewels
+      ? preBuild.jewels.map((j) => ({
+          ...j,
+          implicits: [...j.implicits],
+          explicits: [...j.explicits],
+        }))
+      : undefined,
   };
 
   const matchGroup = (groupRef?: string | number) => {
@@ -314,6 +321,32 @@ function projectChangesForInvariants(preBuild: ParsedPobBuild, changes: WhatIfCh
         } else {
           next.items.push(parsedItem);
         }
+        break;
+      }
+      case "socket_jewel": {
+        const text = ch.item_text?.trim() || (ch.trade_item ? tradeItemText(ch.trade_item) : "");
+        if (!text) break;
+        const parsedItem = parseProjectedItemText(`Jewel ${ch.node_id}`, text);
+        const jewelEntry = {
+          nodeId: ch.node_id,
+          itemId: `projected-${ch.node_id}`,
+          name: parsedItem.name,
+          base: parsedItem.base,
+          rarity: parsedItem.rarity,
+          ilvl: 0,
+          corrupted: /\bcorrupted\b/i.test(text),
+          implicits: parsedItem.implicits ?? [],
+          explicits: parsedItem.explicits ?? [],
+          raw: text,
+        };
+        const jewels = next.jewels ?? [];
+        const jIdx = jewels.findIndex((j) => j.nodeId === ch.node_id);
+        if (jIdx >= 0) {
+          jewels[jIdx] = jewelEntry;
+        } else {
+          jewels.push(jewelEntry);
+        }
+        next.jewels = jewels;
         break;
       }
       case "gem": {

@@ -4,18 +4,46 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
+import { BuildConstraintsZodSchema as SourceBuildConstraintsZodSchema } from "../memory/buildConstraints.js";
 import { createExileMcpMcpHandler, EXILE_MCP_TOOLS } from "./server.js";
 import {
   BuildConstraintsZodSchema,
+  POE2_ANOINT_PLAN_INPUT_SCHEMA,
+  POE2_COMMANDER_PLAN_INPUT_SCHEMA,
+  POE2_CRAFT_COACH_INPUT_SCHEMA,
+  POE2_CRAFT_NEXT_INPUT_SCHEMA,
+  POE2_CRAFT_ODDS_INPUT_SCHEMA,
+  POE2_CRAFT_PLAN_INPUT_SCHEMA,
+  POE2_CRAFT_SWEETSPOT_INPUT_SCHEMA,
+  POE2_EXPLAIN_MECHANIC_INPUT_SCHEMA,
+  POE2_JEWEL_RECOMMEND_INPUT_SCHEMA,
   POE2_MEMORY_ACTIONS,
   POE2_MEMORY_INPUT_SCHEMA,
+  POE2_MOD_POOL_INPUT_SCHEMA,
   POE2_POB_AUDIT_INPUT_SCHEMA,
+  POE2_POB_FIX_GAPS_INPUT_SCHEMA,
+  POE2_POB_ROADMAP_INPUT_SCHEMA,
+  POE2_POB_SPIRIT_INPUT_SCHEMA,
+  POE2_POB_TREE_INPUT_SCHEMA,
+  POE2_POB_TREE_NEXT_INPUT_SCHEMA,
+  POE2_PRICE_ITEM_INPUT_SCHEMA,
+  POE2_PRICES_LIVE_INPUT_SCHEMA,
   POE2_REGEX_INPUT_SCHEMA,
+  POE2_SEARCH_KNOWLEDGE_INPUT_SCHEMA,
   POE2_TRADE_SEARCH_INPUT_SCHEMA,
+  POE2_TRADE_UPGRADE_INPUT_SCHEMA,
+  POE2_WHATIF_INPUT_SCHEMA,
+  Poe2CommanderPlanArgsSchema,
+  Poe2CraftPlanArgsSchema,
   Poe2MemoryArgsSchema,
   Poe2PobAuditArgsSchema,
+  Poe2PobTreeArgsSchema,
+  Poe2PriceItemArgsSchema,
+  Poe2PricesLiveArgsSchema,
   Poe2RegexArgsSchema,
+  Poe2SearchKnowledgeArgsSchema,
   Poe2TradeSearchArgsSchema,
+  Poe2WhatIfArgsSchema,
   TOOL_ZOD_SCHEMAS,
   zodToMcpInputSchema,
 } from "./zodSchemas.js";
@@ -109,30 +137,47 @@ describe("zodToMcpInputSchema", () => {
     );
   });
 
-  it("registers all 4 pilot tools in TOOL_ZOD_SCHEMAS and wires pre-computed schemas into EXILE_MCP_TOOLS", () => {
-    expect([...TOOL_ZOD_SCHEMAS.keys()].sort()).toEqual([
-      "poe2_memory",
-      "poe2_pob_audit",
-      "poe2_regex",
-      "poe2_trade_search",
-    ]);
+  it("shares BuildConstraintsZodSchema as single source of truth with buildConstraints.ts", () => {
+    expect(BuildConstraintsZodSchema).toBe(SourceBuildConstraintsZodSchema);
+  });
+
+  it("registers all 24 migrated tools in TOOL_ZOD_SCHEMAS and wires pre-computed schemas into EXILE_MCP_TOOLS", () => {
+    const expectedEntries = [
+      ["poe2_anoint_plan", POE2_ANOINT_PLAN_INPUT_SCHEMA],
+      ["poe2_commander_plan", POE2_COMMANDER_PLAN_INPUT_SCHEMA],
+      ["poe2_craft_coach", POE2_CRAFT_COACH_INPUT_SCHEMA],
+      ["poe2_craft_next", POE2_CRAFT_NEXT_INPUT_SCHEMA],
+      ["poe2_craft_odds", POE2_CRAFT_ODDS_INPUT_SCHEMA],
+      ["poe2_craft_plan", POE2_CRAFT_PLAN_INPUT_SCHEMA],
+      ["poe2_craft_sweetspot", POE2_CRAFT_SWEETSPOT_INPUT_SCHEMA],
+      ["poe2_explain_mechanic", POE2_EXPLAIN_MECHANIC_INPUT_SCHEMA],
+      ["poe2_jewel_recommend", POE2_JEWEL_RECOMMEND_INPUT_SCHEMA],
+      ["poe2_memory", POE2_MEMORY_INPUT_SCHEMA],
+      ["poe2_mod_pool", POE2_MOD_POOL_INPUT_SCHEMA],
+      ["poe2_pob_audit", POE2_POB_AUDIT_INPUT_SCHEMA],
+      ["poe2_pob_fix_gaps", POE2_POB_FIX_GAPS_INPUT_SCHEMA],
+      ["poe2_pob_roadmap", POE2_POB_ROADMAP_INPUT_SCHEMA],
+      ["poe2_pob_spirit", POE2_POB_SPIRIT_INPUT_SCHEMA],
+      ["poe2_pob_tree", POE2_POB_TREE_INPUT_SCHEMA],
+      ["poe2_pob_tree_next", POE2_POB_TREE_NEXT_INPUT_SCHEMA],
+      ["poe2_price_item", POE2_PRICE_ITEM_INPUT_SCHEMA],
+      ["poe2_prices_live", POE2_PRICES_LIVE_INPUT_SCHEMA],
+      ["poe2_regex", POE2_REGEX_INPUT_SCHEMA],
+      ["poe2_search_knowledge", POE2_SEARCH_KNOWLEDGE_INPUT_SCHEMA],
+      ["poe2_trade_search", POE2_TRADE_SEARCH_INPUT_SCHEMA],
+      ["poe2_trade_upgrade", POE2_TRADE_UPGRADE_INPUT_SCHEMA],
+      ["poe2_whatif", POE2_WHATIF_INPUT_SCHEMA],
+    ] as const;
+
+    expect([...TOOL_ZOD_SCHEMAS.keys()].sort()).toEqual(expectedEntries.map(([name]) => name));
 
     const byName = new Map(EXILE_MCP_TOOLS.map((t) => [t.name, t]));
-    expect(byName.get("poe2_memory")?.inputSchema).toBe(POE2_MEMORY_INPUT_SCHEMA);
-    expect(byName.get("poe2_pob_audit")?.inputSchema).toBe(POE2_POB_AUDIT_INPUT_SCHEMA);
-    expect(byName.get("poe2_regex")?.inputSchema).toBe(POE2_REGEX_INPUT_SCHEMA);
-    expect(byName.get("poe2_trade_search")?.inputSchema).toBe(POE2_TRADE_SEARCH_INPUT_SCHEMA);
-
-    for (const [toolName, schema] of [
-      ["poe2_memory", POE2_MEMORY_INPUT_SCHEMA],
-      ["poe2_pob_audit", POE2_POB_AUDIT_INPUT_SCHEMA],
-      ["poe2_regex", POE2_REGEX_INPUT_SCHEMA],
-      ["poe2_trade_search", POE2_TRADE_SEARCH_INPUT_SCHEMA],
-    ] as const) {
+    for (const [toolName, schema] of expectedEntries) {
+      expect(byName.get(toolName)?.inputSchema, `${toolName} inputSchema mismatch`).toBe(schema);
       expect(schema, `${toolName} must not leak $schema`).not.toHaveProperty("$schema");
       const descriptions: Array<{ path: string; desc: string }> = [];
       collectDescriptions(schema, toolName, descriptions);
-      expect(descriptions.length).toBeGreaterThan(0);
+      expect(descriptions.length, `${toolName} should have descriptions`).toBeGreaterThan(0);
       for (const { path, desc } of descriptions) {
         expect(desc.trim().length, `${path} empty description`).toBeGreaterThan(0);
         expect(checkPoe2Copy(desc), `${path} failed glossary check`).toEqual({ ok: true, issues: [] });
@@ -240,6 +285,58 @@ describe("Pilot Zod schemas validation", () => {
     expect(Poe2TradeSearchArgsSchema.safeParse({ stats: ["not-an-object"] }).success).toBe(false);
     expect(Poe2TradeSearchArgsSchema.safeParse({ map_filters: 42 }).success).toBe(false);
     expect(Poe2TradeSearchArgsSchema.safeParse({ filters: ["bad"] }).success).toBe(false);
+  });
+
+  it("validates newly migrated core and high-value tool schemas while preserving legacy aliases", () => {
+    expect(Poe2SearchKnowledgeArgsSchema.safeParse({ query: "Spirit", limit: 5, include_wiki: true }).success).toBe(
+      true,
+    );
+    expect(Poe2SearchKnowledgeArgsSchema.safeParse({ query: "Spirit", limit: 1.5 }).success).toBe(false);
+    expect(Poe2SearchKnowledgeArgsSchema.safeParse({}).success).toBe(false);
+
+    expect(
+      Poe2CraftPlanArgsSchema.safeParse({
+        base: "Breach Ring",
+        ilvl: 82,
+        targets: ["Life"],
+        prices: { exalt: 1 },
+      }).success,
+    ).toBe(true);
+    expect(Poe2CraftPlanArgsSchema.safeParse({ base: "Breach Ring", ilvl: 82.5, targets: ["Life"] }).success).toBe(
+      false,
+    );
+
+    expect(Poe2PriceItemArgsSchema.safeParse({ item_text: "Rarity: Rare\nTest", league_stage: "week1_2" }).success).toBe(
+      true,
+    );
+    expect(Poe2PriceItemArgsSchema.safeParse({ item_text: "Rarity: Rare", league_stage: "bad_stage" }).success).toBe(
+      false,
+    );
+
+    expect(Poe2CommanderPlanArgsSchema.safeParse({ waystone_tier: 15, input_cost_ex: 10 }).success).toBe(true);
+    expect(Poe2CommanderPlanArgsSchema.safeParse({ waystone_tier: 17, input_cost_ex: 10 }).success).toBe(false);
+
+    expect(Poe2PricesLiveArgsSchema.safeParse({ categories: ["currency", "ritual"], limit: 50 }).success).toBe(true);
+    expect(Poe2PricesLiveArgsSchema.safeParse({ limit: 501 }).success).toBe(false);
+
+    expect(
+      Poe2WhatIfArgsSchema.safeParse({
+        code_or_xml: "<PathOfBuilding2/>",
+        changes: [{ type: "allocate", weapon_set: 1, node_id: 42 }],
+        main_skill: 2,
+      }).success,
+    ).toBe(true);
+    expect(
+      Poe2WhatIfArgsSchema.safeParse({
+        code_or_xml: "<PathOfBuilding2/>",
+        changes: [{ type: "allocate", weapon_set: 3 }],
+      }).success,
+    ).toBe(false);
+    expect(Poe2PobTreeArgsSchema.safeParse({ code_or_url: "https://pobb.in/abc", svg_mode: "cluster" }).success).toBe(
+      true,
+    );
+    const badTreeAlias = Poe2PobTreeArgsSchema.safeParse({ pob_path: 123 });
+    expect(badTreeAlias.success).toBe(false);
   });
 });
 

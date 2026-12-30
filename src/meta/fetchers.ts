@@ -28,6 +28,8 @@ import {
 import {
   DEFAULT_MAX_JSON_RESPONSE_BYTES,
   DEFAULT_MAX_TEXT_RESPONSE_BYTES,
+  lruGet,
+  lruSet,
   readResponseJsonWithCap,
   readResponseTextWithCap,
 } from "../net/httpLimits.js";
@@ -825,6 +827,7 @@ async function acquirePoe2ScoutSlot(minIntervalMs: number): Promise<void> {
   }
 }
 
+const POE2SCOUT_CACHE_MAX_ENTRIES = 128;
 const poe2ScoutCache = new Map<string, { at: number; value: Poe2ScoutPricesResult }>();
 const poe2ScoutInflight = new Map<string, Promise<Poe2ScoutPricesResult>>();
 /** Shared poe2scout league-index cache (30 min) so every category fetch stops re-hitting /poe2/Leagues. */
@@ -887,7 +890,7 @@ export async function fetchPoe2ScoutPrices(
   const league = (opts.league?.trim() || process.env.POE2_LEAGUE?.trim() || process.env.POE_LEAGUE?.trim() || "").toLowerCase();
   const cat = (opts.category?.trim() || opts.kind?.trim() || "currency").toLowerCase();
   const key = `${league}|${cat}`;
-  const hit = poe2ScoutCache.get(key);
+  const hit = lruGet(poe2ScoutCache, key);
   if (hit && Date.now() - hit.at < POE2SCOUT_CACHE_TTL_MS) return restampScoutResult(hit.value);
   const pending = poe2ScoutInflight.get(key);
   if (pending) return pending;
@@ -895,7 +898,7 @@ export async function fetchPoe2ScoutPrices(
     try {
       const value = await fetchPoe2ScoutPricesUncached(opts);
       const at = Date.now();
-      poe2ScoutCache.set(key, { at, value });
+      lruSet(poe2ScoutCache, key, { at, value }, POE2SCOUT_CACHE_MAX_ENTRIES);
       if (value.items.length > 0) poe2ScoutLastGood.set(key, value, at);
       return value;
     } catch (err) {

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -11,12 +11,14 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import {
+  makeTempPath,
   renameSyncWithRetry,
   safeUnlinkSync,
   writeFileAtomicSync,
 } from "../fs/atomicWrite.js";
 import {
   DEFAULT_MAX_JSON_RESPONSE_BYTES,
+  readResponseBytesWithCap,
   readResponseJsonWithCap,
 } from "../net/httpLimits.js";
 import { resolveUserAgent } from "../net/userAgent.js";
@@ -304,66 +306,6 @@ async function fetchAllowedWithRedirects(
   }
 
   throw new Error(`Hot-data fetch exceeded maximum redirect hops (${MAX_HOT_DATA_REDIRECTS})`);
-}
-
-/**
- * Reads a binary `Response` body while enforcing a hard `maxBytes` cap on both
- * `Content-Length` and streamed chunks (mirrors `readResponseTextWithCap` in `src/net/httpLimits.ts`).
- */
-async function readResponseBytesWithCap(
-  res: Response,
-  maxBytes: number,
-  label: string,
-): Promise<Buffer> {
-  const clHeader = res.headers?.get?.("content-length");
-  if (clHeader) {
-    const declared = Number(clHeader);
-    if (Number.isFinite(declared) && declared > maxBytes) {
-      try {
-        await res.body?.cancel?.();
-      } catch {
-        // ignore cancel errors
-      }
-      throw new Error(`${label} exceeds ${maxBytes} byte safety limit (Content-Length: ${declared})`);
-    }
-  }
-
-  if (res.body && typeof res.body.getReader === "function") {
-    const reader = res.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let totalBytes = 0;
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (!value) continue;
-        totalBytes += value.byteLength;
-        if (totalBytes > maxBytes) {
-          try {
-            await reader.cancel();
-          } catch {
-            // ignore cancel errors
-          }
-          throw new Error(`${label} exceeded ${maxBytes} byte safety limit`);
-        }
-        chunks.push(value);
-      }
-    } finally {
-      reader.releaseLock();
-    }
-    return Buffer.concat(chunks, totalBytes);
-  }
-
-  const ab = await res.arrayBuffer();
-  if (ab.byteLength > maxBytes) {
-    throw new Error(`${label} exceeded ${maxBytes} byte safety limit`);
-  }
-  return Buffer.from(ab);
-}
-
-function makeTempPath(targetPath: string): string {
-  const nonce = randomBytes(4).toString("hex");
-  return `${targetPath}.tmp.${process.pid}.${Date.now()}.${nonce}`;
 }
 
 function readLocalManifestIndex(hotDataDir: string): LocalManifestIndex | null {
