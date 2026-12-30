@@ -170,6 +170,17 @@ export const NEXT_TOOL_HINT_RULES: Readonly<Record<string, NextToolHintRule>> = 
     ],
     errorHints: [{ tool: "poe2_pob_tree", hint: "inspect the tree offline" }],
   },
+  poe2_pob_tree_build: {
+    isEmpty: (p) => isEmptyArray(p, "global_nodes"),
+    emptyHints: [
+      { tool: "poe2_pob_tree", hint: "verify exact target passive names or IDs" },
+      { tool: "poe2_search_knowledge", hint: "look up PoE2 1.0 class/ascendancy names" },
+    ],
+    errorHints: [
+      { tool: "poe2_pob_tree", hint: "verify target node names or numeric IDs" },
+      { tool: "poe2_pob_audit", hint: "audit an existing PoB2 tree instead" },
+    ],
+  },
   poe2_anoint_plan: {
     isEmpty: (p) => isEmptyArray(p, "recommendations"),
     emptyHints: [
