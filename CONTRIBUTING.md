@@ -4,7 +4,7 @@ Thank you for contributing to `exile-mcp`! We keep the package lightweight, dete
 
 ## Ground Rules
 
-1. **Zero runtime npm dependencies**: Only Node.js 24+ built-ins (`node:fs`, `node:http`, `node:crypto`, `node:zlib`, etc.) are allowed at runtime. Do not add entries to `"dependencies"` in `package.json`.
+1. **Lightweight, pure-JS dependencies (no native addons)**: Prefer Node.js 24+ built-ins (`node:fs`, `node:http`, `node:crypto`, `node:zlib`, etc.) where they fit cleanly; lightweight, pure-JS, zero-native-compile runtime dependencies are allowed when they meaningfully improve reliability or accuracy. Do not add native C++ addons or bloated dependencies.
 2. **TypeScript ESM**: All source code in `src/` uses strict TypeScript with `.js` relative import specifiers (`moduleResolution: "NodeNext"`).
 3. **PoE2 1.0 anti-hallucination**: Never re-introduce PoE1 rules (75% block cap, Alteration/Scouring orbs, Crafting Bench metacrafts, Fossils, Harvest Reforge, or Homogenising omens).
 4. **Player-natural glossary**: All copy, docs, prompts, and skill files must pass `poe2_check_copy` (e.g. `12 div`, `180 ex per div`, `in div terms`, `Orb of Annulment`).

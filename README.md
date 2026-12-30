@@ -189,7 +189,7 @@ Run `exile-mcp overlay --mode gfn` behind a tunnel for a tokenized Steam Overlay
 | Tool type | Great for | What `exile-mcp` adds |
 | :--- | :--- | :--- |
 | **Desktop trade overlays** | Fast in-game `Ctrl+C` price popups and local stash tracking. | Mid-craft `Omen of Whittling` keeper-deletion guards, 3-to-1 Reforging Bench recovery EV, headless PoB2 swaps, GeForce NOW `Shift+Tab` HUD, and zero-install browser tools (`/regex/`, `/check/`). |
-| **PoB2-only AI wrappers** | Visual build inspection and local chat around a single PoB2 export. | MIT license with 0 runtime npm dependencies, one-command `npx` setup for 15 AI clients, portable local memory (`~/.exile-mcp/memory.json`) that follows you across every client and fresh chat with automatic secret scrubbing, CI-gated `1.0.1` live-catalog allowlist blocking removed PoE 1 items, `Sanguar` loot filter healing, Conquerors NPC Commander ROI, and live YouTube/RSS creator pulse. |
+| **PoB2-only AI wrappers** | Visual build inspection and local chat around a single PoB2 export. | MIT license with lightweight, pure-JS dependencies (no native addons), one-command `npx` setup for 15 AI clients, portable local memory (`~/.exile-mcp/memory.json`) that follows you across every client and fresh chat with automatic secret scrubbing, CI-gated `1.0.1` live-catalog allowlist blocking removed PoE 1 items, `Sanguar` loot filter healing, Conquerors NPC Commander ROI, and live YouTube/RSS creator pulse. |
 | **Static wikis & web calculators** | Quick manual lookups with no local setup. | Connects `1.0.1` mod pools, live Trade2 comps, Currency Exchange spreads, and verified 0-false-positive regexes directly to your pasted items and PoB2 export in one chat or terminal. |
 
 ---
@@ -213,7 +213,7 @@ Run date `2026-12-28` UTC · Node `v24.19.0` · PoE 2 patch `1.0.1` (`Conquerors
 | --- | --- | --- |
 | Universal 4-Facet Benchmark (`npm run bench:universal`) | **113/113 (100.0%)** · Perf Grade A **7/7** | Knowledge `35/35`, System `25/25`, Synthetic & Metamorphic `53/53`, `0` OOS; warm `p50/p95` **`1.28 / 4.61 ms`**, 10-way concurrent stdio **`1,177 RPS`**, cold **`157 ms`** (`core`) / **`127 ms`** (`full`), `100%` Glama A (68 tools) |
 | 65-Task Player-Voice Benchmark (`fixture` mode) | **65/65 (100.0%)** | Core `50/50`, Frontier `15/15`, `0` known-gap failures; `answer 42/42`, `caveat 11/11`, `provisional 4/4`, `refuse 8/8`; **`~864`** est. tok/answer (**-45.8%**), RSS **`53.58 MB`**, init probe **`15.89 ms`**, fresh-proc call median **`368 ms`** ([snapshot](benchmarks/results/2026-12-28-player-bench.json)) |
-| Anonymized 7-Tool Live Head-to-Head (20 tasks, PoE 2 `1.0.1`) | **`exile-mcp` 20/20 (100.0%)** | **`5 ms`** median warm (`63 ms` p90, prior H2H run) · **`1.7k core / 11.0k full`** est. tok · **`132 ms`** cold (`full`) · `0` runtime npm deps · MIT |
+| Anonymized 7-Tool Live Head-to-Head (20 tasks, PoE 2 `1.0.1`) | **`exile-mcp` 20/20 (100.0%)** | **`5 ms`** median warm (`63 ms` p90, prior H2H run) · **`1.7k core / 11.0k full`** est. tok · **`132 ms`** cold (`full`) · lightweight, pure-JS deps · MIT |
 | Offline pricing backtest (16 fixtures) | **100%** range overlap · Spearman **0.979** · **14.6%** MdAPE | Deterministic offline backtest ([`offline-evals.json`](benchmarks/results/offline-evals.json), not live market availability) |
 
 ### Anonymized 7-Tool Live Head-to-Head (20 PoE 2 `1.0.1` tasks)
@@ -297,4 +297,4 @@ Explore the live site at **[exilemcp.com](https://exilemcp.com)** (with instant 
 | Agent installer & index | [llms-install.md](llms-install.md) · [llms.txt](llms.txt): machine-readable setup & tool map |
 | Benchmarks & privacy | [BENCHMARKS.md](BENCHMARKS.md) · [PRIVACY.md](PRIVACY.md) · [SECURITY.md](SECURITY.md) |
 
-MIT licensed · Zero runtime npm dependencies · Independent of Grinding Gear Games · [Discord](https://discord.gg/s6dYqsBjGB) · Published in the [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp).
+MIT licensed · Lightweight, pure-JS dependencies (no native addons) · Independent of Grinding Gear Games · [Discord](https://discord.gg/s6dYqsBjGB) · Published in the [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp).

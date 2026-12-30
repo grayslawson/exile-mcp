@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Solving Stochastic Game Crafting with Exact MDPs, Zero Dependencies, and Refusal-Gated MCP Evals — exile-mcp</title>
-  <meta name="description" content="An honest engineering deep dive into exile-mcp: why LLMs fail at Path of Exile 2 crafting, analytical restart-cycle elimination for Bellman SSP MDPs, zero runtime npm dependencies on Node 24+, headless LuaJIT PoB2 integration, 0-FP regex compilation, and refusal-gated MCP eval caveats.">
+  <meta name="description" content="An honest engineering deep dive into exile-mcp: why LLMs fail at Path of Exile 2 crafting, analytical restart-cycle elimination for Bellman SSP MDPs, lightweight pure-JS architecture on Node 24+ (no native addons), headless LuaJIT PoB2 integration, 0-FP regex compilation, and refusal-gated MCP eval caveats.">
   <meta name="theme-color" content="#07070b">
   <link rel="canonical" href="https://exilemcp.com/blog/deterministic-poe2-mcp.html">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://exilemcp.com/blog/deterministic-poe2-mcp.html">
   <meta property="og:title" content="Solving Stochastic Game Crafting with Exact MDPs, Zero Dependencies, and Refusal-Gated MCP Evals">
-  <meta property="og:description" content="Why LLMs brick Path of Exile 2 crafts, and how exact Bellman SSP solvers, zero-dep TypeScript, headless LuaJIT PoB2, and refusal-gated evals fix it.">
+  <meta property="og:description" content="Why LLMs brick Path of Exile 2 crafts, and how exact Bellman SSP solvers, lightweight pure-JS TypeScript, headless LuaJIT PoB2, and refusal-gated evals fix it.">
   <meta property="og:image" content="https://exilemcp.com/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -21,7 +21,7 @@
   <meta property="article:tag" content="LuaJIT">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Solving Stochastic Game Crafting with Exact MDPs, Zero Dependencies, and Refusal-Gated MCP Evals">
-  <meta name="twitter:description" content="Exact Bellman SSP crafting solver, zero runtime deps on Node 24+, headless LuaJIT PoB2, 0-FP regexes, and honest 30/30 fixture caveats.">
+  <meta name="twitter:description" content="Exact Bellman SSP crafting solver, lightweight pure-JS runtime on Node 24+, headless LuaJIT PoB2, 0-FP regexes, and honest 30/30 fixture caveats.">
   <meta name="twitter:image" content="https://exilemcp.com/og-card.png">
   <link rel="icon" href="../mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -33,7 +33,7 @@
     "@context": "https://schema.org",
     "@type": "TechArticle",
     "headline": "Solving Stochastic Game Crafting with Exact MDPs, Zero Dependencies, and Refusal-Gated MCP Evals",
-    "description": "An engineering deep dive into building a deterministic, zero-runtime-dependency TypeScript MCP server for Path of Exile 2 (1.0.1) using Bellman SSP MDPs, headless LuaJIT, 0-false-positive regex compilation, and refusal-gated evals.",
+    "description": "An engineering deep dive into building a deterministic, lightweight pure-JS TypeScript MCP server (no native addons) for Path of Exile 2 (1.0.1) using Bellman SSP MDPs, headless LuaJIT, 0-false-positive regex compilation, and refusal-gated evals.",
     "url": "https://exilemcp.com/blog/deterministic-poe2-mcp.html",
     "mainEntityOfPage": "https://exilemcp.com/blog/deterministic-poe2-mcp.html",
     "datePublished": "2026-12-24",
@@ -434,7 +434,7 @@
           <span>exile-mcp · PoE 2 1.0.1</span>
         </div>
         <h1>Solving Stochastic Game Crafting with Exact MDPs, Zero Dependencies, and Refusal-Gated MCP Evals</h1>
-        <p class="article-deck">Path of Exile 2 crafting is a sequential decision problem with hidden item-level traps, heavy-tailed restart cycles, and a massive PoE 1 contamination problem in LLM pretraining data. Here is how we built a deterministic 68-tool MCP server on Node 24+ with zero runtime npm dependencies — and where our benchmarks are still deliberately incomplete.</p>
+        <p class="article-deck">Path of Exile 2 crafting is a sequential decision problem with hidden item-level traps, heavy-tailed restart cycles, and a massive PoE 1 contamination problem in LLM pretraining data. Here is how we built a deterministic 68-tool MCP server on Node 24+ (zero runtime deps at launch; updated policy allows lightweight, pure-JS dependencies with no native addons) — and where our benchmarks are still deliberately incomplete.</p>
       </header>
 
       <nav class="toc-box" aria-label="Table of contents">
@@ -442,7 +442,7 @@
         <ol>
           <li><a href="#why-llms-fail">Why LLMs fail at Path of Exile 2 crafting</a></li>
           <li><a href="#bellman-ssp">Exact Bellman SSP solving with analytical restart-cycle elimination</a></li>
-          <li><a href="#zero-deps">Zero runtime dependencies on Node 24+</a></li>
+          <li><a href="#zero-deps">Lightweight pure-JS runtime on Node 24+</a></li>
           <li><a href="#luajit-pob2">Headless LuaJIT integration for Path of Building (PoE2)</a></li>
           <li><a href="#regex-compiler">0-false-positive regex compilation under client character caps</a></li>
           <li><a href="#refusal-evals">Refusal-gated MCP evals and honest benchmark caveats</a></li>
@@ -507,9 +507,14 @@ for (let i = 0; i &lt; M; i++) {
 
         <p>Equally important is <strong>admitting when weights are unverified</strong>. Desecrated affix pools ship with placeholder weight <code>1</code> and <code>weightKnown: false</code>. Rather than silently mixing placeholder weight <code>1</code> against real <code>500–1000</code> pool weights (which would distort odds by three orders of magnitude), <code>summarizeDesecratedWeights()</code> detects both all-unknown and mixed pools and explicitly switches to a flagged uniform estimate.</p>
 
-        <h2 id="zero-deps">3. Zero runtime dependencies on Node 24+</h2>
+        <h2 id="zero-deps">3. Lightweight pure-JS runtime on Node 24+</h2>
 
-        <p>Look at <code>package.json</code> in <code>exile-mcp</code>: there is no <code>dependencies</code> block at all. Only three <code>devDependencies</code> exist — <code>typescript</code>, <code>vitest</code>, and <code>@types/node</code>. Every runtime capability rides directly on Node 24+ built-ins:</p>
+        <div class="callout">
+          <span class="callout-label">Policy update · 2026-12-29</span>
+          At launch (<code>2026-12-24</code>), <code>exile-mcp</code> shipped with zero runtime npm dependencies. Current repository policy relaxes that strict ban to allow <strong>lightweight, pure-JS dependencies (no native addons)</strong> — such as <code>fast-xml-parser</code>, <code>minisearch</code>, or <code>zod</code> — whenever they meaningfully improve reliability or accuracy, while still avoiding native C++ builds and bloated dependency trees.
+        </div>
+
+        <p>At the time of this post, <code>package.json</code> in <code>exile-mcp</code> had no <code>dependencies</code> block — only three <code>devDependencies</code> (<code>typescript</code>, <code>vitest</code>, and <code>@types/node</code>). Core runtime capabilities still ride primarily on Node 24+ built-ins:</p>
 
         <ul>
           <li><strong>HTTP &amp; response limits:</strong> native <code>fetch</code> with <code>AbortSignal.timeout()</code> and capped body readers to prevent unbounded memory consumption from hostile feeds.</li>
@@ -518,7 +523,7 @@ for (let i = 0; i &lt; M; i++) {
           <li><strong>MCP surface discipline:</strong> the full profile exposes <strong>68 tools</strong> and <strong>13 resources</strong>, while the default <code>core</code> profile exposes <strong>10 tools</strong> plus a progressive-discovery <code>poe2_module</code> dispatcher so agent context windows do not bloat on every turn.</li>
         </ul>
 
-        <p>Zero runtime dependencies also keeps cold starts tiny, makes supply-chain audits trivial, and allows packaging both as an npm binary and as a standalone desktop bundle without dragging in native addons or transitive polyfills.</p>
+        <p>Keeping dependencies minimal and pure-JS preserves tiny cold starts, straightforward supply-chain audits, and clean packaging both as an npm binary and as a standalone desktop bundle without dragging in native addons or heavy transitive trees.</p>
 
         <h2 id="luajit-pob2">4. Headless LuaJIT integration for Path of Building (PoE2)</h2>
 

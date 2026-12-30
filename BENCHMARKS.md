@@ -96,7 +96,7 @@ All competing tools are anonymized to non-identifying architectural labels; no c
 
 | Target | Overall | In-Scope | Median Warm (`p90`) | Schema Tokens (`tools/list`) | Cold Start | License |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| **`exile-mcp`** (`Node.js · 0 runtime deps · 68 tools / 10 core`) | **20/20 (100.0%)** | **20/20 (100.0%)** | **5 ms** (`63 ms`) | **1.7k core / 11.0k full** | **132 ms** | MIT |
+| **`exile-mcp`** (`Node.js · pure-JS · 68 tools / 10 core`) | **20/20 (100.0%)** | **20/20 (100.0%)** | **5 ms** (`63 ms`) | **1.7k core / 11.0k full** | **132 ms** | MIT |
 | Peer A — Full-Stack Python MCP (`GPL-3.0 · 64 tools / 6 core`) | 18/20 (90.0%) | 18/20 (90.0%) | 173 ms (`5,727 ms`) | 1.7k core / 10.2k full | 152 ms | GPL-3.0 |
 | Peer B — Headless PoB2 CLI (`GPL-3.0 · Standalone SEA CLI`) | 16/20 (80.0%) | 16/19 (84.2%) | 372 ms (`750 ms`) | 0 (CLI) | 99 ms | GPL-3.0 |
 | Peer C — Offline Game-DB MCP (`MIT · Python · 28 tools`) | 11/20 (55.0%) | 11/13 (84.6%) | 2 ms (`6 ms`) | 6.4k | 133 ms | MIT |

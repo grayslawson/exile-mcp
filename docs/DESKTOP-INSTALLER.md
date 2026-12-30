@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [Overlay & GeForce NOW](OVERLAY-AND-GFN.md) · [MCP Clients](MCP-CLIENTS.md) · [Privacy](../PRIVACY.md)
 
-The portable desktop bundle packages `exile-mcp` so you can double-click to start the passive Path of Exile 2 overlay companion, toggle GeForce NOW mode, or copy your AI client MCP config — with **zero runtime npm dependencies** and **zero registry installs**.
+The portable desktop bundle packages `exile-mcp` so you can double-click to start the passive Path of Exile 2 overlay companion, toggle GeForce NOW mode, or copy your AI client MCP config — with **lightweight, pure-JS dependencies (no native addons)** and **zero registry installs**.
 
 ## Safety & ToS Guarantees
 
@@ -144,7 +144,7 @@ What this produces:
 
 If `postject` is already installed locally (on `PATH` or in `node_modules/.bin`), the script automatically copies your Node binary to `dist-desktop/exile-mcp.exe` (or `dist-desktop/exile-mcp` on macOS/Linux) and injects the blob.
 
-If `postject` is not installed, the script keeps `exile-mcp` free of extra npm dependencies and prints the exact commands to finish injection:
+If `postject` is not installed, the script keeps `exile-mcp` free of extra build dependencies and prints the exact commands to finish injection:
 
 ```powershell
 Copy-Item (Get-Command node).Source dist-desktop\exile-mcp.exe

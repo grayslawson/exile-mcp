@@ -39,7 +39,7 @@ const homeJsonLd = [
       priceCurrency: 'USD',
     },
     description:
-      'Zero-runtime-dependency TypeScript MCP server and standalone CLI for Path of Exile 2 (1.0.1): 68 tools, exact Bellman SSP crafting odds, live Trade2 comp receipts, 0-FP regex compilation, and optional headless LuaJIT PoB2 audits.',
+      'TypeScript MCP server and standalone CLI with lightweight, pure-JS dependencies (no native addons) for Path of Exile 2 (1.0.1): 68 tools, exact Bellman SSP crafting odds, live Trade2 comp receipts, 0-FP regex compilation, and optional headless LuaJIT PoB2 audits.',
     featureList: [
       '68 MCP tools (10 core + progressive disclosure modules)',
       'Exact Bellman SSP crafting MDP solver with restart-cycle elimination',
@@ -47,7 +47,7 @@ const homeJsonLd = [
       '0-false-positive Waystone, Tablet, Relic, and Vendor regex compiler',
       'Optional headless LuaJIT Path of Building (PoE2) integration with respec advice, rank_swaps, and if_removed slot impact',
       'Clean-room Heroic Tragedy & Undying Hate Timeless Jewel seed solver with chunked Trade2 seed URLs',
-      'Zero runtime npm dependencies on Node 24+ (weekly Tuesday stable releases + daily opt-in @nightly builds)',
+      'Lightweight, pure-JS dependencies (no native addons) on Node 24+ (weekly Tuesday stable releases + daily opt-in @nightly builds)',
     ],
   },
   {
@@ -80,10 +80,10 @@ const homeJsonLd = [
       },
       {
         '@type': 'Question',
-        name: 'Does exile-mcp require any runtime npm dependencies or API keys?',
+        name: 'Does exile-mcp require native addons or API keys?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: 'No. exile-mcp runs directly on Node 24+ built-ins with zero runtime npm dependencies and requires no API keys for offline crafting math, regex compilation, passive tree routing, or GameDB lookups.',
+          text: 'No. exile-mcp runs on Node 24+ with lightweight, pure-JS dependencies (no native addons) and requires no API keys for offline crafting math, regex compilation, passive tree routing, or GameDB lookups.',
         },
       },
     ],
@@ -152,7 +152,7 @@ const homeJsonLd = [
         <div class="kpi-card jade">
           <div class="kpi-label">Clean-Room MIT GameDB</div>
           <div class="kpi-val">516.9 KB</div>
-          <div class="kpi-note">914 keywords · 1,246 gems · 642 Spectres · 0 deps</div>
+          <div class="kpi-note">914 keywords · 1,246 gems · 642 Spectres · offline</div>
         </div>
         <div class="kpi-card teal">
           <div class="kpi-label">Field Manuals</div>
@@ -291,7 +291,7 @@ const homeJsonLd = [
           <div class="sec-eyebrow">Verified PoE 2 1.0.1 Benchmarks · 100% Anonymized</div>
           <h2 class="sec-title">Head-to-Head Results &amp; Clean-Room Engine</h2>
           <p class="sec-lead">
-            Tested across 113 universal cases, 65 player tasks, and 20 tool-agnostic live PoE 2 <code>1.0.1</code> prompts against six anonymized MCP &amp; CLI peers. Zero runtime npm deps. MIT licensed.
+            Tested across 113 universal cases, 65 player tasks, and 20 tool-agnostic live PoE 2 <code>1.0.1</code> prompts against six anonymized MCP &amp; CLI peers. Lightweight, pure-JS dependencies (no native addons). MIT licensed.
           </p>
         </div>
         <a class="btn btn-ghost" href={href('bench/')}>Open Full Benchmark Scorecard →</a>
@@ -323,7 +323,7 @@ const homeJsonLd = [
             <h3>Anonymized 7-Tool Live Head-to-Head (20 PoE 2 1.0.1 Tasks)</h3>
             <p>All peer names, repositories, and author handles are redacted. Scope-limited tools show both overall and in-scope scores.</p>
           </div>
-          <span class="pill jade">MIT · 0 Runtime Deps</span>
+          <span class="pill jade">MIT · Pure-JS Deps</span>
         </div>
         <div class="h2h-scroll">
           <table class="h2h-table">
@@ -342,7 +342,7 @@ const homeJsonLd = [
               <tr class="h2h-row-self">
                 <td>
                   <strong>exile-mcp</strong>
-                  <span class="h2h-sub">TypeScript · 68 tools / 10 core · 0 deps</span>
+                  <span class="h2h-sub">TypeScript · 68 tools / 10 core · pure-JS</span>
                 </td>
                 <td>
                   <div class="h2h-bar-wrap">
@@ -470,7 +470,7 @@ const homeJsonLd = [
       <div class="honest-box reveal">
         <div class="honest-label">Honesty Note · Where Peers Still Lead</div>
         <p>
-          We win on coverage (<strong>20/20 live H2H</strong>, <strong>113/113 Universal</strong>, <strong>65/65 Player</strong>), warm latency (<strong>5 ms</strong> median vs. 173–634 ms for full-stack/live peers), zero runtime dependencies, and MIT licensing — but peers still beat us on three axes:
+          We win on coverage (<strong>20/20 live H2H</strong>, <strong>113/113 Universal</strong>, <strong>65/65 Player</strong>), warm latency (<strong>5 ms</strong> median vs. 173–634 ms for full-stack/live peers), lightweight pure-JS dependencies (no native addons), and MIT licensing — but peers still beat us on three axes:
         </p>
         <div class="honest-grid">
           <div>
@@ -496,7 +496,7 @@ const homeJsonLd = [
             <span class="mono" style="font-size:0.74rem;color:var(--jade);">516.9 KB Pack</span>
           </div>
           <h3>Expanded Clean-Room MIT GameDB</h3>
-          <p>Self-contained PoE 2 <code>1.0.1</code> data pack shipped under MIT — zero scraping at runtime, instant offline lookups, zero external dependencies.</p>
+          <p>Self-contained PoE 2 <code>1.0.1</code> data pack shipped under MIT — zero scraping at runtime, instant offline lookups, bundled locally.</p>
           <div class="engine-stats">
             <div><strong>914</strong><span>Official keywords</span></div>
             <div><strong>26</strong><span>Ascendancies</span></div>
