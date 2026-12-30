@@ -10,7 +10,7 @@ import {
   readResponseTextWithCap,
 } from "../net/httpLimits.js";
 import { resolveUserAgent } from "../net/userAgent.js";
-import { POE2_RUNES_AND_CORES } from "../pob/runes.js";
+import { POE2_RUNES_AND_CORES, SOCKET_BOUND_RUNES } from "../pob/runes.js";
 import {
   getTrade2FetchCacheTtlMs,
   getTrade2SearchCacheTtlMs,
@@ -447,6 +447,8 @@ export interface Trade2SearchItem {
   desecratedMods: string[];
   runeMods?: string[];
   socketedRunes?: string[];
+  /** Granted skills / skill gems filtered out of `socketedItems` (omitted when empty). */
+  grantedSkills?: string[];
   indexed: string | null;
   account: string | null;
   /** Secondary single-listing Trade2 ?q= URL (seller/base/key stats). Goes empty (0 results) once sold; prefer `trade_url`. */
@@ -1522,6 +1524,112 @@ function buildSafeDirectItemTradeUrl(
   return { url: safeUrl, hasNonAsciiAccount: hasNonAscii, ...(warning ? { warning } : {}) };
 }
 
+const SOCKETABLE_AUGMENT_RE = /\b(?:Rune|Soul Core|Talisman|Idol|Augment)\b/i;
+const GEM_COLOUR_RE = /^[SDIGA]$/;
+const GEM_PROPERTY_NAME_RE =
+  /^(?:level|mana cost|life cost|cost|cast time|attack speed|attack time|cooldown time|skill|spell|attack|damage effectiveness|reservation|spirit reservation|uses|reload time)$/i;
+
+let cachedKnownAugmentNames: Set<string> | null = null;
+
+function getKnownSocketableAugmentNames(): Set<string> {
+  if (cachedKnownAugmentNames) return cachedKnownAugmentNames;
+  const names = new Set<string>([
+    ...POE2_RUNES_AND_CORES.map((r) => r.name.toLowerCase()),
+    ...SOCKET_BOUND_RUNE_NAMES,
+    ...[...SOCKET_BOUND_RUNES].map((name) => name.toLowerCase()),
+  ]);
+  try {
+    const catalogPath = resolveDataPath("live-catalog-1.0.json");
+    if (existsSync(catalogPath)) {
+      const raw = JSON.parse(readFileSync(catalogPath, "utf8")) as {
+        categories?: Record<string, unknown>;
+      };
+      for (const cat of ["runes", "ultimatum", "idol"] as const) {
+        const list = raw.categories?.[cat];
+        if (!Array.isArray(list)) continue;
+        for (const entry of list) {
+          if (typeof entry === "string" && entry.trim()) {
+            names.add(entry.trim().toLowerCase());
+          }
+        }
+      }
+    }
+  } catch {
+    // Fall back to bundled rune constants when live-catalog-1.0.json is unavailable.
+  }
+  cachedKnownAugmentNames = names;
+  return names;
+}
+
+function isKnownSocketableAugmentName(name: string): boolean {
+  const trimmed = name.trim();
+  if (!trimmed) return false;
+  if (SOCKETABLE_AUGMENT_RE.test(trimmed)) return true;
+  return getKnownSocketableAugmentNames().has(trimmed.toLowerCase());
+}
+
+function hasGemLikeProperty(props: unknown): boolean {
+  if (!Array.isArray(props)) return false;
+  for (const prop of props) {
+    if (!prop || typeof prop !== "object") continue;
+    const rawName = (prop as Record<string, unknown>).name;
+    if (typeof rawName !== "string") continue;
+    const cleaned = cleanTrade2Markup(rawName).replace(/:$/, "").trim();
+    if (cleaned && GEM_PROPERTY_NAME_RE.test(cleaned)) return true;
+  }
+  return false;
+}
+
+function firstNonEmptyString(...values: unknown[]): string {
+  for (const v of values) {
+    if (typeof v === "string") {
+      const trimmed = v.trim();
+      if (trimmed) return trimmed;
+    }
+  }
+  return "";
+}
+
+/**
+ * Returns true when a GGG PoE2 Trade2 `socketedItems` entry is a granted skill or
+ * skill/support gem (e.g. "Blood Pool" on a 0-socket Khanda) rather than a socketed
+ * augment (Rune, Soul Core, Idol, Talisman, socket-bound augment).
+ */
+function isGrantedSkillOrGemEntry(
+  sObj: Record<string, unknown>,
+  displayName: string,
+  parentSockets: number,
+): boolean {
+  const isExplicitAugment =
+    sObj.isRune === true || sObj.socketable === true || sObj.frameType === 5;
+  const rawClass = cleanTrade2Markup(
+    firstNonEmptyString(sObj.class, sObj.category),
+  ).trim();
+  const knownAugment =
+    isKnownSocketableAugmentName(displayName) ||
+    isKnownSocketableAugmentName(cleanTrade2Markup(firstNonEmptyString(sObj.typeLine))) ||
+    isKnownSocketableAugmentName(cleanTrade2Markup(firstNonEmptyString(sObj.name))) ||
+    SOCKETABLE_AUGMENT_RE.test(rawClass);
+
+  // Strong gem/skill markers take priority even if a skill name happens to contain "Rune"/"Idol".
+  if (sObj.support === true) return true;
+  if (sObj.frameType === 4) return true;
+  if (Array.isArray(sObj.gemEffects) && sObj.gemEffects.length > 0) return true;
+  if (typeof sObj.colour === "string" && GEM_COLOUR_RE.test(sObj.colour.trim())) return true;
+  if (/\b(?:gem|skill)\b/i.test(rawClass) && !isExplicitAugment) return true;
+  if (hasGemLikeProperty(sObj.properties)) return true;
+
+  // Explicit rune/socketable/currency items aren't disqualified by secDescrText alone.
+  if (isExplicitAugment) return false;
+  if (typeof sObj.secDescrText === "string" && sObj.secDescrText.trim().length > 0) return true;
+  if (sObj.support === false && !knownAugment) return true;
+
+  // A 0-socket item cannot hold a non-augment socketed item (e.g. minimal granted-skill entry).
+  if (parentSockets === 0 && !knownAugment) return true;
+
+  return false;
+}
+
 function finiteOrNull(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
@@ -1562,8 +1670,10 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
   const explicitMods: string[] = [];
   const craftedMods: string[] = [];
   const desecratedMods: string[] = [];
+  const sockets = Array.isArray(item.sockets) ? item.sockets.length : 0;
   const runeMods: string[] = [];
   const socketedRunes: string[] = [];
+  const grantedSkills: string[] = [];
 
   // An item can carry the same line twice (Mageblood's duplicate legacies), so keep every occurrence.
   for (const [target, raw] of [
@@ -1583,8 +1693,12 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
       if (!sock || typeof sock !== "object") continue;
       const sObj = sock as Record<string, unknown>;
       const rName = cleanTrade2Markup(
-        String(sObj.baseType ?? sObj.typeLine ?? sObj.name ?? "").trim(),
+        firstNonEmptyString(sObj.baseType, sObj.typeLine, sObj.name),
       );
+      if (isGrantedSkillOrGemEntry(sObj, rName, sockets)) {
+        if (rName) pushUnique(grantedSkills, rName);
+        continue;
+      }
       if (rName) socketedRunes.push(rName);
       for (const rm of extractModArray(sObj.explicitMods)) {
         pushUnique(runeMods, rm.text);
@@ -1645,7 +1759,6 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
   const ward = finiteOrNull(extended.ward) ?? readPropNumber(item.properties, { namePattern: /\bward\b/i });
   const spirit = finiteOrNull(extended.spirit) ?? readPropNumber(item.properties, { namePattern: /\bspirit\b/i });
 
-  const sockets = Array.isArray(item.sockets) ? item.sockets.length : 0;
   const lockedRuneNames: string[] = [];
   let lockedSockets = 0;
   for (const rName of socketedRunes) {
@@ -1791,6 +1904,7 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
     desecratedMods,
     ...(runeMods.length > 0 ? { runeMods } : {}),
     ...(socketedRunes.length > 0 ? { socketedRunes } : {}),
+    ...(grantedSkills.length > 0 ? { grantedSkills } : {}),
     indexed: typeof listing.indexed === "string" ? listing.indexed : null,
     account: accountObj && typeof accountObj.name === "string" ? accountObj.name : null,
   };

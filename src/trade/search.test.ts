@@ -3457,4 +3457,169 @@ describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
     );
     expect(flat.items.map((item) => item.baseType)).toEqual(["Steel Plate Gauntlets"]);
   });
+
+  it("filters granted skills and gems out of socketedRunes/runeMods while keeping real augments (Bug #3)", async () => {
+    // (a) 0-socket Empyrean Needle Khanda with minimal granted skill "Blood Pool"
+    const khandaMinimal = normalizeTrade2Item({
+      id: "khanda0",
+      listing: { price: { amount: 25, currency: "divine" } },
+      item: {
+        name: "Empyrean Needle",
+        baseType: "Khanda",
+        sockets: [],
+        fracturedMods: ["Trigger Blood Pool when your Sand Disks expire"],
+        socketedItems: [
+          {
+            typeLine: "Blood Pool",
+            baseType: "",
+            explicitMods: ["Creates a pool of blood dealing chaos damage"],
+          },
+        ],
+      },
+    })!;
+    expect(khandaMinimal.sockets).toBe(0);
+    expect(khandaMinimal.socketedRunes).toBeUndefined();
+    expect(khandaMinimal.runeMods).toBeUndefined();
+    expect(khandaMinimal.grantedSkills).toEqual(["Blood Pool"]);
+
+    // (b) 2-socket weapon mixing granted skills/gems with real Runes, Soul Cores, Idols, Talismans, and named socket-bound augments
+    const mixed = normalizeTrade2Item({
+      id: "mixed2",
+      listing: { price: { amount: 12, currency: "divine" } },
+      item: {
+        name: "Mixed Augment Blade",
+        baseType: "Khanda",
+        sockets: [{ group: 0 }, { group: 0 }],
+        socketedItems: [
+          {
+            name: "Blood Pool",
+            typeLine: "Blood Pool",
+            frameType: 4,
+            properties: [{ name: "Level", values: [["18", 0]] }, { name: "Cast Time", values: [["0.50 sec", 0]] }],
+            explicitMods: ["Should not leak into runeMods"],
+          },
+          {
+            typeLine: "Blood Pool",
+            support: false,
+            colour: "S",
+            gemEffects: [{ id: "blood_pool" }],
+          },
+          {
+            typeLine: "Pierce II",
+            support: true,
+            explicitMods: ["Pierces 2 additional targets"],
+          },
+          {
+            typeLine: "Rune Blast",
+            secDescrText: "Unleashes runic energy in an area.",
+            explicitMods: ["Deals spell damage"],
+          },
+          {
+            typeLine: "Idol of Wrath",
+            frameType: 4,
+            properties: [{ name: "Mana Cost", values: [["25", 0]] }],
+          },
+          {
+            typeLine: "Perfect Iron Rune",
+            frameType: 5,
+            secDescrText: "Place into an empty Rune Socket in a Weapon.",
+            explicitMods: ["20% increased Physical Damage"],
+          },
+          {
+            typeLine: "Soul Core of Jiquani",
+            explicitMods: ["+10% to Chaos Resistance"],
+          },
+          {
+            typeLine: "Bat Idol",
+            explicitMods: ["+20% to Fire Resistance"],
+          },
+          {
+            typeLine: "Fox Talisman",
+            explicitMods: ["+15 to Dexterity"],
+          },
+          {
+            typeLine: "Aldur's Legacy",
+            explicitMods: ["+1 to Level of all Skill Gems"],
+          },
+        ],
+      },
+    })!;
+    expect(mixed.socketedRunes).toEqual([
+      "Perfect Iron Rune",
+      "Soul Core of Jiquani",
+      "Bat Idol",
+      "Fox Talisman",
+      "Aldur's Legacy",
+    ]);
+    expect(mixed.runeMods).toEqual([
+      "20% increased Physical Damage",
+      "+10% to Chaos Resistance",
+      "+20% to Fire Resistance",
+      "+15 to Dexterity",
+      "+1 to Level of all Skill Gems",
+    ]);
+    expect(mixed.grantedSkills).toEqual(["Blood Pool", "Pierce II", "Rune Blast", "Idol of Wrath"]);
+
+    // (c) 0-socket item with a known augment name still preserves the augment
+    const zeroSocketIdol = normalizeTrade2Item({
+      id: "zeroIdol",
+      listing: { price: { amount: 1, currency: "divine" } },
+      item: {
+        baseType: "Khanda",
+        sockets: [],
+        socketedItems: [
+          { typeLine: "Soul Core of Jiquani", explicitMods: ["+10% to Chaos Resistance"] },
+          { typeLine: "Astrid's Creativity", explicitMods: ["Can have 1 additional Crafted Modifier"] },
+        ],
+      },
+    })!;
+    expect(zeroSocketIdol.socketedRunes).toEqual(["Soul Core of Jiquani", "Astrid's Creativity"]);
+    expect(zeroSocketIdol.grantedSkills).toBeUndefined();
+
+    // (d) searchTrade2 returns clean socketedRunes/grantedSkills and omits grantedSkills when absent
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "KHANDA1", total: 2, result: ["k1", "k2"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "k1",
+              listing: { price: { amount: 25, currency: "divine" }, account: { name: "Seller#1" } },
+              item: {
+                name: "Empyrean Needle",
+                baseType: "Khanda",
+                sockets: [],
+                fracturedMods: ["Trigger Blood Pool when your Sand Disks expire"],
+                socketedItems: [{ typeLine: "Blood Pool" }],
+              },
+            },
+            {
+              id: "k2",
+              listing: { price: { amount: 10, currency: "divine" }, account: { name: "Seller#2" } },
+              item: {
+                name: "Clean Khanda",
+                baseType: "Khanda",
+                sockets: [{ group: 0 }],
+                socketedItems: [{ typeLine: "Perfect Iron Rune", explicitMods: ["20% increased Physical Damage"] }],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await searchTrade2(
+      { base_type: "Khanda", limit: 2 },
+      { fetchImpl: mockFetch, bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(res.items[0]!.socketedRunes).toBeUndefined();
+    expect(res.items[0]!.grantedSkills).toEqual(["Blood Pool"]);
+    expect(res.items[1]!.socketedRunes).toEqual(["Perfect Iron Rune"]);
+    expect(res.items[1]!.runeMods).toEqual(["20% increased Physical Damage"]);
+    expect("grantedSkills" in res.items[1]!).toBe(false);
+  });
 });
