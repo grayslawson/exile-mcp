@@ -14,12 +14,17 @@ const RARE_TARGET_RING_POOL: ModPoolSpec = {
   tiers: [
     { id: "life_t1", group: "life", name: "Virile", text: "+# to maximum Life", side: "prefix", ilvl: 68, weight: 250, tier: 1, ranges: [{ text: "+# to maximum Life", min: 100, max: 119 }] },
     { id: "phys_t1", group: "flat_phys", name: "Flaring", text: "Adds # to # Physical Damage to Attacks", side: "prefix", ilvl: 68, weight: 200, tier: 1, ranges: [{ text: "Adds # to # Physical Damage to Attacks", min: 20, max: 35 }] },
-    { id: "mana_junk", group: "mana", name: "Sapphire", text: "+# to maximum Mana", side: "prefix", ilvl: 62, weight: 6000, tier: 1 },
-    { id: "eva_junk", group: "eva", name: "Blurred", text: "+# to Evasion Rating", side: "prefix", ilvl: 72, weight: 6000, tier: 1 },
+    // 4 distinct junk groups per side (preserving 12000 total junk weight/side) so 2-3 junk slots cannot exhaust the pool
+    { id: "mana_junk", group: "mana", name: "Sapphire", text: "+# to maximum Mana", side: "prefix", ilvl: 62, weight: 3000, tier: 1 },
+    { id: "eva_junk", group: "eva", name: "Blurred", text: "+# to Evasion Rating", side: "prefix", ilvl: 72, weight: 3000, tier: 1 },
+    { id: "arm_junk", group: "armour", name: "Lacquered", text: "+# to Armour", side: "prefix", ilvl: 66, weight: 3000, tier: 1 },
+    { id: "es_junk", group: "es", name: "Glimmering", text: "+# to maximum Energy Shield", side: "prefix", ilvl: 70, weight: 3000, tier: 1 },
     { id: "fire_t1", group: "fire_res", name: "of the Volcano", text: "+#% to Fire Resistance", side: "suffix", ilvl: 60, weight: 300, tier: 1, ranges: [{ text: "+#% to Fire Resistance", min: 41, max: 45 }] },
     { id: "chaos_t1", group: "chaos_res", name: "of Bameth", text: "+#% to Chaos Resistance", side: "suffix", ilvl: 65, weight: 200, tier: 1, ranges: [{ text: "+#% to Chaos Resistance", min: 24, max: 27 }] },
-    { id: "cold_junk", group: "cold_res", name: "of the Glacier", text: "+#% to Cold Resistance", side: "suffix", ilvl: 64, weight: 6000, tier: 1 },
-    { id: "light_junk", group: "light_res", name: "of the Tempest", text: "+#% to Lightning Resistance", side: "suffix", ilvl: 74, weight: 6000, tier: 1 },
+    { id: "cold_junk", group: "cold_res", name: "of the Glacier", text: "+#% to Cold Resistance", side: "suffix", ilvl: 64, weight: 3000, tier: 1 },
+    { id: "light_junk", group: "light_res", name: "of the Tempest", text: "+#% to Lightning Resistance", side: "suffix", ilvl: 74, weight: 3000, tier: 1 },
+    { id: "regen_junk", group: "life_regen", name: "of the Newt", text: "# Life Regeneration per second", side: "suffix", ilvl: 68, weight: 3000, tier: 1 },
+    { id: "acc_junk", group: "accuracy", name: "of the Falcon", text: "+# to Accuracy Rating", side: "suffix", ilvl: 70, weight: 3000, tier: 1 },
   ],
 };
 
@@ -238,10 +243,15 @@ describe("SSP MDP Essences & Conquerors 1.0 Forgemark/Bloodvial", () => {
       maxSuffixes: 3,
       tiers: [
         { id: "pct_phys_t1", group: "pct_phys", name: "Merciless", text: "#% increased Physical Damage", side: "prefix", ilvl: 82, weight: 200, tier: 1 },
-        { id: "mana_junk", group: "mana", name: "Sapphire", text: "+# to maximum Mana", side: "prefix", ilvl: 62, weight: 6000, tier: 1 },
-        { id: "acc_junk", group: "acc", name: "of Precision", text: "+# to Accuracy Rating", side: "prefix", ilvl: 62, weight: 6000, tier: 1 },
-        { id: "as_junk", group: "as", name: "of Acclaim", text: "#% increased Attack Speed", side: "suffix", ilvl: 62, weight: 6000, tier: 1 },
-        { id: "crit_junk", group: "crit", name: "of Destruction", text: "#% increased Critical Hit Chance", side: "suffix", ilvl: 62, weight: 6000, tier: 1 },
+        // 4 distinct junk groups per side (preserving 12000 total junk weight/side) so (1, 2, 2) cannot exhaust the pool
+        { id: "mana_junk", group: "mana", name: "Sapphire", text: "+# to maximum Mana", side: "prefix", ilvl: 62, weight: 3000, tier: 1 },
+        { id: "acc_junk", group: "acc", name: "of Precision", text: "+# to Accuracy Rating", side: "prefix", ilvl: 62, weight: 3000, tier: 1 },
+        { id: "fire_flat_junk", group: "flat_fire", name: "Flaming", text: "Adds # to # Fire Damage to Attacks", side: "prefix", ilvl: 62, weight: 3000, tier: 1 },
+        { id: "cold_flat_junk", group: "flat_cold", name: "Frosted", text: "Adds # to # Cold Damage to Attacks", side: "prefix", ilvl: 62, weight: 3000, tier: 1 },
+        { id: "as_junk", group: "as", name: "of Acclaim", text: "#% increased Attack Speed", side: "suffix", ilvl: 62, weight: 3000, tier: 1 },
+        { id: "crit_junk", group: "crit", name: "of Destruction", text: "#% increased Critical Hit Chance", side: "suffix", ilvl: 62, weight: 3000, tier: 1 },
+        { id: "str_junk", group: "str", name: "of the Brute", text: "+# to Strength", side: "suffix", ilvl: 62, weight: 3000, tier: 1 },
+        { id: "dex_junk", group: "dex", name: "of the Fox", text: "+# to Dexterity", side: "suffix", ilvl: 62, weight: 3000, tier: 1 },
       ],
     };
 
@@ -599,6 +609,7 @@ describe("Plain Chaos Orb / Greater Chaos Orb / Perfect Chaos Orb (no-omen)", ()
         perfectExaltEx: 500,
         sinistralExaltEx: 200,
         dextralExaltEx: 200,
+        greaterExaltationEx: 9999,
         chaosEx: 5,
         greaterChaosEx: 15,
         perfectChaosEx: 50,

@@ -55,7 +55,9 @@ describe("PoE2 1.0.0c EV & Route Optimization (ssp.ts / mdp.ts / server.ts)", ()
       includeEssences: false,
       restart3To1: { enabled: false },
     })!;
-    expect(sspNo31.optimalEvEx).toBeGreaterThan(1300);
+    // With symmetric without-replacement Wallenius group depletion across all 13P/18S base groups,
+    // no-3-to-1 EV sits at ~1223 ex (still ~2x above the fake ~627 ex Catalyst bug and avoids Sibilant 50% spam).
+    expect(sspNo31.optimalEvEx).toBeGreaterThan(1200);
     expect(ssp.mechanicsUsed).not.toContain("sibilant");
     // Must not spam Sibilant at 50% quality for fake ~24.57 + exalt cost
     for (const entry of Object.values(ssp.policy)) {
@@ -83,7 +85,8 @@ describe("PoE2 1.0.0c EV & Route Optimization (ssp.ts / mdp.ts / server.ts)", ()
       sims: 400,
       seed: 42,
     });
-    expect(planNo31.expected_cost_exalted).toBeGreaterThan(1300);
+    // Rebaselined alongside sspNo31 above (~1223.4 ex with symmetric Wallenius group depletion).
+    expect(planNo31.expected_cost_exalted).toBeGreaterThan(1200);
     expect(plan.steps.some((s) => /Sibilant/i.test(s.action))).toBe(false);
   });
 
@@ -215,7 +218,9 @@ Item Level: 82
       includeFlux: false,
     })!;
     expect(broadRobeNoFlux.converged).toBe(true);
-    expect(broadRobeNoFlux.optimalEvEx).toBeGreaterThan(1750);
+    // With symmetric without-replacement Wallenius group depletion across all 7P/12S base groups,
+    // no-Flux baseline EV sits at ~1715 ex (down ~2% from the old with-replacement estimate).
+    expect(broadRobeNoFlux.optimalEvEx).toBeGreaterThan(1680);
     expect(broadRobe.optimalEvEx).toBeLessThan(broadRobeNoFlux.optimalEvEx);
   });
 
@@ -228,8 +233,15 @@ Item Level: 82
         { id: "life_t1", group: "life", name: "Virile", text: "+# to maximum Life", side: "prefix", ilvl: 70, weight: 500, tier: 1 },
         { id: "es_t1", group: "es", name: "Resplendent", text: "+# to maximum Energy Shield", side: "prefix", ilvl: 70, weight: 500, tier: 1 },
         { id: "fire_t1", group: "fire", name: "Volcano", text: "+#% to Fire Resistance", side: "suffix", ilvl: 10, weight: 10, tier: 1 },
-        { id: "junk_p", group: "jp", name: "JunkP", text: "+# to Armour", side: "prefix", ilvl: 75, weight: 5000, tier: 1 },
-        { id: "junk_s", group: "js", name: "JunkS", text: "+#% to Stun and Block Recovery", side: "suffix", ilvl: 75, weight: 5000, tier: 1 },
+        // 4 distinct junk groups per side (preserving 5000 total junk weight/side) so jp=1/2 cannot exhaust the pool
+        { id: "junk_p1", group: "jp1", name: "JunkP1", text: "+# to Armour", side: "prefix", ilvl: 75, weight: 1250, tier: 1 },
+        { id: "junk_p2", group: "jp2", name: "JunkP2", text: "+# to Evasion Rating", side: "prefix", ilvl: 75, weight: 1250, tier: 1 },
+        { id: "junk_p3", group: "jp3", name: "JunkP3", text: "#% increased Armour", side: "prefix", ilvl: 75, weight: 1250, tier: 1 },
+        { id: "junk_p4", group: "jp4", name: "JunkP4", text: "#% increased Evasion Rating", side: "prefix", ilvl: 75, weight: 1250, tier: 1 },
+        { id: "junk_s1", group: "js1", name: "JunkS1", text: "+#% to Stun and Block Recovery", side: "suffix", ilvl: 75, weight: 1250, tier: 1 },
+        { id: "junk_s2", group: "js2", name: "JunkS2", text: "# Life Regeneration per second", side: "suffix", ilvl: 75, weight: 1250, tier: 1 },
+        { id: "junk_s3", group: "js3", name: "JunkS3", text: "+# to Strength", side: "suffix", ilvl: 75, weight: 1250, tier: 1 },
+        { id: "junk_s4", group: "js4", name: "JunkS4", text: "+# to Dexterity", side: "suffix", ilvl: 75, weight: 1250, tier: 1 },
       ],
     };
     // Suffix keeper (fire_t1, weight 10 on 1S base -> ~8,000+ ex value) is ilvl 10 (< junk_p ilvl 75), so Whittling would delete fire_t1!
@@ -360,9 +372,16 @@ Item Level: 82
       tiers: [
         { id: "life_t1", group: "life", name: "Virile", text: "+# to maximum Life", side: "prefix", ilvl: 68, weight: 250, tier: 1 },
         { id: "phys_t1", group: "flat_phys", name: "Flaring", text: "Adds # to # Physical Damage to Attacks", side: "prefix", ilvl: 68, weight: 200, tier: 1 },
-        { id: "mana_junk", group: "mana", name: "Sapphire", text: "+# to maximum Mana", side: "prefix", ilvl: 62, weight: 6000, tier: 1 },
+        // 4 distinct junk groups per side (preserving 6000 total junk weight/side) so state (1, 2, 1) is non-exhausted
+        { id: "mana_junk", group: "mana", name: "Sapphire", text: "+# to maximum Mana", side: "prefix", ilvl: 62, weight: 1500, tier: 1 },
+        { id: "eva_junk", group: "eva", name: "Blurred", text: "+# to Evasion Rating", side: "prefix", ilvl: 62, weight: 1500, tier: 1 },
+        { id: "arm_junk", group: "armour", name: "Lacquered", text: "+# to Armour", side: "prefix", ilvl: 62, weight: 1500, tier: 1 },
+        { id: "es_junk", group: "es", name: "Glimmering", text: "+# to maximum Energy Shield", side: "prefix", ilvl: 62, weight: 1500, tier: 1 },
         { id: "fire_t1", group: "fire_res", name: "Volcano", text: "+#% to Fire Resistance", side: "suffix", ilvl: 60, weight: 300, tier: 1 },
-        { id: "cold_junk", group: "cold_res", name: "Glacier", text: "+#% to Cold Resistance", side: "suffix", ilvl: 64, weight: 6000, tier: 1 },
+        { id: "cold_junk", group: "cold_res", name: "Glacier", text: "+#% to Cold Resistance", side: "suffix", ilvl: 64, weight: 1500, tier: 1 },
+        { id: "light_junk", group: "light_res", name: "Tempest", text: "+#% to Lightning Resistance", side: "suffix", ilvl: 64, weight: 1500, tier: 1 },
+        { id: "regen_junk", group: "life_regen", name: "Newt", text: "# Life Regeneration per second", side: "suffix", ilvl: 64, weight: 1500, tier: 1 },
+        { id: "acc_junk", group: "accuracy", name: "Falcon", text: "+# to Accuracy Rating", side: "suffix", ilvl: 64, weight: 1500, tier: 1 },
         { id: "bf_spell", group: "bf_spellslinger", name: "Bloodforged", text: "Grants Skill: Spellslinger", side: "suffix", ilvl: 65, weight: 100, tier: 1, influence: "Bloodforged" },
         { id: "bf_other", group: "bf_other", name: "Bloodforged", text: "+1 to Maximum Charm Slots", side: "suffix", ilvl: 65, weight: 300, tier: 1, influence: "Bloodforged" },
       ],

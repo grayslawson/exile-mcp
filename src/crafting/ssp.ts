@@ -1263,6 +1263,83 @@ export function summarizeDesecratedWeights(
   return { isUniformEstimate, isMixedWeightEstimate, useEstimatedWeights: isUniformEstimate || isMixedWeightEstimate };
 }
 
+/**
+ * Compute per-group survival probability q_i in [0, 1] after drawing `drawnCount` distinct junk
+ * modifier groups without replacement weighted by `junkWeights`.
+ *
+ * Pure target / flux-covered groups (junkWeights[i] === 0) cannot be drawn as junk and keep q_i = 1.
+ * Uses exact closed-form expressions for drawnCount = 1, 2 and the exponential/Wallenius tilt for >= 3.
+ */
+function computeGroupSurvivalQ(junkWeights: Float64Array, drawnCount: number): Float64Array {
+  const m = junkWeights.length;
+  const q = new Float64Array(m);
+  q.fill(1);
+  if (drawnCount <= 0 || m === 0) return q;
+
+  let posCount = 0;
+  let s1 = 0;
+  for (let i = 0; i < m; i++) {
+    const w = junkWeights[i]!;
+    if (w > 0) {
+      posCount++;
+      s1 += w;
+    }
+  }
+  if (posCount === 0 || s1 <= 1e-12) return q;
+  if (drawnCount >= posCount) {
+    for (let i = 0; i < m; i++) {
+      if (junkWeights[i]! > 0) q[i] = 0;
+    }
+    return q;
+  }
+  if (drawnCount === 1) {
+    for (let i = 0; i < m; i++) {
+      const w = junkWeights[i]!;
+      if (w > 0) q[i] = Math.max(0, 1 - w / s1);
+    }
+    return q;
+  }
+  if (drawnCount === 2) {
+    let sumTerm = 0;
+    for (let j = 0; j < m; j++) {
+      const wj = junkWeights[j]!;
+      if (wj > 0 && s1 - wj > 1e-12) sumTerm += wj / (s1 - wj);
+    }
+    for (let i = 0; i < m; i++) {
+      const wi = junkWeights[i]!;
+      if (wi <= 0) continue;
+      const selfTerm = s1 - wi > 1e-12 ? wi / (s1 - wi) : 0;
+      q[i] = Math.max(0, Math.min(1, 1 - (wi / s1) * (1 + sumTerm - selfTerm)));
+    }
+    return q;
+  }
+
+  let lo = 0;
+  let hi = drawnCount / s1;
+  const evalDrawn = (lam: number): number => {
+    let s = 0;
+    for (let i = 0; i < m; i++) {
+      const w = junkWeights[i]!;
+      if (w > 0) s += 1 - Math.exp(-lam * w);
+    }
+    return s;
+  };
+  for (let expand = 0; expand < 60 && evalDrawn(hi) < drawnCount; expand++) {
+    hi *= 2;
+  }
+  for (let it = 0; it < 28; it++) {
+    const mid = 0.5 * (lo + hi);
+    if (evalDrawn(mid) < drawnCount) lo = mid;
+    else hi = mid;
+  }
+  const lam = 0.5 * (lo + hi);
+  for (let i = 0; i < m; i++) {
+    const w = junkWeights[i]!;
+    if (w > 0) q[i] = Math.exp(-lam * w);
+  }
+  return q;
+}
+
 export function solveCraftSspMdp(
   input: SspSolveOptions & {
     pool: ModPoolSpec;
@@ -1828,6 +1905,7 @@ export function solveCraftSspMdp(
     weight: number;
     weightKnown?: boolean;
     groupKey: string;
+    sideGroupIdx: number;
     groupMask: number;
     hitMask: number;
     catMask: number;
@@ -1841,6 +1919,8 @@ export function solveCraftSspMdp(
   let hasDesecratedPoolTiers = false;
   const baseSideGroupWeights: [Map<string, number>, Map<string, number>] = [new Map(), new Map()];
   const baseSideTotalWeights: [number, number] = [0, 0];
+  const sideGroupIdMap: [Map<string, number>, Map<string, number>] = [new Map(), new Map()];
+  const sideGroupCount: [number, number] = [0, 0];
 
   for (const t of input.pool.tiers) {
     if (t.weight <= 0 || t.ilvl > input.ilvl) continue;
@@ -1889,6 +1969,12 @@ export function solveCraftSspMdp(
     }
     const sideNum: 0 | 1 = t.side === "prefix" ? 0 : 1;
     const groupKey = t.group.toLowerCase();
+    let sideGroupIdx = sideGroupIdMap[sideNum]!.get(groupKey);
+    if (sideGroupIdx === undefined) {
+      sideGroupIdx = sideGroupCount[sideNum];
+      sideGroupCount[sideNum] = sideGroupIdx + 1;
+      sideGroupIdMap[sideNum]!.set(groupKey, sideGroupIdx);
+    }
     if (!isBloodforgedTier && !isDesecratedTier) {
       baseSideTotalWeights[sideNum] += t.weight;
       if (groupMask === 0 && tierFluxTargets.length === 0 && tierSanguarTargets.length === 0) {
@@ -1901,6 +1987,7 @@ export function solveCraftSspMdp(
       weight: t.weight,
       weightKnown: t.weightKnown,
       groupKey,
+      sideGroupIdx,
       groupMask,
       hitMask: tierHitMask,
       catMask,
@@ -2254,6 +2341,8 @@ export function solveCraftSspMdp(
     catalyst: string | null,
     bhwBlocked: boolean,
     allowSanguar: boolean,
+    effJunkP: number,
+    effJunkS: number,
   ): {
     hit: DrawResult | undefined;
     save: (res: DrawResult) => DrawResult;
@@ -2261,13 +2350,24 @@ export function solveCraftSspMdp(
     const lId = internId(leverIdMap, lever);
     const oId = internId(omenIdMap, omen);
     const cId = internId(catIdMap, catalyst);
-    if (hitMask < 1024 && openP < 16 && openS < 16 && lId < 128 && oId < 64 && cId < 64) {
+    if (
+      hitMask < 1024 &&
+      openP < 16 &&
+      openS < 16 &&
+      effJunkP < 8 &&
+      effJunkS < 8 &&
+      lId < 128 &&
+      oId < 64 &&
+      cId < 64
+    ) {
       const stateBits =
         hitMask |
         (openP << 10) |
         (openS << 14) |
-        ((bhwBlocked ? 1 : 0) << 18) |
-        ((allowSanguar ? 1 : 0) << 19);
+        (effJunkP << 18) |
+        (effJunkS << 21) |
+        ((bhwBlocked ? 1 : 0) << 24) |
+        ((allowSanguar ? 1 : 0) << 25);
       const comboId = (lId << 12) | (oId << 6) | cId;
       let inner = drawCacheByInt.get(stateBits);
       const hit = inner?.get(comboId);
@@ -2283,7 +2383,7 @@ export function solveCraftSspMdp(
         },
       };
     }
-    const fallbackKey = `${hitMask}:${openP}:${openS}:${lId}:${oId}:${cId}:${bhwBlocked ? 1 : 0}:${allowSanguar ? 1 : 0}`;
+    const fallbackKey = `${hitMask}:${openP}:${openS}:${effJunkP}:${effJunkS}:${lId}:${oId}:${cId}:${bhwBlocked ? 1 : 0}:${allowSanguar ? 1 : 0}`;
     return {
       hit: drawCacheFallback.get(fallbackKey),
       save: (res: DrawResult) => {
@@ -2302,8 +2402,10 @@ export function solveCraftSspMdp(
     catalyst: string | null = null,
     bhwBlocked = false,
     allowSanguar = false,
+    effJunkP = 0,
+    effJunkS = 0,
   ) => {
-    const slot = lookupDrawCache(hitMask, openP, openS, lever, omen, catalyst, bhwBlocked, allowSanguar);
+    const slot = lookupDrawCache(hitMask, openP, openS, lever, omen, catalyst, bhwBlocked, allowSanguar, effJunkP, effJunkS);
     if (slot.hit) return slot.hit;
     const drawCache = { set: (_k: unknown, v: DrawResult) => slot.save(v) };
     const cacheKey = 0;
@@ -2393,20 +2495,9 @@ export function solveCraftSspMdp(
     const wantInfluenceKind: 0 | 1 = isBloodvial ? 1 : 0;
     const activeTopJunkKey = enableBhwDim && !bhwBlocked && wantInfluenceKind === 0 && topJunkGroup ? topJunkGroup.groupKey : null;
 
-    for (let idx = 0; idx < indexedTiers.length; idx++) {
-      const t = indexedTiers[idx]!;
-      if (t.influenceKind !== wantInfluenceKind) continue;
-      if (t.ilvl < minModLevel) continue;
-      if (t.side === 0 ? !allowPrefix : !allowSuffix) continue;
-      if ((t.groupMask & hitMask) !== 0) continue;
-      if (bhwBlocked && wantInfluenceKind === 0 && topJunkGroup && t.side === topJunkGroup.side && t.groupKey === topJunkGroup.groupKey) {
-        continue;
-      }
-
-      const w = catBit !== 0 && (t.catMask & catBit) !== 0 ? Math.round(t.weight * catMult * 100) / 100 : t.weight;
-      if (t.side === 0) prefixPoolW += w;
-      else suffixPoolW += w;
-
+    const classifyTierHit = (
+      t: IndexedTier,
+    ): { chosenBit: number; chosenExtraKind: "direct" | "flux" | "sanguar"; chosenFluxEntry: FluxTierTargetEntry | null } => {
       let chosenBit = -1;
       let chosenExtraKind: "direct" | "flux" | "sanguar" = "direct";
       let chosenFluxEntry: FluxTierTargetEntry | null = null;
@@ -2452,6 +2543,49 @@ export function solveCraftSspMdp(
           break;
         }
       }
+
+      return { chosenBit, chosenExtraKind, chosenFluxEntry };
+    };
+
+    // Symmetrically account for without-replacement depletion across ALL junk groups on each side
+    // (including miss tiers within unhit target groups) so hitMask and junkP/junkS never create
+    // target-dependent denominator or value-of-information bias between target sets.
+    // Pre-existing junk modifiers on the item were drawn from the full base pool (ignoring the
+    // current orb's `minModLevel` floor and catalyst multiplier), so compute survival probabilities
+    // over all eligible base tiers on each side rather than only high-ilvl/catalyzed tiers.
+    let qPrefix: Float64Array | null = null;
+    let qSuffix: Float64Array | null = null;
+    if (wantInfluenceKind === 0 && ((effJunkP > 0 && allowPrefix) || (effJunkS > 0 && allowSuffix))) {
+      const junkWByGroupP = effJunkP > 0 && allowPrefix ? new Float64Array(sideGroupCount[0]) : null;
+      const junkWByGroupS = effJunkS > 0 && allowSuffix ? new Float64Array(sideGroupCount[1]) : null;
+      for (let idx = 0; idx < indexedTiers.length; idx++) {
+        const t = indexedTiers[idx]!;
+        if (t.influenceKind !== wantInfluenceKind) continue;
+        if (t.side === 0 ? !junkWByGroupP : !junkWByGroupS) continue;
+        if ((t.groupMask & hitMask) !== 0) continue;
+        if (classifyTierHit(t).chosenBit !== -1) continue;
+        if (t.side === 0) junkWByGroupP![t.sideGroupIdx] = junkWByGroupP![t.sideGroupIdx]! + t.weight;
+        else junkWByGroupS![t.sideGroupIdx] = junkWByGroupS![t.sideGroupIdx]! + t.weight;
+      }
+      if (junkWByGroupP) qPrefix = computeGroupSurvivalQ(junkWByGroupP, effJunkP);
+      if (junkWByGroupS) qSuffix = computeGroupSurvivalQ(junkWByGroupS, effJunkS);
+    }
+
+    for (let idx = 0; idx < indexedTiers.length; idx++) {
+      const t = indexedTiers[idx]!;
+      if (t.influenceKind !== wantInfluenceKind) continue;
+      if (t.ilvl < minModLevel) continue;
+      if (t.side === 0 ? !allowPrefix : !allowSuffix) continue;
+      if ((t.groupMask & hitMask) !== 0) continue;
+
+      const rawW = catBit !== 0 && (t.catMask & catBit) !== 0 ? Math.round(t.weight * catMult * 100) / 100 : t.weight;
+      const qArr = t.side === 0 ? qPrefix : qSuffix;
+      const w = qArr ? rawW * qArr[t.sideGroupIdx]! : rawW;
+      if (w <= 0) continue;
+      if (t.side === 0) prefixPoolW += w;
+      else suffixPoolW += w;
+
+      const { chosenBit, chosenExtraKind, chosenFluxEntry } = classifyTierHit(t);
 
       if (chosenBit !== -1) {
         targetW[chosenBit] = targetW[chosenBit]! + w;
@@ -2970,7 +3104,7 @@ export function solveCraftSspMdp(
       omen: string | null,
       catalyst: string | null = null,
     ) => {
-      const draw = getSingleDraw(hitMask, openP, openS, lever, omen, catalyst, bhwBlockedNow, canSanguarNow);
+      const draw = getSingleDraw(hitMask, openP, openS, lever, omen, catalyst, bhwBlockedNow, canSanguarNow, junkP, junkS);
       if (draw.outcomes.length === 0) return;
       const hitProb = draw.outcomes.filter((o) => o.kind >= 0).reduce((s, o) => s + o.prob, 0);
       const needPrefixPad = hasUnmetPrefixRareEssence && junkP === 0 && (!omen || omen === "sinistral_exaltation");
@@ -3143,7 +3277,7 @@ export function solveCraftSspMdp(
         { lever: "exalt_perfect", label: "Omen of Greater Exaltation + Perfect Exalted Orb (lvl >= 50)", orbCost: prices.perfectExaltEx },
       ];
       for (const variant of greaterExaltVariants) {
-        const firstDraw = getSingleDraw(hitMask, openP, openS, variant.lever, null, null, bhwBlockedNow, canSanguarNow);
+        const firstDraw = getSingleDraw(hitMask, openP, openS, variant.lever, null, null, bhwBlockedNow, canSanguarNow, junkP, junkS);
         if (firstDraw.outcomes.length === 0) continue;
         const map = new Map<string, TransitionAcc>();
         let hitProb = 0;
@@ -3170,6 +3304,8 @@ export function solveCraftSspMdp(
             null,
             s1.bhw === 1,
             allowSanguarDraw && s1.reforged === 0,
+            s1.junkP,
+            s1.junkS,
           );
           if (secondDraw.outcomes.length === 0) {
             addTransition(map, s1.hitMask, s1.junkP, s1.junkS, o1.prob, curUsedEss, s1.reforged, curHasDes, curFracLocked, s1.bhw);
@@ -3303,7 +3439,7 @@ export function solveCraftSspMdp(
           if (junkP > 0) {
             const w = junkP / removableTotalMods;
             for (const branch of getJunkRemovalBranches(0, junkP)) {
-              const draw = getSingleDraw(hitMask, openP + 1, openS, cv.lever, null, null, branch.bhw === 1, canSanguarNow);
+              const draw = getSingleDraw(hitMask, openP + 1, openS, cv.lever, null, null, branch.bhw === 1, canSanguarNow, junkP - 1, junkS);
               if (draw.outcomes.length === 0) {
                 valid = false;
                 break;
@@ -3324,7 +3460,7 @@ export function solveCraftSspMdp(
           if (valid && junkS > 0) {
             const w = junkS / removableTotalMods;
             for (const branch of getJunkRemovalBranches(1, junkS)) {
-              const draw = getSingleDraw(hitMask, openP, openS + 1, cv.lever, null, null, branch.bhw === 1, canSanguarNow);
+              const draw = getSingleDraw(hitMask, openP, openS + 1, cv.lever, null, null, branch.bhw === 1, canSanguarNow, junkP, junkS - 1);
               if (draw.outcomes.length === 0) {
                 valid = false;
                 break;
@@ -3347,7 +3483,7 @@ export function solveCraftSspMdp(
               const remMask = hitMask & ~(1 << b);
               const kOpenP = targetSides[b] === "prefix" ? openP + 1 : openP;
               const kOpenS = targetSides[b] === "suffix" ? openS + 1 : openS;
-              const draw = getSingleDraw(remMask, kOpenP, kOpenS, cv.lever, null, null, bhwBlockedNow, canSanguarNow);
+              const draw = getSingleDraw(remMask, kOpenP, kOpenS, cv.lever, null, null, bhwBlockedNow, canSanguarNow, junkP, junkS);
               if (draw.outcomes.length === 0) {
                 valid = false;
                 break;
@@ -3397,7 +3533,7 @@ export function solveCraftSspMdp(
             if (junkP > 0) {
               const w = whittleDist.pHitJunk * (junkP / totalJunk);
               for (const branch of getJunkRemovalBranches(0, junkP)) {
-                const draw = getSingleDraw(hitMask, openP + 1, openS, cv.lever, null, null, branch.bhw === 1, canSanguarNow);
+                const draw = getSingleDraw(hitMask, openP + 1, openS, cv.lever, null, null, branch.bhw === 1, canSanguarNow, junkP - 1, junkS);
                 const bw = w * branch.prob;
                 extraWCost += bw * draw.extraCostEx;
                 if (draw.usedFlux) wFlux = true;
@@ -3414,7 +3550,7 @@ export function solveCraftSspMdp(
             if (junkS > 0) {
               const w = whittleDist.pHitJunk * (junkS / totalJunk);
               for (const branch of getJunkRemovalBranches(1, junkS)) {
-                const draw = getSingleDraw(hitMask, openP, openS + 1, cv.lever, null, null, branch.bhw === 1, canSanguarNow);
+                const draw = getSingleDraw(hitMask, openP, openS + 1, cv.lever, null, null, branch.bhw === 1, canSanguarNow, junkP, junkS - 1);
                 const bw = w * branch.prob;
                 extraWCost += bw * draw.extraCostEx;
                 if (draw.usedFlux) wFlux = true;
@@ -3434,7 +3570,7 @@ export function solveCraftSspMdp(
             const remMask = hitMask & ~(1 << kp.bit);
             const kOpenP = targetSides[kp.bit] === "prefix" ? openP + 1 : openP;
             const kOpenS = targetSides[kp.bit] === "suffix" ? openS + 1 : openS;
-            const draw = getSingleDraw(remMask, kOpenP, kOpenS, cv.lever, null, null, bhwBlockedNow, canSanguarNow);
+            const draw = getSingleDraw(remMask, kOpenP, kOpenS, cv.lever, null, null, bhwBlockedNow, canSanguarNow, junkP, junkS);
             const nextDesOnKeeper: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[kp.bit] ? 0 : curHasDes;
             extraWCost += kp.prob * draw.extraCostEx;
             if (draw.usedFlux) wFlux = true;
@@ -3475,7 +3611,7 @@ export function solveCraftSspMdp(
             let sSanguar = false;
             const pSafe = junkP / remPrefixModsErasure;
             for (const branch of getJunkRemovalBranches(0, junkP)) {
-              const draw = getSingleDraw(hitMask, openP + 1, openS, cv.lever, null, null, branch.bhw === 1, canSanguarNow);
+              const draw = getSingleDraw(hitMask, openP + 1, openS, cv.lever, null, null, branch.bhw === 1, canSanguarNow, junkP - 1, junkS);
               const bw = pSafe * branch.prob;
               extraSinCost += bw * draw.extraCostEx;
               if (draw.usedFlux) sFlux = true;
@@ -3491,7 +3627,7 @@ export function solveCraftSspMdp(
             for (const b of removableHitBits) {
               if (targetSides[b] !== "prefix") continue;
               const remMask = hitMask & ~(1 << b);
-              const draw = getSingleDraw(remMask, openP + 1, openS, cv.lever, null, null, bhwBlockedNow, canSanguarNow);
+              const draw = getSingleDraw(remMask, openP + 1, openS, cv.lever, null, null, bhwBlockedNow, canSanguarNow, junkP, junkS);
               const pFail = 1 / remPrefixModsErasure;
               const nextDesOnKeeper: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[b] ? 0 : curHasDes;
               extraSinCost += pFail * draw.extraCostEx;
@@ -3532,7 +3668,7 @@ export function solveCraftSspMdp(
             let dSanguar = false;
             const pSafe = junkS / remSuffixModsErasure;
             for (const branch of getJunkRemovalBranches(1, junkS)) {
-              const draw = getSingleDraw(hitMask, openP, openS + 1, cv.lever, null, null, branch.bhw === 1, canSanguarNow);
+              const draw = getSingleDraw(hitMask, openP, openS + 1, cv.lever, null, null, branch.bhw === 1, canSanguarNow, junkP, junkS - 1);
               const bw = pSafe * branch.prob;
               extraDexCost += bw * draw.extraCostEx;
               if (draw.usedFlux) dFlux = true;
@@ -3548,7 +3684,7 @@ export function solveCraftSspMdp(
             for (const b of removableHitBits) {
               if (targetSides[b] !== "suffix") continue;
               const remMask = hitMask & ~(1 << b);
-              const draw = getSingleDraw(remMask, openP, openS + 1, cv.lever, null, null, bhwBlockedNow, canSanguarNow);
+              const draw = getSingleDraw(remMask, openP, openS + 1, cv.lever, null, null, bhwBlockedNow, canSanguarNow, junkP, junkS);
               const pFail = 1 / remSuffixModsErasure;
               const nextDesOnKeeper: 0 | 1 = curHasDes === 1 && isDesecratedOnlyTarget[b] ? 0 : curHasDes;
               extraDexCost += pFail * draw.extraCostEx;
@@ -4071,7 +4207,7 @@ export function solveCraftSspMdp(
                   pushDist(nextDist, curSt.hitMask, curSt.junkP, curSt.junkS, curSt.prob);
                   continue;
                 }
-                const draw = getSingleDraw(curSt.hitMask, 1, 0, fmLever, null, null, false, false);
+                const draw = getSingleDraw(curSt.hitMask, 1, 0, fmLever, null, null, false, false, curSt.junkP, curSt.junkS);
                 if (draw.outcomes.length === 0) {
                   pushDist(nextDist, curSt.hitMask, curSt.junkP + 1, curSt.junkS, curSt.prob);
                   continue;
@@ -4091,7 +4227,7 @@ export function solveCraftSspMdp(
                   pushDist(nextDist, curSt.hitMask, curSt.junkP, curSt.junkS, curSt.prob);
                   continue;
                 }
-                const draw = getSingleDraw(curSt.hitMask, 0, 1, fmLever, null, null, false, false);
+                const draw = getSingleDraw(curSt.hitMask, 0, 1, fmLever, null, null, false, false, curSt.junkP, curSt.junkS);
                 if (draw.outcomes.length === 0) {
                   pushDist(nextDist, curSt.hitMask, curSt.junkP, curSt.junkS + 1, curSt.prob);
                   continue;
@@ -4705,7 +4841,7 @@ export function solveCraftSspMdp(
       let bestEv = Infinity;
       let bestName = "Regal Orb";
       for (const rv of regalVariants) {
-        const draw = getSingleDraw(hm, op, os, rv.lever, null, null, bhw === 1, false);
+        const draw = getSingleDraw(hm, op, os, rv.lever, null, null, bhw === 1, false, jp, js);
         if (draw.outcomes.length === 0) continue;
         let q = rv.cost + draw.extraCostEx;
         for (const o of draw.outcomes) {

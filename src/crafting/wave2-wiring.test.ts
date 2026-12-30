@@ -326,9 +326,16 @@ describe("Wave 2 SSP MDP & Planner Wiring (PoE 2 1.0)", () => {
       maxSuffixes: 3,
       tiers: [
         { id: "life_t1", group: "life", name: "Virile", text: "+# to maximum Life", side: "prefix", ilvl: 68, weight: 250, tier: 1 },
-        { id: "mana_junk", group: "mana", name: "Sapphire", text: "+# to maximum Mana", side: "prefix", ilvl: 72, weight: 5000, tier: 1 },
+        // 4 distinct junk groups per side (preserving 5000 total junk weight/side) so rolling 1-2 junk mods does not guarantee targets
+        { id: "mana_junk", group: "mana", name: "Sapphire", text: "+# to maximum Mana", side: "prefix", ilvl: 72, weight: 1250, tier: 1 },
+        { id: "eva_junk", group: "eva", name: "Blurred", text: "+# to Evasion Rating", side: "prefix", ilvl: 72, weight: 1250, tier: 1 },
+        { id: "arm_junk", group: "armour", name: "Lacquered", text: "+# to Armour", side: "prefix", ilvl: 72, weight: 1250, tier: 1 },
+        { id: "es_junk", group: "es", name: "Glimmering", text: "+# to maximum Energy Shield", side: "prefix", ilvl: 72, weight: 1250, tier: 1 },
         { id: "fire_t1", group: "fire_res", name: "of the Volcano", text: "+#% to Fire Resistance", side: "suffix", ilvl: 60, weight: 300, tier: 1 },
-        { id: "regen_junk", group: "life_regen", name: "of the Newt", text: "# Life Regeneration per second", side: "suffix", ilvl: 72, weight: 5000, tier: 1 },
+        { id: "regen_junk", group: "life_regen", name: "of the Newt", text: "# Life Regeneration per second", side: "suffix", ilvl: 72, weight: 1250, tier: 1 },
+        { id: "acc_junk", group: "accuracy", name: "of the Falcon", text: "+# to Accuracy Rating", side: "suffix", ilvl: 72, weight: 1250, tier: 1 },
+        { id: "stun_junk", group: "stun", name: "of Recovery", text: "#% increased Stun Threshold", side: "suffix", ilvl: 72, weight: 1250, tier: 1 },
+        { id: "str_junk", group: "str", name: "of the Brute", text: "+# to Strength", side: "suffix", ilvl: 72, weight: 1250, tier: 1 },
       ],
     };
     const basePrices = {
