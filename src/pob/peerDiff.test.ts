@@ -892,3 +892,272 @@ describe("Peer Build Diff & Consensus Engine", () => {
     expect(run1).toBe(run2);
   });
 });
+
+function withUniques(build: ParsedPobBuild, uniques: Array<{ slot: string; name: string; base: string }>): ParsedPobBuild {
+  return {
+    ...build,
+    items: [
+      ...build.items,
+      ...uniques.map((u) => ({
+        slot: u.slot,
+        name: u.name,
+        base: u.base,
+        rarity: "unique",
+        raw: "",
+        implicits: [],
+        explicits: [],
+        isSwap: false,
+      })),
+    ],
+  };
+}
+
+const BASE_PEER_OPTS = {
+  life: 3600,
+  armour: 28000,
+  physMaxHit: 18000,
+  ehp: 90000,
+  dps: 2_500_000,
+  critChance: 60,
+  critMult: 400,
+  spirit: 200,
+  rarity: 80,
+};
+
+describe("Peer diff: weapon-set passive consensus, peer overview & shell filtering", () => {
+  it("emits per-peer compact peer_summaries plus my_build_overview", () => {
+    const peers = [
+      { label: "SeazarDuel", build: makePeerSandblastBuild({ ...BASE_PEER_OPTS, dps: 3_000_000, critChance: 70 }) },
+      {
+        label: "WIW_Duelist",
+        build: withUniques(makePeerSandblastBuild({ ...BASE_PEER_OPTS, critChance: 25, rarity: 120 }), [
+          { slot: "Belt", name: "Mageblood", base: "Heavy Belt" },
+        ]),
+      },
+    ];
+    const res = diffParsedBuildAgainstPeers(makeParsedBuild(), peers);
+
+    expect(res.filtered_out_peers).toEqual([]);
+    expect(res.peer_filter).toBeUndefined();
+    expect(res.peer_summaries.map((p) => p.label)).toEqual(["SeazarDuel", "WIW_Duelist"]);
+    const [seazar, wiw] = res.peer_summaries;
+    expect(seazar).toMatchObject({
+      level: 97,
+      ascendancy: "Master at Arms",
+      dps: 3_000_000,
+      crit_chance: 70,
+      ehp: 90000,
+      armour: 28000,
+      life: 3600,
+      rarity_pct: 80,
+    });
+    expect(seazar!.equipped_uniques).toEqual(["Svalinn", "Olroth's Resolve", "Against the Darkness"]);
+    expect(wiw!.equipped_uniques).toContain("Mageblood");
+    expect(wiw!.rarity_pct).toBe(120);
+    expect(wiw!.crit_chance).toBe(25);
+    // Peer fixtures: WS1 {Shock}, WS2 {Protraction, Blind}, WS3 {Freeze}; the rest is global.
+    expect(seazar!.ws_passive_counts).toMatchObject({ ws1: 1, ws2: 2, ws3: 1 });
+    expect(seazar!.ws_passive_counts.global).toBeGreaterThan(0);
+
+    expect(res.my_build_overview).toMatchObject({
+      label: "You",
+      dps: 1_200_000,
+      crit_chance: 52,
+      rarity_pct: 30,
+      equipped_uniques: [],
+      ws_passive_counts: { ws1: 1, ws2: 1, ws3: 0 },
+    });
+  });
+
+  it("builds ws_passive_consensus per scope and flags WS3-vs-global / global-vs-WS2 mismatches", () => {
+    const myBuild = makeParsedBuild({
+      passiveNodeIds: [
+        NODE_GIANTS_BLOOD,
+        NODE_PROLONGED_ASSAULT,
+        NODE_PROTRACTION,
+        NODE_SMALL_SHOCK,
+        NODE_SMALL_BLIND,
+      ],
+      weaponSet1NodeIds: [NODE_SMALL_SHOCK],
+      weaponSet2NodeIds: [NODE_SMALL_BLIND],
+      // You parked Prolonged Assault on WS3 (dead when the main skill is cast on WS2).
+      weaponSet3NodeIds: [NODE_PROLONGED_ASSAULT],
+    });
+    const peers = [
+      { label: "P1", build: makePeerSandblastBuild({ ...BASE_PEER_OPTS }) },
+      { label: "P2", build: makePeerSandblastBuild({ ...BASE_PEER_OPTS }) },
+      { label: "P3", build: makePeerSandblastBuild({ ...BASE_PEER_OPTS, hasProtraction: false }) },
+    ];
+    const res = diffParsedBuildAgainstPeers(myBuild, peers);
+
+    // Scoped consensus
+    const globalIds = res.ws_passive_consensus.global.map((n) => n.node_id);
+    expect(globalIds).toContain(NODE_GIANTS_BLOOD);
+    expect(globalIds).toContain(NODE_PROLONGED_ASSAULT);
+    expect(globalIds).not.toContain(NODE_PROTRACTION);
+    const ws2 = res.ws_passive_consensus.ws2;
+    expect(ws2.map((n) => n.node_id)).toEqual([NODE_PROTRACTION]);
+    expect(ws2[0]).toMatchObject({ peer_count: 2, peer_total: 3, peer_share_pct: 66.7, your_scopes: ["global"] });
+    expect(res.ws_passive_consensus.ws1).toEqual([]);
+    expect(res.ws_passive_consensus.ws3).toEqual([]);
+    expect(res.ws_passive_consensus_totals.ws2).toBe(1);
+    expect(res.ws_passive_consensus.global.find((n) => n.node_id === NODE_PROLONGED_ASSAULT)!.your_scopes).toEqual([
+      "ws3",
+    ]);
+
+    // Mismatches
+    const mm = new Map(res.weapon_set_passive_mismatches.map((m) => [m.node_id, m]));
+    expect(mm.get(NODE_PROLONGED_ASSAULT)).toMatchObject({
+      name: "Prolonged Assault",
+      your_scope: "ws3",
+      your_scopes: ["ws3"],
+      peer_typical_scope: "global",
+      peer_scope_share_pct: 100,
+      peer_count_with_scope: 3,
+      peers_with_node: 3,
+      peer_labels_with_scope: ["P1", "P2", "P3"],
+    });
+    expect(mm.get(NODE_PROTRACTION)).toMatchObject({
+      your_scope: "global",
+      peer_typical_scope: "ws2",
+      peer_scope_share_pct: 100,
+      peer_count_with_scope: 2,
+      peers_with_node: 2,
+      scope_counts: { ws2: 2 },
+    });
+    // Node scope already agrees with peers -> no mismatch
+    expect(mm.has(NODE_GIANTS_BLOOD)).toBe(false);
+
+    // Plan surfaces the scope move
+    expect(
+      res.prioritized_plan.some(
+        (a) => a.category === "tree" && a.priority === "high" && /Move Prolonged Assault from ws3 to global/.test(a.summary),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag a mismatch when your scope matches the peer consensus scope or peers are split", () => {
+    const myBuild = makeParsedBuild({
+      passiveNodeIds: [NODE_PROTRACTION, NODE_PROLONGED_ASSAULT],
+      weaponSet1NodeIds: [],
+      weaponSet2NodeIds: [NODE_PROTRACTION],
+      weaponSet3NodeIds: [],
+    });
+    const protractionPeer = (label: string) => ({
+      label,
+      build: makePeerSandblastBuild({ ...BASE_PEER_OPTS }),
+    });
+    // Two peers have Protraction on WS2 (matches you); Prolonged Assault is global for them (you: global too).
+    const res = diffParsedBuildAgainstPeers(myBuild, [protractionPeer("A"), protractionPeer("B")]);
+    expect(res.weapon_set_passive_mismatches).toEqual([]);
+
+    // 50/50 split between global and ws2 for Protraction: you on ws2 matches one consensus-level scope.
+    const globalProtraction = makePeerSandblastBuild({ ...BASE_PEER_OPTS });
+    const splitPeer: ParsedPobBuild = {
+      ...globalProtraction,
+      weaponSet2NodeIds: [NODE_SMALL_BLIND],
+    };
+    const resSplit = diffParsedBuildAgainstPeers(myBuild, [protractionPeer("A"), { label: "B", build: splitPeer }]);
+    expect(resSplit.weapon_set_passive_mismatches.some((m) => m.node_id === NODE_PROTRACTION)).toBe(false);
+  });
+
+  it("filters peers via require_uniques (case-insensitive substring) and min_crit_chance with reasons", () => {
+    const shell = [
+      { slot: "Belt", name: "Mageblood", base: "Heavy Belt" },
+      { slot: "Amulet", name: "Morior Invictus", base: "Jade Amulet" },
+      { slot: "Gloves", name: "Constricting Command", base: "Plate Gauntlets" },
+    ];
+    const full = withUniques(makePeerSandblastBuild({ ...BASE_PEER_OPTS, critChance: 60 }), shell);
+    const partial = withUniques(makePeerSandblastBuild({ ...BASE_PEER_OPTS, critChance: 60 }), shell.slice(0, 1));
+    const lowCrit = withUniques(makePeerSandblastBuild({ ...BASE_PEER_OPTS, critChance: 12 }), shell);
+    const peers = [
+      { label: "ShellPeer", build: full },
+      { label: "NoMorior", build: partial },
+      { label: "LowCrit", build: lowCrit },
+    ];
+
+    const res = diffParsedBuildAgainstPeers(makeParsedBuild(), peers, {
+      require_uniques: ["constricting command", " MORIOR invictus", "Mageblood", "  "],
+      min_crit_chance: 20,
+    });
+
+    expect(res.peers_analyzed.map((p) => p.label)).toEqual(["ShellPeer"]);
+    expect(res.peer_summaries.map((p) => p.label)).toEqual(["ShellPeer"]);
+    expect(res.consensus_min_peers).toBe(1);
+    expect(res.filtered_out_peers).toHaveLength(2);
+    const byLabel = new Map(res.filtered_out_peers.map((f) => [f.label, f.reasons]));
+    expect(byLabel.get("NoMorior")!.join(" | ")).toMatch(/missing required unique\(s\): .*MORIOR invictus/i);
+    expect(byLabel.get("NoMorior")!.join(" | ")).not.toMatch(/CritChance/);
+    expect(byLabel.get("LowCrit")!.join(" | ")).toMatch(/CritChance 12% < required 20%/);
+    expect(res.peer_filter).toMatchObject({
+      min_crit_chance: 20,
+      peers_before_filter: 3,
+      peers_after_filter: 1,
+    });
+    expect(res.peer_filter!.require_uniques).toEqual(["constricting command", "MORIOR invictus", "Mageblood"]);
+    expect(res.peer_filter!.note).toBeUndefined();
+    // Filtered peers never pollute consensus: stat gaps use the 1 kept peer only
+    expect(res.stat_gaps.CritChance.sample_count).toBe(1);
+    expect(res.stat_gaps.CritChance.peer_median).toBe(60);
+
+    // Equipping substring match only: "blood" matches Mageblood
+    const sub = diffParsedBuildAgainstPeers(makeParsedBuild(), peers, { require_uniques: ["blood"] });
+    expect(sub.peers_analyzed.map((p) => p.label)).toEqual(["ShellPeer", "NoMorior", "LowCrit"]);
+    expect(sub.filtered_out_peers).toEqual([]);
+  });
+
+  it("returns a structured empty summary instead of crashing when every peer is filtered out", async () => {
+    const peers = [
+      { label: "A", build: makePeerSandblastBuild({ ...BASE_PEER_OPTS, critChance: 10 }) },
+      { label: "B", build: makePeerSandblastBuild({ ...BASE_PEER_OPTS, critChance: 15 }) },
+    ];
+    const res = diffParsedBuildAgainstPeers(makeParsedBuild(), peers, {
+      require_uniques: ["Mageblood"],
+      min_crit_chance: 40,
+    });
+    expect(res.peers_analyzed).toEqual([]);
+    expect(res.peer_summaries).toEqual([]);
+    expect(res.filtered_out_peers.map((f) => f.label)).toEqual(["A", "B"]);
+    expect(res.filtered_out_peers[0]!.reasons).toHaveLength(2);
+    expect(res.peer_filter).toMatchObject({ peers_before_filter: 2, peers_after_filter: 0 });
+    expect(res.peer_filter!.note).toMatch(/All peers were filtered out/);
+    expect(res.passive_consensus.missing_consensus_nodes).toEqual([]);
+    expect(res.passive_consensus.unique_to_you_nodes).toEqual([]);
+    expect(res.weapon_set_passive_mismatches).toEqual([]);
+    expect(res.ws_passive_consensus).toEqual({ global: [], ws1: [], ws2: [], ws3: [] });
+    expect(res.skill_gem_diff.missing_consensus_skills).toEqual([]);
+    expect(res.prioritized_plan).toEqual([]);
+    expect(res.my_build_overview.label).toBe("You");
+
+    // Same through the async loader (parsed-build entries), alongside a failed peer
+    const asyncRes = await diffBuildAgainstPeers({
+      my_build: makeParsedBuild(),
+      peers: [...peers.map((p) => ({ label: p.label, build: p.build })), "totally broken"],
+      require_uniques: ["Mageblood"],
+    });
+    expect(asyncRes.peers_analyzed).toEqual([]);
+    expect(asyncRes.failed_peers).toHaveLength(1);
+    expect(asyncRes.filtered_out_peers).toHaveLength(2);
+  });
+
+  it("keeps ws consensus payload compact and free of banned phrasing / Bonded leaks", () => {
+    const peers = Array.from({ length: 10 }, (_, i) => ({
+      label: `Peer ${i + 1}`,
+      build: makePeerSandblastBuild({ ...BASE_PEER_OPTS, hasBondedLine: true }),
+    }));
+    const res = diffParsedBuildAgainstPeers(makeParsedBuild(), peers);
+    for (const scope of ["global", "ws1", "ws2", "ws3"] as const) {
+      expect(res.ws_passive_consensus[scope].length).toBeLessThanOrEqual(15);
+    }
+    expect(res.weapon_set_passive_mismatches.length).toBeLessThanOrEqual(20);
+    const slice = JSON.stringify({
+      ws: res.ws_passive_consensus,
+      mm: res.weapon_set_passive_mismatches,
+      ps: res.peer_summaries,
+    });
+    expect(slice.length).toBeLessThan(24_000);
+    const all = JSON.stringify(res);
+    expect(all).not.toMatch(/Bonded:/i);
+    expect(all).not.toMatch(/\bthe Divine\b|\bagainst the Divine\b|\bDivines\b/);
+  });
+});
