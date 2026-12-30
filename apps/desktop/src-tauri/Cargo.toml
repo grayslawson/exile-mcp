@@ -1,6 +1,6 @@
 [package]
 name = "exile-mcp-desktop"
-version = "1.1.0"
+version = "1.2.0-nightly.20261230.1"
 description = "Native Tauri v2 desktop overlay companion for exile-mcp (Path of Exile 2)"
 authors = ["Grayswandir"]
 license = "MIT"
