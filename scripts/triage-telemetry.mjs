@@ -123,8 +123,9 @@ export function triageTelemetryEvents(events, opts = {}) {
 
   const errorsMap = new Map();
   const heuristicFallbacks = { count: 0, totalPriceChecks: 0, reasons: new Map() };
-  const rateLimits = { count: 0, byTool: new Map() };
+  const rateLimits = { count: 0, recoveredCount: 0, unrecoveredCount: 0, byTool: new Map() };
   const zeroResultSearches = [];
+  let zeroResultRecoveryFalseCount = 0;
   const unverifiedRules = [];
   const unmatchedMechanics = [];
   const calibrationMisses = [];
@@ -133,6 +134,9 @@ export function triageTelemetryEvents(events, opts = {}) {
   const userFeedback = [];
   const byTool = new Map();
   const byClient = new Map();
+  const byVersion = new Map();
+  const uniqueInstallIds = new Set();
+  let expectedRefusalCount = 0;
 
   // New telemetry pipeline signals
   const unknownModsMap = new Map();
@@ -168,6 +172,13 @@ export function triageTelemetryEvents(events, opts = {}) {
     const kind = ev.kind;
     const payload = ev.payload && typeof ev.payload === "object" ? ev.payload : {};
     const eventTs = getEventTimestamp(ev);
+    if (typeof ev.installId === "string" && ev.installId.trim()) {
+      uniqueInstallIds.add(ev.installId.trim());
+    }
+    if (typeof ev.exileMcpVersion === "string" && ev.exileMcpVersion.trim()) {
+      const v = ev.exileMcpVersion.trim();
+      byVersion.set(v, (byVersion.get(v) ?? 0) + 1);
+    }
 
     if (kind === "tool_outcome") {
       toolOutcomeCount++;
@@ -176,9 +187,13 @@ export function triageTelemetryEvents(events, opts = {}) {
       const latencyMs = typeof payload.latencyMs === "number" ? payload.latencyMs : 0;
       const summary = payload.summary && typeof payload.summary === "object" ? payload.summary : {};
 
-      const toolStat = byTool.get(tool) ?? { count: 0, errors: 0, maxLatencyMs: 0 };
+      const toolStat = byTool.get(tool) ?? { count: 0, errors: 0, expectedRefusals: 0, maxLatencyMs: 0 };
       toolStat.count++;
       const expectedRefusal = summary.expected_refusal === true;
+      if (expectedRefusal) {
+        expectedRefusalCount++;
+        toolStat.expectedRefusals++;
+      }
       if (!ok && !expectedRefusal) toolStat.errors++;
       if (latencyMs > toolStat.maxLatencyMs) toolStat.maxLatencyMs = latencyMs;
       byTool.set(tool, toolStat);
@@ -274,10 +289,19 @@ export function triageTelemetryEvents(events, opts = {}) {
       }
 
       if (tool.startsWith("poe2_trade_") && summary.total === 0) {
+        const argsObj = payload.args && typeof payload.args === "object" ? payload.args : {};
+        const zeroResultRecovery =
+          typeof summary.zero_result_recovery === "boolean"
+            ? summary.zero_result_recovery
+            : typeof argsObj.zero_result_recovery === "boolean"
+              ? argsObj.zero_result_recovery
+              : null;
+        if (zeroResultRecovery === false) zeroResultRecoveryFalseCount++;
         zeroResultSearches.push({
           tool,
           slot: summary.slot ?? null,
           usedFallback: Boolean(summary.usedFallback),
+          zeroResultRecovery,
           timestamp: eventTs,
         });
       }
@@ -367,6 +391,8 @@ export function triageTelemetryEvents(events, opts = {}) {
 
       if (summary.rateLimited === true || (typeof summary.error === "string" && /\b429\b|rate[- ]?limit/i.test(summary.error))) {
         rateLimits.count++;
+        if (ok) rateLimits.recoveredCount++;
+        else rateLimits.unrecoveredCount++;
         rateLimits.byTool.set(tool, (rateLimits.byTool.get(tool) ?? 0) + 1);
       }
 
@@ -449,13 +475,24 @@ export function triageTelemetryEvents(events, opts = {}) {
 
   const pct = (num, den) => (den > 0 ? Math.round((num / den) * 1000) / 10 : 0);
 
+  const topTools = [...byTool.entries()]
+    .map(([tool, stat]) => ({ tool, ...stat }))
+    .sort((a, b) => b.count - a.count || a.tool.localeCompare(b.tool));
+  const versions = [...byVersion.entries()]
+    .map(([version, count]) => ({ version, count }))
+    .sort((a, b) => b.count - a.count || a.version.localeCompare(b.version));
+
   return {
     windowDays: days,
     totalEvents: filtered.length,
+    uniqueInstalls: uniqueInstallIds.size,
+    expectedRefusalCount,
     toolOutcomes: toolOutcomeCount,
     saleReports: saleReportCount,
     userFeedbackCount: feedbackCount,
     userFeedback: userFeedback.slice(0, 50),
+    versions,
+    topTools: topTools.slice(0, 25),
     clients: [...byClient.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
     liveCalibrationDriftCount: liveCalibrationDrift.length,
     liveCalibrationDrift: liveCalibrationDrift.slice(0, 25),
@@ -512,10 +549,13 @@ export function triageTelemetryEvents(events, opts = {}) {
     },
     rateLimits: {
       count: rateLimits.count,
+      recoveredCount: rateLimits.recoveredCount,
+      unrecoveredCount: rateLimits.unrecoveredCount,
       byTool: rateLimitByTool,
     },
     zeroResultSearches: zeroResultSearches.slice(0, 25),
     zeroResultSearchCount: zeroResultSearches.length,
+    zeroResultRecoveryFalseCount,
     unverifiedRules: unverifiedRules.slice(0, 25),
     unverifiedRulesCount: unverifiedRules.length,
     unmatchedMechanics: unmatchedMechanics.slice(0, 25),
@@ -592,7 +632,8 @@ export function formatTriageMarkdown(s) {
     `# exile-mcp Telemetry Triage (last ${s.windowDays}d)`,
     ``,
     `- **Total events**: ${s.totalEvents} (${s.toolOutcomes} tool outcomes, ${s.saleReports} sale reports, ${s.userFeedbackCount ?? 0} user feedback)`,
-    `- **Errors**: ${s.errors.reduce((a, e) => a + e.count, 0)} across ${s.errors.length} distinct signatures`,
+    `- **Unique installs**: ${s.uniqueInstalls ?? 0}`,
+    `- **Errors**: ${s.errors.reduce((a, e) => a + e.count, 0)} across ${s.errors.length} distinct signatures (${s.expectedRefusalCount ?? 0} expected refusals excluded)`,
     `- **Heuristic fallback rate**: ${s.heuristicFallback.count}/${s.heuristicFallback.totalPriceChecks} (${s.heuristicFallback.ratePct}%)`,
     `- **Zero-comp fallback rate**: ${s.pricingSanity?.zeroCompFallbackCount ?? 0}/${s.pricingSanity?.totalPriceChecks ?? 0} (${s.pricingSanity?.zeroCompFallbackPct ?? 0}%)`,
     `- **Live-vs-heuristic drift (>=2x or <=0.5x)**: ${s.liveCalibrationDriftCount ?? 0}`,
@@ -601,13 +642,26 @@ export function formatTriageMarkdown(s) {
     `- **Campaign/early-map bailout rate**: ${s.craftSanity?.campaignEarlyMapBailoutCount ?? 0}/${s.craftSanity?.campaignEarlyMapCount ?? 0} (${s.craftSanity?.campaignEarlyMapBailoutPct ?? 0}%)`,
     `- **Craft-beat-buy rate**: ${s.craftSanity?.craftBeatBuyCount ?? 0}/${s.craftSanity?.craftBeatBuyEvaluatedCount ?? 0} (${s.craftSanity?.craftBeatBuyPct ?? 0}%)`,
     `- **Unknown mod templates**: ${s.unknownModCount ?? 0}`,
-    `- **Rate limits (429)**: ${s.rateLimits.count}`,
-    `- **Zero-result Trade2 searches**: ${s.zeroResultSearchCount}`,
+    `- **Rate limits (429)**: ${s.rateLimits.count} (${s.rateLimits.recoveredCount ?? 0} recovered, ${s.rateLimits.unrecoveredCount ?? 0} failed)`,
+    `- **Zero-result Trade2 searches**: ${s.zeroResultSearchCount} (${s.zeroResultRecoveryFalseCount ?? 0} with recovery disabled)`,
     `- **Unverified crafting rules**: ${s.unverifiedRulesCount}`,
     `- **Unmatched mechanics**: ${s.unmatchedMechanicsCount}`,
     `- **Sale calibration misses**: ${s.calibrationMissCount}`,
     `- **Slow calls (>=500ms)**: ${s.slowCallCount}`,
   ];
+
+  if (Array.isArray(s.versions) && s.versions.length > 0) {
+    lines.push("", "## Versions");
+    for (const v of s.versions.slice(0, 15)) {
+      lines.push(`- \`${v.version}\`: ${v.count}x`);
+    }
+  }
+  if (Array.isArray(s.topTools) && s.topTools.length > 0) {
+    lines.push("", "## Top Tools");
+    for (const t of s.topTools.slice(0, 15)) {
+      lines.push(`- \`${t.tool}\`: ${t.count}x (${t.errors} errors, ${t.expectedRefusals ?? 0} expected refusals, max ${t.maxLatencyMs}ms)`);
+    }
+  }
 
   if (Array.isArray(s.unknownModTemplates) && s.unknownModTemplates.length > 0) {
     lines.push("", "## Top Unknown Mod Templates");

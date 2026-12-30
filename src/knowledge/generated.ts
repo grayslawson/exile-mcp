@@ -1,3 +1,4 @@
+import { ESSENCE_CATALOG_1_0 } from "../data/essences-1.0.js";
 import { loadEntitiesPack10, type EntitiesPack10 } from "../data/entities.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import type { MechanicEntry } from "../types.js";
@@ -5,7 +6,7 @@ import { POE2_GUARDRAIL_MECHANICS_1_0 } from "./guardrails.js";
 import { getLegacyTierZeroSupport, getLiveSupportTier } from "./supportTiers.js";
 
 /** Entity categories produced from the generated data pack (hand-written entries use other categories). */
-export const GENERATED_CATEGORIES = ["unique", "base", "gem", "key-item", "boss-area", "monster"] as const;
+export const GENERATED_CATEGORIES = ["unique", "base", "gem", "essence", "key-item", "boss-area", "monster"] as const;
 
 const normName = (s: string): string =>
   s.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -252,7 +253,44 @@ export function buildGeneratedEntries(
     });
   }
 
-  entries.push(...uniqueEntries, ...baseEntries, ...gemEntries, ...keyEntries, ...areaEntries, ...monsterEntries);
+  const essenceEntries: MechanicEntry[] = [];
+  for (const es of ESSENCE_CATALOG_1_0) {
+    if (handFor(es.name)) continue;
+    const id = uid("essence", es.name);
+    const mechanismSummary =
+      es.mechanism === "magic_to_rare"
+        ? "upgrades a Magic item to Rare with a guaranteed modifier"
+        : es.mechanism === "rare_replace_fractured"
+          ? "removes a random non-fractured modifier from a Rare item and adds a guaranteed Fractured modifier"
+          : "removes a random non-fractured modifier from a Rare item and adds a guaranteed crafted modifier (1 crafted modifier cap unless Astrid's Creativity is socketed)";
+    const trap =
+      es.mechanism === "magic_to_rare"
+        ? "Does NOT upgrade Normal items like PoE1 Essences; PoE2 1.0 Lesser, Normal, and Greater Essences upgrade a Magic item to Rare."
+        : "Does NOT reroll all modifiers on a Rare item like PoE1 Essences; replaces one random non-fractured modifier on a Rare item.";
+    const ruleLines = es.rules.map(
+      (r) =>
+        `${r.allowedClasses.join(", ")} (${r.side}, mod ilvl ${r.modLevel}): ${r.modText}.`,
+    );
+    const classes = [...new Set(es.rules.flatMap((r) => r.allowedClasses.map((c) => c.toLowerCase())))];
+    const modKeywords = es.rules.map((r) => r.templateText.toLowerCase());
+    essenceEntries.push({
+      id,
+      topic: es.name,
+      category: "essence",
+      patch: "1.0.0",
+      summary: `${es.name} is a ${es.tier} PoE2 1.0 Essence (${es.family} family) that ${mechanismSummary}.`,
+      rules: [
+        `Tier: ${es.tier}; family: ${es.family}; mechanism: ${es.mechanism}.`,
+        `Behavior: ${mechanismSummary.charAt(0).toUpperCase()}${mechanismSummary.slice(1)}.`,
+        ...ruleLines,
+      ],
+      poe1Traps: [trap],
+      keywords: [es.name.toLowerCase(), es.family.toLowerCase(), `${es.tier} essence`, "essence", ...classes, ...modKeywords],
+      sources: prov(["src/data/essences-1.0.ts (PoE2 1.0 Essence catalog)"]),
+    });
+  }
+
+  entries.push(...uniqueEntries, ...baseEntries, ...gemEntries, ...essenceEntries, ...keyEntries, ...areaEntries, ...monsterEntries);
   return entries;
 }
 

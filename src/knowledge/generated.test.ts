@@ -56,6 +56,18 @@ describe("search over generated data", () => {
     expect(key.related.map((r) => r.id).length).toBeGreaterThanOrEqual(0);
   });
 
+  it("finds PoE2 1.0 essences by exact name and category", () => {
+    const search = searchKnowledge("Lesser Essence of Electricity", { limit: 4 });
+    expect(search.results[0]?.id).toBe("essence-lesser-essence-of-electricity");
+    expect(search.results[0]?.category).toBe("essence");
+    const explained = explainMechanic("Lesser Essence of Electricity");
+    expect(explained.matched?.id).toBe("essence-lesser-essence-of-electricity");
+    expect(explained.matched?.summary).toMatch(/Magic item to Rare/i);
+    expect(explained.matched?.rules.join("\n")).toMatch(/Adds 1 to \(13-19\) Lightning Damage/);
+    const filtered = searchKnowledge("Electricity", { category: "essence" });
+    expect(filtered.results.some((r) => r.id === "essence-lesser-essence-of-electricity")).toBe(true);
+  });
+
   it("keeps hand-written entries first for mechanics and pinnacle bosses", () => {
     expect(explainMechanic("Phya").matched?.id).toBe("matriarch-patriarch-halls-phya-phyx");
     expect(explainMechanic("Origin Core").matched?.id).toBe("arbiter-of-divinity-origin-tower");
