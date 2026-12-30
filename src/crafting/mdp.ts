@@ -123,6 +123,9 @@ export interface CraftPlanStepExtended extends CraftPlanStep {
   total_pool_weight?: number;
   price_breakdown?: Record<string, number>;
   rejected_alternatives?: CraftPlanStepRejectedAlt[];
+  expected_attempts?: number;
+  expected_step_cost_ex?: number;
+  target?: string;
 }
 
 export interface CraftPlanAlternative {
@@ -146,6 +149,17 @@ export interface CraftPlanSlotCapacity {
   available_crafted_mod_slots: number;
 }
 
+export interface BuyVsCraftVerdict {
+  verdict: "buy_instead_of_craft" | "craft" | "borderline" | "unpriced";
+  recommendation: "buy" | "craft" | "borderline" | "unpriced";
+  shouldBuy: boolean;
+  craft_ev_exalted: number | null;
+  buy_exalted: number | null;
+  savings_exalted: number | null;
+  cost_ratio: number | null;
+  note: string;
+}
+
 export interface CraftPlanResultExtended extends CraftPlanResult {
   reachable?: boolean;
   unreachable_targets?: Array<{ target: string; reason: string }>;
@@ -159,6 +173,12 @@ export interface CraftPlanResultExtended extends CraftPlanResult {
   restart_recovery?: SspRestartRecoverySummary;
   finisher_summary?: CraftPlanFinisherSummary;
   validation?: { verdict: string; blocked: number; unrecognized: number; reasons?: string[] };
+  /** Clear buy-vs-craft recommendation when a market buy price (`buy_exalted`) is supplied. */
+  recommendation?: "buy" | "craft" | "borderline" | "unpriced";
+  /** True when buying finished on Trade2 is cheaper than crafting (or the target is unreachable). */
+  shouldBuy?: boolean;
+  /** Structured buy-vs-craft verdict comparing expected crafting EV against the supplied market buy price. */
+  buy_instead_of_craft?: BuyVsCraftVerdict;
   /** True when the SSP solver hit its 1,500 ms CPU time budget and truncated state expansion. */
   solver_budget_hit?: boolean;
   /** Provisional placeholder price inputs still at default values because the caller did not override them. */
@@ -383,6 +403,377 @@ export const MAX_SSP_MDP_TARGETS = 6;
  * Falls back cleanly to the Annul-recovery sequential heuristic planner when >6 targets remain.
  */
 export const MAX_CRAFT_PLAN_SIMS = 10_000;
+
+function isBudget35MsBootsTarget(pool: ModPoolSpec, ilvl: number, target: string): boolean {
+  if (ilvl > 35 || !/\bboots\b/i.test(pool.itemClass)) return false;
+  if (!/movement\s*speed/i.test(target)) return false;
+  const highOdds = computeCraftOdds({ pool, ilvl: 82, target, lever: "exalt", skipWarnings: true });
+  return highOdds.hitProbability > 0 && highOdds.matchedTiers.some((t) => t.id === "MovementVelocity6" || t.tier === 1);
+}
+
+function resolveBudgetResistanceGreaterEssence(target: string): string | null {
+  if (/fire\s+resistance/i.test(target)) return "Greater Essence of Insulation";
+  if (/cold\s+resistance/i.test(target)) return "Greater Essence of Thawing";
+  if (/lightning\s+resistance/i.test(target)) return "Greater Essence of Grounding";
+  return null;
+}
+
+function tryBuildSanguarBudget35MsBootsPlan(params: {
+  input: CraftPlanExtendedInput;
+  unreachableTargets: Array<{ target: string; reason: string }>;
+  activeTargets: string[];
+  fracInfo: {
+    resolved: FracturedModResolution[];
+    blockedGroups: string[];
+    fracP: number;
+    fracS: number;
+  };
+  maxP: number;
+  maxS: number;
+  maxCraftedMods: number;
+  availP: number;
+  availS: number;
+  countActiveP: number;
+  countActiveS: number;
+  craftedOnlyCount: number;
+  prices: ReturnType<typeof mergeCraftPrices>["resolved"];
+  pricesUsed: Record<string, number>;
+  essencePrices: ReturnType<typeof mergeCraftPrices>["essencePrices"];
+  buy: number | null;
+  sims: number;
+}): CraftPlanResultExtended | null {
+  const {
+    input,
+    unreachableTargets,
+    activeTargets,
+    fracInfo,
+    maxP,
+    maxS,
+    maxCraftedMods,
+    availP,
+    availS,
+    countActiveP,
+    countActiveS,
+    craftedOnlyCount,
+    prices,
+    pricesUsed,
+    essencePrices,
+    buy,
+    sims,
+  } = params;
+
+  if (unreachableTargets.length !== 1) return null;
+  const msTarget = unreachableTargets[0]!.target;
+  if (!isBudget35MsBootsTarget(input.pool, input.ilvl, msTarget)) return null;
+  if (input.includeForgemarks === false || input.includeEssences === false) return null;
+  if (availP <= 0 || countActiveP + 1 > availP) return null;
+  if (craftedOnlyCount >= maxCraftedMods) return null;
+
+  const isFracturedStart = fracInfo.fracP + fracInfo.fracS > 0;
+  const otherTargets = activeTargets.filter((t) => t !== msTarget);
+  const hysteriaPrice = getEssencePriceEx("Essence of Hysteria", "corrupted", prices, essencePrices);
+  const upgradingCost = prices.upgradingForgemarkEx;
+  const otherTargetSides: AffixSide[] = [];
+  for (const ot of otherTargets) {
+    const o = computeCraftOdds({
+      pool: input.pool,
+      ilvl: input.ilvl,
+      target: ot,
+      lever: "exalt",
+      existingGroups: fracInfo.blockedGroups,
+      openPrefixes: availP,
+      openSuffixes: availS,
+      skipWarnings: true,
+    });
+    if (o.matchedTiers[0]) otherTargetSides.push(o.matchedTiers[0].side);
+  }
+  const allOtherSuffix = otherTargetSides.length > 0 && otherTargetSides.every((s) => s === "suffix");
+  const allOtherPrefix = otherTargetSides.length > 0 && otherTargetSides.every((s) => s === "prefix");
+  const useDextral = allOtherPrefix
+    ? true
+    : allOtherSuffix
+      ? false
+      : prices.dextralCrystallisationEx <= prices.sinistralCrystallisationEx;
+  const crystalCost = useDextral ? prices.dextralCrystallisationEx : prices.sinistralCrystallisationEx;
+  const crystalOmenName = useDextral ? "Omen of Dextral Crystallisation" : "Omen of Sinistral Crystallisation";
+
+  const steps: CraftPlanStepExtended[] = [];
+  let rollingCost = prices.baseEx;
+  let stepNum = 1;
+  let cumulativeProb = 1;
+
+  if (otherTargets.length > 0) {
+    let baseHitProb = 1;
+    for (const ot of otherTargets) {
+      const o = computeCraftOdds({
+        pool: input.pool,
+        ilvl: input.ilvl,
+        target: ot,
+        lever: "exalt",
+        existingGroups: fracInfo.blockedGroups,
+        openPrefixes: availP,
+        openSuffixes: availS,
+        skipWarnings: true,
+      });
+      if (o.hitProbability <= 0) return null;
+      baseHitProb *= o.hitProbability;
+    }
+    const clampedBaseProb = Math.max(1e-6, Math.min(1, baseHitProb));
+    const tryCost = isFracturedStart
+      ? prices.exaltEx
+      : prices.transmuteEx + prices.regalEx + Math.max(0, otherTargets.length - 1) * prices.exaltEx;
+    const expectedBaseRoll = tryCost / clampedBaseProb;
+    rollingCost += expectedBaseRoll;
+    cumulativeProb *= clampedBaseProb;
+    const baseAction = isFracturedStart
+      ? "Exalted Orb"
+      : "Orb of Transmutation -> Regal Orb";
+    const matchedResEss = otherTargets.map(resolveBudgetResistanceGreaterEssence).find(Boolean) ?? null;
+    steps.push({
+      step: stepNum++,
+      action: baseAction,
+      hit_prob: Math.round(clampedBaseProb * 10000) / 10000,
+      expected_attempts: Math.round((1 / clampedBaseProb) * 10) / 10,
+      cost_exalted: Math.round(tryCost * 10) / 10,
+      expected_step_cost_ex: Math.round(expectedBaseRoll * 10) / 10,
+      target: otherTargets.join(" + "),
+      notes: matchedResEss
+        ? `Roll ${otherTargets.join(" + ")} on ilvl ${input.ilvl} boots (community budget rc-15 alternative: apply ${matchedResEss} to guarantee the resistance, noting reports that Sanguar Thread overwrites the Greater Essence level requirement on ilvl <= 35 bases).`
+        : `Roll ${otherTargets.join(" + ")} on ilvl ${input.ilvl} boots before applying Essence of Hysteria + Sanguar Thread.`,
+      recovery: {
+        onHit: `Proceed to step ${stepNum} with ${otherTargets.join(" + ")} on a Rare ilvl ${input.ilvl} base`,
+        onMiss: `Pick up another cheap ilvl <= 35 boots base (e.g. Act 3 vendor) and re-roll (default prices.baseEx=${Math.round(prices.baseEx)} ex is counted once; override prices.baseEx for vendor bases)`,
+        bailoutNote: "Keep base cost low (Act 3 vendor / leveling ilvl 33-35 boots).",
+      },
+    });
+  } else if (!isFracturedStart) {
+    const setupCost = prices.transmuteEx + prices.regalEx;
+    rollingCost += setupCost;
+    steps.push({
+      step: stepNum++,
+      action: "Orb of Transmutation -> Regal Orb",
+      hit_prob: 1,
+      expected_attempts: 1,
+      cost_exalted: Math.round(setupCost * 10) / 10,
+      expected_step_cost_ex: Math.round(setupCost * 10) / 10,
+      notes: `Prepare a Rare ilvl ${input.ilvl} boots base with at least 2 modifiers before Essence of Hysteria.`,
+      recovery: {
+        onHit: `Proceed to step ${stepNum}`,
+        onMiss: "Deterministic rarity upgrade.",
+        bailoutNote: "Low-cost setup step.",
+      },
+    });
+  }
+
+  const hysteriaStepCost = hysteriaPrice + crystalCost;
+  rollingCost += hysteriaStepCost;
+  steps.push({
+    step: stepNum++,
+    action: `${crystalOmenName} + Essence of Hysteria`,
+    hit_prob: 1,
+    expected_attempts: 1,
+    cost_exalted: Math.round(hysteriaStepCost * 10) / 10,
+    expected_step_cost_ex: Math.round(hysteriaStepCost * 10) / 10,
+    target: "30% increased Movement Speed",
+    notes: `Guarantees 30% increased Movement Speed (prefix, T2) on Rare Boots; pair with Omen of Sinistral Crystallisation (removes unwanted prefix) or Omen of Dextral Crystallisation (removes unwanted suffix) so your resistance stays safe.`,
+    price_breakdown: {
+      essence_of_hysteria_ex: Math.round(hysteriaPrice * 10) / 10,
+      crystallisation_omen_ex: Math.round(crystalCost * 10) / 10,
+    },
+    recovery: {
+      onHit: `Proceed to step ${stepNum} to upgrade 30% increased Movement Speed -> 35% increased Movement Speed with Sanguar Thread`,
+      onMiss: "Deterministic mod replacement (verify the unwanted mod side matches your Crystallisation omen).",
+      bailoutNote: "Ensure at least one unwanted modifier exists on the omen-targeted side.",
+    },
+  });
+
+  rollingCost += upgradingCost;
+  steps.push({
+    step: stepNum++,
+    action: "Sanguar Thread",
+    hit_prob: 1,
+    expected_attempts: 1,
+    cost_exalted: Math.round(upgradingCost * 10) / 10,
+    expected_step_cost_ex: Math.round(upgradingCost * 10) / 10,
+    target: msTarget,
+    notes: `At Varric's Reforging Bench (ilvl <= 35 Armour/Belts only; renamed from Crimson Leather in PoE 2 1.0.0c), apply Sanguar Thread to upgrade 30% increased Movement Speed (T2) by +1 tier to 35% increased Movement Speed (T1) without randomizing mods, fracturing, or changing rarity.`,
+    price_breakdown: {
+      sanguar_thread_ex: Math.round(upgradingCost * 10) / 10,
+    },
+    recovery: {
+      onHit: "35% increased Movement Speed achieved on ilvl <= 35 boots — optionally finish quality or fracture before endgame crafting.",
+      onMiss: "Deterministic +1 tier upgrade on the chosen non-fractured, non-Desecrated modifier.",
+      bailoutNote: "Confirm item level is 35 or lower (Sanguar Thread is blocked above ilvl 35).",
+    },
+  });
+
+  const expected = Math.round(rollingCost * 10) / 10;
+  const spread = Math.max(5, Math.round((expected - (hysteriaStepCost + upgradingCost)) * 10) / 10);
+  const p10 = Math.round(Math.max(hysteriaStepCost + upgradingCost, expected - spread * 0.6) * 10) / 10;
+  const p50 = expected;
+  const p80 = Math.round((expected + spread * 0.7) * 10) / 10;
+  const p95 = Math.round((expected + spread * 1.6) * 10) / 10;
+  const bailout = buy !== null ? Math.round(Math.min(p80, buy * 0.85) * 10) / 10 : p80;
+  const verdict: CraftPlanResult["trade_vs_craft"] =
+    buy === null
+      ? "UNPRICED"
+      : expected <= buy * 0.85
+        ? "CRAFT"
+        : expected >= buy * 1.15
+          ? "BUY"
+          : "BORDERLINE";
+
+  const slotCapacity = buildSlotCapacity({
+    maxP,
+    maxS,
+    maxCraftedMods,
+    fracP: fracInfo.fracP,
+    fracS: fracInfo.fracS,
+    targetP: countActiveP + 1,
+    targetS: countActiveS,
+  });
+
+  const resistanceNotes = otherTargets
+    .map((ot) => ({ ot, ess: resolveBudgetResistanceGreaterEssence(ot) }))
+    .filter((x): x is { ot: string; ess: string } => Boolean(x.ess));
+
+  const resEssNote = resistanceNotes.length > 0
+    ? ` Community rc-15 variant: start with an Act 3 vendor ilvl 33-35 boots base, apply ${resistanceNotes[0]!.ess} for "${resistanceNotes[0]!.ot}", then Sanguar Thread — players report Sanguar Thread overwrites Greater Essence level requirements on ilvl <= 35 bases (unverified exact patch edge cases; confirm in-game).`
+    : "";
+
+  return {
+    base: input.pool.itemClass,
+    ilvl: input.ilvl,
+    targets: input.targets,
+    reachable: true,
+    starting_rarity: isFracturedStart ? "rare" : "normal",
+    recommended_strategy: steps.map((s) => s.action).join(" -> "),
+    steps,
+    expected_cost_exalted: expected,
+    p10_exalted: p10,
+    p50_exalted: p50,
+    p80_exalted: p80,
+    p95_exalted: p95,
+    buy_exalted: buy,
+    bailout_exalted: bailout,
+    trade_vs_craft: verdict,
+    sims,
+    provenance: "exile-mcp Sanguar Thread ilvl <= 35 deterministic path (community-estimate weights & provisional prices)",
+    prices_used: {
+      ...pricesUsed,
+      upgradingForgemarkEx: prices.upgradingForgemarkEx,
+    },
+    solver: "heuristic",
+    mechanics_used: ["sanguar_upgrade", "essence_rare_replace", "omen_crystallisation"],
+    ...(fracInfo.resolved.length > 0
+      ? { fractured_mods_applied: formatFracturedApplied(fracInfo.resolved, input.targets) }
+      : {}),
+    slot_capacity: slotCapacity,
+    provisional_notes: [
+      `Budget ilvl <= 35 Sanguar Thread path: 35% increased Movement Speed normally requires ilvl 82+ to roll naturally, but Sanguar Thread (Upgrading Forgemark for Armour/Belts, ilvl <= 35; renamed from Crimson Leather in PoE 2 1.0.0c) upgrades Essence of Hysteria's 30% increased Movement Speed (T2) by +1 tier to 35% at Varric's Reforging Bench.${resEssNote}`,
+      `Sanguar Thread cost (${Math.round(upgradingCost)} ex) and Essence of Hysteria cost (${Math.round(hysteriaPrice)} ex) use bundled/caller estimates unless overridden via prices.upgradingForgemarkEx / prices.essencePrices.`,
+      `Note: cumulative base-rolling probability for non-MS target(s) is ~${(cumulativeProb * 100).toFixed(2)}% per try.`,
+    ],
+    validation: { verdict: "valid", blocked: 0, unrecognized: 0 },
+  };
+}
+
+function applyBuyVsCraftVerdict(result: CraftPlanResultExtended, buy: number | null): CraftPlanResultExtended {
+  if (buy === null || !Number.isFinite(buy) || buy <= 0) return result;
+  const roundedBuy = Math.round(buy * 10) / 10;
+
+  if (result.reachable === false) {
+    const note = `Buy instead of craft: target combination is unreachable on this base/ilvl — buy a finished item for ${roundedBuy} ex on Trade2.`;
+    return {
+      ...result,
+      trade_vs_craft: "BUY",
+      recommendation: "buy",
+      shouldBuy: true,
+      buy_instead_of_craft: {
+        verdict: "buy_instead_of_craft",
+        recommendation: "buy",
+        shouldBuy: true,
+        craft_ev_exalted: null,
+        buy_exalted: roundedBuy,
+        savings_exalted: null,
+        cost_ratio: null,
+        note,
+      },
+      provisional_notes: [note, ...(result.provisional_notes ?? [])],
+    };
+  }
+
+  const expected = result.expected_cost_exalted;
+  if (typeof expected !== "number" || !Number.isFinite(expected)) return result;
+
+  if (expected >= roundedBuy * 1.15) {
+    const costRatio = Math.round((expected / roundedBuy) * 10) / 10;
+    const savings = Math.round((expected - roundedBuy) * 10) / 10;
+    const note = `Buy instead of craft: finished market price (${roundedBuy} ex) is ${costRatio}x cheaper than expected crafting EV (${expected} ex, saving ~${savings} ex). Mid-tier items are usually cheaper to buy outright on Trade2 than to craft from scratch.`;
+    const alreadyPrefixed = /^BUY INSTEAD OF CRAFT/i.test(result.recommended_strategy);
+    return {
+      ...result,
+      trade_vs_craft: "BUY",
+      recommendation: "buy",
+      shouldBuy: true,
+      buy_instead_of_craft: {
+        verdict: "buy_instead_of_craft",
+        recommendation: "buy",
+        shouldBuy: true,
+        craft_ev_exalted: expected,
+        buy_exalted: roundedBuy,
+        savings_exalted: savings,
+        cost_ratio: costRatio,
+        note,
+      },
+      recommended_strategy: alreadyPrefixed
+        ? result.recommended_strategy
+        : `BUY INSTEAD OF CRAFT (${roundedBuy} ex market vs ~${expected} ex craft EV, ${costRatio}x cheaper to buy). If self-crafting anyway: ${result.recommended_strategy}`,
+      provisional_notes: [note, ...(result.provisional_notes ?? [])],
+    };
+  }
+
+  if (expected <= roundedBuy * 0.85) {
+    const costRatio = Math.round((expected / roundedBuy) * 100) / 100;
+    const savings = Math.round((roundedBuy - expected) * 10) / 10;
+    const note = `Craft beats buying: expected crafting EV (${expected} ex) is cheaper than market buy price (${roundedBuy} ex, saving ~${savings} ex). Stop and reassess if spend crosses bailout (${result.bailout_exalted} ex).`;
+    return {
+      ...result,
+      trade_vs_craft: "CRAFT",
+      recommendation: "craft",
+      shouldBuy: false,
+      buy_instead_of_craft: {
+        verdict: "craft",
+        recommendation: "craft",
+        shouldBuy: false,
+        craft_ev_exalted: expected,
+        buy_exalted: roundedBuy,
+        savings_exalted: savings,
+        cost_ratio: costRatio,
+        note,
+      },
+    };
+  }
+
+  const costRatio = Math.round((expected / roundedBuy) * 100) / 100;
+  const note = `Borderline buy vs craft: expected crafting EV (${expected} ex) is within 15% of market buy price (${roundedBuy} ex). Buying avoids crafting variance (p80 = ${result.p80_exalted} ex).`;
+  return {
+    ...result,
+    trade_vs_craft: "BORDERLINE",
+    recommendation: "borderline",
+    shouldBuy: false,
+    buy_instead_of_craft: {
+      verdict: "borderline",
+      recommendation: "borderline",
+      shouldBuy: false,
+      craft_ev_exalted: expected,
+      buy_exalted: roundedBuy,
+      savings_exalted: Math.round((roundedBuy - expected) * 10) / 10,
+      cost_ratio: costRatio,
+      note,
+    },
+  };
+}
 
 function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExtended {
   const { resolved: prices, pricesUsed, catalystPrices, essencePrices } = mergeCraftPrices(input.prices);
@@ -807,6 +1198,44 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
   }
 
   if (unreachableTargets.length > 0) {
+    const sanguarPlan =
+      slotOverflowTargets.length === 0
+        ? tryBuildSanguarBudget35MsBootsPlan({
+            input,
+            unreachableTargets,
+            activeTargets,
+            fracInfo,
+            maxP,
+            maxS,
+            maxCraftedMods,
+            availP,
+            availS,
+            countActiveP,
+            countActiveS,
+            craftedOnlyCount,
+            prices,
+            pricesUsed,
+            essencePrices,
+            buy,
+            sims,
+          })
+        : null;
+    if (sanguarPlan) return sanguarPlan;
+
+    if (
+      unreachableTargets.length === 1 &&
+      isBudget35MsBootsTarget(input.pool, input.ilvl, unreachableTargets[0]!.target) &&
+      (input.includeForgemarks === false || input.includeEssences === false)
+    ) {
+      const enriched = [
+        {
+          target: unreachableTargets[0]!.target,
+          reason: `${unreachableTargets[0]!.reason} Budget alternative: enable include_forgemarks: true and include_essences: true to use Sanguar Thread (renamed from Crimson Leather in PoE 2 1.0.0c, ilvl <= 35) to upgrade Essence of Hysteria's 30% increased Movement Speed to 35% at Varric's Reforging Bench.`,
+        },
+      ];
+      return makeUnreachable(enriched);
+    }
+
     return makeUnreachable(unreachableTargets);
   }
   if (slotOverflowTargets.length > 0) {
@@ -3020,10 +3449,13 @@ export function computeCraftPlan(input: CraftPlanExtendedInput): CraftPlanResult
     unverified.push("forgemark_lock_odds_unconfirmed");
   }
 
-  const out: CraftPlanResultExtended = { ...result, prices_unverified: pricesUnverified, unverified };
+  const out: CraftPlanResultExtended = applyBuyVsCraftVerdict(
+    { ...result, prices_unverified: pricesUnverified, unverified },
+    input.buy_exalted ?? null,
+  );
   if (pricesUnverified.length > 0) {
     out.provisional_notes = [
-      ...(result.provisional_notes ?? []),
+      ...(out.provisional_notes ?? []),
       `Unverified prices used: ${pricesUnverified.map((p) => `${p.key}=${p.value_ex} ex`).join(", ")}. Override via the prices argument for real market figures.`,
     ];
   }
