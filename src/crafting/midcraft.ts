@@ -8,6 +8,19 @@ import {
   findMatchingForgemarks,
 } from "../data/conquerors-1.0.js";
 import { ESSENCE_CATALOG_1_0, findMatchingEssences, normalizeEssenceItemClass } from "../data/essences-1.0.js";
+import { maxSocketsForClass } from "../data/itemClasses.js";
+import {
+  ALDUR_TRANSFORM_RUNES,
+  RUNE_INFLUENCE_SPECS,
+  STRUCTURAL_CRAFTING_RUNES,
+  activatePoolInfluences,
+  findAldurTransformForTarget,
+  getAldurEquivalentTargetQueries,
+  getRuneForInfluence,
+  inferRequiredRuneInfluencesForTargets,
+  type AldurTransformSpec,
+  type RuneInfluenceName,
+} from "./craftingRunes.js";
 import {
   ABYSSAL_LINEAGE_OMEN_SPECS,
   EXCLUSIVE_MOD_FAMILIES,
@@ -572,11 +585,15 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     DEFAULT_EXTENDED_CRAFT_PRICES.omenOfLightEx,
   );
   const item = parsePoe2Item(input.item_text);
-  let maxP = input.pool.maxPrefixes ?? 3;
-  let maxS = input.pool.maxSuffixes ?? 3;
+  const rawPool = input.pool;
+  const activeInfluences: RuneInfluenceName[] = item.activeInfluences ?? [];
+  const pool = activatePoolInfluences(rawPool, activeInfluences);
+  let maxP = pool.maxPrefixes ?? 3;
+  let maxS = pool.maxSuffixes ?? 3;
   let prefixCapDelta = 0;
   let suffixCapDelta = 0;
   let sawSuffixCapMod = false;
+  let sawSerleCapLine = false;
   const capModifierLines = [
     ...item.implicits,
     ...(item.runes ?? []),
@@ -590,6 +607,9 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       suffixCapDelta += delta;
       maxS = Math.max(0, maxS + delta);
       sawSuffixCapMod = true;
+      if (delta > 0 && /suffix\s+modifier\s+allowed/i.test(line)) {
+        sawSerleCapLine = true;
+      }
     }
     const preM = line.match(PREFIX_CAP_RE);
     if (preM) {
@@ -597,6 +617,11 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       prefixCapDelta += delta;
       maxP = Math.max(0, maxP + delta);
     }
+  }
+  if (item.serleTriumph && !sawSerleCapLine) {
+    suffixCapDelta += 1;
+    maxS = Math.max(0, maxS + 1);
+    sawSuffixCapMod = true;
   }
   if (!sawSuffixCapMod && item.implicits.length === 0 && /\bdistorted\s+amulet\b/i.test(item.baseType)) {
     suffixCapDelta -= 1;
@@ -652,9 +677,9 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     const lines = entries.map((e) => e.line);
     const hint = entries.find((e) => e.hint)?.hint;
     const matched =
-      matchHybridModLinesToTier(lines, input.pool.tiers, { side: hint?.side, tierNum: hint?.tier }) ??
-      matchHybridModLinesToTier(lines, input.pool.tiers, { ignoreRanges: true, side: hint?.side, tierNum: hint?.tier }) ??
-      matchModLineToTier(lines[0]!, input.pool.tiers) ??
+      matchHybridModLinesToTier(lines, pool.tiers, { side: hint?.side, tierNum: hint?.tier }) ??
+      matchHybridModLinesToTier(lines, pool.tiers, { ignoreRanges: true, side: hint?.side, tierNum: hint?.tier }) ??
+      matchModLineToTier(lines[0]!, pool.tiers) ??
       null;
     prepared.push({
       order: entries[0]!.index,
@@ -684,7 +709,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     if (bucket.length < 2) continue;
     const hybridMatches = findHybridModMatches(
       bucket.map((e) => ({ line: e.line, sideHint: e.hint?.side, tierHint: e.hint?.tier })),
-      input.pool.tiers,
+      pool.tiers,
     );
     for (const match of hybridMatches) {
       const matchedEntries = match.indices.map((i) => bucket[i]!).sort((a, b) => a.index - b.index);
@@ -708,7 +733,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   // 3. Remaining single-line affixes
   for (const entry of rawEntries) {
     if (consumedIndices.has(entry.index)) continue;
-    const matched = matchModLineToTier(entry.line, input.pool.tiers) ?? null;
+    const matched = matchModLineToTier(entry.line, pool.tiers) ?? null;
     prepared.push({
       order: entry.index,
       line: entry.line,
@@ -728,7 +753,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   const existingGroups: string[] = [];
   const existingFamiliesSet = new Set<string>();
   const analyzed: AnalyzedAffix[] = [];
-  const itemClassHint = item.itemClass ?? input.pool.itemClass;
+  const itemClassHint = item.itemClass ?? pool.itemClass;
 
   // Two-pass side assignment: count all confirmed/heuristic sides first so truly unknown mods
   // never push a 3-prefix item to 4P+2S or produce a false open_suffixes count on a 6/6 item.
@@ -877,8 +902,8 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
 
   strategic_notes.push(
     ...collectPoe2100CraftWarnings({
-      itemClass: item.itemClass ?? input.pool.itemClass,
-      poolItemClass: input.pool.itemClass,
+      itemClass: item.itemClass ?? pool.itemClass,
+      poolItemClass: pool.itemClass,
       baseType: item.baseType,
       ilvl: item.ilvl,
       hasFractured: item.fractured || (item.fracturedMods?.length ?? 0) > 0,
@@ -889,7 +914,65 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     }),
   );
 
-  const itemClassForEssence = item.itemClass ?? input.pool.itemClass;
+  const itemClassForEssence = item.itemClass ?? pool.itemClass;
+
+  // Crafting-modifying rune status notes & Runeforged influence analysis
+  if (activeInfluences.length > 0) {
+    const infDesc = activeInfluences
+      .map((inf) => {
+        const spec = getRuneForInfluence(inf);
+        return spec ? `${spec.runeName} (${inf})` : inf;
+      })
+      .join(", ");
+    strategic_notes.push(
+      `Active Runeforged Influence: ${infDesc} — permanently socket-bound (Limited to: 1), weighted ${activeInfluences.join("/")} modifiers are included in the active roll pool.`,
+    );
+  }
+  if (item.serleTriumph) {
+    strategic_notes.push(
+      `Serle's Triumph active (Socket-bound, Limited to: 1): +1 Suffix Modifier allowed (effective suffix cap ${maxS}).`,
+    );
+  }
+  if (item.cadiganEpiphany) {
+    strategic_notes.push(
+      `Cadigan's Epiphany active (Gloves, Socket-bound, Limited to: 1): destroys all Augment Sockets to create a Jewel Socket — no further Runes or Soul Cores can be socketed.`,
+    );
+  } else if (/\bgloves?\b/i.test(itemClassForEssence) && input.targets.some((t) => /jewel\s+socket|cadigan/i.test(t))) {
+    strategic_notes.push(
+      `Cadigan's Epiphany Note (Gloves, Socket-bound, Limited to: 1): creates a Jewel Socket by destroying all Augment Sockets — socket any needed Runeforged or crafting runes elsewhere (cannot hold Runes afterward).`,
+    );
+  }
+  if (item.detectedCraftingRunes?.includes("Masterwork Rune")) {
+    strategic_notes.push(`Masterwork Rune detected: upgrades a socketed Rune in place.`);
+  }
+  if (item.aldurRune) {
+    strategic_notes.push(
+      `${item.aldurRune} active (Socket-bound): already transforms matching elemental modifiers on this item.`,
+    );
+  }
+
+  // Only treat a missing target as requiring a Runeforged influence rune if it has NO eligible
+  // Base, Desecrated, or Bloodforged tier in rawPool (otherwise e.g. Amanamu Desecrated
+  // "#% increased Elemental Damage" on Wands gets shadowed by Destruction's "...Modifier magnitudes").
+  const nonRunePoolTargets = missing_targets.filter((mt) => {
+    const hasNonRuneTier = rawPool.tiers.some(
+      (t) =>
+        (!t.influence ||
+          t.influence === "Base" ||
+          t.influence === "Desecrated" ||
+          t.influence.toLowerCase() === "bloodforged") &&
+        t.weight > 0 &&
+        t.ilvl <= item.ilvl &&
+        matchesTargetMod(t, mt),
+    );
+    return !hasNonRuneTier;
+  });
+  const runeAnalysis = inferRequiredRuneInfluencesForTargets(rawPool, nonRunePoolTargets, item.ilvl);
+  const activeInfLower = new Set<string>(activeInfluences.map((inf) => inf.toLowerCase()));
+  const missingInfluences = runeAnalysis.requiredInfluences.filter((inf) => !activeInfLower.has(inf.toLowerCase()));
+  const missingInfluenceRunes = missingInfluences
+    .map((inf) => getRuneForInfluence(inf))
+    .filter((s): s is NonNullable<typeof s> => s !== null);
 
   if (item.corrupted || item.sanctified || item.mirrored) {
     const lockReason = item.sanctified
@@ -897,6 +980,12 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       : item.mirrored
         ? "Item is Mirrored"
         : "Item is Corrupted";
+    if (missingInfluenceRunes.length > 0) {
+      const runeList = missingInfluenceRunes.map((r) => `${r.runeName} (${r.influence})`).join(", ");
+      strategic_notes.push(
+        `Cannot unlock Runeforged influence mod(s): requires ${runeList}, which cannot be socketed on this ${lockReason.replace(/^Item is /, "")} base.`,
+      );
+    }
     return {
       item,
       open_prefixes,
@@ -1010,7 +1099,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   // Estimate rarity-based replacement cost for endgame chase/T1 affixes (e.g. 35% MS = ~0.88% on i82 boots != 64 ex!)
   let chaseReplacementEx = 0;
   if (item.ilvl >= 65 && chaseKeeperCount >= 1) {
-    const baseTiers = input.pool.tiers.filter((t) => t.ilvl <= item.ilvl && (t.weight ?? 0) > 1 && t.influence !== "Desecrated");
+    const baseTiers = pool.tiers.filter((t) => t.ilvl <= item.ilvl && (t.weight ?? 0) > 1 && t.influence !== "Desecrated");
     const totalPWeight = baseTiers.filter((t) => t.side === "prefix").reduce((s, t) => s + (t.weight ?? 0), 0);
     const totalSWeight = baseTiers.filter((t) => t.side === "suffix").reduce((s, t) => s + (t.weight ?? 0), 0);
     let combinedRollProb = 1;
@@ -1179,10 +1268,213 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     };
   }
 
+  // Socket availability for socket-bound crafting runes (Runeforged influence runes & Aldur transform runes)
+  const canonClassForSockets = normalizeEssenceItemClass(itemClassForEssence);
+  const maxSocketsForItem = maxSocketsForClass(canonClassForSockets, itemClassForEssence);
+  const occupiedBoundRunes = (item.detectedCraftingRunes ?? []).filter(
+    (name) =>
+      RUNE_INFLUENCE_SPECS.some((s) => s.runeName === name && s.socketBound) ||
+      ALDUR_TRANSFORM_RUNES.some((s) => s.runeName === name && s.socketBound) ||
+      STRUCTURAL_CRAFTING_RUNES.some((s) => s.runeName === name && s.socketBound),
+  ).length;
+  const freeNonLockedSockets = Math.max(0, (item.sockets ?? 0) - occupiedBoundRunes);
+  const canAddSocketViaArtificer =
+    !item.cadiganEpiphany && maxSocketsForItem !== null && (item.sockets ?? 0) < maxSocketsForItem;
+  const hasUsableSocketForRune = !item.cadiganEpiphany && (freeNonLockedSockets > 0 || canAddSocketViaArtificer);
+  const artificerOrbEx = resolveOptionalPrice(
+    input.prices,
+    pricesUsed,
+    prices,
+    ["artificerEx", "artificersOrbEx", "artificer_orb", "artificer"],
+    2,
+  );
+
+  // Detect deterministic Aldur element-transform finisher on Weapons / Caster items
+  // (e.g. Fire Wand with existing T1 Cold Spell Skills -> Passion of Aldur).
+  // Runs BEFORE exclusiveBlockedTargets so mutual exclusion (IncreaseSocketedGemLevel) doesn't block it!
+  interface MatchedAldurFinisher {
+    aldur: AldurTransformSpec;
+    target: string;
+    matchedMod: AnalyzedAffix;
+    otherElemMods: AnalyzedAffix[];
+    costEx: number;
+    needsArtificer: boolean;
+  }
+  let matchedAldurFinisher: MatchedAldurFinisher | null = null;
+  const aldurBypassedTargets = new Set<string>();
+  for (const mt of missing_targets) {
+    const aldur = findAldurTransformForTarget(itemClassForEssence, mt);
+    if (!aldur) continue;
+    const eqQueries = getAldurEquivalentTargetQueries(mt, aldur);
+    if (eqQueries.length === 0) continue;
+    const eqCandidates = analyzed.filter((a) => {
+      const modTier = a.tier?.tier ?? a.hintTier;
+      const isHighTier = modTier == null || modTier <= 2;
+      if (!isHighTier) return false;
+      return eqQueries.some((eq) => {
+        if (matchesAffixPattern(a, eq)) return true;
+        // Handle short/numeric target phrasing like "+5 to Level of all Fire Spell Skills" vs "+5 to Level of all Cold Spell Skills"
+        const eqNorm = eq.toLowerCase().replace(/^t\d+(?:-t?\d+)?\s+/i, "").trim();
+        const lineNorm = a.line.toLowerCase().trim();
+        if (lineNorm === eqNorm) return true;
+        const eqElemTokens = eqNorm
+          .split(/\s+/)
+          .filter((w) => w.length >= 3 && !/^(all|the|and|with|for|level)$/i.test(w));
+        return eqElemTokens.length >= 2 && eqElemTokens.every((w) => lineNorm.includes(w));
+      });
+    });
+    if (eqCandidates.length === 0) continue;
+    const matchedMod = eqCandidates[0]!;
+    const srcElemRe = new RegExp(`\\b(?:${aldur.sourceElements.join("|")})\\b`, "i");
+    const otherElemMods = analyzed.filter((a) => a !== matchedMod && srcElemRe.test(a.line));
+    if (item.aldurRune) {
+      strategic_notes.push(
+        `Aldur Transform Note: Item already has ${item.aldurRune} socketed; cannot apply ${aldur.runeName} to convert "${matchedMod.line}" for "${mt}".`,
+      );
+      continue;
+    }
+    if (!hasUsableSocketForRune) {
+      strategic_notes.push(
+        `Aldur Transform Blocked: "${matchedMod.line}" could convert into "${mt}" via ${aldur.runeName}, but this base has no open non-locked augment socket (socket-bound rune occupies the socket${item.cadiganEpiphany ? " or Cadigan's Epiphany destroyed all augment sockets" : ""}).`,
+      );
+      continue;
+    }
+    const aldurSnake = aldur.runeName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const aldurCostBase = resolveOptionalPrice(
+      input.prices,
+      pricesUsed,
+      prices,
+      [aldurSnake, aldur.runeName],
+      aldur.fallbackPriceEx,
+    );
+    const needsArtificer = freeNonLockedSockets === 0 && canAddSocketViaArtificer;
+    const costEx = aldurCostBase + (needsArtificer ? artificerOrbEx : 0);
+    matchedAldurFinisher = {
+      aldur,
+      target: mt,
+      matchedMod,
+      otherElemMods,
+      costEx,
+      needsArtificer,
+    };
+    aldurBypassedTargets.add(mt);
+    const srcLabel = aldur.sourceElements.map((e) => e[0]!.toUpperCase() + e.slice(1)).join(" & ");
+    const targetElemLabel = aldur.targetElement[0]!.toUpperCase() + aldur.targetElement.slice(1);
+    const otherWarn =
+      otherElemMods.length > 0
+        ? ` WARNING — will ALSO transform: ${otherElemMods.map((m) => `"${m.line}"`).join(", ")}.`
+        : "";
+    strategic_notes.push(
+      `Aldur Transform Finisher (${aldur.runeName}): Item has "${matchedMod.line}" — socketing ${aldur.runeName} deterministically transforms ALL ${srcLabel} modifiers on the item into equivalent ${targetElemLabel} modifiers (Socket-bound, consumes 1 augment socket).${otherWarn}`,
+    );
+    break;
+  }
+
+  // Handle Runeforged influence prerequisites for missing targets (before ilvl-lock / slot checks)
+  if (missingInfluenceRunes.length > 0 || runeAnalysis.notes.some((n) => n.includes("Runeforged influence"))) {
+    for (const conflict of runeAnalysis.conflicts) {
+      strategic_notes.push(`Runeforged Conflict: ${conflict}`);
+    }
+    const slotCompatible = !runeAnalysis.conflicts.some((c) => c.includes("is not compatible with item class"));
+    const multipleConflicting =
+      runeAnalysis.requiredInfluences.length > 1 && (maxSocketsForItem ?? 0) <= 1;
+    const canUnlockMissingInfluence =
+      slotCompatible && !multipleConflicting && hasUsableSocketForRune;
+
+    if (missingInfluenceRunes.length > 0 && !canUnlockMissingInfluence) {
+      const runeList = missingInfluenceRunes.map((r) => `${r.runeName} (${r.influence})`).join(", ");
+      const blockReason = !slotCompatible
+        ? `item class "${itemClassForEssence}" is incompatible with ${runeList}`
+        : item.cadiganEpiphany
+          ? "Cadigan's Epiphany destroyed all Augment Sockets on this item"
+          : multipleConflicting
+            ? `multiple Runeforged influence runes required (${runeList}) on a ${maxSocketsForItem ?? 1}-socket item`
+            : "no open/replaceable non-locked augment socket remains on this base";
+      strategic_notes.push(
+        `Cannot unlock Runeforged influence modifier(s): requires ${runeList}, but ${blockReason}.`,
+      );
+      const nextTargetReq = runeAnalysis.targetToInfluence[missing_targets[0]!];
+      if (nextTargetReq && !activeInfLower.has(nextTargetReq.toLowerCase())) {
+        return {
+          item,
+          open_prefixes,
+          open_suffixes,
+          rare_open_prefixes: rareOpenP,
+          rare_open_suffixes: rareOpenS,
+          matched_targets,
+          missing_targets,
+          recommended_action: `Cannot unlock "${missing_targets[0]}" (${nextTargetReq}) on this base: requires ${runeList}, but ${blockReason}.`,
+          collateral_risk: "None (influence modifier cannot be unlocked on this base)",
+          next_step_hit_prob: 0,
+          expected_remaining_exalted: 0,
+          bailout_exalted: input.ssf ? null : (input.buy_exalted ?? null),
+          whittling_target,
+          classified_mods,
+          strategic_notes,
+          alternatives: [],
+          provenance: MIDCRAFT_PROVENANCE,
+        };
+      }
+    } else if (missingInfluenceRunes.length > 0 && canUnlockMissingInfluence) {
+      const primaryRune = missingInfluenceRunes[0]!;
+      const needsArtificer = freeNonLockedSockets === 0 && canAddSocketViaArtificer;
+      const runeSnake = primaryRune.runeName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      const runeCostBase = resolveOptionalPrice(
+        input.prices,
+        pricesUsed,
+        prices,
+        [runeSnake, primaryRune.runeName],
+        primaryRune.fallbackPriceEx,
+      );
+      const runeCostEx = runeCostBase + (needsArtificer ? artificerOrbEx : 0);
+      const socketPrefix = needsArtificer ? "Artificer's Orb -> " : "";
+      const prereqAction = `${socketPrefix}Socket ${primaryRune.runeName} (${primaryRune.influence})`;
+      strategic_notes.push(
+        `Runeforged Prerequisite: Socket ${primaryRune.runeName} (${primaryRune.influence}) BEFORE further Exalting/Chaosing to unlock ${primaryRune.influence} modifiers (permanently socket-bound, Limited to: 1, consumes 1 augment socket${needsArtificer ? "; add 1 socket via Artificer's Orb first" : ""}).`,
+      );
+      const reqTargetForPrimary = missing_targets.find(
+        (mt) => runeAnalysis.targetToInfluence[mt] === primaryRune.influence,
+      );
+      if (reqTargetForPrimary && runeAnalysis.targetToInfluence[missing_targets[0]!] === primaryRune.influence && !matchedAldurFinisher) {
+        return {
+          item,
+          open_prefixes,
+          open_suffixes,
+          rare_open_prefixes: rareOpenP,
+          rare_open_suffixes: rareOpenS,
+          matched_targets,
+          missing_targets,
+          recommended_action: `${prereqAction} BEFORE further Exalting/Chaosing to unlock "${reqTargetForPrimary}" (permanently socket-bound, Limited to: 1, consumes 1 augment socket).`,
+          collateral_risk: `Socket-bound (permanently occupies 1 augment socket, Limited to: 1 — unlocks ${primaryRune.influence} pool; add Quality/other prep safely beforehand)`,
+          next_step_hit_prob: 1,
+          expected_remaining_exalted: runeCostEx,
+          bailout_exalted: input.ssf ? null : (input.buy_exalted ?? null),
+          whittling_target,
+          classified_mods,
+          strategic_notes,
+          alternatives: [
+            {
+              action: prereqAction,
+              hit_prob: 1,
+              cost_exalted: runeCostEx,
+              risk: `Socket-bound (Limited to: 1, consumes 1 augment socket; required to unlock ${primaryRune.influence} modifiers)`,
+            },
+          ],
+          provenance: MIDCRAFT_PROVENANCE,
+        };
+      }
+    } else {
+      for (const note of runeAnalysis.notes) {
+        if (note.includes("above ilvl")) strategic_notes.push(note);
+      }
+    }
+  }
+
   // Check whether any missing target is strictly ilvl-locked across the full pool
   const ilvlLockedTargets: Array<{ target: string; requiredIlvl: number }> = [];
   for (const t of missing_targets) {
-    const allMatching = input.pool.tiers.filter((tier) => matchesTargetMod(tier, t));
+    if (aldurBypassedTargets.has(t)) continue;
+    const allMatching = pool.tiers.filter((tier) => matchesTargetMod(tier, t));
     if (allMatching.length > 0 && allMatching.every((tier) => tier.ilvl > item.ilvl)) {
       const requiredIlvl = Math.min(...allMatching.map((tier) => tier.ilvl));
       ilvlLockedTargets.push({ target: t, requiredIlvl });
@@ -1218,7 +1510,8 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   // Check whether any missing target is blocked by a mutually exclusive mod family already kept on the item (#94)
   const exclusiveBlockedTargets: Array<{ target: string; family: string; existingLine: string }> = [];
   for (const t of missing_targets) {
-    const allMatching = input.pool.tiers.filter((tier) => matchesTargetMod(tier, t));
+    if (aldurBypassedTargets.has(t)) continue;
+    const allMatching = pool.tiers.filter((tier) => matchesTargetMod(tier, t));
     if (allMatching.length === 0) continue;
     const tierExclFams = allMatching.map((tier) =>
       (tier.families ?? []).map((f) => f.toLowerCase()).filter((f) => EXCLUSIVE_MOD_FAMILIES.has(f)),
@@ -1275,7 +1568,9 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   let reqPrefixTargets = 0;
   let reqSuffixTargets = 0;
   for (const t of missing_targets) {
-    const tiers = input.pool.tiers.filter((tier) => matchesTargetMod(tier, t));
+    if (aldurBypassedTargets.has(t)) continue;
+    let tiers = pool.tiers.filter((tier) => matchesTargetMod(tier, t));
+    if (tiers.length === 0) tiers = rawPool.tiers.filter((tier) => matchesTargetMod(tier, t));
     const sideHint =
       tiers.length === 0 ? (inferEssenceSide(t, itemClassForEssence) ?? inferSideHeuristic(t, itemClassForEssence)) : null;
     const canP = tiers.length > 0 ? tiers.some((tier) => tier.side === "prefix") : sideHint === "prefix" || sideHint === null;
@@ -1370,8 +1665,8 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   }
 
   const nextTarget = missing_targets[0]!;
-  const nextTargetMatchingTiers = input.pool.tiers.filter((t) => matchesTargetMod(t, nextTarget));
-  const isJewelry = /ring|amulet|belt/i.test(input.pool.itemClass);
+  const nextTargetMatchingTiers = pool.tiers.filter((t) => matchesTargetMod(t, nextTarget));
+  const isJewelry = /ring|amulet|belt/i.test(pool.itemClass);
 
   // Flux resistance-swap tip & candidate when item has an unwanted Elemental Resistance and a missing target wants a different swappable resistance
   const FLUX_BY_RES_ELEMENT: Record<
@@ -1499,9 +1794,11 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
 
   // Track crafted modifiers & Astrid's Creativity (Socket-bound: Limited to 1, raises cap to 2, cannot be overwritten while 2 crafted mods exist)
   const usedCrafted = item.craftedMods?.length ?? 0;
-  const hasAstridCreativity = [...(item.runes ?? []), ...item.explicits].some(
-    (l) => /can have 1 additional crafted modifier/i.test(l) || /astrid/i.test(l),
-  );
+  const hasAstridCreativity =
+    Boolean(item.astridCreativity) ||
+    [...(item.runes ?? []), ...item.explicits].some(
+      (l) => /can have 1 additional crafted modifier/i.test(l) || /astrid/i.test(l),
+    );
   const maxCraftedMods = hasAstridCreativity ? 2 : 1;
   const canAddCraftedMod = usedCrafted < maxCraftedMods;
   if (!item.corrupted && !item.sanctified && !item.mirrored) {
@@ -1590,6 +1887,51 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
   const ultraTightCampaignBudget =
     !item.fractured && prices.baseEx <= 2 && budgetLimit !== null && budgetLimit <= 5;
   const alternatives: ScoredAlternative[] = [];
+  if (matchedAldurFinisher) {
+    const srcLabel = matchedAldurFinisher.aldur.sourceElements
+      .map((e) => e[0]!.toUpperCase() + e.slice(1))
+      .join(" & ");
+    const targetElemLabel =
+      matchedAldurFinisher.aldur.targetElement[0]!.toUpperCase() +
+      matchedAldurFinisher.aldur.targetElement.slice(1);
+    const socketPrefix = matchedAldurFinisher.needsArtificer ? "Artificer's Orb -> " : "";
+    const otherWarn =
+      matchedAldurFinisher.otherElemMods.length > 0
+        ? `; also transforms ${matchedAldurFinisher.otherElemMods.map((m) => `"${m.line}"`).join(", ")}`
+        : "";
+    alternatives.push({
+      action: `${socketPrefix}Socket ${matchedAldurFinisher.aldur.runeName} (transforms "${matchedAldurFinisher.matchedMod.line}" & ALL ${srcLabel} mods -> ${targetElemLabel})`,
+      hit_prob: 1,
+      cost_exalted: matchedAldurFinisher.costEx,
+      risk: `Socket-bound (permanently occupies 1 augment socket; transforms ALL ${srcLabel} modifiers on the item into equivalent ${targetElemLabel} modifiers${otherWarn})`,
+      targetLabel: matchedAldurFinisher.target,
+      recommendedText: `${socketPrefix}Socket ${matchedAldurFinisher.aldur.runeName} for "${matchedAldurFinisher.target}" (100% deterministic Aldur transform of "${matchedAldurFinisher.matchedMod.line}"; socket-bound, transforms ALL ${srcLabel} modifiers on the item${otherWarn}).`,
+    });
+  }
+  if (missingInfluenceRunes.length > 0 && hasUsableSocketForRune) {
+    const slotCompatible = !runeAnalysis.conflicts.some((c) => c.includes("is not compatible with item class"));
+    const multipleConflicting =
+      runeAnalysis.requiredInfluences.length > 1 && (maxSocketsForItem ?? 0) <= 1;
+    if (slotCompatible && !multipleConflicting) {
+      for (const rSpec of missingInfluenceRunes) {
+        const needsArtificer = freeNonLockedSockets === 0 && canAddSocketViaArtificer;
+        const rSnake = rSpec.runeName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+        const rCost =
+          resolveOptionalPrice(input.prices, pricesUsed, prices, [rSnake, rSpec.runeName], rSpec.fallbackPriceEx) +
+          (needsArtificer ? artificerOrbEx : 0);
+        const socketPrefix = needsArtificer ? "Artificer's Orb -> " : "";
+        const reqTarget = missing_targets.find((mt) => runeAnalysis.targetToInfluence[mt] === rSpec.influence);
+        if (reqTarget && reqTarget !== missing_targets[0]) {
+          alternatives.push({
+            action: `${socketPrefix}Socket ${rSpec.runeName} (${rSpec.influence})`,
+            hit_prob: 1,
+            cost_exalted: rCost,
+            risk: `Socket-bound (Limited to: 1, consumes 1 augment socket; required BEFORE Exalting/Chaosing for "${reqTarget}")`,
+          });
+        }
+      }
+    }
+  }
   if (fluxSwapCandidate) {
     alternatives.push(fluxSwapCandidate);
   }
@@ -1604,6 +1946,8 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     if (a.hit_prob <= 0) return -1;
     // Omen of Light cleanup on junk desecrated mod is a 100% deterministic setup move
     if (a.action.startsWith("Omen of Light")) return 10;
+    // Deterministic Aldur element-transform finisher converts an existing high-tier off-element mod in place
+    if (/Socket\s+(?:Passion|Breath|Ire|Betrayal)\s+of\s+Aldur\b/i.test(a.action)) return 9;
     // Protective Fracturing Orb setup move does not directly roll missing targets; keep it ranked below active target moves
     if (a.action.startsWith("Fracturing Orb")) {
       return 1e-9 * (a.hit_prob / Math.max(1, a.cost_exalted));
@@ -1655,7 +1999,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     );
 
     const transmute = computeCraftOdds({
-      pool: input.pool,
+      pool: pool,
       ilvl: item.ilvl,
       target: nextTarget,
       lever: "transmute",
@@ -1673,7 +2017,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     });
 
     const greaterTransmute = computeCraftOdds({
-      pool: input.pool,
+      pool: pool,
       ilvl: item.ilvl,
       target: nextTarget,
       lever: "transmute_greater",
@@ -1693,7 +2037,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     }
 
     const perfectTransmute = computeCraftOdds({
-      pool: input.pool,
+      pool: pool,
       ilvl: item.ilvl,
       target: nextTarget,
       lever: "transmute_perfect",
@@ -1713,7 +2057,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     }
 
     const alchSingle = computeCraftOdds({
-      pool: input.pool,
+      pool: pool,
       ilvl: item.ilvl,
       target: nextTarget,
       lever: "alchemy",
@@ -1734,7 +2078,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     const essMatch = findMatchingEssences({
       itemClass: itemClassForEssence,
       target: nextTarget,
-      pool: input.pool,
+      pool: pool,
       mechanisms: ["magic_to_rare"],
     });
     const legalExactEss = essMatch.exactMatches.filter((m) => {
@@ -1742,7 +2086,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         m.rule.side === "prefix" ? rareOpenP > 0 : m.rule.side === "suffix" ? rareOpenS > 0 : rareOpenP > 0 || rareOpenS > 0;
       if (!sideOk) return false;
       if (m.essence.family === "Infinite") {
-        return resolveInfiniteEssenceHitProb(input.pool, nextTarget, m.essence.name).hitProb > 0;
+        return resolveInfiniteEssenceHitProb(pool, nextTarget, m.essence.name).hitProb > 0;
       }
       return true;
     });
@@ -1751,7 +2095,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       const essCost = hasPriceOverride ? prices.greaterEssenceEx : 5;
       const infRes =
         bestEss.essence.family === "Infinite"
-          ? resolveInfiniteEssenceHitProb(input.pool, nextTarget, bestEss.essence.name)
+          ? resolveInfiniteEssenceHitProb(pool, nextTarget, bestEss.essence.name)
           : { hitProb: 1, spawnableAttrs: [], requestedAttrs: [] };
       alternatives.push({
         action: `Orb of Transmutation -> ${bestEss.essence.name} (guarantees "${bestEss.rule.modText}" on ${bestEss.canonicalClass})`,
@@ -1797,7 +2141,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       );
 
       const aug = computeCraftOdds({
-        pool: input.pool,
+        pool: pool,
         ilvl: item.ilvl,
         target: nextTarget,
         lever: "augment",
@@ -1815,7 +2159,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       });
 
       const greaterAug = computeCraftOdds({
-        pool: input.pool,
+        pool: pool,
         ilvl: item.ilvl,
         target: nextTarget,
         lever: "augment_greater",
@@ -1835,7 +2179,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       }
 
       const perfectAug = computeCraftOdds({
-        pool: input.pool,
+        pool: pool,
         ilvl: item.ilvl,
         target: nextTarget,
         lever: "augment_perfect",
@@ -1876,7 +2220,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     let prevUnomenedProb = -1;
     for (const rl of regalLevers) {
       const rOdds = computeCraftOdds({
-        pool: input.pool,
+        pool: pool,
         ilvl: item.ilvl,
         target: nextTarget,
         lever: rl.lever,
@@ -1904,7 +2248,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     let essMatch = findMatchingEssences({
       itemClass: itemClassForEssence,
       target: nextTarget,
-      pool: input.pool,
+      pool: pool,
       mechanisms: ["magic_to_rare"],
     });
     let essTargetLabel = nextTarget;
@@ -1914,7 +2258,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         const candidateMatch = findMatchingEssences({
           itemClass: itemClassForEssence,
           target: altTarget,
-          pool: input.pool,
+          pool: pool,
           mechanisms: ["magic_to_rare"],
         });
         if (candidateMatch.exactMatches.length > 0) {
@@ -1929,7 +2273,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         m.rule.side === "prefix" ? rareOpenP > 0 : m.rule.side === "suffix" ? rareOpenS > 0 : rareOpenP > 0 || rareOpenS > 0;
       if (!sideOk) return false;
       if (m.essence.family === "Infinite") {
-        return resolveInfiniteEssenceHitProb(input.pool, essTargetLabel, m.essence.name).hitProb > 0;
+        return resolveInfiniteEssenceHitProb(pool, essTargetLabel, m.essence.name).hitProb > 0;
       }
       return true;
     });
@@ -1945,7 +2289,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       const essCost = hasPriceOverride ? prices.greaterEssenceEx : prices.greaterEssenceEx;
       const infRes =
         bestEss.essence.family === "Infinite"
-          ? resolveInfiniteEssenceHitProb(input.pool, essTargetLabel, bestEss.essence.name)
+          ? resolveInfiniteEssenceHitProb(pool, essTargetLabel, bestEss.essence.name)
           : { hitProb: 1, spawnableAttrs: [], requestedAttrs: [] };
       alternatives.push({
         action: `${bestEss.essence.name} (upgrade Magic to Rare with guaranteed "${bestEss.rule.modText}" for "${essTargetLabel}")`,
@@ -1976,7 +2320,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       );
     }
   } else {
-    const targetMatchingTiers = input.pool.tiers.filter((t) => matchesTargetMod(t, nextTarget));
+    const targetMatchingTiers = pool.tiers.filter((t) => matchesTargetMod(t, nextTarget));
     const heuristicTargetSide =
       targetMatchingTiers.length === 0
         ? (inferEssenceSide(nextTarget, itemClassForEssence) ?? inferSideHeuristic(nextTarget, itemClassForEssence))
@@ -2032,7 +2376,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
 
     if (!targetSideFull && (open_prefixes > 0 || open_suffixes > 0)) {
       const plain = computeCraftOdds({
-        pool: input.pool,
+        pool: pool,
         ilvl: item.ilvl,
         target: nextTarget,
         lever: "exalt",
@@ -2055,7 +2399,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       }
 
       const greater = computeCraftOdds({
-        pool: input.pool,
+        pool: pool,
         ilvl: item.ilvl,
         target: nextTarget,
         lever: "exalt_greater",
@@ -2076,7 +2420,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       }
 
       const perfect = computeCraftOdds({
-        pool: input.pool,
+        pool: pool,
         ilvl: item.ilvl,
         target: nextTarget,
         lever: "exalt_perfect",
@@ -2129,7 +2473,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         ];
         for (const variant of greaterExaltVariants) {
           const doubleOdds = computeCraftOdds({
-            pool: input.pool,
+            pool: pool,
             ilvl: item.ilvl,
             target: nextTarget,
             lever: variant.lever,
@@ -2157,7 +2501,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       let sinPerfectProb = 0;
       if (open_prefixes > 0) {
         const sinPlain = computeCraftOdds({
-          pool: input.pool,
+          pool: pool,
           ilvl: item.ilvl,
           target: nextTarget,
           lever: "exalt",
@@ -2180,7 +2524,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         }
 
         const sinGreater = computeCraftOdds({
-          pool: input.pool,
+          pool: pool,
           ilvl: item.ilvl,
           target: nextTarget,
           lever: "exalt_greater",
@@ -2203,7 +2547,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         }
 
         const sinPerfect = computeCraftOdds({
-          pool: input.pool,
+          pool: pool,
           ilvl: item.ilvl,
           target: nextTarget,
           lever: "exalt_perfect",
@@ -2231,7 +2575,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       let dexPerfectProb = 0;
       if (open_suffixes > 0) {
         const dexPlain = computeCraftOdds({
-          pool: input.pool,
+          pool: pool,
           ilvl: item.ilvl,
           target: nextTarget,
           lever: "exalt",
@@ -2254,7 +2598,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         }
 
         const dexGreater = computeCraftOdds({
-          pool: input.pool,
+          pool: pool,
           ilvl: item.ilvl,
           target: nextTarget,
           lever: "exalt_greater",
@@ -2277,7 +2621,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         }
 
         const dexPerfect = computeCraftOdds({
-          pool: input.pool,
+          pool: pool,
           ilvl: item.ilvl,
           target: nextTarget,
           lever: "exalt_perfect",
@@ -2377,7 +2721,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           let firstWarning: string | undefined;
           for (const tier of catalystExaltTiers) {
             const catOdds = computeCraftOdds({
-              pool: input.pool,
+              pool: pool,
               ilvl: item.ilvl,
               target: nextTarget,
               lever: tier.lever,
@@ -2422,7 +2766,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           let bestAutoProb = 0;
           for (const tier of catalystExaltTiers) {
             const bestCat = findBestCatalystForTarget({
-              pool: input.pool,
+              pool: pool,
               ilvl: item.ilvl,
               target: nextTarget,
               lever: tier.lever,
@@ -2493,7 +2837,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         const lightUndoCost = Math.round(omenOfLightEx + prices.annulEx);
 
         const des = computeCraftOdds({
-          pool: input.pool,
+          pool: pool,
           ilvl: item.ilvl,
           target: nextTarget,
           lever: "desecrate",
@@ -2544,7 +2888,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
 
           if (open_prefixes > 0 && open_suffixes > 0) {
             const sinDes = computeCraftOdds({
-              pool: input.pool,
+              pool: pool,
               ilvl: item.ilvl,
               target: nextTarget,
               lever: "desecrate",
@@ -2556,7 +2900,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
               skipWarnings: true,
             });
             const dexDes = computeCraftOdds({
-              pool: input.pool,
+              pool: pool,
               ilvl: item.ilvl,
               target: nextTarget,
               lever: "desecrate",
@@ -2604,7 +2948,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
 
           if (bestPreservedOdds.hitProbability > 0 && bestPreservedOdds.hitProbability < 1) {
             const echoDes = computeCraftOdds({
-              pool: input.pool,
+              pool: pool,
               ilvl: item.ilvl,
               target: nextTarget,
               lever: "desecrate",
@@ -2627,7 +2971,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
           }
 
           const ancDes = computeCraftOdds({
-            pool: input.pool,
+            pool: pool,
             ilvl: item.ilvl,
             target: nextTarget,
             lever: "ancient_bone",
@@ -2662,14 +3006,14 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             }
             let emittedAny = false;
             for (const lichSpec of ABYSSAL_LICH_OMENS) {
-              const lichTiers = input.pool.tiers.filter(
+              const lichTiers = pool.tiers.filter(
                 (t) => t.influence === "Desecrated" && resolveTierAbyssalLineage(t) === lichSpec.lineage,
               );
               const matchedLich = lichTiers.filter((t) => matchesTargetMod(t, nextTarget));
               if (matchedLich.length === 0) continue;
               const lichOmens = sideOmen ? [sideOmen, lichSpec.omenKey] : [lichSpec.omenKey];
               const lichOdds = computeCraftOdds({
-                pool: input.pool,
+                pool: pool,
                 ilvl: item.ilvl,
                 target: nextTarget,
                 lever: "desecrate",
@@ -2755,7 +3099,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             : "suffix"
           : null;
       const whittle = computeCraftOdds({
-        pool: input.pool,
+        pool: pool,
         ilvl: item.ilvl,
         target: nextTarget,
         lever: "chaos_greater",
@@ -2851,7 +3195,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         let sawEstimatedDesecrate = false;
 
         const saveDes = computeCraftOdds({
-          pool: input.pool,
+          pool: pool,
           ilvl: item.ilvl,
           target: nextTarget,
           lever: "desecrate",
@@ -2879,7 +3223,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         if (nonFracturedP.length > 0 && junkP.length > 0) {
           const sinSafeRate = junkP.length / nonFracturedP.length;
           const sinSaveDes = computeCraftOdds({
-            pool: input.pool,
+            pool: pool,
             ilvl: item.ilvl,
             target: nextTarget,
             lever: "desecrate",
@@ -2908,7 +3252,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         if (nonFracturedS.length > 0 && junkS.length > 0) {
           const dexSafeRate = junkS.length / nonFracturedS.length;
           const dexSaveDes = computeCraftOdds({
-            pool: input.pool,
+            pool: pool,
             ilvl: item.ilvl,
             target: nextTarget,
             lever: "desecrate",
@@ -2936,7 +3280,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
 
         if (isAbyssalLineageOmenEligibleClass(itemClassForEssence) && (boneSpec.kind === "jawbone" || boneSpec.kind === "collarbone")) {
           for (const lichSpec of ABYSSAL_LICH_OMENS) {
-            const lichTiers = input.pool.tiers.filter(
+            const lichTiers = pool.tiers.filter(
               (t) => t.influence === "Desecrated" && resolveTierAbyssalLineage(t) === lichSpec.lineage,
             );
             const matchedLich = lichTiers.filter((t) => matchesTargetMod(t, nextTarget));
@@ -2962,7 +3306,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
                   : randomSafeRate;
             if (sideSafeRate <= 0) continue;
             const lichSaveOdds = computeCraftOdds({
-              pool: input.pool,
+              pool: pool,
               ilvl: item.ilvl,
               target: nextTarget,
               lever: "desecrate",
@@ -3053,7 +3397,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
             }
           });
           const draw = computeCraftOdds({
-            pool: input.pool,
+            pool: pool,
             ilvl: item.ilvl,
             target: nextTarget,
             lever,
@@ -3119,7 +3463,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
       const bestFm = legalForgemarks[0];
       if (bestFm && nonDesecratedJunkCount > 0) {
         const fmOdds = computeCraftOdds({
-          pool: input.pool,
+          pool: pool,
           ilvl: item.ilvl,
           target: nextTarget,
           lever: bestFm.name,
@@ -3159,7 +3503,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         const bestBv = legalBloodvials[0];
         if (bestBv && junkS.length > 0) {
           const bvOdds = computeCraftOdds({
-            pool: input.pool,
+            pool: pool,
             ilvl: item.ilvl,
             target: nextTarget,
             lever: bestBv.name,
@@ -3210,7 +3554,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
         250,
       );
       const putreDes = computeCraftOdds({
-        pool: input.pool,
+        pool: pool,
         ilvl: item.ilvl,
         target: nextTarget,
         lever: "desecrate",
@@ -3273,7 +3617,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     const essRareMatch = findMatchingEssences({
       itemClass: itemClassForEssence,
       target: nextTarget,
-      pool: input.pool,
+      pool: pool,
       mechanisms: ["rare_replace", "rare_replace_fractured"],
     });
     if (essRareMatch.exactMatches.length > 0 && removableTotal > 0) {
@@ -3588,7 +3932,7 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     if (chosenSide) {
       const oppositeSide: AffixSide = chosenSide === "suffix" ? "prefix" : "suffix";
       const oppositeDesTarget = missing_targets.find((mt) => {
-        const tiers = input.pool.tiers.filter((t) => matchesTargetMod(t, mt));
+        const tiers = pool.tiers.filter((t) => matchesTargetMod(t, mt));
         return tiers.length > 0 && tiers.every((t) => t.influence === "Desecrated") && tiers.every((t) => t.side === oppositeSide);
       });
       if (oppositeDesTarget) {

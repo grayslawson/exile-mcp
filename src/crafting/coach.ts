@@ -6,6 +6,7 @@ import {
   type PriceProvenance,
 } from "./branchingGuide.js";
 import { adviseMidCraft } from "./midcraft.js";
+import { activatePoolInfluences } from "./craftingRunes.js";
 import { computeCraftOdds, type CraftOddsResultWithDetails } from "./odds.js";
 import { parsePoe2Item } from "./parser.js";
 import { FORGEMARK_OR_BLOODMARK_MOD_RE, itemStateFromText, validateCraftStep, type StepRisk } from "./validate.js";
@@ -135,11 +136,12 @@ export function runCraftCoach(input: CraftCoachInput): CraftCoachResult {
   let odds: CraftCoachResult["odds"] = null;
   const top = advice.missing_targets[0];
   if (top) {
+    const oddsPool = activatePoolInfluences(pool, parsed.activeInfluences ?? []);
     const run = (lever: string) => {
       try {
         return {
           value: computeCraftOdds({
-            pool,
+            pool: oddsPool,
             ilvl: parsed.ilvl || 82,
             target: top,
             lever,

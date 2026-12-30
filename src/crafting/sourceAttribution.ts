@@ -2,6 +2,7 @@ import { ESSENCE_CATALOG_1_0, normalizeEssenceItemClass } from "../data/essences
 import { matchBloodforgedKnownMod } from "../data/conquerors-1.0.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import type { AffixSide, ModPoolSpec, ModTierSpec, ParsedPoe2Item } from "../types.js";
+import { detectCraftingRunesOnItem, getRuneForInfluence, isRuneInfluence } from "./craftingRunes.js";
 import { matchModLineToTier, matchesModTemplate } from "./parser.js";
 
 export type ModSourceKind =
@@ -9,6 +10,7 @@ export type ModSourceKind =
   | "fractured"
   | "desecrated"
   | "rune"
+  | "runeforged"
   | "bonded"
   | "corrupted"
   | "sanctified"
@@ -62,6 +64,7 @@ export interface ItemModSourceAttribution {
     hasDesecrated: boolean;
     hasFractured: boolean;
     hasRunes: boolean;
+    hasRuneforged: boolean;
     hasBonded: boolean;
     hasBloodforged: boolean;
   };
@@ -254,13 +257,47 @@ export function attributeItemModSources(
       sourceKind = "desecrated";
     } else if (sourceKind === "explicit" && matchedTier?.influence?.toLowerCase() === "bloodforged") {
       sourceKind = "bloodforged";
+    } else if (sourceKind === "explicit" && isRuneInfluence(matchedTier?.influence)) {
+      sourceKind = "runeforged";
     } else if (sourceKind === "explicit" && matchBloodforgedKnownMod(cleanForTier)) {
       sourceKind = "bloodforged";
     }
 
     const candidates: CandidateCraftSource[] = [];
     if (sourceKind === "rune") {
-      candidates.push({ kind: "rune", name: "Socketed Rune / Soul Core", deterministic: true });
+      const detected = detectCraftingRunesOnItem([cleanForTier]);
+      if (detected.influenceRunes.length > 0) {
+        for (const r of detected.influenceRunes) {
+          candidates.push({
+            kind: "rune",
+            name: `${r.runeName} (${r.influence})`,
+            deterministic: true,
+            note: `Socket-bound (limit 1); ${r.modText}`,
+          });
+        }
+      } else if (detected.aldurRunes.length > 0 || detected.structuralRunes.length > 0) {
+        for (const r of [...detected.aldurRunes, ...detected.structuralRunes]) {
+          candidates.push({
+            kind: "rune",
+            name: r.runeName,
+            deterministic: true,
+            note: r.modText,
+          });
+        }
+      } else {
+        candidates.push({ kind: "rune", name: "Socketed Rune / Soul Core", deterministic: true });
+      }
+    } else if (sourceKind === "runeforged") {
+      const runeSpec = matchedTier?.influence ? getRuneForInfluence(matchedTier.influence) : null;
+      if (runeSpec) {
+        candidates.push({
+          kind: "rune",
+          name: `${runeSpec.runeName} (${runeSpec.influence})`,
+          minModLevel: matchedTier?.ilvl ?? 0,
+          note: `Unlocks ${runeSpec.influence} modifier pool (socket-bound, limit 1; rolled via orbs/essences while socketed)`,
+        });
+      }
+      candidates.push(...buildOrbCandidatesForTier(matchedTier));
     } else if (sourceKind === "bonded") {
       candidates.push({ kind: "bonded", name: "Bonded modifier (PoE2 1.0)", deterministic: true });
     } else if (sourceKind === "corrupted") {
@@ -276,6 +313,17 @@ export function attributeItemModSources(
         candidates.push({ kind: "unknown", name: "Base-type implicit" });
       }
     } else if (sourceKind === "fractured") {
+      if (isRuneInfluence(matchedTier?.influence)) {
+        const runeSpec = getRuneForInfluence(matchedTier!.influence);
+        if (runeSpec) {
+          candidates.push({
+            kind: "rune",
+            name: `${runeSpec.runeName} (${runeSpec.influence})`,
+            minModLevel: matchedTier?.ilvl ?? 0,
+            note: `Unlocks ${runeSpec.influence} modifier pool (socket-bound, limit 1)`,
+          });
+        }
+      }
       candidates.push(
         ...findEssenceCandidatesForLine(cleanForTier, canonicalClass, { onlyFracturedEssences: true }),
       );
@@ -343,6 +391,7 @@ export function attributeItemModSources(
       hasDesecrated: mods.some((m) => m.sourceKind === "desecrated"),
       hasFractured: mods.some((m) => m.sourceKind === "fractured"),
       hasRunes: mods.some((m) => m.sourceKind === "rune"),
+      hasRuneforged: mods.some((m) => m.sourceKind === "runeforged"),
       hasBonded: mods.some((m) => m.sourceKind === "bonded"),
       hasBloodforged: mods.some((m) => m.sourceKind === "bloodforged"),
     },
