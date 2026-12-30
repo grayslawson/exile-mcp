@@ -16,6 +16,34 @@ const fmt = (n: number): string => n.toLocaleString("en-US");
 const pct = (r: number[]): string =>
   `fire ${r[0]}%, cold ${r[1]}%, lightning ${r[2]}%, chaos ${r[3]}%`;
 
+const POB_UNIQUE_META_LINE_RE =
+  /^(?:Allow Duplicate Variants|Base Type Id|Variant|Version|Has Alt Variant(?: Two| Three)?|Selected (?:Alt )?Variant(?: Two| Three| Group)?|Selected Version|League|Source|Crafted|Requires Level|LevelReq|Implicits):/i;
+const POB_INLINE_TAG_PREFIX_RE = /^(?:\{(?:variant|tags|range):[^}]*\}\s*)+/i;
+const POB_IMPLICITS_COUNT_RE = /^Implicits:\s*(\d+)\s*$/i;
+
+function buildUniqueRules(u: EntitiesPack10["uniques"][number]): string[] {
+  const rules: string[] = [];
+  let implicitCount = u.i;
+  let seenNonMeta = 0;
+  for (const line of u.m) {
+    const cleaned = line.replace(POB_INLINE_TAG_PREFIX_RE, "").trim();
+    if (!cleaned) continue;
+    const implMatch = POB_IMPLICITS_COUNT_RE.exec(cleaned);
+    if (implMatch) {
+      if (u.i === 0) {
+        implicitCount = Number.parseInt(implMatch[1]!, 10);
+        seenNonMeta = 0;
+      }
+      continue;
+    }
+    if (POB_UNIQUE_META_LINE_RE.test(cleaned)) continue;
+    const isImplicit = seenNonMeta < implicitCount;
+    seenNonMeta++;
+    rules.push(isImplicit ? `Implicit: ${cleaned}` : cleaned);
+  }
+  return rules;
+}
+
 /**
  * Builds search entries from the generated pack. Hand-written entries take precedence only when a
  * hand-written entry has an exact normalized `topic` match, an exact `id` match, or explicitly lists
@@ -87,7 +115,7 @@ export function buildGeneratedEntries(
   for (const u of pack.uniques) {
     if (isSuppressed("unique", u.n, u.n)) continue;
     const id = uid("unique", u.n);
-    const rules = u.m.map((m, i) => (i < u.i ? `Implicit: ${m}` : m));
+    const rules = buildUniqueRules(u);
     const baseId = u.b ? baseIdByName.get(u.b) : undefined;
     if (u.b && baseId) {
       let list = uniquesByBase.get(baseId);
