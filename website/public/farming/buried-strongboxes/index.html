@@ -610,8 +610,12 @@
         </div>
       </details>
 
+      <div class="callout" style="margin:1.1rem 0;border-left:3px solid var(--gold);background:rgba(214,173,96,0.08);padding:0.85rem 1.05rem;border-radius:0 8px 8px 0;font-size:0.88rem;color:#e6dfd1;">
+        <strong>Patch 1.0.1 Strongbox Synergy — <code>Anoint in Blood</code> &amp; Sanguar Essences:</strong> The unique Irradiated Tablet <code>Anoint in Blood</code> (3 uses, <em>cannot be applied to Hunting Grounds</em>) makes Strongboxes summon <strong>Bloodbound Rare monsters</strong> and adds <strong>2 Shrines to Romira</strong>. For natural <code>Bloodbound Feeder</code> / <code>Bat Idol</code> farming and the two new 1.0.1 Sanguar Essences, see the <a href="/farming/sanguar-hunting-grounds/" style="color:var(--gold-bright);">Sanguar Hunting Grounds &amp; Bat Idol Field Manual →</a>
+      </div>
+
       <p class="footnote">
-        <strong>Grounding &amp; Provenance:</strong> All item names verified against <code>data/live-catalog-1.0.json</code> (Conquerors of Wraeclast 1.0). Zero removed PoE 1 or EA items recommended. Player-natural currency notation (<code>div</code>, <code>ex</code>).
+        <strong>Grounding &amp; Provenance:</strong> Updated for Patch 1.0.1 (<em>Conquerors of Wraeclast</em>). Core item names verified against <code>data/live-catalog-1.0.json</code>; <code>Anoint in Blood</code>, <code>Essence of the Sanguar</code>, and <code>Bloodbound Essence</code> from Patch 1.0.1 notes and live community tracking. Zero removed PoE 1 or EA items recommended. Player-natural currency notation (<code>div</code>, <code>ex</code>).
       </p>
     </div>
   </section>
@@ -731,7 +735,9 @@
       { name: "Essence of Horror", trig: "Vaal Orb corruption", role: "Top-tier corrupted essence for endgame gear crafting.", tip: "Corrupt high-tier Researcher/Essence encounters whenever profitable." },
       { name: "Essence of Hysteria", trig: "Vaal Orb corruption", role: "High-demand corrupted essence with strong bulk liquidity.", tip: "Batch-sell in stacks via Currency Exchange or Trade2." },
       { name: "Essence of Insanity", trig: "Vaal Orb corruption", role: "Premium corrupted essence prized for specialty crafts.", tip: "Keep isolated in your dump tab with the regex below." },
-      { name: "Essence of Delirium", trig: "Vaal Orb corruption", role: "Strong secondary corrupted essence ceiling.", tip: "Do not vendor — always check live Trade2 spread before selling." }
+      { name: "Essence of Delirium", trig: "Vaal Orb corruption", role: "Strong secondary corrupted essence ceiling.", tip: "Do not vendor — always check live Trade2 spread before selling." },
+      { name: "Essence of the Sanguar", trig: "Patch 1.0.1 Sanguar / Crimson Wildwood", role: "Rare Caster Weapon essence — Empowered Spells inflict Corrupted Blood on Hit (20–30%).", tip: "Added in 1.0.1; verify live div price before corrupting or selling." },
+      { name: "Bloodbound Essence", trig: "Patch 1.0.1 Sanguar / Crimson Wildwood", role: "Rare Martial Weapon essence — Critical Hits inflict Corrupted Blood on Hit (21–27%).", tip: "Added in 1.0.1; high demand for crit martial bleed/CB setups." }
     ];
     function renderEssences() {
       const q = (document.getElementById("ess-search").value || "").trim().toLowerCase();
@@ -755,7 +761,7 @@
       { title: "Tablet Suffix: Buried Strongboxes", desc: "Highlights Precursor Tablets rolled with Buried Strongboxes.", rx: "buried strongbox" },
       { title: "Tablet Suffix: Azmeri Spirits", desc: "Highlights Precursor Tablets rolled with Azmeri Spirits.", rx: "azmeri spirit" },
       { title: "Combo: Either Suffix", desc: "Fast stash scan when bulk-rolling mixed tablets.", rx: "buried strongbox|azmeri spirit" },
-      { title: "Dump Tab: Keys & Corrupted Essences", desc: "Pulls Cryptic Key and all 4 corrupted essences in one paste.", rx: "cryptic key|essence of (horror|hysteria|insanity|delirium)" }
+      { title: "Dump Tab: Keys & Corrupted / Sanguar Essences", desc: "Pulls Cryptic Key, 4 corrupted essences, and 1.0.1 Sanguar essences in one paste.", rx: "cryptic key|essence of (horror|hysteria|insanity|delirium|the sanguar)|bloodbound essence" }
     ];
     document.getElementById("static-rx-cards").innerHTML = STATIC_RX.map(c => `
       <div class="panel" style="padding:1rem;">
