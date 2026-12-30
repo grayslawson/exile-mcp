@@ -54,7 +54,7 @@ describe("websiteGuides catalog & MCP integration", () => {
   it("matches every catalog slug against website/src/data/guides.ts (zero dead links) and stays glossary-clean", () => {
     const site = extractWebsiteGuideSlugs();
 
-    expect(FARMING_WEBSITE_GUIDES.length).toBeGreaterThanOrEqual(20);
+    expect(FARMING_WEBSITE_GUIDES.length).toBeGreaterThanOrEqual(21);
     for (const entry of FARMING_WEBSITE_GUIDES) {
       expect(site.farming.has(entry.slug), `missing farming slug on site: ${entry.slug}`).toBe(true);
       expect(checkPoe2Copy(entry.title).ok, `glossary issue in farming title "${entry.title}"`).toBe(true);
@@ -75,6 +75,8 @@ describe("websiteGuides catalog & MCP integration", () => {
 
   it("matches farming guides by slug, strategy id, mechanic, and keywords", () => {
     expect(matchFarmingWebsiteGuides("juiced-breach")[0]?.url).toBe("https://exilemcp.com/farming/juiced-breach/");
+    expect(matchFarmingWebsiteGuides("expedition-tablet-farming-irradiated")[0]?.url).toBe("https://exilemcp.com/farming/expedition-tablet-farming/");
+    expect(matchFarmingWebsiteGuides("expedition tablet farming")[0]?.url).toBe("https://exilemcp.com/farming/expedition-tablet-farming/");
     expect(matchFarmingWebsiteGuides("city-expedition-uncoveringexile")[0]?.slug).toBe("city-expedition");
     expect(matchFarmingWebsiteGuides("nuke-zone-expedition-fubgun")[0]?.url).toBe("https://exilemcp.com/farming/nuke-zone-expedition/");
     expect(matchFarmingWebsiteGuides("nuke zone expedition")[0]?.slug).toBe("nuke-zone-expedition");

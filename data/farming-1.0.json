@@ -931,6 +931,49 @@
       "tags": ["corrupted-nexus", "cleansed", "fracturing-orb", "doryani", "essences", "1.0.1"],
       "summary": "Core 1.0.1 progression and currency loop clearing Corrupted Nexuses (4+ mod rare gate) to farm Fracturing Orbs, ilvl 81/82 bases, and Corrupted Essences in Cleansed clusters.",
       "updatedAt": "2026-12-30T00:00:00Z"
+    },
+    {
+      "id": "expedition-tablet-farming-irradiated",
+      "title": "Expedition Tablet Farming & Crafting (3x Irradiated)",
+      "creator": "BawLoch (Maxroll)",
+      "source": "maxroll",
+      "url": "https://exilemcp.com/farming/expedition-tablet-farming/",
+      "videoUrl": null,
+      "patch": "1.0.1",
+      "provenance": "community_estimate",
+      "stage": "endgame",
+      "budget": "mid",
+      "atlasPointsNeeded": 75,
+      "master": "Jado",
+      "biomes": ["Ocean / Island Quadrant (Mountain Mastery + Cultivate the Sea)"],
+      "mechanics": ["Expedition", "Irradiated Tablets", "Tablets", "Cartographer's Strongboxes"],
+      "bestBuilds": ["Fast open-map mappers", "Any endgame build comfortable with T15 Corrupted maps"],
+      "estDivPerHour": "10 - 25+ div/hr (scales with live Expedition Tablet flip spreads and ex per div)",
+      "estDivPerHourLow": 10,
+      "estDivPerHourHigh": 25,
+      "entryCost": "Low-Medium (3x 2-mod Irradiated Tablets + T15 Corrupted Waystones)",
+      "profitDrivers": [
+        "3x Irradiated Tablets avoid the observed same-league drop penalty while stacking Waystone Qty (30-40%) and Effectiveness (10-15%)",
+        "Mountain Mastery + Cultivate the Sea (Mountain) yields +50-60% Tablet Quantity every map in the bottom-right Ocean/Island quadrant",
+        "4-step tablet crafting & flipping loop: Wisdom/Transmute/Aug -> Orb of Alchemy duds -> 3-to-1 Reforge -> Regal + Exalt hits"
+      ],
+      "requirements": [
+        "75-pt Core Atlas (Mountain Mastery, Nemesis Rising, The Journey Ahead, Precursor Influence, Archaeological Interest, Propagating Secrets, Adaptive Biology)",
+        "Expedition Tree (Cultivate the Sea set to Mountain, Expanding Territory -> Expeditions, Steady Development -> Explosives, Sown Seeds)",
+        "Jado with Partial Translations (unlock via Arbiter of Divinity before crafting) and Unexpected Missions",
+        "T15 Waystones exalted to 6 mods with regular ex (100%+ Waystone Drop Chance, 29-30%+ Effectiveness), then Vaal Orb corrupted"
+      ],
+      "tips": [
+        "Never slot Expedition Tablets to farm Expedition Tablets; run 3x Irradiated Tablets and skip Grand Expedition tiles in the Ocean biome.",
+        "Kill naturally spawned Ritual altar monsters without completing the Ritual; hit Temple Vaal Beacon chest + unique; open every Cartographer's Strongbox.",
+        "Frozen Boss bug warning: never detonate an Ice-Encased Expedition Boss as the very first explosive in a chain."
+      ],
+      "warnings": [
+        "Drop-penalty and Waystone-drop scaling mechanics are tagged [Community estimate]. Always check live Trade2 prices before bulk-buying tablets or rolling flips."
+      ],
+      "tags": ["expedition", "tablet-farming", "irradiated", "mountain-mastery", "cultivate-the-sea", "jado", "crafting", "1.0.1"],
+      "summary": "BawLoch's Patch 1.0.1 Expedition Tablet printer: 3x Irradiated Tablets, Mountain Mastery + Cultivate the Sea (+50-60% qty), Jado Partial Translations, and a 4-step crafting/flipping loop.",
+      "updatedAt": "2026-12-30T00:00:00Z"
     }
   ],
   "antiRecommendations": [

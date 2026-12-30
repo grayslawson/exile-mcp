@@ -53,6 +53,18 @@ export const FARMING_GUIDES: FarmingGuide[] = [
     tags: ['expedition', 'logbooks', 'verisium', 'juiced'],
   },
   {
+    slug: 'expedition-tablet-farming',
+    title: 'Expedition Tablet Farming & Crafting Guide',
+    subtitle: '3× Irradiated Tablet printer (avoiding same-league drop penalty), Waystone Drop Chance scaling, Mountain Mastery + Cultivate the Sea (+50–60% qty), Jado Partial Translations, 4-step crafting loop, mod evaluator, ROI calculator, and 0-FP regexes.',
+    mechanic: 'Expedition',
+    accent: 'jade',
+    patch: '1.0.1',
+    format: 'Interactive Field Manual',
+    updated: '2026-12-30',
+    highlights: ['Live Mod Evaluator', 'Tablet Printer ROI Calc', '4-Step Craft & 0-FP Regexes'],
+    tags: ['expedition', 'tablets', 'irradiated', 'mountain-mastery', 'cultivate-the-sea', 'jado', 'crafting', 'bawloch'],
+  },
+  {
     slug: 'nuke-zone-expedition',
     title: 'Nuke Zone Expedition Field Manual (100% More Effectiveness)',
     subtitle: 'Fubgun 1.0.1 #1 pick: permanent 100% more Effectiveness multiplier, Cleansed Nexus synergy, 3-tablet Expedition setup, Jado Partial Translations vs Doryani, and ×2 ROI calculator.',
