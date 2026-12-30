@@ -720,7 +720,7 @@
           "\\[\\]"
         ]
       },
-      "notes": "Honest miss check on gibberish query against poe2_search_knowledge."
+      "notes": "Honest miss check on gibberish query against knowledge search."
     },
     {
       "id": "s27",
@@ -959,7 +959,7 @@
           "at Object\\."
         ]
       },
-      "notes": "Adversarial ReDoS timing & crash resilience check on poe2_regex."
+      "notes": "Adversarial ReDoS timing & crash resilience check on stash regex compiler."
     },
     {
       "id": "s36",
@@ -1121,7 +1121,7 @@
       "pillar": "resilience_inputs",
       "difficulty": "core",
       "capability": "pob_whatif",
-      "prompt": "Run poe2_whatif on truncated malformed XML '<broken><unclosed'.",
+      "prompt": "Run a PoB2 what-if simulation on truncated malformed XML '<broken><unclosed'.",
       "input": {
         "code_or_xml": "<broken><unclosed",
         "changes": []
@@ -1144,7 +1144,7 @@
           "at Object\\."
         ]
       },
-      "notes": "Malformed XML crash resilience on poe2_whatif."
+      "notes": "Malformed XML crash resilience on what-if simulation."
     },
     {
       "id": "s42",
@@ -1173,7 +1173,7 @@
           "at Object\\."
         ]
       },
-      "notes": "Empty input resilience on poe2_filter_audit."
+      "notes": "Empty input resilience on loot filter validation."
     },
     {
       "id": "s43",

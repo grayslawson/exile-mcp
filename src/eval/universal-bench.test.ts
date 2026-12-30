@@ -61,12 +61,12 @@ function loadJson<T>(path: string): T {
 }
 
 describe("Universal benchmark suite JSON schemas", () => {
-  it("validates knowledge.json has 35 tool-agnostic tasks with valid regex rubrics", () => {
+  it("validates knowledge.json has 63 tool-agnostic tasks with valid regex rubrics", () => {
     const suite = loadJson<SuiteFile>(KNOWLEDGE_PATH);
     expect(suite.schema_version).toBe(1);
     expect(suite.suite_id).toBe("knowledge");
-    expect(suite.tasks).toHaveLength(35);
-    expect(suite.task_count).toBe(35);
+    expect(suite.tasks).toHaveLength(63);
+    expect(suite.task_count).toBe(63);
 
     const exileToolNames = Array.from(new Set(EXILE_MCP_TOOLS.map((t) => t.name)));
     const ids = new Set<string>();
@@ -96,12 +96,12 @@ describe("Universal benchmark suite JSON schemas", () => {
     }
   });
 
-  it("validates system.json has 25 tool-agnostic tasks with valid rubrics and fixtures", () => {
+  it("validates system.json has 48 tool-agnostic tasks with valid rubrics and fixtures", () => {
     const suite = loadJson<SuiteFile>(SYSTEM_PATH);
     expect(suite.schema_version).toBe(1);
     expect(suite.suite_id).toBe("system");
-    expect(suite.tasks).toHaveLength(25);
-    expect(suite.task_count).toBe(25);
+    expect(suite.tasks).toHaveLength(48);
+    expect(suite.task_count).toBe(48);
     expect(suite.fixtures).toBeDefined();
 
     const exileToolNames = Array.from(new Set(EXILE_MCP_TOOLS.map((t) => t.name)));
