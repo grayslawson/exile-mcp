@@ -320,12 +320,6 @@ function diagnoseUnreachableTarget(input: {
     return `Requires ilvl ${minReqIlvl}+ (item is ilvl ${ilvl}).`;
   }
 
-  // Check ilvl-blocked Runeforged influence tiers
-  const runeAnalysis = inferRequiredRuneInfluencesForTargets(pool, [target], ilvl);
-  if (runeAnalysis.notes.length > 0) {
-    return runeAnalysis.notes[0]!;
-  }
-
   // Check Desecrated-only pool
   const desecrateOdds = computeCraftOdds({ pool, ilvl, target, lever: "desecrate", skipWarnings: true });
   if (desecrateOdds.hitProbability > 0) {
@@ -340,8 +334,19 @@ function diagnoseUnreachableTarget(input: {
       return `Only guaranteed by Magic-only ${ex.essence.name} ("${ex.rule.modText}"), which cannot be applied to a fractured Rare item.`;
     }
     if (includeEssences === false) {
-      return `Essence-only modifier (${ex.essence.name} guarantees "${ex.rule.modText}"); enable include_essences: true to use it.`;
+      const runeAlt = inferRequiredRuneInfluencesForTargets(pool, [target], ilvl);
+      const runeHint =
+        runeAlt.requiredRunes.length > 0
+          ? ` Alternatively, socket ${runeAlt.requiredRunes[0]!.runeName} (active_influences: ["${runeAlt.requiredRunes[0]!.influence}"]).`
+          : "";
+      return `Essence-only modifier (${ex.essence.name} guarantees "${ex.rule.modText}"); enable include_essences: true to use it.${runeHint}`;
     }
+  }
+
+  // Check ilvl-blocked Runeforged influence tiers
+  const runeAnalysis = inferRequiredRuneInfluencesForTargets(pool, [target], ilvl);
+  if (runeAnalysis.notes.length > 0) {
+    return runeAnalysis.notes[0]!;
   }
 
   if (baseOdds.warnings && baseOdds.warnings.length > 0) {

@@ -803,7 +803,24 @@ export function resolvePlannerRuneInfluences(
   ilvl: number,
   explicitInfluences?: readonly string[],
 ): PlannerRuneInfluenceResolution {
-  const analysis = inferRequiredRuneInfluencesForTargets(pool, targets, ilvl);
+  // Never auto-socket a permanently socket-bound Runeforged influence rune for a target that
+  // already has a deterministic Essence guarantee (e.g. Body Armour "Hits against you have #% reduced
+  // Critical Damage Bonus" via Perfect Essence of Seeking). Explicit `activeInfluences` still applies.
+  const runeInferenceTargets = targets.filter((raw) => {
+    const target = raw.trim();
+    if (!target) return false;
+    const baseMatch = pool.tiers.some(
+      (t) =>
+        (!t.influence || t.influence === "Base") &&
+        t.weight > 0 &&
+        t.ilvl <= ilvl &&
+        matchesTargetMod(t, target),
+    );
+    if (baseMatch) return false;
+    const ess = findMatchingEssences({ itemClass: pool.itemClass, target, pool });
+    return ess.exactMatches.length === 0;
+  });
+  const analysis = inferRequiredRuneInfluencesForTargets(pool, runeInferenceTargets, ilvl);
   const activeSet = new Set<RuneInfluenceName>();
   for (const raw of explicitInfluences ?? []) {
     const lc = raw.trim().toLowerCase();
