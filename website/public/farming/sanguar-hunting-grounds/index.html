@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sanguar Hunting Grounds, Bat Idol &amp; Essences — PoE 2 1.0.1</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0.1) Sanguar Hunting Grounds field manual: Bloodbound Feeder &amp; Sanguar's Touch mechanics, Bat Idol drops (Boots &amp; Sceptre), Anoint in Blood Strongbox scaling, On the Wind Atlas keystone, Essence of the Sanguar &amp; Bloodbound Essence, interactive ROI calculator, and verified 0-FP regexes." />
+  <link rel="canonical" href="https://exilemcp.com/farming/sanguar-hunting-grounds/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="Sanguar Hunting Grounds, Bat Idol &amp; Essences — PoE 2 1.0.1" />
+  <meta property="og:description" content="Patch 1.0.1 Bloodbound Feeder, Sanguar's Touch, Bat Idol target farming, Anoint in Blood Strongbox setups, Sanguar Essences, interactive ROI calculator, and 0-FP regexes." />
+  <meta property="og:url" content="https://exilemcp.com/farming/sanguar-hunting-grounds/" />
+  <meta property="og:image" content="https://exilemcp.com/og-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Sanguar Hunting Grounds, Bat Idol &amp; Essences — PoE 2 1.0.1" />
+  <meta name="twitter:description" content="PoE 2 1.0.1 Bat Idol &amp; Sanguar Essence farming manual with ROI/risk calculator, Anoint in Blood rules, and 0-FP regexes." />
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "Sanguar Hunting Grounds, Bat Idol & Essences Field Manual — PoE 2 1.0.1",
+    "description": "Path of Exile 2 Patch 1.0.1 guide to Hunting Grounds, Bloodbound Feeder bat swarms, Sanguar's Touch, Bat Idol farming, Anoint in Blood Strongbox setups, Crimson Wildwood, Essence of the Sanguar, and Bloodbound Essence.",
+    "url": "https://exilemcp.com/farming/sanguar-hunting-grounds/",
+    "image": "https://exilemcp.com/og-card.png",
+    "dateModified": "2026-12-30",
+    "author": { "@type": "Organization", "name": "exile-mcp" },
+    "publisher": { "@type": "Organization", "name": "exile-mcp", "url": "https://exilemcp.com/" }
+  }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --abyss-ink: #0a1016;
+      --pelagic-deep: #0e1620;
+      --slate-hull: #131e29;
+      --slate-raised: #182736;
+      --fjord-edge: #243647;
+      --fjord-bright: #344f68;
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --teal: #4cc2b3;
+      --teal-bright: #8ce5d9;
+      --teal-dim: rgba(76, 194, 179, 0.13);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --ember: #e87259;
+      --ember-dim: rgba(232, 114, 89, 0.14);
+      --amethyst: #a98bff;
+      --amethyst-dim: rgba(169, 139, 255, 0.14);
+      --parchment: #efe8da;
+      --muted: #93a4b5;
+      --dim: #687b8d;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--abyss-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      padding-bottom: 4rem;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 85% 45% at 14% -8%, rgba(232, 114, 89, 0.14), transparent 62%),
+        radial-gradient(ellipse 70% 45% at 88% 10%, rgba(214, 173, 96, 0.09), transparent 60%),
+        var(--abyss-ink);
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffe7b3; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--gold-bright);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(10, 16, 22, 0.88);
+      border-bottom: 1px solid var(--fjord-edge);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.68rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-links::-webkit-scrollbar { display: none; }
+    .nav-links a {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 0.3rem 0.6rem;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .nav-links a:hover { color: var(--parchment); background: rgba(232, 114, 89, 0.12); }
+
+    .wrap { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    .hero { padding: 3.1rem 0 2rem; border-bottom: 1px solid var(--fjord-edge); }
+    .eyebrow-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; align-items: center; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.26rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-hull);
+      color: var(--parchment);
+      letter-spacing: 0.02em;
+    }
+    .badge-gold { border-color: rgba(214, 173, 96, 0.45); background: var(--gold-dim); color: var(--gold-bright); }
+    .badge-teal { border-color: rgba(76, 194, 179, 0.45); background: var(--teal-dim); color: var(--teal-bright); }
+    .badge-jade { border-color: rgba(88, 214, 163, 0.4); background: var(--jade-dim); color: #95ecc8; }
+    .badge-ember { border-color: rgba(232, 114, 89, 0.45); background: var(--ember-dim); color: #ffb3a1; }
+    .badge-amethyst { border-color: rgba(169, 139, 255, 0.45); background: var(--amethyst-dim); color: #d3c2ff; }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 4.1vw, 3.05rem);
+      line-height: 1.12;
+      margin: 0 0 0.85rem;
+      letter-spacing: 0.02em;
+      color: #f7f1e4;
+    }
+    .hero-lead { font-size: 1.04rem; color: var(--muted); max-width: 78ch; margin: 0 0 1.4rem; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-bottom: 1.8rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.58rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-raised);
+      color: var(--parchment);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: var(--gold); color: #fff0c9; }
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(232, 114, 89, 0.34), rgba(214, 173, 96, 0.18));
+      border-color: rgba(232, 114, 89, 0.65);
+      color: #ffd0c4;
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, rgba(232, 114, 89, 0.46), rgba(214, 173, 96, 0.25)); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem; }
+    .kpi {
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+    }
+    .kpi .k-label { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi .k-val { font-family: var(--font-display); font-size: 1.38rem; font-weight: 700; color: var(--gold-bright); margin: 0.25rem 0 0.2rem; }
+    .kpi .k-sub { font-size: 0.78rem; color: var(--dim); }
+
+    section.sec { padding: 2.5rem 0; border-bottom: 1px solid rgba(36, 54, 71, 0.75); }
+    .sec-head { margin-bottom: 1.35rem; }
+    .sec-kicker { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.09em; color: #ffb3a1; margin-bottom: 0.35rem; }
+    h2 { font-family: var(--font-display); font-size: clamp(1.4rem, 2.5vw, 1.95rem); margin: 0 0 0.45rem; color: #f6efe2; }
+    .sec-sub { color: var(--muted); max-width: 78ch; margin: 0; font-size: 0.96rem; }
+    h3 { font-family: var(--font-display); font-size: 1.08rem; margin: 0 0 0.55rem; color: var(--gold-bright); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+    .panel {
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1.2rem 1.3rem;
+    }
+    .panel ul { margin: 0.4rem 0 0; padding-left: 1.15rem; }
+    .panel li { margin-bottom: 0.42rem; font-size: 0.92rem; color: #dfe7ef; }
+    .panel p { margin: 0.35rem 0; font-size: 0.92rem; color: #d6e0ea; }
+
+    .callout {
+      border-radius: var(--radius);
+      padding: 1rem 1.2rem;
+      border: 1px solid var(--fjord-bright);
+      background: var(--pelagic-deep);
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+    .callout-warn {
+      border-color: rgba(232, 114, 89, 0.55);
+      background: linear-gradient(180deg, rgba(232, 114, 89, 0.10), rgba(14, 22, 32, 0.95));
+    }
+    .callout-teal {
+      border-color: rgba(76, 194, 179, 0.45);
+      background: linear-gradient(180deg, rgba(76, 194, 179, 0.08), rgba(14, 22, 32, 0.95));
+    }
+    .callout strong { color: #f8f1e4; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--fjord-edge); border-radius: var(--radius); background: var(--slate-hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min-width: 640px; }
+    th, td { text-align: left; padding: 0.7rem 0.9rem; border-bottom: 1px solid rgba(36, 54, 71, 0.75); vertical-align: top; }
+    th { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: rgba(14, 22, 32, 0.85); }
+    tr:last-child td { border-bottom: none; }
+
+    .tier {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 0.14rem 0.45rem;
+      border-radius: 4px;
+      letter-spacing: 0.04em;
+    }
+    .tier-s { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.45); }
+    .tier-a { background: var(--teal-dim); color: var(--teal-bright); border: 1px solid rgba(76, 194, 179, 0.4); }
+    .tier-b { background: var(--slate-raised); color: var(--muted); border: 1px solid var(--fjord-bright); }
+    .tier-x { background: var(--ember-dim); color: #ffb3a1; border: 1px solid rgba(232, 114, 89, 0.45); }
+
+    .calc-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.1rem; }
+    @media (max-width: 860px) { .calc-grid { grid-template-columns: 1fr; } }
+    .slider-row { margin-bottom: 0.9rem; }
+    .slider-head { display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 0.3rem; gap: 0.5rem; }
+    .slider-head span.val { font-family: var(--font-mono); color: var(--gold-bright); font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--ember); cursor: pointer; }
+    select, input[type="number"] {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-bright);
+      color: var(--parchment);
+      border-radius: 6px;
+      padding: 0.42rem 0.65rem;
+      font-family: var(--font-body);
+      font-size: 0.86rem;
+    }
+    .bar-track { height: 10px; border-radius: 999px; background: var(--pelagic-deep); border: 1px solid var(--fjord-edge); overflow: hidden; margin-top: 0.25rem; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+
+    .preset-row { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1rem; }
+    .chip-btn {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      padding: 0.36rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--pelagic-deep);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .chip-btn:hover { color: var(--parchment); border-color: var(--gold); }
+    .chip-btn.active { background: var(--ember-dim); border-color: var(--ember); color: #ffd0c4; }
+
+    .order-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+    .order-card {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .order-num { font-family: var(--font-mono); font-size: 0.7rem; color: #ffb3a1; text-transform: uppercase; letter-spacing: 0.06em; }
+    .order-card strong { display: block; margin: 0.2rem 0 0.3rem; font-size: 0.95rem; color: #f6efe2; }
+    .order-card p { margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+    .regex-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: #080d12;
+      border: 1px solid var(--fjord-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.6rem 0.85rem;
+      margin-top: 0.45rem;
+      overflow-x: auto;
+    }
+    .regex-str { font-family: var(--font-mono); font-size: 0.82rem; color: var(--gold-bright); white-space: nowrap; }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.3rem 0.65rem;
+      border-radius: 6px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-raised);
+      color: var(--parchment);
+      cursor: pointer;
+      white-space: nowrap;
+      flex: none;
+    }
+    .copy-btn:hover { border-color: var(--gold); color: var(--gold-bright); }
+    .copy-btn.copied { border-color: var(--jade); color: #95ecc8; background: var(--jade-dim); }
+
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      padding: 0.65rem 0.8rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--fjord-edge);
+      background: var(--pelagic-deep);
+      margin-bottom: 0.5rem;
+      cursor: pointer;
+    }
+    .check-item input { margin-top: 0.22rem; accent-color: var(--jade); width: 16px; height: 16px; cursor: pointer; }
+    .check-item.done { border-color: rgba(88, 214, 163, 0.35); background: rgba(88, 214, 163, 0.06); }
+    .check-item.done span { text-decoration: line-through; color: var(--dim); }
+
+    .cross-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.85rem; }
+    .cross-card {
+      display: block;
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .cross-card:hover { border-color: var(--gold); transform: translateY(-1px); }
+    .cross-card .tag { font-family: var(--font-mono); font-size: 0.68rem; color: var(--teal-bright); text-transform: uppercase; letter-spacing: 0.06em; }
+    .cross-card strong { display: block; color: #f6efe2; margin: 0.25rem 0; font-size: 0.95rem; }
+    .cross-card span { font-size: 0.82rem; color: var(--muted); }
+    footer { padding-top: 2rem; font-size: 0.82rem; color: var(--dim); }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp" />
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+          <path d="M14 2L25 8.5v11L14 26 3 19.5v-11z" fill="rgba(232,114,89,0.16)" stroke="#e87259" stroke-width="1.6"/>
+          <path d="M8.5 14.5c2.2-2.6 4.2-3.5 5.5-1.2 1.3-2.3 3.3-1.4 5.5 1.2-2.1 1.4-3.7 3.6-5.5 6.2-1.8-2.6-3.4-4.8-5.5-6.2z" fill="#f2cf84"/>
+        </svg>
+        <span>SANGUAR HUNTING GROUNDS</span>
+      </div>
+      <nav class="nav-links" aria-label="Guide sections">
+        <a href="#mechanics">Mechanics</a>
+        <a href="#modes">Setup Modes</a>
+        <a href="#calculator">ROI Calc</a>
+        <a href="#atlas">Atlas &amp; Masters</a>
+        <a href="#essences">Sanguar Essences</a>
+        <a href="#tools">Regex &amp; Checklist</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Hero -->
+    <div class="hero">
+      <div class="eyebrow-row">
+        <span class="badge badge-ember">Patch 1.0.1 · Brand-New Meta</span>
+        <span class="badge badge-gold">Conquerors of Wraeclast</span>
+        <span class="badge badge-teal">Hunting Grounds + Crimson Wildwood</span>
+        <span class="badge badge-amethyst">[1.0.1 game data] + [Community estimate]</span>
+      </div>
+      <h1>Sanguar Hunting Grounds, Bat Idol &amp; Essences</h1>
+      <p class="hero-lead">
+        Complete Patch 1.0.1 field manual for <strong>Hunting Grounds</strong>, <strong>Bloodbound Feeder</strong> bat swarms (<code>Sanguar's Touch</code>), <strong>Bat Idol</strong> target farming, the <strong>Anoint in Blood</strong> unique Irradiated Tablet + Strongbox scaling loop, <strong>Crimson Wildwood</strong>, and the two new 1.0.1 Sanguar Essences (<strong>Essence of the Sanguar</strong> and <strong>Bloodbound Essence</strong>).
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#calculator">Open Bat Idol ROI Calculator →</a>
+        <a class="btn" href="#modes">Natural vs Anoint in Blood</a>
+        <a class="btn" href="#tools">Verified 0-FP Regexes</a>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="k-label">Headline Drop</div>
+          <div class="k-val">Bat Idol</div>
+          <div class="k-sub">Boots Blood Ground · Sceptre 8% Minion Leech [1.0 game data]</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">New 1.0.1 Essences</div>
+          <div class="k-val">2 Sanguar</div>
+          <div class="k-sub">Essence of the Sanguar · Bloodbound Essence [1.0.1 notes]</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Juiced Output</div>
+          <div class="k-val">5–18+ Idols</div>
+          <div class="k-sub">Reported per hyper-juiced Strongbox map [Community estimate]</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Atlas Restriction</div>
+          <div class="k-val">Lv 65+</div>
+          <div class="k-sub">Anoint in Blood cannot be applied to Hunting Grounds</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1. Mechanics -->
+    <section class="sec" id="mechanics">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 01 · Authoritative 1.0.1 Mechanics</div>
+        <h2>How Bloodbound Feeders, Sanguar's Touch &amp; Bat Idol Work</h2>
+        <p class="sec-sub">
+          Exact wording pulled from offline <code>GameDB</code> (<code>data/gamedb-1.0.json.gz</code>) and Patch 1.0.1 notes so you never confuse <code>Sanguar's Touch</code> with regular Azmeri possession.
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel">
+          <h3>Bloodbound Feeder <span class="badge badge-jade">[1.0 game data]</span></h3>
+          <p>An Azmeri Spirit styled as a <strong>swarm of bats</strong> that applies <code>Sanguar's Touch</code> to monsters it passes over.</p>
+          <ul>
+            <li>Significantly increases <strong>damage</strong>, <strong>skill &amp; movement speed</strong>, <strong>Toughness</strong>, and <strong>rarity of dropped items</strong>.</li>
+            <li>Can apply to Spirit-Influenced monsters — <strong>cannot Possess monsters</strong>.</li>
+            <li>Naturally spawns on faction-castle-adjacent <strong>Hunting Grounds</strong> nodes (marked with red Azmeri/bat spirit icons).</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <h3>Bat Idol (Limit 1 · Lv 50) <span class="badge badge-jade">[1.0 game data]</span></h3>
+          <p>Drops only from <strong>Rare and Unique monsters affected by <code>Sanguar's Touch</code></strong> (area level 65+).</p>
+          <ul>
+            <li><strong>Boots socket:</strong> <em>Drop Blood Ground while moving, dealing 25% of your maximum Life per second as Physical Damage.</em></li>
+            <li><strong>Sceptre socket:</strong> <em>Minions Leech 8% of Physical Attack Damage as Life.</em></li>
+            <li>Note: any <code>Bonded:</code> line applies <strong>only to Shaman</strong> (<code>Wisdom of the Maji</code>).</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <h3>Rogue Exile Hunting Ground <span class="badge badge-jade">[1.0 game data]</span></h3>
+          <p>High-density Hunting Grounds variant tracked alongside Crimson Wildwood updates in Patch 1.0.1.</p>
+          <ul>
+            <li>Contains <strong>2 additional Rogue Exiles</strong> and <strong>5 additional Packs of Rare Beasts</strong>.</li>
+            <li>Patch 1.0.1 overhauled the <strong>Crimson Wildwood</strong> visually with <strong>Sanguar Monsters</strong> and Sanguar Rogue Exiles.</li>
+            <li>New base types enabled: <code>Enriched Crimson Amulet</code> and <code>Enriched Bloodstone Amulet</code>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout callout-warn">
+        <strong>CRITICAL Tablet Restriction — <code>Anoint in Blood</code>:</strong>
+        The unique Irradiated Tablet <strong>Anoint in Blood</strong> (3 uses) explicitly states <strong>&ldquo;Cannot be applied to Hunting Grounds.&rdquo;</strong>
+        It is designed to bring <strong>Bloodbound Rare monsters</strong> (via Strongboxes) and <strong>2 additional Shrines to Romira</strong> (plus 7 themed beast pack lines) into <em>non-Hunting-Grounds</em> maps. Do not buy it expecting to slot it directly onto a Hunting Grounds node!
+      </div>
+    </section>
+
+    <!-- 2. Setup Modes -->
+    <section class="sec" id="modes">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 02 · Choose Your Risk Tier</div>
+        <h2>Natural Hunting Grounds vs. Juiced <code>Anoint in Blood</code> Strongboxes</h2>
+        <p class="sec-sub">Switch scenarios below to inspect exact step-by-step execution for budget self-farm vs. high-risk trade-league juicing.</p>
+      </div>
+
+      <div class="preset-row" role="tablist" aria-label="Choose setup mode">
+        <button class="chip-btn active" onclick="renderMode('natural', this)">Low-Risk: Natural Hunting Grounds</button>
+        <button class="chip-btn" onclick="renderMode('anoint', this)">High-Risk: Anoint in Blood + Strongboxes</button>
+        <button class="chip-btn" onclick="renderMode('wildwood', this)">Patch 1.0.1: Crimson Wildwood &amp; Essences</button>
+      </div>
+      <div class="order-steps" id="modeSteps"></div>
+
+      <div class="table-wrap" style="margin-top:1.15rem;">
+        <table>
+          <thead>
+            <tr>
+              <th>Mode</th>
+              <th>Upfront Cost <span class="badge badge-ember" style="margin-left:4px;">[Community estimate]</span></th>
+              <th>Core Multiplier</th>
+              <th>Primary Loot</th>
+              <th>Verdict</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Natural Hunting Grounds</strong></td>
+              <td>Low (~Waystone + regular Tablets)</td>
+              <td>Red-icon <code>Bloodbound Feeder</code> bat swarm + rare beast density</td>
+              <td>Steady Bat Idols, Rogue Exile loot, Sanguar bases</td>
+              <td><span class="tier tier-a">BEST ENTRY</span></td>
+            </tr>
+            <tr>
+              <td><strong><code>Anoint in Blood</code> + Strongboxes</strong></td>
+              <td>Very High (up to 40–50 div setup per hyper-juiced chain)</td>
+              <td>Strongboxes spawn <strong>Bloodbound Rare monsters</strong> + 2 Romira Shrines + Azmeri/Spirit scaling</td>
+              <td>Reported 5–18+ Bat Idols/map on spike runs</td>
+              <td><span class="tier tier-s">HIGH RISK / ROI</span></td>
+            </tr>
+            <tr>
+              <td><strong>Crimson Wildwood / Essence Hybrid</strong></td>
+              <td>Low–Mid (Vaal Orbs + Essence Tablets)</td>
+              <td>Sanguar-themed monsters &amp; Rogue Exiles + corrupted monolith gambles</td>
+              <td><code>Essence of the Sanguar</code>, <code>Bloodbound Essence</code>, Corrupted Essences</td>
+              <td><span class="tier tier-a">CONSISTENT</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 3. Interactive Calculator -->
+    <section class="sec" id="calculator">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 03 · Break-Even &amp; Ruin Check</div>
+        <h2>Bat Idol &amp; <code>Anoint in Blood</code> ROI / Risk Calculator</h2>
+        <p class="sec-sub">
+          Because Bat Idol prices swing rapidly once a high-end video drops, plug in live Trade2 prices from <code>poe2_prices_live</code> before sinking currency into <code>Anoint in Blood</code> or Strongbox tablets. All projections are <code>[Community estimate]</code> sandbox math.
+        </p>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel">
+          <h3>Inputs (Per Map)</h3>
+          <div class="slider-row">
+            <div class="slider-head"><label for="setupCost">Total Map Setup Cost (Tablets + Waystone + Rolling)</label><span class="val" id="vSetupCost">6.0 div</span></div>
+            <input id="setupCost" type="range" min="0.2" max="20" step="0.2" value="6" oninput="updateRoi()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><label for="idolPrice">Live Bat Idol Price</label><span class="val" id="vIdolPrice">3.5 div</span></div>
+            <input id="idolPrice" type="range" min="0.5" max="15" step="0.25" value="3.5" oninput="updateRoi()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><label for="expIdols">Expected Bat Idols / Cleared Map</label><span class="val" id="vExpIdols">2.5</span></div>
+            <input id="expIdols" type="range" min="0.2" max="18" step="0.1" value="2.5" oninput="updateRoi()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><label for="sideDiv">Side Loot (Sanguar Essences, Rares, Raw div/ex)</label><span class="val" id="vSideDiv">1.5 div</span></div>
+            <input id="sideDiv" type="range" min="0" max="12" step="0.25" value="1.5" oninput="updateRoi()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><label for="survive">Map Completion / Survival Rate</label><span class="val" id="vSurvive">90%</span></div>
+            <input id="survive" type="range" min="40" max="100" step="5" value="90" oninput="updateRoi()" />
+          </div>
+          <div class="slider-row" style="margin-bottom:0;">
+            <div class="slider-head"><label for="mapsHr">Maps Completed / Hour</label><span class="val" id="vMapsHr">6</span></div>
+            <input id="mapsHr" type="range" min="2" max="14" step="1" value="6" oninput="updateRoi()" />
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Projected Returns <span class="badge badge-ember">[Community estimate]</span></h3>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:1rem;">
+            <div style="background:var(--pelagic-deep);border:1px solid var(--fjord-edge);border-radius:8px;padding:0.85rem;">
+              <div style="font-family:var(--font-mono);font-size:0.7rem;color:var(--muted);text-transform:uppercase;">Net EV / Map</div>
+              <div id="outEvMap" style="font-family:var(--font-display);font-size:1.55rem;color:var(--gold-bright);font-weight:700;">+3.2 div</div>
+            </div>
+            <div style="background:var(--pelagic-deep);border:1px solid var(--fjord-edge);border-radius:8px;padding:0.85rem;">
+              <div style="font-family:var(--font-mono);font-size:0.7rem;color:var(--muted);text-transform:uppercase;">Projected div/hr</div>
+              <div id="outDivHr" style="font-family:var(--font-display);font-size:1.55rem;color:var(--teal-bright);font-weight:700;">19.4 div/hr</div>
+            </div>
+          </div>
+
+          <div style="margin-bottom:0.65rem;">
+            <div class="slider-head"><span>Break-Even Bat Idols / Map (after side loot)</span><span class="val" id="outBreakEven">1.43</span></div>
+            <div class="bar-track"><div id="barBreakEven" class="bar-fill" style="width:55%;background:linear-gradient(90deg,var(--jade),var(--gold));"></div></div>
+          </div>
+          <div style="margin-bottom:0.9rem;">
+            <div class="slider-head"><span>ROI Margin vs Setup Cost</span><span class="val" id="outMargin">+54%</span></div>
+            <div class="bar-track"><div id="barMargin" class="bar-fill" style="width:65%;background:linear-gradient(90deg,var(--teal),var(--ember));"></div></div>
+          </div>
+
+          <div class="callout callout-teal" id="roiVerdict" style="margin:0;">
+            <strong>Positive EV setup.</strong> Always keep a 5–10× map bankroll buffer — high-cost Strongbox chains swing hard when Bat Idol drops dry up or a crash bricks a map.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Atlas & Masters -->
+    <section class="sec" id="atlas">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 04 · 75-Point Core Atlas &amp; Masters</div>
+        <h2><code>On the Wind</code> Keystone &amp; Atlas Master Choices</h2>
+        <p class="sec-sub">
+          Core Atlas is <strong>75 points</strong> in Patch 1.0 / 1.0.1. Pay special attention to the <strong><code>On the Wind</code></strong> multi-choice node — picking the wrong option can let bat swarms vanish before tagging your dense Strongbox rares.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h3><code>On the Wind</code> Keystone (Azmeri Spirits)</h3>
+          <ul>
+            <li><strong>Option A — Speed:</strong> <em>Azmeri Spirits gain 50% increased Movement Speed.</em> Helps bats tag packs quicker in fast linear maps.</li>
+            <li><strong>Option B — Stability (Recommended for Strongboxes):</strong> <em>Azmeri Spirits no longer dematerialize when you move too far away.</em> Safer when luring swarms back to opened Strongboxes or clearing side rooms.</li>
+            <li><strong>Patch 1.0.1 Bug Check:</strong> Verify your active <code>On the Wind</code> branch before burning expensive tablets — community testing flagged spirit-vanishing issues when pathing or switching choices mid-setup.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Atlas Master Comparison (12 Nodes · 4 Active)</h3>
+          <ul>
+            <li><strong>Hilda (<em>Hilda's Hunting</em>) — Strongest Generalist:</strong> Boosts rare/magic monster density and powerful map bosses — great for natural Hunting Grounds beast packs and early Waystone sustain.</li>
+            <li><strong>Jado (<em>Jado's Spycraft</em>) — Strongbox &amp; Tablet Effect:</strong> Pairs well with Ambush/Strongboxes, <code>Partial Translations</code> (0–40% tablet explicit effect), and <code>Keen Appraisal</code> (+50% Exceptional items).</li>
+            <li><strong>Doryani (<em>Doryani's Science</em>) — Essence &amp; 8-Mod Scaling:</strong> Take when pivoting into Crimson Wildwood / Sanguar Essence hunting (<code>Archaic Corruption</code>: 13% double-corrupt Essences).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Patch 1.0.1 Sanguar Essences -->
+    <section class="sec" id="essences">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 05 · Patch 1.0.1 Essence Loot Table</div>
+        <h2>Sanguar-Exclusive &amp; Corrupted Essences</h2>
+        <p class="sec-sub">
+          Use this table to spot high-value Essences in Hunting Grounds, Crimson Wildwood, and Corrupted Monolith maps. Verify live values in <code>div</code> / <code>ex</code> before using or selling.
+        </p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Essence</th>
+              <th>Patch / Source</th>
+              <th>Guaranteed Crafting Effect</th>
+              <th>Tier</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Essence of the Sanguar</strong></td>
+              <td>Patch 1.0.1 · Sanguar / Crimson Wildwood</td>
+              <td>Removes a random mod &amp; augments a <strong>Rare Caster Weapon</strong>: <em>Empowered Spells inflict Corrupted Blood on Hit equal to (20–30)% of Damage Dealt</em>.</td>
+              <td><span class="tier tier-s">1.0.1 CHASE</span></td>
+            </tr>
+            <tr>
+              <td><strong>Bloodbound Essence</strong></td>
+              <td>Patch 1.0.1 · Sanguar / Crimson Wildwood</td>
+              <td>Removes a random mod &amp; augments a <strong>Rare Martial Weapon</strong>: <em>Critical Hits with this weapon inflict Corrupted Blood on Hit equal to (21–27)% of Damage Dealt</em>.</td>
+              <td><span class="tier tier-s">1.0.1 CHASE</span></td>
+            </tr>
+            <tr>
+              <td><strong>Essence of Horror</strong></td>
+              <td>Vaal Orb Monolith Corruption</td>
+              <td>Top-tier corrupted essence for endgame socketed-item scaling (Boots / Gloves / Helmets).</td>
+              <td><span class="tier tier-s">CORRUPTED</span></td>
+            </tr>
+            <tr>
+              <td><strong>Essence of Hysteria</strong></td>
+              <td>Vaal Orb Monolith Corruption</td>
+              <td>Guarantees premium prefix/suffix targets (including +1 Quiver / Shield Block lines).</td>
+              <td><span class="tier tier-a">CORRUPTED</span></td>
+            </tr>
+            <tr>
+              <td><strong>Essence of Delirium / Insanity</strong></td>
+              <td>Vaal Orb Monolith Corruption</td>
+              <td>High-demand specialty crafting essences — isolate from bulk tabs and price individually.</td>
+              <td><span class="tier tier-a">CORRUPTED</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 6. Regexes & Checklist -->
+    <section class="sec" id="tools">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 06 · Verified 0-FP Regexes &amp; Pre-Flight</div>
+        <h2>Waystone, Tablet &amp; Dump-Tab Regexes + Checklist</h2>
+        <p class="sec-sub">
+          Waystone hazard regex compiled directly via <code>exile-mcp</code>'s deterministic compiler (<code>compilePoe2Regex</code>: <strong>0 FP / 0 FN, &le;50 chars</strong>). Negation always places <code>!</code> inside quotes.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Copy-Click Stash &amp; Waystone Regexes</h3>
+
+          <div style="margin-top:0.75rem;">
+            <strong style="font-size:0.86rem;">Safe Waystones (46/50 chars · 10 hazards · 0 FP / 0 FN)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Blocks 40% less Recovery, Ele Pen, Ele Weakness, -8% max Res, Extra Chaos, Stun Buildup, Crit Chance/Multi, Ignited Ground, Reduced Crit Taken, and Enfeeble.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-ws">"!f l|ates|kn|% ma|a ch|ldu|nu|nited|tak|eble"</code>
+              <button class="copy-btn" onclick="copyText('rx-ws', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.9rem;">
+            <strong style="font-size:0.86rem;">Bat Idol &amp; Sanguar Dump Tab Filter</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Isolates Bat Idol, Anoint in Blood, Essence of the Sanguar, Bloodbound Essence, and Enriched Amulets.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-dump">"bat idol|anoint in blood|sanguar|bloodbound|enriched"</code>
+              <button class="copy-btn" onclick="copyText('rx-dump', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.9rem;">
+            <strong style="font-size:0.86rem;">Strongbox + Azmeri Tablet Scanner</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches Precursor Tablets rolled for Strongbox or Azmeri Spirit setups.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-tab">"buried strongbox|azmeri spirit|anoint in blood"</code>
+              <button class="copy-btn" onclick="copyText('rx-tab', this)">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.65rem;">
+            <h3 style="margin:0;">Pre-Map Checklist (Saved Locally)</h3>
+            <button class="copy-btn" onclick="resetChecklist()">Reset</button>
+          </div>
+          <div id="checklistBox"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" style="border-bottom:none;">
+      <div class="sec-kicker">Related Manuals &amp; Tools</div>
+      <div class="cross-grid">
+        <a class="cross-card" href="/farming/buried-strongboxes/">
+          <div class="tag">Farming Manual</div>
+          <strong>Buried Strongboxes + Azmeri Spirits</strong>
+          <span>Cryptic Key EV matrix, strongbox possession rules, and corrupted essence sheet.</span>
+        </a>
+        <a class="cross-card" href="/farming/corrupted-nexus-cleansed/">
+          <div class="tag">Farming Manual</div>
+          <strong>Corrupted Nexus &amp; Cleansed Atlas</strong>
+          <span>4-mod Nexus unlock gate, Fracturing Orb drops, and +1 ilvl base farming.</span>
+        </a>
+        <a class="cross-card" href="/farming/conquerors-castle-hopping/">
+          <div class="tag">Farming Manual</div>
+          <strong>Conquerors: Castle Hopping &amp; Sevira</strong>
+          <span>Patch 1.0.1 Sevira changes (+50% life, unlimited revives, no pause, CB).</span>
+        </a>
+        <a class="cross-card" href="/regex/">
+          <div class="tag">Interactive Tool</div>
+          <strong>Waystone Regex Studio</strong>
+          <span>Compile custom 0-FP Waystone, Tablet, Relic, and Stash regexes.</span>
+        </a>
+      </div>
+      <footer>
+        Mechanics cross-checked against <code>data/gamedb-1.0.json.gz</code> (<code>Bat Idol</code>, <code>VampiricAzmeriSpirit</code> / <code>Bloodbound Feeder</code>, <code>RogueExileHuntingGrounds</code>), Patch 1.0.1 notes, and PoE 2 community testing. All div/hr and drop-count claims are tagged <code>[Community estimate]</code>. Patch 1.0.1 · exile-mcp.
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    const MODE_DATA = {
+      natural: [
+        { num: "Step 1 · Spot Nodes", title: "Find Red-Icon Hunting Grounds", desc: "Scan around your faction Castles on the Atlas for Lv 65+ Hunting Grounds marked with red Azmeri/bat spirit icons." },
+        { num: "Step 2 · Atlas Master", title: "Activate Hilda (or Jado)", desc: "Hilda amplifies rare/magic density and rare beast packs. Double-check your On the Wind keystone branch before opening." },
+        { num: "Step 3 · Follow the Swarm", title: "Tag Rares With Sanguar's Touch", desc: "Wait for Bloodbound Feeder bats to wash over Rare and Unique monsters before bursting them down — untagged rares cannot drop Bat Idol." },
+        { num: "Step 4 · Bank & Check", title: "Price Idols & Sanguar Drops Live", desc: "Pull Bat Idols, Enriched Amulets, and Sanguar Essences with the dump-tab regex and check live Trade2 pricing in div." }
+      ],
+      anoint: [
+        { num: "Step 1 · Verify Target", title: "Pick a NON-Hunting-Grounds Map", desc: "Anoint in Blood (Unique Irradiated Tablet, 3 uses) explicitly cannot be applied to Hunting Grounds. Choose a dense open layout instead." },
+        { num: "Step 2 · Stack Strongboxes", title: "Pair With Ambush / Strongbox Juice", desc: "Anoint in Blood forces Strongboxes to summon Bloodbound Rare monsters and adds 2 Shrines to Romira plus 7 themed beast pack lines." },
+        { num: "Step 3 · Safety & Stability", title: "Cap Corrupted Blood & Build Tanky", desc: "Expect severe spike damage from Bloodbound rares under high Waystone mods. One crash or death on a 10+ div map wipes the cycle." },
+        { num: "Step 4 · Track Live Spread", title: "Re-Check Bat Idol Market Daily", desc: "Community reports of 5–18+ Bat Idols/map assume ideal tagging + strongboxes [Community estimate]. Stop buying if Idol price compresses below break-even." }
+      ],
+      wildwood: [
+        { num: "Step 1 · Locate Content", title: "Run Crimson Wildwood / Sanguar Maps", desc: "Patch 1.0.1 overhauled the Crimson Wildwood visually with Sanguar Monsters and visually distinct Sanguar Rogue Exiles." },
+        { num: "Step 2 · Target Essences", title: "Prioritize Sanguar Essence Monoliths", desc: "Look for the two new 1.0.1 exclusives: Essence of the Sanguar (Caster Weapon CB) and Bloodbound Essence (Martial Weapon crit CB)." },
+        { num: "Step 3 · Vaal Gamble", title: "Corrupt High-Tier Essences", desc: "Bring Vaal Orbs (and optionally Doryani's Archaic Corruption for 13% double-corrupt) to roll Horror, Hysteria, Delirium, or Insanity." },
+        { num: "Step 4 · Enriched Bases", title: "Check Amulet Drops", desc: "Keep an eye on your loot filter for Enriched Crimson Amulet and Enriched Bloodstone Amulet bases added in 1.0.1." }
+      ]
+    };
+
+    function renderMode(key, btn) {
+      document.querySelectorAll('.preset-row .chip-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const steps = MODE_DATA[key] || MODE_DATA.natural;
+      document.getElementById('modeSteps').innerHTML = steps.map(s => `
+        <div class="order-card">
+          <div class="order-num">${s.num}</div>
+          <strong>${s.title}</strong>
+          <p>${s.desc}</p>
+        </div>
+      `).join('');
+    }
+
+    function updateRoi() {
+      const cost = +document.getElementById('setupCost').value;
+      const idolPrice = +document.getElementById('idolPrice').value;
+      const expIdols = +document.getElementById('expIdols').value;
+      const sideDiv = +document.getElementById('sideDiv').value;
+      const survive = +document.getElementById('survive').value / 100;
+      const mapsHr = +document.getElementById('mapsHr').value;
+
+      document.getElementById('vSetupCost').textContent = cost.toFixed(1) + ' div';
+      document.getElementById('vIdolPrice').textContent = idolPrice.toFixed(2) + ' div';
+      document.getElementById('vExpIdols').textContent = expIdols.toFixed(1);
+      document.getElementById('vSideDiv').textContent = sideDiv.toFixed(2) + ' div';
+      document.getElementById('vSurvive').textContent = Math.round(survive * 100) + '%';
+      document.getElementById('vMapsHr').textContent = mapsHr;
+
+      const grossEv = (expIdols * idolPrice + sideDiv) * survive;
+      const netEv = grossEv - cost;
+      const divHr = netEv * mapsHr;
+      const breakEvenIdols = Math.max(0, (cost / survive - sideDiv) / idolPrice);
+      const margin = cost > 0 ? (netEv / cost) * 100 : 0;
+
+      const evEl = document.getElementById('outEvMap');
+      evEl.textContent = (netEv >= 0 ? '+' : '') + netEv.toFixed(2) + ' div';
+      evEl.style.color = netEv >= 0 ? 'var(--gold-bright)' : '#ffb3a1';
+
+      const hrEl = document.getElementById('outDivHr');
+      hrEl.textContent = (divHr >= 0 ? '+' : '') + divHr.toFixed(1) + ' div/hr';
+      hrEl.style.color = divHr >= 0 ? 'var(--teal-bright)' : '#ffb3a1';
+
+      document.getElementById('outBreakEven').textContent = breakEvenIdols.toFixed(2);
+      document.getElementById('outMargin').textContent = (margin >= 0 ? '+' : '') + Math.round(margin) + '%';
+
+      document.getElementById('barBreakEven').style.width = Math.min(100, (breakEvenIdols / Math.max(expIdols, 0.1)) * 55) + '%';
+      document.getElementById('barMargin').style.width = Math.max(4, Math.min(100, 50 + margin / 3)) + '%';
+
+      const verdict = document.getElementById('roiVerdict');
+      if (netEv < 0) {
+        verdict.className = 'callout callout-warn';
+        verdict.innerHTML = '<strong>Negative EV at current prices.</strong> Switch to low-cost natural Hunting Grounds or wait for tablet costs to drop / Bat Idol prices to rebound.';
+      } else if (margin < 30) {
+        verdict.className = 'callout callout-warn';
+        verdict.innerHTML = '<strong>Thin margin (+' + Math.round(margin) + '%).</strong> One bad RNG streak or map crash turns the session negative. Require high survival before juicing.';
+      } else {
+        verdict.className = 'callout callout-teal';
+        verdict.innerHTML = '<strong>Positive EV setup.</strong> Need <strong>' + breakEvenIdols.toFixed(2) + ' Bat Idols/map</strong> to break even at ' + Math.round(survive * 100) + '% survival. Keep a 5–10× map bankroll buffer.';
+      }
+    }
+
+    function copyText(id, btn) {
+      const txt = document.getElementById(id).textContent;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      });
+      const prev = btn.textContent;
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = prev; btn.classList.remove('copied'); }, 1500);
+    }
+
+    const CHECKLIST_KEY = 'exile_sanguar_hunting_checks_v1';
+    const CHECKLIST_ITEMS = [
+      'Confirm target node is Lv 65+ Hunting Grounds (red icon) OR a NON-Hunting-Grounds map if using Anoint in Blood',
+      'Check On the Wind Atlas keystone branch (Stability recommended for Strongbox luring)',
+      'Verify Corrupted Blood immunity / removal flask before running Sanguar or Crimson Wildwood maps',
+      'Roll Waystones with verified 0-FP hazard exclusion regex before juicing',
+      'Check live Bat Idol, Essence of the Sanguar, and Bloodbound Essence prices in div before bulk-buying tablets',
+      'In-map: confirm Rare/Unique monsters are hit by Sanguar’s Touch bat swarm BEFORE killing them',
+      'Carry Vaal Orbs for high-tier Essence monolith corruptions (Horror / Hysteria / Delirium / Insanity)'
+    ];
+
+    function renderChecklist() {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}'); } catch {}
+      document.getElementById('checklistBox').innerHTML = CHECKLIST_ITEMS.map((txt, i) => {
+        const done = !!saved[i];
+        return `<label class="check-item ${done ? 'done' : ''}"><input type="checkbox" ${done ? 'checked' : ''} onchange="toggleCheck(${i}, this.checked)" /><span>${txt}</span></label>`;
+      }).join('');
+    }
+    function toggleCheck(i, val) {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}'); } catch {}
+      saved[i] = val;
+      try { localStorage.setItem(CHECKLIST_KEY, JSON.stringify(saved)); } catch {}
+      renderChecklist();
+    }
+    function resetChecklist() {
+      try { localStorage.removeItem(CHECKLIST_KEY); } catch {}
+      renderChecklist();
+    }
+
+    renderMode('natural');
+    updateRoi();
+    renderChecklist();
+  </script>
+</body>
+</html>

@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Corrupted Nexus, Cleansed Atlas &amp; Fracturing Orbs — PoE 2 1.0.1</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1) Corrupted Nexus &amp; Cleansed Atlas field manual: 4-mod Rare Waystone entry gate, Source of Corruption bosses, Doryani T6/T11/T14 progression, Fracturing Orb farming, +1 Monster Level crafting bases, Corrupted/Sanguar Essences, interactive cluster EV calculator, and verified 0-FP regexes." />
+  <link rel="canonical" href="https://exilemcp.com/farming/corrupted-nexus-cleansed/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="Corrupted Nexus, Cleansed Atlas &amp; Fracturing Orbs — PoE 2 1.0.1" />
+  <meta property="og:description" content="PoE 2 1.0.1 Corrupted Nexus clearing, Cleansed Map Fracturing Orb farming, Doryani progression, Essence Vaal Orb corruptions, interactive cluster EV calc, and 0-FP regexes." />
+  <meta property="og:url" content="https://exilemcp.com/farming/corrupted-nexus-cleansed/" />
+  <meta property="og:image" content="https://exilemcp.com/og-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Corrupted Nexus, Cleansed Atlas &amp; Fracturing Orbs — PoE 2 1.0.1" />
+  <meta name="twitter:description" content="Farm Fracturing Orbs &amp; +1 ilvl bases in Cleansed Atlas clusters with Doryani, Ritual/Breach pairings, and 0-FP Waystone regexes." />
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "Corrupted Nexus, Cleansed Atlas & Fracturing Orb Field Manual — PoE 2 1.0.1",
+    "description": "Path of Exile 2 Patch 1.0.1 field manual for clearing Corrupted Nexuses, unlocking Doryani's Science, farming Fracturing Orbs and +1 Monster Level bases in Cleansed Maps, and corrupting Essences.",
+    "url": "https://exilemcp.com/farming/corrupted-nexus-cleansed/",
+    "image": "https://exilemcp.com/og-card.png",
+    "dateModified": "2026-12-30",
+    "author": { "@type": "Organization", "name": "exile-mcp" },
+    "publisher": { "@type": "Organization", "name": "exile-mcp", "url": "https://exilemcp.com/" }
+  }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --abyss-ink: #0a1016;
+      --pelagic-deep: #0e1620;
+      --slate-hull: #131e29;
+      --slate-raised: #182736;
+      --fjord-edge: #243647;
+      --fjord-bright: #344f68;
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --teal: #4cc2b3;
+      --teal-bright: #8ce5d9;
+      --teal-dim: rgba(76, 194, 179, 0.13);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --ember: #e87259;
+      --ember-dim: rgba(232, 114, 89, 0.14);
+      --amethyst: #a98bff;
+      --amethyst-dim: rgba(169, 139, 255, 0.14);
+      --parchment: #efe8da;
+      --muted: #93a4b5;
+      --dim: #687b8d;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--abyss-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      padding-bottom: 4rem;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 85% 45% at 18% -8%, rgba(169, 139, 255, 0.14), transparent 62%),
+        radial-gradient(ellipse 70% 45% at 88% 12%, rgba(76, 194, 179, 0.10), transparent 60%),
+        var(--abyss-ink);
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffe7b3; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--gold-bright);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(10, 16, 22, 0.88);
+      border-bottom: 1px solid var(--fjord-edge);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.68rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-links::-webkit-scrollbar { display: none; }
+    .nav-links a {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 0.3rem 0.6rem;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .nav-links a:hover { color: var(--parchment); background: rgba(169, 139, 255, 0.12); }
+
+    .wrap { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    .hero { padding: 3.1rem 0 2rem; border-bottom: 1px solid var(--fjord-edge); }
+    .eyebrow-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; align-items: center; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.26rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-hull);
+      color: var(--parchment);
+      letter-spacing: 0.02em;
+    }
+    .badge-gold { border-color: rgba(214, 173, 96, 0.45); background: var(--gold-dim); color: var(--gold-bright); }
+    .badge-teal { border-color: rgba(76, 194, 179, 0.45); background: var(--teal-dim); color: var(--teal-bright); }
+    .badge-jade { border-color: rgba(88, 214, 163, 0.4); background: var(--jade-dim); color: #95ecc8; }
+    .badge-ember { border-color: rgba(232, 114, 89, 0.45); background: var(--ember-dim); color: #ffb3a1; }
+    .badge-amethyst { border-color: rgba(169, 139, 255, 0.45); background: var(--amethyst-dim); color: #d3c2ff; }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 4.1vw, 3.05rem);
+      line-height: 1.12;
+      margin: 0 0 0.85rem;
+      letter-spacing: 0.02em;
+      color: #f7f1e4;
+    }
+    .hero-lead { font-size: 1.04rem; color: var(--muted); max-width: 78ch; margin: 0 0 1.4rem; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-bottom: 1.8rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.58rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-raised);
+      color: var(--parchment);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: var(--gold); color: #fff0c9; }
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(169, 139, 255, 0.34), rgba(76, 194, 179, 0.16));
+      border-color: rgba(169, 139, 255, 0.65);
+      color: #e4daff;
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, rgba(169, 139, 255, 0.46), rgba(76, 194, 179, 0.24)); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem; }
+    .kpi {
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+    }
+    .kpi .k-label { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi .k-val { font-family: var(--font-display); font-size: 1.38rem; font-weight: 700; color: var(--gold-bright); margin: 0.25rem 0 0.2rem; }
+    .kpi .k-sub { font-size: 0.78rem; color: var(--dim); }
+
+    section.sec { padding: 2.5rem 0; border-bottom: 1px solid rgba(36, 54, 71, 0.75); }
+    .sec-head { margin-bottom: 1.35rem; }
+    .sec-kicker { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.09em; color: #d3c2ff; margin-bottom: 0.35rem; }
+    h2 { font-family: var(--font-display); font-size: clamp(1.4rem, 2.5vw, 1.95rem); margin: 0 0 0.45rem; color: #f6efe2; }
+    .sec-sub { color: var(--muted); max-width: 78ch; margin: 0; font-size: 0.96rem; }
+    h3 { font-family: var(--font-display); font-size: 1.08rem; margin: 0 0 0.55rem; color: var(--gold-bright); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+    .panel {
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1.2rem 1.3rem;
+    }
+    .panel ul { margin: 0.4rem 0 0; padding-left: 1.15rem; }
+    .panel li { margin-bottom: 0.42rem; font-size: 0.92rem; color: #dfe7ef; }
+    .panel p { margin: 0.35rem 0; font-size: 0.92rem; color: #d6e0ea; }
+
+    .callout {
+      border-radius: var(--radius);
+      padding: 1rem 1.2rem;
+      border: 1px solid var(--fjord-bright);
+      background: var(--pelagic-deep);
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+    .callout-warn {
+      border-color: rgba(232, 114, 89, 0.55);
+      background: linear-gradient(180deg, rgba(232, 114, 89, 0.10), rgba(14, 22, 32, 0.95));
+    }
+    .callout-teal {
+      border-color: rgba(76, 194, 179, 0.45);
+      background: linear-gradient(180deg, rgba(76, 194, 179, 0.08), rgba(14, 22, 32, 0.95));
+    }
+    .callout strong { color: #f8f1e4; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--fjord-edge); border-radius: var(--radius); background: var(--slate-hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min-width: 640px; }
+    th, td { text-align: left; padding: 0.7rem 0.9rem; border-bottom: 1px solid rgba(36, 54, 71, 0.75); vertical-align: top; }
+    th { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: rgba(14, 22, 32, 0.85); }
+    tr:last-child td { border-bottom: none; }
+
+    .tier {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 0.14rem 0.45rem;
+      border-radius: 4px;
+      letter-spacing: 0.04em;
+    }
+    .tier-s { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.45); }
+    .tier-a { background: var(--teal-dim); color: var(--teal-bright); border: 1px solid rgba(76, 194, 179, 0.4); }
+    .tier-b { background: var(--slate-raised); color: var(--muted); border: 1px solid var(--fjord-bright); }
+
+    .calc-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.1rem; }
+    @media (max-width: 860px) { .calc-grid { grid-template-columns: 1fr; } }
+    .slider-row { margin-bottom: 0.9rem; }
+    .slider-head { display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 0.3rem; gap: 0.5rem; }
+    .slider-head span.val { font-family: var(--font-mono); color: var(--gold-bright); font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--amethyst); cursor: pointer; }
+    .bar-track { height: 10px; border-radius: 999px; background: var(--pelagic-deep); border: 1px solid var(--fjord-edge); overflow: hidden; margin-top: 0.25rem; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+
+    .preset-row { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1rem; }
+    .chip-btn {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      padding: 0.36rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--pelagic-deep);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .chip-btn:hover { color: var(--parchment); border-color: var(--gold); }
+    .chip-btn.active { background: var(--amethyst-dim); border-color: var(--amethyst); color: #e4daff; }
+
+    .order-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+    .order-card {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .order-num { font-family: var(--font-mono); font-size: 0.7rem; color: #d3c2ff; text-transform: uppercase; letter-spacing: 0.06em; }
+    .order-card strong { display: block; margin: 0.2rem 0 0.3rem; font-size: 0.95rem; color: #f6efe2; }
+    .order-card p { margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+    .regex-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: #080d12;
+      border: 1px solid var(--fjord-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.6rem 0.85rem;
+      margin-top: 0.45rem;
+      overflow-x: auto;
+    }
+    .regex-str { font-family: var(--font-mono); font-size: 0.82rem; color: var(--gold-bright); white-space: nowrap; }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.3rem 0.65rem;
+      border-radius: 6px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-raised);
+      color: var(--parchment);
+      cursor: pointer;
+      white-space: nowrap;
+      flex: none;
+    }
+    .copy-btn:hover { border-color: var(--gold); color: var(--gold-bright); }
+    .copy-btn.copied { border-color: var(--jade); color: #95ecc8; background: var(--jade-dim); }
+
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      padding: 0.65rem 0.8rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--fjord-edge);
+      background: var(--pelagic-deep);
+      margin-bottom: 0.5rem;
+      cursor: pointer;
+    }
+    .check-item input { margin-top: 0.22rem; accent-color: var(--jade); width: 16px; height: 16px; cursor: pointer; }
+    .check-item.done { border-color: rgba(88, 214, 163, 0.35); background: rgba(88, 214, 163, 0.06); }
+    .check-item.done span { text-decoration: line-through; color: var(--dim); }
+
+    .cross-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.85rem; }
+    .cross-card {
+      display: block;
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .cross-card:hover { border-color: var(--gold); transform: translateY(-1px); }
+    .cross-card .tag { font-family: var(--font-mono); font-size: 0.68rem; color: var(--teal-bright); text-transform: uppercase; letter-spacing: 0.06em; }
+    .cross-card strong { display: block; color: #f6efe2; margin: 0.25rem 0; font-size: 0.95rem; }
+    .cross-card span { font-size: 0.82rem; color: var(--muted); }
+    footer { padding-top: 2rem; font-size: 0.82rem; color: var(--dim); }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp" />
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+          <path d="M14 2L25 8.5v11L14 26 3 19.5v-11z" fill="rgba(169,139,255,0.16)" stroke="#a98bff" stroke-width="1.6"/>
+          <path d="M14 6.5l4.2 7.5-4.2 7.5-4.2-7.5z" fill="#8ce5d9"/>
+        </svg>
+        <span>CORRUPTED NEXUS &amp; CLEANSED ATLAS</span>
+      </div>
+      <nav class="nav-links" aria-label="Guide sections">
+        <a href="#loop">Nexus Loop</a>
+        <a href="#calculator">Cluster EV Calc</a>
+        <a href="#pairings">Pairings &amp; Essences</a>
+        <a href="#masters">Doryani &amp; Atlas</a>
+        <a href="#tools">Regex &amp; Checklist</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Hero -->
+    <div class="hero">
+      <div class="eyebrow-row">
+        <span class="badge badge-amethyst">Patch 1.0.1 · Fracturing Orb Farm</span>
+        <span class="badge badge-gold">Conquerors of Wraeclast</span>
+        <span class="badge badge-teal">Doryani Progression (T6 / T11 / T14)</span>
+        <span class="badge badge-jade">[1.0 game data] + [Community estimate]</span>
+      </div>
+      <h1>Corrupted Nexus, Cleansed Atlas &amp; Fracturing Orbs</h1>
+      <p class="hero-lead">
+        Complete Patch 1.0.1 guide to clearing <strong>Corrupted Nexuses</strong>, unlocking <strong>Doryani's Science</strong>, and farming <strong>Fracturing Orbs</strong>, <strong>+1 Monster Level</strong> crafting bases, and <strong>Corrupted / Sanguar Essences</strong> inside <strong>Cleansed</strong> map clusters.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#calculator">Open Cleansed Cluster EV Calc →</a>
+        <a class="btn" href="#loop">Step-by-Step Nexus Loop</a>
+        <a class="btn" href="#tools">Verified 0-FP Regexes</a>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="k-label">Nexus Entry Gate</div>
+          <div class="k-val">4+ Mod Rare</div>
+          <div class="k-sub">Rare Waystone with &ge;4 modifiers required to traverse</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Exclusive Currency</div>
+          <div class="k-val">Fracturing Orb</div>
+          <div class="k-sub">Drops from Cleansed monsters &amp; cluster bosses</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Master Unlock</div>
+          <div class="k-val">T6 / T11 / T14</div>
+          <div class="k-sub">Progresses Doryani's Science at Ziggurat Refuge</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Essence Bonus</div>
+          <div class="k-val">13% Double</div>
+          <div class="k-sub">Doryani's Archaic Corruption on Vaal Orb Essences</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1. Loop -->
+    <section class="sec" id="loop">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 01 · Authoritative 1.0.1 Mechanics</div>
+        <h2>How Corrupted Nexuses &amp; Cleansed Zones Work</h2>
+        <p class="sec-sub">
+          Grounded in offline <code>GameDB</code> definitions (<code>CorruptedNexus</code>, <code>CorruptedBoss</code>, <code>Cleansed</code>) and live Patch 1.0 / 1.0.1 rules.
+        </p>
+      </div>
+
+      <div class="preset-row" role="tablist" aria-label="Choose loop stage">
+        <button class="chip-btn active" onclick="renderStage('unlock', this)">1. Unlock &amp; Clear the Nexus</button>
+        <button class="chip-btn" onclick="renderStage('farm', this)">2. Farm the Cleansed Cluster</button>
+        <button class="chip-btn" onclick="renderStage('nuke', this)">3. Cleansed + High-Effectiveness Zone</button>
+      </div>
+      <div class="order-steps" id="stageSteps"></div>
+
+      <div class="grid-3" style="margin-top:1.15rem;">
+        <div class="panel">
+          <h3>Double-Boss Corrupted Nexus</h3>
+          <p>After killing the map's normal boss, the <strong>Source of Corruption</strong> bursts out of its corpse (one of three bosses):</p>
+          <ul>
+            <li><strong>The Eater of Flesh</strong></li>
+            <li><strong>The Pale Angel</strong></li>
+            <li><strong>The Skittermind</strong></li>
+          </ul>
+          <p style="font-size:0.84rem;color:var(--muted);">Deaths consume portals — don't over-juice the Nexus unlock map with rippy mods.</p>
+        </div>
+
+        <div class="panel">
+          <h3>Cleansed Cluster Buff <span class="badge badge-jade">[1.0 game data]</span></h3>
+          <p>Defeating the Corrupted Boss cleanses the surrounding corrupted map cluster into <strong>Cleansed Maps</strong>:</p>
+          <ul>
+            <li>May add an <strong>additional area modifier</strong> to each map in the cluster.</li>
+            <li>Spawns <strong>Cleansed monsters</strong> twisted by the disruption of power — the primary source of <strong>Fracturing Orbs</strong>.</li>
+            <li>Pushes <strong>ilvl 81/82</strong> crafting bases when run with high-tier Waystones.</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <h3>Fracturing Orb Rules (1.0.1)</h3>
+          <p>Remember why Fracturing Orbs stay in constant demand across trade league:</p>
+          <ul>
+            <li>Requires <strong>4+ fracturable (non-Desecrated) mods</strong> on a Rare item (25% chance at 4 mods).</li>
+            <li><strong>Desecrated mods cannot fracture</strong> — clear them with <code>Omen of Light</code> before attempting.</li>
+            <li>Use <code>exile-mcp</code>'s <code>poe2_prices_live</code> to check live <code>div</code> value before running a cluster.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout callout-teal">
+        <strong>Do Not Use Removed Early Access Mechanics:</strong> Ignore outdated guides mentioning Precursor Tower radius overlaps, 132-pt Atlas trees, or removed Ritual Omens (<code>Omen of Chaotic Rarity / Quantity / Monsters / Effectiveness</code>). Patch 1.0 / 1.0.1 uses the <strong>75-pt Core Atlas</strong>, direct Map Device tablets, and <strong>3-pt League Pinnacle</strong> rewards (Expedition unchanged).
+      </div>
+    </section>
+
+    <!-- 2. Interactive EV Calculator -->
+    <section class="sec" id="calculator">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 02 · Cluster Economics Sandbox</div>
+        <h2>Cleansed Cluster EV &amp; Fracturing Orb Calculator</h2>
+        <p class="sec-sub">
+          Estimate expected value across a full Cleansed cluster (typically 5–10 maps) using live Trade2 prices for <strong>Fracturing Orbs</strong>, side drops, and Corrupted Essences. Projections are <code>[Community estimate]</code> planning math, not live telemetry.
+        </p>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel">
+          <h3>Cluster Inputs</h3>
+          <div class="slider-row">
+            <div class="slider-head"><label for="clusterMaps">Cleansed Maps in Cluster</label><span class="val" id="vClusterMaps">8 maps</span></div>
+            <input id="clusterMaps" type="range" min="3" max="15" step="1" value="8" oninput="updateCluster()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><label for="fracPrice">Live Fracturing Orb Price</label><span class="val" id="vFracPrice">2.2 div</span></div>
+            <input id="fracPrice" type="range" min="0.5" max="10" step="0.1" value="2.2" oninput="updateCluster()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><label for="fracPerMap">Expected Fracturing Orbs / Map</label><span class="val" id="vFracPerMap">0.35</span></div>
+            <input id="fracPerMap" type="range" min="0.05" max="2.0" step="0.05" value="0.35" oninput="updateCluster()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><label for="essDiv">Essence &amp; Side Drops / Map (Corrupted + ilvl 82 Bases)</label><span class="val" id="vEssDiv">1.4 div</span></div>
+            <input id="essDiv" type="range" min="0.2" max="8" step="0.1" value="1.4" oninput="updateCluster()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><label for="costMap">Tablet + Waystone Cost / Map</label><span class="val" id="vCostMap">0.6 div</span></div>
+            <input id="costMap" type="range" min="0.05" max="5" step="0.05" value="0.6" oninput="updateCluster()" />
+          </div>
+          <div class="slider-row" style="margin-bottom:0;">
+            <div class="slider-head"><label for="minsMap">Avg Minutes / Map (incl. Nexus clear)</label><span class="val" id="vMinsMap">5.0 min</span></div>
+            <input id="minsMap" type="range" min="2" max="12" step="0.5" value="5" oninput="updateCluster()" />
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Cluster Payout Estimate <span class="badge badge-ember">[Community estimate]</span></h3>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:1rem;">
+            <div style="background:var(--pelagic-deep);border:1px solid var(--fjord-edge);border-radius:8px;padding:0.85rem;">
+              <div style="font-family:var(--font-mono);font-size:0.7rem;color:var(--muted);text-transform:uppercase;">Net Profit / Cluster</div>
+              <div id="outClusterNet" style="font-family:var(--font-display);font-size:1.55rem;color:var(--gold-bright);font-weight:700;">+12.6 div</div>
+            </div>
+            <div style="background:var(--pelagic-deep);border:1px solid var(--fjord-edge);border-radius:8px;padding:0.85rem;">
+              <div style="font-family:var(--font-mono);font-size:0.7rem;color:var(--muted);text-transform:uppercase;">Projected div/hr</div>
+              <div id="outClusterHr" style="font-family:var(--font-display);font-size:1.55rem;color:var(--teal-bright);font-weight:700;">18.8 div/hr</div>
+            </div>
+          </div>
+
+          <div style="margin-bottom:0.65rem;">
+            <div class="slider-head"><span>Fracturing Orb Share of Revenue</span><span class="val" id="outFracShare">36%</span></div>
+            <div class="bar-track"><div id="barFracShare" class="bar-fill" style="width:36%;background:linear-gradient(90deg,var(--amethyst),var(--gold));"></div></div>
+          </div>
+          <div style="margin-bottom:0.9rem;">
+            <div class="slider-head"><span>Cluster Time (Total)</span><span class="val" id="outClusterTime">40 min</span></div>
+            <div class="bar-track"><div id="barClusterTime" class="bar-fill" style="width:60%;background:linear-gradient(90deg,var(--teal),var(--jade));"></div></div>
+          </div>
+
+          <div class="callout callout-teal" id="clusterVerdict" style="margin:0;">
+            <strong>Balanced cluster farm.</strong> Save your best corrupted T15/T16 Waystones and Ritual/Essence/Expedition tablets for the Cleansed maps — use cheap 4-mod rares strictly to crack the Nexus boss first.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Pairings & Essences -->
+    <section class="sec" id="pairings">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 03 · Stacking Extra Value Inside Cleansed Clusters</div>
+        <h2>Best Tablet Pairings &amp; Essence Vaal Orb Strategy</h2>
+        <p class="sec-sub">
+          Pure Fracturing Orb chasing suffers from dry streaks. Layer one consistent density mechanic + Essence monolith corruptions on top of Cleansed clusters to stabilize your hourly floor.
+        </p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Pairing</th>
+              <th>Why It Works in Cleansed Maps</th>
+              <th>Target Loot</th>
+              <th>Fit</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Ritual Tablets (Omens &amp; Wisps)</strong></td>
+              <td>High-density Cleansed packs boost Ritual Tribute; popular community Fracturing Orb pairing alongside <em>Sacred Bloom</em> / Viridian Wildwood wisp spawns.</td>
+              <td>Fracturing Orbs + Omens + Deferrals</td>
+              <td><span class="tier tier-s">TOP META</span></td>
+            </tr>
+            <tr>
+              <td><strong>Essence + Vaal Orbs</strong></td>
+              <td>Low-cost additive EV on every Cleansed map, especially with <strong>Doryani's Archaic Corruption</strong> (13% chance to double-corrupt Essences).</td>
+              <td><code>Horror</code>, <code>Hysteria</code>, <code>Delirium</code>, <code>Insanity</code> + <code>Essence of the Breach</code></td>
+              <td><span class="tier tier-a">BUDGET FLOOR</span></td>
+            </tr>
+            <tr>
+              <td><strong>Expedition / Abyss</strong></td>
+              <td>Extra rare monster packs multiply Cleansed drop rolls and high-ilvl crafting bases. (See our <a href="/farming/juiced-expedition/">Juiced Expedition</a> &amp; <a href="/farming/abyss-farming/">Abyss</a> manuals.)</td>
+              <td>Logbooks, Omens, ilvl 81/82 bases</td>
+              <td><span class="tier tier-a">HIGH JUICE</span></td>
+            </tr>
+            <tr>
+              <td><strong>Delirium Fog</strong></td>
+              <td>Consistent splinter + Liquid Emotion income across back-to-back cluster clears while scaling rare density.</td>
+              <td>Simulacrum Splinters + Liquid Emotions</td>
+              <td><span class="tier tier-b">FLEX PICK</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. Masters & Atlas -->
+    <section class="sec" id="masters">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 04 · Atlas Master Selection (75-pt Core Atlas)</div>
+        <h2>Doryani vs. Jado vs. Hilda for Cleansed Farming</h2>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel">
+          <h3>Doryani (<em>Doryani's Science</em>) <span class="badge badge-amethyst">PRIMARY</span></h3>
+          <ul>
+            <li>Unlocked &amp; progressed at <strong>Ziggurat Refuge</strong> via <strong>T6, T11, and T14</strong> Corrupted Nexuses.</li>
+            <li>Scales <strong>Monster Effectiveness</strong> and <strong>Item Rarity</strong> with explicit Waystone modifiers (ideal for 6–8 mod Corrupted T15s).</li>
+            <li><code>Archaic Corruption</code> gives a <strong>13% chance</strong> to double-corrupt Essences when using Vaal Orbs.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Jado (<em>Jado's Spycraft</em>) <span class="badge badge-teal">RITUAL / TABLETS</span></h3>
+          <ul>
+            <li>Best swap once you pivot the Cleansed cluster into <strong>Ritual</strong> or high-end Expedition tablets.</li>
+            <li><code>Partial Translations</code> adds <strong>0–40%</strong> increased effect of explicit tablet modifiers.</li>
+            <li><code>Keen Appraisal</code> boosts Exceptional item drops by <strong>50%</strong> on high-ilvl Cleansed bases.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Hilda (<em>Hilda's Hunting</em>) <span class="badge badge-gold">SUSTAIN</span></h3>
+          <ul>
+            <li>Strong early-progression swap if you are still climbing from T6/T11 Nexuses to T15 sustain.</li>
+            <li>Powerful Map Bosses frequently drop Waystones a tier higher, keeping Nexus 4-mod rare pools stocked.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Regexes & Checklist -->
+    <section class="sec" id="tools">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 05 · Verified 0-FP Regexes &amp; Pre-Flight</div>
+        <h2>Nexus Waystone, Essence &amp; Fracturing Orb Filters</h2>
+        <p class="sec-sub">
+          Waystone hazard regex compiled deterministically via <code>compilePoe2Regex</code> (<strong>0 FP / 0 FN, &le;50 chars</strong>) with <code>!</code> strictly inside quotes.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Copy-Click Regexes</h3>
+
+          <div style="margin-top:0.75rem;">
+            <strong style="font-size:0.86rem;">Core Safe Nexus Waystones (37/50 chars · 8 hazards · 0 FP / 0 FN)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Excludes 40% less Recovery, Ele Pen, Ele Weakness, -8% max Res, Extra Chaos, Stun Buildup, Crit Chance/Multi, and Ignited Ground.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-nx">"!f l|ates|kn|% ma|a ch|ldu|nu|nited"</code>
+              <button class="copy-btn" onclick="copyText('rx-nx', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.9rem;">
+            <strong style="font-size:0.86rem;">Strict Safe Waystones (46/50 chars · 10 hazards · 0 FP / 0 FN)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Adds Reduced Extra Crit Damage Taken and Enfeeble exclusions for smoother double-boss kills.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-strict">"!f l|ates|kn|% ma|a ch|ldu|nu|nited|tak|eble"</code>
+              <button class="copy-btn" onclick="copyText('rx-strict', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.9rem;">
+            <strong style="font-size:0.86rem;">Dump Tab: Fracturing Orbs + Corrupted &amp; Sanguar Essences</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Pulls Fracturing Orbs, all 4 Corrupted Essences, Essence of the Breach, and both 1.0.1 Sanguar Essences.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-loot">"fracturing orb|essence of (horror|hysteria|delirium|insanity|the breach|the sanguar)|bloodbound essence"</code>
+              <button class="copy-btn" onclick="copyText('rx-loot', this)">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.65rem;">
+            <h3 style="margin:0;">Pre-Cluster Checklist (Saved Locally)</h3>
+            <button class="copy-btn" onclick="resetChecklist()">Reset</button>
+          </div>
+          <div id="checklistBox"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" style="border-bottom:none;">
+      <div class="sec-kicker">Related Manuals &amp; Tools</div>
+      <div class="cross-grid">
+        <a class="cross-card" href="/farming/sanguar-hunting-grounds/">
+          <div class="tag">Farming Manual</div>
+          <strong>Sanguar Hunting Grounds &amp; Bat Idol</strong>
+          <span>Patch 1.0.1 Bloodbound Feeder, Anoint in Blood, and Sanguar Essence farming.</span>
+        </a>
+        <a class="cross-card" href="/farming/ritual-farming/">
+          <div class="tag">Farming Manual</div>
+          <strong>Ritual Farming Field Manual</strong>
+          <span>Tribute snowballing, 31 live 1.0 Omens, and King in the Mists Run-vs-Sell EV.</span>
+        </a>
+        <a class="cross-card" href="/farming/city-expedition/">
+          <div class="tag">Farming Manual</div>
+          <strong>City Expedition Field Manual</strong>
+          <span>Vaal &amp; Ezomyte Cities with Grand Mirror Deli fog and Hilda vs Doryani math.</span>
+        </a>
+        <a class="cross-card" href="/regex/">
+          <div class="tag">Interactive Tool</div>
+          <strong>Waystone Regex Studio</strong>
+          <span>Build custom 0-FP Waystone, Tablet, Relic, and Stash regexes.</span>
+        </a>
+      </div>
+      <footer>
+        Mechanics cross-checked against <code>data/gamedb-1.0.json.gz</code> (<code>CorruptedNexus</code>, <code>CorruptedBoss</code>, <code>Cleansed</code>), Patch 1.0.1 notes, and PoE 2 community resources. Unverified div/hr estimates are tagged <code>[Community estimate]</code>. Patch 1.0.1 · exile-mcp.
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    const STAGES = {
+      unlock: [
+        { num: "Step 1 · Locate", title: "Find Red-Root Corruption Clusters", desc: "Follow red root-covered nodes converging on a central Corrupted Nexus node on the Atlas." },
+        { num: "Step 2 · Gate Check", title: "Slot a Rare Waystone With 4+ Mods", desc: "Normal, magic, or &lt;4-mod Waystones keep the Nexus traverse button disabled. Use a safe 4-mod T6 / T11 / T14+ rare." },
+        { num: "Step 3 · Double Boss", title: "Kill Map Boss → Source of Corruption", desc: "Expect Eater of Flesh, Pale Angel, or Skittermind to burst out immediately after the map boss dies." },
+        { num: "Step 4 · Cleanse", title: "Unlock Surrounding Cleansed Cluster", desc: "Doryani cleanses nearby nodes into Cleansed Maps and advances your Doryani's Science progression (T6 / T11 / T14)." }
+      ],
+      farm: [
+        { num: "Step 1 · Prep Juice", title: "Swap in High-Tier Waystones", desc: "Save corrupted T15/T16 Waystones with high Monster Effectiveness, Pack Size, and Item Rarity for the Cleansed maps — not the unlock map." },
+        { num: "Step 2 · Layer Mechanic", title: "Add Ritual, Essence, or Expedition", desc: "Pair Cleansed clusters with Ritual (popular Fracturing Orb pairing), Essence + Vaal Orbs, or Expedition/Abyss for steady income between Orb hits." },
+        { num: "Step 3 · Clear Packs", title: "Full-Clear Cleansed Monster Packs", desc: "Cleansed monsters and cluster mini-bosses are the core Fracturing Orb drop source — don't boss-rush past dense Cleansed packs." },
+        { num: "Step 4 · Harvest Bases", title: "Loot ilvl 81/82 Crafting Bases", desc: "Keep a strict filter showing top ilvl 81/82 white/exceptional bases and dump Fracturing Orbs + Essences with the regex below." }
+      ],
+      nuke: [
+        { num: "Step 1 · Spot Overlap", title: "Check High-Effectiveness Zones", desc: "Clearing a Corrupted Nexus inside a permanent 100% more Monster Effectiveness region converts surrounding nodes to Cleansed while preserving the 100% MORE multiplier." },
+        { num: "Step 2 · Prepare Build", title: "Gear Before Entering", desc: "High-Effectiveness Cleansed maps are finite and dramatically tankier — wait until your build handles 6–8 mod rares cleanly." },
+        { num: "Step 3 · Maximize Density", title: "Prioritize Expedition / Abyss Tablets", desc: "Stack Monster Effectiveness and Monster Rarity tablets to maximize both raw div and Fracturing Orb rolls per finite map." },
+        { num: "Step 4 · Track EV", title: "Re-Price Orbs & Bases Live", desc: "Check live Fracturing Orb prices via poe2_prices_live so you liquidate peaks in div terms." }
+      ]
+    };
+
+    function renderStage(key, btn) {
+      document.querySelectorAll('.preset-row .chip-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const steps = STAGES[key] || STAGES.unlock;
+      document.getElementById('stageSteps').innerHTML = steps.map(s => `
+        <div class="order-card">
+          <div class="order-num">${s.num}</div>
+          <strong>${s.title}</strong>
+          <p>${s.desc}</p>
+        </div>
+      `).join('');
+    }
+
+    function updateCluster() {
+      const maps = +document.getElementById('clusterMaps').value;
+      const fracPrice = +document.getElementById('fracPrice').value;
+      const fracPerMap = +document.getElementById('fracPerMap').value;
+      const essDiv = +document.getElementById('essDiv').value;
+      const costMap = +document.getElementById('costMap').value;
+      const minsMap = +document.getElementById('minsMap').value;
+
+      document.getElementById('vClusterMaps').textContent = maps + ' maps';
+      document.getElementById('vFracPrice').textContent = fracPrice.toFixed(1) + ' div';
+      document.getElementById('vFracPerMap').textContent = fracPerMap.toFixed(2);
+      document.getElementById('vEssDiv').textContent = essDiv.toFixed(1) + ' div';
+      document.getElementById('vCostMap').textContent = costMap.toFixed(2) + ' div';
+      document.getElementById('vMinsMap').textContent = minsMap.toFixed(1) + ' min';
+
+      const fracRev = maps * fracPerMap * fracPrice;
+      const sideRev = maps * essDiv;
+      const totalRev = fracRev + sideRev;
+      const totalCost = maps * costMap;
+      const netCluster = totalRev - totalCost;
+      const totalMins = maps * minsMap;
+      const divHr = totalMins > 0 ? netCluster / (totalMins / 60) : 0;
+      const fracShare = totalRev > 0 ? (fracRev / totalRev) * 100 : 0;
+
+      const netEl = document.getElementById('outClusterNet');
+      netEl.textContent = (netCluster >= 0 ? '+' : '') + netCluster.toFixed(1) + ' div';
+      netEl.style.color = netCluster >= 0 ? 'var(--gold-bright)' : '#ffb3a1';
+
+      const hrEl = document.getElementById('outClusterHr');
+      hrEl.textContent = (divHr >= 0 ? '+' : '') + divHr.toFixed(1) + ' div/hr';
+      hrEl.style.color = divHr >= 0 ? 'var(--teal-bright)' : '#ffb3a1';
+
+      document.getElementById('outFracShare').textContent = Math.round(fracShare) + '%';
+      document.getElementById('barFracShare').style.width = Math.min(100, fracShare) + '%';
+      document.getElementById('outClusterTime').textContent = Math.round(totalMins) + ' min';
+      document.getElementById('barClusterTime').style.width = Math.min(100, (totalMins / 90) * 100) + '%';
+
+      const vBox = document.getElementById('clusterVerdict');
+      if (netCluster < 0) {
+        vBox.className = 'callout callout-warn';
+        vBox.innerHTML = '<strong>Negative net EV.</strong> Lower per-map tablet spend or pair Essences + Vaal Orbs to build a stronger floor between Fracturing Orb drops.';
+      } else if (fracShare > 65) {
+        vBox.className = 'callout callout-warn';
+        vBox.innerHTML = '<strong>High variance (' + Math.round(fracShare) + '% from Orbs).</strong> Add Ritual or Essence tablets so dry clusters still stay comfortably positive.';
+      } else {
+        vBox.className = 'callout callout-teal';
+        vBox.innerHTML = '<strong>Healthy Cleansed cluster setup.</strong> Expected <strong>' + (maps * fracPerMap).toFixed(1) + ' Fracturing Orbs</strong> + steady side drops across ~' + Math.round(totalMins) + ' min.';
+      }
+    }
+
+    function copyText(id, btn) {
+      const txt = document.getElementById(id).textContent;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      });
+      const prev = btn.textContent;
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = prev; btn.classList.remove('copied'); }, 1500);
+    }
+
+    const CHECKLIST_KEY = 'exile_corrupted_nexus_checks_v1';
+    const CHECKLIST_ITEMS = [
+      'Stock one safe 4-mod Rare Waystone strictly for unlocking the Corrupted Nexus boss',
+      'Confirm Doryani progression tier (T6, T11, or T14 Corrupted Nexus) before opening',
+      'Prepare higher-juice corrupted T15/T16 Waystones (rolled via 0-FP regex) for the Cleansed maps afterward',
+      'Choose a secondary floor mechanic: Ritual, Essence + Vaal Orbs (Archaic Corruption), or Expedition',
+      'Clear full Cleansed monster packs rather than skipping straight to the map boss',
+      'Verify live Fracturing Orb & Essence prices before selling in bulk in div terms'
+    ];
+
+    function renderChecklist() {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}'); } catch {}
+      document.getElementById('checklistBox').innerHTML = CHECKLIST_ITEMS.map((txt, i) => {
+        const done = !!saved[i];
+        return `<label class="check-item ${done ? 'done' : ''}"><input type="checkbox" ${done ? 'checked' : ''} onchange="toggleCheck(${i}, this.checked)" /><span>${txt}</span></label>`;
+      }).join('');
+    }
+    function toggleCheck(i, val) {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}'); } catch {}
+      saved[i] = val;
+      try { localStorage.setItem(CHECKLIST_KEY, JSON.stringify(saved)); } catch {}
+      renderChecklist();
+    }
+    function resetChecklist() {
+      try { localStorage.removeItem(CHECKLIST_KEY); } catch {}
+      renderChecklist();
+    }
+
+    renderStage('unlock');
+    updateCluster();
+    renderChecklist();
+  </script>
+</body>
+</html>
