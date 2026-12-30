@@ -930,7 +930,7 @@ export type EngineWhatIfChange =
   | { kind: "config"; key: string; value: string | boolean | number }
   | { kind: "mainSkill"; group: string | number }
   | { kind: "item"; slot: string; text: string }
-  | { kind: "nodes"; add?: Array<string | number>; remove?: Array<string | number>; weaponSet?: 0 | 1 | 2 }
+  | { kind: "nodes"; add?: Array<string | number>; remove?: Array<string | number>; weaponSet?: 0 | 1 | 2 | 3 }
   | { kind: "level"; value: number };
 
 export interface EngineWhatIfResult {
@@ -952,7 +952,7 @@ export async function runWhatIf(
     assumeQuestRewards?: boolean;
     fetchImpl?: typeof fetch;
     skipSkillDps?: boolean;
-    activeWeaponSet?: 1 | 2;
+    activeWeaponSet?: 1 | 2 | 3;
     mainSkill?: string | number;
     exportXml?: boolean;
   } = {},

@@ -3703,7 +3703,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             const changes = Array.isArray(args.changes) ? (args.changes as Parameters<typeof runWhatIf>[1]) : [];
             const compare = Array.isArray(args.compare) ? (args.compare as NonNullable<Parameters<typeof runWhatIf>[2]>["compare"]) : undefined;
             const skillDps = typeof args.skill_dps === "boolean" ? args.skill_dps : undefined;
-            const activeWeaponSet = args.active_weapon_set as 1 | 2 | undefined;
+            const activeWeaponSet = args.active_weapon_set as 1 | 2 | 3 | undefined;
             const mainSkill = args.main_skill as string | number | undefined;
             const exportCode = args.export_code === true;
             const saveAs = args.save_as;

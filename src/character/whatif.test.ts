@@ -1,8 +1,13 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { characterFromParsed, type Character } from "./model.js";
+import { importBuild } from "./import.js";
+import { buildEngineLuaCpath, resolveEngine, shutdownEngine } from "../pob/engine.js";
 import { encodeXmlToPobCode, parsePobBuild } from "../pob/parser.js";
-import { runWhatIf, whatIfGearChangeWarnings } from "./whatif.js";
+import { runWhatIf, toEngineChanges, whatIfGearChangeWarnings, type WhatIfChange } from "./whatif.js";
 
 describe("whatIfGearChangeWarnings", () => {
   it("excludes granted skills (Tree:, Item:, Default Attack) from the 9-slot cap when removing an Unset Ring", () => {
@@ -1109,4 +1114,327 @@ describe("Wave 3 systemic guards: socket-bound runes, non-Shaman Bonded hygiene,
     expect(res.warnings.some((w) => /did not appear in post-simulation skill groups/i.test(w))).toBe(true);
     expect(res.warnings.some((w) => /Item-granted skills.*do not consume the 9 base gem skill slots/i.test(w))).toBe(true);
   });
+});
+
+describe("Weapon Set 3 native support", () => {
+  let server: Server | undefined;
+
+  afterEach(async () => {
+    shutdownEngine();
+    if (server) {
+      await new Promise<void>((resolve) => server!.close(() => resolve()));
+      server = undefined;
+    }
+  });
+
+  it("maps weapon_set 3 in toEngineChanges and rejects out-of-range values", () => {
+    const mapped = toEngineChanges([
+      { type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 0 },
+      { type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 1 },
+      { type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 2 },
+      { type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 3 },
+    ]);
+    expect(mapped).toEqual([
+      { kind: "nodes", add: ["Feathered Fletching"], weaponSet: 0 },
+      { kind: "nodes", add: ["Feathered Fletching"], weaponSet: 1 },
+      { kind: "nodes", add: ["Feathered Fletching"], weaponSet: 2 },
+      { kind: "nodes", add: ["Feathered Fletching"], weaponSet: 3 },
+    ]);
+
+    for (const bad of [4, -1, 1.5, Number.NaN, "3", null] as unknown[]) {
+      expect(
+        () => toEngineChanges([{ type: "allocate", nodes: ["A"], weapon_set: bad as 0 | 1 | 2 | 3 } as WhatIfChange]),
+        `expected weapon_set=${String(bad)} to throw`,
+      ).toThrow(/weapon_set must be 0 \(global\), 1 \(Weapon Set 1\), 2 \(Weapon Set 2\), or 3 \(Weapon Set 3\)/);
+    }
+  });
+
+  it("forwards active_weapon_set=3, auto-probes WS1/WS2/WS3 in multi_ws_summary, and rejects invalid active_weapon_set", async () => {
+    const threeSetXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="94" mainSocketGroup="1"/>
+      <Tree activeSpec="1">
+        <Spec classId="4" ascendClassId="1" treeVersion="1_0" nodes="28492">
+          <WeaponSet3 nodes="28492"/>
+        </Spec>
+      </Tree>
+      <Skills activeSkillSet="1">
+        <Skill enabled="true" mainActiveSkill="1" set1="true" set2="false" set3="false">
+          <Gem nameSpec="Sandblast" level="20" enabled="true"/>
+          <Gem nameSpec="Stun II Support" level="20" enabled="true" skillId="SupportStunII"/>
+        </Skill>
+        <Skill enabled="true" mainActiveSkill="1" set1="false" set2="true" set3="false">
+          <Gem nameSpec="Eviscerate" level="20" enabled="true"/>
+          <Gem nameSpec="Rageforged II Support" level="20" enabled="true" skillId="SupportRageforgedII"/>
+        </Skill>
+        <Skill enabled="true" mainActiveSkill="1" set1="false" set2="false" set3="true">
+          <Gem nameSpec="Infernal Cry" level="20" enabled="true"/>
+        </Skill>
+      </Skills>
+      <Items activeItemSet="1"><ItemSet id="1" weaponSet="1"/></Items>
+    </PathOfBuilding2>`;
+
+    const seen: Array<{ activeWeaponSet?: number; mainSkill?: string | number; changes?: unknown[] }> = [];
+    server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        const parsed = JSON.parse(body) as {
+          args?: { activeWeaponSet?: number; mainSkill?: string | number; changes?: unknown[] };
+        };
+        const args = parsed.args ?? {};
+        seen.push(args);
+        const ws = args.activeWeaponSet ?? 1;
+        const baseRes = {
+          FireResist: 75,
+          FireResistOverCap: 35,
+          ColdResist: 75,
+          ColdResistOverCap: 35,
+          LightningResist: 75,
+          LightningResistOverCap: 35,
+        };
+        const snap =
+          ws === 3
+            ? {
+                stats: {
+                  CombinedDPS: 180_000,
+                  TotalEHP: 41_000,
+                  Armour: 25_000,
+                  ...baseRes,
+                  FireResistOverCap: 5,
+                  ManaPerSecondCost: 40,
+                  ManaRegenRecovery: 30,
+                },
+                skills: [],
+              }
+            : ws === 2
+              ? {
+                  stats: {
+                    CombinedDPS: 1_200_000,
+                    TotalEHP: 42_000,
+                    Armour: 24_000,
+                    ...baseRes,
+                    ManaPerSecondCost: 40,
+                    ManaRegenRecovery: 80,
+                  },
+                  skills: [],
+                }
+              : {
+                  stats: {
+                    CombinedDPS: 800_000,
+                    TotalEHP: 44_000,
+                    Armour: 26_000,
+                    ...baseRes,
+                    ManaPerSecondCost: 40,
+                    ManaRegenRecovery: 80,
+                  },
+                  skills: [],
+                };
+        res.setHeader("content-type", "application/json");
+        res.end(
+          JSON.stringify({
+            ok: true,
+            result: {
+              before: snap,
+              after: snap,
+              active_weapon_set: ws,
+              main_skill:
+                typeof args.mainSkill === "string"
+                  ? args.mainSkill
+                  : ws === 3
+                    ? "Infernal Cry"
+                    : ws === 2
+                      ? "Eviscerate"
+                      : "Sandblast",
+              main_socket_group: ws,
+              warnings: [],
+            },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, resolve));
+    const env = { POB_ENGINE_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+    const code = encodeXmlToPobCode(threeSetXml);
+
+    const res = await runWhatIf(
+      code,
+      [{ type: "allocate", nodes: [28492], weapon_set: 3 }],
+      { env, activeWeaponSet: 3, mainSkill: "Infernal Cry" },
+    );
+    expect(seen[0]?.activeWeaponSet).toBe(3);
+    expect(seen[0]?.changes).toEqual([{ kind: "nodes", add: [28492], weaponSet: 3 }]);
+    expect(res.active_weapon_set).toBe(3);
+    expect(res.multi_ws_summary).toHaveLength(3);
+    const wsSets = res.multi_ws_summary!.map((m) => m.weapon_set).sort();
+    expect(wsSets).toEqual([1, 2, 3]);
+    const ws3 = res.multi_ws_summary!.find((m) => m.weapon_set === 3)!;
+    expect(ws3).toMatchObject({
+      skill: "Infernal Cry",
+      weapon_set: 3,
+      dps: 180_000,
+      ehp: 41_000,
+      armour: 25_000,
+      worst_exposed_res_pct: 50,
+      exposure_under_cap: true,
+      net_mana_sustain_per_sec: -10,
+      self_drain_active: true,
+    });
+
+    for (const bad of [0, 4, -1, 1.5, "3"] as unknown[]) {
+      await expect(
+        runWhatIf(code, [], { env, activeWeaponSet: bad as 1 | 2 | 3 }),
+        `expected activeWeaponSet=${String(bad)} to throw`,
+      ).rejects.toThrow(/active_weapon_set must be 1 \(Weapon Set 1\), 2 \(Weapon Set 2\), or 3 \(Weapon Set 3\)/);
+    }
+  });
+
+  it("evaluates active_weapon_set=3 and serializes <WeaponSet3> natively in local LuaJIT + PoB2", async () => {
+    const cfg = resolveEngine();
+    if (cfg.mode !== "local") return;
+
+    const fixtureCode = readFileSync(
+      new URL("../eval/fixtures/pobs/deadeye-lightning-arrow.pob", import.meta.url),
+      "utf8",
+    ).trim();
+    const baseXml = (await importBuild(fixtureCode)).xml;
+    const w1Id = baseXml.match(/<Slot\b[^>]*name="Weapon 1"[^>]*itemId="(\d+)"/)?.[1];
+    const w2Id = baseXml.match(/<Slot\b[^>]*name="Weapon 2"[^>]*itemId="(\d+)"/)?.[1];
+    expect(w1Id).toBeTruthy();
+
+    // 1. Mirroring when Weapon 1/2 Set 3 slots are empty (locked-weapon mode)
+    const ws3Mirrored = await runWhatIf(
+      baseXml,
+      [{ type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 3 }],
+      { activeWeaponSet: 3 },
+    );
+    expect(ws3Mirrored.engine).toBe("local");
+    expect(ws3Mirrored.active_weapon_set).toBe(3);
+    expect(ws3Mirrored.dps.main_skill.after).toBeGreaterThan(ws3Mirrored.dps.main_skill.before ?? 0);
+    expect(ws3Mirrored.warnings.some((w) => /mirrored Weapon 1\/Weapon 2 into Weapon 1\/2 Set 3/i.test(w))).toBe(true);
+    expect(ws3Mirrored.warnings.some((w) => /active weapon set is Weapon Set 1/i.test(w))).toBe(false);
+
+    // 2. Populated Weapon 1/2 Set 3 slots evaluate cleanly with no mirror or inactive-set warning
+    const triSetXml = /name="Weapon 1 Set 3"/.test(baseXml)
+      ? baseXml
+          .replace(/(<Slot\b[^>]*name="Weapon 1 Set 3"[^>]*itemId=")\d+(")/, `$1${w1Id}$2`)
+          .replace(/(<Slot\b[^>]*name="Weapon 2 Set 3"[^>]*itemId=")\d+(")/, `$1${w2Id ?? "0"}$2`)
+      : baseXml.replace(
+          /(<Slot\b[^>]*name="Weapon 2 Swap"[^>]*\/>)/,
+          `$1\n\t\t\t<Slot itemPbURL="" name="Weapon 1 Set 3" itemId="${w1Id}"/>\n\t\t\t<Slot itemPbURL="" name="Weapon 2 Set 3" itemId="${w2Id ?? "0"}"/>`,
+        );
+    const ws3Direct = await runWhatIf(
+      triSetXml,
+      [{ type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 3 }],
+      { activeWeaponSet: 3 },
+    );
+    expect(ws3Direct.active_weapon_set).toBe(3);
+    expect(ws3Direct.dps.main_skill.after).toBeGreaterThan(ws3Direct.dps.main_skill.before ?? 0);
+    expect(
+      ws3Direct.warnings.some((w) =>
+        /active weapon set|cannot use Weapon Set 3|mirrored Weapon|Engine baseline DPS.*differs/i.test(w),
+      ),
+    ).toBe(false);
+
+    // 3. Allocating on inactive WS3 while WS1 is active warns clearly
+    const ws3WhileWs1 = await runWhatIf(
+      triSetXml,
+      [{ type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 3 }],
+      { activeWeaponSet: 1 },
+    );
+    expect(ws3WhileWs1.active_weapon_set).toBe(1);
+    expect(ws3WhileWs1.dps.main_skill.after).toBe(ws3WhileWs1.dps.main_skill.before);
+    expect(ws3WhileWs1.warnings.some((w) => /Weapon Set 3.*active weapon set is Weapon Set 1/i.test(w))).toBe(true);
+
+    // 4. Split-skill auto-select picks a WS3-dedicated skill when WS1 skill cannot use Set 3
+    const splitWs3Xml = triSetXml
+      .replace(
+        /(<Skill\b[^>]*)(>(?:(?!<\/Skill>)[\s\S])*?nameSpec="Lightning Arrow")/,
+        '$1 set1="true" set2="false" set3="false"$2',
+      )
+      .replace(
+        /(<Skill\b[^>]*)(>(?:(?!<\/Skill>)[\s\S])*?nameSpec="Lightning Rod")/,
+        '$1 set1="false" set2="false" set3="true"$2',
+      );
+    const ws3AutoSkill = await runWhatIf(
+      splitWs3Xml,
+      [{ type: "allocate", nodes: ["Feathered Fletching"], weapon_set: 3 }],
+      { activeWeaponSet: 3 },
+    );
+    expect(ws3AutoSkill.active_weapon_set).toBe(3);
+    expect(ws3AutoSkill.dps.main_skill.skill).toBe("Lightning Rod");
+    expect(ws3AutoSkill.dps.main_skill.after).toBeGreaterThan(ws3AutoSkill.dps.main_skill.before ?? 0);
+    expect(ws3AutoSkill.warnings.some((w) => /auto-selected 'Lightning Rod'.*Weapon Set 3/i.test(w))).toBe(true);
+
+    // 5. Verify ops.lua + PoB2 SaveDB("code") sets allocMode == 3 and serializes <WeaponSet3 nodes="..."/>
+    shutdownEngine();
+    const runtime = existsSync(join(dirname(cfg.src), "runtime", "lua"))
+      ? join(dirname(cfg.src), "runtime")
+      : cfg.src;
+    const engineDir = join(process.cwd(), "data", "pob-engine");
+    const luaCheck = `
+      local rawLoadfile = loadfile
+      local function loadfileStripped(name, ...)
+        if not name then return rawLoadfile(name, ...) end
+        local f = io.open(name, "rb")
+        if not f and (name == "HeadlessWrapper.lua" or name == "_SimpleGraphic.def.lua") then f = io.open(os.getenv("ENGINE_DIR") .. "/" .. name, "rb") end
+        if not f then return nil, "cannot open " .. name end
+        local src = f:read("*a"); f:close()
+        return loadstring((src:gsub("^#[^\\n]*", "")), "@" .. name)
+      end
+      loadfile = loadfileStripped
+      dofile = function(name) local f, err = loadfileStripped(name); if not f then error(err, 0) end return f() end
+      dofile("HeadlessWrapper.lua")
+      local dkjson = require("dkjson")
+      local ops = dofile(os.getenv("ENGINE_DIR") .. "/ops.lua")
+      local xml = io.stdin:read("*a")
+      ops.handle({ op = "character", key = "ws3init", xml = xml, args = {} })
+      local n3
+      for id, node in pairs(build.spec.nodes) do
+        if not node.alloc and not node.ascendancyName and node.type == "Notable" and node.dn and node.path and (node.pathDist or 1000) <= 4 then
+          if not n3 or id < n3.id then n3 = { id = id, name = node.dn } end
+        end
+      end
+      assert(n3, "expected a nearby unallocated notable")
+      local res = ops.handle({
+        op = "whatif", key = "ws3save", xml = xml,
+        args = {
+          skipSkillDps = true,
+          activeWeaponSet = 3,
+          changes = { { kind = "nodes", add = { n3.id }, weaponSet = 3 } },
+          exportXml = true,
+        },
+      })
+      io.stdout:write("@@" .. dkjson.encode({
+        id = n3.id,
+        allocMode = build.spec.nodes[n3.id].allocMode,
+        activeWeaponSet = res.active_weapon_set,
+        xml = res.xml,
+      }) .. "\\n")
+    `;
+    const proc = spawnSync(cfg.luajit, ["-e", luaCheck], {
+      cwd: cfg.src,
+      input: triSetXml,
+      encoding: "utf8",
+      timeout: 120_000,
+      env: {
+        ...process.env,
+        ENGINE_DIR: engineDir,
+        LUA_PATH: `${[join(runtime, "lua", "?.lua"), join(runtime, "lua", "?", "init.lua"), "./?.lua"].join(";")};;`,
+        LUA_CPATH: buildEngineLuaCpath(runtime, process.platform, process.env.LUA_CPATH),
+      },
+    });
+    expect(proc.status, proc.stderr).toBe(0);
+    const jsonLine = proc.stdout.split(/\r?\n/).find((l) => l.startsWith("@@"));
+    expect(jsonLine).toBeTruthy();
+    const out = JSON.parse(jsonLine!.slice(2)) as {
+      id: number;
+      allocMode: number;
+      activeWeaponSet: number;
+      xml: string;
+    };
+    expect(out.allocMode).toBe(3);
+    expect(out.activeWeaponSet).toBe(3);
+    const parsedOut = parsePobBuild(out.xml);
+    expect(parsedOut.weaponSet3NodeIds).toContain(out.id);
+  }, 180_000);
 });

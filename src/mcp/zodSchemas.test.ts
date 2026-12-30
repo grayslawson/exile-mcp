@@ -458,6 +458,13 @@ describe("Pilot Zod schemas validation", () => {
       Poe2WhatIfArgsSchema.safeParse({
         code_or_xml: "<PathOfBuilding2/>",
         changes: [{ type: "allocate", weapon_set: 3 }],
+        active_weapon_set: 3,
+      }).success,
+    ).toBe(true);
+    expect(
+      Poe2WhatIfArgsSchema.safeParse({
+        code_or_xml: "<PathOfBuilding2/>",
+        changes: [{ type: "allocate", weapon_set: 4 }],
       }).success,
     ).toBe(false);
     expect(Poe2PobTreeArgsSchema.safeParse({ code_or_url: "https://pobb.in/abc", svg_mode: "cluster" }).success).toBe(

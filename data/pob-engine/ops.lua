@@ -404,7 +404,7 @@ end
 local function setActiveWeaponSet(ws)
 	local set = build.itemsTab and build.itemsTab.activeItemSet
 	if not set then return end
-	if set.weaponSet ~= nil then
+	if set.weaponSet ~= nil or ws == 3 then
 		set.weaponSet = ws
 	else
 		set.useSecondWeaponSet = (ws == 2)
@@ -1532,6 +1532,7 @@ end
 local function weaponSetLabel(mode)
 	if mode == 1 then return "Weapon Set 1" end
 	if mode == 2 then return "Weapon Set 2" end
+	if mode == 3 then return "Weapon Set 3" end
 	return "global points (weapon_set=0)"
 end
 
@@ -1604,8 +1605,8 @@ mutate = function(ch)
 	elseif ch.kind == "nodes" then
 		local wantMode = 0
 		if ch.weaponSet ~= nil then
-			if type(ch.weaponSet) ~= "number" or (ch.weaponSet ~= 0 and ch.weaponSet ~= 1 and ch.weaponSet ~= 2) then
-				return "invalid weaponSet " .. tostring(ch.weaponSet) .. " (expected 0, 1, or 2)"
+			if type(ch.weaponSet) ~= "number" or (ch.weaponSet ~= 0 and ch.weaponSet ~= 1 and ch.weaponSet ~= 2 and ch.weaponSet ~= 3) then
+				return "invalid weaponSet " .. tostring(ch.weaponSet) .. " (expected 0, 1, 2, or 3)"
 			end
 			wantMode = ch.weaponSet
 		end
@@ -1636,7 +1637,7 @@ mutate = function(ch)
 					end
 					if wantMode == 0 and n.isOnlyWeaponSet then
 						return string.format(
-							"passive '%s' (%d) can only be allocated with Weapon Set 1 or Weapon Set 2 (set weapon_set to 1 or 2)",
+							"passive '%s' (%d) can only be allocated with Weapon Set 1, 2, or 3 (set weapon_set to 1, 2, or 3)",
 							n.dn or tostring(n.id), n.id
 						)
 					end
@@ -1727,11 +1728,18 @@ function M.whatif(args)
 		runCallback("OnFrame")
 	end
 
-	local equipsSwapWeapon = false
+	local ALT_WEAPON_SLOTS = {
+		[2] = { "Weapon 1 Swap", "Weapon 2 Swap", "Weapon 1/2 Swap" },
+		[3] = { "Weapon 1 Set 3", "Weapon 2 Set 3", "Weapon 1/2 Set 3" },
+	}
+	local equipsAltWeapon = { [2] = false, [3] = false }
 	for _, ch in ipairs(args.changes or {}) do
-		if ch.kind == "item" and (ch.slot == "Weapon 1 Swap" or ch.slot == "Weapon 2 Swap") then
-			equipsSwapWeapon = true
-			break
+		if ch.kind == "item" then
+			if ch.slot == "Weapon 1 Swap" or ch.slot == "Weapon 2 Swap" then
+				equipsAltWeapon[2] = true
+			elseif ch.slot == "Weapon 1 Set 3" or ch.slot == "Weapon 2 Set 3" then
+				equipsAltWeapon[3] = true
+			end
 		end
 	end
 
@@ -1759,8 +1767,8 @@ function M.whatif(args)
 	local mirroredSlots = {}
 	local autoSwitchedFrom, autoSwitchedTo
 	if args.activeWeaponSet ~= nil then
-		if type(args.activeWeaponSet) ~= "number" or (args.activeWeaponSet ~= 1 and args.activeWeaponSet ~= 2) then
-			error("invalid activeWeaponSet " .. tostring(args.activeWeaponSet) .. " (expected 1 or 2)", 0)
+		if type(args.activeWeaponSet) ~= "number" or (args.activeWeaponSet ~= 1 and args.activeWeaponSet ~= 2 and args.activeWeaponSet ~= 3) then
+			error("invalid activeWeaponSet " .. tostring(args.activeWeaponSet) .. " (expected 1, 2, or 3)", 0)
 		end
 		requestedSet = args.activeWeaponSet
 		origGroupSet = {}
@@ -1772,15 +1780,16 @@ function M.whatif(args)
 		build.buildFlag = true
 		runCallback("OnFrame")
 
-		-- PoE 2 locked-weapon builds often export with empty Weapon 1/2 Swap slots while reusing Weapon 1/2.
-		-- When Weapon Set 2 is explicitly requested and both swap slots are empty (and not populated by changes),
-		-- mirror Weapon 1/2 into Weapon 1/2 Swap so Set 2 skills and passives evaluate cleanly.
-		if requestedSet == 2 and effectiveWeaponSet() ~= 2 and not equipsSwapWeapon then
+		-- PoE 2 locked-weapon builds often export with empty Swap / Set 3 slots while reusing Weapon 1/2.
+		-- When Weapon Set 2 or 3 is explicitly requested and both slots for that set are empty (and not populated
+		-- by changes), mirror Weapon 1/2 into that set's weapon slots so its skills and passives evaluate cleanly.
+		local altSlots = ALT_WEAPON_SLOTS[requestedSet]
+		if altSlots and effectiveWeaponSet() ~= requestedSet and not equipsAltWeapon[requestedSet] then
 			local slots = build.itemsTab and build.itemsTab.slots
 			local w1 = slots and slots["Weapon 1"] and slots["Weapon 1"].selItemId or 0
 			local w2 = slots and slots["Weapon 2"] and slots["Weapon 2"].selItemId or 0
-			local s1 = slots and slots["Weapon 1 Swap"]
-			local s2 = slots and slots["Weapon 2 Swap"]
+			local s1 = slots and slots[altSlots[1]]
+			local s2 = slots and slots[altSlots[2]]
 			if (w1 > 0 or w2 > 0) and s1 and (s1.selItemId or 0) == 0 and (not s2 or (s2.selItemId or 0) == 0) then
 				if w1 > 0 then
 					s1:SetSelItemId(w1)
@@ -1791,18 +1800,24 @@ function M.whatif(args)
 					mirroredSlots[#mirroredSlots + 1] = s2
 				end
 				mirroredWeapons = true
-				restoreUnlockedSetFlags(2, origGroupSet)
+				restoreUnlockedSetFlags(requestedSet, origGroupSet)
 				build.buildFlag = true
 				runCallback("OnFrame")
 			end
 		end
 
-		-- If main_skill was not explicitly pinned, changes is not equipping a swap weapon, and the current
-		-- mainSocketGroup cannot use requestedSet, auto-select the best enabled active skill group that can
+		-- If main_skill was not explicitly pinned, changes is not equipping a weapon for requestedSet, and the
+		-- current mainSocketGroup cannot use requestedSet, auto-select the best enabled active skill group that can
 		-- (preferring non-Default Attack groups, then groups dedicated to requestedSet, then highest DPS).
-		if not explicitMainSkill and not equipsSwapWeapon and effectiveWeaponSet() ~= requestedSet then
+		if not explicitMainSkill and not equipsAltWeapon[requestedSet] and effectiveWeaponSet() ~= requestedSet then
 			local origMain = build.mainSocketGroup
-			local otherKey = "set" .. (requestedSet == 1 and 2 or 1)
+			local maxSet = (requestedSet == 3 or (build.itemsTab and build.itemsTab.GetWeaponSetCount and build.itemsTab:GetWeaponSetCount() == 3)) and 3 or 2
+			local function isDedicated(g)
+				for s = 1, maxSet do
+					if s ~= requestedSet and g["set" .. s] ~= false then return false end
+				end
+				return true
+			end
 			local bestIdx, bestNonDefault, bestDedicated, bestDps
 			for i, g in ipairs(build.skillsTab and build.skillsTab.socketGroupList or {}) do
 				if i ~= origMain and g.enabled ~= false and g[key] ~= false then
@@ -1819,7 +1834,7 @@ function M.whatif(args)
 						runCallback("OnFrame")
 						if effectiveWeaponSet() == requestedSet then
 							local nonDefault = (g.source ~= "Default Attack")
-							local dedicated = (g[otherKey] == false)
+							local dedicated = isDedicated(g)
 							local dps = num(output().CombinedDPS)
 							local better = not bestIdx
 								or (nonDefault ~= bestNonDefault and nonDefault)
@@ -1845,9 +1860,9 @@ function M.whatif(args)
 			end
 		end
 
-		-- If mirroring Weapon 1/2 still did not allow requestedSet (e.g. main_skill is explicitly locked to Set 1),
-		-- revert the mirrored swap slots so we do not leave synthetic slot mutations behind.
-		if mirroredWeapons and effectiveWeaponSet() ~= 2 then
+		-- If mirroring Weapon 1/2 still did not allow requestedSet (e.g. main_skill is explicitly locked to another set),
+		-- revert the mirrored slots so we do not leave synthetic slot mutations behind.
+		if mirroredWeapons and effectiveWeaponSet() ~= requestedSet then
 			for _, slot in ipairs(mirroredSlots) do slot:SetSelItemId(0) end
 			mirroredWeapons = false
 			build.buildFlag = true
@@ -1863,12 +1878,12 @@ function M.whatif(args)
 		local err = mutate(ch)
 		if err then error(err, 0) end
 		if ch.kind == "item" then touchedItem = true end
-		if ch.kind == "nodes" and ch.add and #ch.add > 0 and (ch.weaponSet == 1 or ch.weaponSet == 2) then
+		if ch.kind == "nodes" and ch.add and #ch.add > 0 and (ch.weaponSet == 1 or ch.weaponSet == 2 or ch.weaponSet == 3) then
 			allocatedWeaponSets[ch.weaponSet] = true
 		end
 	end
 	if requestedSet and touchedItem and origGroupSet then
-		-- If switching to requestedSet before changes disabled a group solely because its swap weapon slot
+		-- If switching to requestedSet before changes disabled a group solely because its swap/set3 weapon slot
 		-- was empty, restore its original flag so PoB re-validates against the newly equipped item.
 		restoreUnlockedSetFlags(requestedSet, origGroupSet)
 	end
@@ -1876,8 +1891,11 @@ function M.whatif(args)
 	local after = snap()
 	local warnings = buildWarnings()
 	local evalSet = effectiveWeaponSet()
-	if mirroredWeapons then
-		warnings[#warnings + 1] = "Weapon Set 2 slots were empty; mirrored Weapon 1/Weapon 2 into Weapon 1/2 Swap (PoE 2 locked-weapon mode) to evaluate Weapon Set 2."
+	if mirroredWeapons and ALT_WEAPON_SLOTS[requestedSet] then
+		warnings[#warnings + 1] = string.format(
+			"Weapon Set %d slots were empty; mirrored Weapon 1/Weapon 2 into %s (PoE 2 locked-weapon mode) to evaluate Weapon Set %d.",
+			requestedSet, ALT_WEAPON_SLOTS[requestedSet][3], requestedSet
+		)
 	end
 	if autoSwitchedFrom and autoSwitchedTo then
 		warnings[#warnings + 1] = string.format(
@@ -1892,7 +1910,7 @@ function M.whatif(args)
 			requestedSet, tostring(label), requestedSet, requestedSet, evalSet
 		)
 	end
-	for ws = 1, 2 do
+	for ws = 1, 3 do
 		if allocatedWeaponSets[ws] and ws ~= evalSet then
 			warnings[#warnings + 1] = string.format(
 				"Allocated passives on Weapon Set %d while the active weapon set is Weapon Set %d: DPS and stats reflect Weapon Set %d (Weapon Set %d allocations are still applied to the tree and saved in exported XML).",

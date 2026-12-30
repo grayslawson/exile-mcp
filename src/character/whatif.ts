@@ -27,7 +27,7 @@ import { importBuild, type ImportOptions } from "./import.js";
 
 export type WhatIfChange =
   | { type: "equip_item"; slot: string; item_text?: string; trade_item?: TradeItem | SearchListingItem }
-  | { type: "allocate"; nodes: Array<string | number>; weapon_set?: 0 | 1 | 2 }
+  | { type: "allocate"; nodes: Array<string | number>; weapon_set?: 0 | 1 | 2 | 3 }
   | { type: "unallocate"; nodes: Array<string | number> }
   | { type: "gem"; action: "add" | "remove" | "swap" | "set"; group?: string | number; gem?: string; with?: string; level?: number; quality?: number; enabled?: boolean }
   | { type: "socket_jewel"; node_id: number; item_text?: string; trade_item?: TradeItem | SearchListingItem }
@@ -56,9 +56,9 @@ export function toEngineChanges(changes: WhatIfChange[]): EngineChange[] {
           if (
             typeof c.weapon_set !== "number" ||
             !Number.isInteger(c.weapon_set) ||
-            (c.weapon_set !== 0 && c.weapon_set !== 1 && c.weapon_set !== 2)
+            (c.weapon_set !== 0 && c.weapon_set !== 1 && c.weapon_set !== 2 && c.weapon_set !== 3)
           ) {
-            throw new Error(`${at}: weapon_set must be 0 (global), 1 (Weapon Set 1), or 2 (Weapon Set 2)`);
+            throw new Error(`${at}: weapon_set must be 0 (global), 1 (Weapon Set 1), 2 (Weapon Set 2), or 3 (Weapon Set 3)`);
           }
           return { kind: "nodes", add: c.nodes, weaponSet: c.weapon_set };
         }
@@ -149,7 +149,7 @@ type ExtendedStats = CharacterStats & Record<string, number | undefined>;
 
 export interface MultiWsSkillSummary {
   skill: string;
-  weapon_set: 1 | 2;
+  weapon_set: 1 | 2 | 3;
   dps: number | null;
   ehp: number | null;
   armour: number | null;
@@ -172,8 +172,8 @@ interface MultiWsTarget {
   group_index: number;
   skill: string;
   skillRef: string | number;
-  weapon_set: 1 | 2;
-  declared_weapon_set?: 1 | 2;
+  weapon_set: 1 | 2 | 3;
+  declared_weapon_set?: 1 | 2 | 3;
   isPrimary: boolean;
   priority: number;
 }
@@ -374,7 +374,12 @@ function selectMultiWsTargets(
   character: Character,
   opts: RunWhatIfOptions,
 ): MultiWsTarget[] {
-  const primaryWs: 1 | 2 = raw.active_weapon_set === 2 || opts.activeWeaponSet === 2 ? 2 : 1;
+  const primaryWs: 1 | 2 | 3 =
+    raw.active_weapon_set === 3 || opts.activeWeaponSet === 3
+      ? 3
+      : raw.active_weapon_set === 2 || opts.activeWeaponSet === 2
+        ? 2
+        : 1;
   const primarySkillName = (
     raw.main_skill ??
     raw.after.skills.find((s) => s.main)?.skill ??
@@ -412,8 +417,8 @@ function selectMultiWsTargets(
     const isLifeCostRisk =
       supportCount >= 3 && enabledSupports.some((gm) => isLifeCostSupportName(gm.name));
     const isMetaUtility = ZERO_DPS_UTILITY_SKILL_RE.test(skill);
-    const validSets = (g.weaponSets ?? []).filter((ws): ws is 1 | 2 => ws === 1 || ws === 2);
-    const weaponSet: 1 | 2 =
+    const validSets = (g.weaponSets ?? []).filter((ws): ws is 1 | 2 | 3 => ws === 1 || ws === 2 || ws === 3);
+    const weaponSet: 1 | 2 | 3 =
       validSets.length === 1
         ? validSets[0]!
         : groupIndex === primaryGroupIdx || (primarySkillName && lower === primarySkillName)
@@ -422,9 +427,13 @@ function selectMultiWsTargets(
             ? 1
             : validSets.includes(2)
               ? 2
-              : postBuild.activeWeaponSet === 2
-                ? 2
-                : 1;
+              : validSets.includes(3)
+                ? 3
+                : postBuild.activeWeaponSet === 3
+                  ? 3
+                  : postBuild.activeWeaponSet === 2
+                    ? 2
+                    : 1;
 
     const isPrimary =
       weaponSet === primaryWs &&
@@ -449,13 +458,15 @@ function selectMultiWsTargets(
     });
   }
 
-  const wsHasDamageSkill = new Map<1 | 2, boolean>([
+  const wsHasDamageSkill = new Map<1 | 2 | 3, boolean>([
     [1, false],
     [2, false],
+    [3, false],
   ]);
-  const wsHasPositiveDps = new Map<1 | 2, boolean>([
+  const wsHasPositiveDps = new Map<1 | 2 | 3, boolean>([
     [1, false],
     [2, false],
+    [3, false],
   ]);
 
   for (const c of candidates) {
@@ -519,26 +530,28 @@ function selectMultiWsTargets(
   const primary = candidates.find((c) => c.isPrimary);
   tryPick(primary);
 
-  const otherWs: 1 | 2 = primaryWs === 1 ? 2 : 1;
+  const otherWsSets: Array<1 | 2 | 3> = ([1, 2, 3] as const).filter((ws) => ws !== primaryWs);
 
-  // 2a. Reserve the best non-Life-cost damage skill on the non-primary weapon set
+  // 2a. Reserve the best non-Life-cost damage skill on each non-primary weapon set
   // (falling back to any viable damage skill, then any skill on that weapon set).
-  const otherCandidates = candidates.filter((c) => c.weapon_set === otherWs);
-  if (otherCandidates.length > 0) {
-    const isViable = (c: MultiWsCandidate) =>
-      !c.isDefault &&
-      c.reportedDps !== 0 &&
-      (!c.isMetaUtility || (c.reportedDps !== null && c.reportedDps > 0));
-    const otherPrimaryDps =
-      otherCandidates.find((c) => isViable(c) && !c.isLifeCostRisk) ??
-      otherCandidates.find(isViable) ??
-      otherCandidates[0];
-    tryPick(otherPrimaryDps);
+  for (const otherWs of otherWsSets) {
+    const otherCandidates = candidates.filter((c) => c.weapon_set === otherWs);
+    if (otherCandidates.length > 0) {
+      const isViable = (c: MultiWsCandidate) =>
+        !c.isDefault &&
+        c.reportedDps !== 0 &&
+        (!c.isMetaUtility || (c.reportedDps !== null && c.reportedDps > 0));
+      const otherPrimaryDps =
+        otherCandidates.find((c) => isViable(c) && !c.isLifeCostRisk) ??
+        otherCandidates.find(isViable) ??
+        otherCandidates[0];
+      tryPick(otherPrimaryDps);
+    }
   }
 
   // 2b. Ensure distinct high-risk Life-cost sustain skills (4-6L with Atalui's Bloodletting,
   // Lifetap, or Blood Magic) are preserved alongside the clear/DPS skill on each weapon set.
-  for (const ws of [otherWs, primaryWs] as const) {
+  for (const ws of [...otherWsSets, primaryWs] as const) {
     const lifeCostCandidate = candidates.find(
       (c) =>
         c.weapon_set === ws &&
@@ -1073,7 +1086,7 @@ export interface RunWhatIfOptions extends ImportOptions {
   compare?: WhatIfCandidate[];
   skillDps?: boolean;
   includeSkillDps?: boolean;
-  activeWeaponSet?: 1 | 2;
+  activeWeaponSet?: 1 | 2 | 3;
   mainSkill?: string | number;
   exportCode?: boolean;
   saveAs?: string;
@@ -1284,9 +1297,9 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Ru
     if (
       typeof opts.activeWeaponSet !== "number" ||
       !Number.isInteger(opts.activeWeaponSet) ||
-      (opts.activeWeaponSet !== 1 && opts.activeWeaponSet !== 2)
+      (opts.activeWeaponSet !== 1 && opts.activeWeaponSet !== 2 && opts.activeWeaponSet !== 3)
     ) {
-      throw new Error("active_weapon_set must be 1 (Weapon Set 1) or 2 (Weapon Set 2)");
+      throw new Error("active_weapon_set must be 1 (Weapon Set 1), 2 (Weapon Set 2), or 3 (Weapon Set 3)");
     }
   }
   let normalizedMainSkill: string | number | undefined;
@@ -1432,7 +1445,7 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Ru
   const declaredWeaponSets = new Set(
     multiTargets
       .map((t) => t.declared_weapon_set)
-      .filter((ws): ws is 1 | 2 => ws === 1 || ws === 2),
+      .filter((ws): ws is 1 | 2 | 3 => ws === 1 || ws === 2 || ws === 3),
   );
   const shouldRunMultiWs =
     opts.evaluateAllActiveSkills === true

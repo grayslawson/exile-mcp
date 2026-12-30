@@ -284,11 +284,11 @@ export const Poe2WhatIfArgsSchema = z
             .enum(["equip_item", "allocate", "unallocate", "gem", "socket_jewel", "config"])
             .describe("Change type"),
           weapon_set: z
-            .union([z.literal(0), z.literal(1), z.literal(2)], {
-              error: "weapon_set must be 0 (global), 1 (Weapon Set 1), or 2 (Weapon Set 2)",
+            .union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)], {
+              error: "weapon_set must be 0 (global), 1 (Weapon Set 1), 2 (Weapon Set 2), or 3 (Weapon Set 3)",
             })
             .optional()
-            .describe("WS 0/1/2"),
+            .describe("WS 0/1/2/3"),
         }),
       )
       .optional()
@@ -298,8 +298,8 @@ export const Poe2WhatIfArgsSchema = z
       .optional()
       .describe("Candidate items"),
     active_weapon_set: z
-      .union([z.literal(1), z.literal(2)], {
-        error: "active_weapon_set must be 1 (Weapon Set 1) or 2 (Weapon Set 2)",
+      .union([z.literal(1), z.literal(2), z.literal(3)], {
+        error: "active_weapon_set must be 1 (Weapon Set 1), 2 (Weapon Set 2), or 3 (Weapon Set 3)",
       })
       .optional()
       .describe("Active WS"),
