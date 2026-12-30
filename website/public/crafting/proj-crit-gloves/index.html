@@ -230,6 +230,7 @@
         <a href="#horror-opt">Horror Optimizer</a>
         <a href="#whittling-viz">Whittling Visualizer</a>
         <a href="#crit-rework">1.0 Crit Rework</a>
+        <a href="#glove-runes">Runes &amp; Frenzy</a>
         <a href="#regex-trade">Regex &amp; Trade2</a>
         <a href="#checklist">Checklist</a>
       </nav>
@@ -429,6 +430,81 @@
             <li><code>Fracturing Orb</code> requires <strong>4+ non-Desecrated modifiers</strong> (1-in-4 minimum).</li>
           </ul>
         </div>
+      </div>
+    </section>
+
+    <!-- 3b. Patch 1.0.1 Runeforged Glove Runes & Corrupted Frenzy Implicits -->
+    <section id="glove-runes">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">Section 03b · Patch 1.0.1 Runeforged Glove Runes &amp; Frenzy Corrupts</div>
+          <h2><code>Kolr's Hunt</code>, <code>Katla's Gloom</code>, <code>Cadigan's Epiphany</code> &amp; Max Frenzy Charges</h2>
+          <p class="sec-desc">
+            Three glove-exclusive socket-bound runes fundamentally reshape endgame PoE 2 1.0.1 Glove crafting.
+            Because each rune is <code>isSocketBound: true</code> (<code>limit: 1</code>), <strong>pick ONE</strong> per 1-socket pair of Gloves.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-bottom:1rem;">
+        <div class="panel panel-teal">
+          <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-bottom:0.45rem;">
+            <span class="badge badge-teal">Marksman</span>
+            <span class="badge badge-danger">Socket-Bound</span>
+          </div>
+          <h3>Kolr's Hunt</h3>
+          <p class="small" style="margin:0 0 0.45rem;">Unlocks 12 Marksman families (28 tiers, <strong>17.7%</strong> suffix weight @ <code>ilvl 82</code>):</p>
+          <ul class="clean">
+            <li><strong>+2 Projectile Skills</strong> (suffix, <code>i65</code>, <code>w=500</code>)</li>
+            <li><strong>+3–4 Mark Skills</strong> (suffix, <code>i65</code>, <code>w=500</code>)</li>
+            <li><strong>+51–66% Surpassing +1 Projectile</strong> (suffix, <code>i75</code>, <code>w=1000</code>)</li>
+            <li><code>51–100%</code> Pierce / Fork +1 Proj &amp; <code>20–32%</code> Terrain Chain (<code>i75</code>)</li>
+            <li><code>31–40%</code> Proj Damage / Speed &amp; <code>28–34%</code> Crit Chance (<code>i75</code>)</li>
+          </ul>
+        </div>
+        <div class="panel panel-crimson">
+          <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-bottom:0.45rem;">
+            <span class="badge badge-crimson">Decay</span>
+            <span class="badge badge-danger">Socket-Bound</span>
+          </div>
+          <h3>Katla's Gloom</h3>
+          <p class="small" style="margin:0 0 0.45rem;">Unlocks 13 Decay families (23 tiers, <strong>13.6%</strong> P/S weight @ <code>ilvl 82</code>):</p>
+          <ul class="clean">
+            <li><strong>35–50% Ignite</strong> / <strong>30–42% Bleed &amp; Poison</strong> Magnitude (<code>i75</code>)</li>
+            <li><strong>14–20% faster</strong> Damaging Ailments &amp; <code>20–30%</code> Duration (<code>i75</code>)</li>
+            <li><strong>25–35% Withered</strong> &amp; <strong>22–29% Curse</strong> Magnitudes (<code>i75</code>)</li>
+            <li><strong>35–50% Exposure Effect</strong> &amp; <code>20–30%</code> faster Curse Activation (<code>i75</code>)</li>
+            <li><code>8–12%</code> Phys Life Leech &amp; <code>30–40%</code> Leech Amount (<code>i45</code>)</li>
+          </ul>
+        </div>
+        <div class="panel panel-gold">
+          <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-bottom:0.45rem;">
+            <span class="badge badge-gold">Jewel Socket</span>
+            <span class="badge badge-danger">Socket-Bound</span>
+          </div>
+          <h3>Cadigan's Epiphany</h3>
+          <p class="small" style="margin:0 0 0.45rem;"><code>Destroys all Augment Sockets on the item to create a Jewel Socket</code></p>
+          <ul class="clean">
+            <li>Turns Gloves into a passive-tree <strong>Jewel Socket</strong> carrier.</li>
+            <li><strong>WARNING:</strong> Never socket into <strong>2-socket exceptional Gloves</strong> — it destroys <em>every</em> augment socket for 1 Jewel Socket.</li>
+            <li>Cannot coexist with <code>Kolr's Hunt</code>, <code>Katla's Gloom</code>, or <code>Essence of Horror</code> socket scaling on the same pair.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="panel panel-danger" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.85rem;">
+        <div style="flex:1;min-width:260px;">
+          <h3 style="margin:0 0 0.35rem;">Corrupted <code>+1 to Maximum Frenzy Charges</code> Gloves (1.0.1 Fact Check)</h3>
+          <p class="small" style="margin:0;color:#e6dce2;">
+            In <code>data/gamedb-1.0.json.gz</code>, the verified Glove corruption implicit is <strong><code>+1 to Maximum Frenzy Charges</code></strong>
+            (<code>CorruptionMaximumFrenzyCharges1</code>, weight <code>1</code>, Glove slot — NOT <code>+2</code> on a single rare corrupt).
+            If you see <code>+2</code> Max Frenzy builds, they combine corrupted <code>+1</code> Gloves with extra sources such as
+            <code>Darkray Vectors</code> boots or passive tree anoints (<code>Fervour</code>). Pair with the Desecrated Glove suffix
+            <code>of Ulaman</code> (<code>#% increased Skill Speed if you've consumed a Frenzy Charge Recently</code>, <code>ilvl 65</code>) —
+            and remember to finish quality, sockets, and crafting runes <strong>before</strong> applying a <code>Vaal Orb</code>!
+          </p>
+        </div>
+        <a class="btn btn-primary" href="/crafting/runeforged-crafting-runes/" style="white-space:nowrap;">All 15 Crafting Runes Manual &rarr;</a>
       </div>
     </section>
 
