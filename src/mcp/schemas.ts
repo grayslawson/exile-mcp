@@ -2,6 +2,12 @@ import { compactAnnotations } from "./profile.js";
 import { MCP_TASKS_EXTENSION_ID } from "./tasks.js";
 import { TOOL_GUIDE_RESOURCE_URI } from "./toolNotes.js";
 import { MCP_APP_MIME_TYPE, MCP_UI_RESOURCES } from "./uiCards.js";
+import {
+  POE2_MEMORY_INPUT_SCHEMA,
+  POE2_POB_AUDIT_INPUT_SCHEMA,
+  POE2_REGEX_INPUT_SCHEMA,
+  POE2_TRADE_SEARCH_INPUT_SCHEMA,
+} from "./zodSchemas.js";
 
 export interface McpToolAnnotations {
   readOnlyHint?: boolean;
@@ -80,17 +86,7 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Compile 0-FP PoE2 stash, vendor, waystone, tablet, or relic search regex.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: {
-      type: "object",
-      properties: {
-        domain: { type: "string", enum: ["waystone", "vendor", "tablet", "relic", "stash", "item", "jewel"], description: "Domain" },
-        archetypes: { type: "array", items: { type: "string" }, description: "Archetypes" },
-        include: { type: "array", items: { type: "string" }, description: "Include terms" },
-        exclude: { type: "array", items: { type: "string" }, description: "Exclude terms" },
-        max_chars: { type: "integer", description: "Char limit" },
-        options: { type: "object", description: "Extra options" },
-      },
-    },
+    inputSchema: POE2_REGEX_INPUT_SCHEMA,
   },
   {
     name: "poe2_explain_mechanic",
@@ -279,15 +275,7 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Audit a PoB2 code, XML, URL, or file for DPS, EHP, and bottlenecks.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-        include_slot_impact: { type: "boolean", description: "Include if_removed slot deltas" },
-      },
-      required: ["code_or_xml"],
-    },
+    inputSchema: POE2_POB_AUDIT_INPUT_SCHEMA,
   },
   {
     name: "poe2_whatif",
@@ -609,22 +597,7 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Run a live PoE2 Trade2 search returning priced listings and URLs.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        league: { type: "string", description: "League" },
-        base_type: { type: "string", description: "Base type" },
-        unique_name: { type: "string", description: "Unique name" },
-        category: { type: "string", description: "Category" },
-        rarity: { type: "string", description: "Rarity" },
-        min_ilvl: { type: "integer", description: "Min ilvl" },
-        max_price: { type: "string", description: "Max price" },
-        limit: { type: "integer", description: "Max results" },
-        stats: { type: "array", description: "AND stat filters", items: { type: "object", description: "Stat filter" } },
-        map_filters: { type: "object", description: "Map/gem/misc filters" },
-        filters: { type: "object", description: "Extra Trade2 filters" },
-      },
-    },
+    inputSchema: POE2_TRADE_SEARCH_INPUT_SCHEMA,
   },
   {
     name: "poe2_trade_bases",
@@ -1154,35 +1127,7 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Manage local PoE2 player profile, notes, crafts, upgrades, and build constraints.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
-    inputSchema: {
-      type: "object",
-      properties: {
-        action: {
-          type: "string",
-          enum: [
-            "get",
-            "set_profile",
-            "remember",
-            "forget",
-            "clear",
-            "switch_character",
-            "list_characters",
-            "record_craft",
-            "record_upgrade",
-            "export",
-            "import",
-            "set_constraints",
-            "get_constraints",
-            "clear_constraints",
-          ],
-          description: "Action",
-        },
-        payload: { type: "object", description: "Action fields" },
-        character: { type: "string", description: "Character" },
-        confirm: { type: "boolean", description: "Confirm" },
-      },
-      required: ["action"],
-    },
+    inputSchema: POE2_MEMORY_INPUT_SCHEMA,
   },
   {
     name: "poe2_ninja_builds",

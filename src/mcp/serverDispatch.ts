@@ -241,6 +241,7 @@ import {
   TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES,
   type McpToolDefinition,
 } from "./schemas.js";
+import { TOOL_ZOD_SCHEMAS } from "./zodSchemas.js";
 import {
   computeProvenanceConfidence,
   getRecentToolTimings,
@@ -2572,6 +2573,39 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
         return response;
       };
       try {
+        const zodSchema = TOOL_ZOD_SCHEMAS.get(name);
+        if (zodSchema) {
+          const parsed = zodSchema.safeParse(args ?? {});
+          if (!parsed.success) {
+            const issueLines = parsed.error.issues.map((issue) => {
+              const path = issue.path.length > 0 ? issue.path.join(".") : "(root)";
+              return `${path}: ${issue.message}`;
+            });
+            const msg = `Invalid arguments for ${name}: ${issueLines.join("; ")}`;
+            return finish(
+              {
+                jsonrpc: "2.0",
+                id,
+                result: {
+                  isError: true,
+                  content: [{ type: "text", text: `${msg}\n\n${FEEDBACK_HINT}` }],
+                  structuredContent: {
+                    error: "invalid_arguments",
+                    tool: name,
+                    message: msg,
+                    issues: parsed.error.issues.map((issue) => ({
+                      path: issue.path.join("."),
+                      code: issue.code,
+                      message: issue.message,
+                    })),
+                  },
+                },
+              },
+              false,
+              new Error(msg),
+            );
+          }
+        }
         const result = await (async (): Promise<JsonRpcResponse> => {
         switch (name) {
           case "exile-mcp_status": {

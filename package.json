@@ -119,8 +119,11 @@
     "telemetry:dashboard": "node deploy/telemetry/dashboard/server.mjs"
   },
   "devDependencies": {
+    "@types/node": "^26",
     "typescript": "7.1.2",
-    "vitest": "5.1.2",
-    "@types/node": "^26"
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }
