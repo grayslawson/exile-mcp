@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parsePoe2Item } from "../crafting/parser.js";
+import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { createExileMcpMcpHandler } from "../mcp/server.js";
 import { conversionConsistent, loadRealQuestionPack, recordedTrade2Fetch, runRealQuestionEval } from "../eval/real.js";
 import { clearExchangeRateCache, fetchExchangeRates } from "../trade/exchange.js";
@@ -1617,7 +1618,8 @@ describe("Trust-2 honesty, comp integrity, and heuristic guards", () => {
           JSON.stringify({
             result: [0, 1, 2, 3, 4].map((k) => ({
               id: `l${k}`,
-              listing: { price: { amount: 1 + k, currency: "divine" }, account: { name: `s_${k}` }, indexed: "2026-01-01T00:00:00Z" },
+              // Prices 2..6 div avoid triggering the <40%-of-3rd-lowest price-fixer trim rule (2 >= 0.4 * 4).
+              listing: { price: { amount: 2 + k, currency: "divine" }, account: { name: `s_${k}` }, indexed: "2026-01-01T00:00:00Z" },
               item: { name: `G${k}`, typeLine: "Polished Bracers", ilvl: 75, explicitMods: ["16% increased Attack Speed"] },
             })),
           }),
@@ -2529,11 +2531,13 @@ describe("tablet comp pricing integer count & plural regex regressions", () => {
     expect(robustCompFloor([1, 2, 3, 100, 110, 120])).toBe(120);
     expect(robustCompFloor([1, 2, 3, 4, 100, 110])).toBe(4); // capped at floor(6/2)=3 removals
 
+    // Values [10, 10, 25, 50] keep bottom >= 40% of 3rd-lowest (10 >= 10) and top <= 3x median (50 <= 52.5)
+    // so price-fixer/top-outlier trimming does not mask the spread test (Q3/Q1 = 31.25 / 10 = 3.125 >= 3).
     const listings = [
       { amount: 10, currency: "chaos" },
-      { amount: 15, currency: "chaos" },
-      { amount: 40, currency: "chaos" },
-      { amount: 60, currency: "chaos" },
+      { amount: 10, currency: "chaos" },
+      { amount: 25, currency: "chaos" },
+      { amount: 50, currency: "chaos" },
     ];
     const mockFetch: typeof fetch = async (input) => {
       const url = String(input);
@@ -2794,6 +2798,408 @@ describe("tablet comp pricing integer count & plural regex regressions", () => {
     });
     expect(formatWholeDivineOrChaosPrice({ chaos: 0, chaosPerDivine: 20 })).toBeNull();
     expect(formatWholeDivineOrChaosPrice({ chaos: 10, chaosPerDivine: 0 })).toBeNull();
+  });
+});
+
+describe("Fail-closed pricing, mismatch warnings, stale/price-fixer filtering & craft ceiling", () => {
+  const CRAFTABLE_4MOD_RING = [
+    "Item Class: Rings",
+    "Rarity: Rare",
+    "Blight Band",
+    "Amethyst Ring",
+    "--------",
+    "Item Level: 82",
+    "--------",
+    "+19% to Chaos Resistance (implicit)",
+    "--------",
+    "+75 to maximum Life",
+    "+36% to Fire Resistance",
+    "+32% to Cold Resistance",
+    "+40 to Strength",
+  ].join("\n");
+
+  const NOW_MS = Date.parse("2026-12-30T12:00:00Z");
+  const FRESH_ISO = new Date(NOW_MS - 2 * 60 * 60 * 1000).toISOString(); // 2h ago
+  const STALE_10D_ISO = new Date(NOW_MS - 10 * 24 * 60 * 60 * 1000).toISOString(); // 10d ago
+
+  type MockCompSpec = {
+    amount: number;
+    currency: string;
+    indexed?: string;
+    account?: string;
+    rarity?: "normal" | "magic" | "rare" | "unique";
+    explicitMods?: string[];
+    fracturedMods?: string[];
+    desecratedMods?: string[];
+    craftedMods?: string[];
+    name?: string;
+    baseType?: string;
+  };
+
+  const makeMockFetch = (
+    specsByLevel: MockCompSpec[][],
+    opts?: { chaosPerDiv?: number; exPerDiv?: number },
+  ): typeof fetch => {
+    const cpd = opts?.chaosPerDiv ?? 30;
+    const epd = opts?.exPerDiv ?? 250;
+    const cpe = cpd / epd;
+    let searchIdx = 0;
+    const byQuery = new Map<string, MockCompSpec[]>();
+    return (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/exchange/")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const have = body?.query?.have?.[0];
+        const want = body?.query?.want?.[0];
+        const amt =
+          have === "chaos" && want === "divine" ? cpd : have === "exalted" && want === "divine" ? epd : cpe;
+        return new Response(
+          JSON.stringify({
+            result: {
+              r1: {
+                listing: {
+                  offers: [{ exchange: { currency: have, amount: amt }, item: { currency: want, amount: 1 } }],
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/search/")) {
+        const specs = specsByLevel[Math.min(searchIdx, specsByLevel.length - 1)] ?? [];
+        const qid = `QTRUST_${searchIdx++}`;
+        byQuery.set(qid, specs);
+        return new Response(
+          JSON.stringify({ id: qid, total: specs.length, result: specs.map((_, i) => `${qid}_${i}`) }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        const rawIds = url.split("/fetch/")[1]!.split("?")[0]!.split(",");
+        const qid = rawIds[0]!.split("_").slice(0, 2).join("_");
+        const specs = byQuery.get(qid) ?? [];
+        return new Response(
+          JSON.stringify({
+            result: rawIds.map((id) => {
+              const i = Number(id.split("_").pop());
+              const s = specs[i]!;
+              return {
+                id,
+                listing: {
+                  price: { amount: s.amount, currency: s.currency, type: "~price" },
+                  indexed: s.indexed ?? FRESH_ISO,
+                  account: { name: s.account ?? `seller_${i}` },
+                },
+                item: {
+                  name: s.name ?? `Comp Ring ${i}`,
+                  typeLine: s.baseType ?? "Amethyst Ring",
+                  baseType: s.baseType ?? "Amethyst Ring",
+                  ...(s.rarity ? { frameType: s.rarity === "rare" ? 2 : s.rarity === "magic" ? 1 : 0 } : {}),
+                  ilvl: 82,
+                  explicitMods: s.explicitMods ?? [],
+                  ...(s.fracturedMods ? { fracturedMods: s.fracturedMods } : {}),
+                  ...(s.desecratedMods ? { desecratedMods: s.desecratedMods } : {}),
+                  ...(s.craftedMods ? { craftedMods: s.craftedMods } : {}),
+                },
+              };
+            }),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+  };
+
+  const trustTrade = (fetchImpl: typeof fetch) => ({
+    fetchImpl,
+    bypassCache: true,
+    sleepImpl: async () => {},
+    nowImpl: () => NOW_MS,
+  });
+
+  it("refuses with refused_insufficient_comps and returns closest_comps mod/affix diffs when < 3 clean comps exist", async () => {
+    const sparse: MockCompSpec[] = [
+      {
+        amount: 4,
+        currency: "divine",
+        explicitMods: [
+          "+80 to maximum Life",
+          "+38% to Fire Resistance",
+          "+30% to Cold Resistance",
+          "+35 to Strength",
+          "+18% to Lightning Resistance",
+          "+42 to maximum Mana",
+        ],
+      },
+      {
+        amount: 6,
+        currency: "divine",
+        explicitMods: [
+          "+70 to maximum Life",
+          "+34% to Fire Resistance",
+          "+28% to Cold Resistance",
+          "+15% increased Rarity of Items found",
+        ],
+        fracturedMods: ["+40 to Strength (fractured)"],
+      },
+    ];
+
+    const out = await priceItemWithComps({
+      item_text: CRAFTABLE_4MOD_RING,
+      liveComps: true,
+      trade: trustTrade(makeMockFetch([sparse, sparse, sparse, sparse])),
+    });
+
+    expect(out.pricing_confidence).toBe("refused_insufficient_comps");
+    expect(out.confidence).toBe("low");
+    expect(out.refused_reason).toMatch(/only 2 usable comp/i);
+    // Strict fail-closed mode must NOT emit confident headline estimate numbers.
+    expect(out.estimatedMinDiv).toBeNull();
+    expect(out.estimatedMaxDiv).toBeNull();
+    expect(out.estimatedMinChaos).toBeNull();
+    expect(out.estimatedMaxChaos).toBeNull();
+    expect(out.estimatedMinEx).toBeNull();
+    expect(out.estimatedMaxEx).toBeNull();
+    expect(out.recommendedStartPrice).toBeNull();
+    expect(out.tierBand).toBeNull();
+
+    // Closest comps carry exact mod/affix diffs vs the user's 4-mod ring (2 open affixes).
+    expect(out.closest_comps).toHaveLength(2);
+    const first = out.closest_comps![0]!;
+    expect(first.compAffixCount).toBe(6);
+    expect(first.compOpenAffixes).toBe(0);
+    expect(first.userOpenAffixes).toBe(2);
+    expect(first.openAffixDelta).toBe(-2);
+    expect(first.fracturedMismatch).toBe(false);
+    expect(first.sharedMods).toEqual(
+      expect.arrayContaining(["+75 to maximum Life", "+36% to Fire Resistance", "+32% to Cold Resistance", "+40 to Strength"]),
+    );
+    expect(first.missingMods).toEqual([]);
+    expect(first.extraMods).toEqual(expect.arrayContaining(["+18% to Lightning Resistance", "+42 to maximum Mana"]));
+
+    const second = out.closest_comps![1]!;
+    expect(second.fracturedMismatch).toBe(true);
+    // Template normalization matches "+40 to Strength" against "+40 to Strength (fractured)", while fracturedMismatch flags the state diff.
+    expect(second.sharedMods).toContain("+40 to Strength");
+    expect(second.missingMods).toEqual([]);
+    expect(second.extraMods).toEqual(["+15% increased Rarity of Items found"]);
+
+    expect(checkPoe2Copy(out.refused_reason!).ok).toBe(true);
+    expect(checkPoe2Copy(out.caveat).ok).toBe(true);
+  });
+
+  it("classifies pricing_confidence as high (>=5 fresh L0), medium (3-4 fresh L0), and low (relaxed L1)", async () => {
+    const fiveFresh: MockCompSpec[] = [10, 11, 12, 13, 14].map((amt) => ({ amount: amt, currency: "divine" }));
+    const highOut = await priceItemWithComps({
+      item_text: CRAFTABLE_4MOD_RING,
+      liveComps: true,
+      trade: trustTrade(makeMockFetch([fiveFresh])),
+    });
+    expect(highOut.pricing_confidence).toBe("high");
+    expect(highOut.confidence).toBe("high");
+
+    clearCompPriceCache();
+    clearTrade2SearchCache();
+    resetTrade2RateLimitState();
+
+    const fourFresh: MockCompSpec[] = [10, 11, 12, 13].map((amt) => ({ amount: amt, currency: "divine" }));
+    const medOut = await priceItemWithComps({
+      item_text: CRAFTABLE_4MOD_RING,
+      liveComps: true,
+      trade: trustTrade(makeMockFetch([fourFresh])),
+    });
+    expect(medOut.pricing_confidence).toBe("medium");
+    expect(medOut.confidence).toBe("medium");
+
+    clearCompPriceCache();
+    clearTrade2SearchCache();
+    resetTrade2RateLimitState();
+
+    const relaxedOut = await priceItemWithComps({
+      item_text: CRAFTABLE_4MOD_RING,
+      liveComps: true,
+      trade: trustTrade(makeMockFetch([[], fiveFresh, [], []])),
+    });
+    expect(relaxedOut.comps.usedLevel).toBe(1);
+    expect(relaxedOut.pricing_confidence).toBe("low");
+    expect(relaxedOut.confidence).toBe("low");
+    expect(relaxedOut.warnings?.some((w) => /relaxed comp match/i.test(w))).toBe(true);
+  });
+
+  it("trims lowball price-fixer listings (<40% of 3rd-lowest) and absurd unsold top outliers (>3x median)", async () => {
+    // Tukey alone misses 2 in [2, 10, 18, 22] (IQR=14, lo=-15); price-fixer rule catches 2 < 0.4 * 18 = 7.2.
+    const lowballSummary = summarizeCompPrices([2, 10, 18, 22]);
+    expect(lowballSummary.priceFixersRemoved).toBe(1);
+    expect(lowballSummary.min).toBe(10);
+
+    // Top outlier > 3x median (200 > 3 * 14 = 42) is trimmed explicitly.
+    const topSummary = summarizeCompPrices([10, 12, 14, 15, 200]);
+    expect(topSummary.topOutliersRemoved).toBe(1);
+    expect(topSummary.max).toBe(15);
+
+    const mixed: MockCompSpec[] = [
+      { amount: 1, currency: "divine" }, // price-fixer bait (< 40% of 10 = 4)
+      { amount: 10, currency: "divine" },
+      { amount: 10, currency: "divine" },
+      { amount: 11, currency: "divine" },
+      { amount: 12, currency: "divine" },
+      { amount: 100, currency: "divine" }, // absurd unsold top outlier (> 3x 11 = 33)
+    ];
+
+    const out = await priceItemWithComps({
+      item_text: CRAFTABLE_4MOD_RING,
+      liveComps: true,
+      trade: trustTrade(makeMockFetch([mixed])),
+    });
+
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.priceFixersRemoved).toBe(1);
+    expect(out.topOutliersRemoved).toBe(1);
+    expect(out.comps.count).toBe(4);
+    expect(out.comps.outliersRemoved).toBe(2);
+    expect(out.comps.chaos?.min).toBe(300); // 10 div * 30 chaos/div
+    expect(out.comps.chaos?.max).toBe(360); // 12 div * 30 chaos/div
+    expect(out.doubtFlags).toEqual(expect.arrayContaining(["price_fixer_trimmed", "top_outlier_trimmed"]));
+    expect(out.warnings?.some((w) => /price-fixer/i.test(w))).toBe(true);
+    expect(out.warnings?.some((w) => /unsold high outlier/i.test(w))).toBe(true);
+  });
+
+  it("excludes stale (>7 days) listings when fresher listings exist, and refuses if <3 fresh remain", async () => {
+    const mixedFreshAndStale: MockCompSpec[] = [
+      { amount: 1, currency: "divine", indexed: STALE_10D_ISO },
+      { amount: 2, currency: "divine", indexed: STALE_10D_ISO },
+      { amount: 10, currency: "divine", indexed: FRESH_ISO },
+      { amount: 11, currency: "divine", indexed: FRESH_ISO },
+      { amount: 12, currency: "divine", indexed: FRESH_ISO },
+      { amount: 13, currency: "divine", indexed: FRESH_ISO },
+    ];
+
+    const out = await priceItemWithComps({
+      item_text: CRAFTABLE_4MOD_RING,
+      liveComps: true,
+      trade: trustTrade(makeMockFetch([mixedFreshAndStale])),
+    });
+
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.staleListingsExcluded).toBe(2);
+    expect(out.comps.count).toBe(4);
+    expect(out.comps.chaos?.min).toBe(300); // 10 div, stale 1-2 div excluded
+    expect(out.pricing_confidence).toBe("medium");
+    expect(out.doubtFlags).toContain("stale_listings");
+    expect(out.warnings?.some((w) => /excluded 2 stale listing/i.test(w))).toBe(true);
+
+    clearCompPriceCache();
+    clearTrade2SearchCache();
+    resetTrade2RateLimitState();
+
+    // Only 2 fresh listings + 3 stale (>7d) listings -> refuse instead of padding with stale garbage!
+    const mostlyStale: MockCompSpec[] = [
+      { amount: 5, currency: "divine", indexed: STALE_10D_ISO },
+      { amount: 6, currency: "divine", indexed: STALE_10D_ISO },
+      { amount: 7, currency: "divine", indexed: STALE_10D_ISO },
+      { amount: 11, currency: "divine", indexed: FRESH_ISO },
+      { amount: 12, currency: "divine", indexed: FRESH_ISO },
+    ];
+    const refused = await priceItemWithComps({
+      item_text: CRAFTABLE_4MOD_RING,
+      liveComps: true,
+      trade: trustTrade(makeMockFetch([mostlyStale, mostlyStale, mostlyStale, mostlyStale])),
+    });
+    expect(refused.pricing_confidence).toBe("refused_insufficient_comps");
+    expect(refused.staleListingsExcluded).toBe(3);
+    expect(refused.refused_reason).toMatch(/excluding 3 stale/i);
+    expect(refused.closest_comps).toHaveLength(2);
+    expect(refused.estimatedMinDiv).toBeNull();
+  });
+
+  it("flags open_affix_mismatch and fractured_mismatch when comparing a craftable 4-mod ring to filled 6-mod / fractured comps", async () => {
+    const filledSixMod = [
+      "+75 to maximum Life",
+      "+36% to Fire Resistance",
+      "+32% to Cold Resistance",
+      "+40 to Strength",
+      "+22% to Lightning Resistance",
+      "+35 to maximum Mana",
+    ];
+    const comps: MockCompSpec[] = [
+      { amount: 10, currency: "divine", explicitMods: filledSixMod },
+      { amount: 11, currency: "divine", explicitMods: filledSixMod },
+      { amount: 12, currency: "divine", explicitMods: filledSixMod },
+      { amount: 13, currency: "divine", explicitMods: filledSixMod.slice(0, 5), fracturedMods: ["+35 to maximum Mana (fractured)"] },
+      { amount: 14, currency: "divine", explicitMods: filledSixMod },
+    ];
+
+    const out = await priceItemWithComps({
+      item_text: CRAFTABLE_4MOD_RING,
+      liveComps: true,
+      trade: trustTrade(makeMockFetch([comps])),
+    });
+
+    expect(out.pricingMethod).toBe("live_comps");
+    expect(out.doubtFlags).toEqual(expect.arrayContaining(["open_affix_mismatch", "fractured_mismatch"]));
+    expect(out.warnings?.some((w) => /open_affix_mismatch/i.test(w) && /filled 6-mod/i.test(w))).toBe(true);
+    expect(out.warnings?.some((w) => /fractured_mismatch/i.test(w) && /1\/5/i.test(w))).toBe(true);
+    for (const w of out.warnings ?? []) {
+      expect(checkPoe2Copy(w)).toEqual({ ok: true, issues: [] });
+    }
+    expect(checkPoe2Copy(out.caveat)).toEqual({ ok: true, issues: [] });
+
+    // Bare mock listings without explicitMods must NOT trigger false-positive open_affix_mismatch.
+    clearCompPriceCache();
+    clearTrade2SearchCache();
+    resetTrade2RateLimitState();
+    const bareComps: MockCompSpec[] = [10, 11, 12, 13, 14].map((amt) => ({ amount: amt, currency: "divine" }));
+    const bareOut = await priceItemWithComps({
+      item_text: CRAFTABLE_4MOD_RING,
+      liveComps: true,
+      trade: trustTrade(makeMockFetch([bareComps])),
+    });
+    expect(bareOut.doubtFlags ?? []).not.toContain("open_affix_mismatch");
+    expect(bareOut.doubtFlags ?? []).not.toContain("fractured_mismatch");
+  });
+
+  it("emits overpriced_vs_craft_ceiling warning when asking comps exceed 2.0x craftEvEx (glossary-clean)", async () => {
+    // 1 div = 30 chaos = 250 ex. Median comps = 12 div (3,000 ex).
+    const comps: MockCompSpec[] = [10, 11, 12, 13, 14].map((amt) => ({ amount: amt, currency: "divine" }));
+
+    // craftEvEx = 1000 ex (4 div) -> 2.0x ceiling = 8 div < 12 div median -> WARN!
+    const overpriced = await priceItemWithComps({
+      item_text: CRAFTABLE_4MOD_RING,
+      liveComps: true,
+      craftEvEx: 1000,
+      trade: trustTrade(makeMockFetch([comps])),
+    });
+    expect(overpriced.craftCeiling).toMatchObject({
+      craftEvEx: 1000,
+      craftEvDiv: 4,
+      ceilingEx: 2000,
+      ceilingDiv: 8,
+      medianRatio: 3,
+      overpriced: true,
+    });
+    expect(overpriced.doubtFlags).toContain("overpriced_vs_craft_ceiling");
+    expect(overpriced.warnings?.some((w) => /overpriced_vs_craft_ceiling/i.test(w))).toBe(true);
+    expect(overpriced.sellingTips.some((t) => /overpriced_vs_craft_ceiling/i.test(t))).toBe(true);
+    for (const w of overpriced.warnings ?? []) {
+      expect(checkPoe2Copy(w)).toEqual({ ok: true, issues: [] });
+    }
+    expect(checkPoe2Copy(overpriced.caveat)).toEqual({ ok: true, issues: [] });
+
+    clearCompPriceCache();
+    clearTrade2SearchCache();
+    resetTrade2RateLimitState();
+
+    // craftEvEx = 2500 ex (10 div) -> 2.0x ceiling = 20 div >= 12 div median -> OK!
+    const reasonable = await priceItemWithComps({
+      item_text: CRAFTABLE_4MOD_RING,
+      liveComps: true,
+      craftEvEx: 2500,
+      trade: trustTrade(makeMockFetch([comps])),
+    });
+    expect(reasonable.craftCeiling?.overpriced).toBe(false);
+    expect(reasonable.doubtFlags ?? []).not.toContain("overpriced_vs_craft_ceiling");
   });
 });
 

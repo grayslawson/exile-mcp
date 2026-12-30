@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { createServer, type Server } from "node:http";
+import { afterEach, describe, expect, it } from "vitest";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { createExileMcpMcpHandler } from "../mcp/server.js";
+import { encodeXmlToPobCode } from "../pob/parser.js";
 import { resetTrade2RateLimitState } from "./search.js";
 import { findPobUpgrades } from "./toolkit.js";
 import {
@@ -909,5 +911,247 @@ describe("evaluateCandidateConstraints and slot_constraints ranking", () => {
         }),
       ).rejects.toThrow(/Invalid budget_div/);
     }
+  });
+});
+
+describe("verification_status and invariant gating in searchUpgrades", () => {
+  let server: Server | undefined;
+
+  afterEach(async () => {
+    resetTrade2RateLimitState();
+    if (server) {
+      await new Promise<void>((resolve) => server!.close(() => resolve()));
+      server = undefined;
+    }
+  });
+
+  const makeRingFetch = (listings: Array<Record<string, unknown>>) => {
+    return (async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("/search/")) {
+        return new Response(
+          JSON.stringify({ id: "q-verify", total: listings.length, result: listings.map((l) => l.id) }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ result: listings }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+  };
+
+  const mkRing = (id: string, name: string, explicitMods: string[]) => ({
+    id,
+    listing: {
+      indexed: "2026-12-27T00:00:00Z",
+      account: { name: `Seller${id}#1234` },
+      price: { amount: 2, currency: "divine", type: "~b/o" },
+    },
+    item: {
+      name,
+      baseType: "Ruby Ring",
+      ilvl: 82,
+      corrupted: false,
+      properties: [{ name: "Requires Level", values: [["60", 0]] }],
+      implicitMods: [],
+      explicitMods,
+      fracturedMods: [],
+      desecratedMods: [],
+    },
+  });
+
+  it("demotes raw higher-DPS upgrades that break Exposure overcap (< maxRes + 30%) or carry self-drain mods", async () => {
+    const profile = { base_phys: 100, inc_generic_pct: 100, inc_cold_pct: 50, inc_as_pct: 10, cold_pen_mult: 1.2 };
+    const char: UpgradeCharacter = {
+      level: 90,
+      resists: { fire: 75, cold: 75, lightning: 75, chaos: 20 },
+      max_resists: { fire: 75, cold: 75, lightning: 75 },
+      resist_overcap: { fire: 35, cold: 35, lightning: 35 },
+      skill: "Ice Shot",
+      baseline_dps: 100_000,
+      damage_profile: profile,
+    };
+
+    const res = await searchUpgrades(
+      {
+        slot: "ring",
+        budget_div: 5,
+        character: char,
+        current_item: { fire_res: 30 },
+      },
+      {
+        fetchImpl: makeRingFetch([
+          mkRing("glass", "Glass DPS Band", ["Adds 40 to 60 Cold Damage to Attacks", "15% increased Attack Speed"]),
+          mkRing("drain", "Self-Drain Band", ["+30% to Fire Resistance", "Adds 30 to 50 Cold Damage to Attacks", "Skills Cost Life instead of Mana"]),
+          mkRing("safe", "Balanced Band", ["+30% to Fire Resistance", "Adds 5 to 10 Cold Damage to Attacks"]),
+        ]),
+        bypassCache: true,
+        noCache: true,
+      },
+    );
+
+    expect(res.candidates.map((c) => c.name)).toEqual([
+      "Balanced Band",
+      "Glass DPS Band",
+      "Self-Drain Band",
+    ]);
+    expect(res.candidates[0]!.verification_status).toBe("unverified_heuristic");
+    expect(res.candidates[1]!.verification_status).toBe("pob_failed_invariants");
+    expect(res.candidates[1]!.verification_issues?.some((m) => /Exposure overcap/i.test(m) && /105%/.test(m))).toBe(true);
+    expect(res.candidates[2]!.verification_status).toBe("pob_failed_invariants");
+    expect(res.candidates[2]!.verification_issues?.some((m) => /self-drain/i.test(m))).toBe(true);
+    expect(res.warnings.some((w) => /pob_failed_invariants/i.test(w))).toBe(true);
+  });
+
+  it("ranks pob_verified > unverified_heuristic > pob_failed_invariants regardless of raw sheet DPS", async () => {
+    const profile = { base_phys: 100, inc_generic_pct: 100, inc_cold_pct: 50, inc_as_pct: 10, cold_pen_mult: 1.2 };
+    const char: UpgradeCharacter = {
+      level: 90,
+      resists: { fire: 75, cold: 75, lightning: 75, chaos: 20 },
+      skill: "Ice Shot",
+      baseline_dps: 100_000,
+      damage_profile: profile,
+      pob_verification: {
+        verified: { passed: true, dps_delta_pct: 3, projected_dps: 103_000 },
+        broken: { passed: false, dps_delta_pct: 40, projected_dps: 140_000, regressions: ["WS2 Eviscerate net Life self-drain -500/s"] },
+      },
+    };
+
+    const res = await searchUpgrades(
+      { slot: "ring", budget_div: 5, character: char },
+      {
+        fetchImpl: makeRingFetch([
+          mkRing("broken", "Broken Huge DPS", ["Adds 40 to 60 Cold Damage to Attacks"]),
+          mkRing("heur", "Unverified Mid DPS", ["Adds 25 to 35 Cold Damage to Attacks"]),
+          mkRing("verified", "Verified Safe DPS", ["Adds 5 to 10 Cold Damage to Attacks"]),
+        ]),
+        bypassCache: true,
+        noCache: true,
+      },
+    );
+
+    expect(res.candidates.map((c) => c.name)).toEqual([
+      "Verified Safe DPS",
+      "Unverified Mid DPS",
+      "Broken Huge DPS",
+    ]);
+    expect(res.candidates[0]).toMatchObject({
+      verification_status: "pob_verified",
+      dps_calculation: "pob_luajit",
+      dps_delta_pct: 3,
+      projected_dps: 103_000,
+    });
+    expect(res.candidates[1]!.verification_status).toBe("unverified_heuristic");
+    expect(res.candidates[2]!.verification_status).toBe("pob_failed_invariants");
+    expect(res.candidates[2]!.verification_issues).toContain("WS2 Eviscerate net Life self-drain -500/s");
+  });
+
+  it("verifies candidates via live PoB2 engine (including WS2 failure in multi_ws_summary) and falls back cleanly without engine", async () => {
+    const twoSetXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92" mainSocketGroup="1"/>
+      <Tree activeSpec="1"><Spec classId="4" ascendClassId="1" treeVersion="1_0" nodes="28492"/></Tree>
+      <Skills activeSkillSet="1">
+        <Skill enabled="true" mainActiveSkill="1" set1="true" set2="false"><Gem nameSpec="Sandblast" level="20" enabled="true"/></Skill>
+        <Skill enabled="true" mainActiveSkill="1" set1="false" set2="true"><Gem nameSpec="Eviscerate" level="20" enabled="true"/></Skill>
+      </Skills>
+      <Items activeItemSet="1"><ItemSet id="1"/></Items>
+    </PathOfBuilding2>`;
+    const pobCode = encodeXmlToPobCode(twoSetXml);
+
+    server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        const parsed = JSON.parse(body) as {
+          args?: { changes?: Array<{ text?: string }>; activeWeaponSet?: number; mainSkill?: string };
+        };
+        const itemText = parsed.args?.changes?.[0]?.text ?? "";
+        const isBadRing = /Drain Ring/i.test(itemText);
+        const isWs2 = parsed.args?.activeWeaponSet === 2 || parsed.args?.mainSkill === "Eviscerate";
+        const baseStats = {
+          CombinedDPS: 1_000_000,
+          TotalEHP: 40_000,
+          Armour: 24_000,
+          FireResist: 75,
+          FireResistOverCap: 35,
+          ColdResist: 75,
+          ColdResistOverCap: 35,
+          LightningResist: 75,
+          LightningResistOverCap: 35,
+          LifePerSecondCost: 600,
+          LifeLeechGainRate: 800,
+          LifeRegenRecovery: 150,
+        };
+        const afterStats = isBadRing
+          ? isWs2
+            ? { ...baseStats, CombinedDPS: 1_400_000, FireResistOverCap: 0, LifePerSecondCost: 1_500, LifeLeechGainRate: 500 }
+            : { ...baseStats, CombinedDPS: 1_250_000 }
+          : { ...baseStats, CombinedDPS: 1_080_000 };
+        res.setHeader("content-type", "application/json");
+        res.end(
+          JSON.stringify({
+            ok: true,
+            result: {
+              before: { stats: baseStats, skills: [] },
+              after: { stats: afterStats, skills: [] },
+              active_weapon_set: isWs2 ? 2 : 1,
+              main_skill: isWs2 ? "Eviscerate" : "Sandblast",
+              main_socket_group: isWs2 ? 2 : 1,
+              warnings: [],
+            },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, resolve));
+    const env = { POB_ENGINE_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+
+    const res = await searchUpgrades(
+      {
+        slot: "ring",
+        budget_div: 5,
+        character: { level: 92, resists: { fire: 75, cold: 75, lightning: 75, chaos: 20 } },
+        pob_build: pobCode,
+      },
+      {
+        env,
+        fetchImpl: makeRingFetch([
+          mkRing("bad", "Drain Ring", ["+60 to maximum Life"]),
+          mkRing("good", "Safe Ring", ["+30% to Fire Resistance", "+60 to maximum Life"]),
+        ]),
+        bypassCache: true,
+        noCache: true,
+      },
+    );
+
+    expect(res.candidates.map((c) => c.name)).toEqual(["Safe Ring", "Drain Ring"]);
+    expect(res.candidates[0]).toMatchObject({
+      verification_status: "pob_verified",
+      dps_calculation: "pob_luajit",
+      dps_delta_pct: 8,
+    });
+    expect(res.candidates[1]!.verification_status).toBe("pob_failed_invariants");
+    expect(res.candidates[1]!.verification_issues?.some((m) => /WS2.*Eviscerate/i.test(m))).toBe(true);
+
+    let clock = Date.now() + 120_000;
+    const noEngineRes = await searchUpgrades(
+      {
+        slot: "ring",
+        budget_div: 5,
+        character: { level: 92, resists: { fire: 75, cold: 75, lightning: 75, chaos: 20 } },
+        pob_build: pobCode,
+      },
+      {
+        env: { POB_ENGINE_URL: "", EXILE_MCP_POB_SRC: "", LUAJIT: "", APPDATA: "" },
+        fetchImpl: makeRingFetch([mkRing("good", "Safe Ring", ["+60 to maximum Life"])]),
+        bypassCache: true,
+        noCache: true,
+        sleepImpl: async () => {},
+        nowImpl: () => (clock += 15_000),
+      },
+    );
+    expect(noEngineRes.candidates[0]!.verification_status).toBe("unverified_heuristic");
+    expect(noEngineRes.warnings.some((w) => /engine unavailable/i.test(w))).toBe(true);
   });
 });

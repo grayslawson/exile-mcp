@@ -851,20 +851,79 @@ describe("trade/search live Trade2 search execution", () => {
       );
     };
 
-    const first = await searchTrade2(
+    // Real catalogued Allocates <Notable> resolves offline from data/trade2-stats-1.0.json.gz with 0 /data/stats fetches.
+    const offlineAlloc = await searchTrade2(
       { base_type: "Distorted Amulet", stats: ["Allocates Sundering"] },
       { fetchImpl: mockFetch, bypassCache: true },
+    );
+    expect(statsFetches).toBe(0);
+    expect(offlineAlloc.unresolved_stats).toEqual([]);
+    expect(offlineAlloc.resolved_stats[0]?.id).toBe("enchant.stat_2954116742|2511");
+
+    // Uncatalogued notable exercises live /api/trade2/data/stats fetch and caching (statsFetches === 1).
+    let dynamicStatsFetches = 0;
+    const dynamicSentQueries: Array<{ query: { stats: Array<{ filters: Array<{ id: string }> }> } }> = [];
+    const dynamicMockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/data/stats")) {
+        dynamicStatsFetches++;
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                id: "enchant",
+                entries: [
+                  {
+                    id: "enchant.stat_2954116742",
+                    text: "Allocates #",
+                    option: { options: [{ id: 999991, text: "Astral Testward" }] },
+                  },
+                ],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/search/")) {
+        dynamicSentQueries.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ id: "DIST2", total: 1, result: ["enc2"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "enc2",
+              listing: { price: { amount: 2, currency: "divine" }, account: { name: "Seller#2" } },
+              item: {
+                name: "Star Collar",
+                baseType: "Distorted Amulet",
+                ilvl: 82,
+                enchantMods: ["Allocates Astral Testward"],
+                explicitMods: [],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const first = await searchTrade2(
+      { base_type: "Distorted Amulet", stats: ["Allocates Astral Testward"] },
+      { fetchImpl: dynamicMockFetch, bypassCache: true },
     );
     const second = await searchTrade2(
-      { base_type: "Distorted Amulet", stats: ["Allocates Sundering"] },
-      { fetchImpl: mockFetch, bypassCache: true },
+      { base_type: "Distorted Amulet", stats: ["Allocates Astral Testward"] },
+      { fetchImpl: dynamicMockFetch, bypassCache: true },
     );
 
-    expect(statsFetches).toBe(1);
+    expect(dynamicStatsFetches).toBe(1);
     expect(first.unresolved_stats).toEqual([]);
-    expect(first.resolved_stats[0]?.id).toBe("enchant.stat_2954116742|2511");
-    expect(sentQueries[0]!.query.stats[0]!.filters[0]!.id).toBe("enchant.stat_2954116742|2511");
-    expect(second.resolved_stats[0]?.id).toBe("enchant.stat_2954116742|2511");
+    expect(first.resolved_stats[0]?.id).toBe("enchant.stat_2954116742|999991");
+    expect(dynamicSentQueries[0]!.query.stats[0]!.filters[0]!.id).toBe("enchant.stat_2954116742|999991");
+    expect(second.resolved_stats[0]?.id).toBe("enchant.stat_2954116742|999991");
+    void sentQueries;
   });
 
   it("dynamically registers all non-Allocates stats from /api/trade2/data/stats (e.g. Heart of the Well Desecrated mods)", async () => {
@@ -885,11 +944,11 @@ describe("trade/search live Trade2 search execution", () => {
                 entries: [
                   {
                     id: "desecrated.stat_999000111",
-                    text: "#% chance for Lightning Damage with Hits to be Lucky",
+                    text: "#% chance for Starlight Damage with Hits to be Lucky",
                   },
                   {
                     id: "desecrated.stat_999000222",
-                    text: "Gain # Rage when Hit by an Enemy",
+                    text: "Gain # Astral Surge when Hit by an Enemy",
                   },
                 ],
               },
@@ -899,7 +958,7 @@ describe("trade/search live Trade2 search execution", () => {
                 entries: [
                   {
                     id: "explicit.stat_999000222",
-                    text: "Gain # Rage when Hit by an Enemy",
+                    text: "Gain # Astral Surge when Hit by an Enemy",
                   },
                 ],
               },
@@ -919,8 +978,8 @@ describe("trade/search live Trade2 search execution", () => {
       {
         unique_name: "Heart of the Well",
         stats: [
-          { text: "#% chance for Lightning Damage with Hits to be Lucky", min: 15, desecrated: true },
-          { text: "Gain # Rage when Hit by an Enemy", min: 2, desecrated: true },
+          { text: "#% chance for Starlight Damage with Hits to be Lucky", min: 15, desecrated: true },
+          { text: "Gain # Astral Surge when Hit by an Enemy", min: 2, desecrated: true },
         ],
       },
       { fetchImpl: mockFetch, bypassCache: true, zeroResultRecovery: false },
@@ -941,7 +1000,7 @@ describe("trade/search live Trade2 search execution", () => {
     const res2 = await searchTrade2(
       {
         unique_name: "Heart of the Well",
-        stats: [{ text: "Gain # Rage when Hit by an Enemy", min: 1 }],
+        stats: [{ text: "Gain # Astral Surge when Hit by an Enemy", min: 1 }],
       },
       { fetchImpl: mockFetch, bypassCache: true, zeroResultRecovery: false },
     );

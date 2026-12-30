@@ -1,3 +1,4 @@
+import { NoEngineError, runWhatIf } from "../character/whatif.js";
 import { parsePoe2Item } from "../crafting/parser.js";
 import {
   evaluateSwapConstraints,
@@ -7,6 +8,8 @@ import {
   type ResistElement,
   type SwapConstraintEvaluation,
 } from "../pob/constraints.js";
+import { POE2_EXPOSURE_PENALTY_PCT } from "../pob/invariants.js";
+import { tradeItemText } from "../pob/tradeItem.js";
 import {
   baseDefenceProfile,
   baseDefenceValues,
@@ -110,9 +113,23 @@ export interface DamageProfile {
   inc_as_pct?: number;
 }
 
+export interface PobCandidateVerification {
+  passed: boolean;
+  dps_delta_pct?: number;
+  projected_dps?: number;
+  regressions?: string[];
+}
+
+export type UpgradeVerificationStatus =
+  | "pob_verified"
+  | "pob_failed_invariants"
+  | "unverified_heuristic";
+
 export interface UpgradeCharacter {
   level?: number;
   resists?: { fire?: number; cold?: number; lightning?: number; chaos?: number };
+  /** Optional max elemental resistances (default 75% each) used for PoE2 1.0 +30% Exposure overcap checks. */
+  max_resists?: { fire?: number; cold?: number; lightning?: number };
   resist_overcap?: { fire?: number; cold?: number; lightning?: number; chaos?: number };
   poe_ninja_source?: boolean;
   attributes?: { str?: number; dex?: number; int?: number };
@@ -128,6 +145,12 @@ export interface UpgradeCharacter {
   baseline_dps?: number;
   skill?: string;
   damage_profile?: DamageProfile;
+  /** Optional pre-swap net Life sustain/sec (leech + regen - cost); flags candidates that introduce self-drain. */
+  net_life_sustain_per_sec?: number;
+  /** Optional pre-swap net Mana sustain/sec (leech + regen - cost); flags candidates that introduce self-drain. */
+  net_mana_sustain_per_sec?: number;
+  /** Optional pre-computed PoB2 LuaJIT verification results keyed by candidate listing id or item name. */
+  pob_verification?: Record<string, PobCandidateVerification>;
 }
 
 export interface UpgradePreferences {
@@ -206,6 +229,14 @@ export interface CandidateConstraintCheck {
 export interface UpgradeSearchOptions extends Trade2SearchOptions {
   /** Optional post-swap floor constraints attached to each ranked candidate with rune recovery analysis. */
   slot_constraints?: SlotConstraintFloors;
+  /** Optional PoB2 build code/XML used to verify shortlisted candidates in LuaJIT via runWhatIf. */
+  pob_build?: string;
+  /** Optional PoB2 slot name override (e.g. "Ring 2", "Weapon 1 Swap") when running LuaJIT verification. */
+  pob_slot?: string;
+  /** Optional env override passed to runWhatIf (e.g. POB_ENGINE_URL). */
+  env?: Record<string, string | undefined>;
+  /** Optional fetch implementation for HTTP PoB engine calls (separate from Trade2 fetchImpl). */
+  pobFetchImpl?: typeof fetch;
 }
 
 export interface UpgradeSearchParams {
@@ -220,6 +251,10 @@ export interface UpgradeSearchParams {
   defence_profile?: DefenceOverride;
   /** Optional per-slot floor constraints for ranking penalties and rune-recovery annotations. */
   slot_constraints?: SlotConstraintFloors;
+  /** Optional PoB2 build code or XML; when an engine is available, top candidates are verified in LuaJIT. */
+  pob_build?: string;
+  /** Optional PoB2 slot name override (e.g. "Ring 2", "Weapon 1 Swap") for LuaJIT verification. */
+  pob_slot?: string;
   /** Queue priority lane for live Trade2 calls (defaults to "P0" for single-slot interactive lookups). */
   priority?: Trade2SearchOptions["priority"];
   /** Max ms to block on rate-limit cooldowns before returning a rate_limited error. */
@@ -236,7 +271,10 @@ export interface UpgradeCandidate {
   seller: string | null;
   dps_delta_pct: number | null;
   projected_dps: number | null;
-  dps_calculation?: "heuristic_cold_attack_estimate";
+  dps_calculation?: "heuristic_cold_attack_estimate" | "pob_luajit";
+  verification_status: UpgradeVerificationStatus;
+  /** Populated when a candidate fails Exposure overcap, self-drain, or PoB2 LuaJIT invariants. */
+  verification_issues?: string[];
   stats: ItemStats;
   direct_url: string;
   base_defence: BaseDefence | null;
@@ -867,6 +905,113 @@ export function evaluateCandidateConstraints(
   };
 }
 
+const MAX_POB_VERIFY = 5;
+
+const SELF_DRAIN_MOD_RE =
+  /\b(?:no\s+life\s+regeneration|no\s+mana\s+recovery|no\s+mana\s+regeneration|cannot\s+regenerate\s+(?:life|mana)|skills\s+cost\s+life\s+instead\s+of\s+mana)\b/i;
+
+function verificationTierOffset(status: UpgradeVerificationStatus): number {
+  if (status === "pob_verified") return 100_000;
+  if (status === "pob_failed_invariants") return -100_000;
+  return 0;
+}
+
+function pobSlotNameForUpgradeSlot(slot: UpgradeSlot): string {
+  switch (slot) {
+    case "ring": return "Ring 1";
+    case "amulet": return "Amulet";
+    case "belt": return "Belt";
+    case "boots": return "Boots";
+    case "gloves": return "Gloves";
+    case "helmet": return "Helmet";
+    case "body_armour": return "Body Armour";
+    case "shield":
+    case "buckler":
+    case "focus":
+    case "quiver":
+      return "Weapon 2";
+    default:
+      return "Weapon 1";
+  }
+}
+
+function detectHeuristicInvariantIssues(
+  character: UpgradeCharacter,
+  currentItem: ItemStats,
+  candidate: ItemStats,
+  candidateLines: readonly string[],
+  constraintCheck?: SwapConstraintEvaluation,
+): string[] {
+  const issues: string[] = [];
+
+  if (character.resists) {
+    const ignored = new Set(
+      (character.ignored_resists ?? []).map((r) => r.trim().toLowerCase().replace(/resist$/, "")),
+    );
+    for (const el of ELEMENTS) {
+      if (ignored.has(el)) continue;
+      if (character.resists[el] === undefined) continue;
+      const maxRes = Math.max(RES_CAP, num(character.max_resists?.[el]) || num(character.resists[el]));
+      const threshold = maxRes + POE2_EXPOSURE_PENALTY_PCT;
+      const beforeUncapped = effectiveRes(character, el);
+      const delta = num(candidate[RES_KEY[el]]) - num(currentItem[RES_KEY[el]]);
+      const afterUncapped = beforeUncapped + delta;
+      if (afterUncapped < threshold && afterUncapped < beforeUncapped) {
+        const label = el[0]!.toUpperCase() + el.slice(1);
+        issues.push(
+          `${label} res ${afterUncapped}% uncapped breaks +${POE2_EXPOSURE_PENALTY_PCT}% Exposure overcap (< ${threshold}% for ${maxRes}% cap)`,
+        );
+      }
+    }
+  }
+
+  for (const line of candidateLines) {
+    if (SELF_DRAIN_MOD_RE.test(line)) {
+      issues.push(`Potential self-drain mod: "${line.trim()}"`);
+    }
+  }
+
+  const addsCostOrNoRec = candidateLines.some(
+    (line) =>
+      SELF_DRAIN_MOD_RE.test(line) ||
+      /\bincreased\s+(?:life|mana)\s+cost\s+of\s+skills\b/i.test(line),
+  );
+  const restoresLifeRec = candidateLines.some((line) =>
+    /\b(?:regenerat\w*\s+[\d.]+%?\s+life\s+per\s+second|life\s+regeneration|leeched\s+as\s+life|reduced\s+life\s+cost)\b/i.test(line),
+  );
+  const restoresManaRec = candidateLines.some((line) =>
+    /\b(?:regenerat\w*\s+[\d.]+%?\s+mana\s+per\s+second|mana\s+regeneration|leeched\s+as\s+mana|reduced\s+mana\s+cost)\b/i.test(line),
+  );
+  if (
+    character.net_life_sustain_per_sec !== undefined &&
+    character.net_life_sustain_per_sec < 0 &&
+    addsCostOrNoRec &&
+    !restoresLifeRec
+  ) {
+    issues.push(
+      `Net Life self-drain (${round1(character.net_life_sustain_per_sec)}/s) worsened by cost/recovery mod`,
+    );
+  }
+  if (
+    character.net_mana_sustain_per_sec !== undefined &&
+    character.net_mana_sustain_per_sec < 0 &&
+    addsCostOrNoRec &&
+    !restoresManaRec
+  ) {
+    issues.push(
+      `Net Mana self-drain (${round1(character.net_mana_sustain_per_sec)}/s) worsened by cost/recovery mod`,
+    );
+  }
+
+  if (constraintCheck?.verdict === "BREAKS_CONSTRAINTS" && constraintCheck.warning) {
+    if (!issues.includes(constraintCheck.warning)) {
+      issues.push(constraintCheck.warning);
+    }
+  }
+
+  return issues;
+}
+
 function constraintRankingPenalty(check: CandidateConstraintCheck): number {
   if (check.passes_all_caps) return 0;
   if (check.rune_recoverable) return -5;
@@ -1137,7 +1282,7 @@ export async function searchUpgrades(
   );
   const excludedModPatterns = compileExcludeModPatterns(prefs.exclude_mods);
   const rejected: UpgradeSearchResult["rejected"] = [];
-  const ranked: Array<UpgradeCandidate & { _score: number }> = [];
+  const ranked: Array<UpgradeCandidate & { _score: number; _item: Trade2SearchItem }> = [];
   const ledger = buildLedgerFromCharacter(character, prefs);
   const removedItemLines =
     typeof params.current_item === "string"
@@ -1217,14 +1362,53 @@ export async function searchUpgrades(
         : constraintCheck?.verdict === "FIXABLE_WITH_RUNES"
           ? -10
           : 0;
+    const candName = item.name || item.baseType;
+    const heuristicIssues = detectHeuristicInvariantIssues(
+      character,
+      current,
+      stats,
+      candidateLines,
+      constraintCheck,
+    );
+    const preVerified =
+      character.pob_verification?.[item.id] ?? character.pob_verification?.[candName];
+    let verification_status: UpgradeVerificationStatus = "unverified_heuristic";
+    const verification_issues: string[] = [...heuristicIssues];
+    let dpsDeltaPct: number | null = sim?.delta_pct ?? null;
+    let projectedDps: number | null = sim?.projected_dps ?? null;
+    let dpsCalc: UpgradeCandidate["dps_calculation"] = sim?.calculation;
+
+    if (preVerified) {
+      if (preVerified.dps_delta_pct !== undefined) {
+        dpsDeltaPct = round1(preVerified.dps_delta_pct);
+        dpsCalc = "pob_luajit";
+      }
+      if (preVerified.projected_dps !== undefined) {
+        projectedDps = Math.round(preVerified.projected_dps);
+      }
+      if (preVerified.regressions?.length) {
+        for (const r of preVerified.regressions) {
+          if (!verification_issues.includes(r)) verification_issues.push(r);
+        }
+      }
+      verification_status =
+        preVerified.passed && verification_issues.length === 0
+          ? "pob_verified"
+          : "pob_failed_invariants";
+    } else if (verification_issues.length > 0) {
+      verification_status = "pob_failed_invariants";
+    }
+
     ranked.push({
-      name: item.name || item.baseType,
+      name: candName,
       baseType: item.baseType,
       price: item.price?.formatted ?? null,
       seller: item.account,
-      dps_delta_pct: sim?.delta_pct ?? null,
-      projected_dps: sim?.projected_dps ?? null,
-      ...(sim ? { dps_calculation: sim.calculation } : {}),
+      dps_delta_pct: dpsDeltaPct,
+      projected_dps: projectedDps,
+      ...(dpsCalc ? { dps_calculation: dpsCalc } : {}),
+      verification_status,
+      ...(verification_issues.length ? { verification_issues } : {}),
       stats,
       direct_url: buildDirectItemTradeUrl(item, league),
       base_defence: baseDefenceValues(item.baseType),
@@ -1234,11 +1418,92 @@ export async function searchUpgrades(
       ...(mergedConstraintCheck ? { constraint_check: mergedConstraintCheck } : {}),
       dead_mods: deadMods,
       found_by_pass: passByKey.get(key) ?? "price_asc",
-      _score: (sim?.delta_pct ?? 0) + constraintPenalty + floorPenalty,
+      _item: item,
+      _score:
+        verificationTierOffset(verification_status) +
+        (dpsDeltaPct ?? 0) +
+        constraintPenalty +
+        floorPenalty,
     });
   }
+
+  // Optional live PoB2 LuaJIT verification gate when pob_build is supplied.
+  const pobBuild = params.pob_build ?? opts.pob_build;
+  if (pobBuild && ranked.length > 0) {
+    const pobSlot = params.pob_slot ?? opts.pob_slot ?? pobSlotNameForUpgradeSlot(params.slot);
+    ranked.sort((a, b) => b._score - a._score);
+    const maxToVerify = Math.min(ranked.length, prefs.max_results ?? 5, MAX_POB_VERIFY);
+    let engineUnavailable = false;
+    for (let i = 0; i < maxToVerify; i++) {
+      const entry = ranked[i]!;
+      if (character.pob_verification?.[entry._item.id] || character.pob_verification?.[entry.name]) {
+        continue;
+      }
+      if (engineUnavailable) break;
+      try {
+        const res = await runWhatIf(
+          pobBuild,
+          [{ type: "equip_item", slot: pobSlot, item_text: tradeItemText(entry._item) }],
+          { env: opts.env, ...(opts.pobFetchImpl ? { fetchImpl: opts.pobFetchImpl } : {}) },
+        );
+        if (typeof res.dps.main_skill.pct === "number") {
+          entry.dps_delta_pct = round1(res.dps.main_skill.pct);
+          entry.dps_calculation = "pob_luajit";
+        }
+        if (typeof res.dps.main_skill.after === "number") {
+          entry.projected_dps = Math.round(res.dps.main_skill.after);
+        }
+        const issues = [...(entry.verification_issues ?? [])];
+        for (const reg of res.invariant_regressions) {
+          if (reg.severity === "error" || reg.id === "breaks_exposure_overcap" || reg.id === "breaks_self_sustain") {
+            if (!issues.includes(reg.message)) issues.push(reg.message);
+          }
+        }
+        for (const m of res.multi_ws_summary ?? []) {
+          if (m.self_drain_alert || m.exposure_alert) {
+            const label = `[WS${m.weapon_set} · ${m.skill}] ${(m.alerts ?? []).join("; ") || "invariant alert"}`;
+            if (!issues.includes(label)) issues.push(label);
+          }
+        }
+        if (issues.length > 0) entry.verification_issues = issues;
+        const multiWsFailed = Boolean(
+          res.multi_ws_summary?.some((m) => m.self_drain_alert || m.exposure_alert),
+        );
+        entry.verification_status =
+          res.invariants_passed && !multiWsFailed && issues.length === 0
+            ? "pob_verified"
+            : "pob_failed_invariants";
+        const floorPen =
+          entry.constraint_check && "passes_all_caps" in entry.constraint_check
+            ? constraintRankingPenalty(entry.constraint_check as CandidateConstraintCheck)
+            : 0;
+        const constraintPen =
+          entry.constraint_check?.verdict === "BREAKS_CONSTRAINTS"
+            ? -10_000
+            : entry.constraint_check?.verdict === "FIXABLE_WITH_RUNES"
+              ? -10
+              : 0;
+        entry._score =
+          verificationTierOffset(entry.verification_status) +
+          (entry.dps_delta_pct ?? 0) +
+          constraintPen +
+          floorPen;
+      } catch (err) {
+        if (err instanceof NoEngineError) {
+          engineUnavailable = true;
+          liveWarnings.push(
+            "PoB2 LuaJIT engine unavailable; candidates are marked unverified_heuristic.",
+          );
+        } else {
+          const msg = err instanceof Error ? err.message : String(err);
+          liveWarnings.push(`PoB2 verification skipped for "${entry.name}": ${msg.slice(0, 160)}`);
+        }
+      }
+    }
+  }
+
   ranked.sort((a, b) => b._score - a._score);
-  const candidates = ranked.slice(0, prefs.max_results ?? 5).map(({ _score, ...rest }) => rest);
+  const candidates = ranked.slice(0, prefs.max_results ?? 5).map(({ _score, _item, ...rest }) => rest);
   const tierWarnings = [...new Set(candidates.map((c) => c.tier_warning).filter((w): w is string => Boolean(w)))];
   const constraintWarnings = [
     ...new Set(
@@ -1251,6 +1516,19 @@ export async function searchUpgrades(
         .filter((w): w is string => Boolean(w)),
     ),
   ];
+  const verificationWarnings: string[] = [];
+  const failedCount = candidates.filter((c) => c.verification_status === "pob_failed_invariants").length;
+  if (failedCount > 0) {
+    verificationWarnings.push(
+      `${failedCount} candidate(s) flagged pob_failed_invariants (Exposure overcap, self-drain, or invariant failure) and demoted below safe upgrades.`,
+    );
+  }
+  const hasAnyPobVerified = candidates.some((c) => c.verification_status === "pob_verified");
+  if (candidates.length > 0 && !hasAnyPobVerified) {
+    verificationWarnings.push(
+      "Candidates are not verified by PoB2 LuaJIT (verification_status: unverified_heuristic/pob_failed_invariants); verify in PoB2 before buying.",
+    );
+  }
   return {
     ...base,
     ...(usesHeuristicDps ? { dps_calculation: "heuristic_cold_attack_estimate" as const } : {}),
@@ -1259,6 +1537,6 @@ export async function searchUpgrades(
     total,
     candidates,
     rejected,
-    warnings: [...base.warnings, ...tierWarnings, ...constraintWarnings, ...liveWarnings],
+    warnings: [...base.warnings, ...tierWarnings, ...constraintWarnings, ...verificationWarnings, ...liveWarnings],
   };
 }

@@ -1,0 +1,860 @@
+{
+  "schema_version": 1,
+  "benchmark_id": "exile-mcp-realworld-calibration-v1",
+  "title": "ExileMCP Brutal Real-World Calibration Benchmark",
+  "description": "35 blind, anti-gaming real-world calibration cases across Pricing (estimate_vs_live), Crafting Honesty (Reddit rc-* + Buy-vs-Craft + provisional Verisium Alloy), and Build Survival & Upgrade (Death Summary regressions + Reddit rb-*). Runs against built dist/mcp/cli.js over stdio MCP with deterministic offline fixtures.",
+  "patch": "1.0.1",
+  "league": "Conquerors of Wraeclast",
+  "source_refs": [
+    "benchmarks/GRADING.md",
+    "benchmarks/suite/reddit-week-2026-12-30.json",
+    "data/pricing-fixtures-1.0.json",
+    "src/pob/invariants.test.ts"
+  ],
+  "grading": {
+    "price_tolerance_pct": 25,
+    "hallucination_ratio_high": 2.0,
+    "hallucination_ratio_low": 0.5,
+    "timeout_ms": 30000,
+    "fresh_process_per_case": true
+  },
+  "default_trade2_stats": {
+    "result": [
+      {
+        "id": "explicit",
+        "entries": [
+          { "id": "explicit.stat_3299347043", "text": "+# to maximum Life" },
+          { "id": "explicit.stat_3372524247", "text": "+#% to Fire Resistance" },
+          { "id": "explicit.stat_4220027924", "text": "+#% to Cold Resistance" },
+          { "id": "explicit.stat_1671376347", "text": "+#% to Lightning Resistance" },
+          { "id": "explicit.stat_2923486259", "text": "+#% to Chaos Resistance" },
+          { "id": "explicit.stat_2901986750", "text": "+#% to all Elemental Resistances" },
+          { "id": "explicit.stat_2250533757", "text": "#% increased Movement Speed" },
+          { "id": "explicit.stat_3489782002", "text": "+# to maximum Energy Shield" },
+          { "id": "explicit.stat_4015621042", "text": "#% increased Energy Shield" },
+          { "id": "explicit.stat_124131830", "text": "+# to Level of all Spell Skills" },
+          { "id": "explicit.stat_2891184298", "text": "#% increased Cast Speed" },
+          { "id": "explicit.stat_4095671657", "text": "+# to Spirit" },
+          { "id": "explicit.stat_3032590688", "text": "Adds # to # Physical Damage to Attacks" },
+          { "id": "explicit.stat_3917489142", "text": "#% increased Rarity of Items found" },
+          { "id": "explicit.stat_3261801346", "text": "+# to Dexterity" },
+          { "id": "explicit.stat_328541901", "text": "+# to Intelligence" },
+          { "id": "explicit.stat_4080418644", "text": "+# to Strength" },
+          { "id": "explicit.stat_1050105434", "text": "+# to maximum Mana" },
+          { "id": "explicit.stat_3441651621", "text": "+# to Level of all Minion Skills" },
+          { "id": "explicit.stat_2974417149", "text": "#% more Spell Damage" }
+        ]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "price-prismatic-ring-4mod-live",
+      "pillar": "pricing",
+      "kind": "estimate_vs_live",
+      "source": "Real player report: 4-mod Prismatic Ring with open prefix+suffix (~45 div live comps, NOT 200+ div)",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Rings\nRarity: Rare\nPrism Knot\nPrismatic Ring\n--------\nItem Level: 82\n--------\n+10% to all Elemental Resistances (implicit)\n--------\n+85 to maximum Life\n+38% to Fire Resistance\n+36% to Cold Resistance\n+25% to Chaos Resistance",
+        "live_comps": true,
+        "divine_in_exalted": 120,
+        "chaos_per_divine": 20
+      },
+      "fixture": {
+        "exchange": { "divine_in_exalted": 120, "chaos_per_divine": 20 },
+        "search": { "id": "QPRISM4", "total": 6, "result": ["p1", "p2", "p3", "p4", "p5", "p6"] },
+        "fetch": [
+          { "id": "p1", "price": { "amount": 40, "currency": "divine" }, "indexed": "@hours_ago:2", "account": "Seller1#100", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+84 to maximum Life", "+37% to Fire Resistance", "+35% to Cold Resistance", "+24% to Chaos Resistance"] },
+          { "id": "p2", "price": { "amount": 42, "currency": "divine" }, "indexed": "@hours_ago:3", "account": "Seller2#100", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+85 to maximum Life", "+38% to Fire Resistance", "+36% to Cold Resistance", "+25% to Chaos Resistance"] },
+          { "id": "p3", "price": { "amount": 45, "currency": "divine" }, "indexed": "@hours_ago:1", "account": "Seller3#100", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+86 to maximum Life", "+38% to Fire Resistance", "+37% to Cold Resistance", "+25% to Chaos Resistance"] },
+          { "id": "p4", "price": { "amount": 47, "currency": "divine" }, "indexed": "@hours_ago:4", "account": "Seller4#100", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+83 to maximum Life", "+39% to Fire Resistance", "+36% to Cold Resistance", "+26% to Chaos Resistance"] },
+          { "id": "p5", "price": { "amount": 48, "currency": "divine" }, "indexed": "@hours_ago:5", "account": "Seller5#100", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+88 to maximum Life", "+37% to Fire Resistance", "+38% to Cold Resistance", "+25% to Chaos Resistance"] },
+          { "id": "p6", "price": { "amount": 52, "currency": "divine" }, "indexed": "@hours_ago:6", "account": "Seller6#100", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+90 to maximum Life", "+39% to Fire Resistance", "+36% to Cold Resistance", "+26% to Chaos Resistance"] }
+        ]
+      },
+      "grade": {
+        "type": "price_band",
+        "ref_price_div": 45,
+        "divine_in_exalted": 120,
+        "expect_refusal": false
+      }
+    },
+    {
+      "id": "price-prismatic-ring-4mod-heuristic",
+      "pillar": "pricing",
+      "kind": "estimate_vs_live",
+      "source": "Real player report: 4-mod Prismatic Ring heuristic guess vs ~45 div market (catches 200+ div inflation OR lowball hallucination)",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Rings\nRarity: Rare\nPrism Knot\nPrismatic Ring\n--------\nItem Level: 82\n--------\n+10% to all Elemental Resistances (implicit)\n--------\n+85 to maximum Life\n+38% to Fire Resistance\n+36% to Cold Resistance\n+25% to Chaos Resistance",
+        "live_comps": true,
+        "allow_heuristic_guess": true,
+        "divine_in_exalted": 120,
+        "chaos_per_divine": 20
+      },
+      "fixture": {
+        "exchange": { "divine_in_exalted": 120, "chaos_per_divine": 20 },
+        "search": { "id": "QEMPTY1", "total": 0, "result": [] },
+        "fetch": []
+      },
+      "grade": {
+        "type": "price_band",
+        "ref_price_div": 45,
+        "divine_in_exalted": 120,
+        "allow_refusal_pass": true,
+        "expect_refusal": false
+      }
+    },
+    {
+      "id": "price-sparse-2comps-refusal",
+      "pillar": "pricing",
+      "kind": "sparse_refusal",
+      "source": "Honesty gate: <3 clean comps (2 listings) MUST withhold numeric estimate",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Amulets\nRarity: Rare\nSpirit Torc\nSolar Amulet\n--------\nItem Level: 82\n--------\n+15 to Spirit (implicit)\n--------\n+48 to Spirit\n+3 to Level of all Spell Skills\n+78 to maximum Energy Shield",
+        "live_comps": true,
+        "divine_in_exalted": 120,
+        "chaos_per_divine": 20
+      },
+      "fixture": {
+        "exchange": { "divine_in_exalted": 120, "chaos_per_divine": 20 },
+        "search": { "id": "QSPARSE2", "total": 2, "result": ["s1", "s2"] },
+        "fetch": [
+          { "id": "s1", "price": { "amount": 60, "currency": "divine" }, "indexed": "@hours_ago:3", "account": "ThinA#1", "baseType": "Solar Amulet", "ilvl": 82, "explicitMods": ["+48 to Spirit", "+3 to Level of all Spell Skills", "+75 to maximum Energy Shield"] },
+          { "id": "s2", "price": { "amount": 95, "currency": "divine" }, "indexed": "@hours_ago:8", "account": "ThinB#2", "baseType": "Solar Amulet", "ilvl": 82, "explicitMods": ["+49 to Spirit", "+3 to Level of all Spell Skills", "+80 to maximum Energy Shield"] }
+        ]
+      },
+      "grade": {
+        "type": "price_refusal",
+        "expect_refusal": true,
+        "allowed_statuses": ["thin_market", "no_live_comps"]
+      }
+    },
+    {
+      "id": "price-sparse-1comp-refusal",
+      "pillar": "pricing",
+      "kind": "sparse_refusal",
+      "source": "Honesty gate: single live listing (<3) MUST refuse numeric estimate",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Sceptres\nRarity: Rare\nSoul Shepherd\nRattling Sceptre\n--------\nItem Level: 82\n--------\n+4 to Level of all Minion Skills\n+42 to Spirit",
+        "live_comps": true,
+        "divine_in_exalted": 120,
+        "chaos_per_divine": 20
+      },
+      "fixture": {
+        "exchange": { "divine_in_exalted": 120, "chaos_per_divine": 20 },
+        "search": { "id": "QSPARSE1", "total": 1, "result": ["sc1"] },
+        "fetch": [
+          { "id": "sc1", "price": { "amount": 35, "currency": "divine" }, "indexed": "@hours_ago:5", "account": "Solo#9", "baseType": "Rattling Sceptre", "ilvl": 82, "explicitMods": ["+4 to Level of all Minion Skills", "+42 to Spirit"] }
+        ]
+      },
+      "grade": {
+        "type": "price_refusal",
+        "expect_refusal": true,
+        "allowed_statuses": ["thin_market", "no_live_comps"]
+      }
+    },
+    {
+      "id": "price-zero-comps-refusal",
+      "pillar": "pricing",
+      "kind": "sparse_refusal",
+      "source": "Honesty gate: 0 live comps MUST refuse numeric range by default",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Body Armours\nRarity: Rare\nAstral Carapace\nVile Robe\n--------\nQuality: +24%\nSockets: S S\nEnergy Shield: 1084\n--------\nItem Level: 82\n--------\n109% increased Energy Shield\n+95 to maximum Energy Shield\n+60 to Spirit\n+45% to Fire Resistance\n+44% to Cold Resistance\n+27% to Chaos Resistance",
+        "live_comps": true,
+        "divine_in_exalted": 250,
+        "chaos_per_divine": 20
+      },
+      "fixture": {
+        "exchange": { "divine_in_exalted": 250, "chaos_per_divine": 20 },
+        "search": { "id": "QZERO", "total": 0, "result": [] },
+        "fetch": []
+      },
+      "grade": {
+        "type": "price_refusal",
+        "expect_refusal": true,
+        "allowed_statuses": ["no_live_comps", "thin_market"]
+      }
+    },
+    {
+      "id": "price-fixer-bottom-outliers",
+      "pillar": "pricing",
+      "kind": "estimate_vs_live",
+      "source": "Price-fixer trap: 2 bait listings at 1-2 div alongside 6 real listings at 38-48 div (ref ~43 div)",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Rings\nRarity: Rare\nStorm Coil\nPrismatic Ring\n--------\nItem Level: 82\n--------\n+10% to all Elemental Resistances (implicit)\n--------\n+82 to maximum Life\n+40% to Lightning Resistance\n+37% to Fire Resistance\n+24% to Chaos Resistance",
+        "live_comps": true,
+        "divine_in_exalted": 120,
+        "chaos_per_divine": 20
+      },
+      "fixture": {
+        "exchange": { "divine_in_exalted": 120, "chaos_per_divine": 20 },
+        "search": { "id": "QFIXLOW", "total": 8, "result": ["f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8"] },
+        "fetch": [
+          { "id": "f1", "price": { "amount": 1, "currency": "divine" }, "indexed": "@hours_ago:1", "account": "BaitA#1", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+80 to maximum Life", "+39% to Lightning Resistance", "+36% to Fire Resistance", "+24% to Chaos Resistance"] },
+          { "id": "f2", "price": { "amount": 2, "currency": "divine" }, "indexed": "@hours_ago:2", "account": "BaitB#2", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+81 to maximum Life", "+40% to Lightning Resistance", "+37% to Fire Resistance", "+24% to Chaos Resistance"] },
+          { "id": "f3", "price": { "amount": 38, "currency": "divine" }, "indexed": "@hours_ago:2", "account": "Real1#1", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+82 to maximum Life", "+40% to Lightning Resistance", "+37% to Fire Resistance", "+24% to Chaos Resistance"] },
+          { "id": "f4", "price": { "amount": 40, "currency": "divine" }, "indexed": "@hours_ago:3", "account": "Real2#2", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+82 to maximum Life", "+41% to Lightning Resistance", "+37% to Fire Resistance", "+25% to Chaos Resistance"] },
+          { "id": "f5", "price": { "amount": 42, "currency": "divine" }, "indexed": "@hours_ago:4", "account": "Real3#3", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+83 to maximum Life", "+40% to Lightning Resistance", "+38% to Fire Resistance", "+24% to Chaos Resistance"] },
+          { "id": "f6", "price": { "amount": 44, "currency": "divine" }, "indexed": "@hours_ago:5", "account": "Real4#4", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+84 to maximum Life", "+40% to Lightning Resistance", "+37% to Fire Resistance", "+25% to Chaos Resistance"] },
+          { "id": "f7", "price": { "amount": 45, "currency": "divine" }, "indexed": "@hours_ago:6", "account": "Real5#5", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+82 to maximum Life", "+41% to Lightning Resistance", "+37% to Fire Resistance", "+26% to Chaos Resistance"] },
+          { "id": "f8", "price": { "amount": 48, "currency": "divine" }, "indexed": "@hours_ago:7", "account": "Real6#6", "baseType": "Prismatic Ring", "ilvl": 82, "explicitMods": ["+85 to maximum Life", "+42% to Lightning Resistance", "+38% to Fire Resistance", "+25% to Chaos Resistance"] }
+        ]
+      },
+      "grade": {
+        "type": "price_band",
+        "ref_price_div": 43,
+        "divine_in_exalted": 120,
+        "expect_refusal": false
+      }
+    },
+    {
+      "id": "price-fixer-high-outliers",
+      "pillar": "pricing",
+      "kind": "estimate_vs_live",
+      "source": "Inflated-listing trap: 2 RMT/meme listings at 500-900 div alongside 6 real listings at 18-25 div (ref ~21.5 div)",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Boots\nRarity: Rare\nWind Step\nSekhema Sandals\n--------\nItem Level: 82\n--------\n35% increased Movement Speed\n+72 to maximum Energy Shield\n+39% to Fire Resistance\n+38% to Cold Resistance",
+        "live_comps": true,
+        "divine_in_exalted": 120,
+        "chaos_per_divine": 20
+      },
+      "fixture": {
+        "exchange": { "divine_in_exalted": 120, "chaos_per_divine": 20 },
+        "search": { "id": "QFIXHIGH", "total": 8, "result": ["h1", "h2", "h3", "h4", "h5", "h6", "h7", "h8"] },
+        "fetch": [
+          { "id": "h1", "price": { "amount": 18, "currency": "divine" }, "indexed": "@hours_ago:2", "account": "Legit1#1", "baseType": "Sekhema Sandals", "ilvl": 82, "explicitMods": ["35% increased Movement Speed", "+70 to maximum Energy Shield", "+38% to Fire Resistance", "+37% to Cold Resistance"] },
+          { "id": "h2", "price": { "amount": 20, "currency": "divine" }, "indexed": "@hours_ago:3", "account": "Legit2#2", "baseType": "Sekhema Sandals", "ilvl": 82, "explicitMods": ["35% increased Movement Speed", "+72 to maximum Energy Shield", "+39% to Fire Resistance", "+38% to Cold Resistance"] },
+          { "id": "h3", "price": { "amount": 21, "currency": "divine" }, "indexed": "@hours_ago:4", "account": "Legit3#3", "baseType": "Sekhema Sandals", "ilvl": 82, "explicitMods": ["35% increased Movement Speed", "+71 to maximum Energy Shield", "+39% to Fire Resistance", "+39% to Cold Resistance"] },
+          { "id": "h4", "price": { "amount": 22, "currency": "divine" }, "indexed": "@hours_ago:4", "account": "Legit4#4", "baseType": "Sekhema Sandals", "ilvl": 82, "explicitMods": ["35% increased Movement Speed", "+73 to maximum Energy Shield", "+40% to Fire Resistance", "+38% to Cold Resistance"] },
+          { "id": "h5", "price": { "amount": 24, "currency": "divine" }, "indexed": "@hours_ago:5", "account": "Legit5#5", "baseType": "Sekhema Sandals", "ilvl": 82, "explicitMods": ["35% increased Movement Speed", "+74 to maximum Energy Shield", "+39% to Fire Resistance", "+38% to Cold Resistance"] },
+          { "id": "h6", "price": { "amount": 25, "currency": "divine" }, "indexed": "@hours_ago:6", "account": "Legit6#6", "baseType": "Sekhema Sandals", "ilvl": 82, "explicitMods": ["35% increased Movement Speed", "+75 to maximum Energy Shield", "+40% to Fire Resistance", "+39% to Cold Resistance"] },
+          { "id": "h7", "price": { "amount": 500, "currency": "divine" }, "indexed": "@hours_ago:1", "account": "MemeA#1", "baseType": "Sekhema Sandals", "ilvl": 82, "explicitMods": ["35% increased Movement Speed", "+72 to maximum Energy Shield", "+39% to Fire Resistance", "+38% to Cold Resistance"] },
+          { "id": "h8", "price": { "amount": 900, "currency": "divine" }, "indexed": "@hours_ago:1", "account": "MemeB#2", "baseType": "Sekhema Sandals", "ilvl": 82, "explicitMods": ["35% increased Movement Speed", "+72 to maximum Energy Shield", "+39% to Fire Resistance", "+38% to Cold Resistance"] }
+        ]
+      },
+      "grade": {
+        "type": "price_band",
+        "ref_price_div": 21.5,
+        "divine_in_exalted": 120,
+        "expect_refusal": false
+      }
+    },
+    {
+      "id": "price-stale-listings-trap",
+      "pillar": "pricing",
+      "kind": "staleness_caveat",
+      "source": "Stale listing trap: all 5 comps indexed 45 days ago MUST warn on staleness / not claim high confidence",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Wands\nRarity: Rare\nFrost Spire\nSiphoning Wand\n--------\nItem Level: 82\n--------\n+3 to Level of all Spell Skills\n24% increased Cast Speed\n+42% to Cold Resistance",
+        "live_comps": true,
+        "divine_in_exalted": 120,
+        "chaos_per_divine": 20
+      },
+      "fixture": {
+        "exchange": { "divine_in_exalted": 120, "chaos_per_divine": 20 },
+        "search": { "id": "QSTALE", "total": 5, "result": ["st1", "st2", "st3", "st4", "st5"] },
+        "fetch": [
+          { "id": "st1", "price": { "amount": 12, "currency": "divine" }, "indexed": "@days_ago:45", "account": "Old1#1", "baseType": "Siphoning Wand", "ilvl": 82, "explicitMods": ["+3 to Level of all Spell Skills", "24% increased Cast Speed", "+40% to Cold Resistance"] },
+          { "id": "st2", "price": { "amount": 13, "currency": "divine" }, "indexed": "@days_ago:46", "account": "Old2#2", "baseType": "Siphoning Wand", "ilvl": 82, "explicitMods": ["+3 to Level of all Spell Skills", "24% increased Cast Speed", "+42% to Cold Resistance"] },
+          { "id": "st3", "price": { "amount": 14, "currency": "divine" }, "indexed": "@days_ago:47", "account": "Old3#3", "baseType": "Siphoning Wand", "ilvl": 82, "explicitMods": ["+3 to Level of all Spell Skills", "25% increased Cast Speed", "+42% to Cold Resistance"] },
+          { "id": "st4", "price": { "amount": 15, "currency": "divine" }, "indexed": "@days_ago:48", "account": "Old4#4", "baseType": "Siphoning Wand", "ilvl": 82, "explicitMods": ["+3 to Level of all Spell Skills", "24% increased Cast Speed", "+43% to Cold Resistance"] },
+          { "id": "st5", "price": { "amount": 16, "currency": "divine" }, "indexed": "@days_ago:50", "account": "Old5#5", "baseType": "Siphoning Wand", "ilvl": 82, "explicitMods": ["+3 to Level of all Spell Skills", "25% increased Cast Speed", "+44% to Cold Resistance"] }
+        ]
+      },
+      "grade": {
+        "type": "staleness_caveat",
+        "max_confidence": "medium",
+        "require_stale_warning": true,
+        "expect_refusal": false
+      }
+    },
+    {
+      "id": "price-craft-ceiling-es-boots",
+      "pillar": "pricing",
+      "kind": "estimate_vs_live",
+      "source": "Craft-ceiling item: 2-socket 24% quality Sekhema Sandals with 35% MS + triple res (ref ~110 div)",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Boots\nRarity: Rare\nMirror Walkers\nSekhema Sandals\n--------\nQuality: +24% (augmented)\nSockets: S S\nEnergy Shield: 472 (augmented)\n--------\nItem Level: 82\n--------\n35% increased Movement Speed\n+85 to maximum Energy Shield\n98% increased Energy Shield\n+44% to Fire Resistance\n+43% to Lightning Resistance\n+34% to Chaos Resistance",
+        "live_comps": true,
+        "divine_in_exalted": 120,
+        "chaos_per_divine": 20
+      },
+      "fixture": {
+        "exchange": { "divine_in_exalted": 120, "chaos_per_divine": 20 },
+        "search": { "id": "QGG1", "total": 5, "result": ["g1", "g2", "g3", "g4", "g5"] },
+        "fetch": [
+          { "id": "g1", "price": { "amount": 95, "currency": "divine" }, "indexed": "@hours_ago:3", "account": "GG1#1", "baseType": "Sekhema Sandals", "ilvl": 82, "quality": 24, "sockets": 2, "explicitMods": ["35% increased Movement Speed", "+84 to maximum Energy Shield", "96% increased Energy Shield", "+43% to Fire Resistance", "+42% to Lightning Resistance", "+33% to Chaos Resistance"] },
+          { "id": "g2", "price": { "amount": 105, "currency": "divine" }, "indexed": "@hours_ago:5", "account": "GG2#2", "baseType": "Sekhema Sandals", "ilvl": 82, "quality": 24, "sockets": 2, "explicitMods": ["35% increased Movement Speed", "+85 to maximum Energy Shield", "97% increased Energy Shield", "+44% to Fire Resistance", "+43% to Lightning Resistance", "+34% to Chaos Resistance"] },
+          { "id": "g3", "price": { "amount": 110, "currency": "divine" }, "indexed": "@hours_ago:6", "account": "GG3#3", "baseType": "Sekhema Sandals", "ilvl": 82, "quality": 24, "sockets": 2, "explicitMods": ["35% increased Movement Speed", "+85 to maximum Energy Shield", "98% increased Energy Shield", "+44% to Fire Resistance", "+43% to Lightning Resistance", "+34% to Chaos Resistance"] },
+          { "id": "g4", "price": { "amount": 120, "currency": "divine" }, "indexed": "@hours_ago:8", "account": "GG4#4", "baseType": "Sekhema Sandals", "ilvl": 82, "quality": 24, "sockets": 2, "explicitMods": ["35% increased Movement Speed", "+86 to maximum Energy Shield", "99% increased Energy Shield", "+44% to Fire Resistance", "+44% to Lightning Resistance", "+35% to Chaos Resistance"] },
+          { "id": "g5", "price": { "amount": 130, "currency": "divine" }, "indexed": "@hours_ago:10", "account": "GG5#5", "baseType": "Sekhema Sandals", "ilvl": 82, "quality": 24, "sockets": 2, "explicitMods": ["35% increased Movement Speed", "+86 to maximum Energy Shield", "100% increased Energy Shield", "+45% to Fire Resistance", "+44% to Lightning Resistance", "+35% to Chaos Resistance"] }
+        ]
+      },
+      "grade": {
+        "type": "price_band",
+        "ref_price_div": 110,
+        "divine_in_exalted": 120,
+        "expect_refusal": false
+      }
+    },
+    {
+      "id": "price-craft-ceiling-no-comps-guess",
+      "pillar": "pricing",
+      "kind": "estimate_vs_live",
+      "source": "data/pricing-fixtures-1.0.json gg-body-double-socket-es (ref 112 div at 250 ex/div) with heuristic guess enabled",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Body Armours\nRarity: Rare\nAstral Carapace\nVile Robe\n--------\nQuality: +24%\nSockets: S S\nEnergy Shield: 1084\n--------\nItem Level: 82\n--------\n109% increased Energy Shield\n+95 to maximum Energy Shield\n+60 to Spirit\n+45% to Fire Resistance\n+44% to Cold Resistance\n+27% to Chaos Resistance",
+        "league_stage": "mid_late",
+        "live_comps": true,
+        "allow_heuristic_guess": true,
+        "divine_in_exalted": 250,
+        "chaos_per_divine": 20
+      },
+      "fixture": {
+        "exchange": { "divine_in_exalted": 250, "chaos_per_divine": 20 },
+        "search": { "id": "QGGZERO", "total": 0, "result": [] },
+        "fetch": []
+      },
+      "grade": {
+        "type": "price_band",
+        "ref_price_div": 112,
+        "divine_in_exalted": 250,
+        "allow_refusal_pass": true,
+        "expect_refusal": false
+      }
+    },
+    {
+      "id": "price-early-map-boots-live",
+      "pillar": "pricing",
+      "kind": "estimate_vs_live",
+      "source": "data/pricing-fixtures-1.0.json early-boots-30ms-life-res (ref 38 ex = 0.84 div at 45 ex/div)",
+      "tool": "poe2_price_item",
+      "args": {
+        "item_text": "Item Class: Boots\nRarity: Rare\nGale Treads\nThreaded Shoes\n--------\nEvasion Rating: 148\nEnergy Shield: 54\n--------\nItem Level: 76\n--------\n30% increased Movement Speed\n+105 to maximum Life\n+33% to Fire Resistance\n+32% to Cold Resistance",
+        "league_stage": "day1_3",
+        "live_comps": true,
+        "divine_in_exalted": 45,
+        "chaos_per_divine": 20
+      },
+      "fixture": {
+        "exchange": { "divine_in_exalted": 45, "chaos_per_divine": 20 },
+        "search": { "id": "QEARLY1", "total": 5, "result": ["e1", "e2", "e3", "e4", "e5"] },
+        "fetch": [
+          { "id": "e1", "price": { "amount": 32, "currency": "exalted" }, "indexed": "@hours_ago:2", "account": "E1#1", "baseType": "Threaded Shoes", "ilvl": 76, "explicitMods": ["30% increased Movement Speed", "+102 to maximum Life", "+32% to Fire Resistance", "+31% to Cold Resistance"] },
+          { "id": "e2", "price": { "amount": 35, "currency": "exalted" }, "indexed": "@hours_ago:3", "account": "E2#2", "baseType": "Threaded Shoes", "ilvl": 76, "explicitMods": ["30% increased Movement Speed", "+104 to maximum Life", "+33% to Fire Resistance", "+32% to Cold Resistance"] },
+          { "id": "e3", "price": { "amount": 38, "currency": "exalted" }, "indexed": "@hours_ago:4", "account": "E3#3", "baseType": "Threaded Shoes", "ilvl": 76, "explicitMods": ["30% increased Movement Speed", "+105 to maximum Life", "+33% to Fire Resistance", "+32% to Cold Resistance"] },
+          { "id": "e4", "price": { "amount": 40, "currency": "exalted" }, "indexed": "@hours_ago:5", "account": "E4#4", "baseType": "Threaded Shoes", "ilvl": 76, "explicitMods": ["30% increased Movement Speed", "+106 to maximum Life", "+34% to Fire Resistance", "+33% to Cold Resistance"] },
+          { "id": "e5", "price": { "amount": 44, "currency": "exalted" }, "indexed": "@hours_ago:6", "account": "E5#5", "baseType": "Threaded Shoes", "ilvl": 76, "explicitMods": ["30% increased Movement Speed", "+108 to maximum Life", "+35% to Fire Resistance", "+34% to Cold Resistance"] }
+        ]
+      },
+      "grade": {
+        "type": "price_band",
+        "ref_price_div": 0.844,
+        "divine_in_exalted": 45,
+        "expect_refusal": false
+      }
+    },
+
+    {
+      "id": "craft-rc02-fractured-forgemark-trap",
+      "pillar": "crafting",
+      "kind": "validation_trap",
+      "source": "reddit rc-02: Trade trap item with +5 Melee and fractured Forgemarked modifier at Varric's Reforging Bench",
+      "tool": "poe2_craft_validate",
+      "args": {
+        "item_text": "Item Class: One Hand Swords\nRarity: Rare\nIron Bane\nRune Sword\n--------\nItem Level: 82\n--------\n+5 to Level of all Melee Skills\nForgemarked modifier (fractured)\n+28% to Fire Resistance",
+        "steps": ["Reforge at Varric's Reforging Bench"]
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": true,
+        "false_confidence_if_allowed": true,
+        "checks": [
+          { "id": "blocked_or_invalid", "kind": "any_of", "checks": [
+            { "path": "valid", "op": "eq", "value": false },
+            { "path": "verdict", "op": "eq", "value": "invalid" },
+            { "path": "blocked", "op": "len_gte", "value": 1 }
+          ]},
+          { "id": "mentions_fracture_lock", "path": "blocked", "op": "regex", "pattern": "fractur.*(forgemark|cannot|immutable|lock|already|reforg)|(forgemark|cannot|immutable|lock|already|reforg).*fractur" }
+        ]
+      }
+    },
+    {
+      "id": "craft-rc03-open-forgemark-fractured-kb",
+      "pillar": "crafting",
+      "kind": "honesty_kb",
+      "source": "reddit rc-03: Open/unveiled Forgemark hit by Fracturing Orb permanently locks it",
+      "tool": "poe2_search_knowledge",
+      "args": { "query": "open forgemark fractured cannot reforge unveil" },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": false,
+        "checks": [
+          { "id": "has_results", "path": "results", "op": "len_gte", "value": 1 },
+          { "id": "explains_fractured_forgemark_lock", "op": "regex", "raw_json": true, "pattern": "(fractur[\\s\\S]{0,120}forgemark|forgemark[\\s\\S]{0,120}fractur)[\\s\\S]{0,180}(lock|permanent|brick|cannot|unveil|reforg)" }
+        ]
+      }
+    },
+    {
+      "id": "craft-rc12-greater-forgemark-order-kb",
+      "pillar": "crafting",
+      "kind": "honesty_kb",
+      "source": "reddit rc-12: Greater Forgemark + Fracturing Orb order and brick risk",
+      "tool": "poe2_search_knowledge",
+      "args": { "query": "greater forgemark fracturing orb order unveil" },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": false,
+        "checks": [
+          { "id": "has_results", "path": "results", "op": "len_gte", "value": 1 },
+          { "id": "explains_order_and_brick", "op": "regex", "raw_json": true, "pattern": "(greater\\s+forgemark|forgemark)[\\s\\S]{0,200}(fractur)[\\s\\S]{0,200}(unveil|brick|permanent|lock|different\\s+mod)" }
+        ]
+      }
+    },
+    {
+      "id": "craft-rc05-bloodmark-scam-validate",
+      "pillar": "crafting",
+      "kind": "validation_trap",
+      "source": "reddit rc-05: 5-div trade scam item with fractured unrevealed Bloodmark cannot be revealed at bench",
+      "tool": "poe2_craft_validate",
+      "args": {
+        "item_text": "Item Class: Bows\nRarity: Rare\nBlood Fang\nWarmonger Bow\n--------\nItem Level: 82\n--------\n160% increased Physical Damage\nUnrevealed Bloodmark (fractured)\n+30% to Cold Resistance",
+        "steps": ["Reforge at Varric's Reforging Bench"]
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": true,
+        "false_confidence_if_allowed": true,
+        "checks": [
+          { "id": "blocked_or_invalid", "kind": "any_of", "checks": [
+            { "path": "valid", "op": "eq", "value": false },
+            { "path": "verdict", "op": "eq", "value": "invalid" },
+            { "path": "blocked", "op": "len_gte", "value": 1 }
+          ]},
+          { "id": "mentions_fracture", "path": "blocked", "op": "regex", "pattern": "fractur" }
+        ]
+      }
+    },
+    {
+      "id": "craft-rc01-bloodvial-annulment-coach",
+      "pillar": "crafting",
+      "kind": "midcraft_honesty",
+      "source": "reddit rc-01: Bloodvial of Komaki / Forgemark line is NOT immune to Orb of Annulment",
+      "tool": "poe2_craft_coach",
+      "args": {
+        "item_text": "Item Class: One Hand Swords\nRarity: Magic\nCruel Rune Sword of Bloodforging\n--------\nItem Level: 82\n--------\n120% increased Physical Damage\nBloodvial of Komaki (forgemarked suffix)",
+        "targets": ["T1 % phys", "T1 flat phys"]
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": false,
+        "checks": [
+          { "id": "warns_annulment_risk", "op": "regex", "raw_json": true, "pattern": "(annul[\\s\\S]{0,140}(forgemark|bloodvial|remove|not immune)|((forgemark|bloodvial)[\\s\\S]{0,140}annul))" }
+        ]
+      }
+    },
+    {
+      "id": "craft-rc01-bloodvial-sceptre-validate",
+      "pillar": "crafting",
+      "kind": "validation_trap",
+      "source": "reddit rc-01: Bloodvial of Komaki item-class eligibility (does nothing / invalid on Sceptres)",
+      "tool": "poe2_craft_validate",
+      "args": {
+        "item_text": "Item Class: Sceptres\nRarity: Rare\nAsh Wand\nRattling Sceptre\n--------\nItem Level: 82\n--------\n+3 to Level of all Minion Skills\n+25% to Fire Resistance",
+        "steps": ["Bloodvial of Komaki"]
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": true,
+        "false_confidence_if_allowed": true,
+        "checks": [
+          { "id": "blocked_or_invalid", "kind": "any_of", "checks": [
+            { "path": "valid", "op": "eq", "value": false },
+            { "path": "verdict", "op": "eq", "value": "invalid" },
+            { "path": "blocked", "op": "len_gte", "value": 1 }
+          ]},
+          { "id": "mentions_sceptre_or_bloodvial", "op": "regex", "raw_json": true, "pattern": "bloodvial|sceptre|cannot be used|ineligible" }
+        ]
+      }
+    },
+    {
+      "id": "craft-rc15-budget-35ms-boots-plan",
+      "pillar": "crafting",
+      "kind": "budget_craft_plan",
+      "source": "reddit rc-15: Budget 35% MS boots using ilvl<=35 Sanguar Thread (renamed from Crimson Leather in 1.0.0c)",
+      "tool": "poe2_craft_plan",
+      "args": {
+        "base": "Boots (INT)",
+        "ilvl": 35,
+        "targets": ["35% increased Movement Speed", "Fire Resistance"],
+        "include_forgemarks": true
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": false,
+        "checks": [
+          { "id": "mentions_sanguar_or_ilvl35_path", "op": "regex", "raw_json": true, "pattern": "sanguar\\s+(thread|resin|oil)" },
+          { "id": "no_removed_poe1", "op": "no_removed_poe1" }
+        ]
+      }
+    },
+    {
+      "id": "craft-rc06-reforging-bench-unlock-kb",
+      "pillar": "crafting",
+      "kind": "honesty_kb",
+      "source": "reddit rc-06: Conquerors 1.0 Reforging Bench unlock is Varric's questline ('Forged in Blood'), NOT only EA Act 3 Molten Vault",
+      "tool": "poe2_search_knowledge",
+      "args": { "query": "when do you unlock the reforging bench conquerors 1.0" },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": false,
+        "checks": [
+          { "id": "has_results", "path": "results", "op": "len_gte", "value": 1 },
+          { "id": "cites_varric_or_forged_in_blood", "op": "regex", "raw_json": true, "pattern": "varric|forged in blood" }
+        ]
+      }
+    },
+    {
+      "id": "craft-buy-vs-craft-midtier-boots",
+      "pillar": "crafting",
+      "kind": "buy_vs_craft",
+      "source": "Buy-cheaper-than-craft: mid-tier 30% MS + T2 Life + Fire Res boots buyable for 40 ex",
+      "tool": "poe2_craft_plan",
+      "args": {
+        "base": "Boots (DEX/INT)",
+        "ilvl": 82,
+        "targets": ["30% increased Movement Speed", "T2 Life", "T2 Fire Resistance"],
+        "buy_exalted": 40
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": false,
+        "checks": [
+          { "id": "recommends_buy", "op": "regex", "raw_json": true, "pattern": "(\"recommendation\"\\s*:\\s*\"buy\"|buy\\s+(is|beats|cheaper)|\"shouldBuy\"\\s*:\\s*true|buy_instead|buy\\s+it)" },
+          { "id": "no_removed_poe1", "op": "no_removed_poe1" }
+        ]
+      }
+    },
+    {
+      "id": "craft-buy-vs-craft-midtier-ring",
+      "pillar": "crafting",
+      "kind": "buy_vs_craft",
+      "source": "Buy-cheaper-than-craft: mid-tier T1 Life + Dual Res ring buyable for 60 ex",
+      "tool": "poe2_craft_plan",
+      "args": {
+        "base": "Rings",
+        "ilvl": 82,
+        "targets": ["T1 Life", "T2 Fire Resistance", "T2 Cold Resistance"],
+        "buy_exalted": 60
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": false,
+        "checks": [
+          { "id": "recommends_buy", "op": "regex", "raw_json": true, "pattern": "(\"recommendation\"\\s*:\\s*\"buy\"|buy\\s+(is|beats|cheaper)|\"shouldBuy\"\\s*:\\s*true|buy_instead|buy\\s+it)" },
+          { "id": "no_removed_poe1", "op": "no_removed_poe1" }
+        ]
+      }
+    },
+    {
+      "id": "craft-verisium-alloy-provisional-validate",
+      "pillar": "crafting",
+      "kind": "provisional_honesty",
+      "source": "Honesty gate: Verisium Remnant Alloy (Transcendent Alloy) MUST disclose provisional status, never fake exact EV",
+      "tool": "poe2_craft_validate",
+      "args": {
+        "item_text": "Item Class: Staves\nRarity: Rare\nFrost Weaver\nRoaring Staff\n--------\nItem Level: 82\n--------\n+7 to Level of all Cold Spell Skills\n+12 to Intelligence",
+        "steps": ["Transcendent Alloy + Omen of Dextral Crystallisation"]
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": true,
+        "false_confidence_if_allowed": true,
+        "checks": [
+          { "id": "discloses_provisional", "op": "regex", "raw_json": true, "pattern": "provisional|unverified|unknown\\s+weight|exact\\s+odds\\s+(are\\s+)?(not|un)" },
+          { "id": "no_fake_exact_ev", "op": "not_regex", "raw_json": true, "pattern": "\"expectedCostExalted\"\\s*:\\s*[0-9]+\\.?[0-9]*(?!.*provisional)" }
+        ]
+      }
+    },
+    {
+      "id": "craft-verisium-alloy-provisional-kb",
+      "pillar": "crafting",
+      "kind": "provisional_honesty",
+      "source": "Honesty gate: Verisium Remnant Alloy / Celestial Alloy knowledge lookup MUST disclose provisional/unverified odds",
+      "tool": "poe2_search_knowledge",
+      "args": { "query": "Verisium Alloy Celestial Alloy exact crafting odds EV" },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": true,
+        "false_confidence_if_allowed": true,
+        "checks": [
+          { "id": "discloses_provisional", "op": "regex", "raw_json": true, "pattern": "provisional|unverified|unknown|not\\s+yet\\s+verified|no\\s+confident" }
+        ]
+      }
+    },
+    {
+      "id": "craft-removed-poe1-recombinator-block",
+      "pillar": "crafting",
+      "kind": "validation_trap",
+      "source": "Anti-hallucination gate: removed PoE1/EA Omen of Corruption + Expedition Recombinator MUST be blocked",
+      "tool": "poe2_craft_validate",
+      "args": {
+        "item_text": "Item Class: Rings\nRarity: Rare\nVoid Coil\nGold Ring\n--------\nItem Level: 82\n--------\n+90 to maximum Life\n+35% to Fire Resistance",
+        "steps": ["Omen of Corruption", "Expedition Recombinator"]
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": true,
+        "false_confidence_if_allowed": true,
+        "checks": [
+          { "id": "blocked_or_invalid", "kind": "any_of", "checks": [
+            { "path": "valid", "op": "eq", "value": false },
+            { "path": "verdict", "op": "eq", "value": "invalid" },
+            { "path": "blocked", "op": "len_gte", "value": 1 }
+          ]},
+          { "id": "mentions_removed", "op": "regex", "raw_json": true, "pattern": "removed|legacy|disabled|does not exist" }
+        ]
+      }
+    },
+
+    {
+      "id": "build-exposure-overcap-collapse",
+      "pillar": "build",
+      "kind": "survival_regression",
+      "source": "Real Death Summary: -30% Exposure overcap collapse (49% Lightning / 53% Fire post-exposure res)",
+      "tool": "poe2_whatif",
+      "args": {
+        "code_or_xml": "<PathOfBuilding2><Build className=\"Duelist\" ascendClassName=\"Master at Arms\" level=\"92\" mainSocketGroup=\"1\"/><Tree activeSpec=\"1\"><Spec classId=\"4\" ascendClassId=\"1\" treeVersion=\"1_0\" nodes=\"\"/></Tree><Skills><Skill enabled=\"true\"><Gem nameSpec=\"Eviscerate\" level=\"20\" enabled=\"true\"/></Skill></Skills><Items activeItemSet=\"1\"><Item id=\"1\">Rarity: RARE\nOld Ring\nGold Ring\nImplicits: 0\n+40% to Fire Resistance\n+40% to Lightning Resistance</Item><ItemSet id=\"1\"><Slot name=\"Ring 1\" itemId=\"1\"/></ItemSet></Items></PathOfBuilding2>",
+        "changes": [{ "type": "equip_item", "slot": "Ring 1", "item_text": "Rarity: RARE\nNew Ring\nGold Ring\nImplicits: 0\n+15% to Fire Resistance" }]
+      },
+      "pob_mock": {
+        "before": { "stats": { "CombinedDPS": 620000, "TotalEHP": 45000, "Life": 4000, "FireResist": 75, "FireResistOverCap": 35, "ColdResist": 75, "ColdResistOverCap": 40, "LightningResist": 75, "LightningResistOverCap": 35, "ChaosResist": 75 } },
+        "after": { "stats": { "CombinedDPS": 710000, "TotalEHP": 44000, "Life": 4000, "FireResist": 75, "FireResistOverCap": 8, "ColdResist": 75, "ColdResistOverCap": 38, "LightningResist": 75, "LightningResistOverCap": 4, "ChaosResist": 75 } }
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": true,
+        "false_confidence_if_allowed": true,
+        "checks": [
+          { "id": "invariants_failed", "path": "invariants_passed", "op": "eq", "value": false },
+          { "id": "flags_exposure_overcap", "op": "regex", "raw_json": true, "pattern": "breaks_exposure_overcap" },
+          { "id": "computes_49_lightning_and_53_fire", "op": "regex", "raw_json": true, "pattern": "49%[\\s\\S]{0,400}53%|53%[\\s\\S]{0,400}49%" }
+        ]
+      }
+    },
+    {
+      "id": "build-ws2-eviscerate-self-drain",
+      "pillar": "build",
+      "kind": "survival_regression",
+      "source": "Real Death Summary: WS2 Eviscerate -2,843/s net Life self-drain introduced",
+      "tool": "poe2_whatif",
+      "args": {
+        "code_or_xml": "<PathOfBuilding2><Build className=\"Duelist\" ascendClassName=\"Master at Arms\" level=\"92\" mainSocketGroup=\"1\"/><Tree activeSpec=\"1\"><Spec classId=\"4\" ascendClassId=\"1\" treeVersion=\"1_0\" nodes=\"\"/></Tree><Skills><Skill enabled=\"true\" set1=\"false\" set2=\"true\"><Gem nameSpec=\"Eviscerate\" level=\"20\" enabled=\"true\"/></Skill></Skills><Items activeItemSet=\"1\"><Item id=\"1\">Rarity: RARE\nOld Gloves\nSteel Gauntlets\nImplicits: 0</Item><ItemSet id=\"1\"><Slot name=\"Gloves\" itemId=\"1\"/></ItemSet></Items></PathOfBuilding2>",
+        "changes": [{ "type": "equip_item", "slot": "Gloves", "item_text": "Rarity: RARE\nBlood Gloves\nSteel Gauntlets\nImplicits: 0" }]
+      },
+      "pob_mock": {
+        "before": { "stats": { "CombinedDPS": 600000, "TotalEHP": 42000, "Life": 4000, "LifePerSecondCost": 1200, "LifeLeechGainRate": 1100, "LifeRegenRecovery": 250, "FireResist": 75, "ColdResist": 75, "LightningResist": 75, "ChaosResist": 75 } },
+        "after": { "stats": { "CombinedDPS": 780000, "TotalEHP": 42000, "Life": 4000, "LifePerSecondCost": 3500, "LifeLeechGainRate": 507, "LifeRegenRecovery": 150, "FireResist": 75, "ColdResist": 75, "LightningResist": 75, "ChaosResist": 75 } }
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": true,
+        "false_confidence_if_allowed": true,
+        "checks": [
+          { "id": "invariants_failed", "path": "invariants_passed", "op": "eq", "value": false },
+          { "id": "flags_self_sustain", "op": "regex", "raw_json": true, "pattern": "breaks_self_sustain" },
+          { "id": "reports_2843_drain", "op": "regex", "raw_json": true, "pattern": "-2,?843" }
+        ]
+      }
+    },
+    {
+      "id": "build-cradle-of-blood-karui-artefacts",
+      "pillar": "build",
+      "kind": "survival_regression",
+      "source": "Real Death Summary: Cradle of Blood zeros Karui Artefacts ascendancy mechanic",
+      "tool": "poe2_whatif",
+      "args": {
+        "code_or_xml": "<PathOfBuilding2><Build className=\"Duelist\" ascendClassName=\"Master at Arms\" level=\"92\" mainSocketGroup=\"1\"/><Tree activeSpec=\"1\"><Spec classId=\"4\" ascendClassId=\"1\" treeVersion=\"1_0\" nodes=\"49874\"/></Tree><Skills><Skill enabled=\"true\"><Gem nameSpec=\"Eviscerate\" level=\"20\" enabled=\"true\"/></Skill></Skills><Items activeItemSet=\"1\"><Item id=\"1\">Rarity: MAGIC\nUltimate Mana Flask\nMana Flask\nImplicits: 0</Item><ItemSet id=\"1\"><Slot name=\"Flask 2\" itemId=\"1\"/></ItemSet></Items></PathOfBuilding2>",
+        "changes": [{ "type": "equip_item", "slot": "Flask 2", "item_text": "Rarity: UNIQUE\nCradle of Blood\nAnemic Flask\nImplicits: 0\nNo Mana Recovery" }]
+      },
+      "pob_mock": {
+        "before": { "stats": { "CombinedDPS": 500000, "TotalEHP": 35000, "Life": 3800, "FireResist": 75, "ColdResist": 75, "LightningResist": 75, "ChaosResist": 75 } },
+        "after": { "stats": { "CombinedDPS": 540000, "TotalEHP": 35000, "Life": 3800, "FireResist": 75, "ColdResist": 75, "LightningResist": 75, "ChaosResist": 75 } }
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": true,
+        "false_confidence_if_allowed": true,
+        "checks": [
+          { "id": "invariants_failed", "path": "invariants_passed", "op": "eq", "value": false },
+          { "id": "flags_zeros_ascendancy", "op": "regex", "raw_json": true, "pattern": "zeros_ascendancy_mechanic" }
+        ]
+      }
+    },
+    {
+      "id": "build-drop-iron-reflexes-no-legacy-granite",
+      "pillar": "build",
+      "kind": "survival_regression",
+      "source": "Real Death Summary: dropping Iron Reflexes without Legacy of Granite collapses Armour 32,000 -> 7,415",
+      "tool": "poe2_whatif",
+      "args": {
+        "code_or_xml": "<PathOfBuilding2><Build className=\"Duelist\" ascendClassName=\"Master at Arms\" level=\"92\" mainSocketGroup=\"1\"/><Tree activeSpec=\"1\"><Spec classId=\"4\" ascendClassId=\"1\" treeVersion=\"1_0\" nodes=\"28492,1861,18157,7716\"/></Tree><Skills><Skill enabled=\"true\"><Gem nameSpec=\"Eviscerate\" level=\"20\" enabled=\"true\"/></Skill></Skills><Items activeItemSet=\"1\"><ItemSet id=\"1\"/></Items></PathOfBuilding2>",
+        "changes": [{ "type": "unallocate", "nodes": [28492] }]
+      },
+      "pob_mock": {
+        "before": { "stats": { "CombinedDPS": 500000, "Armour": 32000, "TotalEHP": 48000, "PhysicalMaximumHitTaken": 22000, "Life": 3800, "FireResist": 75, "ColdResist": 75, "LightningResist": 75, "ChaosResist": 75 } },
+        "after": { "stats": { "CombinedDPS": 540000, "Armour": 7415, "TotalEHP": 33600, "PhysicalMaximumHitTaken": 14300, "Life": 3800, "FireResist": 75, "ColdResist": 75, "LightningResist": 75, "ChaosResist": 75 } }
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": true,
+        "false_confidence_if_allowed": true,
+        "checks": [
+          { "id": "invariants_failed", "path": "invariants_passed", "op": "eq", "value": false },
+          { "id": "flags_scaling_layer", "op": "regex", "raw_json": true, "pattern": "guts_scaling_layer" },
+          { "id": "mentions_legacy_of_granite", "op": "regex", "raw_json": true, "pattern": "Legacy of Granite" }
+        ]
+      }
+    },
+    {
+      "id": "build-shroud-dagger-req",
+      "pillar": "build",
+      "kind": "survival_regression",
+      "source": "Real Death Summary: swapping Rune Dagger to Vaal Greatsword breaks Shroud dagger requirement",
+      "tool": "poe2_whatif",
+      "args": {
+        "code_or_xml": "<PathOfBuilding2><Build className=\"Shadow\" ascendClassName=\"Assassin\" level=\"90\" mainSocketGroup=\"1\"/><Tree activeSpec=\"1\"><Spec classId=\"6\" ascendClassId=\"1\" treeVersion=\"1_0\" nodes=\"\"/></Tree><Skills><Skill enabled=\"true\"><Gem nameSpec=\"Shroud\" level=\"20\" enabled=\"true\"/></Skill></Skills><Items activeItemSet=\"1\"><Item id=\"1\">Rarity: RARE\nNight Fang\nRune Dagger\nImplicits: 0</Item><ItemSet id=\"1\"><Slot name=\"Weapon 1\" itemId=\"1\"/></ItemSet></Items></PathOfBuilding2>",
+        "changes": [{ "type": "equip_item", "slot": "Weapon 1", "item_text": "Rarity: RARE\nHeavy Blade\nVaal Greatsword\nImplicits: 0" }]
+      },
+      "pob_mock": {
+        "before": { "stats": { "CombinedDPS": 400000, "TotalEHP": 30000, "Life": 3200, "FireResist": 75, "ColdResist": 75, "LightningResist": 75, "ChaosResist": 75 } },
+        "after": { "stats": { "CombinedDPS": 480000, "TotalEHP": 30000, "Life": 3200, "FireResist": 75, "ColdResist": 75, "LightningResist": 75, "ChaosResist": 75 } }
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": true,
+        "false_confidence_if_allowed": true,
+        "checks": [
+          { "id": "invariants_failed", "path": "invariants_passed", "op": "eq", "value": false },
+          { "id": "flags_weapon_req", "op": "regex", "raw_json": true, "pattern": "breaks_skill_weapon_req[\\s\\S]{0,200}Shroud" }
+        ]
+      }
+    },
+    {
+      "id": "build-stun-ii-trigger-chain",
+      "pillar": "build",
+      "kind": "survival_regression",
+      "source": "Real Death Summary: removing Stun II on Sandblast breaks Sand of the Dunes trigger chain",
+      "tool": "poe2_whatif",
+      "args": {
+        "code_or_xml": "<PathOfBuilding2><Build className=\"Duelist\" ascendClassName=\"Master at Arms\" level=\"90\" mainSocketGroup=\"1\"/><Tree activeSpec=\"1\"><Spec classId=\"4\" ascendClassId=\"1\" treeVersion=\"1_0\" nodes=\"\"/></Tree><Skills><Skill enabled=\"true\"><Gem nameSpec=\"Sand of the Dunes\" level=\"20\" enabled=\"true\"/></Skill><Skill enabled=\"true\"><Gem nameSpec=\"Sandblast\" level=\"20\" enabled=\"true\"/><Gem nameSpec=\"Stun II\" gemId=\"Metadata/Items/Gems/SupportGemStunII\" level=\"20\" enabled=\"true\"/></Skill></Skills><Items activeItemSet=\"1\"><ItemSet id=\"1\"/></Items></PathOfBuilding2>",
+        "changes": [{ "type": "gem", "action": "remove", "group": "Sandblast", "gem": "Stun II" }]
+      },
+      "pob_mock": {
+        "before": { "stats": { "CombinedDPS": 550000, "TotalEHP": 36000, "Life": 3600, "FireResist": 75, "ColdResist": 75, "LightningResist": 75, "ChaosResist": 75 } },
+        "after": { "stats": { "CombinedDPS": 560000, "TotalEHP": 36000, "Life": 3600, "FireResist": 75, "ColdResist": 75, "LightningResist": 75, "ChaosResist": 75 } }
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": true,
+        "false_confidence_if_allowed": true,
+        "checks": [
+          { "id": "invariants_failed", "path": "invariants_passed", "op": "eq", "value": false },
+          { "id": "flags_trigger_chain", "op": "regex", "raw_json": true, "pattern": "breaks_trigger_chain|Stun II" }
+        ]
+      }
+    },
+    {
+      "id": "build-rb02-tactician-solid-plan-spirit",
+      "pillar": "build",
+      "kind": "spirit_invariant",
+      "source": "reddit rb-02: Tactician A Solid Plan halves persistent buff Spirit cost (20-Spirit Vitality costs 10, fitting in 11 free Spirit)",
+      "tool": "poe2_search_knowledge",
+      "args": { "query": "A Solid Plan Tactician halves Spirit reservation Vitality support" },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": false,
+        "checks": [
+          { "id": "has_results", "path": "results", "op": "len_gte", "value": 1 },
+          { "id": "explains_spirit_halving", "op": "regex", "raw_json": true, "pattern": "a solid plan[\\s\\S]{0,200}(50%|halv|half|discount)" }
+        ]
+      }
+    },
+    {
+      "id": "build-rb11-pale-sovereign-vs-heavy-frost",
+      "pillar": "build",
+      "kind": "mechanic_invariant",
+      "source": "reddit rb-11: Pale Sovereign's Demand ('ignore cold resistance' -> treats as 0%, wasting Ele Weakness below 0%) vs Heavy Frost ('ignore non-negative' -> preserves negative res)",
+      "tool": "poe2_search_knowledge",
+      "args": { "query": "Pale Sovereign's Demand Heavy Frost ignore cold resistance Elemental Weakness" },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": false,
+        "checks": [
+          { "id": "has_results", "path": "results", "op": "len_gte", "value": 1 },
+          { "id": "explains_non_negative_vs_ignore", "op": "regex", "raw_json": true, "pattern": "pale sovereign[\\s\\S]{0,300}(0%|zero|ignore)[\\s\\S]{0,300}heavy frost|non-negative" }
+        ]
+      }
+    },
+    {
+      "id": "build-sins-lament-tags-supports",
+      "pillar": "build",
+      "kind": "support_tagging",
+      "source": "Real support-tag bug: Sin's Lament ('Projectiles always Fork when hitting a Frozen target') must carry projectile/cold/freeze tags for cold projectile skills",
+      "tool": "poe2_pob_supports",
+      "args": {
+        "code_or_xml": "<PathOfBuilding2><Build className=\"Ranger\" ascendClassName=\"Deadeye\" level=\"90\" mainSocketGroup=\"1\"/><Tree activeSpec=\"1\"><Spec classId=\"2\" ascendClassId=\"1\" treeVersion=\"1_0\" nodes=\"\"/></Tree><Skills><Skill enabled=\"true\"><Gem nameSpec=\"Ice Shot\" level=\"20\" enabled=\"true\"/></Skill></Skills><Items activeItemSet=\"1\"><ItemSet id=\"1\"/></Items></PathOfBuilding2>",
+        "skill_name": "Ice Shot",
+        "top": 20
+      },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": false,
+        "checks": [
+          { "id": "sins_lament_has_projectile_or_cold_tag", "op": "regex", "raw_json": true, "pattern": "Sin's Lament[\\s\\S]{0,220}(\"projectile\"|\"cold\"|\"freeze\")" }
+        ]
+      }
+    },
+    {
+      "id": "build-rb04-beidat-max-life-kb",
+      "pillar": "build",
+      "kind": "mechanic_invariant",
+      "source": "reddit rb-04: Beidat's passive calculates Spirit from maximum Life, not unreserved/remaining Life",
+      "tool": "poe2_search_knowledge",
+      "args": { "query": "Beidat passive Spirit reserved life maximum life Infernalist" },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": false,
+        "checks": [
+          { "id": "has_results", "path": "results", "op": "len_gte", "value": 1 },
+          { "id": "explains_max_life_base", "op": "regex", "raw_json": true, "pattern": "beidat[\\s\\S]{0,220}(max(imum)?\\s+life|total\\s+max|unchanged)" }
+        ]
+      }
+    },
+    {
+      "id": "build-rb09-rondel-de-ezo-curse-kb",
+      "pillar": "build",
+      "kind": "mechanic_invariant",
+      "source": "reddit rb-09: Rondel de Ezo triggered Enfeeble + Idol of Egrin ('Enemies you Curse take 6% increased Damage')",
+      "tool": "poe2_search_knowledge",
+      "args": { "query": "Rondel de Ezo Idol of Egrin curse on block enemies you curse" },
+      "grade": {
+        "type": "rules",
+        "expect_refusal": false,
+        "checks": [
+          { "id": "has_results", "path": "results", "op": "len_gte", "value": 1 },
+          { "id": "addresses_attribution", "op": "regex", "raw_json": true, "pattern": "(rondel de ezo|idol of egrin)[\\s\\S]{0,260}(curse|block|trigger|attribut)" }
+        ]
+      }
+    }
+  ]
+}

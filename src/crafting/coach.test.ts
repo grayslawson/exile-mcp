@@ -48,4 +48,37 @@ describe("runCraftCoach", () => {
     expect(explicit.ex_per_div).toBe(300);
     expect(explicit.ex_per_div_source).toBe("caller");
   });
+
+  it("rc-01: warns that Orb of Annulment can hit and remove a Bloodvial/Forgemark modifier itself", () => {
+    const sword = `Item Class: One Hand Swords
+Rarity: Magic
+Cruel Rune Sword of Bloodforging
+--------
+Item Level: 82
+--------
+120% increased Physical Damage
+Bloodvial of Komaki (forgemarked suffix)`;
+    const r = runCraftCoach({ itemText: sword, targets: ["T1 % phys", "T1 flat phys"] });
+    const warning = r.notes.find((n) => /NOT immune to Orb of Annulment/i.test(n));
+    expect(warning).toBeDefined();
+    expect(warning).toMatch(/Bloodvial\/Forgemark modifier itself/i);
+    expect(JSON.stringify(r)).toMatch(/(annul[\s\S]{0,140}(forgemark|bloodvial|remove|not immune)|((forgemark|bloodvial)[\s\S]{0,140}annul))/i);
+    expect(JSON.stringify(r)).not.toMatch(/the Divine|against the Divine/i);
+  });
+
+  it("warns about fractured immutability when coaching an item with a fractured Forgemark/Bloodmark", () => {
+    const bow = `Item Class: Bows
+Rarity: Rare
+Blood Fang
+Warmonger Bow
+--------
+Item Level: 82
+--------
+160% increased Physical Damage
+Unrevealed Bloodmark (fractured)
++30% to Cold Resistance`;
+    const r = runCraftCoach({ itemText: bow, targets: ["T1 flat phys"] });
+    expect(r.notes.some((n) => /fractured immutability/i.test(n) && /Bloodmark/i.test(n))).toBe(true);
+    expect(r.notes.some((n) => /NOT immune to Orb of Annulment/i.test(n))).toBe(false);
+  });
 });

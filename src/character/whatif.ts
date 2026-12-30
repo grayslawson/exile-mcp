@@ -13,6 +13,7 @@ import { verifyPobBuildInvariants } from "../pob/buildVerifier.js";
 import {
   diffBuildInvariants,
   extractBuildInvariants,
+  POE2_EXPOSURE_PENALTY_PCT,
   type BuildConstraints,
   type InvariantRegression,
 } from "../pob/invariants.js";
@@ -88,6 +89,278 @@ interface RawWhatIf {
 }
 
 const MAX_COMPARE = 100;
+const MAX_MULTI_WS_SKILLS = 4;
+
+type ExtendedStats = CharacterStats & Record<string, number | undefined>;
+
+export interface MultiWsSkillSummary {
+  skill: string;
+  weapon_set: 1 | 2;
+  dps: number | null;
+  ehp: number | null;
+  armour: number | null;
+  worst_exposed_res_pct: number | null;
+  net_life_sustain_per_sec: number | null;
+  net_mana_sustain_per_sec: number | null;
+  self_drain_alert: boolean;
+  exposure_alert: boolean;
+  alerts?: string[];
+  error?: string;
+}
+
+interface MultiWsTarget {
+  group_index: number;
+  skill: string;
+  skillRef: string | number;
+  weapon_set: 1 | 2;
+  declared_weapon_set?: 1 | 2;
+  isPrimary: boolean;
+  priority: number;
+}
+
+function finiteNum(s: ExtendedStats, key: string): number | null {
+  const v = s[key];
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+function eleExposedRes(
+  s: ExtendedStats,
+  el: "Fire" | "Cold" | "Lightning",
+): { uncapped: number; maxRes: number; exposed: number } | null {
+  const capped = finiteNum(s, `${el}Resist`);
+  const overCapRaw = finiteNum(s, `${el}ResistOverCap`);
+  const overCap = overCapRaw !== null ? Math.max(0, overCapRaw) : null;
+  const totalRaw = finiteNum(s, `${el}ResistTotal`);
+  const maxRaw = finiteNum(s, `${el}ResistMax`);
+  const maxRes = maxRaw !== null && maxRaw > 0 ? maxRaw : Math.max(75, capped ?? 75);
+
+  let uncapped: number | null = null;
+  if (totalRaw !== null) {
+    const derived = capped !== null && overCap !== null ? capped + overCap : totalRaw;
+    uncapped = Math.max(totalRaw, derived);
+  } else if (capped !== null && overCap !== null) {
+    uncapped = capped + overCap;
+  } else if (overCap !== null) {
+    uncapped = maxRes + overCap;
+  } else if (capped !== null) {
+    uncapped = capped;
+  }
+  if (uncapped === null) return null;
+  return {
+    uncapped: round(uncapped),
+    maxRes: round(maxRes),
+    exposed: round(Math.min(maxRes, uncapped - POE2_EXPOSURE_PENALTY_PCT)),
+  };
+}
+
+function worstExposedResPct(s: ExtendedStats): number | null {
+  let worst: number | null = null;
+  for (const el of ["Fire", "Cold", "Lightning"] as const) {
+    const r = eleExposedRes(s, el);
+    if (!r) continue;
+    if (worst === null || r.exposed < worst) worst = r.exposed;
+  }
+  return worst;
+}
+
+function sustainMetrics(s: ExtendedStats, kind: "Life" | "Mana"): {
+  cost: number;
+  recovery: number;
+  net: number | null;
+  hasRecovery: boolean;
+} {
+  const perSecCost = finiteNum(s, `${kind}PerSecondCost`);
+  const rawCost = finiteNum(s, `${kind}Cost`);
+  const speed = finiteNum(s, "Speed");
+  const cost =
+    perSecCost !== null && perSecCost >= 0
+      ? perSecCost
+      : rawCost !== null && rawCost >= 0 && speed !== null && speed > 0
+        ? rawCost * speed
+        : 0;
+  const leech = finiteNum(s, `${kind}LeechGainRate`);
+  const regen = finiteNum(s, `${kind}RegenRecovery`) ?? finiteNum(s, `${kind}Regen`);
+  const hasRecovery = leech !== null || regen !== null;
+  const recovery = Math.max(0, leech ?? 0) + Math.max(0, regen ?? 0);
+  const hasAny = perSecCost !== null || rawCost !== null || hasRecovery;
+  return {
+    cost: round(cost),
+    recovery: round(recovery),
+    net: hasAny ? round(recovery - cost) : null,
+    hasRecovery,
+  };
+}
+
+function summarizeMultiWsPair(
+  target: MultiWsTarget,
+  beforeRaw: ExtendedStats,
+  afterRaw: ExtendedStats,
+): MultiWsSkillSummary {
+  const alerts: string[] = [];
+
+  // Exposure regression check (PoE2 1.0 -30% Exposure vs maxRes + 30%).
+  let exposure_alert = false;
+  for (const el of ["Fire", "Cold", "Lightning"] as const) {
+    const b = eleExposedRes(beforeRaw, el);
+    const a = eleExposedRes(afterRaw, el);
+    if (!b || !a) continue;
+    const threshold = round(a.maxRes + POE2_EXPOSURE_PENALTY_PCT);
+    if (a.uncapped < threshold && a.exposed < b.exposed) {
+      exposure_alert = true;
+      alerts.push(
+        `${el} res ${a.uncapped}% < ${threshold}% Exposure threshold (post-Exposure ${b.exposed}% -> ${a.exposed}%)`,
+      );
+    }
+  }
+
+  // Net Life & Mana sustain regression check.
+  const bLife = sustainMetrics(beforeRaw, "Life");
+  const aLife = sustainMetrics(afterRaw, "Life");
+  const bMana = sustainMetrics(beforeRaw, "Mana");
+  const aMana = sustainMetrics(afterRaw, "Mana");
+
+  let self_drain_alert = false;
+  if (
+    aLife.cost > 0 &&
+    (bLife.hasRecovery || aLife.hasRecovery) &&
+    aLife.net !== null &&
+    aLife.net < 0 &&
+    bLife.net !== null &&
+    (bLife.net >= 0 || aLife.net < bLife.net - Math.max(10, Math.abs(bLife.net) * 0.1))
+  ) {
+    self_drain_alert = true;
+    alerts.push(
+      `Life self-drain ${aLife.net}/s (cost ${aLife.cost}/s vs rec ${aLife.recovery}/s; was ${bLife.net >= 0 ? "+" : ""}${bLife.net}/s)`,
+    );
+  }
+  if (
+    aMana.cost > 0 &&
+    (bMana.hasRecovery || aMana.hasRecovery) &&
+    aMana.net !== null &&
+    aMana.net < 0 &&
+    bMana.net !== null &&
+    (bMana.net >= 0 || aMana.net < bMana.net - Math.max(5, Math.abs(bMana.net) * 0.1))
+  ) {
+    self_drain_alert = true;
+    alerts.push(
+      `Mana self-drain ${aMana.net}/s (cost ${aMana.cost}/s vs rec ${aMana.recovery}/s; was ${bMana.net >= 0 ? "+" : ""}${bMana.net}/s)`,
+    );
+  }
+
+  const dpsVal = finiteNum(afterRaw, "CombinedDPS") ?? finiteNum(afterRaw, "FullDPS");
+  const ehpVal = finiteNum(afterRaw, "TotalEHP");
+  const armourVal = finiteNum(afterRaw, "Armour");
+
+  return {
+    skill: target.skill,
+    weapon_set: target.weapon_set,
+    dps: dpsVal !== null ? round(dpsVal) : null,
+    ehp: ehpVal !== null ? round(ehpVal) : null,
+    armour: armourVal !== null ? round(armourVal) : null,
+    worst_exposed_res_pct: worstExposedResPct(afterRaw),
+    net_life_sustain_per_sec: aLife.net,
+    net_mana_sustain_per_sec: aMana.net,
+    self_drain_alert,
+    exposure_alert,
+    ...(alerts.length ? { alerts } : {}),
+  };
+}
+
+function selectMultiWsTargets(
+  postBuild: ParsedPobBuild,
+  raw: RawWhatIf,
+  character: Character,
+  opts: RunWhatIfOptions,
+): MultiWsTarget[] {
+  const primaryWs: 1 | 2 = raw.active_weapon_set === 2 || opts.activeWeaponSet === 2 ? 2 : 1;
+  const primarySkillName = (
+    raw.main_skill ??
+    raw.after.skills.find((s) => s.main)?.skill ??
+    character.mainSkill ??
+    ""
+  )
+    .trim()
+    .toLowerCase();
+  const primaryGroupIdx =
+    typeof raw.main_socket_group === "number"
+      ? raw.main_socket_group
+      : postBuild.mainSkillGroup != null
+        ? postBuild.mainSkillGroup + 1
+        : undefined;
+
+  const activeNameCounts = new Map<string, number>();
+  const rawTargets: MultiWsTarget[] = [];
+
+  for (let i = 0; i < postBuild.skillGroups.length; i++) {
+    const g = postBuild.skillGroups[i]!;
+    if (!g.enabled) continue;
+    const enabledActive = g.gems.find((gm) => gm.enabled && !gm.isSupport);
+    if (!enabledActive) continue;
+    const skill = enabledActive.name.trim();
+    if (!skill) continue;
+    const lower = skill.toLowerCase();
+    activeNameCounts.set(lower, (activeNameCounts.get(lower) ?? 0) + 1);
+
+    const groupIndex = i + 1;
+    const source = (g.source ?? "").trim();
+    const isDefault = /^Default Attack$/i.test(source) || /^default attack$/i.test(skill);
+    const isGranted = /^(?:Tree:|Item:)/i.test(source);
+    const supportCount = g.gems.filter((gm) => gm.enabled && gm.isSupport).length;
+    const validSets = (g.weaponSets ?? []).filter((ws): ws is 1 | 2 => ws === 1 || ws === 2);
+    const weaponSet: 1 | 2 =
+      validSets.length === 1
+        ? validSets[0]!
+        : groupIndex === primaryGroupIdx || (primarySkillName && lower === primarySkillName)
+          ? primaryWs
+          : validSets.includes(1)
+            ? 1
+            : validSets.includes(2)
+              ? 2
+              : postBuild.activeWeaponSet === 2
+                ? 2
+                : 1;
+
+    const isPrimary =
+      weaponSet === primaryWs &&
+      ((raw.main_socket_group !== undefined && groupIndex === raw.main_socket_group) ||
+        (Boolean(primarySkillName) && lower === primarySkillName));
+
+    let priority = supportCount * 10;
+    if (isPrimary) priority += 1000;
+    if (validSets.length === 1) priority += 200;
+    if (isDefault) priority -= 500;
+    else if (isGranted) priority -= 50;
+
+    rawTargets.push({
+      group_index: groupIndex,
+      skill,
+      skillRef: skill,
+      weapon_set: weaponSet,
+      ...(validSets.length === 1 ? { declared_weapon_set: validSets[0]! } : {}),
+      isPrimary,
+      priority,
+    });
+  }
+
+  for (const t of rawTargets) {
+    if ((activeNameCounts.get(t.skill.toLowerCase()) ?? 0) > 1) {
+      t.skillRef = t.group_index;
+    }
+  }
+
+  rawTargets.sort((a, b) => b.priority - a.priority || a.group_index - b.group_index);
+
+  const seen = new Set<string>();
+  const picked: MultiWsTarget[] = [];
+  for (const t of rawTargets) {
+    const key = `${t.skill.toLowerCase()}::ws${t.weapon_set}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    picked.push(t);
+    if (picked.length >= MAX_MULTI_WS_SKILLS) break;
+  }
+  return picked;
+}
 
 /** Each candidate against the changed build, best DPS first; `index` is its position in the request. */
 function compareReport(after: CharacterStats, names: Array<{ slot: string; name: string }>, compared: NonNullable<RawWhatIf["compared"]>) {
@@ -223,6 +496,11 @@ export interface RunWhatIfOptions extends ImportOptions {
   platform?: NodeJS.Platform;
   /** Optional user/character constraints checked by diffBuildInvariants on every what-if result. */
   constraints?: BuildConstraints;
+  /**
+   * Evaluate up to 4 enabled active skill groups across weapon sets and attach `multi_ws_summary`.
+   * Defaults to auto: enabled automatically when enabled active skills span multiple weapon sets.
+   */
+  evaluateAllActiveSkills?: boolean;
 }
 
 function parseProjectedItemText(slot: string, text: string): PobItemSlot {
@@ -540,6 +818,91 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Ru
     afterInvariants,
     opts.constraints,
   );
+  // Multi-weapon-set / multi-skill full-build simulation gate (reuses the single LuaJIT session).
+  const multiTargets =
+    opts.evaluateAllActiveSkills === false
+      ? []
+      : selectMultiWsTargets(postBuild, raw, character, opts);
+  const declaredWeaponSets = new Set(
+    multiTargets
+      .map((t) => t.declared_weapon_set)
+      .filter((ws): ws is 1 | 2 => ws === 1 || ws === 2),
+  );
+  const shouldRunMultiWs =
+    opts.evaluateAllActiveSkills === true
+      ? multiTargets.length >= 1
+      : opts.evaluateAllActiveSkills === undefined && declaredWeaponSets.size >= 2;
+  let multi_ws_summary: MultiWsSkillSummary[] | undefined;
+  if (shouldRunMultiWs) {
+    multi_ws_summary = [];
+    for (const target of multiTargets) {
+      if (target.isPrimary) {
+        multi_ws_summary.push(
+          summarizeMultiWsPair(
+            target,
+            raw.before.stats as ExtendedStats,
+            raw.after.stats as ExtendedStats,
+          ),
+        );
+        continue;
+      }
+      try {
+        const subRaw = await runOp<RawWhatIf>(
+          "whatif",
+          build.xml,
+          {
+            changes: engineChanges,
+            skipSkillDps: true,
+            activeWeaponSet: target.weapon_set,
+            mainSkill: target.skillRef,
+          },
+          { env: opts.env, fetchImpl: opts.fetchImpl },
+        );
+        const summary = summarizeMultiWsPair(
+          target,
+          subRaw.before.stats as ExtendedStats,
+          subRaw.after.stats as ExtendedStats,
+        );
+        multi_ws_summary.push(summary);
+        if (summary.self_drain_alert) {
+          const detail = summary.alerts?.find((m) => /self-drain/i.test(m)) ?? "net sustain turned negative";
+          invariant_regressions.push({
+            id: "breaks_self_sustain",
+            severity: "error",
+            category: "sustain",
+            message: `[WS${summary.weapon_set} · ${summary.skill}] ${detail}.`,
+            fix: `Reduce Life/Mana cost multipliers or add Leech/Regen covering ${summary.skill} on Weapon Set ${summary.weapon_set}.`,
+          });
+        }
+        if (summary.exposure_alert) {
+          const detail = summary.alerts?.find((m) => /Exposure/i.test(m)) ?? "uncapped resistance dropped below Exposure threshold";
+          invariant_regressions.push({
+            id: "breaks_exposure_overcap",
+            severity: "error",
+            category: "overcap",
+            message: `[WS${summary.weapon_set} · ${summary.skill}] ${detail}.`,
+            fix: `Restore elemental resistance overcap (+${POE2_EXPOSURE_PENALTY_PCT}% above cap) on Weapon Set ${summary.weapon_set} for ${summary.skill}.`,
+          });
+        }
+      } catch (err) {
+        if (err instanceof NoEngineError) throw err;
+        const msg = err instanceof Error ? err.message : String(err);
+        multi_ws_summary.push({
+          skill: target.skill,
+          weapon_set: target.weapon_set,
+          dps: null,
+          ehp: null,
+          armour: null,
+          worst_exposed_res_pct: null,
+          net_life_sustain_per_sec: null,
+          net_mana_sustain_per_sec: null,
+          self_drain_alert: false,
+          exposure_alert: false,
+          error: msg.slice(0, 200),
+        });
+      }
+    }
+  }
   const invariants_passed = !invariant_regressions.some((r) => r.severity === "error");
   const build_health = verifyPobBuildInvariants(postBuild, raw.after.stats as Record<string, number>);
   return {
@@ -547,6 +910,7 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Ru
     build_health,
     invariants_passed,
     invariant_regressions,
+    ...(multi_ws_summary ? { multi_ws_summary } : {}),
     ...(typeof raw.active_weapon_set === "number" ? { active_weapon_set: raw.active_weapon_set } : {}),
     ...(typeof raw.main_socket_group === "number" ? { main_socket_group: raw.main_socket_group } : {}),
     ...(exportedCode !== undefined ? { export_code: exportedCode } : {}),

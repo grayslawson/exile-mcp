@@ -16,6 +16,7 @@ import {
   DEFAULT_POE2_LEAGUE,
   estimateTrade2QueryComplexity,
   extractStatValueFromTemplate,
+  getGeneratedTrade2StatsSummary,
   getTrade2SkillLevelCap,
   registerTrade2AllocateStats,
   registerTrade2DynamicStats,
@@ -1932,5 +1933,71 @@ describe("extractStatValueFromTemplate, twin stat IDs, loose-match guards, and s
     } finally {
       clearTrade2DynamicStatsRegistry();
     }
+  });
+
+  it("lazily loads and indexes generated data/trade2-stats-1.0.json.gz across domains, options, and allocates", () => {
+    const summary = getGeneratedTrade2StatsSummary();
+    expect(summary.statCount).toBeGreaterThan(5000);
+    expect(summary.optionCount).toBeGreaterThan(400);
+    expect(summary.allocateCount).toBeGreaterThan(500);
+
+    // Raw ID and exact label for a canonical generated stat outside the old 263-entry table.
+    expect(resolveTrade2StatId("explicit.stat_3299347043")?.id).toBe("explicit.stat_3299347043");
+    expect(resolveTrade2StatId("explicit.stat_3299347043|100")).toBeNull();
+
+    // Generated Allocates <Notable> hashes resolve offline even after clearing dynamic overrides.
+    clearTrade2AllocateStatsRegistry();
+    expect(resolveTrade2StatId("Allocates Barbaric Strength", { category: "accessory.amulet" })?.id).toBe(
+      "enchant.stat_2954116742|50562",
+    );
+    expect(resolveTrade2StatId("Allocates Subterfuge Mask", { category: "jewel" })?.id).toBe(
+      "explicit.stat_2954116742|55193",
+    );
+  });
+
+  it("sync-trade2-stats.mjs normalizes payloads deterministically and separates Allocates hashes", async () => {
+    const modUrl = new URL("../../scripts/sync-trade2-stats.mjs", import.meta.url).href;
+    const mod = (await import(/* @vite-ignore */ modUrl)) as {
+      normalizeTrade2StatsPayload: (
+        payload: unknown,
+        meta?: { source?: string; patch?: string },
+      ) => {
+        version: string;
+        statCount: number;
+        optionCount: number;
+        allocateCount: number;
+        groups: Array<{ id: string; label: string; entries: Array<[string, string]> }>;
+        allocates: Array<[string, string]>;
+      };
+      buildTrade2StatsGzip: (normalized: unknown) => Uint8Array;
+    };
+
+    const sample = {
+      result: [
+        {
+          id: "explicit",
+          label: "Explicit",
+          entries: [
+            { id: "explicit.stat_3836551197", text: "#% increased Stack size of Simulacrum Splinters found in Map" },
+            { id: "explicit.stat_3836551197", text: "#% increased Stack size of Simulacrum Splinters found in Area" },
+            { id: "explicit.stat_448592698|61", text: "+# to Level of all Ice Shot Skills" },
+            { id: "explicit.stat_2954116742|50562", text: "Allocates Barbaric Strength" },
+          ],
+        },
+        {
+          id: "enchant",
+          label: "Enchant",
+          entries: [{ id: "enchant.stat_2954116742|50562", text: "Allocates Barbaric Strength" }],
+        },
+      ],
+    };
+
+    const a = mod.normalizeTrade2StatsPayload(sample, { source: "test", patch: "1.0.1" });
+    const b = mod.normalizeTrade2StatsPayload(sample, { source: "test", patch: "1.0.1" });
+    expect(a.statCount).toBe(3);
+    expect(a.optionCount).toBe(1);
+    expect(a.allocateCount).toBe(1);
+    expect(a.allocates).toEqual([["50562", "Barbaric Strength"]]);
+    expect(Buffer.from(mod.buildTrade2StatsGzip(a))).toEqual(Buffer.from(mod.buildTrade2StatsGzip(b)));
   });
 });

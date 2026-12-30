@@ -272,3 +272,265 @@ describe("runWhatIf tankiness, exposure, sustain & charm invariants", () => {
     expect(res.invariant_regressions).toEqual([]);
   });
 });
+
+describe("runWhatIf multi-weapon-set / multi-skill simulation gate", () => {
+  let server: Server | undefined;
+
+  afterEach(async () => {
+    if (server) {
+      await new Promise<void>((resolve) => server!.close(() => resolve()));
+      server = undefined;
+    }
+  });
+
+  const twoSetXml = `<PathOfBuilding2>
+    <Build className="Duelist" ascendClassName="Master at Arms" level="92" mainSocketGroup="1"/>
+    <Tree activeSpec="1"><Spec classId="4" ascendClassId="1" treeVersion="1_0" nodes="28492"/></Tree>
+    <Skills activeSkillSet="1">
+      <Skill enabled="true" mainActiveSkill="1" set1="true" set2="false">
+        <Gem nameSpec="Sandblast" level="20" enabled="true"/>
+        <Gem nameSpec="Stun II Support" level="20" enabled="true" skillId="SupportStunII"/>
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" set1="false" set2="true">
+        <Gem nameSpec="Eviscerate" level="20" enabled="true"/>
+        <Gem nameSpec="Rageforged II Support" level="20" enabled="true" skillId="SupportRageforgedII"/>
+      </Skill>
+    </Skills>
+    <Items activeItemSet="1">
+      <ItemSet id="1"/>
+    </Items>
+  </PathOfBuilding2>`;
+
+  it("auto-evaluates WS1 + WS2, reuses primary call, and gates WS2 self-drain + 0% Exposure overcap", async () => {
+    const requests: Array<{ activeWeaponSet?: number; mainSkill?: string | number }> = [];
+    server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        const parsed = JSON.parse(body) as { args?: { activeWeaponSet?: number; mainSkill?: string | number } };
+        const reqArgs = parsed.args ?? {};
+        requests.push(reqArgs);
+        res.setHeader("content-type", "application/json");
+        const isWs2 = reqArgs.activeWeaponSet === 2 || reqArgs.mainSkill === "Eviscerate";
+        if (!isWs2) {
+          res.end(
+            JSON.stringify({
+              ok: true,
+              result: {
+                before: {
+                  stats: {
+                    CombinedDPS: 850_000,
+                    TotalEHP: 44_000,
+                    Armour: 26_000,
+                    FireResist: 75,
+                    FireResistOverCap: 35,
+                    ColdResist: 75,
+                    ColdResistOverCap: 35,
+                    LightningResist: 75,
+                    LightningResistOverCap: 35,
+                    LifePerSecondCost: 600,
+                    LifeLeechGainRate: 900,
+                    LifeRegenRecovery: 200,
+                    ManaPerSecondCost: 80,
+                    ManaRegenRecovery: 120,
+                  },
+                  skills: [],
+                },
+                after: {
+                  stats: {
+                    CombinedDPS: 920_000,
+                    TotalEHP: 45_000,
+                    Armour: 28_000,
+                    FireResist: 75,
+                    FireResistOverCap: 30,
+                    ColdResist: 75,
+                    ColdResistOverCap: 32,
+                    LightningResist: 75,
+                    LightningResistOverCap: 30,
+                    LifePerSecondCost: 600,
+                    LifeLeechGainRate: 900,
+                    LifeRegenRecovery: 200,
+                    ManaPerSecondCost: 80,
+                    ManaRegenRecovery: 120,
+                  },
+                  skills: [],
+                },
+                active_weapon_set: 1,
+                main_skill: "Sandblast",
+                main_socket_group: 1,
+                warnings: [],
+              },
+            }),
+          );
+          return;
+        }
+        res.end(
+          JSON.stringify({
+            ok: true,
+            result: {
+              before: {
+                stats: {
+                  CombinedDPS: 1_100_000,
+                  TotalEHP: 42_000,
+                  Armour: 25_000,
+                  FireResist: 75,
+                  FireResistOverCap: 30,
+                  ColdResist: 75,
+                  ColdResistOverCap: 30,
+                  LightningResist: 75,
+                  LightningResistOverCap: 30,
+                  LifePerSecondCost: 700,
+                  LifeLeechGainRate: 800,
+                  LifeRegenRecovery: 150,
+                  ManaPerSecondCost: 50,
+                  ManaRegenRecovery: 90,
+                },
+                skills: [],
+              },
+              after: {
+                stats: {
+                  CombinedDPS: 1_350_000,
+                  TotalEHP: 39_000,
+                  Armour: 24_000,
+                  FireResist: 75,
+                  FireResistOverCap: 0,
+                  ColdResist: 75,
+                  ColdResistOverCap: 30,
+                  LightningResist: 75,
+                  LightningResistOverCap: 30,
+                  LifePerSecondCost: 1_400,
+                  LifeLeechGainRate: 600,
+                  LifeRegenRecovery: 150,
+                  ManaPerSecondCost: 50,
+                  ManaRegenRecovery: 90,
+                },
+                skills: [],
+              },
+              active_weapon_set: 2,
+              main_skill: "Eviscerate",
+              main_socket_group: 2,
+              warnings: [],
+            },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, resolve));
+    const env = { POB_ENGINE_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+
+    const res = await runWhatIf(
+      encodeXmlToPobCode(twoSetXml),
+      [{ type: "config", key: "enemyIsBoss", value: "Pinnacle" }],
+      { env },
+    );
+
+    // Primary call evaluated WS1 Sandblast, reused for multi_ws_summary; only 1 extra call for WS2 Eviscerate.
+    expect(requests).toHaveLength(2);
+    expect(res.multi_ws_summary).toHaveLength(2);
+    const ws1 = res.multi_ws_summary!.find((m) => m.skill === "Sandblast")!;
+    const ws2 = res.multi_ws_summary!.find((m) => m.skill === "Eviscerate")!;
+    expect(ws1).toMatchObject({
+      skill: "Sandblast",
+      weapon_set: 1,
+      dps: 920_000,
+      ehp: 45_000,
+      armour: 28_000,
+      worst_exposed_res_pct: 75,
+      net_life_sustain_per_sec: 500,
+      net_mana_sustain_per_sec: 40,
+      self_drain_alert: false,
+      exposure_alert: false,
+    });
+    expect(ws2).toMatchObject({
+      skill: "Eviscerate",
+      weapon_set: 2,
+      dps: 1_350_000,
+      ehp: 39_000,
+      armour: 24_000,
+      worst_exposed_res_pct: 45,
+      net_life_sustain_per_sec: -650,
+      net_mana_sustain_per_sec: 40,
+      self_drain_alert: true,
+      exposure_alert: true,
+    });
+    expect(res.invariants_passed).toBe(false);
+    expect(res.invariant_regressions.some((r) => r.id === "breaks_self_sustain" && /WS2.*Eviscerate/i.test(r.message))).toBe(true);
+    expect(res.invariant_regressions.some((r) => r.id === "breaks_exposure_overcap" && /WS2.*Eviscerate/i.test(r.message))).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(res), "utf8")).toBeLessThan(48 * 1024);
+  });
+
+  it("caps evaluated skills at 4 when evaluateAllActiveSkills=true and respects evaluateAllActiveSkills=false", async () => {
+    const sixSkillXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="90" mainSocketGroup="1"/>
+      <Skills activeSkillSet="1">
+        ${Array.from({ length: 6 }, (_, idx) => `<Skill enabled="true" set1="true" set2="${idx === 1 ? "true" : "false"}"><Gem nameSpec="Skill ${idx + 1}" level="20" enabled="true"/></Skill>`).join("\n")}
+      </Skills>
+    </PathOfBuilding2>`;
+    let callCount = 0;
+    server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        callCount += 1;
+        const parsed = JSON.parse(body) as { args?: { mainSkill?: string; activeWeaponSet?: number } };
+        const snap = { stats: { CombinedDPS: 100_000, TotalEHP: 20_000, Armour: 5_000, FireResist: 75, FireResistOverCap: 35, ColdResist: 75, ColdResistOverCap: 35, LightningResist: 75, LightningResistOverCap: 35 }, skills: [] };
+        res.setHeader("content-type", "application/json");
+        res.end(
+          JSON.stringify({
+            ok: true,
+            result: {
+              before: snap,
+              after: snap,
+              active_weapon_set: parsed.args?.activeWeaponSet ?? 1,
+              main_skill: parsed.args?.mainSkill ?? "Skill 1",
+              warnings: [],
+            },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, resolve));
+    const env = { POB_ENGINE_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+
+    const capped = await runWhatIf(encodeXmlToPobCode(sixSkillXml), [], { env, evaluateAllActiveSkills: true });
+    expect(capped.multi_ws_summary).toHaveLength(4);
+    expect(callCount).toBe(4);
+
+    callCount = 0;
+    const disabled = await runWhatIf(encodeXmlToPobCode(sixSkillXml), [], { env, evaluateAllActiveSkills: false });
+    expect(disabled.multi_ws_summary).toBeUndefined();
+    expect(callCount).toBe(1);
+  });
+
+  it("records per-skill error without crashing when a secondary weapon set fails", async () => {
+    server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        const parsed = JSON.parse(body) as { args?: { activeWeaponSet?: number } };
+        res.setHeader("content-type", "application/json");
+        if (parsed.args?.activeWeaponSet === 2) {
+          res.end(JSON.stringify({ ok: false, error: "weapon mismatch on set 2" }));
+          return;
+        }
+        const snap = { stats: { CombinedDPS: 500_000, TotalEHP: 30_000, Armour: 15_000, FireResist: 75, FireResistOverCap: 30, ColdResist: 75, ColdResistOverCap: 30, LightningResist: 75, LightningResistOverCap: 30 }, skills: [] };
+        res.end(
+          JSON.stringify({
+            ok: true,
+            result: { before: snap, after: snap, active_weapon_set: 1, main_skill: "Sandblast", main_socket_group: 1, warnings: [] },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, resolve));
+    const env = { POB_ENGINE_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+
+    const res = await runWhatIf(encodeXmlToPobCode(twoSetXml), [], { env });
+    expect(res.multi_ws_summary).toHaveLength(2);
+    const ws1 = res.multi_ws_summary!.find((m) => m.skill === "Sandblast")!;
+    const ws2 = res.multi_ws_summary!.find((m) => m.skill === "Eviscerate")!;
+    expect(ws1.dps).toBe(500_000);
+    expect(ws2.error).toMatch(/weapon mismatch on set 2/i);
+    expect(ws2.dps).toBeNull();
+  });
+});

@@ -52,6 +52,11 @@ const WEAPONS_AND_QUIVERS_CLASSES: readonly string[] = [
   "Quivers",
 ];
 
+// Sceptres have no Bloodforged suffix modifier pool in PoE 2 1.0, so Bloodvial of Komaki is ineligible on Sceptres.
+const BLOODVIAL_KOMAKI_CLASSES: readonly string[] = WEAPONS_AND_QUIVERS_CLASSES.filter(
+  (itemClass) => itemClass !== "Sceptres",
+);
+
 const ARMOUR_ONLY_CLASSES: readonly string[] = [
   "Helmets",
   "Body Armours",
@@ -370,7 +375,7 @@ export const BLOODVIAL_CATALOG_1_0: readonly BloodvialSpec[] = [
     side: "suffix",
     minModLevel: 65,
     maxPerItem: 1,
-    allowedClasses: WEAPONS_AND_QUIVERS_CLASSES,
+    allowedClasses: BLOODVIAL_KOMAKI_CLASSES,
     aliases: ["komaki", "bloodvial of komaki", "bloodvial_of_komaki"],
   },
   {
