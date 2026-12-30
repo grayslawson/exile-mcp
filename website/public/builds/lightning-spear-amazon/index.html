@@ -475,6 +475,9 @@
   </main>
 
   <footer>
+    <div class="callout gold" style="max-width:var(--max-w);margin:0 auto 1.25rem;text-align:left;">
+      <strong>Patch 1.0.1 Compliance Notes [1.0 game data]:</strong> Core Atlas = <strong>75 pts</strong> (3 pts per League Pinnacle Boss) &middot; Default Block cap = <strong>50% unified</strong> &middot; Sorcery Ward cap = <strong>5,000</strong> &middot; Quivers cap at <strong>+1 Projectile Skills</strong> &middot; <strong><code>Bonded:</code></strong> lines on Runes/Idols are <strong>Shaman-only</strong> (<em>Wisdom of the Maji</em>, #42253) — never count them on Amazon. Performance ratings and prices without Trade2 receipts are <strong>[Community estimate]</strong>.
+    </div>
     <p style="margin:0 0 0.35rem;"><strong>Exile MCP · Lightning Spear Amazon Field Manual</strong> — PoE2 <strong>1.0 / 1.0.1 (Conquerors of Wraeclast)</strong>. Grounded in <code>src/data/mechanics-1.0.ts</code> and <code>src/data/waystone-mods.ts</code>.</p>
     <p style="margin:0;">No PoE1 Spell Suppression assumptions, no removed 1.0 supports, no fabricated PoB DPS claims.</p>
   </footer>
@@ -638,8 +641,8 @@
     }
 
     const SKILLS = [
-      { name: 'Lightning Spear', role: 'Primary Fork Clear', supports: [{ n: 'Fork', c: 'G' }, { n: 'Elemental Penetration', c: 'B' }, { n: 'Volt / Primal Armament', c: 'R' }, { n: 'Martial Tempo', c: 'G' }, { n: 'Perpetual Charge', c: 'G' }], note: 'Legal 1.0 · Use Elemental Penetration (NOT Lightning Pen).' },
-      { name: 'Storm Lance', role: 'Boss Shock Overlap', supports: [{ n: 'Scattershot / Multishot', c: 'G' }, { n: 'Conduction', c: 'B' }, { n: 'Elemental Focus', c: 'B' }, { n: 'Concentrated Effect', c: 'B' }], note: 'Legal 1.0 · Cross-skill reuse OK (per-skill unique).' },
+      { name: 'Lightning Spear', role: 'Primary Fork Clear', supports: [{ n: 'Fork', c: 'G' }, { n: 'Elemental Penetration', c: 'B' }, { n: 'Volt / Elemental Armament II', c: 'R' }, { n: 'Rapid Attacks II', c: 'G' }, { n: 'Perpetual Charge', c: 'G' }], note: 'Legal 1.0.1 · Use Elemental Penetration (NOT Lightning Pen).' },
+      { name: 'Storm Lance', role: 'Boss Shock Overlap', supports: [{ n: 'Scattershot / Multishot', c: 'G' }, { n: 'Conduction', c: 'B' }, { n: 'Elemental Focus', c: 'B' }, { n: 'Concentrated Area', c: 'B' }], note: 'Legal 1.0.1 · Cross-skill reuse OK (per-skill unique).' },
       { name: 'Barrage', role: 'Frenzy Burst Repeater', supports: [{ n: 'Ingenuity', c: 'B' }, { n: 'Persistence', c: 'R' }], note: 'Legal 1.0 · Multiplies Storm Lance volleys.' },
       { name: 'Herald of Thunder', role: 'Chain Clear Aura', supports: [{ n: 'Elemental Penetration', c: 'B' }, { n: 'Lightning Mastery', c: 'B' }, { n: 'Innervate', c: 'B' }], note: 'Legal 1.0 · Fuels screen-wide pops.' },
       { name: 'Sniper\'s Mark / Conductivity', role: 'Boss Crit & Shred', supports: [{ n: 'Heightened Curse', c: 'B' }, { n: 'Persistence', c: 'R' }], note: 'Legal 1.0 · Pairs with -30% Exposure.' },
