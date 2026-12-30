@@ -65,8 +65,15 @@ export interface PobAuditGearEntry {
   is_swap: boolean;
   runes?: string[];
   socket_bound_runes?: string[];
+  build_enabling_runes?: string[];
   replaceable_sockets?: number;
   key_mods: string[];
+}
+
+export interface BuildEnablingRuneEntry {
+  slot: string;
+  rune: string;
+  mechanic: string;
 }
 
 export interface PobAuditJewelEntry {
@@ -175,6 +182,7 @@ export interface PobAuditResult {
     equipped: PobAuditGearEntry[];
     empty_main_slots: string[];
     weapon_swap_items: Array<{ slot: string; name: string; base: string; rarity: string }>;
+    build_enabling_runes?: BuildEnablingRuneEntry[];
     notable_interactions: string[];
   };
   skill_slot_summary?: SkillSlotCapacityInfo;
@@ -588,6 +596,189 @@ const LOW_LIFE_ENABLER_MOD_RE = /\b(?:counts?\s+as\s+on\s+low\s+life|always\s+(?
 
 function stripSupportSuffix(name: string): string {
   return name.trim().replace(/\s+support$/i, "").trim();
+}
+
+const ARMOUR_MISMATCH_SLOTS = new Set(["Helmet", "Body Armour", "Gloves", "Boots"]);
+
+const BUILD_ENABLING_RUNE_RULES: ReadonlyArray<{
+  rune: string;
+  nameRe: RegExp;
+  modRe?: RegExp;
+  mechanic: string;
+}> = [
+  {
+    rune: "Bat Idol",
+    nameRe: /\bbat\s+idol\b/i,
+    modRe: /\bdrop\s+blood\s+ground\s+while\s+moving\b/i,
+    mechanic: "Drops Blood Ground while moving (enables Blood Ground / Satiated synergies such as Sanguine Rite and Vampiric Embrace)",
+  },
+  {
+    rune: "Uhtred's Sidereus",
+    nameRe: /\buhtred'?s\s+sidereus\b/i,
+    modRe: /\bcan\s+roll\s+chronomancy\s+modifiers\b/i,
+    mechanic: "Unlocks Chronomancy modifiers on Boots (permanently socket-bound)",
+  },
+  {
+    rune: "Medved's Tending",
+    nameRe: /\bmedved'?s\s+tending\b/i,
+    modRe: /\bcan\s+roll\s+soul\s+modifiers\b/i,
+    mechanic: "Unlocks Soul modifiers on Body Armour (permanently socket-bound)",
+  },
+  {
+    rune: "Vorana's Carnage",
+    nameRe: /\bvorana'?s\s+carnage\b/i,
+    modRe: /\bcan\s+roll\s+berserking\s+modifiers\b/i,
+    mechanic: "Unlocks Berserking modifiers on Helmet (permanently socket-bound)",
+  },
+  {
+    rune: "Kolr's Hunt",
+    nameRe: /\bkolr'?s\s+hunt\b/i,
+    modRe: /\bcan\s+roll\s+marksman\s+modifiers\b/i,
+    mechanic: "Unlocks Marksman modifiers on Gloves (permanently socket-bound)",
+  },
+  {
+    rune: "Katla's Gloom",
+    nameRe: /\bkatla'?s\s+gloom\b/i,
+    modRe: /\bcan\s+roll\s+decay\s+modifiers\b/i,
+    mechanic: "Unlocks Decay modifiers on Gloves (permanently socket-bound)",
+  },
+  {
+    rune: "Thrud's Might",
+    nameRe: /\bthrud'?s\s+might\b/i,
+    modRe: /\bcan\s+roll\s+destruction\s+modifiers\b/i,
+    mechanic: "Unlocks Destruction modifiers on Weapon/Caster (permanently socket-bound)",
+  },
+  {
+    rune: "Astrid's Creativity",
+    nameRe: /\bastrid'?s\s+creativity\b/i,
+    modRe: /\bcan\s+have\s+1\s+additional\s+crafted\s+modifier\b/i,
+    mechanic: "Raises crafted modifier cap by +1 (permanently socket-bound)",
+  },
+  {
+    rune: "Serle's Triumph",
+    nameRe: /\bserle'?s\s+triumph\b/i,
+    modRe: /\+1\s+suffix\s+modifier\s+allowed\b/i,
+    mechanic: "Raises suffix modifier cap by +1 (permanently socket-bound)",
+  },
+  {
+    rune: "Fox Idol",
+    nameRe: /\bfox\s+idol\b/i,
+    modRe: /\bother\s+idols\s+socketed\s+in\s+this\s+item\s+gain\s+the\s+benefits\s+of\s+their\s+bonded\b/i,
+    mechanic: "Enables Bonded modifiers on other Idols socketed in this item",
+  },
+  {
+    rune: "Idol of Thruldana",
+    nameRe: /\bidol\s+of\s+thruldana\b/i,
+    modRe: /\btargets\s+can\s+be\s+affected\s+by\s+\+1\s+of\s+your\s+poisons\b/i,
+    mechanic: "Grants +1 maximum concurrent Poison stack on targets",
+  },
+  {
+    rune: "Idol of Maxarius",
+    nameRe: /\bidol\s+of\s+maxarius\b/i,
+    mechanic: "Grants +1 Charm Slot (Body Armour) or passive Flask Charge generation (Sceptre)",
+  },
+  {
+    rune: "Idol of Eramir",
+    nameRe: /\bidol\s+of\s+eramir\b/i,
+    modRe: /\b10%\s+chance\s+to\s+not\s+remove\s+charges\s+but\s+still\s+count\s+as\s+consuming\b/i,
+    mechanic: "Enables charge retention when skills consume charges",
+  },
+  {
+    rune: "Idol of Oak",
+    nameRe: /\bidol\s+of\s+oak\b/i,
+    mechanic: "Grants 15% chance for an additional Endurance Charge (or shares with Allies in Sceptre)",
+  },
+  {
+    rune: "Idol of Alira",
+    nameRe: /\bidol\s+of\s+alira\b/i,
+    mechanic: "Grants 15% chance for an additional Power Charge (or shares with Allies in Sceptre)",
+  },
+  {
+    rune: "Idol of Kraityn",
+    nameRe: /\bidol\s+of\s+kraityn\b/i,
+    mechanic: "Grants 15% chance for an additional Frenzy Charge (or shares with Allies in Sceptre)",
+  },
+  {
+    rune: "Carved Cunning",
+    nameRe: /\bcarved\s+cunning\b/i,
+    mechanic: "Ancient Augment Idol with build-defining conditional mechanic",
+  },
+  {
+    rune: "Carved Majesty",
+    nameRe: /\bcarved\s+majesty\b/i,
+    mechanic: "Ancient Augment Idol scaling Spirit/Onslaught/Sprint with Idols or Minions",
+  },
+  {
+    rune: "Carved Mischief",
+    nameRe: /\bcarved\s+mischief\b/i,
+    mechanic: "Ancient Augment Idol granting Guard / max Block / Stun Threshold mechanics",
+  },
+  {
+    rune: "Carved Tenacity",
+    nameRe: /\bcarved\s+tenacity\b/i,
+    mechanic: "Ancient Augment Idol stripping enemy Crit Damage Bonus / Life Regen / Slows",
+  },
+  {
+    rune: "Raven-Touched Shard",
+    nameRe: /\braven-touched\s+shard\b/i,
+    modRe: /\braven-touched\b/i,
+    mechanic: "Grants a valid 2nd Anoint slot on Helmet (permanently socket-bound)",
+  },
+  {
+    rune: "The Greatwolf's Rune of Willpower",
+    nameRe: /\bgreatwolf'?s\s+rune\s+of\s+willpower\b/i,
+    mechanic: "Grants Mind over Matter scaling (15% of Damage taken from Mana before Life)",
+  },
+];
+
+function detectBuildEnablingRunesOnItem(
+  item: Pick<PobItemSlot, "runes" | "implicits" | "explicits" | "raw">,
+): Array<{ rune: string; mechanic: string }> {
+  const runesText = (item.runes ?? []).join("\n");
+  const modText = collectItemModText(item);
+  const found: Array<{ rune: string; mechanic: string }> = [];
+  const seen = new Set<string>();
+  for (const rule of BUILD_ENABLING_RUNE_RULES) {
+    if (seen.has(rule.rune)) continue;
+    const matchedName = runesText.length > 0 && rule.nameRe.test(runesText);
+    const matchedMod = rule.modRe ? rule.modRe.test(modText) : false;
+    if (matchedName || matchedMod) {
+      seen.add(rule.rune);
+      found.push({ rune: rule.rune, mechanic: rule.mechanic });
+    }
+  }
+  return found;
+}
+
+function resolveArmourBaseDefences(
+  item: Pick<PobItemSlot, "base" | "raw">,
+): { armour: number; evasion: number; es: number } | null {
+  const baseName = item.base?.trim() ?? "";
+  if (baseName) {
+    try {
+      const entry = loadBasesPack10().bases[baseName];
+      if (entry?.armour) {
+        const armour = entry.armour.Armour ?? 0;
+        const evasion = entry.armour.Evasion ?? 0;
+        const es = entry.armour.EnergyShield ?? 0;
+        if (armour > 0 || evasion > 0 || es > 0) {
+          return { armour, evasion, es };
+        }
+      }
+    } catch {
+      // Fall back to raw header lines when bases pack is unavailable.
+    }
+  }
+  const raw = item.raw ?? "";
+  if (raw) {
+    const armour = Number(raw.match(/^Armour:\s*(\d+)/im)?.[1] ?? 0);
+    const evasion = Number(raw.match(/^Evasion(?:\s+Rating)?:\s*(\d+)/im)?.[1] ?? 0);
+    const es = Number(raw.match(/^Energy Shield:\s*(\d+)/im)?.[1] ?? 0);
+    if (armour > 0 || evasion > 0 || es > 0) {
+      return { armour, evasion, es };
+    }
+  }
+  return null;
 }
 
 function collectItemModText(item: { implicits?: string[]; explicits?: string[]; raw?: string }): string {
@@ -1976,8 +2167,16 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
 
   // Bonded: rune modifiers are strictly Shaman-only (or Wisdom of the Maji / explicit enabler)
   const bonded_active = isBondedActiveForBuild(build);
+  const buildEnablingRunesList: BuildEnablingRuneEntry[] = [];
   const equipped: PobAuditGearEntry[] = build.items.map((item) => {
     const boundInfo = detectSocketBoundRunesOnItem(item);
+    const enablingRunes = detectBuildEnablingRunesOnItem(item);
+    const swap = isSwapItem(item);
+    if (!swap) {
+      for (const er of enablingRunes) {
+        buildEnablingRunesList.push({ slot: item.slot, rune: er.rune, mechanic: er.mechanic });
+      }
+    }
     return {
       slot: item.slot,
       name: item.name,
@@ -1985,13 +2184,16 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
       rarity: item.rarity,
       ...(item.ilvl ? { ilvl: item.ilvl } : {}),
       ...(item.corrupted ? { corrupted: true } : {}),
-      is_swap: isSwapItem(item),
+      is_swap: swap,
       ...(item.runes && item.runes.length > 0 ? { runes: item.runes } : {}),
       ...(boundInfo.locked_socket_count > 0
         ? {
             socket_bound_runes: boundInfo.locked_runes,
             replaceable_sockets: boundInfo.replaceable_sockets,
           }
+        : {}),
+      ...(enablingRunes.length > 0
+        ? { build_enabling_runes: enablingRunes.map((e) => e.rune) }
         : {}),
       key_mods: summarizeItemKeyMods(item, bonded_active),
     };
@@ -2157,6 +2359,12 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
   if (socketBoundSlots.length > 0) {
     notable_interactions.push(
       `SOCKET-BOUND rune(s) permanently locked on ${socketBoundSlots.join("; ")} — socket-bound runes can NEVER be replaced or overwritten once socketed, even with 0 crafted modifiers (never suggest swapping them out).`,
+    );
+  }
+
+  for (const er of buildEnablingRunesList) {
+    notable_interactions.push(
+      `BUILD-ENABLING RUNE/IDOL (${er.slot}): ${er.rune} — ${er.mechanic}; do NOT blindly replace with a generic resistance or stat rune.`,
     );
   }
 
@@ -2921,6 +3129,29 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     );
   }
 
+  // 8m-2. Base Defence Mismatch: pure Energy Shield rare armour on Iron Reflexes or high-Armour non-ES build
+  const isHighArmourNonEs = armour >= 10_000 && es < 800;
+  const baseDefenceMismatchWarnings: string[] = [];
+  if (hasIronReflexes || isHighArmourNonEs) {
+    for (const item of activeGear) {
+      if (!ARMOUR_MISMATCH_SLOTS.has(item.slot)) continue;
+      if (item.rarity.toLowerCase() !== "rare") continue;
+      const defs = resolveArmourBaseDefences(item);
+      if (!defs || defs.es <= 0 || defs.armour !== 0 || defs.evasion !== 0) continue;
+      const msg = hasIronReflexes
+        ? `Pure Energy Shield base ${item.base} in ${item.slot} wastes Iron Reflexes Armour/Evasion conversion and adds Intelligence requirement pressure`
+        : `Pure Energy Shield base ${item.base} in ${item.slot} wastes Armour/Evasion base scaling on a high-Armour non-ES build and adds Intelligence requirement pressure`;
+      baseDefenceMismatchWarnings.push(`base_defence_mismatch (${item.slot}): ${msg}`);
+      notable_interactions.push(`[base_defence_mismatch] ${msg}.`);
+      pushBottleneck(
+        "defence",
+        msg,
+        `Replace ${item.base} (${item.name}) in ${item.slot} with an Armour, Evasion, or Armour/Evasion rare base.`,
+        "Avoids wasted Armour/Evasion conversion and relieves Intelligence requirement pressure.",
+      );
+    }
+  }
+
   // 8n. Dead Satiated / Blood Ground notables (Sanguine Rite, Vampiric Embrace) without Blood Pool / Blood Ground / Bat Idol
   const deadSatiatedNodes = allTreeNodes
     .filter((n) => n.id === 61197 || n.id === 49467 || /^(?:sanguine\s+rite|vampiric\s+embrace)$/i.test(n.name.trim()))
@@ -3255,6 +3486,9 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
   };
 
   const config_warnings: string[] = build.questRewardNote ? [build.questRewardNote] : [];
+  if (baseDefenceMismatchWarnings.length > 0) {
+    config_warnings.push(...baseDefenceMismatchWarnings);
+  }
   if (removedSkillsWarning) {
     config_warnings.push(removedSkillsWarning);
   }
@@ -3420,6 +3654,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
       equipped,
       empty_main_slots: actionableEmptySlots,
       weapon_swap_items,
+      ...(buildEnablingRunesList.length > 0 ? { build_enabling_runes: buildEnablingRunesList } : {}),
       notable_interactions,
     },
     skill_slot_summary,

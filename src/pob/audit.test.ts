@@ -1852,3 +1852,160 @@ Small Passive Skills in Radius also grant +4% to Lightning Resistance</Item>
     expect(checkPoe2Copy(audit.bottlenecks.map((b) => `${b.issue} ${b.fix} ${b.impact}`).join("\n")).issues).toEqual([]);
   });
 });
+
+describe("poe2_pob_audit base_defence_mismatch & build_enabling_runes", () => {
+  it("warns on pure Energy Shield rare gloves (Grim Gloves) on an Iron Reflexes build, and ignores Armour/Evasion and Armour bases", () => {
+    const mkXml = (opts: {
+      glovesBase: string;
+      bootsBase: string;
+      hasIronReflexes: boolean;
+      armour?: number;
+      es?: number;
+    }) => `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="94"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" nodes="${opts.hasIronReflexes ? "28492" : "32349"}"/>
+      </Tree>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Test Gloves
+${opts.glovesBase}
+Implicits: 0
++90 to maximum Life</Item>
+        <Item id="2">Rarity: RARE
+Test Boots
+${opts.bootsBase}
+Implicits: 0
+30% increased Movement Speed</Item>
+        <ItemSet id="1">
+          <Slot name="Gloves" itemId="1"/>
+          <Slot name="Boots" itemId="2"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="800000"/>
+      <PlayerStat stat="TotalEHP" value="60000"/>
+      <PlayerStat stat="Life" value="3200"/>
+      <PlayerStat stat="Armour" value="${opts.armour ?? 18000}"/>
+      <PlayerStat stat="EnergyShield" value="${opts.es ?? 0}"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    // Pure ES Grim Gloves on Iron Reflexes -> warning in config_warnings, notable_interactions, bottlenecks
+    const bad = auditPobBuild(
+      parsePobBuild(mkXml({ glovesBase: "Grim Gloves", bootsBase: "Vaal Greaves", hasIronReflexes: true })),
+    );
+    const expectedSub =
+      /Pure Energy Shield base Grim Gloves in Gloves wastes Iron Reflexes Armour\/Evasion conversion and adds Intelligence requirement pressure/i;
+    expect(bad.config_warnings?.some((w) => /base_defence_mismatch/i.test(w) && expectedSub.test(w))).toBe(true);
+    expect(bad.gear_summary.notable_interactions.some((n) => expectedSub.test(n))).toBe(true);
+    expect(bad.bottlenecks.some((b) => b.category === "defence" && expectedSub.test(b.issue))).toBe(true);
+    // Vaal Greaves (pure Armour) must NOT trigger a warning
+    expect(bad.config_warnings?.some((w) => /Vaal Greaves/i.test(w))).toBe(false);
+
+    // High-Armour non-ES build without Iron Reflexes still flags Grim Gloves
+    const highArm = auditPobBuild(
+      parsePobBuild(
+        mkXml({
+          glovesBase: "Grim Gloves",
+          bootsBase: "Vaal Greaves",
+          hasIronReflexes: false,
+          armour: 14000,
+          es: 200,
+        }),
+      ),
+    );
+    expect(
+      highArm.config_warnings?.some((w) => /base_defence_mismatch.*Grim Gloves in Gloves/i.test(w)),
+    ).toBe(true);
+
+    // Armour/Evasion Commander Gauntlets + Armour Vaal Greaves on Iron Reflexes -> NO warning
+    const good = auditPobBuild(
+      parsePobBuild(mkXml({ glovesBase: "Commander Gauntlets", bootsBase: "Vaal Greaves", hasIronReflexes: true })),
+    );
+    expect((good.config_warnings ?? []).some((w) => /base_defence_mismatch/i.test(w))).toBe(false);
+    expect(good.gear_summary.notable_interactions.some((n) => /base_defence_mismatch/i.test(n))).toBe(false);
+
+    // ES build (es >= 800, no Iron Reflexes) -> NO warning
+    const esBuild = auditPobBuild(
+      parsePobBuild(
+        mkXml({
+          glovesBase: "Grim Gloves",
+          bootsBase: "Vaal Greaves",
+          hasIronReflexes: false,
+          armour: 10000,
+          es: 2500,
+        }),
+      ),
+    );
+    expect((esBuild.config_warnings ?? []).some((w) => /base_defence_mismatch/i.test(w))).toBe(false);
+  });
+
+  it("flags Bat Idol and Uhtred's Sidereus as build-enabling runes on Boots so agents never replace them blindly", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="94"/>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Blood Step
+Vaal Greaves
+Sockets: S S
+Rune: Bat Idol
+Rune: Uhtred's Sidereus
+Implicits: 2
+{enchant}{rune}Drop Blood Ground while moving, dealing 25% of your maximum Life per second as Physical Damage
+{enchant}{rune}Can roll Chronomancy modifiers
+35% increased Movement Speed
++90 to maximum Life</Item>
+        <Item id="2">Rarity: RARE
+Plain Gloves
+Commander Gauntlets
+Sockets: S
+Rune: Desert Rune
+Implicits: 0
++80 to maximum Life</Item>
+        <ItemSet id="1">
+          <Slot name="Boots" itemId="1"/>
+          <Slot name="Gloves" itemId="2"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="800000"/>
+      <PlayerStat stat="TotalEHP" value="60000"/>
+      <PlayerStat stat="Life" value="3200"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const audit = auditPobBuild(parsePobBuild(xml));
+    const boots = audit.gear_summary.equipped.find((g) => g.slot === "Boots");
+    expect(boots?.build_enabling_runes).toEqual(["Bat Idol", "Uhtred's Sidereus"]);
+    expect(audit.gear_summary.build_enabling_runes?.map((e) => [e.slot, e.rune])).toEqual([
+      ["Boots", "Bat Idol"],
+      ["Boots", "Uhtred's Sidereus"],
+    ]);
+    expect(
+      audit.gear_summary.notable_interactions.some(
+        (n) => /BUILD-ENABLING RUNE\/IDOL \(Boots\): Bat Idol/i.test(n) && /Blood Ground/i.test(n),
+      ),
+    ).toBe(true);
+    expect(
+      audit.gear_summary.notable_interactions.some(
+        (n) => /BUILD-ENABLING RUNE\/IDOL \(Boots\): Uhtred's Sidereus/i.test(n),
+      ),
+    ).toBe(true);
+
+    // Generic Desert Rune on Gloves is NOT flagged as build-enabling
+    const gloves = audit.gear_summary.equipped.find((g) => g.slot === "Gloves");
+    expect(gloves?.build_enabling_runes).toBeUndefined();
+
+    // Also flags Bat Idol via mod line alone even without Rune: header
+    const modOnlyXml = xml.replace("Rune: Bat Idol\n", "");
+    const modOnlyAudit = auditPobBuild(parsePobBuild(modOnlyXml));
+    expect(modOnlyAudit.gear_summary.build_enabling_runes?.some((e) => e.rune === "Bat Idol")).toBe(true);
+
+    expect(checkPoe2Copy(audit.gear_summary.notable_interactions.join("\n")).issues).toEqual([]);
+  });
+});
