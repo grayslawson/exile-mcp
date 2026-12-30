@@ -269,7 +269,6 @@ export const POE2_GUARDRAIL_MECHANICS_1_0: readonly MechanicEntry[] = [
       "NEVER suggest using a Divine Orb on a Mageblood to roll its duplicate-effect percentage — unlike PoE1 Mageblood (which only rerolls flask count 2-4), using a Divine Orb in PoE2 rerolls all 4 Legacy of ... modifiers and bricks the belt's Legacy combination.",
     ],
     keywords: [
-      "mageblood",
       "divine mageblood",
       "divining mageblood",
       "mageblood divine orb",

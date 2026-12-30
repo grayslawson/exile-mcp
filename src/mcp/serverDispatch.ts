@@ -1684,6 +1684,90 @@ function compactToolPayload(toolName: string, data: unknown): unknown {
       return out;
     }
 
+    case "poe2_pob_audit": {
+      const out: Record<string, unknown> = { ...rec };
+      if (JSON.stringify(out).length <= 44_000) return out;
+
+      // 1. Trim verbose equipped/swap mod lists while preserving names, bases, runes, and alerts.
+      if (out.gear_summary && typeof out.gear_summary === "object" && !Array.isArray(out.gear_summary)) {
+        const gs = { ...(out.gear_summary as Record<string, unknown>) };
+        if (Array.isArray(gs.weapon_swap_items)) {
+          gs.weapon_swap_items = gs.weapon_swap_items.map((w) => {
+            if (!w || typeof w !== "object" || Array.isArray(w)) return w;
+            const item = { ...(w as Record<string, unknown>) };
+            delete item.key_mods;
+            delete item.mods;
+            return item;
+          });
+        }
+        if (Array.isArray(gs.equipped)) {
+          gs.equipped = gs.equipped.map((e) => {
+            if (!e || typeof e !== "object" || Array.isArray(e)) return e;
+            const item = { ...(e as Record<string, unknown>) };
+            if (Array.isArray(item.key_mods) && item.key_mods.length > 4) {
+              item.key_mods = item.key_mods.slice(0, 4);
+            }
+            if (Array.isArray(item.mods) && item.mods.length > 4) {
+              item.mods = item.mods.slice(0, 4);
+            }
+            return item;
+          });
+        }
+        out.gear_summary = gs;
+      }
+      if (JSON.stringify(out).length <= 44_000) return out;
+
+      // 2. Trim verbose tree_summary lists (keep empty socket landmarks and counts).
+      if (out.tree_summary && typeof out.tree_summary === "object" && !Array.isArray(out.tree_summary)) {
+        const ts = { ...(out.tree_summary as Record<string, unknown>) };
+        if (Array.isArray(ts.jewel_sockets)) {
+          ts.jewel_sockets = ts.jewel_sockets.map((s) => {
+            if (!s || typeof s !== "object" || Array.isArray(s)) return s;
+            const sock = { ...(s as Record<string, unknown>) };
+            if (sock.occupied === true) delete sock.nearby_notables;
+            return sock;
+          });
+        }
+        if (Array.isArray(ts.notables) && ts.notables.length > 20) {
+          ts.notables_omitted = ts.notables.length - 20;
+          ts.notables = ts.notables.slice(0, 20);
+        }
+        out.tree_summary = ts;
+      }
+      if (JSON.stringify(out).length <= 44_000) return out;
+
+      // 3. Compact item_rarity sources if still large.
+      if (out.item_rarity && typeof out.item_rarity === "object" && !Array.isArray(out.item_rarity)) {
+        const ir = { ...(out.item_rarity as Record<string, unknown>) };
+        if (Array.isArray(ir.sources) && ir.sources.length > 4) {
+          ir.sources = ir.sources.slice(0, 4);
+        }
+        out.item_rarity = ir;
+      }
+      if (JSON.stringify(out).length <= 44_000) return out;
+
+      // 4. Trim secondary verbose ledgers (not_counted, build_interactions, slot_constraints) as safeguard.
+      for (const k of ["not_counted", "build_interactions", "slot_constraints", "scaling_profile"] as const) {
+        if (JSON.stringify(out).length <= 44_000) break;
+        const val = out[k];
+        if (Array.isArray(val) && val.length > 4) {
+          out[k] = val.slice(0, 4);
+        } else if (val && typeof val === "object" && !Array.isArray(val)) {
+          const obj = { ...(val as Record<string, unknown>) };
+          for (const [subK, subV] of Object.entries(obj)) {
+            if (Array.isArray(subV) && subV.length > 4) {
+              obj[subK] = subV.slice(0, 4);
+            }
+          }
+          out[k] = obj;
+        }
+      }
+      if (JSON.stringify(out).length > 46_000 && "ui_card" in out) {
+        delete out.ui_card;
+      }
+      return out;
+    }
+
     default:
       return data;
   }
