@@ -280,6 +280,31 @@ describe("PoE2 1.0 guardrail knowledge entries", () => {
         query: "legacy of silver onslaught silver charm mageblood",
         patterns: [/30% increased Skill Speed/i, /NOT grant Onslaught/i, /Silver Charm/i, /NOT redundant/i],
       },
+      {
+        id: "cradle-of-blood-karui-artefacts-guard-1-0",
+        query: "Cradle of Blood Karui Artefacts Guard",
+        patterns: [/No Mana Recovery/i, /Karui Artefacts/i, /0 Guard/i, /Uhtred's Chalice/i],
+      },
+      {
+        id: "abundance-life-leech-weapon-swap-restraint-1-0",
+        query: "Abundance weapon swap Atalui's Bloodletting LifeLeechGainRate",
+        patterns: [/LifePerSecondCost/i, /LifeLeechGainRate/i, /-80% less Life Leech/i, /Restraint/i],
+      },
+      {
+        id: "exposure-overcap-ailment-charms-1-0",
+        query: "thin elemental overcap Dousing Charm Grounding Charm",
+        patterns: [/-30%/i, /Dousing Charm/i, /Grounding Charm/i, /The Black Cat/i, /Iron Reflexes/i],
+      },
+      {
+        id: "hyrris-draw-bow-only-lineage-1-0",
+        query: "Hyrri's Draw bow only",
+        patterns: [/Bow-only Lineage Support/i, /Shock and Awe/i, /Eviscerate/i],
+      },
+      {
+        id: "satiated-blood-ground-time-of-need-1-0",
+        query: "Sanguine Rite Vampiric Embrace Time of Need Second Wind",
+        patterns: [/Sanguine Rite/i, /Vampiric Embrace/i, /Blood Ground/i, /Cooldown Recovery II/i],
+      },
     ];
 
     const byId = new Map(POE2_GUARDRAIL_MECHANICS_1_0.map((entry) => [entry.id, entry]));

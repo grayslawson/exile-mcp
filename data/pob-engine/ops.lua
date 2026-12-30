@@ -1409,6 +1409,7 @@ M.STATS = {
 	"FireResist", "ColdResist", "LightningResist", "ChaosResist",
 	"FireResistOverCap", "ColdResistOverCap", "LightningResistOverCap", "ChaosResistOverCap",
 	"LifeRegenRecovery", "EnergyShieldRegenRecovery", "ManaRegenRecovery", "ManaCost", "ManaPerSecondCost",
+	"LifeCost", "LifePerSecondCost", "LifeLeechGainRate", "LifeLeechGainPerHit", "ManaLeechGainRate",
 	"MovementSpeedMod", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt",
 }
 

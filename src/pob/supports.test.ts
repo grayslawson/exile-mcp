@@ -458,4 +458,63 @@ describe("rankSupportGemsWithEngine engine-required warning and setup_hint", () 
     expect(sweep.swaps?.some((s) => /inexorable critical/i.test(s.to))).toBe(false);
     expect(sweep.only_under_a_condition ?? []).toEqual([]);
   });
+
+  it("blocks Bow-only Lineage Support Hyrri's Draw on non-Bow melee skills and allows it on Bow skills", async () => {
+    const meleeXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true"><Gem nameSpec="Shock and Awe" level="20" enabled="true"/></Skill>
+      </Skills>
+    </PathOfBuilding2>`;
+    const offlineMelee = rankSupportGems(parsePobBuild(meleeXml), { top: 50 });
+    expect(offlineMelee.recommendations.some((r) => r.name === "Hyrri's Draw")).toBe(false);
+
+    vi.mocked(engine.runOp).mockResolvedValueOnce({
+      base: { dps: 100_000, ehp: 30_000 },
+      skill: "Shock and Awe",
+      skill_tags: "Attack, Melee, Area",
+      current: [{ name: "Heft", dps_without: 85_000 }],
+      candidates: [
+        {
+          name: "Hyrri's Draw",
+          stats: { dps: 129_000, ehp: 30_000 },
+          lineage: true,
+          description: "Bow Attacks fire extra Projectiles at lower Attack & Projectile Speed",
+          tags: "Attack, Bow",
+        },
+        {
+          name: "Brutality II",
+          stats: { dps: 118_000, ehp: 30_000 },
+          lineage: false,
+          description: "30% of all Damage gained as extra Physical",
+          tags: "Physical, Attack",
+        },
+      ],
+    });
+    const engineMelee = await rankSupportGemsWithEngine(meleeXml, { skill_name: "Shock and Awe", top: 10 });
+    expect(engineMelee.recommendations.map((r) => r.name)).toEqual(["Brutality II"]);
+    expect(engineMelee.excluded).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Hyrri's Draw", reason: expect.stringMatching(/Bow-only/i) }),
+      ]),
+    );
+
+    vi.mocked(engine.runOp).mockResolvedValueOnce({
+      base: { dps: 100_000, ehp: 30_000 },
+      skill: "Ice Shot",
+      skill_tags: "Attack, Projectile, Cold, Bow",
+      current: [{ name: "Fork", dps_without: 90_000 }],
+      candidates: [
+        {
+          name: "Hyrri's Draw",
+          stats: { dps: 129_000, ehp: 30_000 },
+          lineage: true,
+          description: "Bow Attacks fire extra Projectiles at lower Attack & Projectile Speed",
+          tags: "Attack, Bow",
+        },
+      ],
+    });
+    const engineBow = await rankSupportGemsWithEngine(RANGER_XML, { skill_name: "Ice Shot", top: 10 });
+    expect(engineBow.recommendations.map((r) => r.name)).toContain("Hyrri's Draw");
+  });
 });

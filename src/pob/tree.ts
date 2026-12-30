@@ -929,7 +929,7 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
 
     if (isAsc) {
       if (!isFree) ascendancy_points_spent++;
-      if (node.nb || node.js) {
+      if (node.nb || node.js || node.mc) {
         ascendancy_notables.push({
           id,
           name: resolved.name,

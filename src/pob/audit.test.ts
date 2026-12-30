@@ -1195,3 +1195,312 @@ Implicits: 0
     }
   });
 });
+
+describe("PoB2 session-codified sustain, Exposure overcap, Hyrri's Draw, shield quality, and dead-node checks", () => {
+  it("flags Cradle of Blood zeroing out Karui Artefacts Guard and Greatwolf MoM caution", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92" mainSocketGroup="1"/>
+      <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="49874"/></Tree>
+      <Skills>
+        <Skill enabled="true"><Gem nameSpec="Eviscerate" level="20" quality="20" enabled="true"/></Skill>
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: UNIQUE
+Cradle of Blood
+Anemic Flask
+Implicits: 0
+No Mana Recovery</Item>
+        <Item id="2">Rarity: RARE
+Test Plate
+Astral Plate
+Quality: +20%
+Sockets: S
+Rune: The Greatwolf's Rune of Willpower
+Implicits: 0
++100 to maximum Life</Item>
+        <ItemSet id="1">
+          <Slot name="Flask 2" itemId="1"/>
+          <Slot name="Body Armour" itemId="2"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="500000"/>
+      <PlayerStat stat="TotalEHP" value="30000"/>
+      <PlayerStat stat="Life" value="3500"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const audit = auditPobBuild(parsePobBuild(xml));
+    expect(audit.bottlenecks.some((b) => b.category === "sustain" && /Cradle of Blood.*zeroes out Karui Artefacts/i.test(b.issue))).toBe(true);
+    expect(audit.gear_summary.notable_interactions.some((n) => /Cradle of Blood.*Greatwolf's Rune of Willpower/i.test(n))).toBe(true);
+  });
+
+  it("flags high Atalui's Bloodletting Life cost/sec vs LifeLeechGainRate, Abundance penalty/swap wipe, and Lifetap on Engage", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92" mainSocketGroup="1"/>
+      <Config><ConfigSet id="1"><Input name="customMods" string="Abundance"/></ConfigSet></Config>
+      <Skills>
+        <Skill enabled="true">
+          <Gem nameSpec="Eviscerate" level="20" quality="20" enabled="true"/>
+          <Gem nameSpec="Atalui's Bloodletting" gemId="Metadata/Items/Gems/SupportGemAtalui" level="20" quality="0" enabled="true"/>
+        </Skill>
+        <Skill enabled="true">
+          <Gem nameSpec="Engage" level="20" quality="20" enabled="true"/>
+          <Gem nameSpec="Lifetap" gemId="Metadata/Items/Gems/SupportGemLifetap" level="20" quality="0" enabled="true"/>
+        </Skill>
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Main Sword
+Vaal Greatsword
+Quality: +20%
+Implicits: 0</Item>
+        <Item id="2">Rarity: RARE
+Swap Sword
+Vaal Greatsword
+Quality: +20%
+Implicits: 0</Item>
+        <ItemSet id="1">
+          <Slot name="Weapon 1" itemId="1"/>
+          <Slot name="Weapon 1 Swap" itemId="2"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="800000"/>
+      <PlayerStat stat="TotalEHP" value="35000"/>
+      <PlayerStat stat="Life" value="2880"/>
+      <PlayerStat stat="LifePerSecondCost" value="4730"/>
+      <PlayerStat stat="LifeLeechGainRate" value="327"/>
+      <PlayerStat stat="LifeRegenRecovery" value="50"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const audit = auditPobBuild(parsePobBuild(xml));
+    expect(
+      audit.bottlenecks.some(
+        (b) =>
+          b.category === "sustain" &&
+          /4730\/s cost \(Atalui's Bloodletting\) vs 327\/s Life Leech/i.test(b.issue) &&
+          /Abundance/i.test(b.issue),
+      ),
+    ).toBe(true);
+    expect(
+      audit.gear_summary.notable_interactions.some((n) => /Abundance.*-80%.*weapon swaps.*Restraint/i.test(n)),
+    ).toBe(true);
+    expect(
+      audit.gear_summary.notable_interactions.some((n) => /Lifetap.*Engage.*no Life Leech III/i.test(n)),
+    ).toBe(true);
+
+    // Zero Life Leech variant
+    const zeroLeechXml = xml.replace('value="327"', 'value="0"');
+    const zeroAudit = auditPobBuild(parsePobBuild(zeroLeechXml));
+    expect(
+      zeroAudit.bottlenecks.some(
+        (b) => b.category === "sustain" && /0 Life Leech \(LifeLeechGainRate: 0/i.test(b.issue),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags Hyrri's Draw on non-Bow melee skills and catches 0% quality swap-set shields like Svalinn", () => {
+    const meleeXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true">
+          <Gem nameSpec="Shock and Awe" level="20" quality="20" enabled="true"/>
+          <Gem nameSpec="Hyrri's Draw" gemId="Metadata/Items/Gems/SupportGemHyrrisDraw" level="20" quality="0" enabled="true"/>
+        </Skill>
+      </Skills>
+      <Items activeItemSet="1" useSecondWeaponSet="true">
+        <Item id="1">Rarity: RARE
+Soul Razor
+Rune Dagger
+Quality: +20%
+Implicits: 0</Item>
+        <Item id="2">Rarity: UNIQUE
+Svalinn
+Crucible Tower Shield
+Quality: +0%
+Implicits: 0</Item>
+        <Item id="3">Rarity: RARE
+Corpse Slicer
+Vaal Greatsword
+Quality: +20%
+Implicits: 0</Item>
+        <ItemSet id="1">
+          <Slot name="Weapon 1" itemId="1"/>
+          <Slot name="Weapon 2" itemId="2"/>
+          <Slot name="Weapon 1 Swap" itemId="3"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="400000"/>
+      <PlayerStat stat="TotalEHP" value="35000"/>
+      <PlayerStat stat="Life" value="3500"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const meleeAudit = auditPobBuild(parsePobBuild(meleeXml));
+    expect(meleeAudit.bottlenecks.some((b) => /Hyrri's Draw.*Bow-only.*Shock and Awe/i.test(b.issue))).toBe(true);
+    expect(meleeAudit.bottlenecks.some((b) => /0% quality.*Svalinn.*Weapon 2/i.test(b.issue))).toBe(true);
+
+    // Explicit Weapon 2 Swap shield at 0% quality must also be caught and labelled swap
+    const swapShieldXml = meleeXml
+      .replace('useSecondWeaponSet="true"', 'useSecondWeaponSet="false"')
+      .replace('<Slot name="Weapon 2" itemId="2"/>', '<Slot name="Weapon 2 Swap" itemId="2"/>');
+    const swapAudit = auditPobBuild(parsePobBuild(swapShieldXml));
+    expect(swapAudit.bottlenecks.some((b) => /0% quality.*Svalinn.*Weapon 2 Swap, swap/i.test(b.issue))).toBe(true);
+
+    // Bow skill should NOT false-flag Hyrri's Draw
+    const bowXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true">
+          <Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/>
+          <Gem nameSpec="Hyrri's Draw" gemId="Metadata/Items/Gems/SupportGemHyrrisDraw" level="20" quality="0" enabled="true"/>
+        </Skill>
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Storm Bow
+Dualstring Bow
+Quality: +20%
+Implicits: 0</Item>
+        <ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="400000"/>
+      <PlayerStat stat="TotalEHP" value="35000"/>
+      <PlayerStat stat="Life" value="3500"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+    const bowAudit = auditPobBuild(parsePobBuild(bowXml));
+    expect(bowAudit.bottlenecks.some((b) => /Hyrri's Draw/i.test(b.issue))).toBe(false);
+  });
+
+  it("warns on thin elemental overcap (< +15% vs -30% Exposure) only when overcap stats exist, suggests reallocating wasted runes, and checks Ignite/Shock charms", () => {
+    const mkXml = (overcapStats: string, extraItems = "", extraSkills = "") => `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true"><Gem nameSpec="Eviscerate" level="20" quality="20" enabled="true"/></Skill>
+        ${extraSkills}
+      </Skills>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: UNIQUE
+Morior Invictus
+Grand Regalia
+Quality: +20%
+Sockets: S
+Rune: Perfect Glacial Rune
+Implicits: 0</Item>
+        <Item id="2">Rarity: UNIQUE
+Mageblood
+Utility Belt
+Charm Slots: 3
+Implicits: 0
+Legacy of Jade
+Legacy of Silver</Item>
+        <Item id="3">Rarity: UNIQUE
+Rite of Passage
+Golden Charm
+Implicits: 0</Item>
+        ${extraItems}
+        <ItemSet id="1">
+          <Slot name="Body Armour" itemId="1"/>
+          <Slot name="Belt" itemId="2"/>
+          <Slot name="Charm 1" itemId="3"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="500000"/>
+      <PlayerStat stat="TotalEHP" value="30000"/>
+      <PlayerStat stat="Life" value="3600"/>
+      <PlayerStat stat="Armour" value="7415"/>
+      <PlayerStat stat="FireResist" value="76"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+      ${overcapStats}
+    </PathOfBuilding2>`;
+
+    // Without overcap stats -> NO false thin-overcap warning
+    const noOvercap = auditPobBuild(parsePobBuild(mkXml("")));
+    expect(noOvercap.bottlenecks.some((b) => /Thin elemental overcap/i.test(b.issue))).toBe(false);
+    // Missing Ignite + Shock charms still caught
+    expect(noOvercap.bottlenecks.some((b) => /Missing elemental ailment charm.*Dousing Charm.*Grounding Charm/i.test(b.issue))).toBe(true);
+
+    // With thin Fire (+7%) & Lightning (+4%) and excess Cold (+17%) -> warns & calls out Glacial Rune
+    const thinAudit = auditPobBuild(
+      parsePobBuild(
+        mkXml(
+          `<PlayerStat stat="FireResistOverCap" value="7"/>
+           <PlayerStat stat="ColdResistOverCap" value="17"/>
+           <PlayerStat stat="LightningResistOverCap" value="4"/>`,
+          `<Item id="4">Rarity: RARE
+Test Gloves
+Steel Gauntlets
+Quality: +20%
+Implicits: 0
+40% of Armour also applies to Elemental Damage</Item>`,
+          `<Skill enabled="true">
+             <Gem nameSpec="Time of Need" level="20" quality="20" enabled="true"/>
+             <Gem nameSpec="Second Wind II" gemId="Metadata/Items/Gems/SupportGemSecondWindII" level="20" quality="0" enabled="true"/>
+           </Skill>`,
+        ).replace('<Slot name="Charm 1" itemId="3"/>', '<Slot name="Charm 1" itemId="3"/><Slot name="Gloves" itemId="4"/>'),
+      ),
+    );
+    const overcapB = thinAudit.bottlenecks.find((b) => /Thin elemental overcap/i.test(b.issue));
+    expect(overcapB).toBeDefined();
+    expect(overcapB!.issue).toMatch(/Fire \+7% overcap -> 53%.*Lightning \+4% overcap -> 49%/i);
+    expect(overcapB!.fix).toMatch(/Perfect Glacial Rune.*Cold already \+17% overcapped/i);
+
+    // Low Armour with Armour-to-Ele + Mageblood missing Legacy of Granite
+    expect(
+      thinAudit.bottlenecks.some((b) => /Low Armour \(7,415\).*Armour also applies to Elemental.*Mageblood lacks Legacy of Granite/i.test(b.issue)),
+    ).toBe(true);
+
+    // Time of Need + Second Wind note
+    expect(
+      thinAudit.gear_summary.notable_interactions.some((n) => /Time of Need has Second Wind.*Cooldown Recovery II/i.test(n)),
+    ).toBe(true);
+  });
+
+  it("flags dead Satiated / Blood Ground notables (Sanguine Rite, Vampiric Embrace) without Blood Pool / Bat Idol", () => {
+    const mkXml = (extraItem = "") => `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92" mainSocketGroup="1"/>
+      <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="61197,49467"/></Tree>
+      <Items activeItemSet="1">
+        ${extraItem}
+        <ItemSet id="1">${extraItem ? '<Slot name="Weapon 1" itemId="1"/>' : ""}</ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="500000"/>
+      <PlayerStat stat="TotalEHP" value="30000"/>
+      <PlayerStat stat="Life" value="3600"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const deadAudit = auditPobBuild(parsePobBuild(mkXml("")));
+    expect(deadAudit.bottlenecks.some((b) => /Dead Satiated.*Sanguine Rite, Vampiric Embrace/i.test(b.issue))).toBe(true);
+
+    const aliveAudit = auditPobBuild(
+      parsePobBuild(
+        mkXml(`<Item id="1">Rarity: RARE
+Loath Fang
+Vaal Greatsword
+Quality: +20%
+Implicits: 0
+Grants Skill: Level 18 Blood Pool</Item>`),
+      ),
+    );
+    expect(aliveAudit.bottlenecks.some((b) => /Dead Satiated/i.test(b.issue))).toBe(false);
+  });
+});

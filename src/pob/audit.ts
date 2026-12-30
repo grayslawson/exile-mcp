@@ -684,21 +684,21 @@ function resolveResistanceStat(
   baseKey: string,
   overCapKey: string,
   totalKey: string,
-): { capped: number; overcap: number; uncapped: number } {
+): { capped: number; overcap: number; uncapped: number; hasOvercapData: boolean } {
   const capped = pickStat(s, baseKey);
   const hasOver = typeof s[overCapKey] === "number" && Number.isFinite(s[overCapKey]);
   const hasTotal = typeof s[totalKey] === "number" && Number.isFinite(s[totalKey]);
   if (hasOver) {
     const overcap = Math.max(0, s[overCapKey]!);
     const uncapped = hasTotal ? Math.max(capped + overcap, s[totalKey]!) : capped + overcap;
-    return { capped, overcap, uncapped };
+    return { capped, overcap, uncapped, hasOvercapData: true };
   }
   if (hasTotal) {
     const uncapped = s[totalKey]!;
     const overcap = Math.max(0, uncapped - capped);
-    return { capped, overcap, uncapped };
+    return { capped, overcap, uncapped, hasOvercapData: true };
   }
-  return { capped, overcap: 0, uncapped: capped };
+  return { capped, overcap: 0, uncapped: capped, hasOvercapData: false };
 }
 
 const CHARGE_CONFIG_KEYS = ["usePowerCharges", "useFrenzyCharges", "useEnduranceCharges"] as const;
@@ -2527,20 +2527,269 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
       "Cheap guaranteed DPS upgrade on martial weapons.",
     );
   }
-  const zeroQualArmour = build.items.filter(
-    (i) =>
-      !i.isSwap &&
-      !i.corrupted &&
-      i.quality === 0 &&
-      (/^(?:Body Armour|Helmet|Gloves|Boots)$/i.test(i.slot) ||
-        (/\b(?:shield|targe|buckler)\b/i.test(i.base) && (i.slot === activeWeapon2?.slot || !i.isSwap))),
-  );
+  const zeroQualArmour = build.items.filter((i) => {
+    if (i.corrupted || i.quality !== 0) return false;
+    if (/\b(?:shield|targe|buckler)\b/i.test(i.base)) return true;
+    return !i.isSwap && /^(?:Body Armour|Helmet|Gloves|Boots)$/i.test(i.slot);
+  });
   if (zeroQualArmour.length > 0 && build.level >= 65) {
     pushBottleneck(
       "defence",
-      `0% quality on ${zeroQualArmour.length} defensive gear piece(s): ${zeroQualArmour.map((a) => `${a.name} (${a.slot})`).join(", ")}`,
+      `0% quality on ${zeroQualArmour.length} defensive gear piece(s): ${zeroQualArmour.map((a) => `${a.name} (${a.slot}${isSwapItem(a) ? ", swap" : ""})`).join(", ")}`,
       "Apply Armourer's Scraps to reach 20% quality (multiplicative local Armour/Evasion/ES/Runic Ward scaling in PoE2).",
       "Cheap guaranteed defence upgrade on shields and armour pieces.",
+    );
+  }
+
+  // 8g. Exposure (-30% in PoE2 1.0) thin elemental overcap (< +15% Fire/Cold/Light overcap)
+  const thinOvercaps: Array<{ label: string; overcap: number; capped: number; postExp: number; dmgMult: number }> = [];
+  const excessOvercapRunes: string[] = [];
+  const eleResCheckList: ReadonlyArray<{
+    key: "fire" | "cold" | "lightning";
+    label: string;
+    info: { capped: number; overcap: number; uncapped: number; hasOvercapData: boolean };
+    runeRe: RegExp;
+  }> = [
+    { key: "fire", label: "Fire", info: fireResInfo, runeRe: /desert\s+rune/i },
+    { key: "cold", label: "Cold", info: coldResInfo, runeRe: /glacial\s+rune/i },
+    { key: "lightning", label: "Lightning", info: lightResInfo, runeRe: /storm\s+rune/i },
+  ];
+  for (const el of eleResCheckList) {
+    if (ignoredResSet.has(el.key) || !el.info.hasOvercapData || el.info.capped < 75) continue;
+    if (el.info.overcap < 15) {
+      const postExp = Math.max(0, Math.round(el.info.capped + el.info.overcap - 30));
+      const baseTaken = Math.max(1, 100 - el.info.capped);
+      const dmgMult = Math.round(((100 - postExp) / baseTaken) * 100) / 100;
+      thinOvercaps.push({
+        label: el.label,
+        overcap: Math.round(el.info.overcap),
+        capped: Math.round(el.info.capped),
+        postExp,
+        dmgMult,
+      });
+    } else if (el.info.overcap >= 15) {
+      const wastedOn = activeGear.find((i) => (i.runes ?? []).some((r) => el.runeRe.test(r)));
+      if (wastedOn) {
+        const matchedRune = (wastedOn.runes ?? []).find((r) => el.runeRe.test(r))!;
+        excessOvercapRunes.push(`${matchedRune} in ${wastedOn.name} (${el.label} already +${Math.round(el.info.overcap)}% overcapped)`);
+      }
+    }
+  }
+  if (thinOvercaps.length > 0 && build.level >= 75) {
+    const desc = thinOvercaps
+      .map((t) => `${t.label} +${t.overcap}% overcap -> ${t.postExp}% under -30% Exposure (${t.dmgMult}x damage taken)`)
+      .join("; ");
+    const runeSwapHint =
+      excessOvercapRunes.length > 0
+        ? ` Reallocate wasted overcap rune(s): ${excessOvercapRunes.join("; ")}.`
+        : "";
+    pushBottleneck(
+      "defence",
+      `Thin elemental overcap vs PoE2 1.0 -30% Exposure: ${desc}`,
+      `Target at least +15% to +30% elemental overcap on Fire/Cold/Lightning (via gear suffixes, Runes, or corrupted jewel enchants).${runeSwapHint}`,
+      "PoE2 1.0 Exposure applies -30% resistance, doubling elemental damage taken when overcap is thin.",
+    );
+  }
+
+  // 8h. Missing Ignite / Shock ailment Charm check (and Time of Need cleanse context)
+  const equippedCharmItems = build.items.filter((i) => !i.isSwap && /^Charm\s+\d+$/i.test(i.slot));
+  const activeBeltForCharms = build.items.find((i) => !i.isSwap && i.slot === "Belt");
+  const beltCharmMatch = activeBeltForCharms
+    ? collectItemModText(activeBeltForCharms).match(/Has\s+(\d+)\s+Charm\s+Slots?/i) ??
+      collectItemModText(activeBeltForCharms).match(/Charm\s+Slots:\s*(\d+)/i)
+    : null;
+  const knownCharmCap = beltCharmMatch ? Number(beltCharmMatch[1]) : 0;
+  const hasTimeOfNeed = build.skillGroups.some(
+    (g) => g.enabled && g.gems.some((gm) => gm.enabled && !gm.isSupport && /^time\s+of\s+need$/i.test(gm.name.trim())),
+  );
+  if (build.level >= 75 && (equippedCharmItems.length > 0 || knownCharmCap > 0)) {
+    const hasIgniteCharm = equippedCharmItems.some((ch) =>
+      /\bdousing\s+charm\b|\bwhen\s+you\s+become\s+ignited\b/i.test(`${ch.name} ${ch.base} ${collectItemModText(ch)}`),
+    );
+    const hasShockCharm = equippedCharmItems.some((ch) =>
+      /\bgrounding\s+charm\b|\bthe\s+black\s+cat\b|\bwhen\s+you\s+become\s+shocked\b/i.test(
+        `${ch.name} ${ch.base} ${collectItemModText(ch)}`,
+      ),
+    );
+    const missingAilmentCharms: string[] = [];
+    if (!hasIgniteCharm) missingAilmentCharms.push("Ignite (Dousing Charm)");
+    if (!hasShockCharm) missingAilmentCharms.push("Shock (Grounding Charm / The Black Cat)");
+    if (missingAilmentCharms.length > 0 && (missingAilmentCharms.length === 2 || !hasTimeOfNeed)) {
+      pushBottleneck(
+        "defence",
+        `Missing elemental ailment charm coverage: ${missingAilmentCharms.join(", ")}${hasTimeOfNeed ? " (Time of Need active, verify cleanse cadence)" : " (no Time of Need cleanse active)"}`,
+        `Equip ${missingAilmentCharms.join(" and ")}${hasTimeOfNeed ? "" : ", and consider Time of Need + Cooldown Recovery II for periodic Ignite/Shock/Curse cleansing"}.`,
+        "Ignite DoTs and Shock damage amplification are primary causes of rapid T15+ deaths.",
+      );
+    }
+  }
+
+  // 8i. Cradle of Blood (No Mana Recovery) zeroing out Karui Artefacts Mana-Flask Guard
+  const cradleOfBloodItem = activeGear.find(
+    (i) =>
+      /cradle\s+of\s+blood/i.test(`${i.name} ${i.base}`) ||
+      (/^Flask\s+\d+$/i.test(i.slot) && /\bno\s+mana\s+recovery\b/i.test(collectItemModText(i))),
+  );
+  const allTreeNodes = [...tree.ascendancy_notables, ...tree.notables, ...tree.keystones];
+  const hasKaruiArtefacts =
+    allTreeNodes.some((n) => n.id === 49874 || /^karui\s+artefacts$/i.test(n.name.trim())) ||
+    activeGear.some((i) => /\bkarui\s+artefacts\b/i.test(collectItemModText(i)));
+  if (cradleOfBloodItem && hasKaruiArtefacts) {
+    const msg =
+      "Cradle of Blood (\"No Mana Recovery\") zeroes out Karui Artefacts' Mana-Flask Guard — Karui Artefacts grants Guard equal to 100% of Mana Flask recovery for 4s, so you receive 0 Guard.";
+    notable_interactions.push(msg);
+    pushBottleneck(
+      "sustain",
+      msg,
+      "Swap Cradle of Blood for a real Mana Flask (e.g. Uhtred's Chalice if you have Runic Ward) to restore Karui Artefacts Guard, or spec out of Karui Artefacts.",
+      "Reclaims up to 1,000+ temporary Guard buffer against elemental and physical bursts.",
+    );
+  }
+  const hasGreatwolfWillpower = activeGear.some((i) =>
+    (i.runes ?? []).some((r) => /greatwolf'?s\s+rune\s+of\s+willpower/i.test(r)),
+  );
+  if (cradleOfBloodItem && hasGreatwolfWillpower) {
+    notable_interactions.push(
+      "Cradle of Blood disables Mana Recovery while The Greatwolf's Rune of Willpower (15% Mind over Matter) drains Mana on hits — confirm Mana Leech covers sustained MoM drain in maps.",
+    );
+  }
+
+  // 8j. High Life-cost/sec (Eviscerate / Atalui's Bloodletting / Lifetap) vs LifeLeechGainRate + Abundance warning
+  const lifeCostRaw = pickStat(s, "LifeCost");
+  const speedRaw = pickStat(s, "Speed");
+  const lifeCostPerSec =
+    pickStat(s, "LifePerSecondCost") > 0
+      ? pickStat(s, "LifePerSecondCost")
+      : lifeCostRaw > 0 && speedRaw > 0
+        ? lifeCostRaw * speedRaw
+        : 0;
+  const lifeLeechRate = pickStat(s, "LifeLeechGainRate");
+  const lifeRegenRate = Math.max(0, pickStat(s, "LifeRegenRecovery"));
+  const hasAtaluisBloodletting = enabledGems.some((gm) => /atalui'?s\s+bloodletting/i.test(gm.name));
+  const hasAbundance =
+    allTreeNodes.some((n) => /^abundance$/i.test(n.name.trim())) ||
+    activeGear.some((i) => /\babundance\b/i.test(collectItemModText(i))) ||
+    customMods.some((line) => /\babundance\b/i.test(line));
+  if (hasAbundance) {
+    const swapNote =
+      hasWeaponSetPassives || weapon_swap_items.length > 0
+        ? " Known PoE2 1.0 issue: weapon swaps (WS1/WS2/WS3) reset Abundance overflow Life."
+        : "";
+    notable_interactions.push(
+      `Abundance applies -80% less Life Leech at Full Life.${swapNote} Consider Restraint (prevents up to 50% of hit damage based on Rage) if overflow Life drops during swaps.`,
+    );
+  }
+  if (!is_ci && lifeCostPerSec > 0) {
+    const roundedCost = Math.round(lifeCostPerSec);
+    const roundedLeech = Math.round(lifeLeechRate);
+    const roundedRegen = Math.round(lifeRegenRate);
+    const lifeSharePct = life > 0 ? Math.round((lifeCostPerSec / life) * 100) : 0;
+    const ataluisTag = hasAtaluisBloodletting ? " (Atalui's Bloodletting)" : "";
+    const abundanceTag = hasAbundance
+      ? ` Abundance slashes Full-Life leech by -80% (to ~${Math.round(lifeLeechRate * 0.2)}/s) and resets overflow on weapon swap.`
+      : "";
+    if (lifeLeechRate <= 0 && (hasAtaluisBloodletting || (life > 0 && lifeCostPerSec >= life * 0.25)) && lifeCostPerSec > lifeRegenRate * 1.15) {
+      pushBottleneck(
+        "sustain",
+        `High Life cost/sec (${roundedCost}/s${lifeSharePct > 0 ? `, ${lifeSharePct}% of max Life/s` : ""})${ataluisTag} with 0 Life Leech (LifeLeechGainRate: 0, regen ${roundedRegen}/s)`,
+        `Socket Life Leech III (Overleech) on your main/clearing skill or equip a Vampiric Sand Disks weapon so Life cost is actively sustained.${abundanceTag}`,
+        "Prevents self-draining into one-shot range during sustained casts.",
+      );
+    } else if (lifeLeechRate > 0 && roundedCost >= 300 && lifeCostPerSec > (lifeLeechRate + lifeRegenRate) * 1.5) {
+      pushBottleneck(
+        "sustain",
+        `Life-cost/sec outpaces recovery: ${roundedCost}/s cost${ataluisTag} vs ${roundedLeech}/s Life Leech + ${roundedRegen}/s regen${hasAbundance ? " (Abundance -80% at Full Life)" : ""}`,
+        `Add Life Leech III (Overleech), drop Lifetap from utility/movement skills, or raise max Life to reduce % Life cost.${abundanceTag}`,
+        "Closes the self-damage sustain deficit on extended boss and pack fights.",
+      );
+    }
+  }
+
+  // 8k. Lifetap on movement/setup skills (e.g. Engage) without Life Leech III on build
+  const hasLifeLeechIII = enabledGems.some((gm) => gm.isSupport && /^life\s+leech\s+iii$/i.test(stripSupportSuffix(gm.name)));
+  const lifetapUtilityGroups = build.skillGroups.filter(
+    (g) =>
+      g.enabled &&
+      g.gems.some((gm) => gm.enabled && !gm.isSupport && /^(?:engage|shield\s+charge|leap\s+slam|shroud|blink|whirling\s+blade)$/i.test(gm.name.trim())) &&
+      g.gems.some((gm) => gm.enabled && gm.isSupport && /^lifetap$/i.test(stripSupportSuffix(gm.name))),
+  );
+  if (lifetapUtilityGroups.length > 0 && !hasLifeLeechIII) {
+    notable_interactions.push(
+      `Lifetap is linked to movement/setup skill(s) (${lifetapUtilityGroups.map((g) => g.gems.find((gm) => !gm.isSupport)?.name ?? g.label).join(", ")}) with no Life Leech III on the build — swap to Reprieve or utility to stop extra Life drain.`,
+    );
+  }
+
+  // 8l. Hyrri's Draw (Bow-only Lineage support) socketed on non-Bow skills
+  const hasAnyBowEquipped = build.items.some((i) => /\bbow\b/i.test(i.base) && !/\bcrossbow\b/i.test(i.base));
+  const BOW_SKILL_RE =
+    /\b(?:bow|arrow|shot|snipe|barrage|spiral volley|toxic domain|rain of arrows|tornado shot|gas arrow|escape shot|freezing salvo)\b/i;
+  for (const g of build.skillGroups) {
+    if (!g.enabled) continue;
+    const hasHyrrisDraw = g.gems.some((gm) => gm.enabled && gm.isSupport && /^hyrri'?s\s+draw$/i.test(stripSupportSuffix(gm.name)));
+    if (!hasHyrrisDraw) continue;
+    const activeName = g.gems.find((gm) => gm.enabled && !gm.isSupport)?.name ?? g.label;
+    if (!BOW_SKILL_RE.test(activeName) && (!hasAnyBowEquipped || /\b(?:shock\s+and\s+awe|eviscerate|sandblast|cleave|slam|strike|engage|whirlwind|cyclone)\b/i.test(activeName))) {
+      const msg = `Hyrri's Draw (Bow-only Lineage Support) is socketed on non-Bow skill "${activeName}" — verify in-game whether it applies.`;
+      notable_interactions.push(msg);
+      pushBottleneck(
+        "offence",
+        msg,
+        `Replace Hyrri's Draw in "${activeName}" with a legal non-Bow support (it only supports Bow Attacks in PoE2 1.0).`,
+        "Reclaims a wasted Lineage support slot (1 copy per character cap).",
+      );
+    }
+  }
+
+  // 8m. Low Armour while scaling "Armour also applies to Elemental Damage" (e.g. Iron Reflexes dropped without Legacy of Granite)
+  const hasArmourToEle =
+    allTreeNodes.some((n) => n.stats.some((st) => /armour\s+(?:also\s+)?applies\s+to\s+elemental/i.test(st))) ||
+    activeGear.some((i) => /armour\s+(?:also\s+)?applies\s+to\s+elemental/i.test(collectItemModText(i)));
+  const hasIronReflexes = allTreeNodes.some((n) => n.id === 28492 || /^iron\s+reflexes$/i.test(n.name.trim()));
+  const mbItem = activeGear.find((i) => /\bmageblood\b/i.test(i.name));
+  const mbHasGranite = Boolean(mbItem && /legacy\s+of\s+granite/i.test(collectItemModText(mbItem)));
+  if (build.level >= 80 && hasArmourToEle && armour > 0 && armour < 12000 && !hasIronReflexes) {
+    const mbNote = mbItem && !mbHasGranite ? " (your Mageblood lacks Legacy of Granite — never Divine a Mageblood)" : "";
+    pushBottleneck(
+      "defence",
+      `Low Armour (${Math.round(armour).toLocaleString()}) while scaling "Armour also applies to Elemental Damage"${mbNote}`,
+      "Re-allocate Iron Reflexes (or reach 20k–30k+ Armour via Granite/Armour scaling) so Armour-to-Elemental mitigation protects against Fire/Cold/Lightning bursts.",
+      "Dropping below 12k Armour cuts both Physical and Elemental hit mitigation sharply.",
+    );
+  }
+
+  // 8n. Dead Satiated / Blood Ground notables (Sanguine Rite, Vampiric Embrace) without Blood Pool / Blood Ground / Bat Idol
+  const deadSatiatedNodes = allTreeNodes
+    .filter((n) => n.id === 61197 || n.id === 49467 || /^(?:sanguine\s+rite|vampiric\s+embrace)$/i.test(n.name.trim()))
+    .map((n) => n.name);
+  if (deadSatiatedNodes.length > 0) {
+    const hasBloodGroundSource =
+      build.skillGroups.some(
+        (g) => g.enabled && g.gems.some((gm) => gm.enabled && /\bblood\s+pool\b/i.test(gm.name)),
+      ) ||
+      build.items.some((i) =>
+        /\b(?:blood\s+pool|blood\s+ground|bat\s+idol)\b/i.test(`${i.name} ${i.base} ${(i.runes ?? []).join(" ")} ${collectItemModText(i)}`),
+      );
+    if (!hasBloodGroundSource) {
+      pushBottleneck(
+        "utility",
+        `Dead Satiated / Blood Ground passive(s) without a Blood Ground source: ${deadSatiatedNodes.join(", ")}`,
+        `Refund ${deadSatiatedNodes.join(" and ")} (or equip a Blood Pool weapon / Bat Idol source) — Satiated grants zero benefit without Blood Ground.`,
+        "Reclaims passive points for Life, attributes, or active mitigation.",
+      );
+    }
+  }
+
+  // 8o. Time of Need + Second Wind cooldown penalty note
+  const timeOfNeedSecondWind = build.skillGroups.find(
+    (g) =>
+      g.enabled &&
+      g.gems.some((gm) => gm.enabled && !gm.isSupport && /^time\s+of\s+need$/i.test(gm.name.trim())) &&
+      g.gems.some((gm) => gm.enabled && gm.isSupport && /^second\s+wind(?:\s+(?:i|ii|iii))?$/i.test(stripSupportSuffix(gm.name))) &&
+      !g.gems.some((gm) => gm.enabled && gm.isSupport && /^cooldown\s+recovery(?:\s+(?:i|ii|iii))?$/i.test(stripSupportSuffix(gm.name))),
+  );
+  if (timeOfNeedSecondWind) {
+    notable_interactions.push(
+      "Time of Need has Second Wind socketed without Cooldown Recovery II — Second Wind reduces cooldown recovery speed and slows Time of Need's periodic heal and Ignite/Shock/Curse cleanse.",
     );
   }
   const emptyRuneSocketItems = build.items.filter((i) => {
