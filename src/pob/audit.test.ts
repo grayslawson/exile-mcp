@@ -13,9 +13,11 @@ import {
   GIANTS_BLOOD_NODE_ID,
   hasGiantsBloodKeystone,
   isGiantsBloodOneHandableBase,
+  isRecognizedPoe2Class,
 } from "./audit.js";
 import { escapeQuotedGtInXmlTags, parsePobBuild } from "./parser.js";
 import { analyzeBuildPatchImpact } from "./patchImpact.js";
+import { POE2_REMOVED_RUNES } from "./runes.js";
 
 describe("poe2_pob_audit summary_table", () => {
   it("reports raw vs sustainable values from PlayerStat, null deflect when absent", () => {
@@ -1531,5 +1533,32 @@ Implicits: 0
     </PathOfBuilding2>`;
     const audit = await auditPobBuildWithEngine(xml, { env: { POB_ENGINE_URL: "", EXILE_MCP_POB_SRC: "" } });
     expect(audit.not_counted?.dropped_items).toEqual([{ slot: "Gloves", item_id: 42 }]);
+  });
+
+  it("flags every rune in POE2_REMOVED_RUNES (preserving removed_vision_rune_1_0) and rejects stale classes", () => {
+    const baseXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="90"/>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Test Helm
+Kamasan Tiara
+Implicits: 0</Item>
+        <ItemSet id="1"><Slot name="Helmet" itemId="1"/></ItemSet>
+      </Items>
+    </PathOfBuilding2>`;
+    for (const removed of POE2_REMOVED_RUNES) {
+      const parsed = parsePobBuild(baseXml);
+      parsed.items[0]!.runes = [removed];
+      const notes = auditPobBuild(parsed).migration_notes ?? [];
+      if (removed.toLowerCase() === "vision rune") {
+        expect(notes.some((n) => n.flag === "removed_vision_rune_1_0")).toBe(true);
+      } else {
+        expect(notes.some((n) => n.flag === "removed_rune_1_0" && n.reason.includes(removed)), removed).toBe(true);
+      }
+    }
+    expect(isRecognizedPoe2Class("Duelist", "Gladiator")).toBe(false);
+    expect(isRecognizedPoe2Class("Shadow", "Saboteur")).toBe(false);
+    expect(isRecognizedPoe2Class("Mercenary", "Witch Hunter")).toBe(false);
+    expect(isRecognizedPoe2Class("Mercenary", "Witchhunter")).toBe(true);
   });
 });

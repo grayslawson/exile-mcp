@@ -1,6 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { searchIndexedBuilds } from "../data/builds.js";
+import {
+  countEntityPatternHits,
+  POE2_ASCENDANCY_SPECS,
+  POE2_CLASSES_AND_ASCENDANCIES,
+  POE2_SKILL_SPECS,
+} from "../data/metaEntities.js";
 import { resolveUserAgent } from "../net/userAgent.js";
 import {
   DEFAULT_POE2_LEAGUE,
@@ -1483,89 +1489,8 @@ export interface TranscriptScanSummary {
   cooccurrences: TranscriptCooccurrence[];
 }
 
-const POE2_ASCENDANCIES: ReadonlyArray<{ name: string; patterns: RegExp[]; isBaseClass?: boolean }> = [
-  { name: "Infiltrator", patterns: [/\binfiltrator\b/gi] },
-  { name: "Assassin", patterns: [/\bassassin\b/gi] },
-  { name: "Shadow", patterns: [/\bshadow\b/gi], isBaseClass: true },
-  { name: "Knight", patterns: [/\bknight\b/gi] },
-  { name: "Master at Arms", patterns: [/\bmaster[-\s]+at[-\s]+arms\b/gi] },
-  { name: "Duelist", patterns: [/\bduelist\b/gi], isBaseClass: true },
-  { name: "Stormweaver", patterns: [/\bstorm\s?weaver\b/gi] },
-  { name: "Chronomancer", patterns: [/\bchronomancer\b/gi] },
-  { name: "Disciple of Varashta", patterns: [/\bdisciple of varashta\b/gi, /\bvarashta\b/gi] },
-  { name: "Deadeye", patterns: [/\bdead\s?eye\b/gi] },
-  { name: "Pathfinder", patterns: [/\bpathfinder\b/gi] },
-  { name: "Amazon", patterns: [/\bamazon\b/gi] },
-  { name: "Ritualist", patterns: [/\britualist\b/gi] },
-  { name: "Infernalist", patterns: [/\binfernalist\b/gi] },
-  { name: "Blood Mage", patterns: [/\bblood\s?mage\b/gi] },
-  { name: "Lich", patterns: [/\blich\b/gi] },
-  { name: "Smith of Kitava", patterns: [/\bsmith of kitava\b/gi, /\bkitava\b/gi] },
-  { name: "Titan", patterns: [/\btitan\b/gi] },
-  { name: "Warbringer", patterns: [/\bwarbringer\b/gi] },
-  { name: "Invoker", patterns: [/\binvoker\b/gi] },
-  { name: "Acolyte of Chayula", patterns: [/\bacolyte of chayula\b/gi, /\bchayula\b/gi] },
-  { name: "Martial Artist", patterns: [/\bmartial artist\b/gi] },
-  { name: "Gemling Legionnaire", patterns: [/\bgemling(?: legionnaire)?\b/gi] },
-  { name: "Tactician", patterns: [/\btactician\b/gi] },
-  { name: "Witchhunter", patterns: [/\bwitch\s?hunter\b/gi] },
-  { name: "Shaman", patterns: [/\bshaman\b/gi] },
-  { name: "Oracle", patterns: [/\boracle\b/gi] },
-];
-
-const SHADOW_SPECIFIC = new Set(["Infiltrator", "Assassin"]);
-const DUELIST_SPECIFIC = new Set(["Knight", "Master at Arms"]);
-
-const SKILL_SPECS: ReadonlyArray<{ name: string; patterns: RegExp[] }> = [
-  { name: "Freezing Trap", patterns: [/\bfreez(?:ing|e)\s+traps?\b/gi] },
-  { name: "Concussive Trap", patterns: [/\b(?:concussive|console)\s+traps?\b/gi] },
-  { name: "Cluster Trap", patterns: [/\bcluster\s+traps?\b/gi] },
-  { name: "Electrocution Trap", patterns: [/\belectrocut(?:ion|ing)\s+traps?\b/gi] },
-  { name: "Null Trap", patterns: [/\bnull\s+traps?\b/gi] },
-  { name: "Blade of Night", patterns: [/\bblade of night\b/gi] },
-  { name: "Blade Vortex", patterns: [/\bblade\s+vortex\b/gi] },
-  { name: "Ethereal Knives", patterns: [/\bethereal\s+knives\b/gi] },
-  { name: "Whirling Blades", patterns: [/\bwhirling\s+blades\b/gi] },
-  { name: "Eviscerate", patterns: [/\beviscerate\b/gi] },
-  { name: "Engage", patterns: [/\bengage\b/gi] },
-  { name: "Sandblast", patterns: [/\bsandblast\b/gi] },
-  { name: "Cyclone", patterns: [/\bcyclone\b/gi] },
-  { name: "Shockburst Shards", patterns: [/\bshockburst\s+shards?\b/gi] },
-  { name: "Galvanic Rounds", patterns: [/\bgalvanic\s+rounds?\b/gi] },
-  { name: "Molten Forge", patterns: [/\bmolten\s+forge\b/gi] },
-  { name: "Blood Rage", patterns: [/\bblood\s+rage\b/gi] },
-  { name: "Soul Extraction", patterns: [/\bsoul\s+extraction\b/gi] },
-  { name: "Spirits of Solerai", patterns: [/\bspirits of solerai\b/gi] },
-  { name: "Spark", patterns: [/\bspark\b/gi] },
-  { name: "Arc", patterns: [/\barc\b/gi] },
-  { name: "Lightning Arrow", patterns: [/\blightning\s+arrows?\b/gi] },
-  { name: "Ice Shot", patterns: [/\bice\s+shot\b/gi] },
-  { name: "Gas Arrow", patterns: [/\bgas\s+arrows?\b/gi] },
-  { name: "Explosive Shot", patterns: [/\bexplosive\s+shot\b/gi] },
-  { name: "Essence Drain", patterns: [/\bessence\s+drain\b/gi] },
-  { name: "Contagion", patterns: [/\bcontagion\b/gi] },
-  { name: "Raise Spectre", patterns: [/\braise\s+spect(?:re|er)s?\b/gi, /\bspect(?:re|er)s?\b/gi] },
-  { name: "Minions", patterns: [/\bminion\s+(?:army|builds?)\b/gi, /\bminions?\b/gi] },
-  { name: "Rolling Slam", patterns: [/\brolling\s+slam\b/gi] },
-  { name: "Hammer of the Gods", patterns: [/\bhammer of the gods\b/gi] },
-  { name: "Tempest Flurry", patterns: [/\btempest\s+flurry\b/gi] },
-  { name: "Ice Strike", patterns: [/\bice\s+strike\b/gi] },
-  { name: "Viper Strike", patterns: [/\bviper\s+strike\b/gi] },
-  { name: "Tornado", patterns: [/\btornado(?:es|s)?\b/gi] },
-  { name: "Apocalypse", patterns: [/\bapocalypse\b/gi] },
-  { name: "Fireball", patterns: [/\bfire\s?balls?\b/gi] },
-  { name: "Comet", patterns: [/\bcomet\b/gi] },
-  { name: "Ball Lightning", patterns: [/\bball\s+lightning\b/gi] },
-  { name: "Poisonous Concoction", patterns: [/\bpoisonous\s+concoction\b/gi] },
-  { name: "Twister", patterns: [/\btwisters?\b/gi] },
-  { name: "Falling Thunder", patterns: [/\bfalling\s+thunder\b/gi] },
-  { name: "Flameblast", patterns: [/\bflame\s?blast\b/gi] },
-  { name: "Oil Grenade", patterns: [/\boil\s+grenades?\b/gi] },
-  { name: "Frost Bomb", patterns: [/\bfrost\s+bomb\b/gi] },
-  { name: "Detonate Dead", patterns: [/\bdetonate\s+dead\b/gi] },
-  { name: "Shockwave Totem", patterns: [/\bshockwave\s+totems?\b/gi] },
-  { name: "Shield Wall", patterns: [/\bshield\s+wall\b/gi] },
-];
+const SHADOW_SPECIFIC = new Set(POE2_CLASSES_AND_ASCENDANCIES.Shadow ?? []);
+const DUELIST_SPECIFIC = new Set(POE2_CLASSES_AND_ASCENDANCIES.Duelist ?? []);
 
 const SPECIFIC_BASES: ReadonlyArray<{ name: string; patterns: RegExp[] }> = [
   { name: "Siphoning Wand", patterns: [/\bsiphoning\s+wands?\b/gi] },
@@ -1737,17 +1662,17 @@ function parseTranscriptText(raw: string, filename: string): ParsedTranscript | 
 
   const isLong = body.length >= 3000;
 
-  const ascScored = POE2_ASCENDANCIES.map((spec) => {
-    const titleHits = countPatternHits(spec.patterns, title);
-    const bodyHits = countPatternHits(spec.patterns, body);
+  const ascScored = POE2_ASCENDANCY_SPECS.map((spec) => {
+    const titleHits = countEntityPatternHits(spec.patterns, title);
+    const bodyHits = countEntityPatternHits(spec.patterns, body);
     return { name: spec.name, titleHits, bodyHits, score: titleHits * 5 + bodyHits };
   }).filter((r) => (isLong ? r.titleHits > 0 || r.bodyHits >= 2 : r.score > 0));
   ascScored.sort((a, b) => b.score - a.score);
   const ascendancies = ascScored.slice(0, 4).map((r) => r.name);
 
-  const skillScored = SKILL_SPECS.map((spec) => {
-    const titleHits = countPatternHits(spec.patterns, title);
-    const bodyHits = countPatternHits(spec.patterns, body);
+  const skillScored = POE2_SKILL_SPECS.map((spec) => {
+    const titleHits = countEntityPatternHits(spec.patterns, title);
+    const bodyHits = countEntityPatternHits(spec.patterns, body);
     return { name: spec.name, titleHits, bodyHits, score: titleHits * 5 + bodyHits };
   }).filter((r) => (isLong ? r.titleHits > 0 || r.bodyHits >= 2 : r.score > 0));
   skillScored.sort((a, b) => b.score - a.score);

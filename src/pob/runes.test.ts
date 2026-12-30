@@ -3,7 +3,17 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as engine from "./engine.js";
 import { resolveEngine } from "./engine.js";
-import { canSocketLimitedRune, compareRunes, isRemovedRune, isSocketBoundRune, POE2_REMOVED_RUNES, POE2_RUNES_AND_CORES, solveResistAndAttrGaps } from "./runes.js";
+import {
+  canSocketLimitedRune,
+  compareRunes,
+  isRemovedRune,
+  isSocketBoundRune,
+  matchSocketBoundRune,
+  POE2_REMOVED_RUNES,
+  POE2_RUNES_AND_CORES,
+  SOCKET_BOUND_RUNES,
+  solveResistAndAttrGaps,
+} from "./runes.js";
 import { auditPobBuild } from "./audit.js";
 import { parsePobBuild } from "./parser.js";
 import { loadRunesPack10 } from "../data/gamedata.js";
@@ -498,5 +508,23 @@ All Mage's Legacies have 42% increased effect per duplicate Mage's Legacy you ha
         (n) => /Legacy of Silver/i.test(n) && /30% increased Skill Speed/i.test(n) && /NOT Onslaught/i.test(n) && /Silver Charm/i.test(n),
       ),
     ).toBe(true);
+  });
+
+  it("exposes unified SOCKET_BOUND_RUNES union across runes and invariants", () => {
+    for (const name of [
+      "Astrid's Creativity",
+      "Serle's Triumph",
+      "Aldur's Legacy",
+      "Legacy of Lifesprig Rune",
+      "Legacy of Eyes of the Runefather",
+      "Legacy of Greymake",
+      "Raven-Touched Shard",
+    ]) {
+      expect(SOCKET_BOUND_RUNES.has(name), name).toBe(true);
+      expect(isSocketBoundRune(name), name).toBe(true);
+      expect(matchSocketBoundRune(name), name).toBe(name);
+    }
+    expect(matchSocketBoundRune("Rune: Raven Touched Shard")).toBe("Raven-Touched Shard");
+    expect(matchSocketBoundRune("Astrids Creativity (2 crafted mods)")).toBe("Astrid's Creativity");
   });
 });

@@ -88,13 +88,48 @@ export function canSocketLimitedRune(name: string, alreadySocketedCount: number)
   return alreadySocketedCount < limit;
 }
 
-const STATIC_SOCKET_BOUND_RUNES_LOWER = new Set<string>([
-  "astrid's creativity",
-  "serle's triumph",
-  "aldur's legacy",
-  "legacy of lifesprig rune",
-  "legacy of eyes of the runefather",
+/**
+ * Single source of truth for permanently socket-bound PoE 2 1.0 runes/augments that
+ * can NEVER be replaced or overwritten once inserted into an item socket.
+ */
+export const SOCKET_BOUND_RUNES: ReadonlySet<string> = new Set<string>([
+  "Astrid's Creativity",
+  "Serle's Triumph",
+  "Aldur's Legacy",
+  "Legacy of Lifesprig Rune",
+  "Legacy of Eyes of the Runefather",
+  "Legacy of Greymake",
+  "Raven-Touched Shard",
 ]);
+
+function normalizeSocketBoundKey(name: string): string {
+  return normalizeSocketedRuneName(name)
+    .toLowerCase()
+    .replace(/['’]/g, "'")
+    .replace(/[\s-]+/g, " ")
+    .trim();
+}
+
+const SOCKET_BOUND_RUNES_NORMALIZED = new Map<string, string>(
+  [...SOCKET_BOUND_RUNES].map((canonical) => [normalizeSocketBoundKey(canonical), canonical]),
+);
+
+/**
+ * Returns the canonical socket-bound rune name if `name` matches the unified
+ * `SOCKET_BOUND_RUNES` registry (tolerating missing apostrophes and space/hyphen variants),
+ * otherwise `null`.
+ */
+export function matchSocketBoundRune(name: string): string | null {
+  const clean = normalizeSocketedRuneName(name);
+  if (!clean) return null;
+  const key = normalizeSocketBoundKey(clean);
+  const direct = SOCKET_BOUND_RUNES_NORMALIZED.get(key);
+  if (direct) return direct;
+  // Also tolerate dropped apostrophe (e.g. "Astrids Creativity")
+  return SOCKET_BOUND_RUNES_NORMALIZED.get(key.replace(/'/g, "")) ??
+    [...SOCKET_BOUND_RUNES_NORMALIZED.entries()].find(([k]) => k.replace(/'/g, "") === key.replace(/'/g, ""))?.[1] ??
+    null;
+}
 
 /**
  * True when a rune/augment is permanently socket-bound in PoE2 1.0 and can NEVER be replaced
@@ -103,8 +138,8 @@ const STATIC_SOCKET_BOUND_RUNES_LOWER = new Set<string>([
 export function isSocketBoundRune(name: string, dataPath?: string): boolean {
   const clean = normalizeSocketedRuneName(name);
   if (!clean) return false;
+  if (matchSocketBoundRune(clean) !== null) return true;
   const lower = clean.toLowerCase();
-  if (STATIC_SOCKET_BOUND_RUNES_LOWER.has(lower)) return true;
   if (POE2_RUNES_AND_CORES.some((r) => r.socketBound && r.name.toLowerCase() === lower)) {
     return true;
   }

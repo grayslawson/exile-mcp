@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { importBuild } from "../character/import.js";
 import { loadBasesPack10, loadQuestsPack10 } from "../data/gamedata.js";
+import { POE2_CLASSES_AND_ASCENDANCIES } from "../data/metaEntities.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { EngineError, NoEngineError, pobSetupCommand, resolveEngine, runOp } from "./engine.js";
 import {
@@ -40,7 +41,7 @@ import {
   getJewelSocketLandmarkMap,
   type RadiusJewelAuditHint,
 } from "./jewelRadius.js";
-import { isSocketBoundRune } from "./runes.js";
+import { isRemovedRune, isSocketBoundRune } from "./runes.js";
 import { computeBuildItemRarity, type BuildItemRarityResult } from "./rarity.js";
 import { extractEquippedMechanicFacts, type MechanicFactCard } from "./mechanicFacts.js";
 import { analyzePobTree, lookupTreeNode } from "./tree.js";
@@ -336,18 +337,7 @@ export function isGiantsBloodOneHandableBase(base: string, dataPath?: string): b
   return GIANTS_BLOOD_BASE_FALLBACK_RE.test(clean);
 }
 
-export const POE2_CLASSES_AND_ASCENDANCIES: Readonly<Record<string, readonly string[]>> = {
-  Warrior: ["Warbringer", "Titan", "Smith of Kitava"],
-  Mercenary: ["Witchhunter", "Witch Hunter", "Gemling Legionnaire", "Tactician"],
-  Monk: ["Invoker", "Acolyte of Chayula", "Martial Artist"],
-  Ranger: ["Deadeye", "Pathfinder"],
-  Huntress: ["Amazon", "Ritualist", "Spirit Walker"],
-  Sorceress: ["Stormweaver", "Chronomancer", "Disciple of Varashta"],
-  Witch: ["Blood Mage", "Infernalist", "Lich", "Abyssal Lich"],
-  Druid: ["Oracle", "Shaman"],
-  Duelist: ["Knight", "Gladiator", "Master at Arms"],
-  Shadow: ["Assassin", "Infiltrator", "Saboteur"],
-};
+export { POE2_CLASSES_AND_ASCENDANCIES };
 
 export function isRecognizedPoe2Class(className: string, ascendancy?: string): boolean {
   const clsNorm = className.trim().toLowerCase();
@@ -1875,15 +1865,27 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     }
   }
 
-  const hasVisionRune = build.items.some((item) =>
-    (item.runes ?? []).some((r) => /^\s*vision rune\s*$/i.test(r)),
-  );
-  if (hasVisionRune) {
-    migration_notes.push({
-      flag: "removed_vision_rune_1_0",
-      severity: "low",
-      reason: "PoE2 1.0.0 migration: Vision Runes can no longer be obtained.",
-    });
+  const seenRemovedRunes = new Set<string>();
+  for (const item of build.items) {
+    for (const rawRune of item.runes ?? []) {
+      const cleanRune = rawRune.trim();
+      const key = cleanRune.toLowerCase();
+      if (!cleanRune || seenRemovedRunes.has(key) || !isRemovedRune(cleanRune)) continue;
+      seenRemovedRunes.add(key);
+      if (key === "vision rune") {
+        migration_notes.push({
+          flag: "removed_vision_rune_1_0",
+          severity: "low",
+          reason: "PoE2 1.0.0 migration: Vision Runes can no longer be obtained.",
+        });
+      } else {
+        migration_notes.push({
+          flag: "removed_rune_1_0",
+          severity: "low",
+          reason: `PoE2 1.0.0 migration: ${cleanRune} is removed/disabled and can no longer be obtained.`,
+        });
+      }
+    }
   }
 
   const charmItemsCount = build.items.filter((i) => /^Charm\s+\d+$/i.test(i.slot)).length;

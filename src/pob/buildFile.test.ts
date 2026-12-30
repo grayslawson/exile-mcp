@@ -127,6 +127,11 @@ describe("official PoE2 1.0 .build & .zip importer", () => {
     expect(resolvePoe2AscendancyId("Monk3")).toEqual({ className: "Monk", ascendancy: "Acolyte of Chayula" });
     expect(resolvePoe2AscendancyId("Ranger1")).toEqual({ className: "Ranger", ascendancy: "Deadeye" });
     expect(resolvePoe2AscendancyId("Witch1")).toEqual({ className: "Witch", ascendancy: "Infernalist" });
+    expect(resolvePoe2AscendancyId("Duelist1")).toEqual({ className: "Duelist", ascendancy: "Master at Arms" });
+    expect(resolvePoe2AscendancyId("Duelist2")).toEqual({ className: "Duelist", ascendancy: "Knight" });
+    expect(resolvePoe2AscendancyId(null, "Pure Eviscerate Master-at-Arms")).toEqual({ className: "Duelist", ascendancy: "Master at Arms" });
+    expect(resolvePoe2AscendancyId("Shadow3")).toEqual({ className: "Shadow", ascendancy: "Shadow3" });
+    expect(resolvePoe2AscendancyId("Knight1")).toEqual({ className: "Knight", ascendancy: "Knight1" });
 
     expect(humanizeGemId("Metadata/Items/Gem/SkillGemNullTrap")).toBe("Null Trap");
     expect(humanizeGemId("Metadata/Items/Gems/SupportGemMagnifiedEffectTwo")).toBe("Magnified Effect II");
