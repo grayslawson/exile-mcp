@@ -3285,11 +3285,13 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             const mainSkill = args.main_skill as string | number | undefined;
             const exportCode = args.export_code === true;
             const saveAs = args.save_as;
+            const activeConstraints = getAutoLoadedBuildConstraints();
+            const constraintsArg = activeConstraints ?? undefined;
             let out: Record<string, unknown>;
             if (changes.length || compare?.length || activeWeaponSet !== undefined || mainSkill !== undefined || exportCode || saveAs !== undefined) {
-              out = await runWhatIf(input, changes, { compare, skillDps, activeWeaponSet, mainSkill, exportCode, saveAs, allowLocalFiles });
+              out = await runWhatIf(input, changes, { compare, skillDps, activeWeaponSet, mainSkill, exportCode, saveAs, allowLocalFiles, constraints: constraintsArg });
             } else if (resolveEngine().mode !== "none") {
-              const baseline = await runWhatIf(input, [], { skillDps });
+              const baseline = await runWhatIf(input, [], { skillDps, constraints: constraintsArg });
               out = {
                 ...baseline,
                 warnings: [
@@ -3301,7 +3303,6 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               const computed = await computeCharacter(input);
               out = compactBaselineWhatIf(computed.character, computed.engine, { skillDps });
             }
-            const activeConstraints = getAutoLoadedBuildConstraints();
             out = attachConstraintsSafe(out, activeConstraints);
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
