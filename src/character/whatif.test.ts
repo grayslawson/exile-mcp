@@ -642,4 +642,263 @@ describe("runWhatIf multi-weapon-set / multi-skill simulation gate", () => {
     expect(ws2.alerts?.some((a) => /pre-existing/i.test(a) && /-2853\.41\/s/.test(a))).toBe(true);
     expect(ws2.alerts?.some((a) => /pre-existing/i.test(a) && /-6\/s/.test(a))).toBe(true);
   });
+
+  it("prefers positive-DPS Sandblast + Life-cost Eviscerate over 0-DPS Shock and Awe on WS2 when simulating WS1 Shroud", async () => {
+    const shroudMultiWs2Xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="95" mainSocketGroup="1"/>
+      <Tree activeSpec="1"><Spec classId="4" ascendClassId="1" treeVersion="1_0" nodes="28492"/></Tree>
+      <Skills activeSkillSet="1">
+        <Skill enabled="true" mainActiveSkill="1" set1="true" set2="false">
+          <Gem nameSpec="Shroud" level="20" enabled="true"/>
+          <Gem nameSpec="Concentrated Effect Support" level="20" enabled="true" skillId="SupportConc"/>
+          <Gem nameSpec="Martial Tempo Support" level="20" enabled="true" skillId="SupportTempo"/>
+          <Gem nameSpec="Close Combat Support" level="20" enabled="true" skillId="SupportClose"/>
+          <Gem nameSpec="Primal Armament Support" level="20" enabled="true" skillId="SupportPrimal"/>
+        </Skill>
+        <Skill enabled="true" mainActiveSkill="1" set1="false" set2="true">
+          <Gem nameSpec="Shock and Awe" level="20" enabled="true"/>
+          <Gem nameSpec="Pursuit III Support" level="20" enabled="true" skillId="SupportPursuit3"/>
+          <Gem nameSpec="Martial Tempo Support" level="20" enabled="true" skillId="SupportTempo2"/>
+          <Gem nameSpec="Elemental Focus Support" level="20" enabled="true" skillId="SupportEleFocus"/>
+          <Gem nameSpec="Innervate Support" level="20" enabled="true" skillId="SupportInnervate"/>
+          <Gem nameSpec="Longshot Support" level="20" enabled="true" skillId="SupportLongshot"/>
+        </Skill>
+        <Skill enabled="true" mainActiveSkill="1" set1="false" set2="true">
+          <Gem nameSpec="Sandblast" level="20" enabled="true"/>
+          <Gem nameSpec="Stun II Support" level="20" enabled="true" skillId="SupportStunII"/>
+          <Gem nameSpec="Martial Tempo Support" level="20" enabled="true" skillId="SupportTempo3"/>
+          <Gem nameSpec="Close Combat Support" level="20" enabled="true" skillId="SupportClose2"/>
+          <Gem nameSpec="Brutality Support" level="20" enabled="true" skillId="SupportBrut"/>
+          <Gem nameSpec="Rageforged Support" level="20" enabled="true" skillId="SupportRage"/>
+        </Skill>
+        <Skill enabled="true" mainActiveSkill="1" set1="false" set2="true">
+          <Gem nameSpec="Eviscerate" level="20" enabled="true"/>
+          <Gem nameSpec="Atalui's Bloodletting" level="20" enabled="true" skillId="SupportAtalui"/>
+          <Gem nameSpec="Rageforged II Support" level="20" enabled="true" skillId="SupportRage2"/>
+          <Gem nameSpec="Brutality Support" level="20" enabled="true" skillId="SupportBrut2"/>
+          <Gem nameSpec="Heft Support" level="20" enabled="true" skillId="SupportHeft"/>
+          <Gem nameSpec="Concentrated Effect Support" level="20" enabled="true" skillId="SupportConc2"/>
+        </Skill>
+      </Skills>
+      <Items activeItemSet="1"><ItemSet id="1"/></Items>
+    </PathOfBuilding2>`;
+
+    const probedSkills: Array<{ ws?: number; skill?: string | number }> = [];
+    server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        const parsed = JSON.parse(body) as { args?: { activeWeaponSet?: number; mainSkill?: string | number } };
+        const reqArgs = parsed.args ?? {};
+        probedSkills.push({ ws: reqArgs.activeWeaponSet, skill: reqArgs.mainSkill });
+        res.setHeader("content-type", "application/json");
+        const baseRes = {
+          FireResist: 75,
+          FireResistOverCap: 35,
+          ColdResist: 75,
+          ColdResistOverCap: 35,
+          LightningResist: 75,
+          LightningResistOverCap: 35,
+        };
+        if (reqArgs.mainSkill === "Sandblast") {
+          const snap = {
+            stats: {
+              CombinedDPS: 342_953,
+              TotalEHP: 42_000,
+              Armour: 24_000,
+              ...baseRes,
+              LifePerSecondCost: 400,
+              LifeLeechGainRate: 700,
+              LifeRegenRecovery: 100,
+            },
+            skills: [],
+          };
+          res.end(
+            JSON.stringify({
+              ok: true,
+              result: { before: snap, after: snap, active_weapon_set: 2, main_skill: "Sandblast", main_socket_group: 3, warnings: [] },
+            }),
+          );
+          return;
+        }
+        if (reqArgs.mainSkill === "Eviscerate") {
+          const snap = {
+            stats: {
+              CombinedDPS: 11_477_516,
+              TotalEHP: 40_000,
+              Armour: 22_000,
+              ...baseRes,
+              LifePerSecondCost: 3_628.2,
+              LifeLeechGainRate: 500,
+              LifeRegenRecovery: 100,
+            },
+            skills: [],
+          };
+          res.end(
+            JSON.stringify({
+              ok: true,
+              result: { before: snap, after: snap, active_weapon_set: 2, main_skill: "Eviscerate", main_socket_group: 4, warnings: [] },
+            }),
+          );
+          return;
+        }
+        if (reqArgs.mainSkill === "Shock and Awe") {
+          const snap = { stats: { CombinedDPS: 0, TotalEHP: 40_000, Armour: 22_000, ...baseRes }, skills: [] };
+          res.end(
+            JSON.stringify({
+              ok: true,
+              result: { before: snap, after: snap, active_weapon_set: 2, main_skill: "Shock and Awe", main_socket_group: 2, warnings: [] },
+            }),
+          );
+          return;
+        }
+        // Primary call: WS1 Shroud with per-skill DPS reported in after.skills
+        const primarySnap = {
+          stats: {
+            CombinedDPS: 500_000,
+            TotalEHP: 46_000,
+            Armour: 28_000,
+            ...baseRes,
+            LifePerSecondCost: 0,
+            LifeLeechGainRate: 500,
+            LifeRegenRecovery: 100,
+          },
+          skills: [
+            { index: 1, label: "Shroud", skill: "Shroud", main: true, CombinedDPS: 500_000 },
+            { index: 2, label: "Shock and Awe", skill: "Shock and Awe", main: false, CombinedDPS: 0 },
+            { index: 3, label: "Sandblast", skill: "Sandblast", main: false, CombinedDPS: 342_953 },
+            { index: 4, label: "Eviscerate", skill: "Eviscerate", main: false, CombinedDPS: 11_477_516 },
+          ],
+        };
+        res.end(
+          JSON.stringify({
+            ok: true,
+            result: { before: primarySnap, after: primarySnap, active_weapon_set: 1, main_skill: "Shroud", main_socket_group: 1, warnings: [] },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, resolve));
+    const env = { POB_ENGINE_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+
+    const res = await runWhatIf(encodeXmlToPobCode(shroudMultiWs2Xml), [], {
+      env,
+      activeWeaponSet: 1,
+      includeSkillDps: true,
+    });
+
+    expect(res.multi_ws_summary).toBeDefined();
+    const names = res.multi_ws_summary!.map((m) => m.skill);
+    expect(names).toContain("Shroud");
+    expect(names).toContain("Sandblast");
+    expect(names).toContain("Eviscerate");
+    expect(names).not.toContain("Shock and Awe");
+
+    const evisc = res.multi_ws_summary!.find((m) => m.skill === "Eviscerate")!;
+    expect(evisc).toMatchObject({
+      weapon_set: 2,
+      dps: 11_477_516,
+      net_life_sustain_per_sec: -3028.2,
+      self_drain_active: true,
+    });
+    const sandblast = res.multi_ws_summary!.find((m) => m.skill === "Sandblast")!;
+    expect(sandblast).toMatchObject({
+      weapon_set: 2,
+      dps: 342_953,
+      self_drain_active: false,
+    });
+    expect(probedSkills.some((p) => p.skill === "Shock and Awe")).toBe(false);
+  });
+
+  it("keeps both Sandblast and Life-cost Eviscerate even when raw.after.skills is omitted (default skipSkillDps) and demotes meta/herald skills", async () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="95" mainSocketGroup="1"/>
+      <Tree activeSpec="1"><Spec classId="4" ascendClassId="1" treeVersion="1_0" nodes="28492"/></Tree>
+      <Skills activeSkillSet="1">
+        <Skill enabled="true" mainActiveSkill="1" set1="true" set2="false">
+          <Gem nameSpec="Shroud" level="20" enabled="true"/>
+          <Gem nameSpec="Concentrated Effect Support" level="20" enabled="true" skillId="SupportConc"/>
+        </Skill>
+        <Skill enabled="true" mainActiveSkill="1" set1="false" set2="true">
+          <Gem nameSpec="Herald of Thunder" level="20" enabled="true"/>
+          <Gem nameSpec="Innervate Support" level="20" enabled="true" skillId="SupportInnervate"/>
+          <Gem nameSpec="Longshot Support" level="20" enabled="true" skillId="SupportLongshot"/>
+          <Gem nameSpec="Elemental Focus Support" level="20" enabled="true" skillId="SupportEleFocus"/>
+          <Gem nameSpec="Martial Tempo Support" level="20" enabled="true" skillId="SupportTempo2"/>
+        </Skill>
+        <Skill enabled="true" mainActiveSkill="1" set1="false" set2="true">
+          <Gem nameSpec="Cast on Critical" level="20" enabled="true"/>
+          <Gem nameSpec="Comet" level="20" enabled="true"/>
+          <Gem nameSpec="Concentrated Effect Support" level="20" enabled="true" skillId="SupportConc3"/>
+          <Gem nameSpec="Spell Echo Support" level="20" enabled="true" skillId="SupportEcho"/>
+          <Gem nameSpec="Elemental Focus Support" level="20" enabled="true" skillId="SupportEleFocus2"/>
+        </Skill>
+        <Skill enabled="true" mainActiveSkill="1" set1="false" set2="true">
+          <Gem nameSpec="Sandblast" level="20" enabled="true"/>
+          <Gem nameSpec="Stun II Support" level="20" enabled="true" skillId="SupportStunII"/>
+          <Gem nameSpec="Brutality Support" level="20" enabled="true" skillId="SupportBrut"/>
+          <Gem nameSpec="Martial Tempo Support" level="20" enabled="true" skillId="SupportTempo3"/>
+          <Gem nameSpec="Close Combat Support" level="20" enabled="true" skillId="SupportClose2"/>
+        </Skill>
+        <Skill enabled="true" mainActiveSkill="1" set1="false" set2="true">
+          <Gem nameSpec="Eviscerate" level="20" enabled="true"/>
+          <Gem nameSpec="Lifetap" level="20" enabled="true" skillId="SupportLifetap"/>
+          <Gem nameSpec="Brutality Support" level="20" enabled="true" skillId="SupportBrut2"/>
+          <Gem nameSpec="Heft Support" level="20" enabled="true" skillId="SupportHeft"/>
+        </Skill>
+      </Skills>
+      <Items activeItemSet="1"><ItemSet id="1"/></Items>
+    </PathOfBuilding2>`;
+
+    server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        const parsed = JSON.parse(body) as { args?: { activeWeaponSet?: number; mainSkill?: string | number } };
+        const reqArgs = parsed.args ?? {};
+        res.setHeader("content-type", "application/json");
+        const isEvisc = reqArgs.mainSkill === "Eviscerate";
+        const snap = {
+          stats: {
+            CombinedDPS: isEvisc ? 9_000_000 : 300_000,
+            TotalEHP: 40_000,
+            Armour: 22_000,
+            FireResist: 75,
+            FireResistOverCap: 35,
+            ColdResist: 75,
+            ColdResistOverCap: 35,
+            LightningResist: 75,
+            LightningResistOverCap: 35,
+            LifePerSecondCost: isEvisc ? 2_500 : 0,
+            LifeLeechGainRate: 400,
+            LifeRegenRecovery: 100,
+          },
+          skills: [],
+        };
+        res.end(
+          JSON.stringify({
+            ok: true,
+            result: {
+              before: snap,
+              after: snap,
+              active_weapon_set: reqArgs.activeWeaponSet ?? 1,
+              main_skill: reqArgs.mainSkill ?? "Shroud",
+              main_socket_group: reqArgs.mainSkill === "Eviscerate" ? 5 : reqArgs.mainSkill === "Sandblast" ? 4 : 1,
+              warnings: [],
+            },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, resolve));
+    const env = { POB_ENGINE_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+
+    const res = await runWhatIf(encodeXmlToPobCode(xml), [], { env, activeWeaponSet: 1 });
+    const names = res.multi_ws_summary!.map((m) => m.skill);
+    expect(names).toContain("Shroud");
+    expect(names).toContain("Sandblast");
+    expect(names).toContain("Eviscerate");
+    expect(res.multi_ws_summary!.find((m) => m.skill === "Eviscerate")?.self_drain_active).toBe(true);
+    expect(res.multi_ws_summary!.length).toBeLessThanOrEqual(4);
+  });
 });

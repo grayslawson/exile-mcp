@@ -91,6 +91,57 @@ interface RawWhatIf {
 const MAX_COMPARE = 100;
 const MAX_MULTI_WS_SKILLS = 4;
 
+const LIFE_COST_SUPPORT_RE =
+  /^(?:atalui['’]?s\s+bloodletting|lifetap|blood\s+magic)(?:\s+(?:i|ii|iii|iv|v))?$/i;
+
+const ZERO_DPS_UTILITY_SKILL_RE =
+  /^(?:herald\s+of\s+|cast\s+on\s+|cast\s+when\s+|(?:elemental|barrier|reaper'?s)\s+invocation\b|spellslinger\b|blasphemy\b|ghost\s+dance\b|wind\s+dancer\b|grim\s+feast\b|arctic\s+armour\b|purity\s+of\s+|(?:defiance|war|dread)\s+banner\b|(?:temporal\s+chains|flammability|conductivity|hypothermia|despair|enfeeble|elemental\s+weakness|vulnerability)\b|(?:assassin|sniper|voltaic|freezing)'?s?\s+mark\b|(?:molten\s+shell|steelskin|immortal\s+call|bone\s+armour|time\s+of\s+need)\b|(?:determination|grace|discipline|clarity|vitality|precision|anger|hatred|wrath|malevolence|haste|zealotry)\b|.*?\b(?:banner|aura)\b$)/i;
+
+function isLifeCostSupportName(name: string): boolean {
+  const cleaned = name
+    .trim()
+    .replace(/\s+support$/i, "")
+    .trim();
+  return LIFE_COST_SUPPORT_RE.test(cleaned);
+}
+
+function skillDpsValue(entry: SkillDps): number | null {
+  const vals = [entry.CombinedDPS, entry.TotalDPS, entry.TotalDotDPS].filter(
+    (v): v is number => typeof v === "number" && Number.isFinite(v),
+  );
+  if (vals.length === 0) return null;
+  return Math.max(...vals);
+}
+
+function lookupReportedSkillDps(
+  raw: RawWhatIf,
+  groupIndex: number,
+  skillLower: string,
+  nameCount: number,
+): number | null {
+  for (const list of [raw.after?.skills, raw.before?.skills]) {
+    if (!Array.isArray(list) || list.length === 0) continue;
+    const byIdx = list.find(
+      (s) =>
+        s &&
+        s.index === groupIndex &&
+        (!s.skill || s.skill.trim().toLowerCase() === skillLower),
+    );
+    if (byIdx) {
+      const val = skillDpsValue(byIdx);
+      if (val !== null) return val;
+    }
+    const nameMatches = list.filter(
+      (s) => s && typeof s.skill === "string" && s.skill.trim().toLowerCase() === skillLower,
+    );
+    if (nameMatches.length === 1 && (nameCount === 1 || !byIdx)) {
+      const val = skillDpsValue(nameMatches[0]!);
+      if (val !== null) return val;
+    }
+  }
+  return null;
+}
+
 type ExtendedStats = CharacterStats & Record<string, number | undefined>;
 
 export interface MultiWsSkillSummary {
@@ -304,6 +355,16 @@ function summarizeMultiWsPair(
   };
 }
 
+interface MultiWsCandidate extends MultiWsTarget {
+  reportedDps: number | null;
+  isLifeCostRisk: boolean;
+  isMetaUtility: boolean;
+  isDefault: boolean;
+  isGranted: boolean;
+  supportCount: number;
+  hasSingleDeclaredWs: boolean;
+}
+
 function selectMultiWsTargets(
   postBuild: ParsedPobBuild,
   raw: RawWhatIf,
@@ -327,7 +388,7 @@ function selectMultiWsTargets(
         : undefined;
 
   const activeNameCounts = new Map<string, number>();
-  const rawTargets: MultiWsTarget[] = [];
+  const candidates: MultiWsCandidate[] = [];
 
   for (let i = 0; i < postBuild.skillGroups.length; i++) {
     const g = postBuild.skillGroups[i]!;
@@ -343,7 +404,11 @@ function selectMultiWsTargets(
     const source = (g.source ?? "").trim();
     const isDefault = /^Default Attack$/i.test(source) || /^default attack$/i.test(skill);
     const isGranted = /^(?:Tree:|Item:)/i.test(source);
-    const supportCount = g.gems.filter((gm) => gm.enabled && gm.isSupport).length;
+    const enabledSupports = g.gems.filter((gm) => gm.enabled && gm.isSupport);
+    const supportCount = enabledSupports.length;
+    const isLifeCostRisk =
+      supportCount >= 3 && enabledSupports.some((gm) => isLifeCostSupportName(gm.name));
+    const isMetaUtility = ZERO_DPS_UTILITY_SKILL_RE.test(skill);
     const validSets = (g.weaponSets ?? []).filter((ws): ws is 1 | 2 => ws === 1 || ws === 2);
     const weaponSet: 1 | 2 =
       validSets.length === 1
@@ -363,41 +428,148 @@ function selectMultiWsTargets(
       ((raw.main_socket_group !== undefined && groupIndex === raw.main_socket_group) ||
         (Boolean(primarySkillName) && lower === primarySkillName));
 
-    let priority = supportCount * 10;
-    if (isPrimary) priority += 1000;
-    if (validSets.length === 1) priority += 200;
-    if (isDefault) priority -= 500;
-    else if (isGranted) priority -= 50;
-
-    rawTargets.push({
+    candidates.push({
       group_index: groupIndex,
       skill,
       skillRef: skill,
       weapon_set: weaponSet,
       ...(validSets.length === 1 ? { declared_weapon_set: validSets[0]! } : {}),
       isPrimary,
-      priority,
+      priority: 0,
+      reportedDps: null,
+      isLifeCostRisk,
+      isMetaUtility,
+      isDefault,
+      isGranted,
+      supportCount,
+      hasSingleDeclaredWs: validSets.length === 1,
     });
   }
 
-  for (const t of rawTargets) {
-    if ((activeNameCounts.get(t.skill.toLowerCase()) ?? 0) > 1) {
-      t.skillRef = t.group_index;
+  const wsHasDamageSkill = new Map<1 | 2, boolean>([
+    [1, false],
+    [2, false],
+  ]);
+  const wsHasPositiveDps = new Map<1 | 2, boolean>([
+    [1, false],
+    [2, false],
+  ]);
+
+  for (const c of candidates) {
+    const lower = c.skill.toLowerCase();
+    const nameCount = activeNameCounts.get(lower) ?? 0;
+    if (nameCount > 1) {
+      c.skillRef = c.group_index;
+    }
+    c.reportedDps = lookupReportedSkillDps(raw, c.group_index, lower, nameCount);
+    const hasPosDps = c.reportedDps !== null && c.reportedDps > 0;
+    if (hasPosDps) {
+      wsHasPositiveDps.set(c.weapon_set, true);
+      wsHasDamageSkill.set(c.weapon_set, true);
+    } else if (!c.isDefault && !c.isMetaUtility && c.reportedDps !== 0) {
+      wsHasDamageSkill.set(c.weapon_set, true);
     }
   }
 
-  rawTargets.sort((a, b) => b.priority - a.priority || a.group_index - b.group_index);
+  for (const c of candidates) {
+    let priority = c.supportCount * 10;
+    if (c.isPrimary) priority += 1000;
+    if (c.hasSingleDeclaredWs) priority += 200;
+    if (c.isDefault) priority -= 500;
+    else if (c.isGranted) priority -= 50;
+
+    if (c.reportedDps !== null && c.reportedDps > 0) {
+      priority += 300 + Math.min(90, Math.round(Math.log10(c.reportedDps + 1) * 10));
+    } else if (c.reportedDps === 0) {
+      priority -= 300;
+    }
+
+    if (
+      c.isMetaUtility &&
+      !(c.reportedDps !== null && c.reportedDps > 0) &&
+      wsHasDamageSkill.get(c.weapon_set)
+    ) {
+      priority -= 250;
+    }
+
+    if (c.isLifeCostRisk) {
+      priority += 150;
+    }
+
+    c.priority = priority;
+  }
+
+  candidates.sort((a, b) => b.priority - a.priority || a.group_index - b.group_index);
 
   const seen = new Set<string>();
-  const picked: MultiWsTarget[] = [];
-  for (const t of rawTargets) {
-    const key = `${t.skill.toLowerCase()}::ws${t.weapon_set}`;
-    if (seen.has(key)) continue;
+  const picked: MultiWsCandidate[] = [];
+  const tryPick = (c: MultiWsCandidate | undefined): boolean => {
+    if (!c || picked.length >= MAX_MULTI_WS_SKILLS) return false;
+    const key = `${c.skill.toLowerCase()}::ws${c.weapon_set}`;
+    if (seen.has(key)) return false;
     seen.add(key);
-    picked.push(t);
-    if (picked.length >= MAX_MULTI_WS_SKILLS) break;
+    picked.push(c);
+    return true;
+  };
+
+  // 1. Always keep the primary evaluated skill (reuses the main whatif result).
+  const primary = candidates.find((c) => c.isPrimary);
+  tryPick(primary);
+
+  const otherWs: 1 | 2 = primaryWs === 1 ? 2 : 1;
+
+  // 2a. Reserve the best non-Life-cost damage skill on the non-primary weapon set
+  // (falling back to any viable damage skill, then any skill on that weapon set).
+  const otherCandidates = candidates.filter((c) => c.weapon_set === otherWs);
+  if (otherCandidates.length > 0) {
+    const isViable = (c: MultiWsCandidate) =>
+      !c.isDefault &&
+      c.reportedDps !== 0 &&
+      (!c.isMetaUtility || (c.reportedDps !== null && c.reportedDps > 0));
+    const otherPrimaryDps =
+      otherCandidates.find((c) => isViable(c) && !c.isLifeCostRisk) ??
+      otherCandidates.find(isViable) ??
+      otherCandidates[0];
+    tryPick(otherPrimaryDps);
   }
-  return picked;
+
+  // 2b. Ensure distinct high-risk Life-cost sustain skills (4-6L with Atalui's Bloodletting,
+  // Lifetap, or Blood Magic) are preserved alongside the clear/DPS skill on each weapon set.
+  for (const ws of [otherWs, primaryWs] as const) {
+    const lifeCostCandidate = candidates.find(
+      (c) =>
+        c.weapon_set === ws &&
+        c.isLifeCostRisk &&
+        !seen.has(`${c.skill.toLowerCase()}::ws${c.weapon_set}`),
+    );
+    tryPick(lifeCostCandidate);
+  }
+
+  // 3. Fill any remaining budget by priority, skipping explicitly 0-DPS non-primary,
+  // non-Life-cost skills when that weapon set already has positive-DPS skills.
+  for (const c of candidates) {
+    if (picked.length >= MAX_MULTI_WS_SKILLS) break;
+    if (
+      c.reportedDps === 0 &&
+      !c.isPrimary &&
+      !c.isLifeCostRisk &&
+      wsHasPositiveDps.get(c.weapon_set)
+    ) {
+      continue;
+    }
+    tryPick(c);
+  }
+
+  picked.sort((a, b) => b.priority - a.priority || a.group_index - b.group_index);
+  return picked.map(({ group_index, skill, skillRef, weapon_set, declared_weapon_set, isPrimary, priority }) => ({
+    group_index,
+    skill,
+    skillRef,
+    weapon_set,
+    ...(declared_weapon_set !== undefined ? { declared_weapon_set } : {}),
+    isPrimary,
+    priority,
+  }));
 }
 
 /** Each candidate against the changed build, best DPS first; `index` is its position in the request. */
