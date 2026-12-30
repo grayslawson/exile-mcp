@@ -1,15 +1,30 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { gunzipSync } from "node:zlib";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error ESM script without .d.ts
 import { buildGamedataSqlite } from "../../scripts/build-gamedata-db.mjs";
 import {
   closeGamedataDb,
+  computeGamedataFingerprint,
+  ensureGamedataDb,
   escapeFts5Query,
+  GAMEDATA_SCHEMA_VERSION,
   getGamedataMeta,
   isGamedataAvailable,
   lookupLiveItem,
+  lookupModPoolBaseClass,
+  queryModPoolRows,
   searchGamedata,
 } from "./gamedataDb.js";
 import { POE2SCOUT_LIVE_CATEGORIES, runUpdateData } from "./updateData.js";
@@ -84,6 +99,9 @@ describe("gamedata SQLite + FTS5 database", () => {
 
     const modHits = searchGamedata("Dexterity", { kind: "mod", limit: 5 });
     expect(modHits.length).toBe(5);
+    expect(typeof modHits[0]?.payload.itemClass).toBe("string");
+    expect(typeof modHits[0]?.payload.weight).toBe("number");
+    expect(Array.isArray(modHits[0]?.payload.tags)).toBe(true);
 
     const liveDivine = lookupLiveItem("Divine Orb");
     expect(liveDivine).toEqual({
@@ -192,5 +210,160 @@ describe("gamedata SQLite + FTS5 database", () => {
       category: "currency",
       league: "Conquerors of Wraeclast",
     });
+  });
+
+  it("auto-compiles via ensureGamedataDb, skips rebuild on hit, invalidates on hash change, and prunes stale DBs", () => {
+    const dataDir = makeTempDir("exile-mcp-src-");
+    const cacheDir = makeTempDir("exile-mcp-cache-");
+    const bundledDir = join(process.cwd(), "data");
+
+    for (const fileName of [
+      "entities-1.0.json.gz",
+      "live-catalog-1.0.json",
+      "mod-pools-1.0.json.gz",
+      "bases-1.0.json",
+      "gamedb-1.0.json.gz",
+      "runes-1.0.json",
+    ]) {
+      copyFileSync(join(bundledDir, fileName), join(dataDir, fileName));
+    }
+
+    const first = ensureGamedataDb({ dataDir, cacheDir });
+    expect(first.rebuilt).toBe(true);
+    expect(first.fts5Enabled).toBe(true);
+    expect(first.hash12).toMatch(/^[a-f0-9]{12}$/);
+    expect(first.dbPath).toBe(join(cacheDir, `gamedata-${first.hash12}.sqlite`));
+    expect(first.meta.schema_version).toBe(GAMEDATA_SCHEMA_VERSION);
+    expect(first.sizeBytes).toBeLessThan(15 * 1024 * 1024);
+    expect(Number(first.meta.count_mod_pool_tiers)).toBeGreaterThan(10_000);
+    expect(Number(first.meta.count_mod_pool_base_classes)).toBeGreaterThan(1_000);
+    expect(existsSync(first.dbPath)).toBe(true);
+
+    // Second call with identical sources reuses existing compiled DB.
+    const second = ensureGamedataDb({ dataDir, cacheDir });
+    expect(second.rebuilt).toBe(false);
+    expect(second.hash12).toBe(first.hash12);
+    expect(second.prunedFiles).toEqual([]);
+
+    // Force rebuild re-emits the same fingerprinted file cleanly.
+    const forced = ensureGamedataDb({ dataDir, cacheDir, force: true });
+    expect(forced.rebuilt).toBe(true);
+    expect(forced.dbPath).toBe(first.dbPath);
+
+    // Modify one source file to simulate a patch update -> new hash & old DB pruned.
+    const catalogPath = join(dataDir, "live-catalog-1.0.json");
+    const catalog = JSON.parse(readFileSync(catalogPath, "utf8")) as {
+      categories: Record<string, string[]>;
+    };
+    catalog.categories.currency = [...(catalog.categories.currency ?? []), "Test Hash Probe Orb"];
+    writeFileSync(catalogPath, JSON.stringify(catalog), "utf8");
+
+    const fpAfter = computeGamedataFingerprint(dataDir);
+    expect(fpAfter.hash12).not.toBe(first.hash12);
+
+    // Open the old DB first so we also verify Windows-safe close-before-prune.
+    expect(isGamedataAvailable({ dbPath: first.dbPath })).toBe(true);
+
+    const third = ensureGamedataDb({ dataDir, cacheDir });
+    expect(third.rebuilt).toBe(true);
+    expect(third.hash12).toBe(fpAfter.hash12);
+    expect(third.prunedFiles).toContain(first.dbPath);
+    expect(existsSync(first.dbPath)).toBe(false);
+    expect(existsSync(third.dbPath)).toBe(true);
+    expect(lookupLiveItem("Test Hash Probe Orb", { dbPath: third.dbPath })?.category).toBe(
+      "currency",
+    );
+
+    const sqliteFiles = readdirSync(cacheDir).filter((f) => f.endsWith(".sqlite"));
+    expect(sqliteFiles).toEqual([`gamedata-${fpAfter.hash12}.sqlite`]);
+  });
+
+  it("queries indexed mod_pool_tiers and mod_pool_base_classes accurately vs raw mod-pools JSON", () => {
+    const dir = makeTempDir("exile-mcp-modpool-");
+    const dbPath = join(dir, "gamedata.sqlite");
+    const built = buildGamedataSqlite({ outPath: dbPath, explicitOut: true });
+    expect(built.meta.schema_version).toBe("2");
+    expect(built.sizeBytes).toBeLessThan(15 * 1024 * 1024);
+    expect(Number(built.meta.count_mod_pool_tiers)).toBe(13_318);
+
+    const rawPack = JSON.parse(
+      gunzipSync(readFileSync(join(process.cwd(), "data", "mod-pools-1.0.json.gz"))).toString("utf8"),
+    ) as {
+      baseClassByName: Record<string, string>;
+      classes: Record<
+        string,
+        {
+          tiers: Array<{
+            id: string;
+            side: string;
+            ilvl: number;
+            tags: string[];
+          }>;
+        }
+      >;
+    };
+
+    const sampleBase = "Crimson Amulet";
+    expect(lookupModPoolBaseClass(sampleBase, { dbPath })).toBe(rawPack.baseClassByName[sampleBase]);
+    expect(lookupModPoolBaseClass("Nonexistent Base 999", { dbPath })).toBeNull();
+
+    const itemClass = "Body Armours (DEX)";
+    const ilvl = 75;
+    const expectedAll = rawPack.classes[itemClass]!.tiers.filter((t) => t.ilvl <= ilvl);
+    const gotAll = queryModPoolRows({ itemClass, ilvl, dbPath });
+    expect(gotAll.length).toBe(expectedAll.length);
+    expect(gotAll.every((r) => r.itemClass === itemClass && r.ilvl <= ilvl)).toBe(true);
+
+    const expectedSuffix = expectedAll.filter((t) => t.side === "suffix");
+    const gotSuffix = queryModPoolRows({ itemClass, ilvl, side: "suffix", dbPath });
+    expect(gotSuffix.length).toBe(expectedSuffix.length);
+    expect(gotSuffix.every((r) => r.side === "suffix")).toBe(true);
+
+    const expectedLifePrefix = expectedAll.filter(
+      (t) => t.side === "prefix" && (t.tags ?? []).includes("life"),
+    );
+    const gotLifePrefix = queryModPoolRows({
+      itemClass,
+      ilvl,
+      side: "prefix",
+      tag: "LIFE",
+      dbPath,
+    });
+    expect(gotLifePrefix.map((r) => r.id).sort()).toEqual(
+      expectedLifePrefix.map((t) => t.id).sort(),
+    );
+    expect(gotLifePrefix.every((r) => r.tags.includes("life"))).toBe(true);
+
+    expect(queryModPoolRows({ itemClass: "No Such Class", ilvl: 82, dbPath })).toEqual([]);
+    expect(queryModPoolRows({ itemClass, ilvl: 82, dbPath: join(dir, "missing.sqlite") })).toEqual([]);
+  });
+
+  it("falls back to LIKE search when entities_fts is absent", () => {
+    const dir = makeTempDir("exile-mcp-no-fts-");
+    const dbPath = join(dir, "no-fts.sqlite");
+    const db = new DatabaseSync(dbPath);
+    db.exec(`
+      CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO meta (key, value) VALUES ('schema_version', '2');
+      CREATE TABLE entities (
+        id INTEGER PRIMARY KEY,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        base_type TEXT,
+        category TEXT,
+        ilvl INTEGER,
+        payload TEXT NOT NULL
+      );
+      INSERT INTO entities (id, kind, name, base_type, category, ilvl, payload)
+      VALUES (1, 'unique', 'Headhunter', 'Heavy Belt', 'belt', 40, '{"n":"Headhunter"}');
+    `);
+    db.close();
+
+    const hits = searchGamedata("headhunter", { dbPath, kind: "unique" });
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.name).toBe("Headhunter");
+    expect(hits[0]?.rank).toBe(0);
+    // Schema v1 / stripped DB lacks mod_pool_tiers -> returns [] cleanly.
+    expect(queryModPoolRows({ itemClass: "Amulets", ilvl: 80, dbPath })).toEqual([]);
   });
 });

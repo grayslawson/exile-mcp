@@ -94,6 +94,8 @@ export function buildGamedataSqlite({
     monster: 0,
     rune: 0,
     mod: 0,
+    mod_pool_tier: 0,
+    mod_pool_base_class: 0,
     live_item: 0,
   };
   let fts5Enabled = false;
@@ -124,6 +126,30 @@ export function buildGamedataSqlite({
         category TEXT NOT NULL,
         league TEXT NOT NULL
       );
+      CREATE TABLE mod_pool_tiers (
+        id INTEGER PRIMARY KEY,
+        item_class TEXT NOT NULL,
+        mod_id TEXT NOT NULL,
+        mod_group TEXT,
+        name TEXT NOT NULL,
+        text TEXT NOT NULL,
+        side TEXT NOT NULL,
+        ilvl INTEGER NOT NULL,
+        weight INTEGER NOT NULL,
+        tier INTEGER,
+        tags_json TEXT NOT NULL,
+        families_json TEXT NOT NULL,
+        ranges_json TEXT NOT NULL
+      );
+      CREATE TABLE mod_pool_tags (
+        tag TEXT NOT NULL,
+        tier_id INTEGER NOT NULL,
+        PRIMARY KEY (tag, tier_id)
+      ) WITHOUT ROWID;
+      CREATE TABLE mod_pool_base_classes (
+        base_name TEXT PRIMARY KEY,
+        item_class TEXT NOT NULL
+      ) WITHOUT ROWID;
     `);
 
     fts5Enabled = ensureFts5(db);
@@ -136,12 +162,24 @@ export function buildGamedataSqlite({
           "INSERT INTO entities_fts (rowid, name, kind, base_type, category, search_text) VALUES (?, ?, ?, ?, ?, ?)",
         )
       : null;
+    const insertModPoolTier = db.prepare(
+      `INSERT INTO mod_pool_tiers
+        (id, item_class, mod_id, mod_group, name, text, side, ilvl, weight, tier, tags_json, families_json, ranges_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const insertModPoolTag = db.prepare(
+      "INSERT OR IGNORE INTO mod_pool_tags (tag, tier_id) VALUES (?, ?)",
+    );
+    const insertModPoolBaseClass = db.prepare(
+      "INSERT INTO mod_pool_base_classes (base_name, item_class) VALUES (?, ?) ON CONFLICT(base_name) DO UPDATE SET item_class = excluded.item_class",
+    );
     const insertLive = db.prepare(
       "INSERT INTO live_items (name, category, league) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET category = excluded.category, league = excluded.league",
     );
     const insertMeta = db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)");
 
     let nextId = 1;
+    const lvOrNull = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
     const pushEntity = (kind, name, baseType, category, ilvl, payloadObj, searchText) => {
       if (!name) return;
       const id = nextId++;
@@ -246,33 +284,73 @@ export function buildGamedataSqlite({
         if (!modPoolsPatch && (pack.patch || pack.sourceVersion)) {
           modPoolsPatch = String(pack.patch ?? pack.sourceVersion);
         }
+        for (const [baseName, itemClass] of Object.entries(pack.baseClassByName ?? {})) {
+          const cleanBase = String(baseName).trim();
+          const cleanClass = String(itemClass ?? "").trim();
+          if (!cleanBase || !cleanClass) continue;
+          insertModPoolBaseClass.run(cleanBase, cleanClass);
+          counts.mod_pool_base_class += 1;
+        }
         for (const [className, spec] of Object.entries(pack.classes ?? {})) {
           for (const tier of spec?.tiers ?? []) {
             const name = String(tier.name || tier.id || "").trim();
             if (!name) continue;
-            pushEntity(
-              "mod",
-              name,
+            const modId = String(tier.id ?? name);
+            const side = String(tier.side ?? "").trim().toLowerCase();
+            const ilvl =
+              typeof tier.ilvl === "number" && Number.isFinite(tier.ilvl)
+                ? Math.trunc(tier.ilvl)
+                : 0;
+            const weight =
+              typeof tier.weight === "number" && Number.isFinite(tier.weight)
+                ? Math.trunc(tier.weight)
+                : 0;
+            const tierNum =
+              typeof tier.tier === "number" && Number.isFinite(tier.tier)
+                ? Math.trunc(tier.tier)
+                : null;
+            const tags = Array.isArray(tier.tags)
+              ? tier.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean)
+              : [];
+            const families = Array.isArray(tier.families) ? tier.families : [];
+            const ranges = Array.isArray(tier.ranges) ? tier.ranges : [];
+
+            const id = nextId++;
+            insertModPoolTier.run(
+              id,
               className,
-              tier.side ?? null,
-              tier.ilvl ?? null,
-              {
-                itemClass: className,
-                id: tier.id,
-                name: tier.name,
-                text: tier.text,
-                side: tier.side,
-                ilvl: tier.ilvl,
-                weight: tier.weight,
-                tier: tier.tier,
-                tags: tier.tags,
-                families: tier.families,
-                ranges: tier.ranges,
-              },
-              [className, tier.id, tier.text, ...(tier.tags ?? []), ...(tier.families ?? [])]
-                .filter(Boolean)
-                .join(" "),
+              modId,
+              tier.group ?? null,
+              name,
+              String(tier.text ?? ""),
+              side,
+              ilvl,
+              weight,
+              tierNum,
+              JSON.stringify(tags),
+              JSON.stringify(families),
+              JSON.stringify(ranges),
             );
+            for (const tag of tags) {
+              insertModPoolTag.run(tag, id);
+            }
+            counts.mod_pool_tier += 1;
+
+            // Keep mod payload in mod_pool_tiers (joined by id) to avoid duplicating ~4.6 MB in entities.
+            insertEntity.run(id, "mod", name, className, tier.side ?? null, lvOrNull(tier.ilvl), "");
+            if (insertFts) {
+              insertFts.run(
+                id,
+                name,
+                "mod",
+                className,
+                tier.side ?? "",
+                [className, tier.id, tier.text, ...(tier.tags ?? []), ...(tier.families ?? [])]
+                  .filter(Boolean)
+                  .join(" "),
+              );
+            }
+            counts.mod += 1;
           }
         }
       }
@@ -289,7 +367,7 @@ export function buildGamedataSqlite({
 
       const totalEntities = nextId - 1;
       const metaEntries = {
-        schema_version: "1",
+        schema_version: "2",
         built_at: new Date().toISOString(),
         entity_version: String(entities.version ?? ""),
         entity_generated: String(entities.source?.generated ?? ""),
@@ -307,6 +385,8 @@ export function buildGamedataSqlite({
         count_monsters: String(counts.monster),
         count_runes: String(counts.rune),
         count_mods: String(counts.mod),
+        count_mod_pool_tiers: String(counts.mod_pool_tier),
+        count_mod_pool_base_classes: String(counts.mod_pool_base_class),
         count_live_items: String(counts.live_item),
       };
       for (const [k, v] of Object.entries(metaEntries)) {
@@ -323,6 +403,8 @@ export function buildGamedataSqlite({
       CREATE INDEX idx_entities_kind ON entities(kind);
       CREATE INDEX idx_entities_name_lower ON entities(LOWER(name));
       CREATE INDEX idx_live_items_lower ON live_items(LOWER(name));
+      CREATE INDEX idx_mod_pool_class_ilvl ON mod_pool_tiers(item_class, ilvl);
+      CREATE INDEX idx_mod_pool_class_side_ilvl ON mod_pool_tiers(item_class, side, ilvl);
     `);
     if (fts5Enabled) {
       db.exec("INSERT INTO entities_fts(entities_fts) VALUES('optimize');");
