@@ -1,0 +1,894 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  diffBuildAgainstPeers,
+  diffParsedBuildAgainstPeers,
+  type PeerDiffResult,
+} from "./peerDiff.js";
+import { encodeXmlToPobCode, type ParsedPobBuild } from "./parser.js";
+import { WISDOM_OF_THE_MAJI_NODE_ID } from "./runes.js";
+
+// Verified PoE2 1.0 passive node IDs from data/tree-1.0.json.gz
+const NODE_GIANTS_BLOOD = 32349; // Keystone
+const NODE_IRON_REFLEXES = 28492; // Keystone
+const NODE_MANIFOLD_MASTER = 50042; // Ascendancy notable (Master at Arms)
+const NODE_KARUI_ARTEFACTS = 49874; // Ascendancy master choice (Master at Arms)
+const NODE_MARAKETH_ARTEFACTS = 37; // Ascendancy master choice (Master at Arms)
+const NODE_JEWEL_SOCKET_1 = 20785; // Jewel Socket
+const NODE_JEWEL_SOCKET_2 = 2491; // Jewel Socket
+const NODE_PROLONGED_ASSAULT = 19442; // Notable (Skill Effect Duration)
+const NODE_PROTRACTION = 54998; // Notable (Skill Effect Duration)
+const NODE_BOLSTERING_PRESENCE = 64299; // Notable (Aura Skills - dead on Sandblast)
+const NODE_SMALL_SHOCK = 4; // Small passive
+const NODE_SMALL_BLIND = 60; // Small passive
+const NODE_SMALL_FREEZE = 65; // Small passive
+const NODE_ASC_SMALL_ARM_EV = 1276; // Small ascendancy travel (Master at Arms)
+
+function makeParsedBuild(overrides: Partial<ParsedPobBuild> = {}): ParsedPobBuild {
+  return {
+    className: "Duelist",
+    ascendancy: "Master at Arms",
+    level: 95,
+    mainSkill: "Sandblast",
+    mainSkillGroup: 0,
+    treeVersion: "1_0",
+    stats: {
+      Life: 2400,
+      EnergyShield: 0,
+      Armour: 14000,
+      Evasion: 0,
+      PhysicalMaximumHitTaken: 8500,
+      TotalEHP: 42000,
+      CombinedDPS: 1_200_000,
+      CritChance: 52,
+      CritMultiplier: 340,
+      Spirit: 160,
+    },
+    config: {},
+    items: [
+      {
+        slot: "Weapon 1",
+        name: "Brimstone Edge",
+        base: "Vampiric Sand Disks",
+        rarity: "rare",
+        raw: [
+          "Rarity: RARE",
+          "Brimstone Edge",
+          "Vampiric Sand Disks",
+          "Sockets: S S",
+          "Rune: Astrid's Creativity",
+          "Implicits: 1",
+          "Can have 1 additional Crafted Modifier",
+          "180% increased Physical Damage",
+          "+3 to Level of all Melee Skills",
+        ].join("\n"),
+        sockets: 2,
+        runes: ["Astrid's Creativity"],
+        implicits: ["Can have 1 additional Crafted Modifier"],
+        explicits: ["180% increased Physical Damage", "+3 to Level of all Melee Skills"],
+        isSwap: false,
+      },
+      {
+        slot: "Weapon 2",
+        name: "Iron Bastion",
+        base: "Tower Shield",
+        rarity: "rare",
+        raw: "",
+        implicits: [],
+        explicits: ["+120 to maximum Life", "150% increased Armour"],
+        isSwap: false,
+      },
+      {
+        slot: "Body Armour",
+        name: "Dread Plate",
+        base: "Ornate Plate",
+        rarity: "rare",
+        raw: "",
+        implicits: [],
+        explicits: ["+110 to maximum Life", "+38% to Fire Resistance", "180% increased Armour"],
+        isSwap: false,
+      },
+      {
+        slot: "Boots",
+        name: "Gale Greaves",
+        base: "Steel Greaves",
+        rarity: "rare",
+        raw: "",
+        implicits: [],
+        explicits: ["30% increased Movement Speed", "+85 to maximum Life", "18% increased Rarity of Items found"],
+        isSwap: false,
+      },
+      {
+        slot: "Ring 1",
+        name: "Eagle Loop",
+        base: "Gold Ring",
+        rarity: "rare",
+        raw: "",
+        implicits: ["12% increased Rarity of Items found"],
+        explicits: ["+70 to maximum Life", "+35% to Cold Resistance"],
+        isSwap: false,
+      },
+      {
+        slot: "Flask 1",
+        name: "Ultimate Life Flask",
+        base: "Ultimate Life Flask",
+        rarity: "magic",
+        raw: "",
+        implicits: [],
+        explicits: ["60% increased Amount Recovered"],
+        isSwap: false,
+      },
+    ],
+    jewels: [],
+    skillGroups: [
+      {
+        label: "Sandblast",
+        enabled: true,
+        gems: [
+          { name: "Sandblast", level: 20, quality: 20, enabled: true, isSupport: false },
+          { name: "Concentrated Area", level: 20, quality: 20, enabled: true, isSupport: true },
+          { name: "Rage III", level: 20, quality: 0, enabled: true, isSupport: true },
+        ],
+      },
+      {
+        label: "Eviscerate",
+        enabled: true,
+        gems: [
+          { name: "Eviscerate", level: 20, quality: 20, enabled: true, isSupport: false },
+          { name: "Rapid Attacks II", level: 20, quality: 0, enabled: true, isSupport: true },
+        ],
+      },
+      {
+        label: "Berserk",
+        enabled: true,
+        // Enabled on all sets instead of WS2-only
+        gems: [{ name: "Berserk", level: 20, quality: 20, enabled: true, isSupport: false }],
+      },
+      {
+        label: "Default Attack",
+        enabled: true,
+        source: "Default Attack",
+        gems: [{ name: "Default Attack", level: 1, quality: 0, enabled: true, isSupport: false }],
+      },
+    ],
+    passiveNodeIds: [
+      NODE_GIANTS_BLOOD,
+      NODE_MANIFOLD_MASTER,
+      NODE_MARAKETH_ARTEFACTS,
+      NODE_ASC_SMALL_ARM_EV,
+      NODE_BOLSTERING_PRESENCE,
+      NODE_SMALL_SHOCK,
+      NODE_SMALL_BLIND,
+    ],
+    weaponSet1NodeIds: [NODE_SMALL_SHOCK],
+    weaponSet2NodeIds: [NODE_SMALL_BLIND],
+    ...overrides,
+  };
+}
+
+function makePeerSandblastBuild(opts: {
+  life: number;
+  armour: number;
+  physMaxHit: number;
+  ehp: number;
+  dps: number;
+  critChance: number;
+  critMult: number;
+  spirit: number;
+  rarity: number;
+  hasProtraction?: boolean;
+  hasProlongedDurationII?: boolean;
+  hasTimeOfNeed?: boolean;
+  hasScavengedPlating?: boolean;
+  hasInfernalCry?: boolean;
+  hasSvalinn?: boolean;
+  hasBondedLine?: boolean;
+  hasRemovedSupport?: boolean;
+}): ParsedPobBuild {
+  const skillGroups: ParsedPobBuild["skillGroups"] = [
+    {
+      label: "Sandblast",
+      enabled: true,
+      gems: [
+        { name: "Sandblast", level: 20, quality: 20, enabled: true, isSupport: false },
+        { name: "Concentrated Area", level: 20, quality: 20, enabled: true, isSupport: true },
+        ...(opts.hasProlongedDurationII !== false
+          ? [{ name: "Prolonged Duration II", level: 20, quality: 20, enabled: true, isSupport: true }]
+          : []),
+        ...(opts.hasRemovedSupport
+          ? [{ name: "Volatility", level: 20, quality: 0, enabled: true, isSupport: true }]
+          : []),
+      ],
+    },
+    {
+      label: "Eviscerate",
+      enabled: true,
+      gems: [
+        { name: "Eviscerate", level: 20, quality: 20, enabled: true, isSupport: false },
+        { name: "Rapid Attacks II", level: 20, quality: 0, enabled: true, isSupport: true },
+      ],
+    },
+    {
+      label: "Berserk",
+      enabled: true,
+      weaponSets: [2],
+      gems: [{ name: "Berserk", level: 20, quality: 20, enabled: true, isSupport: false }],
+    },
+  ];
+
+  if (opts.hasTimeOfNeed !== false) {
+    skillGroups.push({
+      label: "Time of Need",
+      enabled: true,
+      weaponSets: [1],
+      gems: [
+        { name: "Time of Need", level: 20, quality: 0, enabled: true, isSupport: false },
+        { name: "Fast Forward", level: 20, quality: 0, enabled: true, isSupport: true },
+      ],
+    });
+  }
+  if (opts.hasScavengedPlating !== false) {
+    skillGroups.push({
+      label: "Scavenged Plating",
+      enabled: true,
+      weaponSets: [2],
+      gems: [{ name: "Scavenged Plating", level: 20, quality: 0, enabled: true, isSupport: false }],
+    });
+  }
+  if (opts.hasInfernalCry !== false) {
+    skillGroups.push({
+      label: "Infernal Cry",
+      enabled: true,
+      weaponSets: [3],
+      gems: [{ name: "Infernal Cry", level: 20, quality: 0, enabled: true, isSupport: false }],
+    });
+  }
+
+  const passiveNodeIds = [
+    NODE_GIANTS_BLOOD,
+    NODE_IRON_REFLEXES,
+    NODE_MANIFOLD_MASTER,
+    NODE_KARUI_ARTEFACTS,
+    NODE_MARAKETH_ARTEFACTS,
+    NODE_ASC_SMALL_ARM_EV,
+    NODE_JEWEL_SOCKET_1,
+    NODE_JEWEL_SOCKET_2,
+    NODE_PROLONGED_ASSAULT,
+    NODE_SMALL_SHOCK,
+    NODE_SMALL_BLIND,
+    NODE_SMALL_FREEZE,
+    ...(opts.hasProtraction !== false ? [NODE_PROTRACTION] : []),
+  ];
+
+  const items: ParsedPobBuild["items"] = [
+    {
+      slot: "Weapon 1",
+      name: "Dune Ripper",
+      base: "Vampiric Sand Disks",
+      rarity: "rare",
+      raw: "",
+      implicits: ["Can roll Chronomancy modifiers"],
+      explicits: [
+        "220% increased Physical Damage",
+        "+4 to Level of all Melee Skills",
+        "25% increased Skill Effect Duration",
+        ...(opts.hasBondedLine ? ["Bonded: +40% increased Critical Hit Chance"] : []),
+      ],
+      isSwap: false,
+    },
+    {
+      slot: "Weapon 2",
+      name: opts.hasSvalinn !== false ? "Svalinn" : "Tower Wall",
+      base: opts.hasSvalinn !== false ? "Crucible Tower Shield" : "Tower Shield",
+      rarity: opts.hasSvalinn !== false ? "unique" : "rare",
+      raw: "",
+      implicits: [],
+      explicits: ["+14% to Chance to Block", "200% increased Armour"],
+      isSwap: false,
+    },
+    {
+      slot: "Body Armour",
+      name: "Bastion Plate",
+      base: "Ornate Plate",
+      rarity: "rare",
+      raw: "",
+      implicits: [],
+      explicits: [
+        "+160 to maximum Life",
+        "240% increased Armour",
+        "45% of Armour also applies to Elemental Damage",
+        "220 to Runic Ward",
+      ],
+      isSwap: false,
+    },
+    {
+      slot: "Boots",
+      name: "Storm Stride",
+      base: "Steel Greaves",
+      rarity: "rare",
+      raw: "",
+      implicits: [],
+      explicits: [
+        "35% increased Movement Speed",
+        "+110 to maximum Life",
+        `${opts.rarity}% increased Rarity of Items found`,
+      ],
+      isSwap: false,
+    },
+    {
+      slot: "Flask 1",
+      name: "Olroth's Resolve",
+      base: "Ultimate Life Flask",
+      rarity: "unique",
+      raw: "",
+      implicits: [],
+      explicits: ["Excess Life Recovery from this Flask is applied as Guard"],
+      isSwap: false,
+    },
+  ];
+
+  return {
+    className: "Duelist",
+    ascendancy: "Master at Arms",
+    level: 97,
+    mainSkill: "Sandblast",
+    mainSkillGroup: 0,
+    treeVersion: "1_0",
+    stats: {
+      Life: opts.life,
+      EnergyShield: 0,
+      Armour: opts.armour,
+      Evasion: 0,
+      PhysicalMaximumHitTaken: opts.physMaxHit,
+      TotalEHP: opts.ehp,
+      CombinedDPS: opts.dps,
+      CritChance: opts.critChance,
+      CritMultiplier: opts.critMult,
+      Spirit: opts.spirit,
+    },
+    config: {},
+    items,
+    jewels: [
+      {
+        nodeId: NODE_JEWEL_SOCKET_1,
+        itemId: "99",
+        name: "Against the Darkness",
+        base: "Time-Lost Diamond",
+        rarity: "unique",
+        ilvl: 82,
+        corrupted: false,
+        implicits: [],
+        explicits: ["Small Passive Skills in Radius also grant +4% to Cold Resistance"],
+        raw: "",
+      },
+    ],
+    skillGroups,
+    passiveNodeIds,
+    weaponSet1NodeIds: [NODE_SMALL_SHOCK],
+    weaponSet2NodeIds: opts.hasProtraction !== false ? [NODE_PROTRACTION, NODE_SMALL_BLIND] : [NODE_SMALL_BLIND],
+    weaponSet3NodeIds: [NODE_SMALL_FREEZE],
+  };
+}
+
+function makeMinimalPobXml(opts: {
+  className?: string;
+  ascendancy?: string;
+  level?: number;
+  life?: number;
+  armour?: number;
+  dps?: number;
+  nodes?: number[];
+  ws2Nodes?: number[];
+  berserkWs2?: boolean;
+  includeProlongedDuration?: boolean;
+}): string {
+  const nodesStr = (opts.nodes ?? [NODE_GIANTS_BLOOD, NODE_IRON_REFLEXES, NODE_PROLONGED_ASSAULT]).join(",");
+  const ws2Str = (opts.ws2Nodes ?? [NODE_PROTRACTION]).join(",");
+  const berserkAttr = opts.berserkWs2 ? ' weaponSet="2"' : "";
+  const prolongedGem =
+    opts.includeProlongedDuration !== false
+      ? '<Gem nameSpec="Prolonged Duration II" skillId="SupportProlongedDurationTwo" level="20" quality="20" enabled="true"/>'
+      : "";
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="${opts.level ?? 96}" className="${opts.className ?? "Duelist"}" ascendClassName="${opts.ascendancy ?? "Master at Arms"}" mainSocketGroup="1">
+    <PlayerStat stat="Life" value="${opts.life ?? 3600}"/>
+    <PlayerStat stat="Armour" value="${opts.armour ?? 28000}"/>
+    <PlayerStat stat="PhysicalMaximumHitTaken" value="18000"/>
+    <PlayerStat stat="TotalEHP" value="95000"/>
+    <PlayerStat stat="CombinedDPS" value="${opts.dps ?? 2400000}"/>
+    <PlayerStat stat="CritChance" value="72"/>
+    <PlayerStat stat="CritMultiplier" value="410"/>
+    <PlayerStat stat="Spirit" value="200"/>
+  </Build>
+  <Tree activeSpec="1">
+    <Spec treeVersion="1_0" classId="3" ascendClassId="1" nodes="${nodesStr}">
+      <WeaponSet2 nodes="${ws2Str}"/>
+    </Spec>
+  </Tree>
+  <Skills activeSkillSet="1">
+    <SkillSet id="1">
+      <Skill enabled="true" label="Sandblast">
+        <Gem nameSpec="Sandblast" skillId="Sandblast" level="20" quality="20" enabled="true"/>
+        ${prolongedGem}
+      </Skill>
+      <Skill enabled="true" label="Berserk"${berserkAttr}>
+        <Gem nameSpec="Berserk" skillId="Berserk" level="20" quality="20" enabled="true"/>
+      </Skill>
+    </SkillSet>
+  </Skills>
+  <Items activeItemSet="1">
+    <Item id="1">
+Rarity: UNIQUE
+Svalinn
+Crucible Tower Shield
+Implicits: 0
++14% to Chance to Block
+    </Item>
+    <ItemSet id="1">
+      <Slot name="Weapon 2" itemId="1"/>
+    </ItemSet>
+  </Items>
+</PathOfBuilding2>`;
+}
+
+const tempDirs: string[] = [];
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("Peer Build Diff & Consensus Engine", () => {
+  it("computes an exact 3-peer Sandblast Master at Arms diff across tree, skills, stats, gear, and plan", () => {
+    const myBuild = makeParsedBuild();
+    const peers = [
+      {
+        label: "Ninja #1 (Rank 1)",
+        build: makePeerSandblastBuild({
+          life: 3600,
+          armour: 28000,
+          physMaxHit: 18000,
+          ehp: 90000,
+          dps: 2_500_000,
+          critChance: 70,
+          critMult: 400,
+          spirit: 200,
+          rarity: 85,
+          hasBondedLine: true,
+          hasRemovedSupport: true,
+        }),
+      },
+      {
+        label: "Ninja #2 (Rank 2)",
+        build: makePeerSandblastBuild({
+          life: 3400,
+          armour: 26000,
+          physMaxHit: 16500,
+          ehp: 84000,
+          dps: 2_100_000,
+          critChance: 65,
+          critMult: 390,
+          spirit: 190,
+          rarity: 70,
+          hasBondedLine: true,
+          hasRemovedSupport: true,
+        }),
+      },
+      {
+        label: "Ninja #3 (Rank 3)",
+        build: makePeerSandblastBuild({
+          life: 3800,
+          armour: 32000,
+          physMaxHit: 21000,
+          ehp: 105000,
+          dps: 3_000_000,
+          critChance: 75,
+          critMult: 430,
+          spirit: 210,
+          rarity: 100,
+          hasProtraction: false,
+          hasInfernalCry: false,
+          hasBondedLine: true,
+        }),
+      },
+    ];
+
+    const res: PeerDiffResult = diffParsedBuildAgainstPeers(myBuild, peers);
+
+    // 1. Metadata & non-Shaman Bonded suppression
+    expect(res.consensus_threshold_pct).toBe(50);
+    expect(res.consensus_min_peers).toBe(2);
+    expect(res.peers_analyzed).toHaveLength(3);
+    expect(res.failed_peers).toEqual([]);
+    expect(res.my_build_summary.bonded_active).toBe(false);
+    expect(res.my_build_summary.bonded_mods_suppressed).toBe(true);
+
+    // Ensure zero "Bonded:" text leaks anywhere in result for non-Shaman
+    const serialized = JSON.stringify(res);
+    expect(serialized).not.toMatch(/Bonded:/i);
+    // Ensure zero banned glossary phrasing
+    expect(serialized).not.toMatch(/\bthe Divine\b|\bagainst the Divine\b|\bDivines\b/);
+
+    // 2. Passive consensus
+    const missing = res.passive_consensus.missing_consensus_nodes;
+    const missingIds = missing.map((n) => n.node_id);
+    expect(missingIds).toContain(NODE_IRON_REFLEXES);
+    expect(missingIds).toContain(NODE_JEWEL_SOCKET_1);
+    expect(missingIds).toContain(NODE_JEWEL_SOCKET_2);
+    expect(missingIds).toContain(NODE_KARUI_ARTEFACTS);
+    expect(missingIds).toContain(NODE_PROLONGED_ASSAULT);
+    expect(missingIds).toContain(NODE_PROTRACTION);
+
+    // Priority ordering among 100% nodes: keystone > jewel_socket > ascendancy > notable
+    const fullConsensus = missing.filter((n) => n.peer_share_pct === 100);
+    expect(fullConsensus[0]!.node_id).toBe(NODE_IRON_REFLEXES);
+    expect(fullConsensus[0]!.kind).toBe("keystone");
+    expect(fullConsensus[1]!.kind).toBe("jewel_socket");
+    const karuiIdx = fullConsensus.findIndex((n) => n.node_id === NODE_KARUI_ARTEFACTS);
+    const prolongedIdx = fullConsensus.findIndex((n) => n.node_id === NODE_PROLONGED_ASSAULT);
+    expect(karuiIdx).toBeGreaterThan(1);
+    expect(prolongedIdx).toBeGreaterThan(karuiIdx);
+
+    // Protraction is in 2/3 peers (66.7%) and allocated on WS2
+    const protraction = missing.find((n) => n.node_id === NODE_PROTRACTION)!;
+    expect(protraction.peer_count).toBe(2);
+    expect(protraction.peer_share_pct).toBe(66.7);
+    expect(protraction.ws_scopes).toEqual(["ws2"]);
+
+    // Unique-to-you dead passive: Bolstering Presence (#64299)
+    expect(res.passive_consensus.unique_to_you_nodes.map((n) => n.node_id)).toEqual([
+      NODE_BOLSTERING_PRESENCE,
+    ]);
+    expect(res.passive_consensus.unique_to_you_nodes[0]!.peer_share_pct).toBe(0);
+
+    // consensus_core_targets includes both already-owned core nodes and missing consensus nodes
+    const coreIds = res.passive_consensus.consensus_core_targets.map((t) => t.node_id);
+    expect(coreIds).toContain(NODE_GIANTS_BLOOD);
+    expect(coreIds).toContain(NODE_MANIFOLD_MASTER);
+    expect(coreIds).toContain(NODE_IRON_REFLEXES);
+    expect(coreIds).toContain(NODE_JEWEL_SOCKET_1);
+    expect(coreIds).toContain(NODE_PROTRACTION);
+
+    // Point budget comparison (jewel sockets: yours 0 vs peer median 2)
+    expect(res.passive_consensus.point_budget_comparison.jewel_sockets).toEqual({
+      yours: 0,
+      peer_median: 2,
+      delta_vs_median: -2,
+    });
+    expect(res.passive_consensus.point_budget_comparison.ws2_points.peer_median).toBe(2);
+    expect(res.passive_consensus.point_budget_comparison.ws3_points.peer_median).toBe(1);
+
+    // 3. Skill gem & weapon-set binding diff
+    const missingSkills = res.skill_gem_diff.missing_consensus_skills;
+    const bySkill = new Map(missingSkills.map((s) => [s.skill, s]));
+    expect(bySkill.get("Time of Need")?.typical_weapon_set).toBe("WS1");
+    expect(bySkill.get("Time of Need")?.peer_share_pct).toBe(100);
+    expect(bySkill.get("Scavenged Plating")?.typical_weapon_set).toBe("WS2");
+    expect(bySkill.get("Infernal Cry")?.typical_weapon_set).toBe("WS3");
+    expect(bySkill.get("Infernal Cry")?.peer_share_pct).toBe(66.7);
+
+    // Weapon-set binding mismatch: Berserk on "all" vs peers' "WS2"
+    expect(res.skill_gem_diff.weapon_set_binding_mismatches).toHaveLength(1);
+    expect(res.skill_gem_diff.weapon_set_binding_mismatches[0]).toMatchObject({
+      skill: "Berserk",
+      your_binding: "all",
+      peer_typical_binding: "WS2",
+      peer_binding_share_pct: 100,
+    });
+
+    // Support diffs by skill: Sandblast first, missing Prolonged Duration II, unique Rage III, removed Volatility excluded!
+    expect(res.skill_gem_diff.support_diffs_by_skill[0]!.skill).toBe("Sandblast");
+    expect(res.skill_gem_diff.support_diffs_by_skill[0]!.is_main_skill).toBe(true);
+    const sandblastMissingSups =
+      res.skill_gem_diff.support_diffs_by_skill[0]!.missing_consensus_supports.map((s) => s.name);
+    expect(sandblastMissingSups).toEqual(["Prolonged Duration II"]);
+    expect(sandblastMissingSups).not.toContain("Volatility");
+    expect(
+      res.skill_gem_diff.support_diffs_by_skill[0]!.unique_to_you_supports.map((s) => s.name),
+    ).toEqual(["Rage III"]);
+
+    // 4. Stat gaps (medians: Life 3600, Armour 28000, DPS 2.5M, Rarity 85; p75: Life 3700, Armour 30000)
+    expect(res.stat_gaps.Life).toMatchObject({
+      yours: 2400,
+      peer_median: 3600,
+      peer_p75: 3700,
+      delta_vs_median: -1200,
+      pct_vs_median: -33.3,
+    });
+    expect(res.stat_gaps.Armour).toMatchObject({
+      yours: 14000,
+      peer_median: 28000,
+      peer_p75: 30000,
+      delta_vs_median: -14000,
+      pct_vs_median: -50,
+    });
+    expect(res.stat_gaps.Rarity).toMatchObject({
+      yours: 30, // 18% Boots + 12% Ring 1 implicit
+      peer_median: 85,
+      peer_p75: 92.5,
+      delta_vs_median: -55,
+    });
+
+    // 5. Gear consensus: all 14 canonical slots, themes, socket-bound runes, Bonded suppressed
+    expect(res.gear_consensus.map((g) => g.slot)).toEqual([
+      "Weapon 1",
+      "Weapon 2",
+      "Weapon 1 Swap",
+      "Weapon 2 Swap",
+      "Helmet",
+      "Body Armour",
+      "Gloves",
+      "Boots",
+      "Amulet",
+      "Ring 1",
+      "Ring 2",
+      "Belt",
+      "Jewels",
+      "Flasks",
+    ]);
+
+    const w1 = res.gear_consensus.find((g) => g.slot === "Weapon 1")!;
+    expect(w1.your_items[0]?.socket_bound_runes).toEqual(["Astrid's Creativity"]);
+    expect(w1.your_items[0]?.replaceable_sockets).toBe(1);
+    expect(w1.peer_socket_bound_runes).toEqual([
+      { rune: "Uhtred's Sidereus", peer_count: 3, peer_share_pct: 100 },
+    ]);
+    const w1Themes = new Map(w1.dominant_mod_themes.map((t) => [t.theme, t]));
+    expect(w1Themes.get("Vampiric Sand Disks")?.peer_share_pct).toBe(100);
+    expect(w1Themes.get("Skill Effect Duration")?.your_has_theme).toBe(false);
+    // Peer Bonded Critical Hit Chance MUST NOT appear as a theme for non-Shaman!
+    expect(w1Themes.has("Critical Hit Chance")).toBe(false);
+
+    const w2 = res.gear_consensus.find((g) => g.slot === "Weapon 2")!;
+    expect(w2.top_items[0]).toMatchObject({
+      label: "Svalinn",
+      is_unique: true,
+      peer_share_pct: 100,
+    });
+
+    const body = res.gear_consensus.find((g) => g.slot === "Body Armour")!;
+    expect(body.dominant_mod_themes.some((t) => t.theme === "Runic Ward" && !t.your_has_theme)).toBe(
+      true,
+    );
+
+    const jewels = res.gear_consensus.find((g) => g.slot === "Jewels")!;
+    expect(jewels.top_items[0]).toMatchObject({
+      label: "Against the Darkness",
+      is_unique: true,
+      peer_share_pct: 100,
+    });
+
+    // 6. Prioritized plan
+    const highItems = res.prioritized_plan.filter((a) => a.priority === "high");
+    expect(highItems.length).toBeGreaterThanOrEqual(4);
+    expect(highItems.some((a) => a.category === "defence" && /Armour/i.test(a.summary))).toBe(true);
+    expect(highItems.some((a) => a.category === "gems" && /Berserk.*WS2/i.test(a.summary))).toBe(
+      true,
+    );
+    expect(
+      highItems.some((a) => a.category === "gems" && /Prolonged Duration II/i.test(a.summary)),
+    ).toBe(true);
+    expect(highItems.some((a) => a.category === "tree" && /Iron Reflexes/i.test(a.summary))).toBe(
+      true,
+    );
+  });
+
+  it("preserves Bonded: mod themes when myBuild is Shaman or allocates Wisdom of the Maji", () => {
+    const shamanBuild = makeParsedBuild({ ascendancy: "Shaman" });
+    const wisdomBuild = makeParsedBuild({
+      ascendancy: "Master at Arms",
+      passiveNodeIds: [NODE_GIANTS_BLOOD, WISDOM_OF_THE_MAJI_NODE_ID],
+    });
+    const peer = makePeerSandblastBuild({
+      life: 3200,
+      armour: 20000,
+      physMaxHit: 14000,
+      ehp: 70000,
+      dps: 2_000_000,
+      critChance: 65,
+      critMult: 380,
+      spirit: 180,
+      rarity: 60,
+      hasBondedLine: true,
+    });
+
+    const shamanRes = diffParsedBuildAgainstPeers(shamanBuild, [{ label: "P1", build: peer }]);
+    expect(shamanRes.my_build_summary.bonded_active).toBe(true);
+    expect(shamanRes.my_build_summary.bonded_mods_suppressed).toBe(false);
+    const shamanW1 = shamanRes.gear_consensus.find((g) => g.slot === "Weapon 1")!;
+    expect(shamanW1.dominant_mod_themes.some((t) => t.theme === "Critical Hit Chance")).toBe(true);
+
+    const wisdomRes = diffParsedBuildAgainstPeers(wisdomBuild, [{ label: "P1", build: peer }]);
+    expect(wisdomRes.my_build_summary.bonded_active).toBe(true);
+    expect(wisdomRes.my_build_summary.bonded_mods_suppressed).toBe(false);
+  });
+
+  it("enforces minimum 2-peer consensus when >=2 peers exist and 1-peer consensus when 1 peer exists", () => {
+    const myBuild = makeParsedBuild({ passiveNodeIds: [NODE_GIANTS_BLOOD] });
+    const peer1 = makeParsedBuild({
+      passiveNodeIds: [NODE_GIANTS_BLOOD, NODE_IRON_REFLEXES, NODE_PROLONGED_ASSAULT],
+    });
+    const peer2 = makeParsedBuild({
+      passiveNodeIds: [NODE_GIANTS_BLOOD, NODE_IRON_REFLEXES],
+    });
+
+    // 2 peers at default 50% threshold -> min 2 peers required!
+    const res2 = diffParsedBuildAgainstPeers(myBuild, [
+      { label: "P1", build: peer1 },
+      { label: "P2", build: peer2 },
+    ]);
+    expect(res2.consensus_min_peers).toBe(2);
+    expect(res2.passive_consensus.missing_consensus_nodes.map((n) => n.node_id)).toEqual([
+      NODE_IRON_REFLEXES,
+    ]);
+
+    // 1 peer -> min 1 peer required!
+    const res1 = diffParsedBuildAgainstPeers(myBuild, [{ label: "P1", build: peer1 }]);
+    expect(res1.consensus_min_peers).toBe(1);
+    expect(res1.passive_consensus.missing_consensus_nodes.map((n) => n.node_id)).toEqual([
+      NODE_IRON_REFLEXES,
+      NODE_PROLONGED_ASSAULT,
+    ]);
+  });
+
+  it("loads XML, PoB2 export codes, mocked pobb.in URLs, local files, and records failed_peers gracefully", async () => {
+    const myXml = makeMinimalPobXml({
+      life: 2500,
+      armour: 12000,
+      dps: 1_000_000,
+      nodes: [NODE_GIANTS_BLOOD, NODE_BOLSTERING_PRESENCE],
+      ws2Nodes: [],
+      berserkWs2: false,
+      includeProlongedDuration: false,
+    });
+    const peer1Xml = makeMinimalPobXml({ life: 3600, armour: 28000, berserkWs2: true });
+    const peer2Code = encodeXmlToPobCode(
+      makeMinimalPobXml({ life: 3800, armour: 30000, berserkWs2: true }),
+    );
+    const peer3Code = encodeXmlToPobCode(
+      makeMinimalPobXml({ life: 3400, armour: 26000, berserkWs2: true }),
+    );
+
+    const tmpDir = mkdtempSync(join(tmpdir(), "exile-mcp-peerdiff-"));
+    tempDirs.push(tmpDir);
+    const localPeerPath = join(tmpDir, "peer-local.xml");
+    writeFileSync(localPeerPath, peer1Xml, "utf8");
+
+    const mockFetch: typeof fetch = async (url) => {
+      const s = String(url);
+      if (s.includes("goodpeer")) {
+        return new Response(`<html><body><textarea>${peer3Code}</textarea></body></html>`, {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        });
+      }
+      return new Response("Forbidden", { status: 403 });
+    };
+
+    const res = await diffBuildAgainstPeers({
+      my_build: myXml,
+      peers: [
+        { label: "Local XML Peer", code_or_xml: localPeerPath },
+        { label: "Encoded PoB2 Peer", code_or_xml: peer2Code },
+        { label: "Mock pobb.in Peer", code_or_xml: "https://pobb.in/goodpeer" },
+        { label: "Broken Text Peer", code_or_xml: "definitely not a pob code" },
+        { label: "Blocked URL Peer", code_or_xml: "https://pobb.in/blocked403" },
+      ],
+      allowLocalFiles: true,
+      fetchImpl: mockFetch,
+      cacheDir: tmpDir,
+    });
+
+    expect(res.peers_analyzed.map((p) => p.label)).toEqual([
+      "Local XML Peer",
+      "Encoded PoB2 Peer",
+      "Mock pobb.in Peer",
+    ]);
+    expect(res.failed_peers).toHaveLength(2);
+    expect(res.failed_peers.map((f) => f.label)).toEqual(["Broken Text Peer", "Blocked URL Peer"]);
+    expect(res.failed_peers[0]!.input_preview).toContain("definitely not a pob code");
+    expect(res.failed_peers[0]!.error.length).toBeGreaterThan(0);
+
+    // Verify computed diffs from the 3 loaded peers
+    expect(res.passive_consensus.missing_consensus_nodes.map((n) => n.node_id)).toContain(
+      NODE_IRON_REFLEXES,
+    );
+    expect(res.passive_consensus.unique_to_you_nodes.map((n) => n.node_id)).toEqual([
+      NODE_BOLSTERING_PRESENCE,
+    ]);
+    expect(res.skill_gem_diff.weapon_set_binding_mismatches[0]).toMatchObject({
+      skill: "Berserk",
+      your_binding: "all",
+      peer_typical_binding: "WS2",
+    });
+    expect(
+      res.skill_gem_diff.support_diffs_by_skill[0]!.missing_consensus_supports.map((s) => s.name),
+    ).toEqual(["Prolonged Duration II"]);
+  });
+
+  it("throws when my_build fails or when 0 peers succeed, and respects allowLocalFiles=false", async () => {
+    const validXml = makeMinimalPobXml({});
+    const tmpDir = mkdtempSync(join(tmpdir(), "exile-mcp-peerdiff-sec-"));
+    tempDirs.push(tmpDir);
+    const localPath = join(tmpDir, "secret.xml");
+    writeFileSync(localPath, validXml, "utf8");
+
+    await expect(
+      diffBuildAgainstPeers({
+        my_build: "not valid pob input",
+        peers: [validXml],
+      }),
+    ).rejects.toThrow(/Failed to load my_build/i);
+
+    await expect(
+      diffBuildAgainstPeers({
+        my_build: validXml,
+        peers: ["bad peer 1", "bad peer 2"],
+      }),
+    ).rejects.toThrow(/All 2 peer build\(s\) failed to load/i);
+
+    // allowLocalFiles: false blocks local path on my_build
+    await expect(
+      diffBuildAgainstPeers({
+        my_build: localPath,
+        peers: [validXml],
+        allowLocalFiles: false,
+      }),
+    ).rejects.toThrow(/allowLocalFiles is false/i);
+
+    // allowLocalFiles: false records local path peer in failed_peers while keeping inline peer
+    const res = await diffBuildAgainstPeers({
+      my_build: validXml,
+      peers: [
+        { label: "Blocked Local Peer", code_or_xml: localPath },
+        { label: "Inline Peer", code_or_xml: validXml },
+      ],
+      allowLocalFiles: false,
+    });
+    expect(res.peers_analyzed.map((p) => p.label)).toEqual(["Inline Peer"]);
+    expect(res.failed_peers).toHaveLength(1);
+    expect(res.failed_peers[0]!.error).toMatch(/allowLocalFiles is false/i);
+  });
+
+  it("is 100% deterministic across repeated invocations", () => {
+    const myBuild = makeParsedBuild();
+    const peers = [
+      {
+        label: "A",
+        build: makePeerSandblastBuild({
+          life: 3500,
+          armour: 25000,
+          physMaxHit: 16000,
+          ehp: 80000,
+          dps: 2_200_000,
+          critChance: 68,
+          critMult: 390,
+          spirit: 180,
+          rarity: 75,
+        }),
+      },
+      {
+        label: "B",
+        build: makePeerSandblastBuild({
+          life: 3700,
+          armour: 29000,
+          physMaxHit: 19000,
+          ehp: 95000,
+          dps: 2_600_000,
+          critChance: 72,
+          critMult: 410,
+          spirit: 200,
+          rarity: 90,
+        }),
+      },
+    ];
+
+    const run1 = JSON.stringify(diffParsedBuildAgainstPeers(myBuild, peers));
+    const run2 = JSON.stringify(diffParsedBuildAgainstPeers(myBuild, peers));
+    expect(run1).toBe(run2);
+  });
+});

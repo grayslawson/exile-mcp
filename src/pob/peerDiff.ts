@@ -1,0 +1,1820 @@
+import { existsSync } from "node:fs";
+import { basename } from "node:path";
+import { importBuild, type ImportOptions } from "../character/import.js";
+import {
+  extractBuildDps,
+  parsePobBuild,
+  pickPositiveStat,
+  pickStat,
+  type ParsedPobBuild,
+  type PobItemSlot,
+  type PobJewelSlot,
+  type PobSkillGroup,
+} from "./parser.js";
+import { computeBuildItemRarity } from "./rarity.js";
+import {
+  detectSocketBoundRunesOnItem,
+  isBondedActiveForBuild,
+  isBondedModLine,
+} from "./runes.js";
+import { POE2_REMOVED_SUPPORTS_1_0 } from "./supports.js";
+import {
+  lookupTreeNodesById,
+  MANIFOLD_MASTER_NODE_ID,
+  resolveTreePack,
+  type BundledTreeNode,
+  type ResolvedTreeNodeLookup,
+} from "./tree.js";
+
+// ---------------------------------------------------------------------------
+// Public Types
+// ---------------------------------------------------------------------------
+
+export type PeerBuildInputEntry =
+  | string
+  | { label?: string; code_or_xml: string }
+  | { label?: string; build: ParsedPobBuild };
+
+export interface PeerDiffOptions {
+  /** Consensus threshold percentage (default 50; minimum 2 peers when >=2 peers succeed, or 1 when 1 peer succeeds). */
+  consensus_threshold_pct?: number;
+  /** Optional explicit main skill name override for support-gem focus and prioritization. */
+  main_skill?: string;
+  /** Optional path to a custom bundled `tree-1.0.json.gz` / data directory for offline testing. */
+  dataPath?: string;
+}
+
+export interface PeerDiffInput extends PeerDiffOptions {
+  /** User's PoB2 build (raw XML, PoB2 export code, pobb.in/poe.ninja-pob URL, local path, or parsed build). */
+  my_build: string | ParsedPobBuild;
+  /** 1 to 10 peer PoB2 builds (raw XML, PoB2 export codes, share URLs, local paths, or labeled entries). */
+  peers: PeerBuildInputEntry[];
+  /** Whether local filesystem paths may be read for `my_build` / `peers` (default `true`; set `false` in HTTP mode). */
+  allowLocalFiles?: boolean;
+  /** Optional fetch implementation forwarded to `importBuild` (for testing / custom transport). */
+  fetchImpl?: ImportOptions["fetchImpl"];
+  /** Optional cache directory forwarded to `importBuild`. */
+  cacheDir?: ImportOptions["cacheDir"];
+}
+
+export interface FailedPeerEntry {
+  label: string;
+  input_preview: string;
+  error: string;
+}
+
+export interface PeerBuildSummary {
+  label: string;
+  class_name: string;
+  ascendancy: string;
+  level: number;
+  main_skill: string | null;
+}
+
+export type PassiveConsensusNodeKind = "keystone" | "jewel_socket" | "ascendancy" | "notable";
+export type PassiveWsScope = "global" | "ws1" | "ws2" | "ws3";
+
+export interface MissingConsensusNode {
+  node_id: number;
+  name: string;
+  kind: PassiveConsensusNodeKind;
+  peer_count: number;
+  peer_total: number;
+  peer_share_pct: number;
+  peer_labels: string[];
+  stats: string[];
+  ws_scopes: PassiveWsScope[];
+}
+
+export interface UniqueToYouNode {
+  node_id: number;
+  name: string;
+  kind: PassiveConsensusNodeKind;
+  peer_count: number;
+  peer_share_pct: number;
+  stats: string[];
+}
+
+export interface ConsensusCoreTarget {
+  node_id: number;
+  name: string;
+  kind: PassiveConsensusNodeKind;
+  peer_share_pct: number;
+}
+
+export interface PointBudgetMetric {
+  yours: number;
+  peer_median: number;
+  delta_vs_median: number;
+}
+
+export interface PointBudgetComparison {
+  global_points: PointBudgetMetric;
+  ws1_points: PointBudgetMetric;
+  ws2_points: PointBudgetMetric;
+  ws3_points: PointBudgetMetric;
+  total_regular_points: PointBudgetMetric;
+  ascendancy_points: PointBudgetMetric;
+  jewel_sockets: PointBudgetMetric;
+}
+
+export interface PassiveConsensusResult {
+  missing_consensus_nodes: MissingConsensusNode[];
+  unique_to_you_nodes: UniqueToYouNode[];
+  consensus_core_targets: ConsensusCoreTarget[];
+  point_budget_comparison: PointBudgetComparison;
+}
+
+export type WeaponSetBinding =
+  | "WS1"
+  | "WS2"
+  | "WS3"
+  | "WS1+WS2"
+  | "WS1+WS3"
+  | "WS2+WS3"
+  | "all";
+
+export interface MissingConsensusSkill {
+  skill: string;
+  peer_count: number;
+  peer_total: number;
+  peer_share_pct: number;
+  peer_labels: string[];
+  typical_weapon_set: WeaponSetBinding;
+  weapon_set_counts: Partial<Record<WeaponSetBinding, number>>;
+  common_supports: Array<{ name: string; peer_share_pct: number }>;
+}
+
+export interface WeaponSetBindingMismatch {
+  skill: string;
+  your_binding: WeaponSetBinding;
+  peer_typical_binding: WeaponSetBinding;
+  peer_binding_share_pct: number;
+  peer_count_with_binding: number;
+  peers_running_skill: number;
+  peer_labels_with_binding: string[];
+  weapon_set_counts: Partial<Record<WeaponSetBinding, number>>;
+}
+
+export interface MissingConsensusSupport {
+  name: string;
+  peer_count: number;
+  peers_running_skill: number;
+  peer_share_pct: number;
+  peer_labels: string[];
+}
+
+export interface UniqueToYouSupport {
+  name: string;
+  peer_count: number;
+  peers_running_skill: number;
+  peer_share_pct: number;
+}
+
+export interface SkillSupportDiff {
+  skill: string;
+  is_main_skill: boolean;
+  peers_running_skill: number;
+  your_supports: string[];
+  missing_consensus_supports: MissingConsensusSupport[];
+  unique_to_you_supports: UniqueToYouSupport[];
+}
+
+export interface SkillGemDiffResult {
+  missing_consensus_skills: MissingConsensusSkill[];
+  weapon_set_binding_mismatches: WeaponSetBindingMismatch[];
+  support_diffs_by_skill: SkillSupportDiff[];
+}
+
+export type PeerDiffStatKey =
+  | "Life"
+  | "ES"
+  | "Armour"
+  | "Evasion"
+  | "PhysMaxHit"
+  | "TotalEHP"
+  | "CombinedDPS"
+  | "CritChance"
+  | "CritMultiplier"
+  | "Spirit"
+  | "Rarity";
+
+export interface StatGapEntry {
+  stat: PeerDiffStatKey;
+  yours: number;
+  peer_median: number;
+  peer_p75: number;
+  delta_vs_median: number;
+  pct_vs_median: number | null;
+  sample_count: number;
+}
+
+export interface YourSlotItemSummary {
+  name: string;
+  base: string;
+  rarity: string;
+  runes?: string[];
+  socket_bound_runes?: string[];
+  replaceable_sockets?: number;
+  mod_themes: string[];
+}
+
+export interface PeerSlotItemConsensus {
+  label: string;
+  rarity: string;
+  is_unique: boolean;
+  peer_count: number;
+  peer_total: number;
+  peer_share_pct: number;
+}
+
+export interface PeerSlotModThemeConsensus {
+  theme: string;
+  peer_count: number;
+  peer_total: number;
+  peer_share_pct: number;
+  your_has_theme: boolean;
+}
+
+export interface PeerSlotSocketBoundRune {
+  rune: string;
+  peer_count: number;
+  peer_share_pct: number;
+}
+
+export interface GearSlotConsensus {
+  slot: string;
+  your_items: YourSlotItemSummary[];
+  top_items: PeerSlotItemConsensus[];
+  dominant_mod_themes: PeerSlotModThemeConsensus[];
+  peer_socket_bound_runes?: PeerSlotSocketBoundRune[];
+}
+
+export interface PrioritizedActionItem {
+  priority: "high" | "medium" | "low";
+  category: "tree" | "gems" | "gear" | "defence";
+  summary: string;
+  details: string;
+}
+
+export interface PeerDiffResult {
+  my_build_summary: {
+    class_name: string;
+    ascendancy: string;
+    level: number;
+    main_skill: string | null;
+    bonded_active: boolean;
+    bonded_mods_suppressed: boolean;
+  };
+  peers_analyzed: PeerBuildSummary[];
+  failed_peers: FailedPeerEntry[];
+  consensus_threshold_pct: number;
+  consensus_min_peers: number;
+  passive_consensus: PassiveConsensusResult;
+  skill_gem_diff: SkillGemDiffResult;
+  stat_gaps: Record<PeerDiffStatKey, StatGapEntry>;
+  gear_consensus: GearSlotConsensus[];
+  prioritized_plan: PrioritizedActionItem[];
+}
+
+// ---------------------------------------------------------------------------
+// Constants & Helpers
+// ---------------------------------------------------------------------------
+
+const DEFAULT_CONSENSUS_THRESHOLD_PCT = 50;
+const UNIQUE_TO_YOU_MAX_PEER_SHARE_PCT = 20;
+
+const KIND_PRIORITY: Record<PassiveConsensusNodeKind, number> = {
+  keystone: 0,
+  jewel_socket: 1,
+  ascendancy: 2,
+  notable: 3,
+};
+
+const WS_SCOPE_ORDER: Record<PassiveWsScope, number> = {
+  global: 0,
+  ws1: 1,
+  ws2: 2,
+  ws3: 3,
+};
+
+const CANONICAL_GEAR_SLOTS: readonly string[] = [
+  "Weapon 1",
+  "Weapon 2",
+  "Weapon 1 Swap",
+  "Weapon 2 Swap",
+  "Helmet",
+  "Body Armour",
+  "Gloves",
+  "Boots",
+  "Amulet",
+  "Ring 1",
+  "Ring 2",
+  "Belt",
+  "Jewels",
+  "Flasks",
+];
+
+const REMOVED_SUPPORTS_LOWER = new Set(POE2_REMOVED_SUPPORTS_1_0.map((n) => n.toLowerCase()));
+
+const GEAR_MOD_THEMES: ReadonlyArray<{ theme: string; re: RegExp }> = [
+  { theme: "Vampiric Sand Disks", re: /\bvampiric\s+sand\s+disks?\b|\bsand\s+disks?\b/i },
+  { theme: "Runic Ward", re: /\brunic\s+ward\b|\bward\b/i },
+  { theme: "Skill Effect Duration", re: /\bskill\s+effect\s+duration\b|\bduration\s+of\s+.*skills?\b/i },
+  { theme: "Armour applies to Elemental", re: /\barmour\b.*\b(?:also\s+)?applies\s+to\s+elemental\b/i },
+  { theme: "+Level of Melee Skills", re: /\+\s*\d+\s+to\s+level\s+of\s+all\s+melee\s+skills\b/i },
+  { theme: "+Level of Attack Skills", re: /\+\s*\d+\s+to\s+level\s+of\s+all\s+attack\s+skills\b/i },
+  { theme: "+Level of Projectile Skills", re: /\+\s*\d+\s+to\s+level\s+of\s+all\s+projectile\s+skills\b/i },
+  {
+    theme: "+Level of Spell Skills",
+    re: /\+\s*\d+\s+to\s+level\s+of\s+all\s+(?:spell|fire|cold|lightning|chaos|physical|minion|all)\s+skills\b/i,
+  },
+  { theme: "Critical Hit Chance", re: /\bcritical\s+hit\s+chance\b|\bcrit\s+chance\b/i },
+  { theme: "Critical Damage Bonus", re: /\bcritical\s+damage\s+bonus\b|\bcritical\s+strike\s+multiplier\b/i },
+  { theme: "Movement Speed", re: /\bmovement\s+speed\b/i },
+  { theme: "Attack Speed", re: /\battack\s+speed\b/i },
+  { theme: "Cast Speed", re: /\bcast\s+speed\b/i },
+  { theme: "Spirit", re: /\+\s*\d+\s+to\s+spirit\b|\b\d+%\s+increased\s+spirit\b/i },
+  { theme: "Life", re: /\bmaximum\s+life\b/i },
+  { theme: "Energy Shield", re: /\benergy\s+shield\b/i },
+  { theme: "Armour", re: /\barmour\b/i },
+  { theme: "Evasion", re: /\bevasion\b/i },
+  { theme: "Deflection", re: /\bdeflect/i },
+  { theme: "Block Chance", re: /\bchance\s+to\s+block\b|\bblock\s+chance\b/i },
+  { theme: "Item Rarity", re: /\brarity\s+of\s+items\s+found\b/i },
+  { theme: "Chaos Resistance", re: /\bchaos\s+resistance\b/i },
+  {
+    theme: "Elemental Resistances",
+    re: /\b(?:fire|cold|lightning|all\s+elemental)\s+resistance\b/i,
+  },
+  {
+    theme: "Attributes",
+    re: /\+\s*\d+\s+to\s+(?:strength|dexterity|intelligence|all\s+attributes)\b|\b\d+%\s+increased\s+(?:strength|dexterity|intelligence|attributes)\b/i,
+  },
+  { theme: "Physical Damage", re: /\bphysical\s+damage\b/i },
+  { theme: "Elemental Damage", re: /\b(?:fire|cold|lightning|elemental)\s+damage\b/i },
+  { theme: "Chaos Damage", re: /\bchaos\s+damage\b/i },
+  { theme: "Extra Damage", re: /\bgain\s+(?:\(\d+-\d+\)|\d+)%\s+of\s+damage\s+as\s+extra\b/i },
+  { theme: "Life Recovery / Leech", re: /\blife\s+regeneration\b|\bregenerate\b.*\blife\b|\bleech\b.*\blife\b|\blife\s+on\s+(?:kill|hit)\b/i },
+  { theme: "Mana Recovery / Cost", re: /\bmana\s+regeneration\b|\bmana\s+on\s+(?:kill|hit)\b|\bmana\s+leech\b|\bmana\s+cost\b/i },
+  { theme: "Cooldown Recovery", re: /\bcooldown\s+recovery\b/i },
+  { theme: "Area of Effect", re: /\barea\s+of\s+effect\b/i },
+  { theme: "Accuracy", re: /\baccuracy\b/i },
+  { theme: "Rage", re: /\brage\b/i },
+];
+
+function round1(n: number): number {
+  const r = Math.round(n * 10) / 10;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function round2(n: number): number {
+  const r = Math.round(n * 100) / 100;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function pctShare(count: number, total: number): number {
+  if (total <= 0) return 0;
+  return round1((count / total) * 100);
+}
+
+function computeQuantile(values: ReadonlyArray<number>, q: number): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  if (sorted.length === 1) return round2(sorted[0]!);
+  const pos = (sorted.length - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  const frac = pos - lo;
+  return round2(sorted[lo]! + (sorted[hi]! - sorted[lo]!) * frac);
+}
+
+function normalizeThresholdPct(raw?: number): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return DEFAULT_CONSENSUS_THRESHOLD_PCT;
+  return Math.max(1, Math.min(100, raw));
+}
+
+function computeConsensusMinPeers(peerTotal: number, thresholdPct: number): number {
+  if (peerTotal <= 1) return 1;
+  const fromPct = Math.ceil((thresholdPct / 100) * peerTotal);
+  return Math.min(peerTotal, Math.max(2, fromPct));
+}
+
+function meetsConsensus(count: number, total: number, thresholdPct: number): boolean {
+  if (total <= 0 || count <= 0) return false;
+  const minPeers = computeConsensusMinPeers(total, thresholdPct);
+  return count >= minPeers && (count / total) * 100 >= thresholdPct - 1e-9;
+}
+
+function normalizeKey(s: string): string {
+  return s.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function makeInputPreview(raw: string): string {
+  const clean = raw.replace(/\s+/g, " ").trim();
+  return clean.length <= 80 ? clean : `${clean.slice(0, 77)}...`;
+}
+
+function inferPeerLabel(entry: PeerBuildInputEntry, index: number): string {
+  if (typeof entry !== "string" && entry.label?.trim()) {
+    return entry.label.trim();
+  }
+  const raw = typeof entry === "string" ? entry.trim() : "code_or_xml" in entry ? entry.code_or_xml.trim() : "";
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const u = new URL(raw);
+      const segs = u.pathname.split("/").filter(Boolean);
+      const tail = segs[segs.length - 1];
+      return tail ? `${u.hostname}/${tail}` : u.hostname;
+    } catch {
+      // fall through
+    }
+  }
+  if (raw.length > 0 && raw.length <= 260 && !raw.includes("\n") && /[\\/]|\.(?:xml|pob)$/i.test(raw)) {
+    const base = basename(raw.replace(/^@/, ""));
+    if (base) return base;
+  }
+  return `Peer #${index + 1}`;
+}
+
+function assertLocalFileAllowedIfPath(raw: string, allowLocalFiles: boolean): void {
+  if (allowLocalFiles) return;
+  const s = raw.trim();
+  if (!s || s.includes("\n") || s.length > 512) return;
+  if (s.startsWith("<") || s.startsWith("{") || s.startsWith("[")) return;
+  if (/^https?:\/\//i.test(s)) return;
+  if (/^[A-Za-z0-9_-]{6,24}$/.test(s)) return;
+  const candidate = s.startsWith("@") ? s.slice(1).trim() : s;
+  const looksLikePath =
+    s.startsWith("@") ||
+    /^[a-zA-Z]:[\\/]/.test(candidate) ||
+    /^\\\\/.test(candidate) ||
+    /^\.{0,2}[\\/]/.test(candidate) ||
+    /\.(?:xml|pob|txt|json)$/i.test(candidate);
+  if (looksLikePath || (candidate.length > 0 && existsSync(candidate))) {
+    throw new Error(
+      "Local file access is disabled (allowLocalFiles is false). Pass raw XML, a PoB2 export code, or a supported share URL instead.",
+    );
+  }
+}
+
+async function resolveBuildInput(
+  raw: string | ParsedPobBuild,
+  opts: { allowLocalFiles: boolean; fetchImpl?: ImportOptions["fetchImpl"]; cacheDir?: ImportOptions["cacheDir"] },
+): Promise<ParsedPobBuild> {
+  if (typeof raw !== "string") return raw;
+  assertLocalFileAllowedIfPath(raw, opts.allowLocalFiles);
+  const imported = await importBuild(raw, {
+    ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
+    ...(opts.cacheDir ? { cacheDir: opts.cacheDir } : {}),
+  });
+  return parsePobBuild(imported.xml);
+}
+
+// ---------------------------------------------------------------------------
+// Passive Tree Consensus
+// ---------------------------------------------------------------------------
+
+interface ExtractedTreeAllocation {
+  globalIds: Set<number>;
+  ws1Ids: Set<number>;
+  ws2Ids: Set<number>;
+  ws3Ids: Set<number>;
+  allIds: Set<number>;
+  scopeById: Map<number, PassiveWsScope>;
+  regularGlobalCount: number;
+  regularWs1Count: number;
+  regularWs2Count: number;
+  regularWs3Count: number;
+  ascendancyCount: number;
+  jewelSocketCount: number;
+}
+
+function classifyConsensusNodeKind(node: BundledTreeNode | undefined, classStartSet: ReadonlySet<number>, id: number): PassiveConsensusNodeKind | null {
+  if (!node) return null;
+  if (classStartSet.has(id)) return null;
+  if (node.q || node.as) return null;
+  if (node.k === "keystone") return "keystone";
+  if (node.k === "jewel" || node.js) return "jewel_socket";
+  if (node.k === "ascendancy") {
+    // Include meaningful ascendancy notables/master choices/free ascendancies; skip small ascendancy travel nodes.
+    return node.nb || node.mc || node.fa ? "ascendancy" : null;
+  }
+  if (node.k === "notable") return "notable";
+  return null;
+}
+
+function isFreeOrStartNode(node: BundledTreeNode | undefined, classStartSet: ReadonlySet<number>, id: number): boolean {
+  if (classStartSet.has(id)) return true;
+  if (!node) return false;
+  return Boolean(node.as || node.fa || node.mc || node.q);
+}
+
+function extractTreeAllocation(
+  build: ParsedPobBuild,
+  nodesById: Record<string, BundledTreeNode>,
+  classStartSet: ReadonlySet<number>,
+): ExtractedTreeAllocation {
+  const ws1Ids = new Set<number>((build.weaponSet1NodeIds ?? []).filter((n) => Number.isInteger(n) && n > 0));
+  const ws2Ids = new Set<number>((build.weaponSet2NodeIds ?? []).filter((n) => Number.isInteger(n) && n > 0));
+  const ws3Ids = new Set<number>((build.weaponSet3NodeIds ?? []).filter((n) => Number.isInteger(n) && n > 0));
+  const wsUnion = new Set<number>([...ws1Ids, ...ws2Ids, ...ws3Ids]);
+
+  const globalIds = new Set<number>();
+  for (const id of build.passiveNodeIds) {
+    if (Number.isInteger(id) && id > 0 && !wsUnion.has(id)) {
+      globalIds.add(id);
+    }
+  }
+
+  const allIds = new Set<number>([...globalIds, ...ws1Ids, ...ws2Ids, ...ws3Ids]);
+  const scopeById = new Map<number, PassiveWsScope>();
+  for (const id of globalIds) scopeById.set(id, "global");
+  for (const id of ws1Ids) scopeById.set(id, "ws1");
+  for (const id of ws2Ids) scopeById.set(id, "ws2");
+  for (const id of ws3Ids) scopeById.set(id, "ws3");
+
+  let regularGlobalCount = 0;
+  let regularWs1Count = 0;
+  let regularWs2Count = 0;
+  let regularWs3Count = 0;
+  let ascendancyCount = 0;
+  let jewelSocketCount = 0;
+
+  for (const id of allIds) {
+    const node = nodesById[String(id)];
+    if (node && (node.k === "jewel" || node.js)) {
+      jewelSocketCount++;
+    }
+    if (isFreeOrStartNode(node, classStartSet, id)) continue;
+    if (node?.k === "ascendancy") {
+      ascendancyCount++;
+      continue;
+    }
+    const scope = scopeById.get(id) ?? "global";
+    if (scope === "ws1") regularWs1Count++;
+    else if (scope === "ws2") regularWs2Count++;
+    else if (scope === "ws3") regularWs3Count++;
+    else regularGlobalCount++;
+  }
+
+  return {
+    globalIds,
+    ws1Ids,
+    ws2Ids,
+    ws3Ids,
+    allIds,
+    scopeById,
+    regularGlobalCount,
+    regularWs1Count,
+    regularWs2Count,
+    regularWs3Count,
+    ascendancyCount,
+    jewelSocketCount,
+  };
+}
+
+function makeBudgetMetric(yours: number, peerValues: ReadonlyArray<number>): PointBudgetMetric {
+  const peer_median = computeQuantile(peerValues, 0.5);
+  return {
+    yours,
+    peer_median,
+    delta_vs_median: round2(yours - peer_median),
+  };
+}
+
+function computePassiveConsensus(
+  myBuild: ParsedPobBuild,
+  peers: ReadonlyArray<{ label: string; build: ParsedPobBuild }>,
+  thresholdPct: number,
+  dataPath?: string,
+): PassiveConsensusResult {
+  const { raw: pack } = resolveTreePack({ dataPath });
+  const nodesById = pack.nodes ?? {};
+  const classStartSet = new Set<number>(pack.classStartIds ?? []);
+  const peerTotal = peers.length;
+
+  const myAlloc = extractTreeAllocation(myBuild, nodesById, classStartSet);
+  const peerAllocs = peers.map((p) => ({
+    label: p.label,
+    build: p.build,
+    alloc: extractTreeAllocation(p.build, nodesById, classStartSet),
+  }));
+
+  // Collect all relevant node IDs (Keystones, Jewel Sockets, Ascendancy notables, Notables)
+  const relevantIds = new Set<number>();
+  for (const id of myAlloc.allIds) {
+    if (classifyConsensusNodeKind(nodesById[String(id)], classStartSet, id) !== null) {
+      relevantIds.add(id);
+    }
+  }
+  for (const p of peerAllocs) {
+    for (const id of p.alloc.allIds) {
+      if (classifyConsensusNodeKind(nodesById[String(id)], classStartSet, id) !== null) {
+        relevantIds.add(id);
+      }
+    }
+  }
+
+  // Batch-resolve node names & stats in myBuild's class/ascendancy context
+  const resolvedMap: Record<number, ResolvedTreeNodeLookup> =
+    relevantIds.size > 0
+      ? lookupTreeNodesById([...relevantIds], { dataPath, build: myBuild }).nodes
+      : {};
+
+  // Aggregate peer ownership & WS scope counts per relevant node
+  interface NodePeerStats {
+    node_id: number;
+    name: string;
+    kind: PassiveConsensusNodeKind;
+    stats: string[];
+    peer_labels: string[];
+    scopeCounts: Map<PassiveWsScope, number>;
+  }
+
+  const peerStatsByNode = new Map<number, NodePeerStats>();
+  for (const id of relevantIds) {
+    const rawNode = nodesById[String(id)];
+    const kind = classifyConsensusNodeKind(rawNode, classStartSet, id);
+    if (!kind) continue;
+    const resolved = resolvedMap[id];
+    const entry: NodePeerStats = {
+      node_id: id,
+      name: resolved?.name ?? rawNode?.n ?? `Node #${id}`,
+      kind,
+      stats: resolved?.stats ?? rawNode?.s ?? [],
+      peer_labels: [],
+      scopeCounts: new Map(),
+    };
+    for (const p of peerAllocs) {
+      if (!p.alloc.allIds.has(id)) continue;
+      entry.peer_labels.push(p.label);
+      const scope = p.alloc.scopeById.get(id) ?? "global";
+      entry.scopeCounts.set(scope, (entry.scopeCounts.get(scope) ?? 0) + 1);
+    }
+    peerStatsByNode.set(id, entry);
+  }
+
+  const missing_consensus_nodes: MissingConsensusNode[] = [];
+  const unique_to_you_nodes: UniqueToYouNode[] = [];
+  const consensus_core_targets: ConsensusCoreTarget[] = [];
+
+  for (const entry of peerStatsByNode.values()) {
+    const peerCount = entry.peer_labels.length;
+    const sharePct = pctShare(peerCount, peerTotal);
+    const isConsensus = meetsConsensus(peerCount, peerTotal, thresholdPct);
+    const youHave = myAlloc.allIds.has(entry.node_id);
+
+    if (isConsensus) {
+      consensus_core_targets.push({
+        node_id: entry.node_id,
+        name: entry.name,
+        kind: entry.kind,
+        peer_share_pct: sharePct,
+      });
+    }
+
+    if (isConsensus && !youHave) {
+      const ws_scopes = [...entry.scopeCounts.entries()]
+        .sort((a, b) => b[1] - a[1] || WS_SCOPE_ORDER[a[0]] - WS_SCOPE_ORDER[b[0]])
+        .map(([scope]) => scope);
+      missing_consensus_nodes.push({
+        node_id: entry.node_id,
+        name: entry.name,
+        kind: entry.kind,
+        peer_count: peerCount,
+        peer_total: peerTotal,
+        peer_share_pct: sharePct,
+        peer_labels: entry.peer_labels,
+        stats: entry.stats,
+        ws_scopes,
+      });
+    }
+
+    if (youHave && sharePct < UNIQUE_TO_YOU_MAX_PEER_SHARE_PCT) {
+      unique_to_you_nodes.push({
+        node_id: entry.node_id,
+        name: entry.name,
+        kind: entry.kind,
+        peer_count: peerCount,
+        peer_share_pct: sharePct,
+        stats: entry.stats,
+      });
+    }
+  }
+
+  missing_consensus_nodes.sort(
+    (a, b) =>
+      b.peer_share_pct - a.peer_share_pct ||
+      KIND_PRIORITY[a.kind] - KIND_PRIORITY[b.kind] ||
+      a.node_id - b.node_id,
+  );
+
+  consensus_core_targets.sort(
+    (a, b) =>
+      b.peer_share_pct - a.peer_share_pct ||
+      KIND_PRIORITY[a.kind] - KIND_PRIORITY[b.kind] ||
+      a.node_id - b.node_id,
+  );
+
+  unique_to_you_nodes.sort(
+    (a, b) =>
+      a.peer_share_pct - b.peer_share_pct ||
+      KIND_PRIORITY[a.kind] - KIND_PRIORITY[b.kind] ||
+      a.node_id - b.node_id,
+  );
+
+  const point_budget_comparison: PointBudgetComparison = {
+    global_points: makeBudgetMetric(
+      myAlloc.regularGlobalCount,
+      peerAllocs.map((p) => p.alloc.regularGlobalCount),
+    ),
+    ws1_points: makeBudgetMetric(
+      myAlloc.regularWs1Count,
+      peerAllocs.map((p) => p.alloc.regularWs1Count),
+    ),
+    ws2_points: makeBudgetMetric(
+      myAlloc.regularWs2Count,
+      peerAllocs.map((p) => p.alloc.regularWs2Count),
+    ),
+    ws3_points: makeBudgetMetric(
+      myAlloc.regularWs3Count,
+      peerAllocs.map((p) => p.alloc.regularWs3Count),
+    ),
+    total_regular_points: makeBudgetMetric(
+      myAlloc.regularGlobalCount + myAlloc.regularWs1Count + myAlloc.regularWs2Count + myAlloc.regularWs3Count,
+      peerAllocs.map(
+        (p) =>
+          p.alloc.regularGlobalCount +
+          p.alloc.regularWs1Count +
+          p.alloc.regularWs2Count +
+          p.alloc.regularWs3Count,
+      ),
+    ),
+    ascendancy_points: makeBudgetMetric(
+      myAlloc.ascendancyCount,
+      peerAllocs.map((p) => p.alloc.ascendancyCount),
+    ),
+    jewel_sockets: makeBudgetMetric(
+      myAlloc.jewelSocketCount,
+      peerAllocs.map((p) => p.alloc.jewelSocketCount),
+    ),
+  };
+
+  return {
+    missing_consensus_nodes,
+    unique_to_you_nodes,
+    consensus_core_targets,
+    point_budget_comparison,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Skill Gem & Weapon-Set Binding Diff
+// ---------------------------------------------------------------------------
+
+interface ExtractedSkillUsage {
+  name: string;
+  binding: WeaponSetBinding;
+  supports: Map<string, string>; // normalized -> display name
+}
+
+function buildHasWeaponSet3(build: ParsedPobBuild): boolean {
+  if (build.activeWeaponSet === 3) return true;
+  if ((build.weaponSet3NodeIds?.length ?? 0) > 0) return true;
+  if (build.passiveNodeIds.includes(MANIFOLD_MASTER_NODE_ID)) return true;
+  if (build.skillGroups.some((g) => g.enabled && (g.weaponSets?.includes(3) ?? false))) return true;
+  if (build.items.some((i) => /\bSet 3$/i.test(i.slot))) return true;
+  return false;
+}
+
+function normalizeWeaponSetBinding(
+  sets: ReadonlySet<1 | 2 | 3> | undefined,
+  hasAllGroup: boolean,
+  hasWs3: boolean,
+): WeaponSetBinding {
+  if (hasAllGroup || !sets || sets.size === 0) return "all";
+  const sorted = [...sets].sort((a, b) => a - b);
+  if (sorted.length === 3) return "all";
+  if (sorted.length === 2) {
+    if (sorted[0] === 1 && sorted[1] === 2) {
+      return hasWs3 ? "WS1+WS2" : "all";
+    }
+    if (sorted[0] === 1 && sorted[1] === 3) return "WS1+WS3";
+    return "WS2+WS3";
+  }
+  return sorted[0] === 1 ? "WS1" : sorted[0] === 2 ? "WS2" : "WS3";
+}
+
+function isDefaultPlaceholderSkillGroup(group: PobSkillGroup): boolean {
+  if (/^Default Attack$/i.test((group.source ?? "").trim())) return true;
+  const enabledActives = group.gems.filter((g) => g.enabled && !g.isSupport);
+  if (enabledActives.length === 0) return true;
+  if (enabledActives.every((g) => /^Default Attack$/i.test(g.name.trim()))) return true;
+  return false;
+}
+
+function extractSkillUsages(build: ParsedPobBuild): Map<string, ExtractedSkillUsage> {
+  const hasWs3 = buildHasWeaponSet3(build);
+  const acc = new Map<
+    string,
+    {
+      name: string;
+      sets: Set<1 | 2 | 3>;
+      hasAll: boolean;
+      supports: Map<string, string>;
+    }
+  >();
+
+  for (const group of build.skillGroups) {
+    if (!group.enabled) continue;
+    if (isDefaultPlaceholderSkillGroup(group)) continue;
+
+    const activeGems = group.gems.filter(
+      (g) => g.enabled && !g.isSupport && !/^Default Attack$/i.test(g.name.trim()),
+    );
+    if (activeGems.length === 0) continue;
+
+    const supportGems = group.gems.filter((g) => g.enabled && g.isSupport);
+    const groupWs = group.weaponSets;
+    const isGroupAll =
+      !groupWs ||
+      groupWs.length === 0 ||
+      groupWs.length >= 3 ||
+      (group.staleSetFlagOverlap === true && !hasWs3);
+
+    for (const active of activeGems) {
+      const key = normalizeKey(active.name);
+      if (!key) continue;
+      let entry = acc.get(key);
+      if (!entry) {
+        entry = {
+          name: active.name.trim(),
+          sets: new Set(),
+          hasAll: false,
+          supports: new Map(),
+        };
+        acc.set(key, entry);
+      }
+      if (isGroupAll) {
+        entry.hasAll = true;
+      } else {
+        for (const ws of groupWs) entry.sets.add(ws);
+      }
+      for (const sup of supportGems) {
+        const supKey = normalizeKey(sup.name);
+        if (supKey && !entry.supports.has(supKey)) {
+          entry.supports.set(supKey, sup.name.trim());
+        }
+      }
+    }
+  }
+
+  const out = new Map<string, ExtractedSkillUsage>();
+  for (const [key, entry] of acc) {
+    out.set(key, {
+      name: entry.name,
+      binding: normalizeWeaponSetBinding(entry.sets, entry.hasAll, hasWs3),
+      supports: entry.supports,
+    });
+  }
+  return out;
+}
+
+const BINDING_SPECIFICITY_ORDER: Record<WeaponSetBinding, number> = {
+  WS1: 0,
+  WS2: 1,
+  WS3: 2,
+  "WS1+WS2": 3,
+  "WS1+WS3": 4,
+  "WS2+WS3": 5,
+  all: 6,
+};
+
+function computeSkillGemDiff(
+  myBuild: ParsedPobBuild,
+  peers: ReadonlyArray<{ label: string; build: ParsedPobBuild }>,
+  thresholdPct: number,
+  mainSkillOverride?: string,
+): SkillGemDiffResult {
+  const peerTotal = peers.length;
+  const mySkills = extractSkillUsages(myBuild);
+  const peerSkillMaps = peers.map((p) => ({
+    label: p.label,
+    skills: extractSkillUsages(p.build),
+  }));
+
+  const resolvedMainSkill = (mainSkillOverride?.trim() || myBuild.mainSkill?.trim() || "").trim();
+  const resolvedMainSkillKey = resolvedMainSkill ? normalizeKey(resolvedMainSkill) : "";
+
+  // Collect all peer skill keys
+  const allPeerSkillKeys = new Map<string, string>(); // key -> display name
+  for (const ps of peerSkillMaps) {
+    for (const [key, usage] of ps.skills) {
+      if (!allPeerSkillKeys.has(key)) allPeerSkillKeys.set(key, usage.name);
+    }
+  }
+
+  const missing_consensus_skills: MissingConsensusSkill[] = [];
+  const weapon_set_binding_mismatches: WeaponSetBindingMismatch[] = [];
+  const support_diffs_by_skill: SkillSupportDiff[] = [];
+
+  for (const [skillKey, peerDisplayName] of allPeerSkillKeys) {
+    const runners = peerSkillMaps.filter((p) => p.skills.has(skillKey));
+    const peerCount = runners.length;
+    const sharePct = pctShare(peerCount, peerTotal);
+
+    const bindingCounts = new Map<WeaponSetBinding, { count: number; labels: string[] }>();
+    const supportCounts = new Map<string, { name: string; labels: string[] }>();
+
+    for (const runner of runners) {
+      const usage = runner.skills.get(skillKey)!;
+      const bEntry = bindingCounts.get(usage.binding) ?? { count: 0, labels: [] };
+      bEntry.count++;
+      bEntry.labels.push(runner.label);
+      bindingCounts.set(usage.binding, bEntry);
+
+      for (const [supKey, supName] of usage.supports) {
+        const sEntry = supportCounts.get(supKey) ?? { name: supName, labels: [] };
+        sEntry.labels.push(runner.label);
+        supportCounts.set(supKey, sEntry);
+      }
+    }
+
+    const sortedBindings = [...bindingCounts.entries()].sort(
+      (a, b) =>
+        b[1].count - a[1].count ||
+        BINDING_SPECIFICITY_ORDER[a[0]] - BINDING_SPECIFICITY_ORDER[b[0]],
+    );
+    const [typicalBinding, typicalBindingInfo] = sortedBindings[0]!;
+    const weapon_set_counts: Partial<Record<WeaponSetBinding, number>> = {};
+    for (const [b, info] of sortedBindings) {
+      weapon_set_counts[b] = info.count;
+    }
+
+    const myUsage = mySkills.get(skillKey);
+
+    // 1. Missing consensus active/Spirit skills
+    if (!myUsage && meetsConsensus(peerCount, peerTotal, thresholdPct)) {
+      const common_supports = [...supportCounts.values()]
+        .filter((s) => !REMOVED_SUPPORTS_LOWER.has(s.name.toLowerCase()))
+        .map((s) => ({ name: s.name, peer_share_pct: pctShare(s.labels.length, peerCount) }))
+        .filter((s) => s.peer_share_pct >= thresholdPct)
+        .sort((a, b) => b.peer_share_pct - a.peer_share_pct || a.name.localeCompare(b.name))
+        .slice(0, 6);
+
+      missing_consensus_skills.push({
+        skill: peerDisplayName,
+        peer_count: peerCount,
+        peer_total: peerTotal,
+        peer_share_pct: sharePct,
+        peer_labels: runners.map((r) => r.label),
+        typical_weapon_set: typicalBinding,
+        weapon_set_counts,
+        common_supports,
+      });
+      continue;
+    }
+
+    if (!myUsage) continue;
+
+    // 2. Shared skill: check weapon-set binding consensus mismatch
+    const bindingSharePct = pctShare(typicalBindingInfo.count, peerCount);
+    const bindingHasConsensus = meetsConsensus(typicalBindingInfo.count, peerCount, thresholdPct);
+    if (bindingHasConsensus && myUsage.binding !== typicalBinding) {
+      weapon_set_binding_mismatches.push({
+        skill: myUsage.name,
+        your_binding: myUsage.binding,
+        peer_typical_binding: typicalBinding,
+        peer_binding_share_pct: bindingSharePct,
+        peer_count_with_binding: typicalBindingInfo.count,
+        peers_running_skill: peerCount,
+        peer_labels_with_binding: typicalBindingInfo.labels,
+        weapon_set_counts,
+      });
+    }
+
+    // 3. Shared skill: support gem diff
+    const missing_consensus_supports: MissingConsensusSupport[] = [];
+    for (const [supKey, supInfo] of supportCounts) {
+      if (myUsage.supports.has(supKey)) continue;
+      if (REMOVED_SUPPORTS_LOWER.has(supKey)) continue;
+      if (meetsConsensus(supInfo.labels.length, peerCount, thresholdPct)) {
+        missing_consensus_supports.push({
+          name: supInfo.name,
+          peer_count: supInfo.labels.length,
+          peers_running_skill: peerCount,
+          peer_share_pct: pctShare(supInfo.labels.length, peerCount),
+          peer_labels: supInfo.labels,
+        });
+      }
+    }
+    missing_consensus_supports.sort(
+      (a, b) => b.peer_share_pct - a.peer_share_pct || a.name.localeCompare(b.name),
+    );
+
+    const unique_to_you_supports: UniqueToYouSupport[] = [];
+    for (const [supKey, supName] of myUsage.supports) {
+      const peerSupCount = supportCounts.get(supKey)?.labels.length ?? 0;
+      const peerSupShare = pctShare(peerSupCount, peerCount);
+      if (peerSupShare < UNIQUE_TO_YOU_MAX_PEER_SHARE_PCT) {
+        unique_to_you_supports.push({
+          name: supName,
+          peer_count: peerSupCount,
+          peers_running_skill: peerCount,
+          peer_share_pct: peerSupShare,
+        });
+      }
+    }
+    unique_to_you_supports.sort(
+      (a, b) => a.peer_share_pct - b.peer_share_pct || a.name.localeCompare(b.name),
+    );
+
+    const isMain = Boolean(resolvedMainSkillKey && skillKey === resolvedMainSkillKey);
+    if (
+      isMain ||
+      missing_consensus_supports.length > 0 ||
+      unique_to_you_supports.length > 0 ||
+      myUsage.supports.size > 0
+    ) {
+      support_diffs_by_skill.push({
+        skill: myUsage.name,
+        is_main_skill: isMain,
+        peers_running_skill: peerCount,
+        your_supports: [...myUsage.supports.values()],
+        missing_consensus_supports,
+        unique_to_you_supports,
+      });
+    }
+  }
+
+  missing_consensus_skills.sort(
+    (a, b) => b.peer_share_pct - a.peer_share_pct || a.skill.localeCompare(b.skill),
+  );
+
+  weapon_set_binding_mismatches.sort(
+    (a, b) =>
+      b.peer_binding_share_pct - a.peer_binding_share_pct ||
+      b.peers_running_skill - a.peers_running_skill ||
+      a.skill.localeCompare(b.skill),
+  );
+
+  support_diffs_by_skill.sort(
+    (a, b) =>
+      Number(b.is_main_skill) - Number(a.is_main_skill) ||
+      b.peers_running_skill - a.peers_running_skill ||
+      a.skill.localeCompare(b.skill),
+  );
+
+  return {
+    missing_consensus_skills,
+    weapon_set_binding_mismatches,
+    support_diffs_by_skill,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Stat Gaps
+// ---------------------------------------------------------------------------
+
+function extractBuildStatValue(
+  build: ParsedPobBuild,
+  key: PeerDiffStatKey,
+  dataPath?: string,
+): { value: number; present: boolean } {
+  const s = build.stats ?? {};
+  const hasStats = Object.keys(s).length > 0;
+
+  switch (key) {
+    case "Life":
+      return { value: round2(pickStat(s, "Life")), present: hasStats || "Life" in s };
+    case "ES":
+      return { value: round2(pickStat(s, "EnergyShield")), present: hasStats || "EnergyShield" in s };
+    case "Armour":
+      return { value: round2(pickStat(s, "Armour")), present: hasStats || "Armour" in s };
+    case "Evasion":
+      return { value: round2(pickStat(s, "Evasion")), present: hasStats || "Evasion" in s };
+    case "PhysMaxHit":
+      return {
+        value: round2(pickStat(s, "PhysicalMaximumHitTaken")),
+        present: hasStats || "PhysicalMaximumHitTaken" in s,
+      };
+    case "TotalEHP":
+      return { value: round2(pickStat(s, "TotalEHP")), present: hasStats || "TotalEHP" in s };
+    case "CombinedDPS": {
+      const explicitCombined =
+        typeof s.CombinedDPS === "number" && Number.isFinite(s.CombinedDPS) && s.CombinedDPS > 0
+          ? s.CombinedDPS
+          : 0;
+      const val = explicitCombined > 0 ? explicitCombined : extractBuildDps(s).primary_dps;
+      return { value: round2(val), present: hasStats || val > 0 };
+    }
+    case "CritChance": {
+      const val = pickPositiveStat(s, "CritChance", "PreEffectiveCritChance", "EffectiveCritChance");
+      return { value: round2(val), present: hasStats || val > 0 };
+    }
+    case "CritMultiplier": {
+      const val = pickPositiveStat(s, "CritMultiplier");
+      return { value: round2(val), present: hasStats || val > 0 };
+    }
+    case "Spirit":
+      return { value: round2(pickStat(s, "Spirit")), present: hasStats || "Spirit" in s };
+    case "Rarity": {
+      const computed = computeBuildItemRarity(build, dataPath ? { dataPath } : undefined).total_rarity_pct;
+      const statRarity = pickStat(s, "ItemRarity", "LootRarity");
+      const val = computed > 0 ? computed : statRarity;
+      return { value: round2(val), present: true };
+    }
+  }
+}
+
+const STAT_GAP_KEYS: readonly PeerDiffStatKey[] = [
+  "Life",
+  "ES",
+  "Armour",
+  "Evasion",
+  "PhysMaxHit",
+  "TotalEHP",
+  "CombinedDPS",
+  "CritChance",
+  "CritMultiplier",
+  "Spirit",
+  "Rarity",
+];
+
+function computeStatGaps(
+  myBuild: ParsedPobBuild,
+  peers: ReadonlyArray<{ label: string; build: ParsedPobBuild }>,
+  dataPath?: string,
+): Record<PeerDiffStatKey, StatGapEntry> {
+  const out = {} as Record<PeerDiffStatKey, StatGapEntry>;
+
+  for (const stat of STAT_GAP_KEYS) {
+    const mine = extractBuildStatValue(myBuild, stat, dataPath).value;
+    const samples: number[] = [];
+    for (const p of peers) {
+      const extracted = extractBuildStatValue(p.build, stat, dataPath);
+      if (extracted.present) samples.push(extracted.value);
+    }
+    const peer_median = computeQuantile(samples, 0.5);
+    const peer_p75 = computeQuantile(samples, 0.75);
+    const delta_vs_median = round2(mine - peer_median);
+    const pct_vs_median =
+      peer_median > 0
+        ? round1(((mine - peer_median) / peer_median) * 100)
+        : mine === 0
+          ? 0
+          : null;
+
+    out[stat] = {
+      stat,
+      yours: mine,
+      peer_median,
+      peer_p75,
+      delta_vs_median,
+      pct_vs_median,
+      sample_count: samples.length,
+    };
+  }
+
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Gear, Jewels & Flasks Consensus
+// ---------------------------------------------------------------------------
+
+interface NormalizedSlotItem {
+  name: string;
+  base: string;
+  rarity: string;
+  modLines: string[];
+  runes: string[];
+  socketBoundRunes: string[];
+  replaceableSockets?: number;
+  suppressedBondedCount: number;
+}
+
+function mapRawSlotToCanonical(slot: string): string | null {
+  const trimmed = slot.trim();
+  const lc = trimmed.toLowerCase();
+  for (const canonical of CANONICAL_GEAR_SLOTS) {
+    if (canonical.toLowerCase() === lc) return canonical;
+  }
+  if (/^flask\s*\d*$/i.test(trimmed)) return "Flasks";
+  if (/^jewel\b/i.test(trimmed)) return "Jewels";
+  return null;
+}
+
+function collectModLines(
+  item: Pick<
+    PobItemSlot,
+    "implicits" | "explicits" | "fracturedMods" | "craftedMods" | "desecratedMods" | "customMods"
+  >,
+  bondedActive: boolean,
+): { lines: string[]; suppressedBondedCount: number } {
+  const rawLines = [
+    ...(item.implicits ?? []),
+    ...(item.explicits ?? []),
+    ...(item.fracturedMods ?? []),
+    ...(item.craftedMods ?? []),
+    ...(item.desecratedMods ?? []),
+    ...(item.customMods ?? []),
+  ];
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  let suppressedBondedCount = 0;
+
+  for (const line of rawLines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (!bondedActive && isBondedModLine(trimmed)) {
+      suppressedBondedCount++;
+      continue;
+    }
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    lines.push(trimmed);
+  }
+  return { lines, suppressedBondedCount };
+}
+
+function extractModThemesForItem(item: { name: string; base: string; modLines: string[] }): string[] {
+  const themes = new Set<string>();
+  const haystack = [item.base, ...item.modLines];
+  for (const line of haystack) {
+    for (const rule of GEAR_MOD_THEMES) {
+      if (rule.re.test(line)) {
+        themes.add(rule.theme);
+      }
+    }
+  }
+  return [...themes].sort((a, b) => a.localeCompare(b));
+}
+
+function extractItemsByCanonicalSlot(
+  build: ParsedPobBuild,
+  bondedActive: boolean,
+  dataPath?: string,
+): { bySlot: Map<string, NormalizedSlotItem[]>; suppressedBondedCount: number } {
+  const bySlot = new Map<string, NormalizedSlotItem[]>();
+  for (const slot of CANONICAL_GEAR_SLOTS) bySlot.set(slot, []);
+  let suppressedBondedCount = 0;
+
+  const pushItem = (slot: string, item: NormalizedSlotItem) => {
+    const arr = bySlot.get(slot);
+    if (arr) arr.push(item);
+  };
+
+  for (const item of build.items) {
+    const canonical = mapRawSlotToCanonical(item.slot);
+    if (!canonical) continue;
+    const mods = collectModLines(item, bondedActive);
+    suppressedBondedCount += mods.suppressedBondedCount;
+    const bound = detectSocketBoundRunesOnItem(item, dataPath);
+    pushItem(canonical, {
+      name: item.name,
+      base: item.base,
+      rarity: item.rarity,
+      modLines: mods.lines,
+      runes: item.runes ?? [],
+      socketBoundRunes: bound.locked_runes,
+      ...(bound.locked_socket_count > 0 || (item.sockets ?? 0) > 0
+        ? { replaceableSockets: bound.replaceable_sockets }
+        : {}),
+      suppressedBondedCount: mods.suppressedBondedCount,
+    });
+  }
+
+  for (const jewel of build.jewels ?? ([] as PobJewelSlot[])) {
+    const mods = collectModLines(
+      { implicits: jewel.implicits, explicits: jewel.explicits },
+      bondedActive,
+    );
+    suppressedBondedCount += mods.suppressedBondedCount;
+    pushItem("Jewels", {
+      name: jewel.name,
+      base: jewel.base,
+      rarity: jewel.rarity,
+      modLines: mods.lines,
+      runes: [],
+      socketBoundRunes: [],
+      suppressedBondedCount: mods.suppressedBondedCount,
+    });
+  }
+
+  return { bySlot, suppressedBondedCount };
+}
+
+function itemIdentityForConsensus(item: NormalizedSlotItem): { key: string; label: string; isUnique: boolean; rarity: string } {
+  const isUnique = item.rarity.toLowerCase() === "unique";
+  const label = isUnique ? item.name.trim() : item.base.trim() || item.name.trim();
+  const key = `${isUnique ? "u" : "b"}:${normalizeKey(label)}`;
+  return { key, label, isUnique, rarity: item.rarity.toLowerCase() };
+}
+
+function computeGearConsensus(
+  myBuild: ParsedPobBuild,
+  peers: ReadonlyArray<{ label: string; build: ParsedPobBuild }>,
+  myBondedActive: boolean,
+  dataPath?: string,
+): { gear_consensus: GearSlotConsensus[]; bonded_mods_suppressed: boolean } {
+  const peerTotal = peers.length;
+  const myExtracted = extractItemsByCanonicalSlot(myBuild, myBondedActive, dataPath);
+  let totalSuppressed = myExtracted.suppressedBondedCount;
+
+  const peerExtracted = peers.map((p) => {
+    const ex = extractItemsByCanonicalSlot(p.build, myBondedActive, dataPath);
+    totalSuppressed += ex.suppressedBondedCount;
+    return { label: p.label, bySlot: ex.bySlot };
+  });
+
+  const gear_consensus: GearSlotConsensus[] = [];
+
+  for (const slot of CANONICAL_GEAR_SLOTS) {
+    const mySlotItems = myExtracted.bySlot.get(slot) ?? [];
+    const yourThemes = new Set<string>();
+    const your_items: YourSlotItemSummary[] = mySlotItems.map((it) => {
+      const mod_themes = extractModThemesForItem(it);
+      for (const t of mod_themes) yourThemes.add(t);
+      return {
+        name: it.name,
+        base: it.base,
+        rarity: it.rarity,
+        ...(it.runes.length > 0 ? { runes: it.runes } : {}),
+        ...(it.socketBoundRunes.length > 0 ? { socket_bound_runes: it.socketBoundRunes } : {}),
+        ...(it.replaceableSockets !== undefined ? { replaceable_sockets: it.replaceableSockets } : {}),
+        mod_themes,
+      };
+    });
+
+    const itemPeerSets = new Map<
+      string,
+      { label: string; rarity: string; isUnique: boolean; peers: Set<string> }
+    >();
+    const themePeerSets = new Map<string, Set<string>>();
+    const boundRunePeerSets = new Map<string, Set<string>>();
+
+    for (const p of peerExtracted) {
+      const items = p.bySlot.get(slot) ?? [];
+      for (const it of items) {
+        const id = itemIdentityForConsensus(it);
+        if (id.label) {
+          let entry = itemPeerSets.get(id.key);
+          if (!entry) {
+            entry = { label: id.label, rarity: id.rarity, isUnique: id.isUnique, peers: new Set() };
+            itemPeerSets.set(id.key, entry);
+          }
+          entry.peers.add(p.label);
+        }
+
+        for (const theme of extractModThemesForItem(it)) {
+          let set = themePeerSets.get(theme);
+          if (!set) {
+            set = new Set();
+            themePeerSets.set(theme, set);
+          }
+          set.add(p.label);
+        }
+
+        for (const boundRune of it.socketBoundRunes) {
+          let set = boundRunePeerSets.get(boundRune);
+          if (!set) {
+            set = new Set();
+            boundRunePeerSets.set(boundRune, set);
+          }
+          set.add(p.label);
+        }
+      }
+    }
+
+    const top_items: PeerSlotItemConsensus[] = [...itemPeerSets.values()]
+      .map((entry) => ({
+        label: entry.label,
+        rarity: entry.rarity,
+        is_unique: entry.isUnique,
+        peer_count: entry.peers.size,
+        peer_total: peerTotal,
+        peer_share_pct: pctShare(entry.peers.size, peerTotal),
+      }))
+      .sort(
+        (a, b) =>
+          b.peer_share_pct - a.peer_share_pct ||
+          Number(b.is_unique) - Number(a.is_unique) ||
+          a.label.localeCompare(b.label),
+      )
+      .slice(0, 6);
+
+    const dominant_mod_themes: PeerSlotModThemeConsensus[] = [...themePeerSets.entries()]
+      .map(([theme, set]) => ({
+        theme,
+        peer_count: set.size,
+        peer_total: peerTotal,
+        peer_share_pct: pctShare(set.size, peerTotal),
+        your_has_theme: yourThemes.has(theme),
+      }))
+      .sort((a, b) => b.peer_share_pct - a.peer_share_pct || a.theme.localeCompare(b.theme))
+      .slice(0, 8);
+
+    const peer_socket_bound_runes: PeerSlotSocketBoundRune[] = [...boundRunePeerSets.entries()]
+      .map(([rune, set]) => ({
+        rune,
+        peer_count: set.size,
+        peer_share_pct: pctShare(set.size, peerTotal),
+      }))
+      .sort((a, b) => b.peer_share_pct - a.peer_share_pct || a.rune.localeCompare(b.rune));
+
+    gear_consensus.push({
+      slot,
+      your_items,
+      top_items,
+      dominant_mod_themes,
+      ...(peer_socket_bound_runes.length > 0 ? { peer_socket_bound_runes } : {}),
+    });
+  }
+
+  return {
+    gear_consensus,
+    bonded_mods_suppressed: !myBondedActive && totalSuppressed > 0,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Prioritized Action Plan
+// ---------------------------------------------------------------------------
+
+const PRIORITY_ORDER: Record<PrioritizedActionItem["priority"], number> = {
+  high: 0,
+  medium: 1,
+  low: 2,
+};
+
+const CATEGORY_ORDER: Record<PrioritizedActionItem["category"], number> = {
+  defence: 0,
+  gems: 1,
+  tree: 2,
+  gear: 3,
+};
+
+function fmtNum(n: number): string {
+  return Math.round(n).toLocaleString("en-US");
+}
+
+function buildPrioritizedPlan(
+  passive: PassiveConsensusResult,
+  skills: SkillGemDiffResult,
+  stats: Record<PeerDiffStatKey, StatGapEntry>,
+  gear: GearSlotConsensus[],
+  thresholdPct: number,
+): PrioritizedActionItem[] {
+  const plan: PrioritizedActionItem[] = [];
+
+  // 1. Defence stat deficits
+  const defenceChecks: Array<{
+    key: PeerDiffStatKey;
+    label: string;
+    minMedian: number;
+  }> = [
+    { key: "Life", label: "maximum Life", minMedian: 500 },
+    { key: "Armour", label: "Armour", minMedian: 2000 },
+    { key: "ES", label: "Energy Shield", minMedian: 500 },
+    { key: "Evasion", label: "Evasion", minMedian: 2000 },
+    { key: "PhysMaxHit", label: "Physical Max Hit", minMedian: 2000 },
+    { key: "TotalEHP", label: "Total EHP", minMedian: 5000 },
+  ];
+
+  for (const check of defenceChecks) {
+    const entry = stats[check.key];
+    if (entry.sample_count === 0 || entry.peer_median < check.minMedian || entry.pct_vs_median === null) {
+      continue;
+    }
+    if (entry.pct_vs_median <= -25) {
+      plan.push({
+        priority: "high",
+        category: "defence",
+        summary: `Close ${check.label} gap (${fmtNum(entry.yours)} vs ${fmtNum(entry.peer_median)} peer median, ${entry.pct_vs_median}%)`,
+        details: `Your ${check.label} is ${fmtNum(Math.abs(entry.delta_vs_median))} below peer median (${fmtNum(entry.peer_median)}; p75: ${fmtNum(entry.peer_p75)}).`,
+      });
+    } else if (entry.pct_vs_median <= -12) {
+      plan.push({
+        priority: "medium",
+        category: "defence",
+        summary: `Improve ${check.label} toward peer median (${fmtNum(entry.yours)} vs ${fmtNum(entry.peer_median)}, ${entry.pct_vs_median}%)`,
+        details: `Your ${check.label} trails peer median by ${fmtNum(Math.abs(entry.delta_vs_median))} (p75: ${fmtNum(entry.peer_p75)}).`,
+      });
+    }
+  }
+
+  // 2. Weapon-set binding mismatches (high impact for Spirit/buff isolation)
+  for (const mismatch of skills.weapon_set_binding_mismatches.slice(0, 4)) {
+    const isSpecificPeerBinding = mismatch.peer_typical_binding !== "all";
+    plan.push({
+      priority: isSpecificPeerBinding && mismatch.peer_binding_share_pct >= 60 ? "high" : "medium",
+      category: "gems",
+      summary: `Rebind ${mismatch.skill} from ${mismatch.your_binding} to ${mismatch.peer_typical_binding}`,
+      details: `${mismatch.peer_count_with_binding}/${mismatch.peers_running_skill} peers (${mismatch.peer_binding_share_pct}%) bind ${mismatch.skill} to ${mismatch.peer_typical_binding} instead of ${mismatch.your_binding}.`,
+    });
+  }
+
+  // 3. Missing consensus active/Spirit skills
+  for (const missing of skills.missing_consensus_skills.slice(0, 4)) {
+    const supportsNote =
+      missing.common_supports.length > 0
+        ? ` Common supports: ${missing.common_supports.map((s) => s.name).join(", ")}.`
+        : "";
+    plan.push({
+      priority: missing.peer_share_pct >= 66 ? "high" : "medium",
+      category: "gems",
+      summary: `Add consensus skill ${missing.skill} (${missing.typical_weapon_set}, ${missing.peer_share_pct}% of peers)`,
+      details: `${missing.peer_count}/${missing.peer_total} peers (${missing.peer_labels.join(", ")}) run ${missing.skill} on ${missing.typical_weapon_set}.${supportsNote}`,
+    });
+  }
+
+  // 4. Support gem diffs on shared skills (main skill first)
+  for (const diff of skills.support_diffs_by_skill.slice(0, 4)) {
+    if (diff.missing_consensus_supports.length > 0) {
+      const topMissing = diff.missing_consensus_supports.slice(0, 3);
+      const topShare = topMissing[0]!.peer_share_pct;
+      plan.push({
+        priority: diff.is_main_skill && topShare >= 60 ? "high" : "medium",
+        category: "gems",
+        summary: `Update ${diff.skill} supports: add ${topMissing.map((s) => `${s.name} (${s.peer_share_pct}%)`).join(", ")}`,
+        details:
+          diff.unique_to_you_supports.length > 0
+            ? `Peers running ${diff.skill} favor ${topMissing.map((s) => s.name).join(", ")}; consider swapping out low-adoption support(s): ${diff.unique_to_you_supports.map((s) => `${s.name} (${s.peer_share_pct}%)`).join(", ")}.`
+            : `Missing consensus support(s) on ${diff.skill} across ${diff.peers_running_skill} peer(s): ${topMissing.map((s) => `${s.name} (${s.peer_count}/${s.peers_running_skill})`).join(", ")}.`,
+      });
+    } else if (diff.unique_to_you_supports.length > 0) {
+      plan.push({
+        priority: diff.is_main_skill ? "medium" : "low",
+        category: "gems",
+        summary: `Review off-meta support(s) on ${diff.skill}: ${diff.unique_to_you_supports.map((s) => s.name).join(", ")}`,
+        details: `${diff.unique_to_you_supports.map((s) => `${s.name} (${s.peer_share_pct}% peer usage)`).join(", ")} on ${diff.skill} are rarely used by peers.`,
+      });
+    }
+  }
+
+  // 5. Missing consensus passives (keystones/ascendancy/jewel sockets vs notables)
+  const highImpactNodes = passive.missing_consensus_nodes.filter(
+    (n) => n.kind === "keystone" || n.kind === "ascendancy" || n.kind === "jewel_socket",
+  );
+  if (highImpactNodes.length > 0) {
+    const top = highImpactNodes.slice(0, 4);
+    const maxShare = top[0]!.peer_share_pct;
+    plan.push({
+      priority: maxShare >= 66 ? "high" : "medium",
+      category: "tree",
+      summary: `Allocate missing core tree node(s): ${top.map((n) => `${n.name} (${n.peer_share_pct}%)`).join(", ")}`,
+      details: top
+        .map((n) => `${n.name} [#${n.node_id}, ${n.kind}, ${n.peer_count}/${n.peer_total} peers, scope: ${n.ws_scopes.join("/")}]`)
+        .join("; "),
+    });
+  }
+
+  const missingNotables = passive.missing_consensus_nodes.filter((n) => n.kind === "notable");
+  if (missingNotables.length > 0) {
+    const top = missingNotables.slice(0, 5);
+    plan.push({
+      priority: top[0]!.peer_share_pct >= 75 ? "medium" : "low",
+      category: "tree",
+      summary: `Path toward consensus notable(s): ${top.map((n) => `${n.name} (${n.peer_share_pct}%)`).join(", ")}`,
+      details: `${missingNotables.length} consensus notable(s) missing; top targets: ${top.map((n) => `${n.name} [#${n.node_id}, ${n.ws_scopes.join("/")}]`).join(", ")}.`,
+    });
+  }
+
+  // 6. Unique-to-you / potentially dead passives
+  if (passive.unique_to_you_nodes.length > 0) {
+    const topUnique = passive.unique_to_you_nodes.slice(0, 5);
+    plan.push({
+      priority: passive.unique_to_you_nodes.length >= 2 ? "medium" : "low",
+      category: "tree",
+      summary: `Audit ${passive.unique_to_you_nodes.length} off-meta passive node(s) taken by <${UNIQUE_TO_YOU_MAX_PEER_SHARE_PCT}% of peers`,
+      details: `Candidates to respec: ${topUnique.map((n) => `${n.name} [#${n.node_id}, ${n.peer_share_pct}% peers]`).join(", ")}.`,
+    });
+  }
+
+  // 7. Jewel socket count lag
+  if (passive.point_budget_comparison.jewel_sockets.delta_vs_median <= -1) {
+    const js = passive.point_budget_comparison.jewel_sockets;
+    plan.push({
+      priority: js.delta_vs_median <= -2 ? "medium" : "low",
+      category: "tree",
+      summary: `Allocate additional Jewel Socket(s) (${js.yours} vs ${js.peer_median} peer median)`,
+      details: `Peers average ${js.peer_median} allocated jewel sockets compared to your ${js.yours}.`,
+    });
+  }
+
+  // 8. Gear consensus gaps (high-consensus uniques or missing dominant mod themes)
+  let gearActions = 0;
+  for (const slotEntry of gear) {
+    if (gearActions >= 4) break;
+    const yourNamesLower = new Set(slotEntry.your_items.map((i) => normalizeKey(i.name)));
+    const topUnique = slotEntry.top_items.find(
+      (it) => it.is_unique && it.peer_share_pct >= Math.max(thresholdPct, 60) && !yourNamesLower.has(normalizeKey(it.label)),
+    );
+    const missingThemes = slotEntry.dominant_mod_themes.filter(
+      (t) => !t.your_has_theme && t.peer_share_pct >= Math.max(thresholdPct, 60),
+    );
+    const boundNote =
+      slotEntry.your_items.some((i) => (i.socket_bound_runes?.length ?? 0) > 0)
+        ? ` Note: your equipped ${slotEntry.slot} contains permanently socket-bound rune(s) (${slotEntry.your_items.flatMap((i) => i.socket_bound_runes ?? []).join(", ")}) that cannot be replaced.`
+        : "";
+
+    if (topUnique) {
+      plan.push({
+        priority: topUnique.peer_share_pct >= 75 ? "medium" : "low",
+        category: "gear",
+        summary: `Consider ${topUnique.label} in ${slotEntry.slot} (${topUnique.peer_share_pct}% of peers)`,
+        details: `${topUnique.peer_count}/${topUnique.peer_total} peers equip ${topUnique.label} in ${slotEntry.slot}.${boundNote}`,
+      });
+      gearActions++;
+    } else if (missingThemes.length > 0) {
+      const topThemes = missingThemes.slice(0, 3);
+      plan.push({
+        priority: topThemes[0]!.peer_share_pct >= 75 ? "medium" : "low",
+        category: "gear",
+        summary: `Target ${topThemes.map((t) => t.theme).join(" / ")} on ${slotEntry.slot}`,
+        details: `Missing dominant peer mod theme(s) on ${slotEntry.slot}: ${topThemes.map((t) => `${t.theme} (${t.peer_share_pct}%)`).join(", ")}.${boundNote}`,
+      });
+      gearActions++;
+    }
+  }
+
+  // 9. Offensive DPS / Crit / Spirit / Rarity gaps
+  const offenseChecks: Array<{ key: PeerDiffStatKey; label: string; minMedian: number }> = [
+    { key: "CombinedDPS", label: "Combined DPS", minMedian: 1000 },
+    { key: "CritChance", label: "Critical Hit Chance", minMedian: 20 },
+    { key: "Spirit", label: "Spirit", minMedian: 60 },
+    { key: "Rarity", label: "Item Rarity", minMedian: 30 },
+  ];
+  for (const check of offenseChecks) {
+    const entry = stats[check.key];
+    if (entry.sample_count === 0 || entry.peer_median < check.minMedian || entry.pct_vs_median === null) {
+      continue;
+    }
+    if (entry.pct_vs_median <= -20) {
+      plan.push({
+        priority: check.key === "CombinedDPS" && entry.pct_vs_median <= -35 ? "high" : "medium",
+        category: "gear",
+        summary: `Close ${check.label} gap (${fmtNum(entry.yours)} vs ${fmtNum(entry.peer_median)} peer median, ${entry.pct_vs_median}%)`,
+        details: `Your ${check.label} is ${fmtNum(Math.abs(entry.delta_vs_median))} below peer median (p75: ${fmtNum(entry.peer_p75)}).`,
+      });
+    }
+  }
+
+  plan.sort(
+    (a, b) =>
+      PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
+      CATEGORY_ORDER[a.category] - CATEGORY_ORDER[b.category],
+  );
+
+  return plan.slice(0, 20);
+}
+
+// ---------------------------------------------------------------------------
+// Public Entry Points
+// ---------------------------------------------------------------------------
+
+/**
+ * Synchronous pure diff between an already-parsed user build and 1+ parsed peer builds.
+ * Ideal for fast deterministic unit tests and offline pipelines.
+ */
+export function diffParsedBuildAgainstPeers(
+  myBuild: ParsedPobBuild,
+  peers: Array<{ label: string; build: ParsedPobBuild }>,
+  opts: PeerDiffOptions = {},
+): PeerDiffResult {
+  if (!Array.isArray(peers) || peers.length === 0) {
+    throw new Error("diffParsedBuildAgainstPeers requires at least 1 peer build.");
+  }
+
+  const thresholdPct = normalizeThresholdPct(opts.consensus_threshold_pct);
+  const consensusMinPeers = computeConsensusMinPeers(peers.length, thresholdPct);
+  const myBondedActive = isBondedActiveForBuild(myBuild);
+
+  const passive_consensus = computePassiveConsensus(myBuild, peers, thresholdPct, opts.dataPath);
+  const skill_gem_diff = computeSkillGemDiff(myBuild, peers, thresholdPct, opts.main_skill);
+  const stat_gaps = computeStatGaps(myBuild, peers, opts.dataPath);
+  const { gear_consensus, bonded_mods_suppressed } = computeGearConsensus(
+    myBuild,
+    peers,
+    myBondedActive,
+    opts.dataPath,
+  );
+  const prioritized_plan = buildPrioritizedPlan(
+    passive_consensus,
+    skill_gem_diff,
+    stat_gaps,
+    gear_consensus,
+    thresholdPct,
+  );
+
+  return {
+    my_build_summary: {
+      class_name: myBuild.className,
+      ascendancy: myBuild.ascendancy,
+      level: myBuild.level,
+      main_skill: opts.main_skill?.trim() || myBuild.mainSkill,
+      bonded_active: myBondedActive,
+      bonded_mods_suppressed,
+    },
+    peers_analyzed: peers.map((p) => ({
+      label: p.label,
+      class_name: p.build.className,
+      ascendancy: p.build.ascendancy,
+      level: p.build.level,
+      main_skill: p.build.mainSkill,
+    })),
+    failed_peers: [],
+    consensus_threshold_pct: thresholdPct,
+    consensus_min_peers: consensusMinPeers,
+    passive_consensus,
+    skill_gem_diff,
+    stat_gaps,
+    gear_consensus,
+    prioritized_plan,
+  };
+}
+
+/**
+ * Loads `my_build` and 1–10 peer PoB2 builds (raw XML, PoB2 export codes, `pobb.in`/`poe.ninja-pob` URLs,
+ * or local `.xml` paths via `importBuild` / `parsePobBuild`) and computes a deterministic peer diff.
+ * Gracefully records failed peers in `failed_peers` without aborting unless `my_build` fails or 0 peers succeed.
+ */
+export async function diffBuildAgainstPeers(input: PeerDiffInput): Promise<PeerDiffResult> {
+  if (!Array.isArray(input.peers) || input.peers.length === 0) {
+    throw new Error("diffBuildAgainstPeers requires at least 1 peer build.");
+  }
+
+  const allowLocalFiles = input.allowLocalFiles ?? true;
+  const loadOpts = {
+    allowLocalFiles,
+    fetchImpl: input.fetchImpl,
+    cacheDir: input.cacheDir,
+  };
+
+  let myParsed: ParsedPobBuild;
+  try {
+    myParsed = await resolveBuildInput(input.my_build, loadOpts);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new Error(`Failed to load my_build: ${msg}`);
+  }
+
+  const settled = await Promise.allSettled(
+    input.peers.map(async (entry, idx) => {
+      const label = inferPeerLabel(entry, idx);
+      if (typeof entry === "string") {
+        const build = await resolveBuildInput(entry, loadOpts);
+        return { label, build };
+      }
+      if ("build" in entry) {
+        return { label, build: entry.build };
+      }
+      const build = await resolveBuildInput(entry.code_or_xml, loadOpts);
+      return { label, build };
+    }),
+  );
+
+  const loadedPeers: Array<{ label: string; build: ParsedPobBuild }> = [];
+  const failed_peers: FailedPeerEntry[] = [];
+
+  for (let i = 0; i < settled.length; i++) {
+    const res = settled[i]!;
+    const entry = input.peers[i]!;
+    if (res.status === "fulfilled") {
+      loadedPeers.push(res.value);
+    } else {
+      const label = inferPeerLabel(entry, i);
+      const rawPreview =
+        typeof entry === "string"
+          ? makeInputPreview(entry)
+          : "code_or_xml" in entry
+            ? makeInputPreview(entry.code_or_xml)
+            : "[ParsedPobBuild]";
+      const errMsg = res.reason instanceof Error ? res.reason.message : String(res.reason);
+      failed_peers.push({
+        label,
+        input_preview: rawPreview,
+        error: errMsg,
+      });
+    }
+  }
+
+  if (loadedPeers.length === 0) {
+    const summary = failed_peers.map((f) => `${f.label}: ${f.error}`).join("; ");
+    throw new Error(`All ${failed_peers.length} peer build(s) failed to load: ${summary}`);
+  }
+
+  const result = diffParsedBuildAgainstPeers(myParsed, loadedPeers, {
+    consensus_threshold_pct: input.consensus_threshold_pct,
+    main_skill: input.main_skill,
+    dataPath: input.dataPath,
+  });
+
+  return {
+    ...result,
+    failed_peers,
+  };
+}
