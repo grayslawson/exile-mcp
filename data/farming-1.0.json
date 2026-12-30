@@ -765,6 +765,172 @@
       "tags": ["essence", "strongbox", "alch-and-go", "league-start", "low-budget"],
       "summary": "Zero-investment early-Atlas Essence and Ornate Strongbox starter farm powered by Doryani's Archaic Corruption and Essence of the Breach (2 - 3.5 div/hr).",
       "updatedAt": "2026-12-25T01:50:00Z"
+    },
+    {
+      "id": "nuke-zone-expedition-fubgun",
+      "title": "Nuke Zone Expedition (100% More Effectiveness)",
+      "creator": "Fubgun",
+      "source": "youtube",
+      "url": "https://www.youtube.com/watch?v=uDnH7tmRPMw",
+      "videoUrl": "https://www.youtube.com/watch?v=uDnH7tmRPMw",
+      "patch": "1.0.1",
+      "provenance": "community_estimate",
+      "stage": "endgame",
+      "budget": "high",
+      "atlasPointsNeeded": 75,
+      "master": "Jado",
+      "biomes": ["Nuke Zone (100+ maps, NW of Arbiter)", "Cleansed Nuke Zone (Corrupted Nexus)", "Rare City Overlap (4 tablets)"],
+      "mechanics": ["Nuke Zone", "Expedition", "Cleansed Nexus", "Verisium Remnants"],
+      "bestBuilds": ["High-DPS endgame builds surviving 100% more Effectiveness", "100-150% character Item Rarity"],
+      "estDivPerHour": "40 - 60 div/hr (7 - 8 raw div/map)",
+      "estDivPerHourLow": 40,
+      "estDivPerHourHigh": 60,
+      "entryCost": "High (~12-15 div for 3x 10-use Expedition Tablets; optional 13-21 div chase 3rd tablet)",
+      "profitDrivers": [
+        "Permanent Area Modifier: Monsters have 100% more Effectiveness (doubles all base increased Effectiveness)",
+        "Cleansed Nexus inside Nuke Zone keeps 100% more Effectiveness and adds +21 packs, +1 Monster Level, and Fracturing Orbs",
+        "Calculated Investment: Quantity (8% qty per Runic Modifier) compounded with Verisium Remnants",
+        "Creator-reported ~7-8 raw div/map average plus Fracturing Orbs and bulk loot (community estimate)"
+      ],
+      "requirements": [
+        "75-pt Core Atlas: The Journey Ahead: Effectiveness (Opt 2), Nemesis Rising: Additional Rare Monster (Opt 3), Biome pattern 3, 3, 3, 3, 1, 3",
+        "Expedition Tree: Calculated Investment: Quantity (Opt 3), Expanding Territory: Remnants (Opt 1), Top Branch Opt 1 (+Runic Mod)",
+        "Jado (Partial Translations, Keen Appraisal, Ancient Activations, Corrupted Waystones) or Doryani (8-mod Corrupted)",
+        "At least 100% character Item Rarity (push 150% if surviving comfortably) and 40%+ Effectiveness Waystones"
+      ],
+      "tips": [
+        "Ziggurat Refuge -> Arbiter of Ash -> scroll NW to auto-revealed Nuke Zone; teleport via adjacent Faction Castle (e.g. Garukhan Hold), clear 1 bridge map, and enter.",
+        "Do not overpay for 4-mod tablets: 3x value tablets (~4 div each, 10-12% Eff + Surpassing Verisium Remnant or Runic Mod) capture most value."
+      ],
+      "warnings": [
+        "Creator-reported ~7-8 raw div/map and ~12-15 div tablet cost are community estimates, not live telemetry. Maps are finite (~100+ per zone) and brutal — wait until geared."
+      ],
+      "tags": ["nuke-zone", "expedition", "cleansed", "jado", "doryani", "fubgun", "1.0.1", "top-tier"],
+      "summary": "Fubgun's #1 Nuke Zone strat [Community estimate]: 100% more Effectiveness + Cleansed Nexus + 3x Expedition Tablets + Jado Partial Translations (~7-8 raw div/map claimed).",
+      "updatedAt": "2026-12-30T00:00:00Z"
+    },
+    {
+      "id": "nuke-zone-abyss-fubgun",
+      "title": "Nuke Zone Abyss (Doryani 8-Mod & Ulaman)",
+      "creator": "Fubgun",
+      "source": "youtube",
+      "url": "https://www.youtube.com/watch?v=uDnH7tmRPMw",
+      "videoUrl": "https://www.youtube.com/watch?v=uDnH7tmRPMw",
+      "patch": "1.0.1",
+      "provenance": "community_estimate",
+      "stage": "endgame",
+      "budget": "high",
+      "atlasPointsNeeded": 75,
+      "master": "Doryani",
+      "biomes": ["Nuke Zone (100+ maps, NW of Arbiter)", "Cleansed Nuke Zone (Corrupted Nexus)"],
+      "mechanics": ["Nuke Zone", "Abyss", "Cleansed Nexus", "Ulaman"],
+      "bestBuilds": ["Tanky endgame builds surviving 8-mod + Agitation rares", "100-150% character Item Rarity"],
+      "estDivPerHour": "20 - 35+ div/hr (3 - 4+ raw div/map)",
+      "estDivPerHourLow": 20,
+      "estDivPerHourHigh": 35,
+      "entryCost": "High (2x Abyss Eff + Monster Rarity + +1 Random Mod tablets + 1x 4 additional Abysses chase tablet + 8-mod Corrupted Waystones)",
+      "profitDrivers": [
+        "100% more Effectiveness doubling Waystone, Tablet, Doryani, and Lord of the Pit: Agitation (+10% per closed Pit up to +100%)",
+        "Armaments of Evil: Sockets guaranteeing maximum Sockets on Tier 5 Rare Equipment dropped by Abyssal monsters",
+        "Creator-reported ~3-4+ raw div/map even from normal Cleansed monsters (community estimate)"
+      ],
+      "requirements": [
+        "75-pt Core Atlas: The Journey Ahead: Effectiveness (Opt 2), Nemesis Rising: Additional Rare Monster (Opt 3), Biome Effectiveness masteries",
+        "Abyss Tree (3 nodes): Balance of Power: Ulaman (Opt 3), Lord of the Pit: Agitation (Opt 2), Armaments of Evil: Sockets (Opt 3)",
+        "Doryani (Evolutionary Pressure / Doryani's Science) on 8-mod Corrupted Waystones with 40%+ Effectiveness"
+      ],
+      "tips": [
+        "Use Doryani instead of Jado: Jado's Partial Translations (0-40% tablet effect) does NOT scale +1 additional Random Modifier on Abyss Tablets.",
+        "SKIP Transcendental Incitement (100% inc Difficulty and Reward) — Fubgun explicitly tested and rejected it as worse than raw Effectiveness + +1 Random Mod + Monster Rarity."
+      ],
+      "warnings": [
+        "Creator-reported ~3-4+ raw div/map is a community estimate, not live telemetry. Burns finite Nuke Zone maps faster than Expedition."
+      ],
+      "tags": ["nuke-zone", "abyss", "cleansed", "doryani", "ulaman", "agitation", "fubgun", "1.0.1"],
+      "summary": "Fubgun's Strat #2 for Nuke Zone [Community estimate]: Doryani 8-mod Corrupted + Ulaman + Agitation + Armaments of Evil max-socket T5 rares (~3-4+ raw div/map claimed).",
+      "updatedAt": "2026-12-30T00:00:00Z"
+    },
+    {
+      "id": "sanguar-hunting-grounds-bat-idol",
+      "title": "Sanguar Hunting Grounds & Bat Idol (Patch 1.0.1)",
+      "creator": "Community / Patch 1.0.1",
+      "source": "curated",
+      "url": "https://exilemcp.com/farming/sanguar-hunting-grounds/",
+      "videoUrl": null,
+      "patch": "1.0.1",
+      "provenance": "community_estimate",
+      "stage": "endgame",
+      "budget": "high",
+      "atlasPointsNeeded": 75,
+      "master": "Hilda",
+      "biomes": ["Hunting Grounds (Lv 65+)", "Crimson Wildwood", "Dense Open Layouts (Anoint in Blood)"],
+      "mechanics": ["Hunting Grounds", "Bloodbound Feeder", "Bat Idol", "Strongboxes", "Sanguar Essences"],
+      "bestBuilds": ["Tanky high-DPS endgame builds", "Corrupted Blood immune setups"],
+      "estDivPerHour": "Variable div/hr (high-variance Bat Idol spikes; 5-18+ Idols/map reported when hyper-juiced)",
+      "estDivPerHourLow": null,
+      "estDivPerHourHigh": null,
+      "entryCost": "Low (Natural Hunting Grounds) to Very High (Anoint in Blood + Strongbox juice)",
+      "profitDrivers": [
+        "Bat Idol (Boots: Blood Ground 25% max Life/s phys; Sceptre: Minions Leech 8% Phys Attack as Life) from Rare/Unique monsters tagged with Sanguar's Touch",
+        "New 1.0.1 Essence of the Sanguar (Caster Weapon CB) and Bloodbound Essence (Martial Weapon crit CB)",
+        "Rogue Exile Hunting Grounds (+2 Rogue Exiles, +5 packs of Rare Beasts) and Enriched Crimson/Bloodstone Amulets"
+      ],
+      "requirements": [
+        "Lv 65+ faction-castle-adjacent Hunting Grounds (red Azmeri/bat spirit icon) OR non-Hunting-Grounds map for Anoint in Blood",
+        "On the Wind Atlas keystone (Stability option recommended for Strongbox luring)",
+        "Corrupted Blood mitigation for Sanguar/Crimson Wildwood encounters"
+      ],
+      "tips": [
+        "Anoint in Blood (Unique Irradiated Tablet, 3 uses) explicitly cannot be applied to Hunting Grounds — use it on dense open maps paired with Strongboxes to summon Bloodbound Rare monsters and 2 Shrines to Romira.",
+        "Only Rare/Unique monsters affected by Sanguar's Touch can drop Bat Idol; verify live Bat Idol prices before bulk-buying tablets."
+      ],
+      "warnings": [
+        "Bat Idol prices swing rapidly with meta shifts; hyper-juiced setups carry high loss risk on deaths or crashes. Always check live prices."
+      ],
+      "tags": ["sanguar", "hunting-grounds", "bat-idol", "bloodbound-feeder", "anoint-in-blood", "essences", "1.0.1"],
+      "summary": "Patch 1.0.1 Bloodbound Feeder / Sanguar's Touch farming for Bat Idol, Anoint in Blood Strongbox scaling, and Sanguar Essences.",
+      "updatedAt": "2026-12-30T00:00:00Z"
+    },
+    {
+      "id": "corrupted-nexus-cleansed-fracturing",
+      "title": "Corrupted Nexus & Cleansed Atlas (Fracturing Orbs)",
+      "creator": "Community / Maxroll / Mobalytics",
+      "source": "curated",
+      "url": "https://exilemcp.com/farming/corrupted-nexus-cleansed/",
+      "videoUrl": null,
+      "patch": "1.0.1",
+      "provenance": "community_estimate",
+      "stage": "mid",
+      "budget": "mid",
+      "atlasPointsNeeded": 50,
+      "master": "Doryani",
+      "biomes": ["Corrupted Nexus", "Cleansed Clusters"],
+      "mechanics": ["Corrupted Nexus", "Cleansed Maps", "Fracturing Orb", "Essences", "Ritual"],
+      "bestBuilds": ["Balanced all-rounders", "Strong single-target + full-clear builds"],
+      "estDivPerHour": "12 - 25+ div/hr (scales with Fracturing Orb price & Ritual/Essence pairing)",
+      "estDivPerHourLow": 12,
+      "estDivPerHourHigh": 25,
+      "entryCost": "Low-Medium (safe 4-mod rare unlock Waystone + T15/T16 Waystones & floor tablets)",
+      "profitDrivers": [
+        "Fracturing Orbs dropped by Cleansed monsters and cluster mini-bosses",
+        "ilvl 81/82 crafting bases from +1 Monster Level Cleansed clusters",
+        "Doryani's Archaic Corruption (13% double-corrupt Essences) for Horror, Hysteria, Delirium, Insanity, and Breach Essences"
+      ],
+      "requirements": [
+        "Rare Waystone with 4+ modifiers to open the Corrupted Nexus",
+        "T6, T11, and T14 Nexus clears to unlock/progress Doryani's Science",
+        "Full-clear pace inside Cleansed clusters paired with Ritual, Essence, or Expedition"
+      ],
+      "tips": [
+        "Use a cheap safe 4-mod rare strictly to kill the Nexus double boss (Eater of Flesh / Pale Angel / Skittermind), then save corrupted T15/T16 Waystones for the Cleansed maps.",
+        "Pair Ritual or Essence + Vaal Orbs to smooth out dry Fracturing Orb clusters."
+      ],
+      "warnings": [
+        "Div/hr depends heavily on live Fracturing Orb pricing; check poe2_prices_live before juicing clusters."
+      ],
+      "tags": ["corrupted-nexus", "cleansed", "fracturing-orb", "doryani", "essences", "1.0.1"],
+      "summary": "Core 1.0.1 progression and currency loop clearing Corrupted Nexuses (4+ mod rare gate) to farm Fracturing Orbs, ilvl 81/82 bases, and Corrupted Essences in Cleansed clusters.",
+      "updatedAt": "2026-12-30T00:00:00Z"
     }
   ],
   "antiRecommendations": [

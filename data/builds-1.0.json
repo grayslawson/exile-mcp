@@ -1741,6 +1741,147 @@
       ],
       "why": "Freezes packs with Permafrost Bolts and shatters them with Fragmentation Rounds while scaling Evasion and Armour into Sorcery Ward (Obsessive Rituals). Functions without mandatory uniques; endgame upgrades listed by the guide include Hyrri's Ire, Sine Aequo, and Yoke of Suffering (leveraging Chill, Freeze, Shock, and Ignite).",
       "updatedAt": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "radiance-shaman",
+      "title": "Radiance Shaman",
+      "creator": "ExFluent / piggman",
+      "source": "mobalytics",
+      "url": "https://mobalytics.gg/poe-2/builds/shaman",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.1",
+      "provenance": "confirmed_1_0",
+      "className": "Druid",
+      "ascendancy": "Shaman",
+      "mainSkill": "Radiance (Radiant Grief)",
+      "tier": null,
+      "rank": null,
+      "tags": [
+        "endgame",
+        "mapper",
+        "ignite",
+        "walking-sim",
+        "shaman"
+      ],
+      "keyBases": [
+        "Helmets",
+        "Body Armours",
+        "Gloves",
+        "Boots",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [
+        "Radiant Grief"
+      ],
+      "desiredMods": [
+        "#% increased Light Radius",
+        "#% increased Elemental Damage",
+        "#% increased Ignite Magnitude",
+        "# to Spirit",
+        "# to maximum Life",
+        "+#% total Resistance",
+        "#% increased Movement Speed"
+      ],
+      "why": "Patch 1.0.1 Shaman mapper pairing Wisdom of the Maji (#42253) Bonded: runes and idols with Radiant Grief Light Radius ignite aura scaling and Perfect Desert Runes.",
+      "updatedAt": "2026-12-30T00:00:00.000Z"
+    },
+    {
+      "id": "doom-toads-bloodmage",
+      "title": "Doom Toads Blood Mage",
+      "creator": "DEADRABB1T",
+      "source": "mobalytics",
+      "url": "https://mobalytics.gg/poe-2/profile/deadrabb1t/builds",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.1",
+      "provenance": "confirmed_1_0",
+      "className": "Witch",
+      "ascendancy": "Blood Mage",
+      "mainSkill": "Elemental Weakness (Doedre's Undoing + Imminent Doom)",
+      "tier": null,
+      "rank": null,
+      "tags": [
+        "endgame",
+        "mapper",
+        "bosser",
+        "curse",
+        "archmage",
+        "blood-mage"
+      ],
+      "keyBases": [
+        "Wands",
+        "Foci",
+        "Body Armours",
+        "Helmets",
+        "Gloves",
+        "Boots",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [],
+      "desiredMods": [
+        "# to Level of all Spell Skills",
+        "# to Spirit",
+        "# to maximum Mana",
+        "# to maximum Life",
+        "#% increased Cast Speed",
+        "#% increased Area of Effect",
+        "+#% total Resistance"
+      ],
+      "why": "One-button curse overwrite loop combining Elemental Weakness, Doedre's Undoing, Imminent Doom, and Spell Cascade with Archmage mana scaling and Blood Mage Life sustain.",
+      "updatedAt": "2026-12-30T00:00:00.000Z"
+    },
+    {
+      "id": "poisonburst-pathfinder",
+      "title": "Poisonburst & Gas Arrow Pathfinder",
+      "creator": "Path of Evening",
+      "source": "mobalytics",
+      "url": "https://mobalytics.gg/poe-2/builds/poison-pathfinder",
+      "pobUrl": null,
+      "videoUrl": null,
+      "patch": "1.0.1",
+      "provenance": "confirmed_1_0",
+      "className": "Ranger",
+      "ascendancy": "Pathfinder",
+      "mainSkill": "Poisonburst Arrow, Gas Arrow & Toxic Growth",
+      "tier": null,
+      "rank": null,
+      "tags": [
+        "league-starter",
+        "fast-mapper",
+        "mapper",
+        "poison",
+        "bow",
+        "pathfinder"
+      ],
+      "keyBases": [
+        "Bows",
+        "Quivers",
+        "Body Armours",
+        "Helmets",
+        "Gloves",
+        "Boots",
+        "Amulets",
+        "Rings",
+        "Belts"
+      ],
+      "keyUniques": [],
+      "desiredMods": [
+        "# to Level of all Projectile Skills",
+        "#% increased Physical Damage",
+        "Adds # to # Chaos Damage to Attacks",
+        "#% increased Attack Speed",
+        "#% increased Damage with Poison",
+        "# to maximum Life",
+        "+#% total Resistance",
+        "#% increased Movement Speed"
+      ],
+      "why": "Patch 1.0.1 poison bow mapper leveraging new Toxic Residue support, buffed Herald of Plague (3-5 spread), Overwhelming Toxicity, and Rigwald's Ferocity WS II.",
+      "updatedAt": "2026-12-30T00:00:00.000Z"
     }
   ]
 }

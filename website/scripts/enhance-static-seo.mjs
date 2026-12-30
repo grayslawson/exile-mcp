@@ -50,6 +50,22 @@ const EXPLICIT_DESCRIPTIONS = {
     'Path of Exile 2 (1.0.1) Grand Expedition farming manual: Verisium Remnants, Expedition Precursor Tablets, Uncharted Waters Rumours, and Flux jackpots.',
   '/farming/city-expedition/':
     'Path of Exile 2 (1.0.1) City Expedition field manual based on UncoveringExile: Vaal and Ezomyte Cities, Grand Mirror Delirium fog, Hilda 3+1 vs Doryani, Surpassing remnant tablets, and Gaining Traction ordering.',
+  '/farming/nuke-zone-expedition/':
+    'Path of Exile 2 (1.0.1) Nuke Zone Expedition field manual adapted from Fubgun: 100% more Effectiveness multiplier, Cleansed Nexus synergy, 3-tablet Expedition setup, Jado Partial Translations vs Doryani, and ×2 ROI calculator.',
+  '/farming/nuke-zone-abyss/':
+    'Path of Exile 2 (1.0.1) Nuke Zone Abyss field manual adapted from Fubgun: Doryani 8-mod Corrupted scaling, Ulaman + Agitation + Armaments of Evil, Transcendental Incitement trap warning, and interactive tablet roll evaluator.',
+  '/farming/sanguar-hunting-grounds/':
+    'Path of Exile 2 (1.0.1) Sanguar Hunting Grounds field manual: Bloodbound Feeder, Sanguar\'s Touch, Bat Idol target farming, Anoint in Blood Strongbox setups, Essence of the Sanguar, Bloodbound Essence, and ROI calculator.',
+  '/farming/corrupted-nexus-cleansed/':
+    'Path of Exile 2 (1.0.1) Corrupted Nexus & Cleansed Atlas field manual: 4-mod Rare Waystone gate, Source of Corruption bosses, Doryani T6/T11/T14 unlocks, Fracturing Orb farming, and cluster EV calculator.',
+  '/crafting/runeforged-crafting-runes/':
+    'Complete Path of Exile 2 (1.0.1) Runeforged Influence & Crafting Runes manual covering all 15 live-catalog runes, exact mod-pool weights & ilvl sweetspots, Aldur 3x/4x weapon math, and socket-bound lock warnings.',
+  '/builds/radiance-shaman/':
+    'Interactive Path of Exile 2 (1.0.1) Radiance Shaman build manual covering Wisdom of the Maji Bonded: runes, Radiant Grief Light Radius scaling, Spirit solver, and 0-FP waystone regex.',
+  '/builds/doom-toads-bloodmage/':
+    'Interactive Path of Exile 2 (1.0.1) Doom Toads Blood Mage build manual: Doedre\'s Undoing, Imminent Doom, Spell Cascade overwrite loop, Archmage Spirit solver, and 0-FP waystone regex.',
+  '/builds/poisonburst-pathfinder/':
+    'Interactive Path of Exile 2 (1.0.1) Poisonburst & Gas Arrow Pathfinder build manual featuring new Toxic Residue support, Herald of Plague 3-5 spread, Quiver +1 cap, and 0-FP waystone regex.',
   '/farming/juiced-tablets/':
     'Path of Exile 2 (1.0.1) Precursor Tablet farming playbook: drop scaling, Rare and Unique tablet flips, 4-tablet map juicing, and trade links.',
   '/farming/splinter-farming/':
@@ -209,6 +225,54 @@ const MANUAL_LINKS = {
     title: 'City Expedition Manual',
     desc: 'Vaal/Ezomyte Cities, Grand Mirror Deli & Hilda 3+1 setups.',
   },
+  nukeZoneExpedition: {
+    href: '/farming/nuke-zone-expedition/',
+    tag: 'Farming',
+    title: 'Nuke Zone Expedition',
+    desc: '100% more Effectiveness, Cleansed Nexus & ×2 ROI calc.',
+  },
+  nukeZoneAbyss: {
+    href: '/farming/nuke-zone-abyss/',
+    tag: 'Farming',
+    title: 'Nuke Zone Abyss',
+    desc: 'Doryani 8-mod Corrupted, Ulaman & Agitation scaling.',
+  },
+  sanguarHuntingGrounds: {
+    href: '/farming/sanguar-hunting-grounds/',
+    tag: 'Farming',
+    title: 'Sanguar Hunting Grounds',
+    desc: 'Bloodbound Feeder, Bat Idol target farming & Sanguar Essences.',
+  },
+  corruptedNexus: {
+    href: '/farming/corrupted-nexus-cleansed/',
+    tag: 'Farming',
+    title: 'Corrupted Nexus & Cleansed',
+    desc: '4-mod Rare gate, Doryani T6/T11/T14 & Fracturing Orbs.',
+  },
+  runeforgedRunes: {
+    href: '/crafting/runeforged-crafting-runes/',
+    tag: 'Crafting',
+    title: 'Runeforged Crafting Runes',
+    desc: 'All 15 live-catalog influence, Aldur & meta crafting runes.',
+  },
+  radianceShaman: {
+    href: '/builds/radiance-shaman/',
+    tag: 'Build',
+    title: 'Radiance Shaman',
+    desc: 'Wisdom of the Maji Bonded: runes & Radiant Grief aura.',
+  },
+  doomToads: {
+    href: '/builds/doom-toads-bloodmage/',
+    tag: 'Build',
+    title: 'Doom Toads Blood Mage',
+    desc: 'Doedre\'s Undoing + Imminent Doom Spell Cascade overwrite.',
+  },
+  poisonburstPathfinder: {
+    href: '/builds/poisonburst-pathfinder/',
+    tag: 'Build',
+    title: 'Poisonburst Pathfinder',
+    desc: '1.0.1 Toxic Residue + buffed Herald of Plague spread.',
+  },
   juicedBreach: {
     href: '/farming/juiced-breach/',
     tag: 'Farming',
@@ -305,13 +369,13 @@ const TOOL_TO_MANUALS = {
   anoint: [MANUAL_LINKS.jewelleryCraft, MANUAL_LINKS.delirium, MANUAL_LINKS.splinterFarming],
   armour: [MANUAL_LINKS.shieldTitan, MANUAL_LINKS.shields, MANUAL_LINKS.bootsArmour],
   bench: [MANUAL_LINKS.docsReference, MANUAL_LINKS.profitScan, MANUAL_LINKS.castleHopping],
-  check: [MANUAL_LINKS.profitScan, MANUAL_LINKS.swordCraft, MANUAL_LINKS.docsCrafting],
-  craft: [MANUAL_LINKS.profitScan, MANUAL_LINKS.swordCraft, MANUAL_LINKS.jewelleryCraft],
+  check: [MANUAL_LINKS.runeforgedRunes, MANUAL_LINKS.profitScan, MANUAL_LINKS.swordCraft, MANUAL_LINKS.docsCrafting],
+  craft: [MANUAL_LINKS.profitScan, MANUAL_LINKS.runeforgedRunes, MANUAL_LINKS.swordCraft, MANUAL_LINKS.jewelleryCraft],
   filter: [MANUAL_LINKS.juicedBreach, MANUAL_LINKS.delirium, MANUAL_LINKS.juicedTablets],
-  regex: [MANUAL_LINKS.juicedTablets, MANUAL_LINKS.sekhemas, MANUAL_LINKS.juicedExpedition],
+  regex: [MANUAL_LINKS.nukeZoneExpedition, MANUAL_LINKS.juicedTablets, MANUAL_LINKS.sekhemas, MANUAL_LINKS.juicedExpedition],
   spectres: [MANUAL_LINKS.minionCraft, MANUAL_LINKS.pinnacleBosser, MANUAL_LINKS.ritual],
-  spirit: [MANUAL_LINKS.pinnacleBosser, MANUAL_LINKS.metaMapper, MANUAL_LINKS.minionCraft],
-  war: [MANUAL_LINKS.castleHopping, MANUAL_LINKS.conquerorsBlog, MANUAL_LINKS.citadelRush],
+  spirit: [MANUAL_LINKS.pinnacleBosser, MANUAL_LINKS.radianceShaman, MANUAL_LINKS.metaMapper, MANUAL_LINKS.minionCraft],
+  war: [MANUAL_LINKS.castleHopping, MANUAL_LINKS.conquerorsBlog, MANUAL_LINKS.corruptedNexus, MANUAL_LINKS.citadelRush],
 };
 
 function getCrosslinkSpec(urlPath) {
