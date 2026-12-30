@@ -316,6 +316,22 @@ export interface PeerSlotModThemeConsensus {
   your_has_theme: boolean;
 }
 
+export interface PeerSlotModConsensus {
+  template: string;
+  peer_count: number;
+  peer_total: number;
+  peer_share_pct: number;
+  median_value?: number;
+  your_has_mod: boolean;
+}
+
+export interface PeerSlotRuneConsensus {
+  rune: string;
+  peer_count: number;
+  peer_total: number;
+  peer_share_pct: number;
+}
+
 export interface PeerSlotSocketBoundRune {
   rune: string;
   peer_count: number;
@@ -327,6 +343,8 @@ export interface GearSlotConsensus {
   your_items: YourSlotItemSummary[];
   top_items: PeerSlotItemConsensus[];
   dominant_mod_themes: PeerSlotModThemeConsensus[];
+  top_mods?: PeerSlotModConsensus[];
+  top_runes?: PeerSlotRuneConsensus[];
   peer_socket_bound_runes?: PeerSlotSocketBoundRune[];
 }
 
@@ -446,6 +464,18 @@ const GEAR_MOD_THEMES: ReadonlyArray<{ theme: string; re: RegExp }> = [
   {
     theme: "Attributes",
     re: /\+\s*\d+\s+to\s+(?:strength|dexterity|intelligence|all\s+attributes)\b|\b\d+%\s+increased\s+(?:strength|dexterity|intelligence|attributes)\b/i,
+  },
+  {
+    theme: "Flat Added Physical Damage to Attacks",
+    re: /\badds\s+(?:\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)|\d+(?:\.\d+)?)\s+to\s+(?:\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)|\d+(?:\.\d+)?)\s+physical\s+damage\s+to\s+attacks\b/i,
+  },
+  {
+    theme: "Flat Added Elemental Damage to Attacks",
+    re: /\badds\s+(?:\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)|\d+(?:\.\d+)?)\s+to\s+(?:\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)|\d+(?:\.\d+)?)\s+(?:fire|cold|lightning)\s+damage\s+to\s+attacks\b/i,
+  },
+  {
+    theme: "Chill / Freeze Immunity",
+    re: /\b(?:cannot\s+be\s+(?:chilled|frozen)|immune\s+to\s+(?:chill|freeze)|unaffected\s+by\s+chill|chill\s+immunity|freeze\s+immunity)\b/i,
   },
   { theme: "Physical Damage", re: /\bphysical\s+damage\b/i },
   { theme: "Elemental Damage", re: /\b(?:fire|cold|lightning|elemental)\s+damage\b/i },
@@ -1422,6 +1452,47 @@ function mapRawSlotToCanonical(slot: string): string | null {
   return null;
 }
 
+const NON_MOD_METADATA_RE =
+  /^(?:(?:Sockets|Item Level|Quality|Variant|Rarity|Unique ID|Armour|Evasion|Energy Shield|Physical Damage|Elemental Damage|Chaos Damage|Critical Hit Chance|Attacks per Second|Implicits|Rune|Item Class|LevelReq|Crafted|Catalyst|CatalystQuality|Chance to Block|Weapon Range|Reload Time|Talisman Tier|Spirit|Influence|Note|Prefix|Suffix):|Requires\b|Selected\s|Has Alt Variant\b|(?:Corrupted|Mirrored|Unidentified|Fractured Item|Synthesised Item|Split|Desecrated)$)/i;
+
+const MOD_NUMBER_OR_RANGE_RE = /\(\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*\)|(\d+(?:\.\d+)?)/g;
+
+const TOP_MODS_CAP_PER_SLOT = 12;
+const TOP_RUNES_CAP_PER_SLOT = 6;
+
+function stripPobModTags(line: string): string {
+  return line.replace(/\{[^}]*\}/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function normalizeModForConsensus(rawLine: string): { template: string; value?: number } | null {
+  const stripped = stripPobModTags(rawLine);
+  if (!stripped) return null;
+  if (NON_MOD_METADATA_RE.test(stripped)) return null;
+
+  const captured: number[] = [];
+  const template = stripped
+    .replace(
+      MOD_NUMBER_OR_RANGE_RE,
+      (_match, lo: string | undefined, hi: string | undefined, scalar: string | undefined) => {
+        if (lo !== undefined && hi !== undefined) {
+          captured.push((Number(lo) + Number(hi)) / 2);
+        } else if (scalar !== undefined) {
+          captured.push(Number(scalar));
+        }
+        return "#";
+      },
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!template) return null;
+  if (captured.length === 0) return { template };
+  if (captured.length >= 2 && /\badds\s+#\s+to\s+#(?:\s|$)/i.test(template)) {
+    return { template, value: round2((captured[0]! + captured[1]!) / 2) };
+  }
+  return { template, value: round2(captured[0]!) };
+}
+
 function collectModLines(
   item: Pick<
     PobItemSlot,
@@ -1444,7 +1515,7 @@ function collectModLines(
   for (const line of rawLines) {
     const trimmed = line.trim();
     if (!trimmed) continue;
-    if (!bondedActive && isBondedModLine(trimmed)) {
+    if (!bondedActive && (isBondedModLine(trimmed) || isBondedModLine(stripPobModTags(trimmed)))) {
       suppressedBondedCount++;
       continue;
     }
@@ -1458,7 +1529,7 @@ function collectModLines(
 
 function extractModThemesForItem(item: { name: string; base: string; modLines: string[] }): string[] {
   const themes = new Set<string>();
-  const haystack = [item.base, ...item.modLines];
+  const haystack = [item.base, ...item.modLines.map(stripPobModTags)];
   for (const line of haystack) {
     for (const rule of GEAR_MOD_THEMES) {
       if (rule.re.test(line)) {
@@ -1551,9 +1622,14 @@ function computeGearConsensus(
   for (const slot of CANONICAL_GEAR_SLOTS) {
     const mySlotItems = myExtracted.bySlot.get(slot) ?? [];
     const yourThemes = new Set<string>();
+    const yourNormalizedMods = new Set<string>();
     const your_items: YourSlotItemSummary[] = mySlotItems.map((it) => {
       const mod_themes = extractModThemesForItem(it);
       for (const t of mod_themes) yourThemes.add(t);
+      for (const line of it.modLines) {
+        const norm = normalizeModForConsensus(line);
+        if (norm) yourNormalizedMods.add(normalizeKey(norm.template));
+      }
       return {
         name: it.name,
         base: it.base,
@@ -1570,6 +1646,11 @@ function computeGearConsensus(
       { label: string; rarity: string; isUnique: boolean; peers: Set<string> }
     >();
     const themePeerSets = new Map<string, Set<string>>();
+    const modPeerMap = new Map<
+      string,
+      { template: string; peers: Set<string>; peerValues: Map<string, number> }
+    >();
+    const runePeerMap = new Map<string, { rune: string; peers: Set<string> }>();
     const boundRunePeerSets = new Map<string, Set<string>>();
 
     for (const p of peerExtracted) {
@@ -1592,6 +1673,33 @@ function computeGearConsensus(
             themePeerSets.set(theme, set);
           }
           set.add(p.label);
+        }
+
+        for (const line of it.modLines) {
+          const norm = normalizeModForConsensus(line);
+          if (!norm) continue;
+          const key = normalizeKey(norm.template);
+          let entry = modPeerMap.get(key);
+          if (!entry) {
+            entry = { template: norm.template, peers: new Set(), peerValues: new Map() };
+            modPeerMap.set(key, entry);
+          }
+          entry.peers.add(p.label);
+          if (norm.value !== undefined && !entry.peerValues.has(p.label)) {
+            entry.peerValues.set(p.label, norm.value);
+          }
+        }
+
+        for (const rawRune of it.runes) {
+          const rune = rawRune.trim();
+          if (!rune) continue;
+          const key = normalizeKey(rune);
+          let entry = runePeerMap.get(key);
+          if (!entry) {
+            entry = { rune, peers: new Set() };
+            runePeerMap.set(key, entry);
+          }
+          entry.peers.add(p.label);
         }
 
         for (const boundRune of it.socketBoundRunes) {
@@ -1633,6 +1741,31 @@ function computeGearConsensus(
       .sort((a, b) => b.peer_share_pct - a.peer_share_pct || a.theme.localeCompare(b.theme))
       .slice(0, 8);
 
+    const top_mods: PeerSlotModConsensus[] = [...modPeerMap.entries()]
+      .map(([key, entry]) => {
+        const vals = [...entry.peerValues.values()];
+        return {
+          template: entry.template,
+          peer_count: entry.peers.size,
+          peer_total: peerTotal,
+          peer_share_pct: pctShare(entry.peers.size, peerTotal),
+          ...(vals.length > 0 ? { median_value: computeQuantile(vals, 0.5) } : {}),
+          your_has_mod: yourNormalizedMods.has(key),
+        };
+      })
+      .sort((a, b) => b.peer_count - a.peer_count || a.template.localeCompare(b.template))
+      .slice(0, TOP_MODS_CAP_PER_SLOT);
+
+    const top_runes: PeerSlotRuneConsensus[] = [...runePeerMap.values()]
+      .map((entry) => ({
+        rune: entry.rune,
+        peer_count: entry.peers.size,
+        peer_total: peerTotal,
+        peer_share_pct: pctShare(entry.peers.size, peerTotal),
+      }))
+      .sort((a, b) => b.peer_count - a.peer_count || a.rune.localeCompare(b.rune))
+      .slice(0, TOP_RUNES_CAP_PER_SLOT);
+
     const peer_socket_bound_runes: PeerSlotSocketBoundRune[] = [...boundRunePeerSets.entries()]
       .map(([rune, set]) => ({
         rune,
@@ -1646,6 +1779,8 @@ function computeGearConsensus(
       your_items,
       top_items,
       dominant_mod_themes,
+      ...(top_mods.length > 0 ? { top_mods } : {}),
+      ...(top_runes.length > 0 ? { top_runes } : {}),
       ...(peer_socket_bound_runes.length > 0 ? { peer_socket_bound_runes } : {}),
     });
   }
