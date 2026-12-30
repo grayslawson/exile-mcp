@@ -1,8 +1,21 @@
 import type { AffixSide, ModTierSpec } from "../types.js";
+import { getRuneForInfluence } from "../crafting/craftingRunes.js";
 import { resolveTierAbyssalLineage, type AbyssalLineage } from "../crafting/odds.js";
 import { formatMissingModPoolError, resolveBundledModPool } from "./pools.js";
 
-export type ModPoolInfluenceFilter = "all" | "base" | "desecrated" | "kurgal" | "amanamu" | "ulaman";
+export type ModPoolInfluenceFilter =
+  | "all"
+  | "base"
+  | "desecrated"
+  | "kurgal"
+  | "amanamu"
+  | "ulaman"
+  | "chronomancy"
+  | "soul"
+  | "berserking"
+  | "marksman"
+  | "decay"
+  | "destruction";
 
 export interface InspectModPoolInput {
   base_type: string;
@@ -23,6 +36,7 @@ export interface InspectedModTier {
   weight: number;
   influence: string;
   lineage: AbyssalLineage | null;
+  required_rune?: string;
   text: string;
 }
 
@@ -52,6 +66,10 @@ function matchesInfluence(
   if (filter === "desecrated") {
     return rawInfluence === "desecrated";
   }
+  const runeSpec = getRuneForInfluence(filter);
+  if (runeSpec) {
+    return rawInfluence === runeSpec.influence.toLowerCase();
+  }
   return rawInfluence === "desecrated" && lineage === filter;
 }
 
@@ -79,7 +97,11 @@ export function inspectModPool(input: InspectModPoolInput): InspectModPoolResult
   const sideFilter = input.side ?? "all";
   const maxIlvl = input.ilvl ?? DEFAULT_ILVL;
   const minModLevel = input.min_mod_level ?? DEFAULT_MIN_MOD_LEVEL;
-  const influenceFilter = input.influence ?? "all";
+  const influenceFilter = (
+    typeof input.influence === "string"
+      ? input.influence.trim().toLowerCase()
+      : "all"
+  ) as ModPoolInfluenceFilter;
   const normalizedQuery = input.query?.trim().toLowerCase() ?? "";
   const queryTokens = normalizedQuery ? normalizedQuery.split(/\s+/).filter(Boolean) : [];
   const limit = clampLimit(input.limit);
@@ -96,7 +118,8 @@ export function inspectModPool(input: InspectModPoolInput): InspectModPoolResult
     if (!matchesQuery(tier, normalizedQuery, queryTokens)) continue;
 
     totalEligibleWeight += tier.weight;
-    matching.push({
+    const requiredRune = tier.influence ? getRuneForInfluence(tier.influence)?.runeName : undefined;
+    const inspected: InspectedModTier = {
       id: tier.id,
       group: tier.group,
       side: tier.side,
@@ -106,7 +129,11 @@ export function inspectModPool(input: InspectModPoolInput): InspectModPoolResult
       influence: tier.influence ?? "Base",
       lineage: lineage ?? null,
       text: tier.text,
-    });
+    };
+    if (requiredRune) {
+      inspected.required_rune = requiredRune;
+    }
+    matching.push(inspected);
   }
 
   matching.sort(
