@@ -49,7 +49,7 @@ import { planBulkCraft, type BulkCraftParams } from "../economy/bulkCraft.js";
 import { PROFIT_CRAFT_ARCHETYPES_1_0, scanProfitCrafts, type ScanProfitCraftsParams } from "../economy/profitCraft.js";
 import { planCommanderDispatch } from "../economy/commanders.js";
 import { priceItemWithComps } from "../economy/compPricing.js";
-import { type LeaguePricingStage } from "../economy/pricing.js";
+import { assessHighTierCraftableHeuristicRefusal, type LeaguePricingStage } from "../economy/pricing.js";
 import { generateFarmingKit } from "../economy/farmingKit.js";
 import { computeLiveFarmingPlan, type FarmingBuildProfile } from "../economy/farmingCalc.js";
 import { computeBossEv, rankFarmingStrategies } from "../economy/strategies.js";
@@ -132,7 +132,14 @@ import {
 import { compareRunes, solveResistAndAttrGaps, type CompareRunesParams } from "../pob/runes.js";
 import { simulateUpgradeEfficiency, type UpgradeEfficiencyParams } from "../pob/simulator.js";
 import { solveSpiritKnapsack } from "../pob/spirit.js";
-import { rankSupportGemsWithEngine } from "../pob/supports.js";
+import {
+  OFFLINE_HEURISTIC_CAVEAT,
+  POE2_REMOVED_SUPPORTS_1_0,
+  POE2_SUPPORT_CATALOG,
+  rankSupportGemsWithEngine,
+  supportMisfit,
+  type SupportSweepResult,
+} from "../pob/supports.js";
 import {
   analyzePobTree,
   compareTreeSpecs,
@@ -3716,16 +3723,89 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             };
           case "poe2_pob_supports": {
             const resolved = await resolvePobInput(String(args.code_or_xml ?? args.code_or_url ?? ""));
+            const supportResult = await rankSupportGemsWithEngine(resolved, {
+              skill_name: args.skill_name as string | undefined,
+              top: args.top as number | undefined,
+            });
+            let payload: SupportSweepResult & { catalog_excluded?: Array<Record<string, unknown>> } = supportResult;
+            if (supportResult.calculation === "pob_engine_required") {
+              const targetSkill = supportResult.target_skill ?? "";
+              const isHeraldOfIce = /\bherald\s+of\s+ice\b/i.test(targetSkill);
+              const parsed = parsePobBuild(resolved);
+              const hintText = `${targetSkill} ${parsed.className} ${parsed.ascendancy}`.toLowerCase();
+              const attackHintText = hintText.replace(/\b(?:blade vortex|ethereal knives|blade plunge|herald of ice)\b/gi, "");
+              const inferredTags = new Set<string>();
+              if (!isHeraldOfIce && /bow|arrow|snipe|spear|dagger|sword|blade|parry|slam|cyclone|strike|shot|slash|skewer|worldcutter|eviscerate|perforate|lash|duelist|knight|master at arms|infiltrator|trap|shattering spite|molten forge|blood rage|grenade|bolt|rounds|shards|ballista|sunder|fissure|flurry|assault|twister/i.test(attackHintText)) inferredTags.add("attack");
+              if (/spark|arc|frost|fireball|essence drain|contagion|comet|spell|totem|blade vortex|ethereal knives|blade plunge|exsanguinate|dominate|grim pillars|skyfall|spirits of solerai|soul extraction/i.test(hintText)) inferredTags.add("spell");
+              if (/poison|chaos|assassin|chayula|lich|viper|cobra|pestilent|decay|infiltrator|shadow|soul extraction/i.test(hintText)) inferredTags.add("chaos");
+              if (/lightning|fire|cold|ice|frost|elemental|storm|deadeye|shattering spite|molten forge/i.test(hintText)) inferredTags.add("elemental");
+              if (/cold|ice|frost|freeze|chill|glacial|shatter|herald of ice/i.test(hintText)) inferredTags.add("cold");
+              if (/fire|ignite|combustion|molten forge|infernal/i.test(hintText)) inferredTags.add("fire");
+              if (/phys|bleed|haemorrhage|skewer|eviscerate|perforate|titan|warbringer|duelist|knight|master at arms|ritualist|blood rage|blade vortex|ethereal knives|blade plunge/i.test(hintText)) inferredTags.add("physical");
+              if (/bleed|haemorrhage|blood rage|blood reave|gouge/i.test(hintText)) inferredTags.add("bleed");
+              if (/raging spirits|skeletal|summon|zombie|spectre|unearth|hound|minion|infernalist|lich/i.test(hintText)) inferredTags.add("minion");
+              if (/\btrap\b/i.test(hintText)) inferredTags.add("trap");
+              if (/\b(?:sword|blade)\b/i.test(attackHintText)) inferredTags.add("sword");
+              if (/\bdagger\b/i.test(hintText)) inferredTags.add("dagger");
+              if (/\b(?:assassin|crit)\b/i.test(hintText)) inferredTags.add("crit");
+              if (/\bsnipe\b|channell?ing/i.test(hintText)) {
+                inferredTags.add("channelling");
+                inferredTags.add("perfect_timing");
+              }
+              if (/arrow|shot|bow|snipe|barrage|spear|lance|spark|fireball|projectile/i.test(hintText)) inferredTags.add("projectile");
+              if (/herald of|ice shot|nova|explosion|blast|aoe|area|slam|rain|cascade|storm/i.test(hintText)) inferredTags.add("aoe");
+
+              const hasBowEquipped = parsed.items.some((i) => /\bbow\b/i.test(i.base) && !/\bcrossbow\b/i.test(i.base));
+              const isBowSkill =
+                /\b(?:bow|arrow|snipe|barrage|quiver|rain of arrows|tornado shot|spiral volley|toxic domain|freezing salvo)\b/i.test(
+                  hintText.replace(/\bcrossbow\b/gi, ""),
+                ) ||
+                (hasBowEquipped && !/\b(?:sword|dagger|axe|mace|slam|strike|eviscerate|sandblast|shock and awe)\b/i.test(targetSkill));
+              const profile = {
+                fire: inferredTags.has("fire"),
+                freezes: inferredTags.has("cold") && !isHeraldOfIce,
+                combo: !inferredTags.has("projectile"),
+                bow: isBowSkill,
+              };
+              const removedSet = new Set(POE2_REMOVED_SUPPORTS_1_0.map((n) => n.toLowerCase()));
+              const existingNames = new Set(supportResult.recommendations.map((r) => r.name.toLowerCase()));
+              const genericTags = new Set(["support", "lineage", "endgame"]);
+              const catalogExcluded: Array<Record<string, unknown>> = [];
+              for (const cand of POE2_SUPPORT_CATALOG) {
+                const lc = cand.name.toLowerCase();
+                if (existingNames.has(lc) || removedSet.has(lc)) continue;
+                const matchesSpecificTag = cand.tags.some((t) => !genericTags.has(t) && inferredTags.has(t));
+                if (!matchesSpecificTag) continue;
+                const misfit = supportMisfit(cand.notes, cand.tags, profile);
+                if (!misfit) continue;
+                catalogExcluded.push({
+                  name: cand.name,
+                  tier: cand.tier,
+                  tags: cand.tags,
+                  notes: cand.notes,
+                  legal: false,
+                  blocked_reason: misfit,
+                  dps_source: "unverified_heuristic",
+                  provisional: true,
+                  dps_delta_pct: null,
+                  ehp_delta_pct: null,
+                  mana_cost_delta: null,
+                  life_cost_delta: null,
+                  caveat: OFFLINE_HEURISTIC_CAVEAT,
+                });
+              }
+              payload = {
+                ...supportResult,
+                dps_source: "unverified_heuristic",
+                provisional: true,
+                caveat: supportResult.caveat ?? OFFLINE_HEURISTIC_CAVEAT,
+                ...(catalogExcluded.length > 0 ? { catalog_excluded: catalogExcluded } : {}),
+              };
+            }
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(
-                await rankSupportGemsWithEngine(resolved, {
-                  skill_name: args.skill_name as string | undefined,
-                  top: args.top as number | undefined,
-                }),
-                patch,
-              ),
+              result: textResult(payload, patch),
             };
           }
           case "poe2_pob_tree_next": {
@@ -4532,10 +4612,36 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               dataPath: opts.dataPath,
             };
             const out = await priceItemWithComps(priceInput);
+            let pricePayload: Record<string, unknown> = out as unknown as Record<string, unknown>;
+            if (
+              out.pricingMethod === "heuristic_fallback" &&
+              out.priceSource === "heuristic" &&
+              out.fractured_floor_div == null
+            ) {
+              const refusal = assessHighTierCraftableHeuristicRefusal(out);
+              if (refusal.refused) {
+                pricePayload = {
+                  ...out,
+                  priceSource: out.priceStatus === "thin_market" ? "live_comps" : "none",
+                  pricing_confidence: "refused_insufficient_comps",
+                  refused_reason: refusal.reason,
+                  tierBand: null,
+                  estimatedMinEx: null,
+                  estimatedMaxEx: null,
+                  estimatedMinDiv: null,
+                  estimatedMaxDiv: null,
+                  estimatedMinChaos: null,
+                  estimatedMaxChaos: null,
+                  recommendedStartPrice: null,
+                  caveat: `${refusal.reason} Open compSearchUrl to verify live Trade2 listings directly.`,
+                };
+                delete pricePayload.heuristicEstimate;
+              }
+            }
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(out, patch, {
+              result: textResult(pricePayload, patch, {
                 toolName: name,
                 args,
                 elicitationCaps: effectiveElicitationCaps,

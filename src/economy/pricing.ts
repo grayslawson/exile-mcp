@@ -938,6 +938,79 @@ export function formatWholeDivineOrChaosPrice(input: {
   return { currency: "chaos", amount, label: `${amount} chaos` };
 }
 
+export interface HighTierCraftableRefusal {
+  refused: boolean;
+  reason?: string;
+  highTierModCount: number;
+  t1Count: number;
+  openAffixes: number;
+  dominantSynergyCount: number;
+}
+
+const CHASE_CRAFTABLE_BASE_RE = /\b(?:prismatic|breach|amethyst|ruby|sapphire|topaz)\s+ring\b|\bsolar\s+amulet\b/i;
+
+/**
+ * Identifies multi-T1/T2 synergistic craftable rares with open affix(es) (e.g. an open-affix
+ * Prismatic Ring with Life + Fire/Cold/Chaos Resistances) whose real market value is driven by
+ * finishing upside that zero-comp affix-tier scoring severely underprices without live comps.
+ */
+export function assessHighTierCraftableHeuristicRefusal(
+  estimate: Pick<ZeroCompPriceEstimate, "item" | "modBreakdown">,
+): HighTierCraftableRefusal {
+  const { item, modBreakdown } = estimate;
+  const openAffixes = Math.max(0, 6 - modBreakdown.length);
+  const nonUtility = modBreakdown.filter((m) => m.synergyBucket !== "utility");
+  const t1Count = nonUtility.filter(
+    (m) => m.tier === 1 || (m.tier == null && m.weightScore >= 2.4),
+  ).length;
+  const highTierModCount = nonUtility.filter(
+    (m) => (m.tier != null && m.tier <= 2) || (m.tier == null && m.weightScore >= 2.4),
+  ).length;
+
+  const bucketCounts = new Map<string, number>();
+  for (const m of nonUtility) {
+    if (m.weightScore >= 0.7) {
+      bucketCounts.set(m.synergyBucket, (bucketCounts.get(m.synergyBucket) ?? 0) + 1);
+    }
+  }
+  const universalChase = (bucketCounts.get("skill_levels") ?? 0) + (bucketCounts.get("spirit") ?? 0);
+  const attackMods = (bucketCounts.get("attack_damage") ?? 0) + universalChase;
+  const casterMods = (bucketCounts.get("caster_damage") ?? 0) + universalChase;
+  const minionMods = (bucketCounts.get("minion_support") ?? 0) + universalChase;
+  const defResMods =
+    (bucketCounts.get("defence") ?? 0) +
+    (bucketCounts.get("resistance") ?? 0) +
+    (bucketCounts.get("movement_speed") ?? 0) +
+    universalChase;
+  const dominantSynergyCount = Math.max(attackMods, casterMods, minionMods, defResMods);
+
+  const isCraftableRare =
+    !isTabletItem(item) &&
+    !isWaystoneItem(item) &&
+    item.rarity === "rare" &&
+    !item.corrupted &&
+    !item.mirrored &&
+    !item.sanctified;
+
+  const isChaseBase = CHASE_CRAFTABLE_BASE_RE.test(item.baseType ?? "");
+  const refused =
+    isCraftableRare &&
+    openAffixes >= 1 &&
+    highTierModCount >= 3 &&
+    dominantSynergyCount >= 3 &&
+    (t1Count >= 1 || highTierModCount >= 4 || isChaseBase);
+
+  if (!refused) {
+    return { refused: false, highTierModCount, t1Count, openAffixes, dominantSynergyCount };
+  }
+
+  const baseLabel = item.baseType || item.itemClass || "rare base";
+  const t1Note = t1Count > 0 ? ` including ${t1Count} T1` : "";
+  const reason = `Heuristic pricing cannot reliably price multi-T1/T2 synergistic craftable bases without live Trade2 comps (${highTierModCount} T1/T2 non-utility mods${t1Note}, ${openAffixes} open affix${openAffixes === 1 ? "" : "es"} on ${baseLabel}). Check compSearchUrl for live listings instead of trusting a zero-comp guess.`;
+
+  return { refused: true, reason, highTierModCount, t1Count, openAffixes, dominantSynergyCount };
+}
+
 export function pricePoe2Item(input: {
   item_text: string;
   pool?: ModPoolSpec | null;
