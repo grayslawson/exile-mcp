@@ -293,11 +293,7 @@ describe("compiler property-based tests (fast-check)", () => {
     );
   });
 
-  // TODO: Unskip once src/regex/compiler.ts fixes compileDecimalRangeRegex(-0.1, 1)
-  // Minimal counterexample: compileDecimalRangeRegex(-0.1, 1) -> /(-0\.1|[01])/
-  // Because `start < 0 && end >= 0` calls `compileNonNegativeDecimalRange(0, end)` without
-  // forwarding `scale`, an integer `end` gets `scale = 0` and misses non-integer values in (0, end) (e.g. 0.5).
-  it.skip("compileDecimalRangeRegex (mixed sign, integer hi) matches interior decimals", async () => {
+  it("compileDecimalRangeRegex (mixed sign, integer hi) matches interior decimals", async () => {
     await fc.assert(
       fc.property(
         fc.integer({ min: -200, max: -1 }),
@@ -353,11 +349,7 @@ describe("compiler property-based tests (fast-check)", () => {
     );
   });
 
-  // TODO: Unskip once src/regex/compiler.ts fixes generatePoe2NumberRegex(1..9, false, true)
-  // Minimal counterexample: minVal = 1 -> /([1-9]|\d..?)/ fails to match "+1000%" when boundary-anchored
-  // (`(?:^|\D)(?:pat)%` or `^(?:pat)$`) because it only matches 1-3 digits (unlike 10..999 which include `\d{3,}`/`\d{4,}`).
-  // Note: inside `compilePoe2Regex`'s `"quan.*([1-9]|\d..?)%"`, greedy `.*` swallows leading digits so `+1000%` still matches.
-  it.skip("generatePoe2NumberRegex (1..9) matches 4+-digit rolls when anchored before '%'", async () => {
+  it("generatePoe2NumberRegex (1..9) matches 4+-digit rolls when anchored before '%'", async () => {
     await fc.assert(
       fc.property(fc.integer({ min: 1, max: 9 }), (minVal) => {
         const pat = generatePoe2NumberRegex(minVal, false, true);

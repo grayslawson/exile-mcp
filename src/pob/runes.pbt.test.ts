@@ -126,7 +126,7 @@ describe("solveResistAndAttrGaps property-based tests (fast-check)", () => {
     );
   });
 
-  it("is monotonic in availableSockets (extra sockets never worsen remaining deficits)", async () => {
+  it("is monotonic in availableSockets (extra sockets never worsen total ele or decoupled deficits)", async () => {
     await fc.assert(
       fc.property(
         gapInputArb,
@@ -138,11 +138,19 @@ describe("solveResistAndAttrGaps property-based tests (fast-check)", () => {
             ...baseInput,
             availableSockets: baseSockets + extraSockets,
           });
-          for (const key of ["fire", "cold", "lightning", "chaos", "str", "dex", "int"] as const) {
+          // Citaqualotl covers all 3 elemental resists jointly, so individual ele deficits can
+          // trade off (e.g. (57,0,29) -> (29,0,43)); total elemental deficit must never increase.
+          const lowEleSum =
+            low.remaining_deficits.fire + low.remaining_deficits.cold + low.remaining_deficits.lightning;
+          const highEleSum =
+            high.remaining_deficits.fire + high.remaining_deficits.cold + high.remaining_deficits.lightning;
+          expect(highEleSum).toBeLessThanOrEqual(lowEleSum);
+          for (const key of ["chaos", "str", "dex", "int"] as const) {
             expect(high.remaining_deficits[key]).toBeLessThanOrEqual(low.remaining_deficits[key]);
           }
           if (low.all_capped) {
             expect(high.all_capped).toBe(true);
+            expect(high.sockets_used).toBe(low.sockets_used);
           }
         },
       ),

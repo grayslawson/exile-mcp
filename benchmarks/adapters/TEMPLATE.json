@@ -36,12 +36,19 @@
     "pob_audit"
   ],
   "unsupported_capabilities": {
+    "knowledge_search": "Replace with tool mapping if your server exposes general PoE 2 knowledge/wiki search.",
+    "entity_currency": "Replace with tool mapping if your server looks up PoE 2 currencies, omens, or essences.",
     "entity_spectre": "Replace with tool mapping if your server indexes per-monster Spectre Spirit costs.",
     "entity_vaal_enchant": "Replace with tool mapping if your server indexes Vaal Orb corrupted implicit pools.",
     "passive_node": "Replace with tool mapping if your server supports passive node lookups.",
     "passive_path": "Replace with tool mapping if your server computes shortest passive tree paths.",
+    "craft_sweetspot": "Replace with tool mapping if your server computes optimal ilvl sweetspots before mod-pool dilution.",
+    "mod_pool": "Replace with tool mapping if your server exposes raw item mod pools and weights.",
     "anoint_lookup": "Replace with tool mapping if your server exposes Liquid Emotion anoint recipes.",
     "trade_url": "Replace with tool mapping if your server builds Trade2 search URLs.",
+    "trade_query": "Replace with tool mapping if your server executes live Trade2 searches.",
+    "trade_upgrade": "Replace with tool mapping if your server ranks build-aware Trade2 upgrades.",
+    "regex_diagnose": "Replace with tool mapping if your server diagnoses/explains PoE 2 search regexes.",
     "pob_upgrade_swap": "Replace with tool mapping if your server compares two PoB2 builds.",
     "pob_whatif": "Replace with tool mapping if your server runs PoB2 what-if simulations.",
     "filter_validate": "Replace with tool mapping if your server audits PoE 2 loot filters.",
@@ -54,6 +61,7 @@
         "query": "{{input.query}}"
       }
     },
+    "knowledge_search": null,
     "entity_unique": {
       "tool": "lookup_unique",
       "args": {
@@ -84,6 +92,7 @@
         "name": "{{input.query}}"
       }
     },
+    "entity_currency": null,
     "entity_spectre": null,
     "entity_vaal_enchant": null,
     "passive_node": null,
@@ -107,6 +116,8 @@
         "buy_div": "{{input.buy_div}}"
       }
     },
+    "craft_sweetspot": null,
+    "mod_pool": null,
     "anoint_lookup": null,
     "item_parse": {
       "tool": "parse_item",
@@ -122,6 +133,8 @@
       }
     },
     "trade_url": null,
+    "trade_query": null,
+    "trade_upgrade": null,
     "regex_waystone": {
       "tool": "build_waystone_regex",
       "args": {
@@ -136,6 +149,7 @@
         "max_chars": "{{input.max_chars}}"
       }
     },
+    "regex_diagnose": null,
     "pob_audit": {
       "tool": "audit_pob",
       "args": {
