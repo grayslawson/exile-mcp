@@ -1,0 +1,1310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Runeforged Influence &amp; Crafting Runes Field Manual (All 15 PoE 2 1.0.1 Runes)</title>
+  <meta name="description" content="Complete interactive Path of Exile 2 (1.0.1) Runeforged Influence &amp; Crafting Runes field manual covering all 15 live-catalog runes: 6 Runeforged Influence runes (Chronomancy, Soul, Berserking, Marksman, Decay, Destruction), 4 Aldur element-transform runes (3x/4x odds math), Serle's Triumph (+1 suffix), Astrid's Creativity (+1 crafted mod), Cadigan's Epiphany (glove jewel socket), Masterwork Rune, and Aldur's Legacy." />
+  <link rel="canonical" href="https://exilemcp.com/crafting/runeforged-crafting-runes/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="Runeforged Influence &amp; Crafting Runes Field Manual (All 15 PoE 2 1.0.1 Runes)" />
+  <meta property="og:description" content="All 15 verified PoE 2 1.0.1 crafting-modifying runes with an interactive Slot &amp; Odds Advisor, exact mod-pool weights &amp; ilvl sweetspots, Aldur 3x/4x weapon math, and socket-bound lock warnings." />
+  <meta property="og:url" content="https://exilemcp.com/crafting/runeforged-crafting-runes/" />
+  <meta property="og:image" content="https://exilemcp.com/og-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Runeforged Influence &amp; Crafting Runes Field Manual — PoE 2 1.0.1" />
+  <meta name="twitter:description" content="Interactive guide to all 15 PoE 2 1.0.1 crafting runes: exact influence pools, Aldur 3x/4x hit rates, Serle's Triumph 4-suffix crafts, Astrid's Creativity, Cadigan's Epiphany, Masterwork Rune, and Aldur's Legacy." />
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "Runeforged Influence & Crafting Runes Field Manual (All 15 PoE 2 1.0.1 Runes)",
+    "description": "Authoritative Path of Exile 2 (1.0.1) field manual for all 15 live-catalog crafting-modifying runes from data/live-catalog-1.0.json, data/runes-1.0.json, and data/mod-pools-1.0.json.gz.",
+    "url": "https://exilemcp.com/crafting/runeforged-crafting-runes/",
+    "image": "https://exilemcp.com/og-card.png",
+    "dateModified": "2026-12-30",
+    "author": { "@type": "Organization", "name": "exile-mcp" },
+    "publisher": { "@type": "Organization", "name": "exile-mcp", "url": "https://exilemcp.com/" }
+  }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --abyss-ink: #080a10;
+      --deep: #0d111a;
+      --hull: #131826;
+      --raised: #1a2133;
+      --seam: #28324a;
+      --seam-bright: #3c4b6c;
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --teal: #4cc2b3;
+      --teal-bright: #8ce5d9;
+      --teal-dim: rgba(76, 194, 179, 0.13);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --amber: #f0a848;
+      --amber-bright: #ffc875;
+      --amber-dim: rgba(240, 168, 72, 0.14);
+      --coral: #f07167;
+      --coral-dim: rgba(240, 113, 103, 0.14);
+      --amethyst: #a98bff;
+      --amethyst-dim: rgba(169, 139, 255, 0.14);
+      --steel: #8cb4ff;
+      --steel-dim: rgba(140, 180, 255, 0.13);
+      --parchment: #f1ebdf;
+      --muted: #98a3b8;
+      --dim: #6e7b94;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1260px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--abyss-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.62;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      padding-bottom: 5rem;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 85% 44% at 14% -6%, rgba(169, 139, 255, 0.13), transparent 58%),
+        radial-gradient(ellipse 72% 42% at 86% 8%, rgba(214, 173, 96, 0.12), transparent 56%),
+        radial-gradient(ellipse 68% 45% at 50% 60%, rgba(76, 194, 179, 0.06), transparent 64%),
+        var(--abyss-ink);
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffebc0; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--teal);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 10, 16, 0.9);
+      border-bottom: 1px solid var(--seam);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.72rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .brand-gem {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      transform: rotate(45deg);
+      background: linear-gradient(135deg, var(--amethyst) 0%, var(--gold) 52%, var(--teal) 100%);
+      box-shadow: 0 0 14px rgba(169, 139, 255, 0.55);
+      flex: none;
+    }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 0.25rem 0.95rem; font-size: 0.79rem; font-weight: 500; }
+    .nav-links a { color: var(--muted); padding: 0.2rem 0; border-bottom: 1px solid transparent; }
+    .nav-links a:hover { color: var(--teal-bright); border-bottom-color: var(--teal); }
+    .patch-pill {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      padding: 0.25rem 0.62rem;
+      border-radius: 999px;
+      border: 1px solid rgba(88, 214, 163, 0.48);
+      background: var(--jade-dim);
+      color: var(--jade);
+      white-space: nowrap;
+      font-weight: 600;
+    }
+
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--seam); }
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        repeating-linear-gradient(135deg, rgba(214, 173, 96, 0.025) 0px, rgba(214, 173, 96, 0.025) 1px, transparent 1px, transparent 24px),
+        radial-gradient(circle at 80% 28%, rgba(169, 139, 255, 0.20), transparent 42%),
+        radial-gradient(circle at 18% 72%, rgba(76, 194, 179, 0.14), transparent 44%),
+        linear-gradient(180deg, rgba(8, 10, 16, 0.22) 0%, rgba(8, 10, 16, 0.94) 100%);
+      pointer-events: none;
+    }
+    .hero-inner { position: relative; max-width: var(--max-w); margin: 0 auto; padding: 3.9rem 1.25rem 2.9rem; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.05rem; }
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 0.28rem 0.72rem;
+      border-radius: 999px;
+      border: 1px solid rgba(214, 173, 96, 0.48);
+      background: rgba(8, 10, 16, 0.78);
+      color: var(--gold-bright);
+    }
+    .kicker.amethyst { border-color: rgba(169, 139, 255, 0.5); color: #d3c4ff; background: rgba(169, 139, 255, 0.1); }
+    .kicker.teal { border-color: rgba(76, 194, 179, 0.5); color: var(--teal-bright); background: rgba(76, 194, 179, 0.09); }
+    .kicker.coral { border-color: rgba(240, 113, 103, 0.5); color: #ffb3ad; background: rgba(240, 113, 103, 0.09); }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 4.1vw, 3.3rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: 0.02em;
+      margin: 0 0 0.95rem;
+      max-width: 24ch;
+      color: #fcf7ec;
+      text-shadow: 0 8px 34px rgba(0, 0, 0, 0.74);
+    }
+    .hero h1 .accent-gold { color: var(--gold-bright); }
+    .hero h1 .accent-amethyst { color: #c7b5ff; }
+    .hero-sub { font-size: 1.01rem; color: #ddd6e8; max-width: 72ch; margin: 0 0 1.6rem; }
+    .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-bottom: 2.2rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.62rem 1.12rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      font-family: var(--font-body);
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #e5be6d 0%, #b98b3e 100%);
+      color: #0d0c10;
+      border-color: #ffe2a3;
+      box-shadow: 0 4px 20px rgba(214, 173, 96, 0.28);
+    }
+    .btn-primary:hover { color: #050508; filter: brightness(1.06); }
+    .btn-ghost { background: rgba(19, 24, 38, 0.88); color: var(--parchment); border-color: var(--seam-bright); }
+    .btn-ghost:hover { border-color: var(--teal); color: var(--teal-bright); }
+    .btn-sm { padding: 0.4rem 0.75rem; font-size: 0.77rem; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 0.85rem; }
+    .kpi-card {
+      background: rgba(13, 17, 26, 0.88);
+      border: 1px solid var(--seam);
+      border-top: 2px solid var(--gold);
+      border-radius: var(--radius-sm);
+      padding: 0.94rem 1.05rem;
+    }
+    .kpi-card.amethyst { border-top-color: var(--amethyst); }
+    .kpi-card.teal { border-top-color: var(--teal); }
+    .kpi-card.coral { border-top-color: var(--coral); }
+    .kpi-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.28rem;
+    }
+    .kpi-val { font-family: var(--font-display); font-size: 1.4rem; font-weight: 700; color: var(--gold-bright); line-height: 1.15; }
+    .kpi-card.amethyst .kpi-val { color: #d3c4ff; }
+    .kpi-card.teal .kpi-val { color: var(--teal-bright); }
+    .kpi-card.coral .kpi-val { color: #ffb0a8; }
+    .kpi-note { font-size: 0.76rem; color: var(--muted); margin-top: 0.24rem; }
+
+    main { max-width: var(--max-w); margin: 0 auto; padding: 2.5rem 1.25rem 2rem; }
+    section { margin-bottom: 3.4rem; scroll-margin-top: 5.5rem; }
+    .sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 0.75rem 1.25rem;
+      border-bottom: 1px solid var(--seam);
+      padding-bottom: 0.72rem;
+      margin-bottom: 1.35rem;
+    }
+    .sec-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--teal);
+      display: block;
+      margin-bottom: 0.2rem;
+    }
+    .sec-head h2 { font-family: var(--font-display); font-size: clamp(1.38rem, 2.5vw, 1.92rem); margin: 0; color: #fbf5e8; letter-spacing: 0.02em; }
+    .sec-sub { font-size: 0.88rem; color: var(--muted); max-width: 62ch; margin: 0; }
+
+    .panel {
+      background: linear-gradient(180deg, rgba(20, 26, 40, 0.94) 0%, rgba(13, 17, 26, 0.96) 100%);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius);
+      padding: 1.25rem;
+    }
+    .panel-gold { border-left: 3px solid var(--gold); }
+    .panel-teal { border-left: 3px solid var(--teal); }
+    .panel-amethyst { border-left: 3px solid var(--amethyst); }
+    .panel-coral { border-left: 3px solid var(--coral); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.9rem; }
+    @media (max-width: 1020px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .nav-links { display: none; } }
+    @media (max-width: 560px) { .grid-4 { grid-template-columns: 1fr; } }
+
+    .callout {
+      border-radius: var(--radius);
+      padding: 1rem 1.15rem;
+      border: 1px solid var(--seam);
+      background: var(--hull);
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+    }
+    .callout.gold { border-left: 3px solid var(--gold); background: rgba(214, 173, 96, 0.06); }
+    .callout.coral { border-left: 3px solid var(--coral); background: rgba(240, 113, 103, 0.07); }
+    .callout.amethyst { border-left: 3px solid var(--amethyst); background: rgba(169, 139, 255, 0.07); }
+    .callout.teal { border-left: 3px solid var(--teal); background: rgba(76, 194, 179, 0.07); }
+    .callout strong { color: #fff8ea; }
+
+    .tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      padding: 0.16rem 0.5rem;
+      border-radius: 999px;
+      border: 1px solid var(--seam-bright);
+      color: var(--muted);
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .tag-jade { border-color: rgba(88, 214, 163, 0.45); color: var(--jade); background: var(--jade-dim); }
+    .tag-gold { border-color: rgba(214, 173, 96, 0.48); color: var(--gold-bright); background: var(--gold-dim); }
+    .tag-teal { border-color: rgba(76, 194, 179, 0.48); color: var(--teal-bright); background: var(--teal-dim); }
+    .tag-amber { border-color: rgba(240, 168, 72, 0.5); color: var(--amber-bright); background: var(--amber-dim); }
+    .tag-coral { border-color: rgba(240, 113, 103, 0.5); color: #ffb3ad; background: var(--coral-dim); }
+    .tag-amethyst { border-color: rgba(169, 139, 255, 0.5); color: #d3c4ff; background: var(--amethyst-dim); }
+    .tag-steel { border-color: rgba(140, 180, 255, 0.45); color: #bfd6ff; background: var(--steel-dim); }
+
+    .slot-tabs, .inf-tabs { display: flex; flex-wrap: wrap; gap: 0.48rem; margin-bottom: 1.05rem; }
+    .tab-btn {
+      font-family: var(--font-body);
+      font-size: 0.83rem;
+      font-weight: 600;
+      padding: 0.5rem 0.92rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--seam-bright);
+      background: var(--deep);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .tab-btn:hover { color: var(--parchment); border-color: var(--gold); }
+    .tab-btn.active { background: var(--gold-dim); border-color: var(--gold); color: var(--gold-bright); }
+    .inf-tabs .tab-btn.active { background: var(--amethyst-dim); border-color: var(--amethyst); color: #dfd4ff; }
+
+    .controls-row { display: flex; flex-wrap: wrap; gap: 0.85rem; margin-bottom: 1.15rem; align-items: end; }
+    .field { min-width: 175px; flex: 1; }
+    .field label { display: block; font-family: var(--font-mono); font-size: 0.69rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 0.28rem; }
+    .field select {
+      width: 100%;
+      background: #090c13;
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.5rem 0.68rem;
+      color: var(--parchment);
+      font-family: var(--font-mono);
+      font-size: 0.83rem;
+    }
+
+    .rune-card {
+      background: #0b0e17;
+      border: 1px solid var(--seam);
+      border-radius: var(--radius);
+      padding: 1.05rem 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.52rem;
+    }
+    .rune-card.bound { border-top: 2px solid var(--coral); }
+    .rune-card.unbound { border-top: 2px solid var(--jade); }
+    .rune-card.amethyst { border-top: 2px solid var(--amethyst); }
+    .rune-card.gold { border-top: 2px solid var(--gold); }
+    .rune-card.teal { border-top: 2px solid var(--teal); }
+    .rune-card h3 { font-family: var(--font-display); font-size: 1.04rem; margin: 0; color: #fcf5e7; }
+    .rune-card p { margin: 0; font-size: 0.83rem; color: #cfd6e6; }
+    .stat-line {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--teal-bright);
+      background: rgba(76, 194, 179, 0.07);
+      border: 1px solid rgba(76, 194, 179, 0.25);
+      border-radius: 6px;
+      padding: 0.42rem 0.62rem;
+    }
+    .meta-row { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+
+    .odds-bar-wrap { margin-top: 0.35rem; }
+    .odds-bar-lbl { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); margin-bottom: 0.24rem; }
+    .bar-track { height: 10px; background: #141a29; border-radius: 999px; overflow: hidden; border: 1px solid var(--seam); }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--seam); border-radius: var(--radius); background: var(--hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    thead th {
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+      background: rgba(10, 13, 21, 0.85);
+      padding: 0.72rem 0.85rem;
+      border-bottom: 1px solid var(--seam-bright);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 0.68rem 0.85rem;
+      border-bottom: 1px solid rgba(40, 50, 74, 0.65);
+      vertical-align: top;
+      color: var(--parchment);
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    .regex-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      background: #080a10;
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.56rem 0.72rem;
+    }
+    .regex-str { font-family: var(--font-mono); font-size: 0.78rem; color: var(--jade); word-break: break-all; }
+    .copy-btn {
+      background: var(--raised);
+      border: 1px solid var(--gold);
+      color: var(--gold-bright);
+      border-radius: 6px;
+      padding: 0.32rem 0.68rem;
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      cursor: pointer;
+      white-space: nowrap;
+      flex: none;
+    }
+    .copy-btn.copied { border-color: var(--jade); color: var(--jade); background: var(--jade-dim); }
+
+    .trade-card {
+      background: var(--hull);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      padding: 0.88rem 1rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.62rem;
+    }
+    .trade-card h4 { margin: 0 0 0.16rem; font-size: 0.89rem; color: #fcf5e7; }
+    .trade-card p { margin: 0; font-size: 0.77rem; color: var(--muted); }
+    .trade-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.42rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.77rem;
+      font-weight: 600;
+      border: 1px solid rgba(76, 194, 179, 0.45);
+      color: var(--teal-bright);
+      background: #0b0e17;
+    }
+    .trade-link:hover { border-color: var(--gold); color: var(--gold-bright); }
+
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.72rem;
+      padding: 0.72rem 0.86rem;
+      border-radius: var(--radius-sm);
+      background: rgba(9, 12, 19, 0.78);
+      border: 1px solid var(--seam);
+      margin-bottom: 0.5rem;
+      cursor: pointer;
+    }
+    .check-item input { margin-top: 0.22rem; accent-color: var(--jade); width: 16px; height: 16px; flex: none; }
+    .check-item.done { opacity: 0.66; border-color: rgba(88, 214, 163, 0.36); }
+    .check-item.done .ci-title { text-decoration: line-through; color: var(--jade); }
+    .ci-title { display: block; font-weight: 600; font-size: 0.87rem; color: var(--parchment); }
+    .ci-desc { display: block; font-size: 0.77rem; color: var(--muted); margin-top: 0.1rem; }
+
+    .trap-card {
+      background: rgba(240, 113, 103, 0.05);
+      border: 1px solid rgba(240, 113, 103, 0.32);
+      border-radius: var(--radius-sm);
+      padding: 0.92rem 1.05rem;
+    }
+    .trap-card h4 { margin: 0 0 0.28rem; font-size: 0.89rem; color: #ffb3ad; }
+    .trap-card p { margin: 0; font-size: 0.82rem; color: #e2d8d4; }
+
+    footer {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem 0.5rem;
+      border-top: 1px solid var(--seam);
+      color: var(--dim);
+      font-size: 0.78rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar { position: sticky; top: 0; z-index: 100; height: 40px; width: 100%; background: rgba(7, 7, 11, 0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(214, 173, 96, 0.24); font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; }
+    #exile-global-topbar .egb-inner { max-width: 1240px; height: 100%; margin: 0 auto; padding: 0 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    #exile-global-topbar .egb-brand { display: inline-flex; align-items: center; gap: 0.45rem; color: #f3ecdd; text-decoration: none; font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.08em; white-space: nowrap; flex: none; }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav { display: flex; align-items: center; gap: 0.15rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -ms-overflow-style: none; }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a { display: inline-flex; align-items: center; padding: 0.24rem 0.58rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500; color: #a7a2b8; text-decoration: none; transition: color 0.15s ease, background-color 0.15s ease; }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp">
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/" class="egb-active" aria-current="page">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">
+        <span class="brand-gem" aria-hidden="true"></span>
+        <span>RUNEFORGED CRAFTING RUNES</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#advisor">Slot &amp; Odds Advisor</a>
+        <a href="#influences">6 Influence Pools</a>
+        <a href="#aldur">4 Aldur Transforms</a>
+        <a href="#structural">Cap &amp; Meta Runes</a>
+        <a href="#regex-trade">Regex &amp; Trade2</a>
+        <a href="#traps">Lock Traps</a>
+      </nav>
+      <span class="patch-pill">Patch 1.0.1 · 15 Runes</span>
+    </div>
+  </header>
+
+  <section class="hero" id="top">
+    <div class="hero-inner">
+      <div class="hero-badges">
+        <span class="kicker amethyst">6 Runeforged Influence Runes</span>
+        <span class="kicker">4 Aldur Element Transforms</span>
+        <span class="kicker teal">3 Structural · 2 Meta Runes</span>
+        <span class="kicker coral">Socket-Bound Lock Warnings</span>
+      </div>
+      <h1><span class="accent-amethyst">Runeforged Influence</span> &amp; <span class="accent-gold">Crafting Runes</span> Field Manual</h1>
+      <p class="hero-sub">
+        All <strong>15 live-catalog crafting-modifying runes</strong> in Path of Exile 2 (Patch 1.0.1, <em>Conquerors of Wraeclast</em>),
+        grounded directly in <code>data/live-catalog-1.0.json</code>, <code>data/runes-1.0.json</code>, and
+        <code>data/mod-pools-1.0.json.gz</code>. Pick your gear slot below to inspect exact unlocked mod pools,
+        T1 <code>ilvl</code> sweetspots, <strong>Aldur 3&times; / 4&times;</strong> weapon hit-rate math, and permanent
+        <strong>socket-bound lock</strong> rules before you burn a single socket.
+      </p>
+      <div class="hero-cta-row">
+        <a href="#advisor" class="btn btn-primary">Open Slot &amp; Odds Advisor</a>
+        <a href="#influences" class="btn btn-ghost">All 6 Influence Pools</a>
+        <a href="#aldur" class="btn btn-ghost">Aldur 3&times;/4&times; Math</a>
+        <a href="/crafting/" class="btn btn-ghost">All Crafting Manuals</a>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Live Catalog Count</span><span class="tag tag-jade">Verified</span></div>
+          <div class="kpi-val">15 Runes</div>
+          <div class="kpi-note">6 Influence + 4 Aldur + 3 Structural + 2 Meta-Rune crafting tools.</div>
+        </div>
+        <div class="kpi-card coral">
+          <div class="kpi-label"><span>Socket-Bound Rule</span><span class="tag tag-coral">Permanent</span></div>
+          <div class="kpi-val">13 Lock Socket</div>
+          <div class="kpi-note">All 6 Influence, 4 Aldur &amp; 3 Structural runes permanently bind their socket.</div>
+        </div>
+        <div class="kpi-card teal">
+          <div class="kpi-label"><span>Aldur Hit-Rate Lift</span><span class="tag tag-teal">Weapons/Caster</span></div>
+          <div class="kpi-val">3.0&times; – 4.0&times;</div>
+          <div class="kpi-note">Convert any ele roll: Bows hit 45.98% combined flat ele; Wands hit 24.04% Chaos +Lv.</div>
+        </div>
+        <div class="kpi-card amethyst">
+          <div class="kpi-label"><span>Cap Breakers</span><span class="tag tag-amethyst">Limit 1</span></div>
+          <div class="kpi-val">4S / 2 Crafted</div>
+          <div class="kpi-note"><code>Serle's Triumph</code> (+1 Suffix) &amp; <code>Astrid's Creativity</code> (+1 Crafted Mod).</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <div class="callout coral">
+      <strong>Permanent Socket-Bound Lock Warning (Read Before Socketing):</strong> Every Runeforged influence rune (<code>"Can roll &lt;X&gt; modifiers"</code>),
+      all 4 Aldur element-transform runes, <code>Serle's Triumph</code>, <code>Astrid's Creativity</code>, <code>Cadigan's Epiphany</code>, and imbued
+      <code>"Legacy of ..."</code> runes created by <code>Aldur's Legacy</code> have <code>isSocketBound: true</code>. Once socketed, they
+      <strong>cannot be removed or overwritten</strong> — always subtract them from your replaceable sockets when planning rune swaps or
+      <code>Essence of Horror</code> upgrades. Also note: <code>Bonded:</code> bonuses on any rune or Soul Core apply <strong>ONLY to Shaman</strong>
+      (<code>Wisdom of the Maji</code>, passive <code>#42253</code>).
+    </div>
+
+    <!-- SECTION 1: INTERACTIVE SLOT & ODDS ADVISOR -->
+    <section id="advisor">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">01 &middot; Interactive Crafting-Rune Advisor</span>
+          <h2>Crafting-Rune Slot &amp; Odds Advisor</h2>
+        </div>
+        <p class="sec-sub">Select an item slot and base <code>ilvl</code> to view every eligible live-catalog rune, exact Runeforged pool share, T1 unlock thresholds, and Aldur conversion odds.</p>
+      </div>
+
+      <div class="panel panel-gold">
+        <div class="slot-tabs" role="tablist" aria-label="Equipment slot selector">
+          <button type="button" class="tab-btn active" data-slot="boots" onclick="selectSlot('boots')">Boots</button>
+          <button type="button" class="tab-btn" data-slot="gloves" onclick="selectSlot('gloves')">Gloves</button>
+          <button type="button" class="tab-btn" data-slot="helmet" onclick="selectSlot('helmet')">Helmet</button>
+          <button type="button" class="tab-btn" data-slot="body armour" onclick="selectSlot('body armour')">Body Armour</button>
+          <button type="button" class="tab-btn" data-slot="weapon" onclick="selectSlot('weapon')">Weapon (Attack)</button>
+          <button type="button" class="tab-btn" data-slot="caster" onclick="selectSlot('caster')">Caster (Wand / Staff)</button>
+        </div>
+
+        <div class="controls-row">
+          <div class="field">
+            <label for="advIlvl">Base Item Level</label>
+            <select id="advIlvl" onchange="renderAdvisor()">
+              <option value="65">ilvl 65 (Mid / Tight Pool)</option>
+              <option value="75">ilvl 75 (Unlocks Berserking / Marksman / Decay T1)</option>
+              <option value="78">ilvl 78 (Unlocks Chronomancy T1)</option>
+              <option value="82" selected>ilvl 82+ (Full Endgame Pool)</option>
+            </select>
+          </div>
+          <div class="field" id="aldurClassWrap" style="display:none;">
+            <label for="advWeaponClass">Weapon / Caster Class (Aldur Math)</label>
+            <select id="advWeaponClass" onchange="renderAdvisor()">
+              <option value="Bows">Bows (Flat Ele 45.98%)</option>
+              <option value="Crossbows">Crossbows (Flat Ele 45.98%)</option>
+              <option value="Quarterstaves">Quarterstaves (Flat Ele 46.09%)</option>
+              <option value="Two Hand Swords">Two Hand Swords (Flat Ele 45.97%)</option>
+              <option value="Wands">Wands (+Spell Lv 18.03% / 24.04%)</option>
+              <option value="Staves">Staves (+Spell Lv 18.51% / 24.67%)</option>
+            </select>
+          </div>
+          <div class="field" id="aldurElemWrap" style="display:none;">
+            <label for="advElem">Target Aldur Element</label>
+            <select id="advElem" onchange="renderAdvisor()">
+              <option value="fire">Fire — Passion of Aldur</option>
+              <option value="cold">Cold — Breath of Aldur</option>
+              <option value="lightning">Lightning — Ire of Aldur</option>
+              <option value="chaos">Chaos — Betrayal of Aldur (4x Spell!)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="advisorSummary" class="callout amethyst" style="margin-bottom:1.1rem;"></div>
+        <div id="advisorResults"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: ALL 6 RUNEFORGED INFLUENCE POOLS -->
+    <section id="influences">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">02 &middot; Exact Data From mod-pools-1.0.json.gz</span>
+          <h2>All 6 Runeforged Influence Runes &amp; Exact Mod Pools</h2>
+        </div>
+        <p class="sec-sub">Every unlocked modifier family, T1 range, side (prefix/suffix), required <code>ilvl</code>, and weight verified directly against <code>data/mod-pools-1.0.json.gz</code>. Socket the rune <strong>BEFORE</strong> rolling currencies.</p>
+      </div>
+
+      <div class="inf-tabs" role="tablist" aria-label="Influence pool selector">
+        <button type="button" class="tab-btn active" data-inf="Chronomancy" onclick="selectInf('Chronomancy')">Uhtred's Sidereus &middot; Chronomancy</button>
+        <button type="button" class="tab-btn" data-inf="Soul" onclick="selectInf('Soul')">Medved's Tending &middot; Soul</button>
+        <button type="button" class="tab-btn" data-inf="Berserking" onclick="selectInf('Berserking')">Vorana's Carnage &middot; Berserking</button>
+        <button type="button" class="tab-btn" data-inf="Marksman" onclick="selectInf('Marksman')">Kolr's Hunt &middot; Marksman</button>
+        <button type="button" class="tab-btn" data-inf="Decay" onclick="selectInf('Decay')">Katla's Gloom &middot; Decay</button>
+        <button type="button" class="tab-btn" data-inf="Destruction" onclick="selectInf('Destruction')">Thrud's Might &middot; Destruction</button>
+      </div>
+
+      <div id="infHeader" class="panel panel-amethyst" style="margin-bottom:1rem;"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Side</th>
+              <th>Modifier (T1 Range)</th>
+              <th>Tiers</th>
+              <th>ilvl Range (T1)</th>
+              <th>T1 Weight</th>
+              <th>Total Weight</th>
+            </tr>
+          </thead>
+          <tbody id="infTableBody"></tbody>
+        </table>
+      </div>
+      <p style="font-size:0.78rem;color:var(--muted);margin-top:0.65rem;" id="infFootnote"></p>
+    </section>
+
+    <!-- SECTION 3: 4 ALDUR ELEMENT-TRANSFORM RUNES -->
+    <section id="aldur">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">03 &middot; Element-Transform Crafting Runes</span>
+          <h2>The 4 Aldur Runes &amp; 3&times; / 4&times; Weapon Hit-Rate Strategy</h2>
+        </div>
+        <p class="sec-sub">Socket-bound runes for <strong>Weapons &amp; Caster Weapons only</strong> (excludes shields, foci, quivers, armour, and jewellery). Roll any compatible element first, then socket the matching Aldur rune to convert them in bulk.</p>
+      </div>
+
+      <div class="grid-4" style="margin-bottom:1.15rem;">
+        <div class="rune-card bound">
+          <div class="meta-row"><span class="tag tag-coral">Socket-Bound</span><span class="tag tag-gold">Target: Fire</span></div>
+          <h3>Passion of Aldur</h3>
+          <div class="stat-line">Transforms all Cold &amp; Lightning modifiers &rarr; Fire</div>
+          <p>Roll Fire, Cold, or Lightning flats (attacks) or +Spell Skills (casters) — <strong>3&times; hit rate</strong> for Fire builds.</p>
+        </div>
+        <div class="rune-card bound">
+          <div class="meta-row"><span class="tag tag-coral">Socket-Bound</span><span class="tag tag-steel">Target: Cold</span></div>
+          <h3>Breath of Aldur</h3>
+          <div class="stat-line">Transforms all Fire &amp; Lightning modifiers &rarr; Cold</div>
+          <p>Ideal for Freeze/Herald of Ice builds. Converts Fire/Lightning flats or +Spell Skills straight to Cold.</p>
+        </div>
+        <div class="rune-card bound">
+          <div class="meta-row"><span class="tag tag-coral">Socket-Bound</span><span class="tag tag-amber">Target: Lightning</span></div>
+          <h3>Ire of Aldur</h3>
+          <div class="stat-line">Transforms all Fire &amp; Cold modifiers &rarr; Lightning</div>
+          <p>Unlocks huge Lightning Bow/Crossbow/Quarterstaff crafts by accepting any Fire or Cold flat prefix roll.</p>
+        </div>
+        <div class="rune-card bound">
+          <div class="meta-row"><span class="tag tag-coral">Socket-Bound</span><span class="tag tag-amethyst">Target: Chaos</span></div>
+          <h3>Betrayal of Aldur</h3>
+          <div class="stat-line">Transforms all Fire, Cold &amp; Lightning &rarr; Chaos</div>
+          <p>On Wands &amp; Staves, turns <strong>all 4 elemental/chaos +Spell Skill rolls</strong> into Chaos — <strong>4.00&times; hit rate!</strong></p>
+        </div>
+      </div>
+
+      <div class="callout coral">
+        <strong>Multi-Element Overwrite Trap &amp; Snapshot Timing:</strong> Aldur runes transform <strong>ALL matching elemental modifiers currently on the item</strong> the moment you socket them — not just one chosen line. If you slam <code>Passion of Aldur</code> onto a triple-element weapon, it turns every Cold and Lightning prefix/suffix into Fire (which can overwrite keeper resistances or break Trinity setups). Conversely, modifiers added <em>after</em> socketing are <strong>not automatically transformed</strong> — finish your elemental rolls first, inspect every mod line, and only then lock the Aldur rune into the socket.
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Base Class (ilvl 82)</th>
+              <th>Total Prefix Wt</th>
+              <th>Tracked Prefix Family</th>
+              <th>Single Elem Wt (%)</th>
+              <th>All 3 Ele Sum (%)</th>
+              <th>With Chaos (Betrayal)</th>
+              <th>Effective Lift</th>
+            </tr>
+          </thead>
+          <tbody id="aldurMathBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 4: 3 STRUCTURAL + 2 META-RUNE CRAFTING RUNES -->
+    <section id="structural">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">04 &middot; Cap Breakers, Socket Converters &amp; Meta-Runes</span>
+          <h2>3 Structural Runes &amp; 2 Meta-Rune Crafting Runes</h2>
+        </div>
+        <p class="sec-sub">Every non-influence, non-Aldur crafting-modifying rune verified in <code>data/live-catalog-1.0.json</code> and <code>data/runes-1.0.json</code>.</p>
+      </div>
+
+      <div class="grid-3" style="margin-bottom:1rem;">
+        <div class="rune-card bound">
+          <div class="meta-row"><span class="tag tag-coral">Socket-Bound</span><span class="tag tag-gold">Limit 1</span><span class="tag tag-steel">Weapon / Armour / Caster</span></div>
+          <h3>Serle's Triumph</h3>
+          <div class="stat-line">+1 Suffix Modifier allowed</div>
+          <p>Breaks the standard 3P/3S ceiling to allow a <strong>4th Suffix (3P/4S)</strong>. Best used on mirror-tier Caster Staves, Bows, and suffix-starved endgame armour. Complete your standard 3P/3S core first, then socket <code>Serle's Triumph</code> and slam the 4th suffix with targeted omens or Perfect Exalted Orbs.</p>
+        </div>
+        <div class="rune-card bound">
+          <div class="meta-row"><span class="tag tag-coral">Socket-Bound</span><span class="tag tag-gold">Limit 1</span><span class="tag tag-steel">Weapon / Armour / Caster</span></div>
+          <h3>Astrid's Creativity</h3>
+          <div class="stat-line">Can have 1 additional Crafted Modifier</div>
+          <p>Raises your crafted/alloy modifier cap from <strong>1 to 2</strong>. Ideal when locking fractured/core prefixes and layering two deterministic crafted/alloy modifiers (e.g., <code>Crystallisation</code>/Essence or Alloy lines) without risking a raw exalt brick. Remember it permanently locks one socket.</p>
+        </div>
+        <div class="rune-card bound">
+          <div class="meta-row"><span class="tag tag-coral">Socket-Bound</span><span class="tag tag-gold">Limit 1</span><span class="tag tag-amber">Gloves Only</span></div>
+          <h3>Cadigan's Epiphany</h3>
+          <div class="stat-line">Destroys all Augment Sockets on the item to create a Jewel Socket</div>
+          <p>Turns a pair of Gloves into a passive-tree <strong>Jewel Socket carrier</strong> (huge for Diamond/Time-Lost/Rare Jewel setups). <strong>Never socket this into 2-socket exceptional Gloves</strong> — it destroys <em>every</em> augment socket on the item to create a single Jewel Socket. Compare against <code>Essence of Horror</code> (+60% augment effect) first.</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="rune-card unbound">
+          <div class="meta-row"><span class="tag tag-jade">Not Socket-Bound</span><span class="tag tag-teal">Meta-Rune Upgrader</span><span class="tag tag-steel">Weapon / Armour / Caster</span></div>
+          <h3>Masterwork Rune</h3>
+          <div class="stat-line">Upgrades a socketed Rune</div>
+          <p>Upgrades an already socketed tiered rune in-place (e.g., upgrading a <strong>Greater Rune</strong> directly to a <strong>Perfect Rune</strong>). Always check the Currency Exchange spread between <code>Greater Rune + Masterwork Rune</code> versus buying the <code>Perfect Rune</code> outright before clicking — frequently saves multiple <code>div</code> on endgame gear.</p>
+        </div>
+        <div class="rune-card unbound">
+          <div class="meta-row"><span class="tag tag-jade">Not Socket-Bound</span><span class="tag tag-amethyst">Unique &rarr; Rune</span><span class="tag tag-steel">Weapon / Armour / Caster</span></div>
+          <h3>Aldur's Legacy</h3>
+          <div class="stat-line">When socketed into a Unique Kalguuran or Ezomyte item, destroys the item to create a Rune imbued with that item's power</div>
+          <p>Consumes a non-corrupted <strong>Kalguuran or Ezomyte Unique</strong> to mint an imbued <code>"Legacy of ..."</code> rune carrying that unique's signature effect. Critical caveat: while <code>Aldur's Legacy</code> itself is consumable, the <strong>resulting <code>Legacy of ...</code> rune IS socket-bound</strong> once placed into your target rare!</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: REGEX & TRADE2 + CROSS-LINKS -->
+    <section id="regex-trade">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">05 &middot; Stash Regex, Trade2 Exchange &amp; Related Manuals</span>
+          <h2>Copyable Stash Regexes &amp; Live Exchange Links</h2>
+        </div>
+        <p class="sec-sub">Filter all 15 crafting runes in your stash instantly and jump directly to Conquerors of Wraeclast Currency Exchange listings.</p>
+      </div>
+
+      <div class="grid-2" id="runeRegexGrid" style="margin-bottom:1.25rem;"></div>
+      <div class="grid-3" id="runeExchangeGrid" style="margin-bottom:1.35rem;"></div>
+
+      <div class="panel panel-teal">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;">
+          <div>
+            <strong style="color:#fcf5e7;font-size:0.95rem;">Slot-Specific Conquerors 1.0.1 Field Manuals</strong>
+            <p style="margin:0.2rem 0 0;font-size:0.82rem;color:var(--muted);">Pair these runes with Sanguar Forgemarks, Bloodvials, and exact slot EV calculators:</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
+            <a class="btn btn-ghost btn-sm" href="/crafting/boots-body-armour/">Boots &amp; Body Armour</a>
+            <a class="btn btn-ghost btn-sm" href="/crafting/proj-crit-gloves/">Crit &amp; Frenzy Gloves</a>
+            <a class="btn btn-ghost btn-sm" href="/crafting/minion-sceptres-helms/">Minion Sceptres &amp; Helms</a>
+            <a class="btn btn-ghost btn-sm" href="/crafting/caster-wands-staves/">Wands &amp; Staves</a>
+            <a class="btn btn-ghost btn-sm" href="/crafting/bows-crossbows-quivers/">Bows &amp; Crossbows</a>
+            <a class="btn btn-ghost btn-sm" href="/crafting/2h-sword-profit-craft/">2H Swords</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: CHECKLIST & TRAPS -->
+    <section id="checklist">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">06 &middot; Pre-Socket Safety Gate</span>
+          <h2>Pre-Socket Lock Checklist</h2>
+        </div>
+      </div>
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:0.75rem;">
+          <strong class="mono" style="font-size:0.85rem;color:var(--gold-bright);" id="rCheckSummary">0 / 7 Complete</strong>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="rResetChecks()">Reset Checklist</button>
+        </div>
+        <div class="bar-track" style="margin-bottom:1rem;"><div class="bar-fill" id="rCheckBar" style="width:0%;background:linear-gradient(90deg,var(--amethyst),var(--gold),var(--jade));"></div></div>
+        <div id="rChecklistBody"></div>
+      </div>
+    </section>
+
+    <section id="traps">
+      <div class="sec-head">
+        <div>
+          <span class="sec-kicker">07 &middot; Failure Prevention</span>
+          <h2>Critical Crafting-Rune Traps (Patch 1.0.1)</h2>
+        </div>
+      </div>
+      <div class="grid-3">
+        <div class="trap-card">
+          <h4>1. Ignoring Permanent Socket Lock</h4>
+          <p>All 6 influence runes, 4 Aldur runes, <code>Serle's Triumph</code>, <code>Astrid's Creativity</code>, <code>Cadigan's Epiphany</code>, and imbued <code>Legacy of ...</code> runes permanently bind their socket. Never count a bound socket as swappable.</p>
+        </div>
+        <div class="trap-card">
+          <h4>2. Two Influence Runes on 1-Socket Gear</h4>
+          <p>Gloves roll both <code>Kolr's Hunt</code> (Marksman) and <code>Katla's Gloom</code> (Decay). Each is <code>limit: 1</code> and socket-bound — pick ONE before rolling currencies so you don't brick your socket plan.</p>
+        </div>
+        <div class="trap-card">
+          <h4>3. Cadigan's Epiphany on 2-Socket Gloves</h4>
+          <p><code>Cadigan's Epiphany</code> destroys <em>all</em> Augment Sockets on the Gloves to create a single Jewel Socket. Use a clean 1-socket pair — never waste a 2-socket exceptional base.</p>
+        </div>
+        <div class="trap-card">
+          <h4>4. Aldur Overwrite &amp; Snapshot Timing</h4>
+          <p>Aldur transforms ALL matching elemental lines currently on the weapon in one shot (and does NOT auto-transform modifiers slammed later). Double-check every mod before locking it in.</p>
+        </div>
+        <div class="trap-card">
+          <h4>5. Missing T1 Influence ilvl Thresholds</h4>
+          <p><code>Uhtred's Sidereus</code> T1 Duration / CDR / MS require <strong>ilvl 78+</strong>; <code>Berserking</code> / <code>Marksman</code> / <code>Decay</code> T1s require <strong>ilvl 75+</strong> (except +2 Proj / +3–4 Mark at <code>i65</code>). <code>Soul</code> &amp; <code>Destruction</code> are all <code>i65</code>.</p>
+        </div>
+        <div class="trap-card">
+          <h4>6. Assuming Bonded: Works Non-Shaman</h4>
+          <p><code>Bonded:</code> lines on Runes and Soul Cores apply <strong>exclusively to Shaman</strong> (<code>Wisdom of the Maji</code>, passive <code>#42253</code>). Never factor them into Deadeye, Duelist, Witch, or Monk crafts.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Exile-MCP Field Manual &middot; Patch 1.0.1 Conquerors of Wraeclast &middot; Grounded in <code>data/live-catalog-1.0.json</code>, <code>data/runes-1.0.json</code>, <code>data/mod-pools-1.0.json.gz</code> &amp; <code>src/crafting/craftingRunes.ts</code>.</span>
+    <span>Zero removed / legacy PoE 1 items &middot; All rates in lowercase <code>div</code> / <code>ex</code>.</span>
+  </footer>
+
+  <script>
+    const POOL_WEIGHTS = {
+      Chronomancy: { 65: { bp: 42000, bs: 56950, ip: 3000, is: 6000 }, 75: { bp: 43000, bs: 65500, ip: 4000, is: 6000 }, 78: { bp: 43000, bs: 65500, ip: 6000, is: 8000 }, 82: { bp: 44000, bs: 69550, ip: 6000, is: 8000 } },
+      Soul:        { 65: { bp: 44900, bs: 51700, ip: 3000, is: 2500 }, 75: { bp: 49900, bs: 60750, ip: 3000, is: 2500 }, 78: { bp: 52000, bs: 62250, ip: 3000, is: 2500 }, 82: { bp: 54000, bs: 67500, ip: 3000, is: 2500 } },
+      Berserking:  { 65: { bp: 53600, bs: 57500, ip: 8000, is: 8000 }, 75: { bp: 54000, bs: 65750, ip: 13000, is: 16000 }, 78: { bp: 56200, bs: 65750, ip: 13000, is: 16000 }, 82: { bp: 56200, bs: 70000, ip: 13000, is: 16000 } },
+      Marksman:    { 65: { bp: 61100, bs: 63000, ip: 6000, is: 11000 }, 75: { bp: 62500, bs: 70750, ip: 8000, is: 16500 }, 78: { bp: 63700, bs: 72250, ip: 8000, is: 16500 }, 82: { bp: 63700, bs: 76500, ip: 8000, is: 16500 } },
+      Decay:       { 65: { bp: 61100, bs: 63000, ip: 5000, is: 7000 }, 75: { bp: 62500, bs: 70750, ip: 10000, is: 12000 }, 78: { bp: 63700, bs: 72250, ip: 10000, is: 12000 }, 82: { bp: 63700, bs: 76500, ip: 10000, is: 12000 } },
+      Destruction: { 65: { bp: 37600, bs: 54500, ip: 1000, is: 3250 }, 75: { bp: 39950, bs: 61625, ip: 1000, is: 3250 }, 78: { bp: 39950, bs: 64250, ip: 1000, is: 3250 }, 82: { bp: 41600, bs: 66000, ip: 1000, is: 3250 } },
+      DestructionWep: { 65: { bp: 42200, bs: 55700, ip: 1000, is: 2750 }, 75: { bp: 43550, bs: 60950, ip: 1000, is: 2750 }, 78: { bp: 43750, bs: 62550, ip: 1000, is: 2750 }, 82: { bp: 44655, bs: 62650, ip: 1000, is: 2750 } },
+    };
+
+    const INFLUENCE_DATA = {
+      Chronomancy: {
+        rune: "Uhtred's Sidereus",
+        slot: 'Boots (all 8 base classes)',
+        t1Ilvl: 78,
+        note: 'Representative class: Boots (DEX). All 7 Chronomancy mod families share identical tiers across all 8 boot attribute classes. Hit ilvl 78+ before rolling for T1 Skill Effect Duration, Cooldown Recovery Rate, or Uhtred\'s MS (30–32% MS + Slowing Potency reduction).',
+        mods: [
+          ['Suffix', '30–40% increased Skill Effect Duration', 3, '45–78 (T1 i78)', 500, 2500],
+          ['Suffix', '24–30% increased Cooldown Recovery Rate', 3, '45–78 (T1 i78)', 500, 2500],
+          ['Prefix', '30–32% increased Movement Speed & 21–25% reduced Slowing Potency', 3, '65–78 (T1 i78)', 500, 2500],
+          ['Prefix', '17–23% increased Movement Speed while Sprinting', 2, '45–78 (T1 i78)', 1000, 2000],
+          ['Prefix', '+0.4–0.5 metres to Dodge Roll distance', 2, '45–78 (T1 i78)', 500, 1500],
+          ['Suffix', '11–15% chance to not remove Charges (counts as consuming)', 2, '45–78 (T1 i78)', 500, 1500],
+          ['Suffix', 'Debuffs on you expire 70–89% faster', 2, '45–78 (T1 i78)', 500, 1500],
+        ],
+      },
+      Soul: {
+        rune: "Medved's Tending",
+        slot: 'Body Armours & Grasping Mail (9 classes)',
+        t1Ilvl: 65,
+        note: 'Every Soul modifier is single-tier ilvl 65 (w=500 each). Representative INT base shown (11 tiers); STR/DEX/INT & Grasping Mail roll all 6 hybrid defence combinations (+Spirit / +Mana) for 21 total Soul tiers. Best-in-slot for Spirit-starved endgame chests.',
+        mods: [
+          ['Prefix', '1–15% increased Spirit', 1, '65 (T1 i65)', 500, 500],
+          ['Prefix', '1–15% increased maximum Life', 1, '65 (T1 i65)', 500, 500],
+          ['Prefix', '1–15% increased maximum Mana', 1, '65 (T1 i65)', 500, 500],
+          ['Prefix', '+19–189 maximum Life & +19–189 maximum Mana', 1, '65 (T1 i65)', 500, 500],
+          ['Prefix', '6–52% increased Local Defence & +1–24 to Spirit (hybrid)', 1, '65 (T1 i65)', 500, 500],
+          ['Prefix', '6–52% increased Local Defence & +7–57 to maximum Mana (hybrid)', 1, '65 (T1 i65)', 500, 500],
+          ['Suffix', 'Hits against you have 10–99% reduced Critical Damage Bonus', 1, '65 (T1 i65)', 500, 500],
+          ['Suffix', '5–50% reduced duration of Ailments on you', 1, '65 (T1 i65)', 500, 500],
+          ['Suffix', '+3–31% to Fire and Chaos Resistances', 1, '65 (T1 i65)', 500, 500],
+          ['Suffix', '+3–31% to Cold and Chaos Resistances', 1, '65 (T1 i65)', 500, 500],
+          ['Suffix', '+3–31% to Lightning and Chaos Resistances', 1, '65 (T1 i65)', 500, 500],
+        ],
+      },
+      Berserking: {
+        rune: "Vorana's Carnage",
+        slot: 'Helmets (all 8 base classes)',
+        t1Ilvl: 75,
+        note: 'Massive 14-family / 30-tier pool (~18.8% of total prefix weight & ~18.6% of suffix weight at ilvl 82!). Every T1 unlocks at ilvl 75. Huge for Rage, Warcry, Glory, Armour Break, and Combo builds.',
+        mods: [
+          ['Prefix', '+8–12 to Maximum Rage', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Prefix', '35–60% increased Rage Cost Efficiency', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Prefix', '50–75% increased Damage with Warcries', 3, '45–75 (T1 i75)', 500, 2500],
+          ['Prefix', '35–55% increased total Power counted by Warcries', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Prefix', '40–60% increased effect of Fully Broken Armour', 3, '45–75 (T1 i75)', 500, 2500],
+          ['Prefix', '50–85% increased Glory generation', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', 'Gain 6–10 Rage when Hit by an Enemy', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', 'Inherent Rage loss starts 3–5 seconds later', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', '37–50% increased Warcry Speed', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', '37–50% increased Warcry Cooldown Recovery Rate', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', 'Warcry Skills have 30–50% increased Area of Effect', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', 'Recover 4–5% of maximum Life when you use a Warcry', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', '100–150% increased Armour Break Duration', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', '40–60% chance to build an additional Combo on Hit', 2, '45–75 (T1 i75)', 1000, 2000],
+        ],
+      },
+      Marksman: {
+        rune: "Kolr's Hunt",
+        slot: 'Gloves (all 8 base classes — conflicts w/ Katla\'s Gloom)',
+        t1Ilvl: 75,
+        note: 'Unlocks +2 Projectile Skills & +3–4 Mark Skills at ilvl 65, plus +51–66% Surpassing +1 Projectile at ilvl 75. Total suffix weight share jumps to 17.7% at ilvl 82. Remember: cannot share a 1-socket Glove with Katla\'s Gloom or Cadigan\'s Epiphany.',
+        mods: [
+          ['Suffix', '+2 to Level of all Projectile Skills', 2, '45–65 (T1 i65)', 500, 1000],
+          ['Suffix', '+3–4 to Level of all Mark Skills', 2, '45–65 (T1 i65)', 500, 1000],
+          ['Suffix', '+51–66% Surpassing chance to fire an additional Projectile', 3, '45–75 (T1 i75)', 1000, 3000],
+          ['Suffix', '+51–100% Surpassing chance to Pierce a target', 2, '45–75 (T1 i75)', 500, 1500],
+          ['Suffix', 'Projectiles have 20–32% chance to Chain an additional time from terrain', 2, '45–75 (T1 i75)', 500, 1500],
+          ['Suffix', 'Projectiles have 51–100% chance for +1 Projectile when Forking', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', '28–34% increased Critical Hit Chance', 3, '45–75 (T1 i75)', 500, 2500],
+          ['Suffix', 'Mark Skills have 75–100% increased Skill Effect Duration', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', 'Mark Skills have 24–39% increased Use Speed', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Prefix', '31–40% increased Projectile Damage', 3, '45–75 (T1 i75)', 1000, 3000],
+          ['Prefix', '31–40% increased Projectile Speed', 3, '45–75 (T1 i75)', 1000, 3000],
+          ['Prefix', '25–39% increased Effect of your Mark Skills', 2, '45–65 (T1 i65)', 1000, 2000],
+        ],
+      },
+      Decay: {
+        rune: "Katla's Gloom",
+        slot: 'Gloves (all 8 base classes — conflicts w/ Kolr\'s Hunt)',
+        t1Ilvl: 75,
+        note: 'Premier DoT, Curse, Exposure & Withered glove pool (13 families / 23 tiers, ~13.6% of both prefix and suffix weight at ilvl 82). Every damaging ailment magnitude & faster-tick roll hits T1 at ilvl 75.',
+        mods: [
+          ['Prefix', '35–50% increased Ignite Magnitude', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Prefix', '30–42% increased Magnitude of Bleeding you inflict', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Prefix', '30–42% increased Magnitude of Poison you inflict', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Prefix', '26–32% increased Magnitude of Ailments you inflict', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Prefix', 'Damaging Ailments deal damage 14–20% faster', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', '20–30% increased Duration of Damaging Ailments on Enemies', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', '25–35% increased Withered Magnitude', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', '22–29% increased Curse Magnitudes', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', '35–50% increased Exposure Effect', 2, '45–75 (T1 i75)', 1000, 2000],
+          ['Suffix', '50–99% increased Curse Duration', 1, '75 (T1 i75)', 500, 500],
+          ['Suffix', '20–30% faster Curse Activation', 1, '75 (T1 i75)', 500, 500],
+          ['Suffix', 'Leech 8–12% of Phys Attack Damage as Life (slower/faster)', 2, '45 (T1 i45)', 1000, 2000],
+          ['Suffix', '30–40% increased amount of Life Leeched', 1, '45 (T1 i45)', 1000, 1000],
+        ],
+      },
+      Destruction: {
+        rune: "Thrud's Might",
+        slot: 'Weapons & Caster (29 classes — excludes Shields/Foci/Quivers)',
+        t1Ilvl: 65,
+        note: 'All Destruction modifiers are single-tier ilvl 65 Explicit Magnitude multipliers! Note the 9th modifier — 25–30% Explicit Mana Modifier magnitudes — rolls exclusively on Wands, Staves, Bows, Sceptres, and Traps (not Spears/Swords/Maces).',
+        mods: [
+          ['Prefix', '25–30% increased Explicit Speed Modifier magnitudes', 1, '65 (T1 i65)', 500, 500],
+          ['Prefix', '20–30% increased Explicit Critical Modifier magnitudes', 1, '65 (T1 i65)', 500, 500],
+          ['Suffix', '10–15% increased Explicit Physical Modifier magnitudes', 1, '65 (T1 i65)', 500, 500],
+          ['Suffix', '15–20% increased Explicit Fire Modifier magnitudes', 1, '65 (T1 i65)', 500, 500],
+          ['Suffix', '15–20% increased Explicit Cold Modifier magnitudes', 1, '65 (T1 i65)', 500, 500],
+          ['Suffix', '15–20% increased Explicit Lightning Modifier magnitudes', 1, '65 (T1 i65)', 500, 500],
+          ['Suffix', '15–20% increased Explicit Chaos Modifier magnitudes', 1, '65 (T1 i65)', 500, 500],
+          ['Suffix', '15–20% increased Explicit Elemental Damage Modifier magnitudes', 1, '65 (T1 i65)', 250, 250],
+          ['Suffix', '25–30% increased Explicit Mana Modifier magnitudes (Wands/Staves/Bows/Sceptres/Traps)', 1, '65 (T1 i65)', 500, 500],
+        ],
+      },
+    };
+
+    const ALDUR_CLASSES = [
+      { cls: 'Bows', totP: 44755, fam: 'Flat Ele Attack Damage', fire: 5880, cold: 5880, light: 8820, chaos: 0 },
+      { cls: 'Crossbows', totP: 44755, fam: 'Flat Ele Attack Damage', fire: 7350, cold: 5880, light: 7350, chaos: 0 },
+      { cls: 'Quarterstaves', totP: 44655, fam: 'Flat Ele Attack Damage', fire: 5880, cold: 6615, light: 8085, chaos: 0 },
+      { cls: 'Two Hand Swords', totP: 44555, fam: 'Flat Ele Attack Damage', fire: 7300, cold: 5880, light: 7300, chaos: 0 },
+      { cls: 'Wands', totP: 41600, fam: '+Level of Spell Skills', fire: 2500, cold: 2500, light: 2500, chaos: 2500 },
+      { cls: 'Staves', totP: 42150, fam: '+Level of Spell Skills', fire: 2600, cold: 2600, light: 2600, chaos: 2600 },
+    ];
+
+    let activeSlot = 'boots';
+    let activeInf = 'Chronomancy';
+
+    function selectSlot(slot) {
+      activeSlot = slot;
+      document.querySelectorAll('.slot-tabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.slot === slot));
+      const isWep = slot === 'weapon' || slot === 'caster';
+      document.getElementById('aldurClassWrap').style.display = isWep ? '' : 'none';
+      document.getElementById('aldurElemWrap').style.display = isWep ? '' : 'none';
+      if (slot === 'caster') document.getElementById('advWeaponClass').value = 'Wands';
+      if (slot === 'weapon' && ['Wands', 'Staves'].includes(document.getElementById('advWeaponClass').value)) {
+        document.getElementById('advWeaponClass').value = 'Bows';
+      }
+      renderAdvisor();
+    }
+
+    function pct(a, b) { return b > 0 ? ((a / b) * 100).toFixed(1) + '%' : '0%'; }
+
+    function renderAdvisor() {
+      const ilvl = Number(document.getElementById('advIlvl').value);
+      const isWep = activeSlot === 'weapon' || activeSlot === 'caster';
+      const wCls = document.getElementById('advWeaponClass').value;
+      const targetEl = document.getElementById('advElem').value;
+
+      const slotInfMap = {
+        boots: ['Chronomancy'],
+        'body armour': ['Soul'],
+        helmet: ['Berserking'],
+        gloves: ['Marksman', 'Decay'],
+        weapon: ['Destruction'],
+        caster: ['Destruction'],
+      };
+
+      const infList = slotInfMap[activeSlot] || [];
+      const sumEl = document.getElementById('advisorSummary');
+      const warnParts = [];
+      if (activeSlot === 'gloves') {
+        warnParts.push('<strong>Conflict Warning:</strong> <code>Kolr\'s Hunt</code> (Marksman), <code>Katla\'s Gloom</code> (Decay), and <code>Cadigan\'s Epiphany</code> (Jewel Socket) are all <strong>socket-bound (limit 1)</strong> — choose ONE per 1-socket pair of Gloves.');
+      }
+      if (activeSlot === 'boots' && ilvl < 78) {
+        warnParts.push(`<strong>ilvl Gate Alert:</strong> At <code>ilvl ${ilvl}</code>, <code>Uhtred's Sidereus</code> misses T1 Skill Effect Duration, T1 Cooldown Recovery Rate, and T1 Uhtred's MS — upgrade to <strong>ilvl 78+</strong> (or <strong>ilvl 82+</strong> for base 35% MS!).`);
+      }
+      if (['helmet', 'gloves'].includes(activeSlot) && ilvl < 75) {
+        warnParts.push(`<strong>ilvl Gate Alert:</strong> At <code>ilvl ${ilvl}</code>, most T1 <code>${infList.join('/')}</code> modifiers are locked out — step up to <strong>ilvl 75+</strong> (except Glove +2 Projectile & +3–4 Mark Skills which unlock at <code>i65</code>).`);
+      }
+      if (isWep) {
+        warnParts.push('<strong>Socket-Bound Notice:</strong> Weapons & Caster weapons can roll <code>Thrud\'s Might</code> (Destruction) OR an Aldur transform rune — check total sockets before committing both plus <code>Serle\'s Triumph</code> / <code>Astrid\'s Creativity</code>.');
+      }
+      if (!warnParts.length) {
+        warnParts.push(`<strong>All ${infList.join(' / ')} T1 thresholds unlocked at ilvl ${ilvl}+.</strong> Remember: socket-bound runes permanently lock their socket and cannot be replaced.`);
+      }
+      sumEl.innerHTML = warnParts.join(' ');
+
+      const cards = [];
+      for (const inf of infList) {
+        const d = INFLUENCE_DATA[inf];
+        const wKey = (inf === 'Destruction' && activeSlot === 'weapon') ? 'DestructionWep' : inf;
+        const w = POOL_WEIGHTS[wKey][ilvl];
+        const pShare = (w.ip / (w.bp + w.ip)) * 100;
+        const sShare = (w.is / (w.bs + w.is)) * 100;
+        const t1Ready = ilvl >= d.t1Ilvl;
+        cards.push(`
+          <div class="rune-card bound">
+            <div class="meta-row">
+              <span class="tag tag-amethyst">Runeforged Influence</span>
+              <span class="tag tag-coral">Socket-Bound</span>
+              <span class="tag ${t1Ready ? 'tag-jade' : 'tag-amber'}">${t1Ready ? 'T1 Unlocked (i' + d.t1Ilvl + '+)' : 'Needs i' + d.t1Ilvl + ' for T1'}</span>
+            </div>
+            <h3>${d.rune} &middot; ${inf}</h3>
+            <div class="stat-line">Can roll ${inf} modifiers</div>
+            <div class="odds-bar-wrap">
+              <div class="odds-bar-lbl"><span>Prefix pool share @ i${ilvl}</span><span>${w.ip.toLocaleString()} / ${(w.bp + w.ip).toLocaleString()} (${pShare.toFixed(1)}%)</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, pShare * 3)}%;background:var(--amethyst);"></div></div>
+            </div>
+            <div class="odds-bar-wrap">
+              <div class="odds-bar-lbl"><span>Suffix pool share @ i${ilvl}</span><span>${w.is.toLocaleString()} / ${(w.bs + w.is).toLocaleString()} (${sShare.toFixed(1)}%)</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, sShare * 3)}%;background:var(--teal);"></div></div>
+            </div>
+            <p style="margin-top:0.25rem;">${d.mods.slice(0, 3).map(m => '&bull; ' + m[1]).join('<br>')}</p>
+            <button type="button" class="btn btn-ghost btn-sm" style="align-self:flex-start;margin-top:0.2rem;" onclick="selectInf('${inf}');document.getElementById('influences').scrollIntoView({behavior:'smooth'});">Inspect all ${d.mods.length} mod families &darr;</button>
+          </div>
+        `);
+      }
+
+      if (isWep) {
+        const row = ALDUR_CLASSES.find(r => r.cls === wCls) || ALDUR_CLASSES[0];
+        const aldurNames = { fire: 'Passion of Aldur', cold: 'Breath of Aldur', lightning: 'Ire of Aldur', chaos: 'Betrayal of Aldur' };
+        const singleWt = row[targetEl] || 0;
+        const convWt = targetEl === 'chaos' ? (row.fire + row.cold + row.light + row.chaos) : (row.fire + row.cold + row.light);
+        const lift = singleWt > 0 ? (convWt / singleWt).toFixed(2) + '&times;' : 'N/A (Chaos via ele)';
+        const singlePct = (singleWt / row.totP) * 100;
+        const convPct = (convWt / row.totP) * 100;
+        cards.push(`
+          <div class="rune-card bound">
+            <div class="meta-row">
+              <span class="tag tag-gold">Aldur Transform</span>
+              <span class="tag tag-coral">Socket-Bound</span>
+              <span class="tag tag-jade">Lift: ${lift}</span>
+            </div>
+            <h3>${aldurNames[targetEl]} (${wCls})</h3>
+            <div class="stat-line">${row.fam} &rarr; ${targetEl.toUpperCase()}</div>
+            <div class="odds-bar-wrap">
+              <div class="odds-bar-lbl"><span>Direct ${targetEl} roll (no Aldur)</span><span>${singleWt.toLocaleString()} / ${row.totP.toLocaleString()} (${singlePct.toFixed(2)}%)</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, singlePct * 1.9)}%;background:var(--dim);"></div></div>
+            </div>
+            <div class="odds-bar-wrap">
+              <div class="odds-bar-lbl"><span>With ${aldurNames[targetEl]} @ i82</span><span>${convWt.toLocaleString()} / ${row.totP.toLocaleString()} (${convPct.toFixed(2)}%)</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, convPct * 1.9)}%;background:linear-gradient(90deg,var(--gold),var(--jade));"></div></div>
+            </div>
+            <p><strong>Overwrite trap:</strong> Converts <em>all</em> matching elemental lines currently on the item at socket time. Do not roll later expecting auto-conversion.</p>
+          </div>
+        `);
+      }
+
+      if (activeSlot === 'gloves') {
+        cards.push(`
+          <div class="rune-card bound">
+            <div class="meta-row"><span class="tag tag-amber">Structural · Gloves Only</span><span class="tag tag-coral">Socket-Bound</span></div>
+            <h3>Cadigan's Epiphany</h3>
+            <div class="stat-line">Destroys all Augment Sockets &rarr; 1 Jewel Socket</div>
+            <p>Replaces all Augment Sockets with a Jewel Socket. <strong>Never use on 2-socket exceptional Gloves</strong> — keep it for clean 1-socket bases.</p>
+          </div>
+        `);
+      }
+
+      cards.push(`
+        <div class="rune-card bound">
+          <div class="meta-row"><span class="tag tag-gold">Structural Cap Breaker</span><span class="tag tag-coral">Socket-Bound</span><span class="tag tag-steel">Limit 1</span></div>
+          <h3>Serle's Triumph &amp; Astrid's Creativity</h3>
+          <div class="stat-line">+1 Suffix (3P/4S) &nbsp;|&nbsp; +1 Crafted Mod (2 total)</div>
+          <p>Both are eligible on ${activeSlot}. <code>Serle's Triumph</code> unlocks a 4th suffix for mirror-tier rolls; <code>Astrid's Creativity</code> lets you stack 2 crafted/alloy modifiers.</p>
+        </div>
+        <div class="rune-card unbound">
+          <div class="meta-row"><span class="tag tag-jade">Not Socket-Bound</span><span class="tag tag-teal">Meta-Rune Utility</span></div>
+          <h3>Masterwork Rune &amp; Aldur's Legacy</h3>
+          <div class="stat-line">Upgrade socketed Rune &nbsp;|&nbsp; Unique &rarr; Imbued Rune</div>
+          <p><code>Masterwork Rune</code> upgrades a socketed Rune in-place (Greater &rarr; Perfect). <code>Aldur's Legacy</code> destroys a Kalguuran/Ezomyte Unique to mint an imbued rune (the resulting rune IS socket-bound).</p>
+        </div>
+      `);
+
+      document.getElementById('advisorResults').innerHTML = `<div class="grid-2">${cards.join('')}</div>`;
+    }
+
+    function selectInf(inf) {
+      activeInf = inf;
+      document.querySelectorAll('.inf-tabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.inf === inf));
+      const d = INFLUENCE_DATA[inf];
+      document.getElementById('infHeader').innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.6rem;margin-bottom:0.45rem;">
+          <h3 style="font-family:var(--font-display);margin:0;color:#fcf5e7;font-size:1.18rem;">${d.rune} &mdash; ${inf} Influence</h3>
+          <div class="meta-row">
+            <span class="tag tag-coral">Socket-Bound · Limit 1</span>
+            <span class="tag tag-jade">T1 Unlock: ilvl ${d.t1Ilvl}+</span>
+            <span class="tag tag-steel">${d.slot}</span>
+          </div>
+        </div>
+        <p style="margin:0;font-size:0.86rem;color:#cfd6e6;">${d.note}</p>
+      `;
+      document.getElementById('infTableBody').innerHTML = d.mods.map(m => `
+        <tr>
+          <td><span class="tag ${m[0] === 'Prefix' ? 'tag-gold' : 'tag-teal'}">${m[0]}</span></td>
+          <td>${m[1]}</td>
+          <td class="num">${m[2]}</td>
+          <td class="num">${m[3]}</td>
+          <td class="num">${m[4].toLocaleString()}</td>
+          <td class="num">${m[5].toLocaleString()}</td>
+        </tr>
+      `).join('');
+      const wKey = inf;
+      const w82 = POOL_WEIGHTS[wKey][82];
+      document.getElementById('infFootnote').innerHTML = `Verified @ ilvl 82 from <code>data/mod-pools-1.0.json.gz</code>: Base P=${w82.bp.toLocaleString()} + ${inf} P=${w82.ip.toLocaleString()} (${((w82.ip / (w82.bp + w82.ip)) * 100).toFixed(1)}%) &middot; Base S=${w82.bs.toLocaleString()} + ${inf} S=${w82.is.toLocaleString()} (${((w82.is / (w82.bs + w82.is)) * 100).toFixed(1)}%).`;
+    }
+
+    function renderAldurMath() {
+      document.getElementById('aldurMathBody').innerHTML = ALDUR_CLASSES.map(r => {
+        const eleSum = r.fire + r.cold + r.light;
+        const all4 = eleSum + r.chaos;
+        const minEle = Math.min(r.fire, r.cold, r.light);
+        const lift = r.chaos > 0 ? `${(all4 / minEle).toFixed(2)}&times; (Chaos)` : `${(eleSum / minEle).toFixed(2)}&times;`;
+        return `
+          <tr>
+            <td><strong>${r.cls}</strong></td>
+            <td class="num">${r.totP.toLocaleString()}</td>
+            <td>${r.fam}</td>
+            <td class="num">${minEle.toLocaleString()} (${((minEle / r.totP) * 100).toFixed(2)}%)</td>
+            <td class="num"><strong>${eleSum.toLocaleString()} (${((eleSum / r.totP) * 100).toFixed(2)}%)</strong></td>
+            <td class="num">${r.chaos > 0 ? `<strong>${all4.toLocaleString()} (${((all4 / r.totP) * 100).toFixed(2)}%)</strong>` : '—'}</td>
+            <td><span class="tag tag-jade">${lift}</span></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    const R_REGEXES = [
+      { label: 'Stash: All 6 Runeforged Influence Runes', meta: 'Influence kit', rx: '"(Uhtred\'s Sidereus|Medved\'s Tending|Vorana\'s Carnage|Kolr\'s Hunt|Katla\'s Gloom|Thrud\'s Might)"' },
+      { label: 'Stash: All 4 Aldur Element-Transform Runes', meta: '3x / 4x weapon', rx: '"(Passion|Breath|Ire|Betrayal) of Aldur"' },
+      { label: 'Stash: Structural Cap / Socket & Meta Runes', meta: '5 core runes', rx: '"(Serle\'s Triumph|Astrid\'s Creativity|Cadigan\'s Epiphany|Masterwork Rune|Aldur\'s Legacy)"' },
+      { label: 'Stash: Any Socket-Bound Crafting Modifier Text', meta: 'Safety scan', rx: '"Can roll (Chronomancy|Soul|Berserking|Marksman|Decay|Destruction)|\\+1 Suffix Modifier|additional Crafted Modifier"' },
+    ];
+    document.getElementById('runeRegexGrid').innerHTML = R_REGEXES.map((r, i) => `
+      <div class="panel" style="padding:0.95rem 1.05rem;">
+        <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-bottom:0.42rem;">
+          <strong style="font-size:0.85rem;color:#fbf4e6;">${r.label}</strong>
+          <span class="tag tag-jade">${r.meta}</span>
+        </div>
+        <div class="regex-box"><code class="regex-str" id="rrx-${i}"></code><button type="button" class="copy-btn" onclick="copyRRx(${i}, this)">Copy</button></div>
+      </div>
+    `).join('');
+    R_REGEXES.forEach((r, i) => { document.getElementById(`rrx-${i}`).textContent = r.rx; });
+    function copyRRx(i, btn) {
+      const txt = R_REGEXES[i].rx;
+      navigator.clipboard?.writeText(txt).catch(() => { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); });
+      btn.textContent = 'Copied!'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
+    const R_EXCH = [
+      { title: "Uhtred's Sidereus \u2194 div", desc: 'Chronomancy · Boots', slug: 'uhtreds-sidereus' },
+      { title: "Medved's Tending \u2194 div", desc: 'Soul · Body Armours', slug: 'medveds-tending' },
+      { title: "Vorana's Carnage \u2194 div", desc: 'Berserking · Helmets', slug: 'voranas-carnage' },
+      { title: "Kolr's Hunt \u2194 div", desc: 'Marksman · Gloves', slug: 'kolrs-hunt' },
+      { title: "Katla's Gloom \u2194 div", desc: 'Decay · Gloves', slug: 'katlas-gloom' },
+      { title: "Thrud's Might \u2194 div", desc: 'Destruction · Weapons/Caster', slug: 'thruds-might' },
+      { title: "Serle's Triumph \u2194 div", desc: '+1 Suffix Modifier allowed', slug: 'serles-triumph' },
+      { title: "Astrid's Creativity \u2194 div", desc: '+1 Crafted Modifier', slug: 'astrids-creativity' },
+      { title: "Cadigan's Epiphany \u2194 div", desc: 'Gloves Jewel Socket', slug: 'cadigans-epiphany' },
+      { title: 'Passion of Aldur \u2194 div', desc: 'Cold & Lightning \u2192 Fire', slug: 'passion-of-aldur' },
+      { title: 'Masterwork Rune \u2194 div', desc: 'Upgrade socketed Rune', slug: 'masterwork-rune' },
+      { title: "Aldur's Legacy \u2194 div", desc: 'Unique \u2192 Imbued Rune', slug: 'aldurs-legacy' },
+    ].map(it => ({
+      ...it,
+      url: `https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=${encodeURIComponent(JSON.stringify({ exchange: { status: { option: 'online' }, want: [it.slug], have: ['divine'] } }))}`,
+    }));
+    document.getElementById('runeExchangeGrid').innerHTML = R_EXCH.map(it => `
+      <div class="trade-card">
+        <div><h4>${it.title}</h4><p>${it.desc}</p></div>
+        <a class="trade-link" href="${it.url}" target="_blank" rel="noopener noreferrer"><span>Open on Trade2</span><span aria-hidden="true">&#8599;</span></a>
+      </div>
+    `).join('');
+
+    const R_CHECK_KEY = 'exile_mcp_runeforged_crafting_runes_v1';
+    const R_CHECKS = [
+      { title: '1. Confirm base ilvl meets T1 threshold', desc: 'i78+ Chronomancy, i75+ Berserking/Marksman/Decay, i65+ Soul/Destruction/Proj+2.' },
+      { title: '2. Socket your Runeforged influence rune BEFORE rolling currencies', desc: 'Chronomancy/Soul/Berserking/Marksman/Decay/Destruction modifiers cannot roll without it.' },
+      { title: '3. Verify no second socket-bound conflict exists on the base', desc: 'Kolr\'s Hunt vs Katla\'s Gloom vs Cadigan\'s Epiphany all lock the socket permanently.' },
+      { title: '4. For Cadigan\'s Epiphany, confirm it is a 1-socket Glove base', desc: 'Never burn a 2-socket exceptional base — all Augment Sockets are destroyed.' },
+      { title: '5. For Aldur transforms, audit ALL elemental lines on the item first', desc: 'Converts every matching element at socket time; post-socket rolls do not auto-convert.' },
+      { title: '6. Compare Greater + Masterwork Rune vs Perfect Rune Exchange price', desc: 'Masterwork Rune frequently saves multiple div on endgame sockets.' },
+      { title: '7. Complete 20% quality & max sockets before any Vaal Orb', desc: 'Corruption permanently locks quality, sockets, and rune changes.' },
+    ];
+    function rLoad() { try { return JSON.parse(localStorage.getItem(R_CHECK_KEY) || '{}'); } catch { return {}; } }
+    function rSave(s) { try { localStorage.setItem(R_CHECK_KEY, JSON.stringify(s)); } catch {} }
+    function renderRChecks() {
+      const s = rLoad();
+      const done = R_CHECKS.filter((_, i) => s[i]).length;
+      document.getElementById('rCheckSummary').textContent = `${done} / ${R_CHECKS.length} Complete`;
+      document.getElementById('rCheckBar').style.width = `${(done / R_CHECKS.length) * 100}%`;
+      document.getElementById('rChecklistBody').innerHTML = R_CHECKS.map((it, i) => `
+        <label class="check-item ${s[i] ? 'done' : ''}">
+          <input type="checkbox" ${s[i] ? 'checked' : ''} onchange="rToggle(${i}, this.checked)" />
+          <span><span class="ci-title">${it.title}</span><span class="ci-desc">${it.desc}</span></span>
+        </label>
+      `).join('');
+    }
+    function rToggle(i, c) { const s = rLoad(); s[i] = c; rSave(s); renderRChecks(); }
+    function rResetChecks() { rSave({}); renderRChecks(); }
+
+    renderAdvisor();
+    selectInf('Chronomancy');
+    renderAldurMath();
+    renderRChecks();
+  </script>
+</body>
+</html>
