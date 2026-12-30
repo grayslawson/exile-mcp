@@ -225,7 +225,7 @@ function minimalExcludeTokens(targets: readonly string[], forbidden: readonly st
 /**
  * Exact port of `poe2.re`'s `generateNumberRegex` (`shared/core/regex/GenerateNumberRegex.ts`).
  * Generates a compact PoE2 search regex matching integers >= `minVal` (supports `round10`).
- * When `includeFourPlusDigits` is true (default), 10..999 also match 4+-digit rolls (e.g. `1000%+`).
+ * When `includeFourPlusDigits` is true (default), 1..999 also match 4+-digit rolls (e.g. `1000%+`).
  */
 export function generatePoe2NumberRegex(
   minVal: number | string,
@@ -267,7 +267,7 @@ export function generatePoe2NumberRegex(
     if (d0 === "9") return `(${d0}[${d1}-9]|${tail})`;
     return `(${d0}[${d1}-9]|[${Number(d0) + 1}-9].|${tail})`;
   }
-  return `([${quant}-9]|\\d..?)`;
+  return `([${quant}-9]|${includeFourPlusDigits ? "\\d{2,}" : "\\d..?"})`;
 }
 
 function threeDigitMin(n: number): string {
@@ -798,8 +798,8 @@ function countDecimalPlaces(n: number): number {
   return dot === -1 ? 0 : s.length - dot - 1;
 }
 
-function compileNonNegativeDecimalRange(lo: number, hi: number): string {
-  const scale = Math.min(4, Math.max(countDecimalPlaces(lo), countDecimalPlaces(hi)));
+function compileNonNegativeDecimalRange(lo: number, hi: number, forcedScale?: number): string {
+  const scale = forcedScale ?? Math.min(4, Math.max(countDecimalPlaces(lo), countDecimalPlaces(hi)));
   if (scale === 0) {
     return compileIntegerRangeRegex(lo, hi);
   }
@@ -867,12 +867,14 @@ export function compileDecimalRangeRegex(lo: number, hi: number): string {
   if (start < 0 && end >= 0) {
     const scale = Math.min(4, Math.max(countDecimalPlaces(start), countDecimalPlaces(end)));
     const minPos = scale > 0 ? 10 ** -scale : 1;
-    const negPart = `-${compileNonNegativeDecimalRange(minPos, -start)}`;
-    const posPart = compileNonNegativeDecimalRange(0, end);
+    const negInner = compileNonNegativeDecimalRange(minPos, -start, scale);
+    const negPart = negInner ? `-${negInner}` : "";
+    const posPart = compileNonNegativeDecimalRange(0, end, scale);
     return joinAlternation([negPart, posPart]);
   }
   if (start < 0 && end < 0) {
-    return `-${compileNonNegativeDecimalRange(-end, -start)}`;
+    const negInner = compileNonNegativeDecimalRange(-end, -start);
+    return negInner ? `-${negInner}` : "";
   }
 
   return compileNonNegativeDecimalRange(start, end);
