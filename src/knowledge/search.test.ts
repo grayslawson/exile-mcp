@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
+import { lookupEntity } from "./entities.js";
 import { checkPoe2Copy } from "./glossary.js";
 import { explainMechanic, KnowledgeQueryError, scanMechanismScaling, searchKnowledge } from "./search.js";
 
@@ -829,6 +830,30 @@ describe("knowledge search & explainMechanic", () => {
       expect(skills.counts.unique).toBe(0);
       expect(skills.counts.mod_pool).toBe(0);
       expect(skills.matches.some((m) => m.source === "gem" && m.name === "Sacrifice")).toBe(true);
+    });
+  });
+
+  describe("i18n localized query resolution", () => {
+    it("resolves non-English localized terms via data/i18n-aliases-1.0.json while preserving original query", () => {
+      const ci = explainMechanic("异灵之体");
+      expect(ci.query).toBe("异灵之体");
+      expect(ci.matched?.id).toBe("energy-shield-chaos-ci");
+
+      const whittle = explainMechanic("깎아내기의 징조");
+      expect(whittle.query).toBe("깎아내기의 징조");
+      expect(whittle.matched?.id).toBe("whittling-crystallisation-catalysing-omens");
+
+      const light = searchKnowledge("光明之兆");
+      expect(light.query).toBe("光明之兆");
+      expect(light.results[0]?.id).toBe("desecrate-fracture-omen-of-light");
+
+      const gem = lookupEntity({ kind: "gem", query: "アイスショット" });
+      expect(gem.query).toBe("アイスショット");
+      expect(gem.results.some((r) => "name" in r && r.name === "Ice Shot")).toBe(true);
+
+      // Mixed localized + English query still resolves cleanly.
+      const mixed = explainMechanic("能量护盾 chaos bypass");
+      expect(mixed.matched?.id).toBe("energy-shield-chaos-ci");
     });
   });
 });

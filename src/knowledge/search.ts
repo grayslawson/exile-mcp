@@ -1,6 +1,7 @@
 import MiniSearch, { type Query, type SearchResult } from "minisearch";
 import SearchableMap from "minisearch/SearchableMap";
 import { loadEntitiesPack10 } from "../data/entities.js";
+import { translateQueryToEnglish } from "../data/i18n.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import { loadBundledModPools } from "../data/pools.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
@@ -612,12 +613,20 @@ function extractQueryTokens(clause: string): string[] {
   return out;
 }
 
+const LOCALIZED_SCRIPT_RE =
+  /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Cyrillic}]/u;
+
+function translateLocalizedQuery(raw: string): string {
+  return LOCALIZED_SCRIPT_RE.test(raw) ? translateQueryToEnglish(raw).translated : raw;
+}
+
 function prepareClause(clause: string): PreparedClause {
   const cached = lruGet(CLAUSE_CACHE, clause);
   if (cached) return cached;
 
-  const queryTokens = extractQueryTokens(clause);
-  const paddedQueryPhrase = ` ${normalizePhrase(clause)} `;
+  const translated = translateLocalizedQuery(clause);
+  const queryTokens = extractQueryTokens(translated);
+  const paddedQueryPhrase = ` ${normalizePhrase(translated)} `;
   const tokens: PreparedQueryToken[] = [];
   let totalQueryIdf = 0;
 
@@ -791,13 +800,27 @@ function rankMiniIndex(
   return results.sort(compareScoredMatches);
 }
 
-// Hand-written entries first; generated entities answer when no hand entry is confident or the query names one exactly.
+// Hand-written entries first; generated entities answer when no hand entry explicitly owns the query
+// or when the query names a dedicated generated Essence entry exactly (e.g. "Essence of the Breach").
 function rankClause(prepared: PreparedClause, confident: (m: ScoredMatch) => boolean): ScoredMatch[] {
   const h = hand();
   const handMatches = rankMiniIndex(h.mini, h.indexedById, prepared);
-  const handOk = handMatches[0] !== undefined && confident(handMatches[0]);
-  if (handOk && handMatches[0]!.hasPhraseMatch) return handMatches;
+  const handTop = handMatches[0];
+  const handOk = handTop !== undefined && confident(handTop);
   const hits = nameHits(prepared.paddedQueryPhrase);
+  const queryPhrase = prepared.paddedQueryPhrase.trim();
+  const exactEssenceHit = hits.some(
+    (entry) => entry.category === "essence" && normalizePhrase(entry.topic) === queryPhrase,
+  );
+  const handOwnsQuery =
+    handOk &&
+    (handTop.hasPhraseMatch ||
+      (prepared.tokens.length >= 2 && handTop.idfCoverage >= 0.99) ||
+      (prepared.tokens.length === 1 &&
+        [...handTop.entry.keywords, ...(handTop.entry.aliases ?? [])].some(
+          (kw) => normalizePhrase(kw) === queryPhrase,
+        )));
+  if (handOwnsQuery && !exactEssenceHit) return handMatches;
   if (hits.length > 0) {
     const tokens = prepared.tokens.length;
     const synthetic = hits.map((entry, i): ScoredMatch => ({

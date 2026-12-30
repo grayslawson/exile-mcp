@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ESSENCE_CATALOG_1_0 } from "../data/essences-1.0.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import { loadEntitiesPack10 } from "../data/entities.js";
 import { buildGeneratedEntries } from "./generated.js";
@@ -35,8 +36,65 @@ describe("generated knowledge entities", () => {
     expect(key.related?.[0]?.via).toMatch(/Demon Claw/);
   });
 
-  it("skips entities that hand-written entries already cover", () => {
-    expect(entries.some((e) => /^(key|area)-.*(origin-core|arbiter-of-divinity)/.test(e.id))).toBe(false);
+  it("suppresses generated entities only on exact topic, exact id, or replacesIds (never keywords/aliases)", () => {
+    const essenceIds = new Set(entries.filter((e) => e.category === "essence").map((e) => e.id));
+    expect(essenceIds.size).toBe(ESSENCE_CATALOG_1_0.length);
+    expect(essenceIds.has("essence-essence-of-the-breach")).toBe(true);
+
+    // Keyword/alias mentions must NOT shadow generated entries.
+    const withKeywordMention = buildGeneratedEntries(pack, [
+      {
+        id: "kw-only-test",
+        topic: "Unrelated Topic",
+        category: "crafting",
+        patch: "1.0.0",
+        summary: "Mentions Essence of the Breach only in keywords/aliases.",
+        rules: [],
+        poe1Traps: [],
+        keywords: ["essence of the breach"],
+        aliases: ["Mageblood"],
+      },
+    ]);
+    expect(withKeywordMention.some((e) => e.id === "essence-essence-of-the-breach")).toBe(true);
+    expect(withKeywordMention.some((e) => e.id === "unique-mageblood")).toBe(true);
+
+    // Exact normalized topic, exact id, and explicit replacesIds DO suppress.
+    const withExplicitOverrides = buildGeneratedEntries(pack, [
+      {
+        id: "unique-mageblood",
+        topic: "Custom Mageblood Override",
+        category: "crafting",
+        patch: "1.0.0",
+        summary: "Exact id match.",
+        rules: [],
+        poe1Traps: [],
+        keywords: [],
+      },
+      {
+        id: "custom-topic-override",
+        topic: "Essence of the Breach",
+        category: "crafting",
+        patch: "1.0.0",
+        summary: "Exact topic match.",
+        rules: [],
+        poe1Traps: [],
+        keywords: [],
+      },
+      {
+        id: "custom-replaces-override",
+        topic: "Explicit Replace Override",
+        category: "crafting",
+        patch: "1.0.0",
+        summary: "Explicit replacesIds match.",
+        rules: [],
+        poe1Traps: [],
+        keywords: [],
+        replacesIds: ["key-origin-core"],
+      } as (typeof POE2_MECHANICS_1_0)[number] & { replacesIds: string[] },
+    ]);
+    expect(withExplicitOverrides.some((e) => e.id === "unique-mageblood")).toBe(false);
+    expect(withExplicitOverrides.some((e) => e.id === "essence-essence-of-the-breach")).toBe(false);
+    expect(withExplicitOverrides.some((e) => e.id === "key-origin-core")).toBe(false);
   });
 });
 
@@ -68,6 +126,18 @@ describe("search over generated data", () => {
     expect(rulesText).toMatch(/Adds 1 to \(13-19\) Lightning Damage/i);
     const filtered = searchKnowledge("Electricity", { category: "essence" });
     expect(filtered.results.some((r) => r.id === "essence-lesser-essence-of-electricity")).toBe(true);
+  });
+
+  it("resolves Essence of the Breach to its dedicated generated entry without breaking mechanic queries", () => {
+    const search = searchKnowledge("Essence of the Breach", { limit: 4 });
+    expect(search.results[0]?.id).toBe("essence-essence-of-the-breach");
+    expect(search.results[0]?.category).toBe("essence");
+    const explained = explainMechanic("Essence of the Breach");
+    expect(explained.matched?.id).toBe("essence-essence-of-the-breach");
+    expect(explained.matched?.category).toBe("essence");
+    expect(explainMechanic("quality cap 50% essence of the breach").matched?.id).toBe(
+      "alloys-fluxes-quality-breach-1-0",
+    );
   });
 
   it("keeps hand-written entries first for mechanics and pinnacle bosses", () => {
