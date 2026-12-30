@@ -81,7 +81,9 @@ import {
   POE2_UPGRADE_EFFICIENCY_INPUT_SCHEMA,
   POE2_WHATIF_INPUT_SCHEMA,
   Poe2CommanderPlanArgsSchema,
+  Poe2CraftOddsArgsSchema,
   Poe2CraftPlanArgsSchema,
+  Poe2CraftSweetspotArgsSchema,
   Poe2CraftValidateArgsSchema,
   Poe2CreatorsManageArgsSchema,
   Poe2EntityArgsSchema,
@@ -89,6 +91,7 @@ import {
   Poe2FilterAuditArgsSchema,
   Poe2MemoryArgsSchema,
   Poe2MetaSnapshotArgsSchema,
+  Poe2ModPoolArgsSchema,
   Poe2ModuleArgsSchema,
   Poe2PobAuditArgsSchema,
   Poe2PobCompareArgsSchema,
@@ -589,6 +592,45 @@ describe("Pilot Zod schemas validation", () => {
         require_uniques: [42],
       }).success,
     ).toBe(false);
+    // Wave 6 Runeforged influence & entity kind schema checks
+    for (const inf of ["chronomancy", "soul", "berserking", "marksman", "decay", "destruction"] as const) {
+      expect(Poe2ModPoolArgsSchema.safeParse({ base_type: "Fortress Sabatons", influence: inf }).success).toBe(true);
+    }
+    expect(Poe2ModPoolArgsSchema.safeParse({ base_type: "Fortress Sabatons", influence: "bogus" }).success).toBe(false);
+    expect(Poe2EntityArgsSchema.safeParse({ kind: "rune", query: "Bat Idol" }).success).toBe(true);
+    expect(Poe2EntityArgsSchema.safeParse({ kind: "catalyst", query: "Chaos Catalyst" }).success).toBe(true);
+    expect(
+      Poe2CraftPlanArgsSchema.safeParse({
+        base: "Fortress Sabatons",
+        ilvl: 82,
+        targets: ["35% increased Movement Speed"],
+        active_influences: ["Chronomancy"],
+      }).success,
+    ).toBe(true);
+    expect(
+      Poe2CraftOddsArgsSchema.safeParse({
+        base: "Fortress Sabatons",
+        ilvl: 82,
+        target: "#% increased Skill Effect Duration",
+        active_influences: ["Chronomancy"],
+      }).success,
+    ).toBe(true);
+    expect(
+      Poe2CraftSweetspotArgsSchema.safeParse({
+        base: "Fortress Sabatons",
+        targets: ["30% increased Skill Effect Duration"],
+        active_influences: ["Chronomancy"],
+      }).success,
+    ).toBe(true);
+    expect(
+      Poe2CraftOddsArgsSchema.safeParse({
+        base: "Fortress Sabatons",
+        ilvl: 82,
+        target: "#% increased Skill Effect Duration",
+        active_influences: [123],
+      }).success,
+    ).toBe(false);
+
     const overCalls = Poe2ModuleArgsSchema.safeParse({
       action: "batch",
       calls: Array.from({ length: 9 }, () => ({ tool: "poe2_check_copy" })),

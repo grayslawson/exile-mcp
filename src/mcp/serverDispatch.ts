@@ -475,6 +475,34 @@ function searchVaalEnchantsSmart(query: string, limit: number) {
   return direct;
 }
 
+function extractActiveInfluencesArg(args: Record<string, unknown>): string[] | undefined {
+  const optsObj =
+    args.options && typeof args.options === "object" && !Array.isArray(args.options)
+      ? (args.options as Record<string, unknown>)
+      : undefined;
+  const raw = args.active_influences ?? optsObj?.active_influences;
+  if (!Array.isArray(raw)) return undefined;
+  const out = raw
+    .map((v) => (typeof v === "string" ? v.trim() : ""))
+    .filter((s) => s.length > 0);
+  return out.length > 0 ? out : undefined;
+}
+
+const VALID_ENTITY_INFLUENCES: ReadonlySet<string> = new Set([
+  "all",
+  "base",
+  "desecrated",
+  "kurgal",
+  "amanamu",
+  "ulaman",
+  "chronomancy",
+  "soul",
+  "berserking",
+  "marksman",
+  "decay",
+  "destruction",
+]);
+
 function mergeGroupedArg(args: Record<string, unknown>, groupKey: string): Record<string, unknown> {
   const nested =
     args[groupKey] && typeof args[groupKey] === "object" && !Array.isArray(args[groupKey])
@@ -3406,6 +3434,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               });
               return { jsonrpc: "2.0", id, result: textResult(comparison, patch, { toolName: name }) };
             }
+            const activeInfluences = extractActiveInfluencesArg(args);
             return {
               jsonrpc: "2.0",
               id,
@@ -3419,6 +3448,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                   omens: Array.isArray(args.omens) ? args.omens.map(String) : undefined,
                   catalyst: typeof args.catalyst === "string" ? args.catalyst : undefined,
                   quality: typeof args.quality === "number" ? args.quality : undefined,
+                  ...(activeInfluences ? { activeInfluences } : {}),
                 }),
                 patch,
               ),
@@ -3427,6 +3457,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           case "poe2_craft_sweetspot": {
             const targets = args.targets as string[];
             const pool = refineBasePoolForTargets(needPool(args.base as string), targets, opts.dataPath)!;
+            const activeInfluences = extractActiveInfluencesArg(args);
             return {
               jsonrpc: "2.0",
               id,
@@ -3436,6 +3467,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                   targets,
                   lever: args.lever as string | undefined,
                   omen: args.omen as string | undefined,
+                  ...(activeInfluences ? { activeInfluences } : {}),
                 }),
                 patch,
               ),
@@ -3457,6 +3489,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             const serleTriumph = Boolean(args.serle_triumph);
             const astridCreativityEnabled = Boolean(args.astrid_creativity);
             const fracturedMods = args.fractured_mods as string[] | undefined;
+            const activeInfluences = extractActiveInfluencesArg(args);
             const plan = computeCraftPlan({
               pool,
               ilvl,
@@ -3468,6 +3501,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               serleTriumph,
               astridCreativityEnabled,
               fracturedMods,
+              ...(activeInfluences ? { activeInfluences } : {}),
               quality: args.quality as number | undefined,
               partialHitResaleEx: args.partial_hit_resale_ex as number | undefined,
               baseName,
@@ -6174,7 +6208,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             const kind = normalizeEntityKind(args.kind);
             if (!kind) {
               throw new KnowledgeQueryError(
-                `poe2_entity: kind "${String(args.kind)}" must be one of base, unique, gem, mod, ascendancy, monster, boss, spectre, vaal_enchant, keyword, extended_mod, world_area, boss_skill, synergy, or all.`,
+                `poe2_entity: kind "${String(args.kind)}" must be one of base, unique, gem, mod, ascendancy, monster, boss, spectre, vaal_enchant, keyword, extended_mod, world_area, boss_skill, synergy, rune, catalyst, or all.`,
               );
             }
             const result = lookupEntity({
@@ -6188,10 +6222,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                   ? args.side
                   : undefined,
               influence:
-                typeof args.influence === "string" &&
-                (["all", "base", "desecrated", "kurgal", "amanamu", "ulaman"] as readonly string[]).includes(
-                  args.influence,
-                )
+                typeof args.influence === "string" && VALID_ENTITY_INFLUENCES.has(args.influence)
                   ? (args.influence as EntityInfluenceFilter)
                   : undefined,
               limit: limitArg,

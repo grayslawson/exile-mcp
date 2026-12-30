@@ -3484,4 +3484,154 @@ Viper Cap</Item>
       min_crit_chance: 35,
     });
   });
+
+  it("wires Wave 6 entity kinds, Runeforged mod-pool influences, and active_influences through MCP dispatch", async () => {
+    const handle = createExileMcpMcpHandler({ profile: "full" });
+
+    // 1. poe2_entity default (all) finds runes, explicit kind="catalyst" finds Breach Catalysts
+    const batIdol = await handle({
+      jsonrpc: "2.0",
+      id: "w6-ent-1",
+      method: "tools/call",
+      params: { name: "poe2_entity", arguments: { query: "Bat Idol" } },
+    });
+    const batSc = batIdol?.result as {
+      isError?: boolean;
+      structuredContent?: { results?: Array<{ kind?: string; name?: string }> };
+    };
+    expect(batSc.isError).toBeUndefined();
+    expect(batSc.structuredContent?.results?.some((r) => r.kind === "rune" && /Bat Idol/i.test(String(r.name)))).toBe(
+      true,
+    );
+
+    const catalyst = await handle({
+      jsonrpc: "2.0",
+      id: "w6-ent-2",
+      method: "tools/call",
+      params: { name: "poe2_entity", arguments: { kind: "catalyst", query: "Chaos Catalyst" } },
+    });
+    const catSc = catalyst?.result as {
+      isError?: boolean;
+      structuredContent?: { results?: Array<{ kind?: string; name?: string }> };
+    };
+    expect(catSc.isError).toBeUndefined();
+    expect(catSc.structuredContent?.results?.some((r) => r.kind === "catalyst")).toBe(true);
+
+    // 1b. poe2_entity with kind="mod" and Runeforged influence allowlist
+    const entMod = await handle({
+      jsonrpc: "2.0",
+      id: "w6-ent-3",
+      method: "tools/call",
+      params: {
+        name: "poe2_entity",
+        arguments: {
+          kind: "mod",
+          base_type: "Fortress Sabatons",
+          influence: "chronomancy",
+          query: "Duration",
+        },
+      },
+    });
+    const entModSc = entMod?.result as {
+      isError?: boolean;
+      structuredContent?: { results?: Array<{ name?: string; required_rune?: string }> };
+    };
+    expect(entModSc.isError).toBeUndefined();
+    expect(entModSc.structuredContent?.results?.some((r) => r.required_rune === "Uhtred's Sidereus")).toBe(true);
+
+    // 2. poe2_mod_pool with influence="chronomancy"
+    const modPool = await handle({
+      jsonrpc: "2.0",
+      id: "w6-pool",
+      method: "tools/call",
+      params: {
+        name: "poe2_mod_pool",
+        arguments: { base_type: "Fortress Sabatons", influence: "chronomancy" },
+      },
+    });
+    const mpSc = modPool?.result as {
+      isError?: boolean;
+      structuredContent?: { mods?: Array<{ id?: string; group?: string; required_rune?: string }> };
+    };
+    expect(mpSc.isError).toBeUndefined();
+    const durationMod = mpSc.structuredContent?.mods?.find(
+      (m) => m.group === "TimeInfluenceIncreasedDuration" || m.id?.includes("TimeInfluenceIncreasedDuration"),
+    );
+    expect(durationMod).toBeDefined();
+    expect(durationMod?.required_rune).toBe("Uhtred's Sidereus");
+
+    // 3. poe2_craft_odds with active_influences: ["Chronomancy"]
+    const odds = await handle({
+      jsonrpc: "2.0",
+      id: "w6-odds",
+      method: "tools/call",
+      params: {
+        name: "poe2_craft_odds",
+        arguments: {
+          base: "Fortress Sabatons",
+          ilvl: 82,
+          target: "#% increased Skill Effect Duration",
+          lever: "exalt",
+          active_influences: ["Chronomancy"],
+        },
+      },
+    });
+    const oddsSc = odds?.result as {
+      isError?: boolean;
+      structuredContent?: { hitProbability?: number; activeInfluences?: string[] };
+    };
+    expect(oddsSc.isError).toBeUndefined();
+    expect(oddsSc.structuredContent?.hitProbability ?? 0).toBeGreaterThan(0);
+    expect(oddsSc.structuredContent?.activeInfluences).toContain("Chronomancy");
+
+    // 4. poe2_craft_plan auto-wires Chronomancy / Uhtred's Sidereus
+    const plan = await handle({
+      jsonrpc: "2.0",
+      id: "w6-plan",
+      method: "tools/call",
+      params: {
+        name: "poe2_craft_plan",
+        arguments: {
+          base: "Fortress Sabatons",
+          ilvl: 82,
+          targets: ["35% increased Movement Speed", "#% increased Skill Effect Duration"],
+        },
+      },
+    });
+    const planSc = plan?.result as {
+      isError?: boolean;
+      structuredContent?: {
+        reachable?: boolean;
+        active_influences?: string[];
+        required_crafting_runes?: Array<{ rune_name?: string; runeName?: string }>;
+        steps?: Array<{ action?: string }>;
+      };
+    };
+    expect(planSc.isError).toBeUndefined();
+    expect(planSc.structuredContent?.reachable).toBe(true);
+    const planBlob = JSON.stringify(planSc.structuredContent ?? {});
+    expect(planBlob).toContain("Uhtred's Sidereus");
+
+    // 5. poe2_craft_sweetspot forwards active_influences
+    const sweet = await handle({
+      jsonrpc: "2.0",
+      id: "w6-sweet",
+      method: "tools/call",
+      params: {
+        name: "poe2_craft_sweetspot",
+        arguments: {
+          base: "Fortress Sabatons",
+          targets: ["30% increased Skill Effect Duration"],
+          active_influences: ["Chronomancy"],
+        },
+      },
+    });
+    const sweetSc = sweet?.result as {
+      isError?: boolean;
+      structuredContent?: { activeInfluences?: string[]; bestIlvl?: number };
+    };
+    expect(sweetSc.isError).toBeUndefined();
+    expect(sweetSc.structuredContent?.activeInfluences).toContain("Chronomancy");
+    expect(sweetSc.structuredContent?.bestIlvl).toBeGreaterThanOrEqual(78);
+  });
 });
