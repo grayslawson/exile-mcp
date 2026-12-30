@@ -1028,13 +1028,11 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
     }
 
     const overridesEl = findXmlElement(chosenSpec, "Overrides");
-    if (overridesEl) {
-      for (const vo of findAllXmlElements(overridesEl, "VariantOverride")) {
-        const nodeId = Number(getXmlAttr(vo, "nodeId") ?? 0);
-        const effectId = Number(getXmlAttr(vo, "effectId") ?? 0);
-        if (Number.isFinite(nodeId) && nodeId > 0 && Number.isFinite(effectId) && effectId > 0) {
-          variantOverrides[nodeId] = effectId;
-        }
+    for (const vo of findAllXmlElements(overridesEl ?? chosenSpec, "VariantOverride")) {
+      const nodeId = Number(getXmlAttr(vo, "nodeId") ?? 0);
+      const effectId = Number(getXmlAttr(vo, "effectId") ?? 0);
+      if (Number.isFinite(nodeId) && nodeId > 0 && Number.isFinite(effectId) && effectId > 0) {
+        variantOverrides[nodeId] = effectId;
       }
     }
 

@@ -44,7 +44,7 @@ import {
 import { isRemovedRune, isSocketBoundRune } from "./runes.js";
 import { computeBuildItemRarity, type BuildItemRarityResult } from "./rarity.js";
 import { extractEquippedMechanicFacts, type MechanicFactCard } from "./mechanicFacts.js";
-import { analyzePobTree, lookupTreeNode } from "./tree.js";
+import { analyzePobTree, decodeVariantOverrides, lookupTreeNode } from "./tree.js";
 
 export interface PobAuditGearEntry {
   slot: string;
@@ -184,6 +184,13 @@ export interface PobAuditResult {
     }>;
     empty_jewel_sockets: number;
     unknown_node_count: number;
+    variant_overrides?: Array<{
+      node_id: number;
+      node_name: string;
+      effect_id: number;
+      variant_name?: string;
+      effects?: string[];
+    }>;
     visual_hint?: string;
   };
   sustain_summary?: {
@@ -193,6 +200,13 @@ export interface PobAuditResult {
     mana_cost_per_sec?: number;
     mana_regen_rate?: number;
     mana_leech_rate?: number;
+    secondary_skill_sustain?: Array<{
+      skill: string;
+      links: number;
+      weapon_sets?: Array<1 | 2 | 3>;
+      life_cost_sources: string[];
+      note: string;
+    }>;
   };
   inflation_flags: Array<{ flag: string; severity: "high" | "medium"; reason: string; dps_discount_pct: number | null }>;
   sheet_dps_unreliable?: boolean;
@@ -577,6 +591,19 @@ function readConfigNum(
 
 const MAX_KEY_MODS = 8;
 
+const DEFAULT_BASIC_WEAPON_SKILL_RE =
+  /^(?:dagger\s+stab|parry|mace\s+strike|sword\s+strike|axe\s+strike|claw\s+strike|flail\s+strike|bow\s+shot|crossbow\s+shot|quarterstaff\s+strike|spear\s+stab|raise\s+shield|shield\s+block|unarmed\s+strike|wand\s+attack|chaos\s+bolt|firebolt|freezing\s+shard|lightning\s+bolt|basic\s+attack|default\s+attack)$/i;
+
+const SECONDARY_LIFE_COST_SUPPORT_RE =
+  /^(?:atalui'?s\s+bloodletting|lifetap|blood\s+magic)(?:\s+(?:i|ii|iii|iv|v))?$/i;
+
+function compactKeyModLine(mod: string): string {
+  return mod
+    .replace(/\{(?:prefix|suffix|tags:[^}]*|range:[^}]*|variant:[^}]*)\}/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function keyModPriority(mod: string, isExplicit: boolean): number {
   const text = mod.replace(/\{[^}]*\}/g, "").trim();
   const explicitBonus = isExplicit ? 1 : 0;
@@ -606,13 +633,13 @@ function keyModPriority(mod: string, isExplicit: boolean): number {
 
 function summarizeItemKeyMods(item: PobItemSlot): string[] {
   const entries = [
-    ...(item.implicits ?? []).map((mod, idx) => ({ mod, isExplicit: false, idx })),
+    ...(item.implicits ?? []).map((mod, idx) => ({ mod: compactKeyModLine(mod), isExplicit: false, idx })),
     ...(item.explicits ?? []).map((mod, idx) => ({
-      mod,
+      mod: compactKeyModLine(mod),
       isExplicit: true,
       idx: (item.implicits?.length ?? 0) + idx,
     })),
-  ];
+  ].filter((e) => e.mod.length > 0);
   if (entries.length <= MAX_KEY_MODS) return entries.map((e) => e.mod);
   return entries
     .map((e) => ({ ...e, score: keyModPriority(e.mod, e.isExplicit) }))
@@ -2218,6 +2245,32 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     flags: findJewelIssues(j, build.level, damage_breakdown, build.ascendancy, isBurstOrNonAs),
   }));
 
+  let variant_overrides: PobAuditResult["tree_summary"]["variant_overrides"];
+  if (build.variantOverrides && Object.keys(build.variantOverrides).length > 0) {
+    try {
+      const decoded = decodeVariantOverrides(build);
+      if (decoded.length > 0) {
+        variant_overrides = decoded.map((ov) => ({
+          node_id: ov.node_id,
+          node_name: ov.node_name,
+          effect_id: ov.effect_id,
+          ...(ov.selected_name ? { variant_name: ov.selected_name } : {}),
+          ...(ov.selected_stats.length > 0 ? { effects: ov.selected_stats } : {}),
+        }));
+      }
+    } catch {
+      variant_overrides = Object.entries(build.variantOverrides)
+        .map(([nid, eid]) => [Number(nid), Number(eid)] as const)
+        .filter(([nid, eid]) => Number.isFinite(nid) && nid > 0 && Number.isFinite(eid))
+        .sort((a, b) => a[0] - b[0])
+        .map(([node_id, effect_id]) => ({
+          node_id,
+          node_name: `Node #${node_id}`,
+          effect_id,
+        }));
+    }
+  }
+
   const tree_summary: PobAuditResult["tree_summary"] = {
     pob_tree_version: tree.pob_tree_version,
     regular_points_spent: tree.regular_points_spent,
@@ -2237,6 +2290,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     }),
     empty_jewel_sockets: tree.empty_jewel_sockets,
     unknown_node_count: tree.unknown_node_ids.length,
+    ...(variant_overrides && variant_overrides.length > 0 ? { variant_overrides } : {}),
     ...(tree.jewel_sockets.length > 0
       ? {
           visual_hint:
@@ -2730,6 +2784,65 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     );
   }
 
+  // 8k-bis. Non-active / secondary 5–6L damage skills with Life-cost drain (Atalui's Bloodletting / Lifetap / Blood Magic)
+  const hasBloodMagicKeystone = tree.keystones.some((k) => /^blood\s+magic$/i.test(k.name.trim()));
+  const secondary_skill_sustain: NonNullable<NonNullable<PobAuditResult["sustain_summary"]>["secondary_skill_sustain"]> = [];
+  if (!is_ci) {
+    for (let idx = 0; idx < build.skillGroups.length; idx++) {
+      const g = build.skillGroups[idx]!;
+      if (!g.enabled || g === mainGroup || idx === build.mainSkillGroup) continue;
+      const activeGem = g.gems.find((gm) => gm.enabled && !gm.isSupport);
+      if (!activeGem) continue;
+      const enabledSupports = g.gems.filter((gm) => gm.enabled && gm.isSupport);
+      if (enabledSupports.length < 4) continue;
+      const lifeCostSources: string[] = [];
+      for (const sup of enabledSupports) {
+        const cleanSup = stripSupportSuffix(sup.name);
+        if (SECONDARY_LIFE_COST_SUPPORT_RE.test(cleanSup)) {
+          const trimmed = sup.name.trim();
+          if (!lifeCostSources.includes(trimmed)) lifeCostSources.push(trimmed);
+        }
+      }
+      if (hasBloodMagicKeystone && lifeCostPerSec <= 0 && !lifeCostSources.some((src) => /blood\s+magic/i.test(src))) {
+        lifeCostSources.push("Blood Magic (keystone)");
+      }
+      if (lifeCostSources.length === 0) continue;
+      const links = 1 + enabledSupports.length;
+      const wsLabel = g.weaponSets?.length ? ` on WS${g.weaponSets.join("/")}` : "";
+      const sourceLabel = lifeCostSources.join(" + ");
+      const activeNote =
+        lifeCostPerSec <= 0
+          ? `Active main skill (${build.mainSkill ?? "current"}) reports 0 Life cost/sec, masking ${activeGem.name}'s ${sourceLabel} drain.`
+          : `Not included in active main skill (${build.mainSkill ?? "current"}) Life cost/sec (${Math.round(lifeCostPerSec)}/s).`;
+      const recoveryNote =
+        lifeLeechRate <= 0
+          ? " Build reports 0 Life Leech (LifeLeechGainRate: 0)."
+          : hasAbundance
+            ? ` Abundance cuts Full-Life leech by -80% (~${Math.round(lifeLeechRate * 0.2)}/s).`
+            : "";
+      secondary_skill_sustain.push({
+        skill: activeGem.name,
+        links,
+        ...(g.weaponSets?.length ? { weapon_sets: g.weaponSets } : {}),
+        life_cost_sources: lifeCostSources,
+        note: `${activeGem.name} (${links}L${wsLabel}) uses ${sourceLabel}. ${activeNote}${recoveryNote}`,
+      });
+    }
+    if (secondary_skill_sustain.length > 0) {
+      const top = secondary_skill_sustain[0]!;
+      const wsDiffers = Boolean(top.weapon_sets?.length && !top.weapon_sets.includes(active_weapon_set));
+      if (lifeCostPerSec <= 0 || wsDiffers) {
+        const more = secondary_skill_sustain.length > 1 ? ` (+${secondary_skill_sustain.length - 1} more)` : "";
+        pushBottleneck(
+          "sustain",
+          `Hidden secondary-skill Life cost: ${top.skill} (${top.links}L${top.weapon_sets?.length ? `, WS${top.weapon_sets.join("/")}` : ""}) uses ${top.life_cost_sources.join(" + ")}${more} — not reflected in active ${build.mainSkill ?? "main skill"}'s sustain_summary`,
+          `Inspect ${top.skill} directly (e.g. poe2_whatif with main_skill="${top.skill}") and verify Life Leech / Life Leech III (Overleech) covers its Life drain${hasAbundance ? " (Abundance cuts Full-Life leech by -80% and resets overflow on weapon swap)" : ""}.`,
+          "Prevents unmeasured self-drain deaths when swapping to or casting your secondary 5–6L skill.",
+        );
+      }
+    }
+  }
+
   // 8l. Hyrri's Draw (Bow-only Lineage support) socketed on non-Bow skills
   const hasAnyBowEquipped = build.items.some((i) => /\bbow\b/i.test(i.base) && !/\bcrossbow\b/i.test(i.base));
   const BOW_SKILL_RE =
@@ -2859,11 +2972,20 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
 
   // 9a-extra. Empty support sockets on enabled auto-scaled Ascendancy/item-granted skills
   if (build.level >= 80) {
-    for (const g of build.skillGroups) {
+    for (let idx = 0; idx < build.skillGroups.length; idx++) {
+      const g = build.skillGroups[idx]!;
       if (!g.enabled) continue;
       const activeGem = g.gems.find((gm) => gm.enabled && !gm.isSupport);
       const activeName = activeGem?.name ?? g.label;
       if (!isAutoScaledGrantedSkill(g, activeName)) continue;
+      const isMainGroup = g === mainGroup || idx === build.mainSkillGroup;
+      if (
+        !isMainGroup &&
+        (/^default\s+attack$/i.test((g.source ?? "").trim()) ||
+          DEFAULT_BASIC_WEAPON_SKILL_RE.test(activeName.trim()))
+      ) {
+        continue;
+      }
       const gSupports = g.gems.filter((gm) => gm.enabled && gm.isSupport).length;
       if (gSupports < 5) {
         const emptyCount = 5 - gSupports;
@@ -3151,7 +3273,13 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
   const manaRegenSummary = Math.max(0, pickStat(s, "ManaRegenRecovery"));
   const manaLeechSummary = Math.max(0, pickStat(s, "ManaLeechGainRate"));
   const sustain_summary: PobAuditResult["sustain_summary"] =
-    lifeCostPerSec > 0 || lifeLeechRate > 0 || lifeRegenRate > 0 || manaCostPerSecSummary > 0 || manaRegenSummary > 0 || manaLeechSummary > 0
+    lifeCostPerSec > 0 ||
+    lifeLeechRate > 0 ||
+    lifeRegenRate > 0 ||
+    manaCostPerSecSummary > 0 ||
+    manaRegenSummary > 0 ||
+    manaLeechSummary > 0 ||
+    secondary_skill_sustain.length > 0
       ? {
           ...(lifeCostPerSec > 0 ? { life_cost_per_sec: Math.round(lifeCostPerSec * 10) / 10 } : {}),
           ...(lifeLeechRate > 0 ? { life_leech_rate: Math.round(lifeLeechRate * 10) / 10 } : {}),
@@ -3159,6 +3287,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
           ...(manaCostPerSecSummary > 0 ? { mana_cost_per_sec: Math.round(manaCostPerSecSummary * 10) / 10 } : {}),
           ...(manaRegenSummary > 0 ? { mana_regen_rate: Math.round(manaRegenSummary * 10) / 10 } : {}),
           ...(manaLeechSummary > 0 ? { mana_leech_rate: Math.round(manaLeechSummary * 10) / 10 } : {}),
+          ...(secondary_skill_sustain.length > 0 ? { secondary_skill_sustain } : {}),
         }
       : undefined;
 

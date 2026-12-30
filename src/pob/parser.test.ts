@@ -140,4 +140,28 @@ Reflects your other Ring</Item>
 </PathOfBuilding2>`;
     expect(withCampaignQuestRewards(endgameXml)).not.toContain("boolean='false'");
   });
+
+  it("parses <VariantOverride> both inside <Overrides> and directly under <Spec>", () => {
+    const withOverrides = `<PathOfBuilding2>
+  <Build level="90" className="Duelist" ascendClassName="Master at Arms"/>
+  <Tree activeSpec="1">
+    <Spec treeVersion="1_0" nodes="30726,57008">
+      <Overrides>
+        <VariantOverride effectId="52303" nodeId="30726"/>
+      </Overrides>
+    </Spec>
+  </Tree>
+</PathOfBuilding2>`;
+    expect(parsePobBuild(withOverrides).variantOverrides).toEqual({ 30726: 52303 });
+
+    const directSpec = `<PathOfBuilding2>
+  <Build level="90" className="Duelist" ascendClassName="Master at Arms"/>
+  <Tree activeSpec="1">
+    <Spec treeVersion="1_0" nodes="30726,57008">
+      <VariantOverride effectId="14514" nodeId="57008"/>
+    </Spec>
+  </Tree>
+</PathOfBuilding2>`;
+    expect(parsePobBuild(directSpec).variantOverrides).toEqual({ 57008: 14514 });
+  });
 });
