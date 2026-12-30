@@ -4164,15 +4164,29 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             };
           }
           case "poe2_pob_tree_build": {
+            const className = typeof args.class_name === "string" ? args.class_name.trim() : "";
+            const baseCodeOrXml =
+              typeof args.base_code_or_xml === "string" && args.base_code_or_xml.trim()
+                ? args.base_code_or_xml.trim()
+                : undefined;
+            if (!className && !baseCodeOrXml) {
+              throw new Error(
+                "poe2_pob_tree_build requires class_name or base_code_or_xml.",
+              );
+            }
             const builtTree = buildFreshPassiveTree({
-              class_name: String(args.class_name ?? ""),
+              class_name: className || undefined,
               ascendancy: typeof args.ascendancy === "string" ? args.ascendancy : undefined,
+              level: typeof args.level === "number" && Number.isFinite(args.level) ? args.level : undefined,
               targets: Array.isArray(args.targets) ? (args.targets as Array<string | number>) : [],
               weapon_set_1_targets: Array.isArray(args.weapon_set_1_targets)
                 ? (args.weapon_set_1_targets as Array<string | number>)
                 : undefined,
               weapon_set_2_targets: Array.isArray(args.weapon_set_2_targets)
                 ? (args.weapon_set_2_targets as Array<string | number>)
+                : undefined,
+              weapon_set_3_targets: Array.isArray(args.weapon_set_3_targets)
+                ? (args.weapon_set_3_targets as Array<string | number>)
                 : undefined,
               max_global_points: typeof args.max_global_points === "number" ? args.max_global_points : undefined,
               max_weapon_set_points:
@@ -4187,6 +4201,8 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                   ? args.preferred_attribute
                   : undefined,
               search_stat: typeof args.search_stat === "string" ? args.search_stat : undefined,
+              base_code_or_xml: baseCodeOrXml,
+              allowLocalFiles,
               dataPath: opts.dataPath,
             });
             return {
@@ -4277,6 +4293,16 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 "poe2_pob_peer_diff requires at least 1 peer in peers or at least 1 YouTube URL/ID in youtube_urls.",
               );
             }
+            const requireUniques = Array.isArray(args.require_uniques)
+              ? args.require_uniques
+                  .filter((u): u is string => typeof u === "string")
+                  .map((u) => u.trim())
+                  .filter(Boolean)
+              : undefined;
+            const minCritChance =
+              typeof args.min_crit_chance === "number" && Number.isFinite(args.min_crit_chance)
+                ? args.min_crit_chance
+                : undefined;
             const peerDiff = await diffBuildAgainstPeers({
               my_build: myBuildInput,
               peers: peerEntries,
@@ -4284,6 +4310,8 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 typeof args.consensus_threshold_pct === "number" ? args.consensus_threshold_pct : undefined,
               main_skill:
                 typeof args.main_skill === "string" && args.main_skill.trim() ? args.main_skill.trim() : undefined,
+              require_uniques: requireUniques && requireUniques.length > 0 ? requireUniques : undefined,
+              min_crit_chance: minCritChance,
               allowLocalFiles,
               dataPath: opts.dataPath,
             });

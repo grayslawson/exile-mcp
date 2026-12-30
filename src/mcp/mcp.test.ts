@@ -3380,4 +3380,108 @@ describe("schema token budgets, grouped-arg backward compat, and compact-by-defa
       await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
     }
   });
+
+  it("forwards Wave 5 options for poe2_pob_tree_build and poe2_pob_peer_diff", async () => {
+    const handle = createExileMcpMcpHandler({ profile: "full" });
+    const baseTreeXml = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="90" className="Duelist" ascendClassName="Master at Arms"/>
+  <Tree activeSpec="1">
+    <Spec treeVersion="0_4" classId="4" ascendClassId="1" nodes="50986,62386,34463,50042" secondaryAscendClassId="0"/>
+  </Tree>
+</PathOfBuilding2>`;
+    const tbRes = await handle({
+      jsonrpc: "2.0",
+      id: "w5-tb",
+      method: "tools/call",
+      params: {
+        name: "poe2_pob_tree_build",
+        arguments: {
+          base_code_or_xml: baseTreeXml,
+          level: 94,
+          targets: ["Iron Reflexes"],
+          weapon_set_3_targets: ["Remorseless"],
+        },
+      },
+    });
+    const tbSc = tbRes?.result as {
+      isError?: boolean;
+      structuredContent?: { class_name?: string; point_budget?: { level?: number }; patched_xml?: string; ws3_point_count?: number };
+    };
+    expect(tbSc.isError).toBeUndefined();
+    expect(tbSc.structuredContent?.class_name).toBe("Duelist");
+    expect(tbSc.structuredContent?.point_budget?.level).toBe(94);
+    expect((tbSc.structuredContent?.ws3_point_count ?? 0)).toBeGreaterThan(0);
+    expect(tbSc.structuredContent?.patched_xml).toContain("<PathOfBuilding2>");
+
+    const myXml = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="92" className="Ranger" ascendClassName="Deadeye">
+    <PlayerStat stat="Life" value="2500"/>
+    <PlayerStat stat="CombinedDPS" value="100000"/>
+  </Build>
+  <Tree activeSpec="1"><Spec nodes="32349,28492"/></Tree>
+  <Skills><Skill mainActiveSkill="1" enabled="true" label="Ice Shot"><Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/></Skill></Skills>
+  <Items/>
+</PathOfBuilding2>`;
+    const matchXml = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="95" className="Ranger" ascendClassName="Deadeye">
+    <PlayerStat stat="Life" value="3200"/>
+    <PlayerStat stat="CombinedDPS" value="250000"/>
+    <PlayerStat stat="CritChance" value="50"/>
+  </Build>
+  <Tree activeSpec="1"><Spec nodes="32349,28492,19442"/></Tree>
+  <Skills><Skill mainActiveSkill="1" enabled="true" label="Ice Shot"><Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/></Skill></Skills>
+  <Items activeItemSet="1">
+    <Item id="1">Rarity: UNIQUE
+Constricting Command
+Viper Cap</Item>
+    <ItemSet id="1"><Slot name="Helmet" itemId="1"/></ItemSet>
+  </Items>
+</PathOfBuilding2>`;
+    const missXml = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="93" className="Ranger" ascendClassName="Deadeye">
+    <PlayerStat stat="Life" value="3000"/>
+    <PlayerStat stat="CombinedDPS" value="120000"/>
+    <PlayerStat stat="CritChance" value="15"/>
+  </Build>
+  <Tree activeSpec="1"><Spec nodes="32349,28492"/></Tree>
+  <Skills><Skill mainActiveSkill="1" enabled="true" label="Ice Shot"><Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/></Skill></Skills>
+  <Items/>
+</PathOfBuilding2>`;
+    const pdRes = await handle({
+      jsonrpc: "2.0",
+      id: "w5-pd",
+      method: "tools/call",
+      params: {
+        name: "poe2_pob_peer_diff",
+        arguments: {
+          code_or_xml: myXml,
+          peers: [
+            { label: "Match", code_or_xml: matchXml },
+            { label: "Miss", code_or_xml: missXml },
+          ],
+          require_uniques: [" Constricting Command "],
+          min_crit_chance: 35,
+        },
+      },
+    });
+    const pdSc = pdRes?.result as {
+      isError?: boolean;
+      structuredContent?: {
+        peers_analyzed?: Array<{ label: string }>;
+        filtered_out_peers?: Array<{ label: string }>;
+        peer_filter?: { require_uniques: string[]; min_crit_chance: number | null };
+      };
+    };
+    expect(pdSc.isError).toBeUndefined();
+    expect(pdSc.structuredContent?.peers_analyzed?.map((p) => p.label)).toEqual(["Match"]);
+    expect(pdSc.structuredContent?.filtered_out_peers?.map((p) => p.label)).toEqual(["Miss"]);
+    expect(pdSc.structuredContent?.peer_filter).toMatchObject({
+      require_uniques: ["Constricting Command"],
+      min_crit_chance: 35,
+    });
+  });
 });
