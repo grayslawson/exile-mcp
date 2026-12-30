@@ -110,6 +110,7 @@
     "audit:catalog": "node scripts/audit-live-catalog.mjs",
     "audit:catalog:live": "node scripts/audit-live-catalog.mjs --live --write",
     "build:gamedata-db": "node scripts/build-gamedata-db.mjs",
+    "build:bundle": "node scripts/bundle-runtime.mjs",
     "build:mcpb": "node scripts/build-mcpb.mjs",
     "build:desktop": "node scripts/build-desktop-bundle.mjs",
     "build:desktop:sea": "node scripts/build-desktop-bundle.mjs --sea",
@@ -120,6 +121,7 @@
   },
   "devDependencies": {
     "@types/node": "^26",
+    "esbuild": "^0.28.2",
     "typescript": "7.1.2",
     "vitest": "5.1.2"
   },
