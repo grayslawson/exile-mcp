@@ -48,6 +48,8 @@ const EXPLICIT_DESCRIPTIONS = {
     'High-yield Path of Exile 2 (1.0.1) Breach farming guide featuring Faridun City rare stacking, Lavish Wombgifts, Atlas setups, and tablet rolls.',
   '/farming/juiced-expedition/':
     'Path of Exile 2 (1.0.1) Grand Expedition farming manual: Verisium Remnants, Expedition Precursor Tablets, Uncharted Waters Rumours, and Flux jackpots.',
+  '/farming/expedition-tablet-farming/':
+    'Path of Exile 2 (1.0.1) Expedition Tablet Farming & Crafting Guide: 3x Irradiated Tablet setup, Waystone Drop Chance scaling, Mountain Mastery + Cultivate the Sea, Jado Partial Translations, 4-step craft/flip loop, mod evaluator, ROI calculator, and verified 0-FP stash regexes.',
   '/farming/city-expedition/':
     'Path of Exile 2 (1.0.1) City Expedition field manual based on UncoveringExile: Vaal and Ezomyte Cities, Grand Mirror Delirium fog, Hilda 3+1 vs Doryani, Surpassing remnant tablets, and Gaining Traction ordering.',
   '/farming/nuke-zone-expedition/':
@@ -219,6 +221,12 @@ const MANUAL_LINKS = {
     title: 'Juiced Grand Expedition',
     desc: 'Verisium Remnants, tablet stacks & Perfect Flux hunts.',
   },
+  expeditionTabletFarming: {
+    href: '/farming/expedition-tablet-farming/',
+    tag: 'Farming',
+    title: 'Expedition Tablet Farming',
+    desc: '3× Irradiated printer, Mountain Mastery & 4-step flip loop.',
+  },
   cityExpedition: {
     href: '/farming/city-expedition/',
     tag: 'Farming',
@@ -371,8 +379,8 @@ const TOOL_TO_MANUALS = {
   bench: [MANUAL_LINKS.docsReference, MANUAL_LINKS.profitScan, MANUAL_LINKS.castleHopping],
   check: [MANUAL_LINKS.runeforgedRunes, MANUAL_LINKS.profitScan, MANUAL_LINKS.swordCraft, MANUAL_LINKS.docsCrafting],
   craft: [MANUAL_LINKS.profitScan, MANUAL_LINKS.runeforgedRunes, MANUAL_LINKS.swordCraft, MANUAL_LINKS.jewelleryCraft],
-  filter: [MANUAL_LINKS.juicedBreach, MANUAL_LINKS.delirium, MANUAL_LINKS.juicedTablets],
-  regex: [MANUAL_LINKS.nukeZoneExpedition, MANUAL_LINKS.juicedTablets, MANUAL_LINKS.sekhemas, MANUAL_LINKS.juicedExpedition],
+  filter: [MANUAL_LINKS.juicedBreach, MANUAL_LINKS.delirium, MANUAL_LINKS.juicedTablets, MANUAL_LINKS.expeditionTabletFarming],
+  regex: [MANUAL_LINKS.nukeZoneExpedition, MANUAL_LINKS.expeditionTabletFarming, MANUAL_LINKS.juicedTablets, MANUAL_LINKS.sekhemas, MANUAL_LINKS.juicedExpedition],
   spectres: [MANUAL_LINKS.minionCraft, MANUAL_LINKS.pinnacleBosser, MANUAL_LINKS.ritual],
   spirit: [MANUAL_LINKS.pinnacleBosser, MANUAL_LINKS.radianceShaman, MANUAL_LINKS.metaMapper, MANUAL_LINKS.minionCraft],
   war: [MANUAL_LINKS.castleHopping, MANUAL_LINKS.conquerorsBlog, MANUAL_LINKS.corruptedNexus, MANUAL_LINKS.citadelRush],
