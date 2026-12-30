@@ -759,3 +759,121 @@ Item Level: 82`);
     expect(allowed.result.status).toBe("ok");
   });
 });
+
+describe("Real-world calibration rules (Forgemark/Bloodmark fracture traps & Bloodvial eligibility)", () => {
+  it("rc-02: blocks Reforge at Varric's Reforging Bench for fractured Forgemarked modifier due to fractured immutability", () => {
+    const itemText = `Item Class: One Hand Swords
+Rarity: Rare
+Iron Bane
+Rune Sword
+--------
+Item Level: 82
+--------
++5 to Level of all Melee Skills
+Forgemarked modifier (fractured)
++28% to Fire Resistance`;
+    const out = runCraftValidate({ item_text: itemText, steps: ["Reforge at Varric's Reforging Bench"] });
+    expect(out.verdict).toBe("invalid");
+    expect(out.blocked).toHaveLength(1);
+    const reason = out.blocked[0]!.reasons.join(" ");
+    expect(reason).toMatch(/fractured immutability/i);
+    expect(reason).toMatch(/forgemark/i);
+    expect(reason).toMatch(/cannot be unveiled/i);
+    expect(reason).not.toMatch(/requires at least one Forgemark or Bloodvial applied/i);
+    expect(out.steps[0]!.rules_applied.some((r) => r.id === "forgemark.fractured_locked")).toBe(true);
+    expect(checkPoe2Copy(reason)).toEqual({ ok: true, issues: [] });
+  });
+
+  it("rc-05: blocks Reforge at Varric's Reforging Bench for fractured unrevealed Bloodmark due to fractured immutability", () => {
+    const itemText = `Item Class: Bows
+Rarity: Rare
+Blood Fang
+Warmonger Bow
+--------
+Item Level: 82
+--------
+160% increased Physical Damage
+Unrevealed Bloodmark (fractured)
++30% to Cold Resistance`;
+    const out = runCraftValidate({ item_text: itemText, steps: ["Reforge at Varric's Reforging Bench"] });
+    expect(out.verdict).toBe("invalid");
+    expect(out.blocked).toHaveLength(1);
+    const reason = out.blocked[0]!.reasons.join(" ");
+    expect(reason).toMatch(/fractured immutability/i);
+    expect(reason).toMatch(/bloodmark/i);
+    expect(reason).toMatch(/permanently locked/i);
+    expect(reason).not.toMatch(/requires at least one Forgemark or Bloodvial applied/i);
+    expect(out.steps[0]!.rules_applied.some((r) => r.id === "forgemark.fractured_locked")).toBe(true);
+    expect(checkPoe2Copy(reason)).toEqual({ ok: true, issues: [] });
+  });
+
+  it("rc-01 sceptre: rejects Bloodvial of Komaki on Sceptres (catalog-driven eligibility)", () => {
+    const itemText = `Item Class: Sceptres
+Rarity: Rare
+Ash Wand
+Rattling Sceptre
+--------
+Item Level: 82
+--------
++3 to Level of all Minion Skills
++25% to Fire Resistance`;
+    const out = runCraftValidate({ item_text: itemText, steps: ["Bloodvial of Komaki"] });
+    expect(out.verdict).toBe("invalid");
+    expect(out.blocked).toHaveLength(1);
+    const reason = out.blocked[0]!.reasons.join(" ");
+    expect(reason).toMatch(/Bloodvial of Komaki cannot be used on Sceptres/i);
+    expect(reason).toMatch(/ineligible/i);
+    expect(checkPoe2Copy(reason)).toEqual({ ok: true, issues: [] });
+
+    // Also blocks when itemClass is omitted and resolved from baseType
+    const baseOnly = validateCraftStep(
+      {
+        itemClass: "",
+        baseType: "Rattling Sceptre",
+        ilvl: 82,
+        rarity: "rare",
+        mods: [
+          { text: "+3 to Level of all Minion Skills", side: "prefix" },
+          { text: "+25% to Fire Resistance", side: "suffix" },
+        ],
+      },
+      { action: "Bloodvial of Komaki" },
+    );
+    expect(baseOnly.result.status).toBe("blocked");
+    expect(baseOnly.result.reasons.join(" ")).toMatch(/Sceptres/i);
+
+    // Other weapon classes remain eligible for Bloodvial of Komaki
+    const sword = validateCraftStep(
+      {
+        itemClass: "One Hand Swords",
+        baseType: "Rune Sword",
+        ilvl: 82,
+        rarity: "rare",
+        mods: [
+          { text: "120% increased Physical Damage", side: "prefix" },
+          { text: "+25% to Fire Resistance", side: "suffix" },
+        ],
+      },
+      { action: "Bloodvial of Komaki" },
+    );
+    expect(sword.result.status).toBe("ok");
+  });
+
+  it("rc-01 annulment: warns high-severity that Orb of Annulment can remove an unfractured Bloodvial/Forgemark modifier", () => {
+    const itemText = `Item Class: One Hand Swords
+Rarity: Magic
+Cruel Rune Sword of Bloodforging
+--------
+Item Level: 82
+--------
+120% increased Physical Damage
+Bloodvial of Komaki (forgemarked suffix)`;
+    const out = runCraftValidate({ item_text: itemText, steps: ["Orb of Annulment"] });
+    expect(out.verdict).toBe("valid");
+    const highRisk = out.risks.find((r) => r.severity === "high" && /Bloodvial\/Forgemark/i.test(r.text));
+    expect(highRisk).toBeDefined();
+    expect(highRisk!.text).toMatch(/NOT immune to annulment/i);
+    expect(highRisk!.text).toMatch(/50% chance/i);
+    expect(checkPoe2Copy(highRisk!.text)).toEqual({ ok: true, issues: [] });
+  });
+});

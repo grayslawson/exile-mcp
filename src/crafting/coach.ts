@@ -8,7 +8,7 @@ import {
 import { adviseMidCraft } from "./midcraft.js";
 import { computeCraftOdds, type CraftOddsResultWithDetails } from "./odds.js";
 import { parsePoe2Item } from "./parser.js";
-import { itemStateFromText, validateCraftStep, type StepRisk } from "./validate.js";
+import { FORGEMARK_OR_BLOODMARK_MOD_RE, itemStateFromText, validateCraftStep, type StepRisk } from "./validate.js";
 
 export interface CraftCoachInput {
   itemText: string;
@@ -181,6 +181,22 @@ export function runCraftCoach(input: CraftCoachInput): CraftCoachResult {
         })
       : undefined;
 
+  const unfracturedMarks = state.mods.filter((m) => !m.fractured && FORGEMARK_OR_BLOODMARK_MOD_RE.test(m.text));
+  const fracturedMarks = state.mods.filter((m) => m.fractured && FORGEMARK_OR_BLOODMARK_MOD_RE.test(m.text));
+  const notes = [...(advice.strategic_notes ?? [])];
+  if (unfracturedMarks.length > 0) {
+    const markNames = unfracturedMarks.map((m) => `"${m.text}"`).join(", ");
+    notes.push(
+      `WARNING: ${markNames} is NOT immune to Orb of Annulment — Orb of Annulment can hit and remove the Bloodvial/Forgemark modifier itself.`,
+    );
+  }
+  if (fracturedMarks.length > 0) {
+    const markNames = fracturedMarks.map((m) => `"${m.text}"`).join(", ");
+    notes.push(
+      `WARNING: ${markNames} is Fractured (permanently locked due to fractured immutability) and cannot be unveiled, revealed, or processed at Varric's Reforging Bench.`,
+    );
+  }
+
   return {
     item: { baseType: parsed.baseType, itemClass: parsed.itemClass ?? "", rarity: parsed.rarity, ilvl: parsed.ilvl },
     polarity: "Sinistral = prefix, Dextral = suffix",
@@ -192,7 +208,7 @@ export function runCraftCoach(input: CraftCoachInput): CraftCoachResult {
     alternatives,
     blocked_alternatives: blocked,
     odds,
-    notes: advice.strategic_notes ?? [],
+    notes,
     ex_per_div: exPerDiv,
     ex_per_div_source: exPerDivSource,
     ...(branchingGuide ? { branching_guide: branchingGuide } : {}),

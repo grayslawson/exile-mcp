@@ -565,6 +565,9 @@ function findForgemark(text: string): ForgemarkSpec | null {
   );
 }
 
+/** Matches staged/unveiled Forgemark, Bloodmark, or Bloodvial modifier lines on an item. */
+export const FORGEMARK_OR_BLOODMARK_MOD_RE = /\b(?:forgemark(?:ed)?|bloodmark(?:ed)?|bloodvial(?:\s+of\s+\w+)?)\b/i;
+
 function findBloodvial(text: string): BloodvialSpec | null {
   const t = text.toLowerCase();
   return (
@@ -1217,7 +1220,17 @@ export function validateCraftStep(
       block(`${forgemark.name} cannot be used on ${item.itemClass}.`);
     }
   }
-  if (bloodvial && canon && !bloodvial.allowedClasses.includes(canon)) block(`${bloodvial.name} cannot be used on ${item.itemClass}.`);
+  if (bloodvial) {
+    const bvClass = item.itemClass?.trim() || (item.baseType?.trim() ? resolveBundledModPool(item.baseType)?.itemClass ?? "" : "");
+    const bvCanon = normalizeEssenceItemClass(bvClass);
+    if (bvCanon && !bloodvial.allowedClasses.includes(bvCanon)) {
+      const sceptreNote =
+        bvCanon === "Sceptres"
+          ? " (Sceptres are ineligible — they have no Bloodforged suffix pool for Bloodvial of Komaki in PoE 2 1.0)"
+          : "";
+      block(`${bloodvial.name} cannot be used on ${item.itemClass || bvClass}${sceptreNote}.`);
+    }
+  }
 
   // Omen validation
   let omenSide: AffixSide | undefined;
@@ -1655,7 +1668,16 @@ export function validateCraftStep(
       }
     } else {
       const o = omens.find((x) => x?.kind === "annul");
+      const annulCands = candidates(resolvedItem, o?.side);
+      const vulnerableMarks = annulCands.filter((m) => FORGEMARK_OR_BLOODMARK_MOD_RE.test(m.text));
       removeRandom(o?.side, o ? `${step.action}` : "Orb of Annulment");
+      if (!isBlocked() && vulnerableMarks.length > 0) {
+        const names = vulnerableMarks.map((m) => `'${m.text}'`).join(", ");
+        warn(
+          `Orb of Annulment can hit and remove the Bloodvial/Forgemark modifier itself (${names}, ${pct(vulnerableMarks.length / annulCands.length)} chance) — Forgemarks and Bloodvials are NOT immune to annulment.`,
+          "high",
+        );
+      }
     }
   } else if (k === "orb:chaos") {
     const w = omens.find((x) => x?.kind === "whittling");
@@ -1976,6 +1998,25 @@ export function validateCraftStep(
 
     if (resolvedItem.reforgedOnce) {
       block("Item has already been reforged at Varric's Reforging Bench (max 1 Reforge per item); no further Forgemarks, Bloodvials, or Reforges can be applied.");
+    }
+
+    const fracturedMarkMods = fracturedMods.filter((m) => FORGEMARK_OR_BLOODMARK_MOD_RE.test(m.text));
+    if (!isBlocked() && fracturedMarkMods.length > 0) {
+      const hasBloodmark = fracturedMarkMods.some((m) => /\bbloodmark(?:ed)?|bloodvial\b/i.test(m.text));
+      const hasForgemarkMod = fracturedMarkMods.some((m) => /\bforgemark(?:ed)?\b/i.test(m.text));
+      const markLabel =
+        hasBloodmark && hasForgemarkMod ? "Forgemark/Bloodmark" : hasBloodmark ? "Bloodmark" : "Forgemark";
+      const modDesc = fracturedMarkMods.map((m) => `'${m.text}'`).join(", ");
+      out.rules_applied.push({
+        id: "forgemark.fractured_locked",
+        effect:
+          "Fractured Forgemark and Bloodmark modifiers are permanently locked (fractured immutability) and cannot be unveiled, revealed, or processed at Varric's Reforging Bench.",
+        verified: true,
+        source: "exile-mcp built-in (PoE2 1.0.0 fractured immutability)",
+      });
+      block(
+        `Blocked due to fractured immutability: ${markLabel} modifier ${modDesc} is Fractured (permanently locked) and cannot be unveiled, revealed, or processed at Varric's Reforging Bench.`,
+      );
     }
 
     if (!isBlocked() && isUpgrading) {
