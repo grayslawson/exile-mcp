@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { importBuild, type ImportOptions } from "../character/import.js";
+import { loadBasesPack10 } from "../data/gamedata.js";
 import {
   extractBuildDps,
   parsePobBuild,
@@ -338,14 +339,40 @@ export interface PeerSlotSocketBoundRune {
   peer_share_pct: number;
 }
 
+export interface PeerSlotEnchantConsensus {
+  template: string;
+  peer_count: number;
+  peer_total: number;
+  peer_share_pct: number;
+  your_has_enchant: boolean;
+  corrupted_share_pct: number;
+}
+
+export type DefenceBaseArchetype =
+  | "armour"
+  | "evasion"
+  | "es"
+  | "armour_evasion"
+  | "armour_es"
+  | "evasion_es"
+  | "tri_defence";
+
+export interface PeerSlotBaseDefenceConsensus {
+  archetype: DefenceBaseArchetype;
+  peer_count: number;
+  peer_share_pct: number;
+}
+
 export interface GearSlotConsensus {
   slot: string;
   your_items: YourSlotItemSummary[];
   top_items: PeerSlotItemConsensus[];
   dominant_mod_themes: PeerSlotModThemeConsensus[];
   top_mods?: PeerSlotModConsensus[];
+  top_enchants?: PeerSlotEnchantConsensus[];
   top_runes?: PeerSlotRuneConsensus[];
   peer_socket_bound_runes?: PeerSlotSocketBoundRune[];
+  peer_base_defences?: PeerSlotBaseDefenceConsensus[];
 }
 
 export interface PrioritizedActionItem {
@@ -1434,7 +1461,10 @@ interface NormalizedSlotItem {
   name: string;
   base: string;
   rarity: string;
+  corrupted: boolean;
   modLines: string[];
+  enchantLines: string[];
+  baseDefenceArchetype: DefenceBaseArchetype | null;
   runes: string[];
   socketBoundRunes: string[];
   replaceableSockets?: number;
@@ -1453,15 +1483,127 @@ function mapRawSlotToCanonical(slot: string): string | null {
 }
 
 const NON_MOD_METADATA_RE =
-  /^(?:(?:Sockets|Item Level|Quality|Variant|Rarity|Unique ID|Armour|Evasion|Energy Shield|Physical Damage|Elemental Damage|Chaos Damage|Critical Hit Chance|Attacks per Second|Implicits|Rune|Item Class|LevelReq|Crafted|Catalyst|CatalystQuality|Chance to Block|Weapon Range|Reload Time|Talisman Tier|Spirit|Influence|Note|Prefix|Suffix):|Requires\b|Selected\s|Has Alt Variant\b|(?:Corrupted|Mirrored|Unidentified|Fractured Item|Synthesised Item|Split|Desecrated)$)/i;
+  /^(?:(?:Sockets|Item Level|Quality|Variant|Rarity|Unique ID|Armour|Evasion|Energy Shield|Physical Damage|Elemental Damage|Chaos Damage|Critical Hit Chance|Attacks per Second|Implicits|Rune|Item Class|LevelReq|Crafted|Catalyst|CatalystQuality|Chance to Block|Weapon Range|Reload Time|Talisman Tier|Spirit|Influence|Note|Prefix|Suffix):|Requires\b|Selected\s|Has Alt Variant\b|(?:Corrupted|Twice Corrupted|Mirrored|Unidentified|Fractured Item|Synthesised Item|Split|Desecrated)$)/i;
 
 const MOD_NUMBER_OR_RANGE_RE = /\(\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*\)|(\d+(?:\.\d+)?)/g;
 
 const TOP_MODS_CAP_PER_SLOT = 12;
+const TOP_ENCHANTS_CAP_PER_SLOT = 6;
 const TOP_RUNES_CAP_PER_SLOT = 6;
 
+const ENCHANT_TAG_RE = /\{enchant\}/i;
+const RUNE_ENCHANT_TAG_RE = /\{rune\}|\(rune\)\s*$/i;
+const CORRUPTED_RAW_LINE_RE = /^(?:Twice\s+)?Corrupted$/im;
+const ARMOUR_DEFENCE_SLOTS = new Set([
+  "Helmet",
+  "Body Armour",
+  "Gloves",
+  "Boots",
+  "Weapon 2",
+  "Weapon 2 Swap",
+]);
+
+const HIGH_IMPACT_ENCHANT_RE =
+  /\b(?:maximum\s+(?:frenzy|power|endurance)\s+charges?|to\s+level\s+of\b.*\bskills?|critical\s+(?:hit\s+chance|damage\s+bonus|strike\s+multiplier)|(?:attack|cast|movement)\s+speed|to\s+maximum\s+(?:fire|cold|lightning|chaos|all\s+elemental)\s+resistance|additional\s+(?:arrow|projectile)|to\s+spirit|penetrates?|damage\s+as\s+extra|extra\s+(?:fire|cold|lightning|chaos|physical)\s+damage|reservation\s+efficiency|cooldown\s+recovery)\b/i;
+
 function stripPobModTags(line: string): string {
-  return line.replace(/\{[^}]*\}/g, " ").replace(/\s+/g, " ").trim();
+  return line.replace(/<ModRange\b[^>]*\/?>/gi, "").replace(/\{[^}]*\}/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function classifyDefenceArchetype(armour: number, evasion: number, es: number): DefenceBaseArchetype | null {
+  const hasA = armour > 0;
+  const hasE = evasion > 0;
+  const hasS = es > 0;
+  if (hasA && hasE && hasS) return "tri_defence";
+  if (hasA && hasE) return "armour_evasion";
+  if (hasA && hasS) return "armour_es";
+  if (hasE && hasS) return "evasion_es";
+  if (hasA) return "armour";
+  if (hasE) return "evasion";
+  if (hasS) return "es";
+  return null;
+}
+
+function resolveBaseDefenceArchetype(
+  item: Pick<PobItemSlot, "base" | "raw">,
+  dataPath?: string,
+): DefenceBaseArchetype | null {
+  const baseName = item.base?.trim() ?? "";
+  if (baseName) {
+    try {
+      const entry = loadBasesPack10(dataPath).bases[baseName];
+      if (entry?.armour) {
+        const arch = classifyDefenceArchetype(
+          entry.armour.Armour ?? 0,
+          entry.armour.Evasion ?? 0,
+          entry.armour.EnergyShield ?? 0,
+        );
+        if (arch) return arch;
+      }
+    } catch {
+      // Fall back to raw header lines when bases pack is unavailable.
+    }
+  }
+  const raw = item.raw ?? "";
+  if (raw) {
+    const arm = Number(raw.match(/^Armour:\s*(\d+)/im)?.[1] ?? 0);
+    const eva = Number(raw.match(/^Evasion(?:\s+Rating)?:\s*(\d+)/im)?.[1] ?? 0);
+    const es = Number(raw.match(/^Energy Shield:\s*(\d+)/im)?.[1] ?? 0);
+    return classifyDefenceArchetype(arm, eva, es);
+  }
+  return null;
+}
+
+function extractNonRuneEnchants(
+  item: Pick<
+    PobItemSlot,
+    "raw" | "implicits" | "explicits" | "fracturedMods" | "craftedMods" | "desecratedMods" | "customMods"
+  >,
+  bondedActive: boolean,
+): { enchantLines: string[]; enchantKeys: Set<string>; suppressedBondedCount: number } {
+  const candidateLines: string[] = [];
+  if (item.raw) {
+    for (const rawLine of item.raw.split(/\r?\n/)) {
+      candidateLines.push(rawLine);
+    }
+  }
+  for (const line of [
+    ...(item.implicits ?? []),
+    ...(item.explicits ?? []),
+    ...(item.fracturedMods ?? []),
+    ...(item.craftedMods ?? []),
+    ...(item.desecratedMods ?? []),
+    ...(item.customMods ?? []),
+  ]) {
+    candidateLines.push(line);
+  }
+
+  const enchantLines: string[] = [];
+  const enchantKeys = new Set<string>();
+  let suppressedBondedCount = 0;
+
+  for (const rawLine of candidateLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    if (!ENCHANT_TAG_RE.test(trimmed)) continue;
+    if (RUNE_ENCHANT_TAG_RE.test(trimmed)) continue;
+    const stripped = stripPobModTags(trimmed);
+    if (!stripped || NON_MOD_METADATA_RE.test(stripped)) continue;
+    if (!bondedActive && (isBondedModLine(trimmed) || isBondedModLine(stripped))) {
+      suppressedBondedCount++;
+      continue;
+    }
+    const key = stripped.toLowerCase();
+    if (enchantKeys.has(key)) continue;
+    enchantKeys.add(key);
+    enchantLines.push(stripped);
+  }
+
+  return { enchantLines, enchantKeys, suppressedBondedCount };
+}
+
+function isItemCorrupted(item: Pick<PobItemSlot, "corrupted" | "raw">): boolean {
+  return Boolean(item.corrupted || (item.raw && CORRUPTED_RAW_LINE_RE.test(item.raw)));
 }
 
 function normalizeModForConsensus(rawLine: string): { template: string; value?: number } | null {
@@ -1499,15 +1641,24 @@ function collectModLines(
     "implicits" | "explicits" | "fracturedMods" | "craftedMods" | "desecratedMods" | "customMods"
   >,
   bondedActive: boolean,
+  excludeEnchantKeys?: ReadonlySet<string>,
 ): { lines: string[]; suppressedBondedCount: number } {
-  const rawLines = [
-    ...(item.implicits ?? []),
+  const implicits = (item.implicits ?? []).filter((line) => {
+    if (!excludeEnchantKeys || excludeEnchantKeys.size === 0) return true;
+    const stripped = stripPobModTags(line).toLowerCase();
+    return !excludeEnchantKeys.has(stripped);
+  });
+  const nonImplicitLines = [
     ...(item.explicits ?? []),
     ...(item.fracturedMods ?? []),
     ...(item.craftedMods ?? []),
     ...(item.desecratedMods ?? []),
     ...(item.customMods ?? []),
-  ];
+  ].filter((line) => {
+    if (!ENCHANT_TAG_RE.test(line) || RUNE_ENCHANT_TAG_RE.test(line)) return true;
+    return false;
+  });
+  const rawLines = [...implicits, ...nonImplicitLines];
   const seen = new Set<string>();
   const lines: string[] = [];
   let suppressedBondedCount = 0;
@@ -1557,37 +1708,52 @@ function extractItemsByCanonicalSlot(
   for (const item of build.items) {
     const canonical = mapRawSlotToCanonical(item.slot);
     if (!canonical) continue;
-    const mods = collectModLines(item, bondedActive);
-    suppressedBondedCount += mods.suppressedBondedCount;
+    const enchants = extractNonRuneEnchants(item, bondedActive);
+    const mods = collectModLines(item, bondedActive, enchants.enchantKeys);
+    suppressedBondedCount += enchants.suppressedBondedCount + mods.suppressedBondedCount;
     const bound = detectSocketBoundRunesOnItem(item, dataPath);
+    const baseDefenceArchetype = ARMOUR_DEFENCE_SLOTS.has(canonical)
+      ? resolveBaseDefenceArchetype(item, dataPath)
+      : null;
     pushItem(canonical, {
       name: item.name,
       base: item.base,
       rarity: item.rarity,
+      corrupted: isItemCorrupted(item),
       modLines: mods.lines,
+      enchantLines: enchants.enchantLines,
+      baseDefenceArchetype,
       runes: item.runes ?? [],
       socketBoundRunes: bound.locked_runes,
       ...(bound.locked_socket_count > 0 || (item.sockets ?? 0) > 0
         ? { replaceableSockets: bound.replaceable_sockets }
         : {}),
-      suppressedBondedCount: mods.suppressedBondedCount,
+      suppressedBondedCount: enchants.suppressedBondedCount + mods.suppressedBondedCount,
     });
   }
 
   for (const jewel of build.jewels ?? ([] as PobJewelSlot[])) {
+    const enchants = extractNonRuneEnchants(
+      { raw: jewel.raw, implicits: jewel.implicits, explicits: jewel.explicits },
+      bondedActive,
+    );
     const mods = collectModLines(
       { implicits: jewel.implicits, explicits: jewel.explicits },
       bondedActive,
+      enchants.enchantKeys,
     );
-    suppressedBondedCount += mods.suppressedBondedCount;
+    suppressedBondedCount += enchants.suppressedBondedCount + mods.suppressedBondedCount;
     pushItem("Jewels", {
       name: jewel.name,
       base: jewel.base,
       rarity: jewel.rarity,
+      corrupted: jewel.corrupted || (Boolean(jewel.raw) && CORRUPTED_RAW_LINE_RE.test(jewel.raw)),
       modLines: mods.lines,
+      enchantLines: enchants.enchantLines,
+      baseDefenceArchetype: null,
       runes: [],
       socketBoundRunes: [],
-      suppressedBondedCount: mods.suppressedBondedCount,
+      suppressedBondedCount: enchants.suppressedBondedCount + mods.suppressedBondedCount,
     });
   }
 
@@ -1623,12 +1789,17 @@ function computeGearConsensus(
     const mySlotItems = myExtracted.bySlot.get(slot) ?? [];
     const yourThemes = new Set<string>();
     const yourNormalizedMods = new Set<string>();
+    const yourNormalizedEnchants = new Set<string>();
     const your_items: YourSlotItemSummary[] = mySlotItems.map((it) => {
       const mod_themes = extractModThemesForItem(it);
       for (const t of mod_themes) yourThemes.add(t);
       for (const line of it.modLines) {
         const norm = normalizeModForConsensus(line);
         if (norm) yourNormalizedMods.add(normalizeKey(norm.template));
+      }
+      for (const line of it.enchantLines) {
+        const norm = normalizeModForConsensus(line);
+        if (norm) yourNormalizedEnchants.add(normalizeKey(norm.template));
       }
       return {
         name: it.name,
@@ -1650,8 +1821,13 @@ function computeGearConsensus(
       string,
       { template: string; peers: Set<string>; peerValues: Map<string, number> }
     >();
+    const enchantPeerMap = new Map<
+      string,
+      { template: string; peers: Set<string>; corruptedPeers: Set<string> }
+    >();
     const runePeerMap = new Map<string, { rune: string; peers: Set<string> }>();
     const boundRunePeerSets = new Map<string, Set<string>>();
+    const baseDefencePeerSets = new Map<DefenceBaseArchetype, Set<string>>();
 
     for (const p of peerExtracted) {
       const items = p.bySlot.get(slot) ?? [];
@@ -1688,6 +1864,28 @@ function computeGearConsensus(
           if (norm.value !== undefined && !entry.peerValues.has(p.label)) {
             entry.peerValues.set(p.label, norm.value);
           }
+        }
+
+        for (const line of it.enchantLines) {
+          const norm = normalizeModForConsensus(line);
+          if (!norm) continue;
+          const key = normalizeKey(norm.template);
+          let entry = enchantPeerMap.get(key);
+          if (!entry) {
+            entry = { template: norm.template, peers: new Set(), corruptedPeers: new Set() };
+            enchantPeerMap.set(key, entry);
+          }
+          entry.peers.add(p.label);
+          if (it.corrupted) entry.corruptedPeers.add(p.label);
+        }
+
+        if (it.baseDefenceArchetype) {
+          let set = baseDefencePeerSets.get(it.baseDefenceArchetype);
+          if (!set) {
+            set = new Set();
+            baseDefencePeerSets.set(it.baseDefenceArchetype, set);
+          }
+          set.add(p.label);
         }
 
         for (const rawRune of it.runes) {
@@ -1756,6 +1954,18 @@ function computeGearConsensus(
       .sort((a, b) => b.peer_count - a.peer_count || a.template.localeCompare(b.template))
       .slice(0, TOP_MODS_CAP_PER_SLOT);
 
+    const top_enchants: PeerSlotEnchantConsensus[] = [...enchantPeerMap.entries()]
+      .map(([key, entry]) => ({
+        template: entry.template,
+        peer_count: entry.peers.size,
+        peer_total: peerTotal,
+        peer_share_pct: pctShare(entry.peers.size, peerTotal),
+        your_has_enchant: yourNormalizedEnchants.has(key),
+        corrupted_share_pct: pctShare(entry.corruptedPeers.size, entry.peers.size),
+      }))
+      .sort((a, b) => b.peer_count - a.peer_count || a.template.localeCompare(b.template))
+      .slice(0, TOP_ENCHANTS_CAP_PER_SLOT);
+
     const top_runes: PeerSlotRuneConsensus[] = [...runePeerMap.values()]
       .map((entry) => ({
         rune: entry.rune,
@@ -1774,14 +1984,24 @@ function computeGearConsensus(
       }))
       .sort((a, b) => b.peer_share_pct - a.peer_share_pct || a.rune.localeCompare(b.rune));
 
+    const peer_base_defences: PeerSlotBaseDefenceConsensus[] = [...baseDefencePeerSets.entries()]
+      .map(([archetype, set]) => ({
+        archetype,
+        peer_count: set.size,
+        peer_share_pct: pctShare(set.size, peerTotal),
+      }))
+      .sort((a, b) => b.peer_count - a.peer_count || a.archetype.localeCompare(b.archetype));
+
     gear_consensus.push({
       slot,
       your_items,
       top_items,
       dominant_mod_themes,
       ...(top_mods.length > 0 ? { top_mods } : {}),
+      ...(top_enchants.length > 0 ? { top_enchants } : {}),
       ...(top_runes.length > 0 ? { top_runes } : {}),
       ...(peer_socket_bound_runes.length > 0 ? { peer_socket_bound_runes } : {}),
+      ...(peer_base_defences.length > 0 ? { peer_base_defences } : {}),
     });
   }
 
@@ -2065,7 +2285,27 @@ function buildPrioritizedPlan(
     });
   }
 
-  // 8. Gear consensus gaps (high-consensus uniques or missing dominant mod themes)
+  // 8. Gear consensus gaps (high-impact non-rune enchants first, then uniques / dominant mod themes)
+  for (const slotEntry of gear) {
+    for (const ench of slotEntry.top_enchants ?? []) {
+      if (ench.your_has_enchant) continue;
+      if (ench.peer_share_pct < 20) continue;
+      if (ench.peer_total >= 3 && ench.peer_count < 2) continue;
+      if (!HIGH_IMPACT_ENCHANT_RE.test(ench.template)) continue;
+      const isChargeOrLevel = /charges?|to\s+level\s+of\b/i.test(ench.template);
+      const priority: PrioritizedActionItem["priority"] =
+        ench.peer_share_pct >= 40 || (isChargeOrLevel && ench.peer_share_pct >= 25)
+          ? "high"
+          : "medium";
+      plan.push({
+        priority,
+        category: "gear",
+        summary: `Do NOT filter out corrupted: true when searching ${slotEntry.slot} (${ench.peer_share_pct}% of peers have "${ench.template}" enchant)`,
+        details: `${ench.peer_count}/${ench.peer_total} peers (${ench.peer_share_pct}%) carry the non-rune enchant "${ench.template}" in ${slotEntry.slot} (${ench.corrupted_share_pct}% corrupted) and you lack it. Do NOT exclude corrupted: true when searching Trade2 for ${slotEntry.slot} — corruption enchants cannot be added after purchase.`,
+      });
+    }
+  }
+
   let gearActions = 0;
   for (const slotEntry of gear) {
     if (gearActions >= 4) break;

@@ -1493,3 +1493,277 @@ describe("Peer diff: top_mods, top_runes & expanded mod themes", () => {
     ]);
   });
 });
+
+describe("Peer diff: top_enchants, corrupted-search warnings & peer_base_defences", () => {
+  it("extracts non-rune {enchant} lines separately from rune enchants/explicits and warns not to filter out corrupted: true", () => {
+    const myBuild = makeParsedBuild({
+      items: [
+        {
+          slot: "Gloves",
+          name: "My Gloves",
+          base: "Commander Gauntlets",
+          rarity: "rare",
+          raw: [
+            "Rarity: RARE",
+            "My Gloves",
+            "Commander Gauntlets",
+            "Implicits: 1",
+            "{enchant}{rune}8% increased Attack Speed",
+            "+90 to maximum Life",
+          ].join("\n"),
+          implicits: ["8% increased Attack Speed"],
+          explicits: ["+90 to maximum Life"],
+          runes: ["Idol of Sirrius"],
+          isSwap: false,
+        },
+        {
+          slot: "Helmet",
+          name: "My Helm",
+          base: "Vaal Greaves",
+          rarity: "rare",
+          raw: [
+            "Rarity: RARE",
+            "My Helm",
+            "Vaal Greaves",
+            "Implicits: 1",
+            "{enchant}+1% to Maximum Fire Resistance",
+            "+80 to maximum Life",
+            "Corrupted",
+          ].join("\n"),
+          corrupted: true,
+          implicits: ["+1% to Maximum Fire Resistance"],
+          explicits: ["+80 to maximum Life"],
+          isSwap: false,
+        },
+      ],
+    });
+
+    const mkGlovesPeer = (label: string, enchantLine: string | null, corrupted: boolean) => ({
+      label,
+      build: {
+        ...makePeerSandblastBuild({ ...BASE_PEER_OPTS }),
+        items: [
+          {
+            slot: "Gloves",
+            name: `${label} Gloves`,
+            base: "Commander Gauntlets",
+            rarity: "rare",
+            corrupted,
+            raw: [
+              "Rarity: RARE",
+              `${label} Gloves`,
+              "Commander Gauntlets",
+              `Implicits: ${enchantLine ? 2 : 1}`,
+              ...(enchantLine ? [enchantLine] : []),
+              "{enchant}{rune}8% increased Attack Speed",
+              "+100 to maximum Life",
+              ...(corrupted ? ["Corrupted"] : []),
+            ].join("\n"),
+            implicits: [
+              ...(enchantLine ? [enchantLine.replace(/\{[^}]*\}/g, "")] : []),
+              "8% increased Attack Speed",
+            ],
+            explicits: ["+100 to maximum Life"],
+            runes: ["Idol of Sirrius"],
+            isSwap: false,
+          },
+          {
+            slot: "Helmet",
+            name: `${label} Helm`,
+            base: "Vaal Greaves",
+            rarity: "rare",
+            corrupted: true,
+            raw: [
+              "Rarity: RARE",
+              `${label} Helm`,
+              "Vaal Greaves",
+              "Implicits: 1",
+              "{enchant}+2% to Maximum Fire Resistance",
+              "+80 to maximum Life",
+              "Corrupted",
+            ].join("\n"),
+            implicits: ["+2% to Maximum Fire Resistance"],
+            explicits: ["+80 to maximum Life"],
+            isSwap: false,
+          },
+        ],
+      },
+    });
+
+    const peers = [
+      mkGlovesPeer("P1", "{enchant}+2 to Maximum Frenzy Charges", true),
+      mkGlovesPeer("P2", "{enchant}+1 to Maximum Frenzy Charges", true),
+      mkGlovesPeer("P3", "{enchant}+1% to Maximum Cold Resistance", false),
+      mkGlovesPeer("P4", null, false),
+      mkGlovesPeer("P5", null, false),
+    ];
+
+    const res = diffParsedBuildAgainstPeers(myBuild, peers);
+    const gloves = res.gear_consensus.find((g) => g.slot === "Gloves")!;
+    expect(gloves.top_enchants).toEqual([
+      {
+        template: "+# to Maximum Frenzy Charges",
+        peer_count: 2,
+        peer_total: 5,
+        peer_share_pct: 40,
+        your_has_enchant: false,
+        corrupted_share_pct: 100,
+      },
+      {
+        template: "+#% to Maximum Cold Resistance",
+        peer_count: 1,
+        peer_total: 5,
+        peer_share_pct: 20,
+        your_has_enchant: false,
+        corrupted_share_pct: 0,
+      },
+    ]);
+
+    // Non-rune enchant is NOT duplicated in top_mods, and rune enchant is NOT in top_enchants
+    expect(gloves.top_mods?.some((m) => /Maximum Frenzy Charges/i.test(m.template))).toBe(false);
+    expect(gloves.top_enchants?.some((e) => /Attack Speed/i.test(e.template))).toBe(false);
+
+    // Helmet: you already have +#% to Maximum Fire Resistance -> your_has_enchant: true, no plan warning
+    const helmet = res.gear_consensus.find((g) => g.slot === "Helmet")!;
+    expect(helmet.top_enchants).toEqual([
+      {
+        template: "+#% to Maximum Fire Resistance",
+        peer_count: 5,
+        peer_total: 5,
+        peer_share_pct: 100,
+        your_has_enchant: true,
+        corrupted_share_pct: 100,
+      },
+    ]);
+
+    // Belt with no enchants omits top_enchants
+    const belt = res.gear_consensus.find((g) => g.slot === "Belt")!;
+    expect(belt.top_enchants).toBeUndefined();
+
+    // Prioritized plan warns NOT to filter out corrupted: true for Frenzy Charge Gloves (2/5 = 40%),
+    // and does NOT warn for Cold Resistance (only 1/5 peers when peerTotal >= 3) or Helmet (already owned)
+    expect(
+      res.prioritized_plan.some(
+        (a) =>
+          a.category === "gear" &&
+          a.priority === "high" &&
+          /corrupted:\s*true/i.test(a.summary) &&
+          /Gloves/i.test(a.summary) &&
+          /Maximum Frenzy Charges/i.test(a.summary),
+      ),
+    ).toBe(true);
+    expect(res.prioritized_plan.some((a) => /Maximum Cold Resistance/i.test(a.summary))).toBe(false);
+    expect(res.prioritized_plan.some((a) => /corrupted:\s*true/i.test(a.summary) && /Helmet/i.test(a.summary))).toBe(
+      false,
+    );
+  });
+
+  it("caps top_enchants at 6 per slot and reports mixed corrupted_share_pct accurately", () => {
+    const myBuild = makeParsedBuild({ items: [] });
+    const enchLines = [
+      "{enchant}+1 to Strength",
+      "{enchant}+1 to Dexterity",
+      "{enchant}+1 to Intelligence",
+      "{enchant}+1 to Maximum Life",
+      "{enchant}+1 to Maximum Mana",
+      "{enchant}+1 to Armour",
+      "{enchant}+1 to Evasion",
+      "{enchant}+1 to Accuracy",
+    ];
+    const mkPeer = (label: string, lines: string[], corrupted: boolean) => ({
+      label,
+      build: {
+        ...makePeerSandblastBuild({ ...BASE_PEER_OPTS }),
+        items: [
+          {
+            slot: "Gloves",
+            name: label,
+            base: "Commander Gauntlets",
+            rarity: "rare",
+            corrupted,
+            raw: ["Rarity: RARE", label, "Commander Gauntlets", `Implicits: ${lines.length}`, ...lines].join("\n"),
+            implicits: [],
+            explicits: [],
+            isSwap: false,
+          },
+        ],
+      },
+    });
+    const res = diffParsedBuildAgainstPeers(myBuild, [
+      mkPeer("P1", enchLines, true),
+      mkPeer("P2", ["{enchant}+2 to Strength"], false),
+    ]);
+    const gloves = res.gear_consensus.find((g) => g.slot === "Gloves")!;
+    expect(gloves.top_enchants).toHaveLength(6);
+    expect(gloves.top_enchants![0]).toEqual({
+      template: "+# to Strength",
+      peer_count: 2,
+      peer_total: 2,
+      peer_share_pct: 100,
+      your_has_enchant: false,
+      corrupted_share_pct: 50,
+    });
+  });
+
+  it("computes peer_base_defences across armour and shield slots from bases-1.0.json and raw header fallback", () => {
+    const myBuild = makeParsedBuild({ items: [] });
+    const peers = [
+      {
+        label: "P1",
+        build: {
+          ...makePeerSandblastBuild({ ...BASE_PEER_OPTS }),
+          items: [
+            { slot: "Gloves", name: "G1", base: "Commander Gauntlets", rarity: "rare", raw: "", implicits: [], explicits: [], isSwap: false },
+            { slot: "Boots", name: "B1", base: "Vaal Greaves", rarity: "rare", raw: "", implicits: [], explicits: [], isSwap: false },
+            { slot: "Weapon 2", name: "Svalinn", base: "Crucible Tower Shield", rarity: "unique", raw: "", implicits: [], explicits: [], isSwap: false },
+            { slot: "Body Armour", name: "Custom Armour", base: "Mystery Plate", rarity: "rare", raw: "Rarity: RARE\nCustom Armour\nMystery Plate\nArmour: 600\nEnergy Shield: 200", implicits: [], explicits: [], isSwap: false },
+          ],
+        },
+      },
+      {
+        label: "P2",
+        build: {
+          ...makePeerSandblastBuild({ ...BASE_PEER_OPTS }),
+          items: [
+            { slot: "Gloves", name: "G2", base: "Commander Gauntlets", rarity: "rare", raw: "", implicits: [], explicits: [], isSwap: false },
+            { slot: "Boots", name: "B2", base: "Vaal Greaves", rarity: "rare", raw: "", implicits: [], explicits: [], isSwap: false },
+            { slot: "Weapon 2", name: "Blazon", base: "Blazon Crest Shield", rarity: "rare", raw: "", implicits: [], explicits: [], isSwap: false },
+            { slot: "Body Armour", name: "Robe", base: "Vile Robe", rarity: "rare", raw: "", implicits: [], explicits: [], isSwap: false },
+          ],
+        },
+      },
+      {
+        label: "P3",
+        build: {
+          ...makePeerSandblastBuild({ ...BASE_PEER_OPTS }),
+          items: [
+            { slot: "Gloves", name: "G3", base: "Grim Gloves", rarity: "rare", raw: "", implicits: [], explicits: [], isSwap: false },
+            { slot: "Boots", name: "B3", base: "Vaal Greaves", rarity: "rare", raw: "", implicits: [], explicits: [], isSwap: false },
+            { slot: "Weapon 2", name: "Svalinn", base: "Crucible Tower Shield", rarity: "unique", raw: "", implicits: [], explicits: [], isSwap: false },
+            { slot: "Body Armour", name: "Plate", base: "Ornate Plate", rarity: "rare", raw: "", implicits: [], explicits: [], isSwap: false },
+          ],
+        },
+      },
+    ];
+
+    const res = diffParsedBuildAgainstPeers(myBuild, peers);
+    expect(res.gear_consensus.find((g) => g.slot === "Gloves")!.peer_base_defences).toEqual([
+      { archetype: "armour_evasion", peer_count: 2, peer_share_pct: 66.7 },
+      { archetype: "es", peer_count: 1, peer_share_pct: 33.3 },
+    ]);
+    expect(res.gear_consensus.find((g) => g.slot === "Boots")!.peer_base_defences).toEqual([
+      { archetype: "armour", peer_count: 3, peer_share_pct: 100 },
+    ]);
+    expect(res.gear_consensus.find((g) => g.slot === "Weapon 2")!.peer_base_defences).toEqual([
+      { archetype: "armour", peer_count: 2, peer_share_pct: 66.7 },
+      { archetype: "armour_es", peer_count: 1, peer_share_pct: 33.3 },
+    ]);
+    expect(res.gear_consensus.find((g) => g.slot === "Body Armour")!.peer_base_defences).toEqual([
+      { archetype: "armour", peer_count: 1, peer_share_pct: 33.3 },
+      { archetype: "armour_es", peer_count: 1, peer_share_pct: 33.3 },
+      { archetype: "es", peer_count: 1, peer_share_pct: 33.3 },
+    ]);
+    // Non-armour slots omit peer_base_defences
+    expect(res.gear_consensus.find((g) => g.slot === "Ring 1")!.peer_base_defences).toBeUndefined();
+  });
+});
