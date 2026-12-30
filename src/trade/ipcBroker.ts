@@ -156,7 +156,9 @@ function probeUnixSocket(
     const timer = setTimeout(() => finish("unknown"), timeoutMs);
     socket.once("connect", () => finish("live"));
     socket.once("error", (err: NodeJS.ErrnoException) => {
-      if (err.code === "ECONNREFUSED" || err.code === "ENOENT") {
+      // On Linux, connect() to a non-socket file at socketPath yields ECONNREFUSED;
+      // on macOS/BSD (XNU unp_connect: vp->v_type != VSOCK), it yields ENOTSOCK.
+      if (err.code === "ECONNREFUSED" || err.code === "ENOENT" || err.code === "ENOTSOCK") {
         finish("stale");
       } else {
         finish("unknown");
