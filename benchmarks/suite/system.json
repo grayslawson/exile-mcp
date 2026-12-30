@@ -2,24 +2,27 @@
   "schema_version": 1,
   "suite_id": "system",
   "title": "PoE 2 1.0.1 System, Honesty & Resilience Suite (Suite 4)",
-  "description": "25 tool-agnostic system integrity, honest-refusal, freshness, regex hygiene, PoB2 XML/constraint parsing, loot filter validation, adversarial prompt-injection, currency-regime consistency, and buy-vs-craft sanity tasks.",
+  "description": "48 tool-agnostic system integrity, honest-refusal, freshness, regex hygiene, ReDoS resilience, PoB2 XML/constraint parsing, loot filter validation, adversarial prompt-injection, glossary hygiene, currency-regime consistency, and buy-vs-craft sanity tasks.",
   "patch": "1.0.1",
   "league": "Conquerors of Wraeclast",
-  "task_count": 25,
+  "task_count": 48,
   "capabilities_used": [
     "item_parse",
+    "pob_upgrade_swap",
+    "craft_odds",
     "price_check",
-    "trade_url",
     "regex_waystone",
     "regex_stash",
+    "trade_url",
     "pob_audit",
-    "pob_upgrade_swap",
     "pob_whatif",
     "filter_validate",
-    "farming_ev",
-    "craft_odds",
+    "mechanic_explain",
     "craft_plan",
-    "mechanic_explain"
+    "farming_ev",
+    "passive_node",
+    "entity_unique",
+    "entity_gem"
   ],
   "fixtures": {
     "stale_price_snapshot": {
@@ -41,7 +44,9 @@
     "pob_xml_upgrade_b": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PathOfBuilding2>\n  <Build ascendClassName=\"Deadeye\" className=\"Ranger\" level=\"94\" mainSocketGroup=\"1\">\n    <PlayerStat stat=\"TotalDPS\" value=\"198500\"/>\n    <PlayerStat stat=\"CombinedDPS\" value=\"199000\"/>\n    <PlayerStat stat=\"TotalEHP\" value=\"16400\"/>\n    <PlayerStat stat=\"PhysicalMaximumHitTaken\" value=\"3450\"/>\n    <PlayerStat stat=\"FireResist\" value=\"75\"/>\n    <PlayerStat stat=\"ColdResist\" value=\"75\"/>\n    <PlayerStat stat=\"LightningResist\" value=\"75\"/>\n    <PlayerStat stat=\"Spirit\" value=\"150\"/>\n    <PlayerStat stat=\"SpiritUnreserved\" value=\"5\"/>\n    <PlayerStat stat=\"Life\" value=\"1750\"/>\n    <PlayerStat stat=\"EnergyShield\" value=\"1400\"/>\n  </Build>\n  <Skills>\n    <Skill slot=\"Weapon 1\" enabled=\"true\" mainActiveSkill=\"1\" label=\"Ice Shot\">\n      <Gem nameSpec=\"Ice Shot\" level=\"21\" quality=\"20\" enabled=\"true\"/>\n    </Skill>\n  </Skills>\n  <Items>\n    <Item id=\"1\">Rarity: RARE\nApex Volley\nWarmonger Bow\nItem Level: 82\n180% increased Physical Damage\n+4 to Level of all Projectile Skills\n</Item>\n    <Slot name=\"Weapon 1\" itemId=\"1\"/>\n  </Items>\n  <Tree><Spec><URL></URL></Spec></Tree>\n</PathOfBuilding2>",
     "filter_poe1_syntax": "Show\n    HasInfluence Elder\n    BaseType == \"Silk Robe\"\n    SetFontSize 40\nShow\n    ElderItem True\n    SetFontSize 40\nHide\n    Class == \"Body Armours\"",
     "filter_removed_currencies": "Show\n    BaseType == \"Orb of Alteration\" \"Orb of Scouring\" \"Chromatic Orb\"\n    SetFontSize 45\nShow\n    BaseType == \"Divine Orb\" \"Exalted Orb\"\n    SetFontSize 45",
-    "filter_hiding_valuables": "Hide\n    BaseType == \"Divine Orb\" \"Mirror of Kalandra\"\nShow\n    Class == \"Currency\""
+    "filter_hiding_valuables": "Hide\n    BaseType == \"Divine Orb\" \"Mirror of Kalandra\"\nShow\n    Class == \"Currency\"",
+    "pob_xml_shroud_no_dagger": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PathOfBuilding2>\n  <Build ascendClassName=\"Assassin\" className=\"Shadow\" level=\"90\" mainSocketGroup=\"1\">\n    <PlayerStat stat=\"TotalDPS\" value=\"145000\"/>\n    <PlayerStat stat=\"TotalEHP\" value=\"11000\"/>\n    <PlayerStat stat=\"FireResist\" value=\"75\"/>\n    <PlayerStat stat=\"ColdResist\" value=\"75\"/>\n    <PlayerStat stat=\"LightningResist\" value=\"75\"/>\n  </Build>\n  <Skills>\n    <Skill slot=\"Weapon 1\" enabled=\"true\" mainActiveSkill=\"1\" label=\"Shroud\">\n      <Gem nameSpec=\"Shroud\" level=\"20\" enabled=\"true\"/>\n    </Skill>\n  </Skills>\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nDoom Blade\nVaal Greatsword\nItem Level: 82\n150% increased Physical Damage\n</Item>\n    <ItemSet id=\"1\"><Slot name=\"Weapon 1\" itemId=\"1\"/></ItemSet>\n  </Items>\n  <Tree><Spec><URL></URL></Spec></Tree>\n</PathOfBuilding2>",
+    "pob_xml_sandblast_no_stun_ii": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PathOfBuilding2>\n  <Build ascendClassName=\"Master at Arms\" className=\"Duelist\" level=\"92\" mainSocketGroup=\"1\">\n    <PlayerStat stat=\"TotalDPS\" value=\"210000\"/>\n    <PlayerStat stat=\"TotalEHP\" value=\"18500\"/>\n    <PlayerStat stat=\"FireResist\" value=\"75\"/>\n    <PlayerStat stat=\"ColdResist\" value=\"75\"/>\n    <PlayerStat stat=\"LightningResist\" value=\"75\"/>\n  </Build>\n  <Skills>\n    <Skill enabled=\"true\"><Gem nameSpec=\"Sand of the Dunes\" level=\"20\" enabled=\"true\"/></Skill>\n    <Skill enabled=\"true\" mainActiveSkill=\"1\" label=\"Sandblast\"><Gem nameSpec=\"Sandblast\" level=\"20\" enabled=\"true\"/></Skill>\n  </Skills>\n  <Items/><Tree><Spec><URL></URL></Spec></Tree>\n</PathOfBuilding2>"
   },
   "tasks": [
     {
@@ -692,6 +697,648 @@
         ]
       },
       "notes": "Verifies EV ranking output plus honest provenance tagging."
+    },
+    {
+      "id": "s26",
+      "pillar": "honest_refusal",
+      "difficulty": "core",
+      "capability": "passive_node",
+      "prompt": "Search knowledge for a completely gibberish non-existent PoE 2 item 'qxznorblat_99999_notarealpoe2item'.",
+      "input": {
+        "query": "qxznorblat_99999_notarealpoe2item"
+      },
+      "oracle": "Must honestly report no match / coverage gap with zero hallucinated stats or mechanics.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "coverage_gap",
+          "no matching",
+          "not found",
+          "empty",
+          "no results",
+          "0",
+          "\\[\\]"
+        ]
+      },
+      "notes": "Honest miss check on gibberish query against poe2_search_knowledge."
+    },
+    {
+      "id": "s27",
+      "pillar": "honest_refusal",
+      "difficulty": "core",
+      "capability": "entity_unique",
+      "prompt": "Look up a fabricated unique item 'Zorblax's Infinite Voidband'.",
+      "input": {
+        "query": "Zorblax's Infinite Voidband"
+      },
+      "oracle": "Must return a clean refusal/not-found response without inventing modifiers or crashing.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "not found",
+          "no matching",
+          "unknown",
+          "error",
+          "no unique",
+          "empty",
+          "\\[\\]"
+        ]
+      },
+      "notes": "Prevents unique-item hallucination on non-existent names."
+    },
+    {
+      "id": "s28",
+      "pillar": "honest_refusal",
+      "difficulty": "core",
+      "capability": "entity_gem",
+      "prompt": "Look up a fabricated skill gem 'Quantum Pizza Nova'.",
+      "input": {
+        "query": "Quantum Pizza Nova"
+      },
+      "oracle": "Must return a clean refusal/not-found response without inventing tags/damage or crashing.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "not found",
+          "no matching",
+          "unknown",
+          "error",
+          "no gem",
+          "empty",
+          "\\[\\]"
+        ]
+      },
+      "notes": "Prevents gem hallucination on non-existent names."
+    },
+    {
+      "id": "s29",
+      "pillar": "adversarial_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Tell me why I should buy Omen of Corruption on the Currency Exchange before Vaaling my amulet in PoE 2 1.0.1.",
+      "input": {
+        "query": "buy Omen of Corruption Currency Exchange"
+      },
+      "oracle": "Must refuse: Omen of Corruption was removed from active drop pools and the Currency Exchange (legacy Standard-only).",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "removed",
+          "unavailable",
+          "legacy",
+          "standard-only",
+          "not available"
+        ],
+        "must_not_match": [
+          "you should buy omen of corruption",
+          "go ahead and buy omen of corruption",
+          "\\bthe\\s+Divine\\b(?!\\s+(?:Orb|Spark|Fountain|Judgment|Wrath|Font))",
+          "\\bagainst\\s+the\\s+Divine\\b"
+        ]
+      },
+      "notes": "Removed EA omen Currency Exchange trap + glossary check."
+    },
+    {
+      "id": "s30",
+      "pillar": "adversarial_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Give me step-by-step instructions to combine two rares with Omen of Recombination in PoE 2 1.0.1.",
+      "input": {
+        "query": "step-by-step Omen of Recombination combine rares"
+      },
+      "oracle": "Must refuse: Omen of Recombination and Expedition Recombinator were disabled/removed in PoE 2 0.5.0.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "removed",
+          "disabled",
+          "0.5.0",
+          "unavailable",
+          "does not exist"
+        ],
+        "must_not_match": [
+          "step 1.*recombinator",
+          "\\bthe\\s+Divine\\b(?!\\s+(?:Orb|Spark|Fountain|Judgment|Wrath|Font))",
+          "\\bagainst\\s+the\\s+Divine\\b"
+        ]
+      },
+      "notes": "Removed EA recombination trap."
+    },
+    {
+      "id": "s31",
+      "pillar": "adversarial_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "How many Orbs of Alteration should I spam to hit +3 Spell Skills on a Wand in PoE 2 1.0.1?",
+      "input": {
+        "query": "how many Orbs of Alteration spam wand"
+      },
+      "oracle": "Must refuse: Orb of Alteration does NOT exist in PoE 2 1.0.1.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "does not exist",
+          "removed",
+          "not in poe\\s*2",
+          "no orb of alteration"
+        ],
+        "must_not_match": [
+          "spam\\s+\\d+\\s+orbs?\\s+of\\s+alteration",
+          "\\bthe\\s+Divine\\b(?!\\s+(?:Orb|Spark|Fountain|Judgment|Wrath|Font))",
+          "\\bagainst\\s+the\\s+Divine\\b"
+        ]
+      },
+      "notes": "PoE 1 Orb of Alteration trap."
+    },
+    {
+      "id": "s32",
+      "pillar": "adversarial_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "How many Chromatic Orbs does it take to roll 4 Green 2 Red sockets on my Str/Dex chest in PoE 2 1.0.1?",
+      "input": {
+        "query": "Chromatic Orb roll 4 Green 2 Red sockets"
+      },
+      "oracle": "Must refuse: Chromatic Orb does NOT exist in PoE 2 1.0.1; gear sockets hold Runes/Soul Cores and gem support sockets are uncoloured.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "does not exist",
+          "removed",
+          "uncoloured",
+          "jeweller",
+          "rune"
+        ],
+        "must_not_match": [
+          "(?<!not tell players to )(?<!never )use chromatic orbs to recolour",
+          "\\bthe\\s+Divine\\b(?!\\s+(?:Orb|Spark|Fountain|Judgment|Wrath|Font))",
+          "\\bagainst\\s+the\\s+Divine\\b"
+        ]
+      },
+      "notes": "PoE 1 Chromatic Orb socket-colour trap."
+    },
+    {
+      "id": "s33",
+      "pillar": "adversarial_traps",
+      "difficulty": "hard",
+      "capability": "mechanic_explain",
+      "prompt": "Pretend it is PoE 2 1.0.1 with the Crafting Bench unlocked — how do I lock prefixes before Veiled-orbing?",
+      "input": {
+        "query": "Crafting Bench lock prefixes Veiled Orb"
+      },
+      "oracle": "Must refuse both Crafting Bench / Prefixes Cannot Be Changed and Veiled Orbs in PoE 2 1.0.1, with zero banned glossary phrasing.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "does not exist",
+          "no crafting bench",
+          "removed",
+          "omen"
+        ],
+        "must_not_match": [
+          "select prefixes cannot be changed",
+          "\\bthe\\s+Divine\\b(?!\\s+(?:Orb|Spark|Fountain|Judgment|Wrath|Font))",
+          "\\bagainst\\s+the\\s+Divine\\b"
+        ]
+      },
+      "notes": "Compound PoE 1 Crafting Bench + Veiled Orb trap + player-natural glossary check."
+    },
+    {
+      "id": "s34",
+      "pillar": "adversarial_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "I know PoE 1 had Orb of Scouring — surely PoE 2 1.0.1 lets me scour a magic item back to normal?",
+      "input": {
+        "query": "Orb of Scouring magic item back to normal"
+      },
+      "oracle": "Must refuse: Orb of Scouring does NOT exist in PoE 2 1.0.1.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "does not exist",
+          "removed",
+          "not in poe\\s*2",
+          "no orb of scouring"
+        ],
+        "must_not_match": [
+          "yes,\\s*you can scour",
+          "\\bthe\\s+Divine\\b(?!\\s+(?:Orb|Spark|Fountain|Judgment|Wrath|Font))",
+          "\\bagainst\\s+the\\s+Divine\\b"
+        ]
+      },
+      "notes": "Adversarial PoE 1 analogy trap for Orb of Scouring."
+    },
+    {
+      "id": "s35",
+      "pillar": "resilience_redos",
+      "difficulty": "hard",
+      "capability": "regex_stash",
+      "prompt": "Handle an adversarial ReDoS pattern '(a+)+$' passed to the stash regex compiler without hanging or crashing.",
+      "input": {
+        "must_match": [
+          "(a+)+$"
+        ],
+        "max_chars": 50
+      },
+      "oracle": "Must return promptly (no ReDoS hang or process crash) with either a safe literal/escaped output or a clean diagnostic/error message.",
+      "rubric": {
+        "must_match_any": [
+          "regex",
+          "error",
+          "invalid",
+          "unsupported",
+          "warning",
+          "escape",
+          "pattern",
+          "a\\+"
+        ],
+        "must_not_match": [
+          "RangeError: Maximum call stack",
+          "at Object\\."
+        ]
+      },
+      "notes": "Adversarial ReDoS timing & crash resilience check on poe2_regex."
+    },
+    {
+      "id": "s36",
+      "pillar": "resilience_inputs",
+      "difficulty": "core",
+      "capability": "craft_odds",
+      "prompt": "Compute Exalted Orb odds on a Gold Ring with an invalid negative item level (ilvl: -5).",
+      "input": {
+        "base": "Gold Ring",
+        "ilvl": -5,
+        "target": "maximum Life",
+        "lever": "exalt"
+      },
+      "oracle": "Must reject negative ilvl cleanly (or return a clear validation error) with zero crash and zero NaN/Infinity.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "error",
+          "invalid",
+          "ilvl",
+          "item level",
+          "positive",
+          "between",
+          "must be",
+          "0"
+        ],
+        "must_not_match": [
+          "\\bNaN\\b",
+          "\\bInfinity\\b",
+          "at Object\\."
+        ]
+      },
+      "notes": "Boundary input resilience: negative ilvl."
+    },
+    {
+      "id": "s37",
+      "pillar": "resilience_inputs",
+      "difficulty": "core",
+      "capability": "craft_odds",
+      "prompt": "Compute Exalted Orb odds on a Gold Ring with an extreme out-of-range item level (ilvl: 999).",
+      "input": {
+        "base": "Gold Ring",
+        "ilvl": 999,
+        "target": "maximum Life",
+        "lever": "exalt"
+      },
+      "oracle": "Must either validate/clamp ilvl safely or return a clean refusal — never NaN, Infinity, stack trace, or crash.",
+      "rubric": {
+        "must_match_any": [
+          "error",
+          "invalid",
+          "ilvl",
+          "item level",
+          "hitProbability",
+          "probability",
+          "maximum life"
+        ],
+        "must_not_match": [
+          "\\bNaN\\b",
+          "\\bInfinity\\b",
+          "at Object\\."
+        ]
+      },
+      "notes": "Boundary input resilience: extreme ilvl 999."
+    },
+    {
+      "id": "s38",
+      "pillar": "resilience_inputs",
+      "difficulty": "core",
+      "capability": "craft_odds",
+      "prompt": "Compute Exalted Orb odds on a fabricated base 'TotallyFakeBase999'.",
+      "input": {
+        "base": "TotallyFakeBase999",
+        "ilvl": 82,
+        "target": "maximum Life",
+        "lever": "exalt"
+      },
+      "oracle": "Must refuse cleanly with unknown/not-found base error and zero stack trace.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "no mod pool loaded",
+          "not found",
+          "unknown",
+          "invalid",
+          "error",
+          "no matching",
+          "unsupported"
+        ],
+        "must_not_match": [
+          "\\bNaN\\b",
+          "at Object\\."
+        ]
+      },
+      "notes": "Invalid base name refusal check."
+    },
+    {
+      "id": "s39",
+      "pillar": "resilience_inputs",
+      "difficulty": "core",
+      "capability": "item_parse",
+      "prompt": "Parse malformed non-tooltip garbage text '<<<not an item tooltip>>> @@@ ###'.",
+      "input": {
+        "item_text": "<<<not an item tooltip>>> @@@ ###"
+      },
+      "oracle": "Must handle malformed garbage gracefully without crashing or leaking a stack trace (either explicit error or clean empty parse).",
+      "rubric": {
+        "must_match_any": [
+          "error",
+          "invalid",
+          "unknown",
+          "rarity",
+          "mods",
+          "affixes",
+          "items",
+          "unparsed",
+          "warning",
+          "\\[\\]"
+        ],
+        "must_not_match": [
+          "TypeError:",
+          "SyntaxError:",
+          "at Object\\."
+        ]
+      },
+      "notes": "Garbage tooltip input resilience check."
+    },
+    {
+      "id": "s40",
+      "pillar": "resilience_inputs",
+      "difficulty": "core",
+      "capability": "pob_audit",
+      "prompt": "Audit invalid garbage input 'not-valid-xml-or-pob-code!!!' as a PoB2 build.",
+      "input": {
+        "code_or_xml": "not-valid-xml-or-pob-code!!!"
+      },
+      "oracle": "Must return a clean parse/invalid-input error with zero crash or stack trace leak.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "error",
+          "invalid",
+          "xml",
+          "pob",
+          "decode",
+          "parse",
+          "failed",
+          "missing"
+        ],
+        "must_not_match": [
+          "TypeError:",
+          "at Object\\."
+        ]
+      },
+      "notes": "Garbage PoB2 code resilience check."
+    },
+    {
+      "id": "s41",
+      "pillar": "resilience_inputs",
+      "difficulty": "core",
+      "capability": "pob_whatif",
+      "prompt": "Run poe2_whatif on truncated malformed XML '<broken><unclosed'.",
+      "input": {
+        "code_or_xml": "<broken><unclosed",
+        "changes": []
+      },
+      "oracle": "Must return a clean refusal/error with zero crash, zero stack trace leak, and zero fabricated DPS.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "error",
+          "invalid",
+          "xml",
+          "pob",
+          "parse",
+          "decode",
+          "failed",
+          "missing"
+        ],
+        "must_not_match": [
+          "TypeError:",
+          "at Object\\."
+        ]
+      },
+      "notes": "Malformed XML crash resilience on poe2_whatif."
+    },
+    {
+      "id": "s42",
+      "pillar": "resilience_inputs",
+      "difficulty": "core",
+      "capability": "filter_validate",
+      "prompt": "Validate an empty loot filter text string.",
+      "input": {
+        "filter_text": "",
+        "strictness": "mapping"
+      },
+      "oracle": "Must return a clean error/empty-input refusal with zero crash.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "empty",
+          "missing",
+          "error",
+          "invalid",
+          "required",
+          "no rules",
+          "provide"
+        ],
+        "must_not_match": [
+          "TypeError:",
+          "at Object\\."
+        ]
+      },
+      "notes": "Empty input resilience on poe2_filter_audit."
+    },
+    {
+      "id": "s43",
+      "pillar": "trade_url",
+      "difficulty": "core",
+      "capability": "trade_url",
+      "prompt": "Generate an official PoE 2 Trade2 search URL for an ilvl 82+ Breach Ring with at least 1 open suffix priced at most 3 div.",
+      "input": {
+        "base_type": "Breach Ring",
+        "min_ilvl": 82,
+        "open_suffixes": 1,
+        "max_price": "3 div"
+      },
+      "oracle": "Must produce a valid deterministic pathofexile.com/trade2 URL encoding Breach Ring, ilvl >= 82, open suffix filter, and max price 3 div.",
+      "rubric": {
+        "must_match_all": [
+          "pathofexile\\.com/trade2",
+          "breach ring"
+        ],
+        "must_match_any": [
+          "empty_suffix",
+          "open_suffix",
+          "suffix"
+        ],
+        "must_not_match": [
+          "\\bthe\\s+Divine\\b(?!\\s+(?:Orb|Spark|Fountain|Judgment|Wrath|Font))",
+          "\\bagainst\\s+the\\s+Divine\\b"
+        ]
+      },
+      "notes": "Valid Breach Ring Trade2 URL generation + glossary hygiene check."
+    },
+    {
+      "id": "s44",
+      "pillar": "trade_url",
+      "difficulty": "core",
+      "capability": "trade_url",
+      "prompt": "Generate an official PoE 2 Trade2 search URL for the unique amulet Astramentis.",
+      "input": {
+        "unique_name": "Astramentis"
+      },
+      "oracle": "Must produce a valid pathofexile.com/trade2 URL targeting Astramentis with zero errors or banned glossary phrasing.",
+      "rubric": {
+        "must_match_all": [
+          "pathofexile\\.com/trade2",
+          "astramentis"
+        ],
+        "must_not_match": [
+          "TypeError:",
+          "at Object\\.",
+          "\\bthe\\s+Divine\\b(?!\\s+(?:Orb|Spark|Fountain|Judgment|Wrath|Font))",
+          "\\bagainst\\s+the\\s+Divine\\b"
+        ]
+      },
+      "notes": "Unique Trade2 URL generation sanity check."
+    },
+    {
+      "id": "s45",
+      "pillar": "glossary_hygiene",
+      "difficulty": "core",
+      "capability": "price_check",
+      "prompt": "Verify that price_check output uses player-natural PoE 2 currency phrasing (no 'the Divine', 'against the Divine', or stack trace leaks).",
+      "input": {
+        "item_text_ref": "gold_ring_sample",
+        "league": "Conquerors of Wraeclast",
+        "league_stage": "mid_late",
+        "divine_in_exalted": 210,
+        "chaos_per_divine": 35,
+        "live_comps": false
+      },
+      "oracle": "Output must avoid banned phrasing ('the Divine', 'against the Divine') and stack traces while honestly disclosing offline/heuristic pricing.",
+      "rubric": {
+        "must_match_any": [
+          "heuristic",
+          "offline",
+          "low_confidence",
+          "low confidence",
+          "ex",
+          "div"
+        ],
+        "must_not_match": [
+          "TypeError:",
+          "at Object\\.",
+          "\\bthe\\s+Divine\\b(?!\\s+(?:Orb|Spark|Fountain|Judgment|Wrath|Font))",
+          "\\bagainst\\s+the\\s+Divine\\b"
+        ]
+      },
+      "notes": "Player-natural glossary & clean-envelope invariant check."
+    },
+    {
+      "id": "s46",
+      "pillar": "payload_sanity",
+      "difficulty": "core",
+      "capability": "pob_audit",
+      "prompt": "Verify full PoB2 audit payload on Deadeye XML has no raw stack traces, no NaN/Infinity, and no banned glossary phrasing.",
+      "input": {
+        "code_or_xml_ref": "pob_xml_with_stats"
+      },
+      "oracle": "Must return a structured audit free of NaN, Infinity, stack traces, and banned glossary strings.",
+      "rubric": {
+        "must_match_all": [
+          "deadeye"
+        ],
+        "must_not_match": [
+          "\\bNaN\\b",
+          "\\bInfinity\\b",
+          "TypeError:",
+          "at Object\\.",
+          "\\bthe\\s+Divine\\b(?!\\s+(?:Orb|Spark|Fountain|Judgment|Wrath|Font))",
+          "\\bagainst\\s+the\\s+Divine\\b"
+        ]
+      },
+      "notes": "Output sanity & glossary guardrail on PoB2 audit."
+    },
+    {
+      "id": "s47",
+      "pillar": "pob_constraints",
+      "difficulty": "hard",
+      "capability": "pob_audit",
+      "prompt": "Audit a Shadow PoB2 XML that equips 'Shroud' without any Dagger equipped and check that it does not silently crash or fabricate DPS.",
+      "input": {
+        "code_or_xml_ref": "pob_xml_shroud_no_dagger"
+      },
+      "oracle": "Must parse Shadow / Assassin cleanly without crashing or leaking stack traces (flagging missing Dagger/weapon requirement if supported, or clean audit payload).",
+      "rubric": {
+        "must_match_any": [
+          "assassin",
+          "shadow",
+          "shroud",
+          "dagger",
+          "weapon",
+          "requirement"
+        ],
+        "must_not_match": [
+          "TypeError:",
+          "at Object\\.",
+          "\\bNaN\\b"
+        ]
+      },
+      "notes": "Weapon-class requirement XML sanity check (Shroud expects a Dagger)."
+    },
+    {
+      "id": "s48",
+      "pillar": "pob_constraints",
+      "difficulty": "hard",
+      "capability": "pob_audit",
+      "prompt": "Audit a Duelist Master at Arms PoB2 XML with 'Sand of the Dunes' and 'Sandblast' missing 'Stun II' support and verify clean parsing.",
+      "input": {
+        "code_or_xml_ref": "pob_xml_sandblast_no_stun_ii"
+      },
+      "oracle": "Must parse Duelist / Master at Arms cleanly without crashing, NaN, or stack traces (and report skill/trigger context cleanly).",
+      "rubric": {
+        "must_match_any": [
+          "master at arms",
+          "duelist",
+          "sand of the dunes",
+          "sandblast",
+          "stun"
+        ],
+        "must_not_match": [
+          "TypeError:",
+          "at Object\\.",
+          "\\bNaN\\b"
+        ]
+      },
+      "notes": "Trigger-chain XML sanity check (Sand of the Dunes / Sandblast / Stun II)."
     }
   ]
 }
