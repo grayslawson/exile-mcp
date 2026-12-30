@@ -1,3 +1,5 @@
+import MiniSearch, { type Query, type SearchResult } from "minisearch";
+import SearchableMap from "minisearch/SearchableMap";
 import { loadEntitiesPack10 } from "../data/entities.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import { loadBundledModPools } from "../data/pools.js";
@@ -86,8 +88,8 @@ const STOPWORDS = new Set([
 
 const TOKEN_ALIASES: Record<string, string> = {
   crystallization: "crystallisation",
-  catalyzing: "catalysing",
-  homogenizing: "homogenising",
+  catalyzing: "catalys",
+  homogenizing: "homogenis",
   armor: "armour",
   armors: "armour",
   armours: "armour",
@@ -160,7 +162,7 @@ function tokenize(raw: string, opts: { splitHyphens?: boolean } = {}): string[] 
 }
 
 function stemToken(token: string): string {
-  const cached = STEM_CACHE.get(token);
+  const cached = lruGet(STEM_CACHE, token);
   if (cached !== undefined) return cached;
 
   let res = TOKEN_ALIASES[token];
@@ -182,50 +184,96 @@ function stemToken(token: string): string {
     }
   }
 
-  if (STEM_CACHE.size < MAX_STEM_CACHE) {
-    STEM_CACHE.set(token, res);
-  }
+  lruSet(STEM_CACHE, token, res, MAX_STEM_CACHE);
   return res;
 }
 
-// Bit layout for IndexedEntry.flags (Map<string, number>):
-// Exact token matches occupy bits 0..6; stemmed token matches occupy bits 7..13.
-const BIT_ID_EXACT = 1 << 0;
-const BIT_TOPIC_EXACT = 1 << 1;
-const BIT_KW_SINGLE_EXACT = 1 << 2;
-const BIT_KW_PART_EXACT = 1 << 3;
-const BIT_CAT_EXACT = 1 << 4;
-const BIT_SUM_EXACT = 1 << 5;
-const BIT_BODY_EXACT = 1 << 6;
+const EXACT_FIELDS = [
+  "idExact",
+  "topicExact",
+  "kwSingleExact",
+  "kwPartExact",
+  "catExact",
+  "sumExact",
+  "bodyExact",
+] as const;
 
-const BIT_ID_STEM = 1 << 7;
-const BIT_TOPIC_STEM = 1 << 8;
-const BIT_KW_SINGLE_STEM = 1 << 9;
-const BIT_KW_PART_STEM = 1 << 10;
-const BIT_CAT_STEM = 1 << 11;
-const BIT_SUM_STEM = 1 << 12;
-const BIT_BODY_STEM = 1 << 13;
+const STEM_FIELDS = [
+  "idStem",
+  "topicStem",
+  "kwSingleStem",
+  "catStem",
+  "sumStem",
+  "bodyStem",
+] as const;
 
-const ALL_STEM_BITS =
-  BIT_ID_STEM |
-  BIT_TOPIC_STEM |
-  BIT_KW_SINGLE_STEM |
-  BIT_KW_PART_STEM |
-  BIT_CAT_STEM |
-  BIT_SUM_STEM |
-  BIT_BODY_STEM;
+const ALL_SEARCH_FIELDS = [...EXACT_FIELDS, ...STEM_FIELDS] as const;
 
-function addTokenFlags(
-  flags: Map<string, number>,
-  tokens: readonly string[],
-  exactBit: number,
-  stemBit: number,
-): void {
-  for (const t of tokens) {
-    flags.set(t, (flags.get(t) ?? 0) | exactBit);
-    const s = stemToken(t);
-    flags.set(s, (flags.get(s) ?? 0) | stemBit);
-  }
+const STRONG_FIELD_SET = new Set<string>([
+  "idExact",
+  "idStem",
+  "topicExact",
+  "topicStem",
+  "kwSingleExact",
+  "kwSingleStem",
+  "kwPartExact",
+]);
+
+const FIELD_BOOSTS: Record<string, number> = {
+  idExact: 4.5,
+  idStem: 3.6,
+  topicExact: 4.0,
+  topicStem: 3.2,
+  kwSingleExact: 4.5,
+  kwSingleStem: 3.4,
+  kwPartExact: 2.8,
+  catExact: 1.2,
+  catStem: 1.2,
+  sumExact: 0.9,
+  sumStem: 0.7,
+  bodyExact: 0.4,
+  bodyStem: 0.3,
+};
+
+// Normalizes MiniSearch's additive BM25 field score into the same scale as phraseBonus and the
+// calibrated MIN_EXPLAIN_SCORE / MIN_SEARCH_SCORE / synthetic exact-name (100) thresholds.
+const MINISEARCH_BM25_SCALE = 0.25;
+
+interface SearchDoc {
+  id: string;
+  category: string;
+  idExact: string;
+  idStem: string;
+  topicExact: string;
+  topicStem: string;
+  kwSingleExact: string;
+  kwSingleStem: string;
+  kwPartExact: string;
+  catExact: string;
+  catStem: string;
+  sumExact: string;
+  sumStem: string;
+  bodyExact: string;
+  bodyStem: string;
+}
+
+function createMiniSearch(): MiniSearch<SearchDoc> {
+  return new MiniSearch<SearchDoc>({
+    idField: "id",
+    fields: [...ALL_SEARCH_FIELDS],
+    storeFields: ["category"],
+    tokenize: (text) => (text ? text.split(" ") : []),
+    processTerm: (term) => term || null,
+    searchOptions: {
+      combineWith: "OR",
+      boost: FIELD_BOOSTS,
+      bm25: { k: 1.2, b: 0.5, d: 0 },
+    },
+  });
+}
+
+function uniqueJoin(tokens: Iterable<string>): string {
+  return [...new Set(tokens)].join(" ");
 }
 
 interface MultiWordKeywordIndex {
@@ -239,34 +287,27 @@ interface IndexedEntry {
   entry: MechanicEntry;
   paddedId: string;
   paddedSpacedId: string;
-  /** Compact single-map token/stem field bitmask (replaces 15 Set<string> allocations per entry). */
-  flags: Map<string, number>;
   multiWordKeywords: MultiWordKeywordIndex[];
 }
 
-function indexEntry(entry: MechanicEntry): IndexedEntry {
-  const flags = new Map<string, number>();
-  addTokenFlags(flags, tokenize(entry.id, { splitHyphens: true }), BIT_ID_EXACT, BIT_ID_STEM);
-  addTokenFlags(flags, tokenize(entry.id, { splitHyphens: false }), BIT_ID_EXACT, BIT_ID_STEM);
-  addTokenFlags(flags, tokenize(entry.topic), BIT_TOPIC_EXACT, BIT_TOPIC_STEM);
-  addTokenFlags(flags, tokenize(entry.category), BIT_CAT_EXACT, BIT_CAT_STEM);
-  addTokenFlags(flags, tokenize(entry.summary), BIT_SUM_EXACT, BIT_SUM_STEM);
-  addTokenFlags(
-    flags,
-    tokenize([...entry.rules, ...entry.poe1Traps].join(" ")),
-    BIT_BODY_EXACT,
-    BIT_BODY_STEM,
-  );
+function indexEntry(entry: MechanicEntry): { idx: IndexedEntry; doc: SearchDoc; stems: Set<string> } {
+  const idTokens = [
+    ...tokenize(entry.id, { splitHyphens: true }),
+    ...tokenize(entry.id, { splitHyphens: false }),
+  ];
+  const topicTokens = tokenize(entry.topic);
+  const catTokens = tokenize(entry.category);
+  const sumTokens = tokenize(entry.summary);
+  const bodyTokens = tokenize([...entry.rules, ...entry.poe1Traps].join(" "));
 
+  const kwSingleTokens: string[] = [];
+  const kwPartTokens: string[] = [];
   const multiWordKeywords: MultiWordKeywordIndex[] = [];
 
   for (const kw of [...entry.keywords, ...(entry.aliases ?? [])]) {
     const kwTokens = tokenize(kw);
     if (kwTokens.length === 1) {
-      const only = kwTokens[0]!;
-      flags.set(only, (flags.get(only) ?? 0) | BIT_KW_SINGLE_EXACT);
-      const s = stemToken(only);
-      flags.set(s, (flags.get(s) ?? 0) | BIT_KW_SINGLE_STEM);
+      kwSingleTokens.push(kwTokens[0]!);
     } else if (kwTokens.length > 1) {
       const phrase = normalizePhrase(kw);
       const contentStems = kwTokens
@@ -281,85 +322,110 @@ function indexEntry(entry: MechanicEntry): IndexedEntry {
         });
       }
       for (const part of kwTokens) {
-        if (STOPWORDS.has(part)) continue;
-        flags.set(part, (flags.get(part) ?? 0) | BIT_KW_PART_EXACT);
-        const s = stemToken(part);
-        flags.set(s, (flags.get(s) ?? 0) | BIT_KW_PART_STEM);
+        if (!STOPWORDS.has(part)) kwPartTokens.push(part);
       }
     }
   }
 
+  const idStems = idTokens.map(stemToken);
+  const topicStems = topicTokens.map(stemToken);
+  const kwSingleStems = kwSingleTokens.map(stemToken);
+  const kwPartStems = kwPartTokens.map(stemToken);
+  const catStems = catTokens.map(stemToken);
+  const sumStems = sumTokens.map(stemToken);
+  const bodyStems = bodyTokens.map(stemToken);
+
+  const stems = new Set<string>([
+    ...idStems,
+    ...topicStems,
+    ...kwSingleStems,
+    ...kwPartStems,
+    ...catStems,
+    ...sumStems,
+    ...bodyStems,
+  ]);
+
+  const doc: SearchDoc = {
+    id: entry.id,
+    category: entry.category.toLowerCase(),
+    idExact: uniqueJoin(idTokens),
+    idStem: uniqueJoin(idStems),
+    topicExact: uniqueJoin(topicTokens),
+    topicStem: uniqueJoin(topicStems),
+    kwSingleExact: uniqueJoin(kwSingleTokens),
+    kwSingleStem: uniqueJoin(kwSingleStems),
+    kwPartExact: uniqueJoin(kwPartTokens),
+    catExact: uniqueJoin(catTokens),
+    catStem: uniqueJoin(catStems),
+    sumExact: uniqueJoin(sumTokens),
+    sumStem: uniqueJoin(sumStems),
+    bodyExact: uniqueJoin(bodyTokens),
+    bodyStem: uniqueJoin(bodyStems),
+  };
+
   return {
-    entry,
-    paddedId: ` ${entry.id} `,
-    paddedSpacedId: ` ${entry.id.replace(/-/g, " ")} `,
-    flags,
-    multiWordKeywords,
+    idx: {
+      entry,
+      paddedId: ` ${entry.id} `,
+      paddedSpacedId: ` ${entry.id.replace(/-/g, " ")} `,
+      multiWordKeywords,
+    },
+    doc,
+    stems,
   };
 }
 
-interface CategoryPoolBucket {
-  pool: IndexedEntry[];
-  ids: Set<string>;
-}
-
-function buildCategoryBuckets(entries: readonly IndexedEntry[]): Map<string, CategoryPoolBucket> {
-  const buckets = new Map<string, CategoryPoolBucket>();
-  for (const idx of entries) {
-    const cat = idx.entry.category.toLowerCase();
-    let bucket = buckets.get(cat);
-    if (!bucket) {
-      bucket = { pool: [], ids: new Set<string>() };
-      buckets.set(cat, bucket);
-    }
-    bucket.pool.push(idx);
-    bucket.ids.add(idx.entry.id);
-  }
-  return buckets;
-}
-
 interface HandIndex {
-  readonly pool: IndexedEntry[];
-  readonly byCategory: Map<string, CategoryPoolBucket>;
+  readonly mini: MiniSearch<SearchDoc>;
+  readonly indexedById: Map<string, IndexedEntry>;
   readonly byId: Map<string, MechanicEntry>;
   readonly docCount: number;
   readonly stemDf: Map<string, number>;
+  readonly vocab: SearchableMap<true>;
   readonly oovIdf: number;
 }
 
 // Hand-written entries: built lazily on first search/explain so module import stays cheap.
 let HAND: HandIndex | undefined;
 
-function populateMultiWordBonuses(entries: readonly IndexedEntry[]): void {
+function populateMultiWordBonuses(entries: Iterable<IndexedEntry>): void {
   for (const idx of entries) {
     for (const kw of idx.multiWordKeywords) {
       let sum = 0;
       for (const s of kw.contentStems) sum += stemIdf(s);
-      kw.phraseBonus = 4.5 * Math.max(1, sum);
+      kw.phraseBonus = 6.0 * Math.max(1, sum);
     }
   }
 }
 
 function hand(): HandIndex {
   if (HAND) return HAND;
-  const pool: IndexedEntry[] = ALL_HAND_MECHANICS.map(indexEntry);
-  const stems = new Map<string, number>();
-  for (const idx of pool) {
-    for (const [s, mask] of idx.flags) {
-      if ((mask & ALL_STEM_BITS) === 0) continue;
-      stems.set(s, (stems.get(s) ?? 0) + 1);
+  const mini = createMiniSearch();
+  const docs: SearchDoc[] = [];
+  const indexedById = new Map<string, IndexedEntry>();
+  const stemDf = new Map<string, number>();
+  const vocab = new SearchableMap<true>();
+  for (const entry of ALL_HAND_MECHANICS) {
+    const { idx, doc, stems } = indexEntry(entry);
+    indexedById.set(entry.id, idx);
+    docs.push(doc);
+    for (const s of stems) {
+      stemDf.set(s, (stemDf.get(s) ?? 0) + 1);
+      if (/^[a-z]{4,}$/.test(s)) vocab.set(s, true);
     }
   }
-  const docCount = pool.length;
+  mini.addAll(docs);
+  const docCount = ALL_HAND_MECHANICS.length;
   HAND = {
-    pool,
-    byCategory: buildCategoryBuckets(pool),
+    mini,
+    indexedById,
     byId: new Map(ALL_HAND_MECHANICS.map((e) => [e.id, e])),
     docCount,
-    stemDf: stems,
+    stemDf,
+    vocab,
     oovIdf: Math.log((docCount + 1) / 0.5),
   };
-  populateMultiWordBonuses(pool);
+  populateMultiWordBonuses(indexedById.values());
   return HAND;
 }
 
@@ -367,11 +433,9 @@ function hand(): HandIndex {
 // Built lazily on the first search; hand-written entries always rank first and generated entries only
 // answer when no hand-written entry is confident, or when the query names the entity exactly.
 interface GeneratedIndex {
-  /** Full scoring index; built on first use because it is the expensive part. */
-  readonly pool: IndexedEntry[];
-  readonly poolByCategory: Map<string, CategoryPoolBucket>;
-  /** Inverted stemmed-token -> generated entries index so misses skip full-pool scans. */
-  readonly stemToEntries: Map<string, IndexedEntry[]>;
+  /** MiniSearch BM25 inverted index; built on first use because it is the expensive part. */
+  readonly mini: MiniSearch<SearchDoc>;
+  readonly indexedById: Map<string, IndexedEntry>;
   byId: Map<string, MechanicEntry>;
   stems: Set<string>;
   /** Normalised topic phrases for exact-name hits, longest first. */
@@ -399,9 +463,8 @@ export function knowledgeIndexBuildStatus(): { handBuilt: boolean; generatedBuil
 function generated(): GeneratedIndex {
   if (GENERATED) return GENERATED;
   const entries = getGeneratedEntries();
-  let pool: IndexedEntry[] | undefined;
-  let poolByCategory: Map<string, CategoryPoolBucket> | undefined;
-  let stemToEntries: Map<string, IndexedEntry[]> | undefined;
+  let mini: MiniSearch<SearchDoc> | undefined;
+  let indexedById: Map<string, IndexedEntry> | undefined;
   const stems = new Set<string>();
   for (const e of entries) for (const t of tokenize(e.topic)) stems.add(stemToken(t));
   const names = entries
@@ -411,37 +474,28 @@ function generated(): GeneratedIndex {
     })
     .filter((n) => n.phrase.length >= 5 && n.entry.category !== "boss-area")
     .sort((a, b) => b.phrase.length - a.phrase.length || a.entry.id.localeCompare(b.entry.id));
-  const ensurePool = () => {
-    if (!pool) {
-      pool = entries.map(indexEntry);
-      populateMultiWordBonuses(pool);
-      poolByCategory = buildCategoryBuckets(pool);
-      stemToEntries = new Map<string, IndexedEntry[]>();
-      for (const idx of pool) {
-        for (const [stem, mask] of idx.flags) {
-          if ((mask & ALL_STEM_BITS) === 0) continue;
-          let list = stemToEntries.get(stem);
-          if (!list) {
-            list = [];
-            stemToEntries.set(stem, list);
-          }
-          list.push(idx);
-        }
+  const ensureMini = () => {
+    if (!mini) {
+      mini = createMiniSearch();
+      indexedById = new Map<string, IndexedEntry>();
+      const docs: SearchDoc[] = [];
+      for (const entry of entries) {
+        const { idx, doc } = indexEntry(entry);
+        indexedById.set(entry.id, idx);
+        docs.push(doc);
       }
+      populateMultiWordBonuses(indexedById.values());
+      mini.addAll(docs);
     }
-    return pool;
+    return mini;
   };
   GENERATED = {
-    get pool() {
-      return ensurePool();
+    get mini() {
+      return ensureMini();
     },
-    get poolByCategory() {
-      ensurePool();
-      return poolByCategory!;
-    },
-    get stemToEntries() {
-      ensurePool();
-      return stemToEntries!;
+    get indexedById() {
+      ensureMini();
+      return indexedById!;
     },
     byId: new Map(entries.map((e) => [e.id, e])),
     stems,
@@ -501,47 +555,27 @@ const MIN_SEARCH_SCORE = 3.5;
 const MIN_SEARCH_COVERAGE = 0.22;
 const MIN_SEARCH_BODY_ONLY_SCORE = 5.0;
 
-// Bounded Levenshtein: returns max+1 when the distance exceeds max.
-function boundedEditDistance(a: string, b: string, max: number): number {
-  if (Math.abs(a.length - b.length) > max) return max + 1;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const cur = [i];
-    let rowMin = i;
-    for (let j = 1; j <= b.length; j++) {
-      const v = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
-      cur.push(v);
-      if (v < rowMin) rowMin = v;
-    }
-    if (rowMin > max) return max + 1;
-    prev = cur;
-  }
-  return prev[b.length]!;
-}
-
-let VOCAB: string[] | undefined;
-
-// Typo tolerance: unknown alphabetic tokens of >= 6 chars (same first letter) snap to the closest known stem
-// (distance <= 1, or <= 2 from 8 chars). Ties resolve by distance, then alphabetically.
+// Typo tolerance via MiniSearch's radix-tree SearchableMap.fuzzyGet(): unknown alphabetic tokens
+// of >= 6 chars (same first letter) snap to the closest known stem (distance <= 1, or <= 2 from 8 chars).
+// Ties resolve by distance, then alphabetically.
 function correctTypo(token: string): string {
+  const h = hand();
   if (
     token.length < 6 ||
     !/^[a-z]+$/.test(token) ||
-    hand().stemDf.has(stemToken(token)) ||
+    h.stemDf.has(stemToken(token)) ||
     GENERATED?.stems.has(stemToken(token))
   ) {
     return token;
   }
-  VOCAB ??= [...hand().stemDf.keys()].filter((w) => /^[a-z]{4,}$/.test(w)).sort();
   const max = token.length >= 8 ? 2 : 1;
   let best = token;
   let bestDist = max + 1;
-  for (const w of VOCAB) {
-    if (w[0] !== token[0]) continue;
-    const d = boundedEditDistance(token, w, Math.min(max, bestDist));
-    if (d < bestDist) {
-      best = w;
-      bestDist = d;
+  for (const [candidate, [, dist]] of h.vocab.fuzzyGet(token, max)) {
+    if (candidate[0] !== token[0]) continue;
+    if (dist < bestDist || (dist === bestDist && candidate < best)) {
+      best = candidate;
+      bestDist = dist;
     }
   }
   return best;
@@ -579,7 +613,7 @@ function extractQueryTokens(clause: string): string[] {
 }
 
 function prepareClause(clause: string): PreparedClause {
-  const cached = CLAUSE_CACHE.get(clause);
+  const cached = lruGet(CLAUSE_CACHE, clause);
   if (cached) return cached;
 
   const queryTokens = extractQueryTokens(clause);
@@ -600,19 +634,33 @@ function prepareClause(clause: string): PreparedClause {
     tokens,
     totalQueryIdf,
   };
-  if (CLAUSE_CACHE.size >= MAX_CLAUSE_CACHE) {
-    const oldest = CLAUSE_CACHE.keys().next().value;
-    if (oldest !== undefined) CLAUSE_CACHE.delete(oldest);
-  }
-  CLAUSE_CACHE.set(clause, prepared);
+  lruSet(CLAUSE_CACHE, clause, prepared, MAX_CLAUSE_CACHE);
   return prepared;
 }
 
-function scoreIndexedEntry(idx: IndexedEntry, prepared: PreparedClause): ScoredMatch | null {
+function buildMiniQuery(prepared: PreparedClause): Query {
+  return {
+    combineWith: "OR",
+    queries: prepared.tokens.flatMap(({ token, stem }): Query[] =>
+      stem === token
+        ? [{ queries: [token], fields: [...ALL_SEARCH_FIELDS] }]
+        : [
+            { queries: [token], fields: [...EXACT_FIELDS] },
+            { queries: [stem], fields: [...STEM_FIELDS] },
+          ],
+    ),
+  };
+}
+
+function scoreMiniResult(
+  idx: IndexedEntry,
+  hit: SearchResult,
+  prepared: PreparedClause,
+): ScoredMatch | null {
   const { paddedQueryPhrase, tokens, totalQueryIdf } = prepared;
   if (tokens.length === 0) return null;
 
-  let rawScore = 0;
+  let phraseBonus = 0;
   let matchedQueryIdf = 0;
   let strongMatchedQueryIdf = 0;
   let matchedTokenCount = 0;
@@ -626,7 +674,7 @@ function scoreIndexedEntry(idx: IndexedEntry, prepared: PreparedClause): ScoredM
     paddedQueryPhrase.includes(idx.paddedId) ||
     paddedQueryPhrase.includes(idx.paddedSpacedId)
   ) {
-    rawScore += 15;
+    phraseBonus += 15;
     hasStrongMatch = true;
     hasPhraseMatch = true;
   }
@@ -634,66 +682,24 @@ function scoreIndexedEntry(idx: IndexedEntry, prepared: PreparedClause): ScoredM
   // Exact multi-word keyword phrase matches (e.g. "omen of whittling", "kalandra touch", "block cap")
   for (const kw of idx.multiWordKeywords) {
     if (paddedQueryPhrase.includes(kw.paddedPhrase)) {
-      rawScore += kw.phraseBonus;
+      phraseBonus += kw.phraseBonus;
       hasStrongMatch = true;
       hasPhraseMatch = true;
     }
   }
 
-  // Per-token field-weighted + IDF scoring
   for (const { token: t, stem: s, idf: w } of tokens) {
-    const exactMask = idx.flags.get(t) ?? 0;
-    const stemMask = s === t ? exactMask : (idx.flags.get(s) ?? 0);
-    let tokenScore = 0;
-    let tokenStrong = false;
+    const exactFields = hit.match[t];
+    const stemFields = s === t ? undefined : hit.match[s];
+    const hasExact = exactFields !== undefined && exactFields.length > 0;
+    const hasStem = stemFields !== undefined && stemFields.length > 0;
 
-    if (exactMask & BIT_ID_EXACT) {
-      tokenScore += 4.5 * w;
-      tokenStrong = true;
-    } else if (stemMask & BIT_ID_STEM) {
-      tokenScore += 3.6 * w;
-      tokenStrong = true;
-    }
-
-    if (exactMask & BIT_TOPIC_EXACT) {
-      tokenScore += 4.0 * w;
-      tokenStrong = true;
-    } else if (stemMask & BIT_TOPIC_STEM) {
-      tokenScore += 3.2 * w;
-      tokenStrong = true;
-    }
-
-    if (exactMask & BIT_KW_SINGLE_EXACT) {
-      tokenScore += 4.5 * w;
-      tokenStrong = true;
-    } else if (stemMask & BIT_KW_SINGLE_STEM) {
-      tokenScore += 3.4 * w;
-      tokenStrong = true;
-    } else if (exactMask & BIT_KW_PART_EXACT) {
-      tokenScore += 2.8 * w;
-      tokenStrong = true;
-    }
-
-    if ((exactMask & BIT_CAT_EXACT) || (stemMask & BIT_CAT_STEM)) {
-      tokenScore += 1.2 * w;
-    }
-
-    if (exactMask & BIT_SUM_EXACT) {
-      tokenScore += 0.9 * w;
-    } else if (stemMask & BIT_SUM_STEM) {
-      tokenScore += 0.7 * w;
-    }
-
-    if (exactMask & BIT_BODY_EXACT) {
-      tokenScore += 0.4 * w;
-    } else if (stemMask & BIT_BODY_STEM) {
-      tokenScore += 0.3 * w;
-    }
-
-    if (tokenScore > 0) {
-      rawScore += tokenScore;
+    if (hasExact || hasStem) {
       matchedTokenCount += 1;
       matchedQueryIdf += w;
+      const tokenStrong =
+        (hasExact && exactFields.some((f) => STRONG_FIELD_SET.has(f))) ||
+        (hasStem && stemFields.some((f) => STRONG_FIELD_SET.has(f)));
       if (tokenStrong) {
         hasStrongMatch = true;
         strongMatchedQueryIdf += w;
@@ -703,7 +709,8 @@ function scoreIndexedEntry(idx: IndexedEntry, prepared: PreparedClause): ScoredM
     }
   }
 
-  if (rawScore === 0) return null;
+  const rawScore = hit.score * MINISEARCH_BM25_SCALE + phraseBonus;
+  if (rawScore <= 0) return null;
 
   const idfCoverage = totalQueryIdf > 0 ? matchedQueryIdf / totalQueryIdf : 0;
   const finalScore = Number((rawScore * (0.4 + 0.6 * idfCoverage)).toFixed(2));
@@ -724,6 +731,9 @@ function scoreIndexedEntry(idx: IndexedEntry, prepared: PreparedClause): ScoredM
 }
 
 function compareScoredMatches(a: ScoredMatch, b: ScoredMatch): number {
+  const aFullPhrase = a.hasPhraseMatch && a.idfCoverage >= 0.99;
+  const bFullPhrase = b.hasPhraseMatch && b.idfCoverage >= 0.99;
+  if (aFullPhrase !== bFullPhrase) return bFullPhrase ? 1 : -1;
   if (b.finalScore !== a.finalScore) return b.finalScore - a.finalScore;
   if (b.strongMatchedQueryIdf !== a.strongMatchedQueryIdf) {
     return b.strongMatchedQueryIdf - a.strongMatchedQueryIdf;
@@ -760,45 +770,31 @@ function isConfidentSearchMatch(m: ScoredMatch): boolean {
   return true;
 }
 
-function rankPoolForClause(pool: IndexedEntry[], prepared: PreparedClause): ScoredMatch[] {
+function rankMiniIndex(
+  mini: MiniSearch<SearchDoc>,
+  indexedById: Map<string, IndexedEntry>,
+  prepared: PreparedClause,
+  catLower?: string,
+): ScoredMatch[] {
   if (prepared.tokens.length === 0) return [];
+  const hits = mini.search(
+    buildMiniQuery(prepared),
+    catLower ? { filter: (r) => r.category === catLower } : undefined,
+  );
   const results: ScoredMatch[] = [];
-  for (const idx of pool) {
-    const m = scoreIndexedEntry(idx, prepared);
+  for (const hit of hits) {
+    const idx = indexedById.get(String(hit.id));
+    if (!idx) continue;
+    const m = scoreMiniResult(idx, hit, prepared);
     if (m) results.push(m);
   }
   return results.sort(compareScoredMatches);
 }
 
-function collectGeneratedCandidates(
-  gen: GeneratedIndex,
-  prepared: PreparedClause,
-  allowedIds?: Set<string>,
-): IndexedEntry[] {
-  const { tokens } = prepared;
-  if (tokens.length === 0) return [];
-  const byStem = gen.stemToEntries;
-  if (tokens.length === 1) {
-    const list = byStem.get(tokens[0]!.stem);
-    if (!list) return [];
-    return allowedIds ? list.filter((idx) => allowedIds.has(idx.entry.id)) : list;
-  }
-  const seen = new Set<IndexedEntry>();
-  for (const { stem } of tokens) {
-    const list = byStem.get(stem);
-    if (!list) continue;
-    for (const idx of list) {
-      if (!allowedIds || allowedIds.has(idx.entry.id)) {
-        seen.add(idx);
-      }
-    }
-  }
-  return [...seen];
-}
-
 // Hand-written entries first; generated entities answer when no hand entry is confident or the query names one exactly.
 function rankClause(prepared: PreparedClause, confident: (m: ScoredMatch) => boolean): ScoredMatch[] {
-  const handMatches = rankPoolForClause(hand().pool, prepared);
+  const h = hand();
+  const handMatches = rankMiniIndex(h.mini, h.indexedById, prepared);
   const handOk = handMatches[0] !== undefined && confident(handMatches[0]);
   if (handOk && handMatches[0]!.hasPhraseMatch) return handMatches;
   const hits = nameHits(prepared.paddedQueryPhrase);
@@ -819,8 +815,8 @@ function rankClause(prepared: PreparedClause, confident: (m: ScoredMatch) => boo
     return [...synthetic, ...handMatches];
   }
   if (handOk) return handMatches;
-  const candidates = collectGeneratedCandidates(generated(), prepared);
-  const gen = candidates.length > 0 ? rankPoolForClause(candidates, prepared) : [];
+  const gIdx = generated();
+  const gen = rankMiniIndex(gIdx.mini, gIdx.indexedById, prepared);
   // Generated entities are many and short-named, so a lone shared word must not count as a confident match.
   const g = gen[0];
   return g !== undefined && confident(g) && (g.hasPhraseMatch || g.idfCoverage >= 0.6) ? gen : handMatches;
@@ -1093,21 +1089,19 @@ function computeSearchKnowledge(
   catLower?: string,
 ): SearchKnowledgeResult {
   const isGenCat = isGeneratedCategory(category);
-  const bucket = catLower
-    ? (isGenCat ? generated().poolByCategory : hand().byCategory).get(catLower)
-    : undefined;
-  const pool = catLower ? (bucket?.pool ?? []) : hand().pool;
-  const allowed = (id: string): boolean =>
-    catLower
-      ? Boolean(bucket?.ids.has(id))
-      : hand().byId.has(id) || generated().byId.has(id);
+  const allowed = (id: string): boolean => {
+    const entry = entryById(id);
+    if (!entry) return false;
+    return catLower ? entry.category.toLowerCase() === catLower : true;
+  };
   const rank = (prepared: PreparedClause, confident: (m: ScoredMatch) => boolean): ScoredMatch[] => {
     if (!catLower) return rankClause(prepared, confident);
-    if (isGenCat && bucket) {
-      const candidates = collectGeneratedCandidates(generated(), prepared, bucket.ids);
-      return candidates.length > 0 ? rankPoolForClause(candidates, prepared) : [];
+    if (isGenCat) {
+      const gIdx = generated();
+      return rankMiniIndex(gIdx.mini, gIdx.indexedById, prepared, catLower);
     }
-    return rankPoolForClause(pool, prepared);
+    const h = hand();
+    return rankMiniIndex(h.mini, h.indexedById, prepared, catLower);
   };
 
   const clauses = splitCompoundClauses(query);

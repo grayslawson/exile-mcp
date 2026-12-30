@@ -63,7 +63,9 @@ describe("search over generated data", () => {
     const explained = explainMechanic("Lesser Essence of Electricity");
     expect(explained.matched?.id).toBe("essence-lesser-essence-of-electricity");
     expect(explained.matched?.summary).toMatch(/Magic item to Rare/i);
-    expect(explained.matched?.rules.join("\n")).toMatch(/Adds 1 to \(13-19\) Lightning Damage/);
+    const rulesText = explained.matched?.rules.join("\n") ?? "";
+    expect(rulesText).toMatch(/Bows/);
+    expect(rulesText).toMatch(/Adds 1 to \(13-19\) Lightning Damage/i);
     const filtered = searchKnowledge("Electricity", { category: "essence" });
     expect(filtered.results.some((r) => r.id === "essence-lesser-essence-of-electricity")).toBe(true);
   });

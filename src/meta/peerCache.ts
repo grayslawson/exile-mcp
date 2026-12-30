@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { Character } from "../character/model.js";
+import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 import { isSkillGem, isSocketableAugment } from "../character/ninja.js";
 import type { IndexedBuildEntry } from "../data/builds.js";
 import { extractBuildDps } from "../pob/parser.js";
@@ -126,15 +127,7 @@ function safeUnlink(filePath: string): void {
 }
 
 function writeJsonAtomic(file: string, data: unknown): void {
-  mkdirSync(dirname(file), { recursive: true });
-  const tmpFile = `${file}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
-  try {
-    writeFileSync(tmpFile, JSON.stringify(data, null, 2), "utf8");
-    renameSync(tmpFile, file);
-  } catch (err) {
-    safeUnlink(tmpFile);
-    throw err;
-  }
+  writeFileAtomicSync(file, JSON.stringify(data, null, 2));
 }
 
 function prunePeerCacheDir(dir: string, nowMs: number): void {

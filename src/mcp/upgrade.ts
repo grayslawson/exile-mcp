@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { compare as semverCompare, parse as semverParse, type SemVer } from "semver";
+import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 import { clearBundledBuildsCache } from "../data/builds.js";
 import { diffModPoolPacks, validateModPoolPack, type ModPoolDiffSummary, type ModPoolValidationResult } from "../data/poolDiff.js";
 import { clearModPoolCache, getUserDataDir, type BundledModPoolPack } from "../data/pools.js";
@@ -62,21 +63,7 @@ async function readResponseBufferWithCap(res: Response, maxBytes: number, label:
 }
 
 function writeBufferAtomic(targetPath: string, data: Buffer): void {
-  mkdirSync(dirname(targetPath), { recursive: true });
-  const tmpPath = `${targetPath}.tmp-${process.pid}-${Date.now()}`;
-  try {
-    writeFileSync(tmpPath, data);
-    renameSync(tmpPath, targetPath);
-  } catch (err) {
-    if (existsSync(tmpPath)) {
-      try {
-        rmSync(tmpPath, { force: true });
-      } catch {
-        // ignore cleanup error
-      }
-    }
-    throw err;
-  }
+  writeFileAtomicSync(targetPath, data);
 }
 
 export const EXILE_MCP_REPO = "grayslawson/exile-mcp";

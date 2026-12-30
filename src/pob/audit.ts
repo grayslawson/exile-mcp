@@ -7,11 +7,15 @@ import {
   computeSkillSlotCapacity,
   decodePobCodeToXml,
   extractBuildDps,
+  findAllXmlElements,
+  findXmlElement,
+  getXmlAttr,
+  getXmlChildren,
   isUnsetRing,
   parsePobBuild,
+  parsePobXml,
   pickPositiveStat,
   pickStat,
-  xmlAttr,
   type ParsedPobBuild,
   type PobDamageBreakdown,
   type PobItemSlot,
@@ -875,40 +879,26 @@ function round2(n: number): number {
 function findDroppedItemsInXml(xml: string): Array<{ slot: string; item_id: number }> {
   const dropped: Array<{ slot: string; item_id: number }> = [];
   if (!xml) return dropped;
-  const itemsMatch = xml.match(/<Items\b([^>]*)>([\s\S]*?)<\/Items>/i);
-  if (!itemsMatch) return dropped;
-  const itemsAttrs = itemsMatch[1] ?? "";
-  const itemsBody = itemsMatch[2] ?? "";
+  const ast = parsePobXml(xml);
+  const itemsEl = findXmlElement(ast, "Items");
+  if (!itemsEl) return dropped;
 
   const definedIds = new Set<number>();
-  for (const m of itemsBody.matchAll(/<Item\b([^>]*)>/gi)) {
-    const idRaw = xmlAttr(m[1] ?? "", "id");
+  for (const itemEl of findAllXmlElements(itemsEl, "Item")) {
+    const idRaw = getXmlAttr(itemEl, "id");
     const id = idRaw ? Number(idRaw) : 0;
     if (Number.isFinite(id) && id > 0) definedIds.add(id);
   }
 
-  const activeSetId = xmlAttr(itemsAttrs, "activeItemSet");
-  let slotSource = itemsBody;
-  let foundSet = false;
-  let firstSetBody: string | null = null;
-  for (const m of itemsBody.matchAll(/<ItemSet\b([^>]*)>([\s\S]*?)<\/ItemSet>/gi)) {
-    foundSet = true;
-    const setAttrs = m[1] ?? "";
-    const setBody = m[2] ?? "";
-    if (firstSetBody === null) firstSetBody = setBody;
-    const sid = xmlAttr(setAttrs, "id");
-    if (activeSetId && sid === activeSetId) {
-      slotSource = setBody;
-      firstSetBody = null;
-      break;
-    }
-  }
-  if (foundSet && firstSetBody !== null) slotSource = firstSetBody;
+  const activeSetId = getXmlAttr(itemsEl, "activeItemSet");
+  const itemSets = getXmlChildren(itemsEl, "ItemSet");
+  const chosenSet = itemSets.length
+    ? (itemSets.find((s) => activeSetId && getXmlAttr(s, "id") === activeSetId) ?? itemSets[0]!)
+    : itemsEl;
 
-  for (const m of slotSource.matchAll(/<Slot\b([^>]*)>/gi)) {
-    const attrs = m[1] ?? "";
-    const slotName = xmlAttr(attrs, "name");
-    const idRaw = xmlAttr(attrs, "itemId");
+  for (const slotEl of findAllXmlElements(chosenSet, "Slot")) {
+    const slotName = getXmlAttr(slotEl, "name");
+    const idRaw = getXmlAttr(slotEl, "itemId");
     const id = idRaw ? Number(idRaw) : 0;
     if (slotName && id > 0 && !definedIds.has(id)) {
       dropped.push({ slot: slotName, item_id: id });

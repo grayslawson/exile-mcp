@@ -718,6 +718,55 @@ describe("knowledge search & explainMechanic", () => {
       expect(res.results.length).toBeGreaterThan(0);
       expect(res.results.every((r) => r.category === "unique")).toBe(true);
     });
+
+    it("handles fuzzy/typo queries via SearchableMap without false-matching gibberish", () => {
+      expect(explainMechanic("whittlng catalysing exaltaton").matched?.id).toBe(
+        "whittling-crystallisation-catalysing-omens",
+      );
+      expect(explainMechanic("sanctificaton recombinatr").matched?.id).toBe(
+        "sanctification-recombinator-exceptional-bases",
+      );
+      expect(searchKnowledge("arbitor of divinty").results[0]?.id).toBe(
+        "arbiter-of-divinity-origin-tower",
+      );
+      expect(explainMechanic("zxqwertyp").matched).toBeNull();
+      expect(searchKnowledge("zxqwertyp").results).toEqual([]);
+    });
+
+    it("resolves PoE2 US/UK spelling and domain aliases cleanly", () => {
+      expect(explainMechanic("crystallization catalyzing omens").matched?.id).toBe(
+        "whittling-crystallisation-catalysing-omens",
+      );
+      expect(explainMechanic("scepter offhand buckler weapon set 2").matched?.id).toBe(
+        "spears-offhand-weapon-sets",
+      );
+      expect(explainMechanic("defenses armor formula big hits").matched?.id).toBe(
+        "armour-formula-mitigation",
+      );
+      expect(explainMechanic("kalandras ring reflect").matched?.id).toBe(
+        "kalandras-touch-ring-reflection",
+      );
+    });
+
+    it("prioritizes exact PoE2 1.0 essence and hand-written alias/phrase matches (Issue #274)", () => {
+      const essence = searchKnowledge("Lesser Essence of Electricity", { limit: 4 });
+      expect(essence.confidence).toBe("high");
+      expect(essence.results[0]?.id).toBe("essence-lesser-essence-of-electricity");
+      expect(essence.results[0]?.category).toBe("essence");
+      expect(essence.results[0]?.summary).toMatch(/Magic item to Rare/i);
+      expect(essence.results[0]?.rules.join("\n")).toMatch(/Lightning Damage/i);
+
+      const bareFlesh = searchKnowledge("Flesh Chunks");
+      expect(bareFlesh.confidence).toBe("high");
+      expect(bareFlesh.results[0]?.id).toBe("item-ascendancy-granted-skills-slots-1-0");
+
+      const pursuitFlesh = searchKnowledge("Pursuit III Shock and Awe Flesh Chunks");
+      expect(pursuitFlesh.confidence).toBe("high");
+      expect(pursuitFlesh.results[0]?.id).toBe("pursuit-iii-shock-and-awe-flesh-chunks-1-0-1");
+
+      const filteredEssence = searchKnowledge("Electricity", { category: "essence" });
+      expect(filteredEssence.results.some((r) => r.id === "essence-lesser-essence-of-electricity")).toBe(true);
+    });
   });
 
   describe("scanMechanismScaling", () => {

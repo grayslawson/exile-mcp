@@ -15,11 +15,21 @@ import {
   getTrade2FetchCacheTtlMs,
   getTrade2SearchCacheTtlMs,
   readTrade2DiskCache,
+  readTrade2DiskCacheWithMeta,
   resolveTrade2RateLimitStatePath,
   TRADE2_FETCH_DISK_TTL_MS,
   TRADE2_SEARCH_DISK_TTL_MS,
   writeTrade2DiskCache,
 } from "./diskCache.js";
+import {
+  buildPriceFreshness,
+  makeInputFreshness,
+  pickOldestInputFreshness,
+  refreshInputFreshness,
+  type FreshnessSource,
+  type InputFreshness,
+  type PriceFreshness,
+} from "./freshness.js";
 import { loadEntitiesPack10 } from "../data/entities.js";
 import { loadBasesPack10 } from "../data/gamedata.js";
 import { loadBundledModPools } from "../data/pools.js";
@@ -453,6 +463,8 @@ export interface Trade2SearchProvenance {
   league: string;
   cached: boolean;
   fetchedAt: string;
+  /** Structured input freshness metadata (listing payload age & cache tier). */
+  freshness?: PriceFreshness;
 }
 
 export interface Trade2SearchResult {
@@ -469,6 +481,8 @@ export interface Trade2SearchResult {
   resolved_stats: ResolvedTrade2Stat[];
   unresolved_stats: string[];
   warnings: string[];
+  /** Concise phone-friendly freshness note populated whenever listing data came from cache (e.g. `"listing fetched 2 min ago"`). */
+  freshness_note?: string;
   provenance: Trade2SearchProvenance;
   /** True when the live refresh failed or timed out and a stale cached result was returned. */
   partial?: boolean;
@@ -494,9 +508,9 @@ export interface TradeRateLimitStats {
   queue?: Trade2QueueStatus;
 }
 
-const searchCache = new Map<string, { expiresAt: number; result: Trade2SearchResult }>();
+const searchCache = new Map<string, { expiresAt: number; savedAt: number; result: Trade2SearchResult }>();
 const inFlightSearches = new Map<string, Promise<Trade2SearchResult>>();
-const fetchItemCache = new Map<string, { expiresAt: number; item: Trade2SearchItem }>();
+const fetchItemCache = new Map<string, { expiresAt: number; savedAt: number; item: Trade2SearchItem }>();
 const inFlightFetchItems = new Map<string, Promise<Trade2SearchItem | null>>();
 let inFlightStatsLoad: Promise<void> | null = null;
 let trade2StatsCacheExpiresAt = 0;
@@ -2420,16 +2434,22 @@ export interface FetchTrade2ItemsOptions extends Trade2SearchOptions {
   anonymous?: boolean;
 }
 
+export interface FetchTrade2ItemsWithMetaResult {
+  items: Trade2SearchItem[];
+  /** Oldest input freshness across all resolved items (live, memory_cache, or disk_cache). */
+  freshness: InputFreshness;
+}
+
 /**
- * Fetches Trade2 item payloads by ID:
+ * Fetches item payloads for Trade2 listing IDs while preserving cache-origin freshness metadata.
  * 1. Resolves any cached IDs from memory LRU + persistent per-ID disk cache first.
  * 2. Deduplicates in-flight IDs across concurrent callers.
  * 3. Packs ONLY missing IDs into batches of up to 10 per `/api/trade2/fetch` request.
  */
-export async function fetchTrade2Items(
+export async function fetchTrade2ItemsWithMeta(
   ids: string[],
   opts: FetchTrade2ItemsOptions = {},
-): Promise<Trade2SearchItem[]> {
+): Promise<FetchTrade2ItemsWithMetaResult> {
   const uniqueIds: string[] = [];
   const seenInput = new Set<string>();
   for (const rawId of ids) {
@@ -2438,11 +2458,14 @@ export async function fetchTrade2Items(
     seenInput.add(id);
     uniqueIds.push(id);
   }
-  if (uniqueIds.length === 0) return [];
+  const nowImpl = opts.nowImpl ?? Date.now;
+  if (uniqueIds.length === 0) {
+    const now = nowImpl();
+    return { items: [], freshness: makeInputFreshness(now, now, "live") };
+  }
 
   const fetchImpl = opts.fetchImpl ?? fetch;
   const sleepImpl = opts.sleepImpl ?? defaultSleep;
-  const nowImpl = opts.nowImpl ?? Date.now;
   const userAgent = resolveUserAgent(opts.userAgent);
   const maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES;
   const maxWaitMs = opts.maxWaitMs ?? DEFAULT_TOOL_MAX_WAIT_MS;
@@ -2457,27 +2480,37 @@ export async function fetchTrade2Items(
   const fallbackUrl = opts.fallbackUrl ?? TRADE2_WEB_BASE;
 
   const resolvedById = new Map<string, Trade2SearchItem>();
+  const itemFreshnessSamples: InputFreshness[] = [];
   const missingIds: string[] = [];
 
   for (const id of uniqueIds) {
     if (!skipCacheRead && fetchItemTtlMs > 0) {
+      const now = nowImpl();
       const memHit = lruGet(fetchItemCache, id);
-      if (memHit && memHit.expiresAt > nowImpl()) {
+      if (memHit && memHit.expiresAt > now) {
         statsCacheHits++;
         resolvedById.set(id, { ...memHit.item });
+        itemFreshnessSamples.push(makeInputFreshness(memHit.savedAt, now, "memory_cache"));
         continue;
       }
       if (memHit) fetchItemCache.delete(id);
 
-      const diskHit = readTrade2DiskCache<Trade2SearchItem>("fetch-item", id, {
+      const diskHit = readTrade2DiskCacheWithMeta<Trade2SearchItem>("fetch-item", id, {
         cacheDir: opts.cacheDir,
         nowImpl,
         noCache: opts.noCache,
       });
       if (diskHit) {
         statsCacheHits++;
-        lruSet(fetchItemCache, id, { expiresAt: nowImpl() + fetchItemTtlMs, item: diskHit }, MAX_FETCH_ITEM_CACHE_ENTRIES);
-        resolvedById.set(id, { ...diskHit });
+        const savedAt = Number.isFinite(diskHit.savedAt) ? diskHit.savedAt : now;
+        lruSet(
+          fetchItemCache,
+          id,
+          { expiresAt: now + fetchItemTtlMs, savedAt, item: diskHit.value },
+          MAX_FETCH_ITEM_CACHE_ENTRIES,
+        );
+        resolvedById.set(id, { ...diskHit.value });
+        itemFreshnessSamples.push(makeInputFreshness(savedAt, now, "disk_cache"));
         continue;
       }
     }
@@ -2606,11 +2639,13 @@ export async function fetchTrade2Items(
             continue;
           }
           batchMap.set(itemId, item);
+          const fetchedNow = nowImpl();
+          itemFreshnessSamples.push(makeInputFreshness(fetchedNow, fetchedNow, "live"));
           if (!skipCacheWrite && fetchItemTtlMs > 0) {
             lruSet(
               fetchItemCache,
               itemId,
-              { expiresAt: nowImpl() + fetchItemTtlMs, item },
+              { expiresAt: fetchedNow + fetchItemTtlMs, savedAt: fetchedNow, item },
               MAX_FETCH_ITEM_CACHE_ENTRIES,
             );
             writeTrade2DiskCache("fetch-item", itemId, item, fetchItemTtlMs, {
@@ -2659,7 +2694,23 @@ export async function fetchTrade2Items(
   if (unmatchedFetchedItems.length > 0) {
     ordered.push(...unmatchedFetchedItems);
   }
-  return ordered;
+  const finalNow = nowImpl();
+  const freshness =
+    pickOldestInputFreshness(itemFreshnessSamples) ?? makeInputFreshness(finalNow, finalNow, "live");
+  return { items: ordered, freshness };
+}
+
+/**
+ * Fetches item payloads for Trade2 listing IDs.
+ * 1. Resolves any cached IDs from memory LRU + persistent per-ID disk cache first.
+ * 2. Deduplicates in-flight IDs across concurrent callers.
+ * 3. Packs ONLY missing IDs into batches of up to 10 per `/api/trade2/fetch` request.
+ */
+export async function fetchTrade2Items(
+  ids: string[],
+  opts: FetchTrade2ItemsOptions = {},
+): Promise<Trade2SearchItem[]> {
+  return (await fetchTrade2ItemsWithMeta(ids, opts)).items;
 }
 
 function normalizeNameForSuggest(raw: string): string {
@@ -3436,14 +3487,44 @@ export async function searchTrade2(
   let anonymous = initialCookie === null;
   let weightedExtract: WeightedGroupExtract | null = null;
 
-  const cloneResult = (res: Trade2SearchResult, cached: boolean): Trade2SearchResult => ({
-    ...res,
-    items: res.items.map((item) => ({ ...item })),
-    warnings: [...res.warnings],
-    resolved_stats: [...res.resolved_stats],
-    unresolved_stats: [...res.unresolved_stats],
-    provenance: { ...res.provenance, cached },
-  });
+  const cloneResult = (
+    res: Trade2SearchResult,
+    cached: boolean,
+    freshnessOpts?: { savedAt?: number; source?: FreshnessSource; listing?: InputFreshness },
+  ): Trade2SearchResult => {
+    const now = nowImpl();
+    let listing = freshnessOpts?.listing;
+    if (!listing) {
+      const priorListingMs = res.provenance.freshness?.listing?.fetchedAt
+        ? Date.parse(res.provenance.freshness.listing.fetchedAt)
+        : NaN;
+      const fallbackSavedAt = Date.parse(res.provenance.fetchedAt);
+      const cacheSavedAt =
+        freshnessOpts?.savedAt !== undefined && Number.isFinite(freshnessOpts.savedAt)
+          ? freshnessOpts.savedAt
+          : Number.isFinite(fallbackSavedAt)
+            ? fallbackSavedAt
+            : now;
+      const effectiveSavedAt = Number.isFinite(priorListingMs)
+        ? Math.min(cacheSavedAt, priorListingMs)
+        : cacheSavedAt;
+      const source: FreshnessSource =
+        freshnessOpts?.source ??
+        (cached ? "memory_cache" : (res.provenance.freshness?.listing?.source ?? "live"));
+      listing = makeInputFreshness(effectiveSavedAt, now, source);
+    }
+    const freshness = buildPriceFreshness({ listing });
+    const { freshness_note: _prevNote, ...rest } = res;
+    return {
+      ...rest,
+      items: res.items.map((item) => ({ ...item })),
+      warnings: [...res.warnings],
+      resolved_stats: [...res.resolved_stats],
+      unresolved_stats: [...res.unresolved_stats],
+      ...(freshness.anyCached ? { freshness_note: freshness.note } : {}),
+      provenance: { ...res.provenance, cached, freshness },
+    };
+  };
 
   const canonicalizeCacheValue = (value: unknown, parentKey?: string): unknown => {
     if (typeof value === "string") return value.trim();
@@ -3501,19 +3582,25 @@ export async function searchTrade2(
     const hit = lruGet(searchCache, cacheKey);
     if (hit && hit.expiresAt > nowImpl()) {
       statsCacheHits++;
-      return cloneResult(hit.result, true);
+      return cloneResult(hit.result, true, { savedAt: hit.savedAt, source: "memory_cache" });
     }
     if (hit) searchCache.delete(cacheKey);
 
-    const diskHit = readTrade2DiskCache<Trade2SearchResult>("search", cacheKey, {
+    const diskHit = readTrade2DiskCacheWithMeta<Trade2SearchResult>("search", cacheKey, {
       cacheDir: opts.cacheDir,
       nowImpl,
       noCache: opts.noCache,
     });
     if (diskHit) {
       statsCacheHits++;
-      lruSet(searchCache, cacheKey, { expiresAt: nowImpl() + cacheTtlMs, result: diskHit }, MAX_CACHE_ENTRIES);
-      return cloneResult(diskHit, true);
+      const savedAt = Number.isFinite(diskHit.savedAt) ? diskHit.savedAt : nowImpl();
+      lruSet(
+        searchCache,
+        cacheKey,
+        { expiresAt: nowImpl() + cacheTtlMs, savedAt, result: diskHit.value },
+        MAX_CACHE_ENTRIES,
+      );
+      return cloneResult(diskHit.value, true, { savedAt, source: "disk_cache" });
     }
   }
 
@@ -3522,7 +3609,10 @@ export async function searchTrade2(
     if (existing) {
       statsDeduped++;
       const shared = await existing;
-      return cloneResult(shared, true);
+      const listing = shared.provenance.freshness?.listing
+        ? refreshInputFreshness(shared.provenance.freshness.listing, nowImpl(), "memory_cache")
+        : undefined;
+      return cloneResult(shared, true, { listing, source: "memory_cache" });
     }
   }
 
@@ -3593,19 +3683,20 @@ export async function searchTrade2(
       cleanupCombined();
     });
   };
-  const readStaleDiskResult = (): Trade2SearchResult | null => {
+  const readStaleDiskResult = () => {
     if (opts.noCache) return null;
-    return readTrade2DiskCache<Trade2SearchResult>(TRADE2_SEARCH_STALE_DISK_NAMESPACE, cacheKey, {
+    return readTrade2DiskCacheWithMeta<Trade2SearchResult>(TRADE2_SEARCH_STALE_DISK_NAMESPACE, cacheKey, {
       cacheDir: opts.cacheDir,
       nowImpl,
       noCache: false,
     });
   };
   const tryStaleFallback = (reason: string): Trade2SearchResult | null => {
-    const stale = readStaleDiskResult();
-    if (!stale) return null;
+    const staleHit = readStaleDiskResult();
+    if (!staleHit) return null;
     statsStaleHits++;
-    const partial = cloneResult(stale, true);
+    const stale = staleHit.value;
+    const partial = cloneResult(stale, true, { savedAt: staleHit.savedAt, source: "stale_cache" });
     partial.partial = true;
     partial.warnings = [
       `${reason}; returned cached results (partial, fetched ${stale.provenance?.fetchedAt ?? "earlier"}).`,
@@ -3869,6 +3960,7 @@ export async function searchTrade2(
   const esMaxZero = hasZeroEsMaxConstraint(fullPayload as Record<string, unknown>);
   const hasExcludeBaseTypes = Boolean(params.exclude_base_types && params.exclude_base_types.length > 0);
   let items: Trade2SearchItem[] = [];
+  let fetchedItemsFreshness: InputFreshness | null = null;
   if (queryId && allIds.length > 0 && total > 0) {
     const fetchTargetLimit =
       hasExcludeBaseTypes || esMaxZero
@@ -3878,7 +3970,7 @@ export async function searchTrade2(
       ? spreadBatchIds(allIds, fetchTargetLimit)
       : selectFallbackBatchIds(allIds, fetchTargetLimit, Boolean(usedFallback?.usedBudgetCeilingSort));
     try {
-      items = await fetchTrade2Items(batchIds, {
+      const fetched = await fetchTrade2ItemsWithMeta(batchIds, {
         ...opts,
         queryId,
         fallbackUrl: tradeUrl,
@@ -3890,6 +3982,8 @@ export async function searchTrade2(
         maxRetries,
         maxWaitMs,
       });
+      items = fetched.items;
+      fetchedItemsFreshness = fetched.freshness;
     } catch (err) {
       const reason = getFallbackReasonForError(err);
       if (reason) {
@@ -4063,6 +4157,12 @@ export async function searchTrade2(
     );
   }
 
+  const resultNow = nowImpl();
+  const listingFreshness = fetchedItemsFreshness
+    ? refreshInputFreshness(fetchedItemsFreshness, resultNow)
+    : makeInputFreshness(resultNow, resultNow, "live");
+  const resultFreshness = buildPriceFreshness({ listing: listingFreshness });
+
   const result: Trade2SearchResult = {
     total,
     trade_url: tradeUrl,
@@ -4078,12 +4178,14 @@ export async function searchTrade2(
     ...(recovery ? { recovery } : {}),
     ...(recovery?.relaxed_query ? { relaxed_query: recovery.relaxed_query } : {}),
     ...(recovery?.relaxed_total !== undefined ? { relaxed_total: recovery.relaxed_total } : {}),
+    ...(resultFreshness.anyCached ? { freshness_note: resultFreshness.note } : {}),
     provenance: {
       engine: "exile-mcp",
       source: "pathofexile.com/api/trade2",
       league,
       cached: false,
-      fetchedAt: new Date(nowImpl()).toISOString(),
+      fetchedAt: new Date(resultNow).toISOString(),
+      freshness: resultFreshness,
     },
   };
 
@@ -4092,7 +4194,12 @@ export async function searchTrade2(
   // Never write an anonymous 401/403 fallback into the signedIn: true cache slot!
   const writeCacheKey = fellBackFromSignedIn ? makeSearchCacheKey(false) : cacheKey;
   if (!skipCacheWrite && cacheTtlMs > 0 && !recoveryApplied) {
-    lruSet(searchCache, writeCacheKey, { expiresAt: nowImpl() + cacheTtlMs, result }, MAX_CACHE_ENTRIES);
+    lruSet(
+      searchCache,
+      writeCacheKey,
+      { expiresAt: resultNow + cacheTtlMs, savedAt: resultNow, result },
+      MAX_CACHE_ENTRIES,
+    );
     if (diskCacheTtlMs > 0) {
       writeTrade2DiskCache("search", writeCacheKey, result, diskCacheTtlMs, {
         cacheDir: opts.cacheDir,

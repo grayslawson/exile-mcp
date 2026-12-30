@@ -1,10 +1,11 @@
 import { lookup as dnsLookup } from "node:dns/promises";
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadBundledBuildsPack, searchIndexedBuilds, type IndexedBuildEntry } from "../data/builds.js";
+import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 import { lruGet, lruSet, readResponseJsonWithCap, readResponseTextWithCap } from "../net/httpLimits.js";
 import { EXILE_MCP_BROWSER_USER_AGENT, resolveUserAgent } from "../net/userAgent.js";
 import type { FetcherOptions } from "./fetchers.js";
@@ -231,19 +232,7 @@ export function loadCreatorsRegistry(opts: { dataPath?: string; customPath?: str
 }
 
 function writeCustomCreatorsFile(customPath: string, creators: CreatorSource[]): void {
-  mkdirSync(dirname(customPath), { recursive: true });
-  const tmp = `${customPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
-  try {
-    writeFileSync(tmp, JSON.stringify({ creators }, null, 2) + "\n", "utf8");
-    renameSync(tmp, customPath);
-  } catch (err) {
-    try {
-      unlinkSync(tmp);
-    } catch {
-      // best-effort cleanup
-    }
-    throw err;
-  }
+  writeFileAtomicSync(customPath, JSON.stringify({ creators }, null, 2) + "\n");
 }
 
 function decodeXmlEntities(s: string): string {

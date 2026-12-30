@@ -1,5 +1,5 @@
-import { ESSENCE_CATALOG_1_0 } from "../data/essences-1.0.js";
 import { loadEntitiesPack10, type EntitiesPack10 } from "../data/entities.js";
+import { ESSENCE_CATALOG_1_0 } from "../data/essences-1.0.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import type { MechanicEntry } from "../types.js";
 import { POE2_GUARDRAIL_MECHANICS_1_0 } from "./guardrails.js";
@@ -267,9 +267,10 @@ export function buildGeneratedEntries(
       es.mechanism === "magic_to_rare"
         ? "Does NOT upgrade Normal items like PoE1 Essences; PoE2 1.0 Lesser, Normal, and Greater Essences upgrade a Magic item to Rare."
         : "Does NOT reroll all modifiers on a Rare item like PoE1 Essences; replaces one random non-fractured modifier on a Rare item.";
+    const sideLabel = (s: "prefix" | "suffix" | "both") => (s === "both" ? "prefix or suffix" : s);
     const ruleLines = es.rules.map(
       (r) =>
-        `${r.allowedClasses.join(", ")} (${r.side}, mod ilvl ${r.modLevel}): ${r.modText}.`,
+        `${r.allowedClasses.join(", ")} (${sideLabel(r.side)}, mod ilvl ${r.modLevel}): ${r.modText}.`,
     );
     const classes = [...new Set(es.rules.flatMap((r) => r.allowedClasses.map((c) => c.toLowerCase())))];
     const modKeywords = es.rules.map((r) => r.templateText.toLowerCase());
@@ -285,7 +286,7 @@ export function buildGeneratedEntries(
         ...ruleLines,
       ],
       poe1Traps: [trap],
-      keywords: [es.name.toLowerCase(), es.family.toLowerCase(), `${es.tier} essence`, "essence", ...classes, ...modKeywords],
+      keywords: [es.name.toLowerCase(), es.family.toLowerCase(), `${es.tier} essence`, "essence", "currency", ...classes, ...modKeywords],
       sources: prov(["src/data/essences-1.0.ts (PoE2 1.0 Essence catalog)"]),
     });
   }

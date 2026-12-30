@@ -29,6 +29,55 @@ describe("fetchPoe2ScoutPrices cache", () => {
     await fetchPoe2ScoutPrices(o);
     expect(f).toHaveBeenCalledTimes(2);
   });
+
+  it("evicts least-recently-used entries when exceeding the 128-entry LRU cap", async () => {
+    clearPoe2ScoutCache();
+    const f = mk();
+    for (let i = 0; i < 128; i++) {
+      await fetchPoe2ScoutPrices({
+        league: `League-${i}`,
+        category: "currency",
+        fetchImpl: f as never,
+        useCache: true,
+      });
+    }
+    expect(f).toHaveBeenCalledTimes(128);
+
+    // Touch League-0 so it becomes most-recently-used; League-1 becomes oldest.
+    await fetchPoe2ScoutPrices({
+      league: "League-0",
+      category: "currency",
+      fetchImpl: f as never,
+      useCache: true,
+    });
+    expect(f).toHaveBeenCalledTimes(128);
+
+    // Adding a 129th unique entry should evict League-1 while preserving League-0.
+    await fetchPoe2ScoutPrices({
+      league: "League-128",
+      category: "currency",
+      fetchImpl: f as never,
+      useCache: true,
+    });
+    expect(f).toHaveBeenCalledTimes(129);
+
+    await fetchPoe2ScoutPrices({
+      league: "League-0",
+      category: "currency",
+      fetchImpl: f as never,
+      useCache: true,
+    });
+    expect(f).toHaveBeenCalledTimes(129);
+
+    await fetchPoe2ScoutPrices({
+      league: "League-1",
+      category: "currency",
+      fetchImpl: f as never,
+      useCache: true,
+    });
+    expect(f).toHaveBeenCalledTimes(130);
+    clearPoe2ScoutCache();
+  });
 });
 
 describe("fetchPoe2Scout soul core aliases, pagination, and direct lookup", () => {

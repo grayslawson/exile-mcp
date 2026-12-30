@@ -8,6 +8,7 @@ import { parsePobBuild } from "./parser.js";
 import {
   analyzePobTree,
   clearTreeCache,
+  compareTreeSpecs,
   MANIFOLD_MASTER_NODE_ID,
   planNextTreeNodes,
   rankNextTreeNodes,
@@ -492,5 +493,35 @@ describe("pob/tree validateTreeLegality & Weapon Set 3", () => {
     expect(ranked.candidates.some((c) => c.node_id === 4)).toBe(false);
     expect(ranked.blocked_jewel_or_keystone_paths.map((c) => c.node_id)).toEqual([7]);
     expect(ranked.blocked_jewel_or_keystone_paths[0]?.block_reason).toMatch(/Weapon Set 3/i);
+  });
+
+  it("handles bare '>' in quoted <Spec title> attributes and ignores decoy specs inside <Notes>/comments in compareTreeSpecs", () => {
+    const dataPath = writeSyntheticTree("compare-gt.json.gz", {
+      nodes: {
+        "1": { n: "Start", k: "small", s: ["+10 to Strength"] },
+        "2": { n: "Power Node", k: "notable", s: ["20% increased Damage"] },
+      },
+      smallNodeIds: [1],
+      adj: { "1": [2], "2": [1] },
+    });
+
+    const xml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="90"/>
+      <Notes>
+        <Tree><Spec title="Decoy" nodes="999"/></Tree>
+      </Notes>
+      <Tree activeSpec="2">
+        <!-- <Spec title="Commented Decoy" nodes="888"/> -->
+        <Spec title="Act 1 > Campaign" treeVersion="1_0" nodes="1"/>
+        <Spec title="Maps > T15" treeVersion="1_0" nodes="1,2"/>
+      </Tree>
+    </PathOfBuilding2>`;
+
+    const cmp = compareTreeSpecs(xml, { dataPath });
+    expect(cmp.spec_count).toBe(2);
+    expect(cmp.active_spec_index).toBe(2);
+    expect(cmp.specs[0]?.title).toBe("Act 1 > Campaign");
+    expect(cmp.specs[1]?.title).toBe("Maps > T15");
+    expect(cmp.diffs[0]?.added_node_ids).toEqual([2]);
   });
 });

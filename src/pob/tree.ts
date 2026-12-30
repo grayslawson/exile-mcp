@@ -7,9 +7,13 @@ import { lruGet, lruSet } from "../net/httpLimits.js";
 import { list, pctChange as pct, runOp } from "./engine.js";
 import {
   decodePobCodeToXml,
+  escapeQuotedGtInXmlTags,
+  findAllXmlElements,
+  findXmlElement,
+  getXmlAttr,
   parsePobBuild,
+  parsePobXml,
   stripXmlCommentsAndNotes,
-  xmlAttr,
   type ParsedPobBuild,
   type PobJewelSlot,
 } from "./parser.js";
@@ -1121,48 +1125,46 @@ export interface CompareTreeSpecsResult {
  * progression stages (e.g. Leveling → Maps → Endgame).
  */
 export function compareTreeSpecs(codeOrXml: string, opts: { dataPath?: string } = {}): CompareTreeSpecsResult {
-  const xml = stripXmlCommentsAndNotes(decodePobCodeToXml(codeOrXml));
+  const xml = stripXmlCommentsAndNotes(escapeQuotedGtInXmlTags(decodePobCodeToXml(codeOrXml)));
   const baseBuild = parsePobBuild(xml);
   const { raw: pack } = resolveTreePack(opts);
 
-  const treeMatch = xml.match(/<Tree\b([^>]*)>([\s\S]*?)<\/Tree>/i);
-  const activeSpecIdx = Math.max(1, Number(treeMatch ? (xmlAttr(treeMatch[1] ?? "", "activeSpec") ?? 1) : 1) || 1);
-  const treeSection = treeMatch?.[2] ?? xml;
-  const specMatches = [...treeSection.matchAll(/<Spec\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Spec>)/gi)];
+  const ast = parsePobXml(xml);
+  const treeEl = findXmlElement(ast, "Tree");
+  const activeSpecIdx = Math.max(1, Number(getXmlAttr(treeEl, "activeSpec") ?? 1) || 1);
+  const specElements = findAllXmlElements(treeEl ?? ast, "Spec");
 
   const specs: TreeSpecSummary[] = [];
   const specNodeSets: Array<Set<number>> = [];
   const specBuilds: ParsedPobBuild[] = [];
   const specStatMaps: Array<ReturnType<typeof foldStatEntries>["byKey"]> = [];
 
-  for (let i = 0; i < specMatches.length; i++) {
-    const match = specMatches[i]!;
-    const attrs = match[1] ?? "";
-    const body = match[2] ?? "";
+  for (let i = 0; i < specElements.length; i++) {
+    const specEl = specElements[i]!;
     const index = i + 1;
-    const title = xmlAttr(attrs, "title")?.trim() || `Spec ${index}`;
-    const treeVersion = xmlAttr(attrs, "treeVersion") ?? undefined;
-    const passiveNodeIds = parseLocalNodeIdList(xmlAttr(attrs, "nodes"));
+    const title = getXmlAttr(specEl, "title")?.trim() || `Spec ${index}`;
+    const treeVersion = getXmlAttr(specEl, "treeVersion") ?? undefined;
+    const passiveNodeIds = parseLocalNodeIdList(getXmlAttr(specEl, "nodes"));
     const variantOverrides: Record<number, number> = {};
     const weaponSet1NodeIds: number[] = [];
     const weaponSet2NodeIds: number[] = [];
     const weaponSet3NodeIds: number[] = [];
 
-    if (body) {
-      for (const om of body.matchAll(/<VariantOverride\b([^>]*)\/?>/gi)) {
-        const oa = om[1] ?? "";
-        const nodeId = Number(xmlAttr(oa, "nodeId"));
-        const effectId = Number(xmlAttr(oa, "effectId"));
-        if (Number.isFinite(nodeId) && Number.isFinite(effectId)) {
-          variantOverrides[nodeId] = effectId;
-        }
+    for (const overrideEl of findAllXmlElements(specEl, "VariantOverride")) {
+      const nodeId = Number(getXmlAttr(overrideEl, "nodeId"));
+      const effectId = Number(getXmlAttr(overrideEl, "effectId"));
+      if (Number.isFinite(nodeId) && Number.isFinite(effectId)) {
+        variantOverrides[nodeId] = effectId;
       }
-      const ws1 = body.match(/<WeaponSet1\b([^>]*)\/?>/i);
-      if (ws1) weaponSet1NodeIds.push(...parseLocalNodeIdList(xmlAttr(ws1[1] ?? "", "nodes")));
-      const ws2 = body.match(/<WeaponSet2\b([^>]*)\/?>/i);
-      if (ws2) weaponSet2NodeIds.push(...parseLocalNodeIdList(xmlAttr(ws2[1] ?? "", "nodes")));
-      const ws3 = body.match(/<WeaponSet3\b([^>]*)\/?>/i);
-      if (ws3) weaponSet3NodeIds.push(...parseLocalNodeIdList(xmlAttr(ws3[1] ?? "", "nodes")));
+    }
+    for (const ws1 of findAllXmlElements(specEl, "WeaponSet1")) {
+      weaponSet1NodeIds.push(...parseLocalNodeIdList(getXmlAttr(ws1, "nodes")));
+    }
+    for (const ws2 of findAllXmlElements(specEl, "WeaponSet2")) {
+      weaponSet2NodeIds.push(...parseLocalNodeIdList(getXmlAttr(ws2, "nodes")));
+    }
+    for (const ws3 of findAllXmlElements(specEl, "WeaponSet3")) {
+      weaponSet3NodeIds.push(...parseLocalNodeIdList(getXmlAttr(ws3, "nodes")));
     }
 
     const specBuild: ParsedPobBuild = {
@@ -1627,7 +1629,7 @@ export function scoreStatsForMetric(
 
 /**
  * Finds allocated regular passive node IDs whose removal does NOT disconnect the remaining
- * allocated passive tree from the class start node (pure BFS connectivity check).
+ * allocated passive tree from the class start node (iterative O(V + E) Tarjan articulation points).
  * Class start nodes, quest rewards, ascendancy nodes, and occupied jewel sockets are pinned.
  */
 export function findRemovableLeafNodes(

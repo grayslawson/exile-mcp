@@ -5,13 +5,12 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
-  renameSync,
   statSync,
-  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { makeTempPath, renameSyncWithRetry, safeUnlinkSync } from "../fs/atomicWrite.js";
 
 const MAX_POB_XML_BYTES = 10 * 1024 * 1024; // 10 MiB safety cap per .xml build file
 const MAX_WALK_DEPTH = 10;
@@ -394,19 +393,12 @@ export function saveLocalPobBuild(
     }
   }
 
-  const tmpPath = join(
-    realRoot,
-    `.${fileName}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`,
-  );
+  const tmpPath = makeTempPath(join(realRoot, `.${fileName}`));
   try {
     writeFileSync(tmpPath, xml, { encoding: "utf8", flag: "wx" });
-    renameSync(tmpPath, targetPath);
+    renameSyncWithRetry(tmpPath, targetPath);
   } catch (err) {
-    try {
-      unlinkSync(tmpPath);
-    } catch {
-      // best-effort cleanup
-    }
+    safeUnlinkSync(tmpPath);
     throw err;
   }
 

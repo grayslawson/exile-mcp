@@ -120,6 +120,71 @@ describe("poe2_rune_compare 1.0 Runes & Soul Cores comparator", () => {
     expect(threeEle.recommended_sockets[0]?.rune).toContain("+6%");
   });
 
+  it("uses exact yalps MIP to beat greedy under tight socket budgets and avoid unnecessary Citaqualotls", () => {
+    // Deficits: fire=3, cold=14, lightning=14 with only 2 sockets.
+    // Greedy picks 2x Citaqualotl (leaving 0/2/2 = 4 total deficit); exact MIP picks
+    // 1x Glacial + 1x Storm (leaving 3/0/0 = 3 total deficit, 2 elements capped, 0 Soul Cores).
+    const tight = solveResistAndAttrGaps({
+      fireRes: 72,
+      coldRes: 61,
+      lightningRes: 61,
+      chaosRes: 75,
+      availableSockets: 2,
+    });
+    expect(tight.all_capped).toBe(false);
+    expect(tight.sockets_used).toBe(2);
+    expect(tight.remaining_deficits.fire).toBe(3);
+    expect(tight.remaining_deficits.cold).toBe(0);
+    expect(tight.remaining_deficits.lightning).toBe(0);
+    expect(tight.recommended_sockets.some((s) => /Citaqualotl/i.test(s.rune))).toBe(false);
+
+    // Deficits: cold=2, lightning=7 -> both 1x Citaqualotl + 1x Storm and 1x Glacial + 1x Storm use 2 sockets;
+    // deterministic tie-break prefers single-element runes over an unnecessary Soul Core of Citaqualotl.
+    const tie = solveResistAndAttrGaps({
+      fireRes: 75,
+      coldRes: 73,
+      lightningRes: 68,
+      chaosRes: 75,
+      availableSockets: 4,
+    });
+    expect(tie.all_capped).toBe(true);
+    expect(tie.sockets_used).toBe(2);
+    expect(tie.recommended_sockets.some((s) => /Citaqualotl/i.test(s.rune))).toBe(false);
+
+    // Elemental cap takes only 1 socket (1x Citaqualotl), leaving the other 2 sockets for Chaos Resistance.
+    const mixed = solveResistAndAttrGaps({
+      fireRes: 69,
+      coldRes: 69,
+      lightningRes: 69,
+      chaosRes: 0,
+      availableSockets: 3,
+    });
+    expect(mixed.sockets_used).toBe(3);
+    expect(mixed.remaining_deficits.fire).toBe(0);
+    expect(mixed.remaining_deficits.cold).toBe(0);
+    expect(mixed.remaining_deficits.lightning).toBe(0);
+    expect(mixed.remaining_deficits.chaos).toBe(75 - 26);
+    expect(mixed.recommended_sockets.find((s) => /Tacati/i.test(s.rune))?.count).toBe(2);
+
+    // Large negative resists still solve cleanly and fast with exact minimum socket count.
+    const t0 = performance.now();
+    const huge = solveResistAndAttrGaps({
+      fireRes: -60,
+      coldRes: -60,
+      lightningRes: -60,
+      chaosRes: -60,
+      strDeficit: 45,
+      dexDeficit: 30,
+      intDeficit: 15,
+      availableSockets: 60,
+    });
+    expect(performance.now() - t0).toBeLessThan(250);
+    expect(huge.all_capped).toBe(true);
+    // Exact min for (135, 135, 135): 23 sockets (23x Citaqualotl = +138 to all 3 elemental resists),
+    // plus ceil(135/13)=11 chaos + 3 str + 2 dex + 1 int = 40 sockets total.
+    expect(huge.sockets_used).toBe(40);
+  });
+
   it("enforces case-insensitive POE2_SOCKETABLE_LIMITS and shared limitId groups (AncientAugment, AldursLegacyLimit1)", async () => {
     expect(canSocketLimitedRune("soul core of quipolatl", 0)).toBe(true);
     expect(canSocketLimitedRune("soul core of quipolatl", 1)).toBe(false);

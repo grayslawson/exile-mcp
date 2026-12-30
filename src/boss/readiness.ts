@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { POE2_BOSS_STATS_1_0 } from "../data/boss-stats-1.0.js";
+import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 import { resolveEngine, runOp } from "../pob/engine.js";
 import { decodePobCodeToXml } from "../pob/parser.js";
 import { buildEnrichedBossProfiles, type DamageType, type EnrichedBossStats } from "./profiles.js";
@@ -98,16 +99,8 @@ export function recordBossOutcome(o: Omit<BossOutcome, "at">, cacheDir?: string)
   const rec: BossOutcome = { ...o, at: new Date().toISOString() };
   const file = bossOutcomesPath(cacheDir);
   const existing = loadBossOutcomes(cacheDir);
-  mkdirSync(dirname(file), { recursive: true });
-  const tmpPath = `${file}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
   const serialized = JSON.stringify([...existing, rec].slice(-200), null, 2);
-  try {
-    writeFileSync(tmpPath, serialized, "utf8");
-    renameSync(tmpPath, file);
-  } catch (err) {
-    safeUnlink(tmpPath);
-    throw err;
-  }
+  writeFileAtomicSync(file, serialized);
   return rec;
 }
 
