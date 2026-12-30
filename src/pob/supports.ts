@@ -13,6 +13,20 @@ export interface SupportGemCandidate {
 const ENGINE_REQUIRED_WARNING_PREFIX =
   "PoB2 engine required for simulated support DPS/EHP deltas";
 
+export const OFFLINE_HEURISTIC_CAVEAT =
+  "Unsimulated offline catalog fallback: no PoB2 LuaJIT calculation ran, so DPS/EHP/cost deltas are null. Pass build XML (via rankSupportGemsWithEngine) for real [PoB calc] simulation.";
+
+export type SupportDpsSource = "pob_luajit" | "unverified_heuristic";
+
+export interface SupportEngineRunner {
+  runOp: <T>(
+    op: string,
+    xml: string,
+    args?: object,
+    opts?: { env?: Record<string, string | undefined> },
+  ) => Promise<T>;
+}
+
 const AUTO_SCALED_GRANTED_SKILL_RE =
   /^(?:Mirage Deadeye|Bow Shot|Crossbow Shot|Spear Stab|Quarterstaff Strike|Unarmed Strike|Shattering Spite|Life Remnants|Elemental Storm)$/i;
 
@@ -44,7 +58,6 @@ export const POE2_REMOVED_SUPPORTS_1_0: readonly string[] = [
   "Cold Penetration",
   "Fire Penetration",
   "Fire Penetration II",
-  "Lighting Penetration",
   "Lightning Penetration",
   "Glaciation",
   "Inexorable Critical",
@@ -109,7 +122,7 @@ export const POE2_SUPPORT_CATALOG: readonly SupportGemCandidate[] = [
   { name: "Swift Affliction", tier: 2, tags: ["dot", "chaos", "poison", "bleed"], moreDpsPct: 30, manaCostMult: 1.2, notes: "+30% more Damage over Time & +30% more Damaging Ailment magnitude (1.0.0; Tier III renamed Acute Affliction)" },
   { name: "Brutality", tier: 1, tags: ["physical", "attack", "spell"], moreDpsPct: 25, manaCostMult: 1.2, notes: "Gain 25–30% of Damage as Extra Physical Damage, 50% less Elemental Damage (1.0.0; Tier III renamed Pure Brutality)" },
   { name: "Heft", tier: 2, tags: ["physical", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "+30% more Maximum Physical Damage" },
-  { name: "Elemental Penetration", tier: 2, tags: ["elemental", "spell", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "New 1.0.0 Support — unified Elemental Penetration (replaces Fire/Cold/Lightning Penetration; DPS estimate is provisional)" },
+  { name: "Elemental Penetration", tier: 2, tags: ["elemental", "spell", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "New 1.0.0 Support — unified Elemental Penetration (replaces Fire/Cold/Lightning Penetration)" },
   { name: "Searing Flame", tier: 2, tags: ["elemental", "fire", "ignite", "spell", "attack"], moreDpsPct: 30, manaCostMult: 1.2, notes: "1.0.0: +50–75% more Ignite Magnitude, only -10% to -20% less Hit Damage" },
   { name: "Elemental Conflux", tier: 3, tags: ["elemental", "attack"], moreDpsPct: 25, manaCostMult: 1.2, notes: "1.0.0 (renamed from Elemental Armament III): +20% more Elemental Attack damage + 5% more per Elemental Ailment on hit" },
   { name: "Rising Tempest", tier: 2, tags: ["elemental", "spell", "attack"], moreDpsPct: 24, manaCostMult: 1.2, notes: "1.0.0: +12% more Elemental Damage per Elemental Skill type used in past 8 seconds" },
@@ -120,38 +133,38 @@ export const POE2_SUPPORT_CATALOG: readonly SupportGemCandidate[] = [
   { name: "Combo Finisher II", tier: 2, tags: ["attack"], moreDpsPct: 50, manaCostMult: 1.0, notes: "1.0.0: +50% more Damage (up from 40%), requires 8 Combo" },
   { name: "Heavy Projectiles I", tier: 1, tags: ["attack", "spell"], moreDpsPct: 10, manaCostMult: 1.0, notes: "1.0.0 (renamed from Projectile Deceleration I): Projectiles deal +10% more Damage" },
   { name: "Heavy Projectiles II", tier: 2, tags: ["attack", "spell"], moreDpsPct: 15, manaCostMult: 1.0, notes: "1.0.0 (renamed from Projectile Deceleration II): Projectiles deal +15% more Damage" },
-  { name: "Find Weakness", tier: 2, tags: ["attack", "spell", "crit"], moreDpsPct: 22, manaCostMult: 1.1, notes: "1.0.0 (renamed from Ambush): Inflicts 5 Critical Weakness on Hit against Full Life enemies (provisional DPS estimate)" },
+  { name: "Find Weakness", tier: 2, tags: ["attack", "spell", "crit"], moreDpsPct: 22, manaCostMult: 1.1, notes: "1.0.0 (renamed from Ambush): Inflicts 5 Critical Weakness on Hit against Full Life enemies" },
   { name: "Feeding Frenzy II", tier: 2, tags: ["minion"], moreDpsPct: 35, manaCostMult: 1.2, notes: "1.0.0: Minions deal +35% more Damage (up from 30%) and take 30% more Damage (up from 15%)" },
-  { name: "Withering Touch", tier: 2, tags: ["chaos", "dot", "attack", "spell"], moreDpsPct: 25, manaCostMult: 1.2, notes: "1.0.0: Removed 25% less Damage penalty; applies Withered on Hit (provisional DPS estimate)" },
-  { name: "Chain I", tier: 1, tags: ["attack", "spell"], moreDpsPct: 15, manaCostMult: 1.1, notes: "1.0.0: Chain damage penalty no longer applies to the first hit, only chains (provisional DPS estimate)" },
-  { name: "Chain II", tier: 2, tags: ["attack", "spell"], moreDpsPct: 18, manaCostMult: 1.15, notes: "1.0.0: Chain damage penalty no longer applies to the first hit, only chains (provisional DPS estimate)" },
-  { name: "Chain III", tier: 3, tags: ["attack", "spell"], moreDpsPct: 20, manaCostMult: 1.2, notes: "1.0.0: Chain damage penalty no longer applies to the first hit, only chains (provisional DPS estimate)" },
-  { name: "Combustion", tier: 3, tags: ["elemental", "fire", "ignite", "spell", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "1.0.0 game data: Supports Attacks; killing an Ignited enemy imbues your Attacks with Fire damage (provisional DPS estimate)" },
-  { name: "Decay", tier: 2, tags: ["chaos", "dot", "spell", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "1.0.0 game data: Supports Skills that Hit, inflicting Decay Chaos DoT (provisional DPS estimate)" },
-  { name: "Decaying Hex", tier: 3, tags: ["chaos", "dot", "spell"], moreDpsPct: 20, manaCostMult: 1.3, notes: "1.0.0 game data & PoB v0.25.0: Supports Curse Skills; triggers Profane Decay debuff inflicting Chaos DoT (1.30x cost; provisional DPS estimate)" },
-  { name: "Sand and Death", tier: 3, tags: ["physical", "bleed", "attack", "dagger", "sword"], moreDpsPct: 26, manaCostMult: 1.2, notes: "1.0.0 game data: Supports Melee Skills that Hit; grants Sand-Ingrained on killing a Blinded enemy (provisional DPS estimate)" },
-  { name: "Blood Reave", tier: 4, tags: ["physical", "bleed", "attack", "sword"], moreDpsPct: 24, manaCostMult: 1.2, notes: "1.0.0 game data: Supports Melee Attacks; grants Blood-Soaked on killing a Bleeding target, cannot inflict Bleeding (provisional DPS estimate)" },
-  { name: "Gouge", tier: 2, tags: ["physical", "bleed", "attack", "dagger", "sword"], moreDpsPct: 22, manaCostMult: 1.2, notes: "1.0.0 game data: Supports Attacks you use yourself that Hit; carves Flesh Chunks when inflicting Bleeding (provisional DPS estimate)" },
-  { name: "Open Wound", tier: 1, tags: ["physical", "bleed", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "1.0.0 game data: Supports Attacks that Hit; targets take increased Physical damage while Bleeding from supported skills (provisional DPS estimate)" },
-  { name: "Open Wound II", tier: 5, tags: ["physical", "bleed", "attack"], moreDpsPct: 28, manaCostMult: 1.2, notes: "1.0.0 game data: Increases Bleeding duration and Physical damage taken while Bleeding lasts (provisional DPS estimate)" },
-  { name: "First Blood", tier: 1, tags: ["physical", "bleed", "attack"], moreDpsPct: 20, manaCostMult: 1.1, notes: "1.0.0 game data: Supports Attacks that Hit; far more likely to inflict Bleeding on hitting full Life targets (provisional DPS estimate)" },
-  { name: "Impaling Blade", tier: 1, tags: ["physical", "attack", "sword", "dagger"], moreDpsPct: 22, manaCostMult: 1.2, notes: "1.0.0 game data: Impaling Blade I–III; periodically erupts a sword on hitting in front of you (II/III also Impale; provisional DPS estimate)" },
+  { name: "Withering Touch", tier: 2, tags: ["chaos", "dot", "attack", "spell"], moreDpsPct: 25, manaCostMult: 1.2, notes: "1.0.0: Removed 25% less Damage penalty; applies Withered on Hit" },
+  { name: "Chain I", tier: 1, tags: ["attack", "spell"], moreDpsPct: 15, manaCostMult: 1.1, notes: "1.0.0: Chain damage penalty no longer applies to the first hit, only chains" },
+  { name: "Chain II", tier: 2, tags: ["attack", "spell"], moreDpsPct: 18, manaCostMult: 1.15, notes: "1.0.0: Chain damage penalty no longer applies to the first hit, only chains" },
+  { name: "Chain III", tier: 3, tags: ["attack", "spell"], moreDpsPct: 20, manaCostMult: 1.2, notes: "1.0.0: Chain damage penalty no longer applies to the first hit, only chains" },
+  { name: "Combustion", tier: 3, tags: ["elemental", "fire", "ignite", "spell", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "1.0.0 game data: Supports Attacks; killing an Ignited enemy imbues your Attacks with Fire damage" },
+  { name: "Decay", tier: 2, tags: ["chaos", "dot", "spell", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "1.0.0 game data: Supports Skills that Hit, inflicting Decay Chaos DoT" },
+  { name: "Decaying Hex", tier: 3, tags: ["chaos", "dot", "spell"], moreDpsPct: 20, manaCostMult: 1.3, notes: "1.0.0 game data & PoB v0.25.0: Supports Curse Skills; triggers Profane Decay debuff inflicting Chaos DoT (1.30x cost)" },
+  { name: "Sand and Death", tier: 3, tags: ["physical", "bleed", "attack", "dagger", "sword"], moreDpsPct: 26, manaCostMult: 1.2, notes: "1.0.0 game data: Supports Melee Skills that Hit; grants Sand-Ingrained on killing a Blinded enemy" },
+  { name: "Blood Reave", tier: 4, tags: ["physical", "bleed", "attack", "sword"], moreDpsPct: 24, manaCostMult: 1.2, notes: "1.0.0 game data: Supports Melee Attacks; grants Blood-Soaked on killing a Bleeding target, cannot inflict Bleeding" },
+  { name: "Gouge", tier: 2, tags: ["physical", "bleed", "attack", "dagger", "sword"], moreDpsPct: 22, manaCostMult: 1.2, notes: "1.0.0 game data: Supports Attacks you use yourself that Hit; carves Flesh Chunks when inflicting Bleeding" },
+  { name: "Open Wound", tier: 1, tags: ["physical", "bleed", "attack"], moreDpsPct: 22, manaCostMult: 1.2, notes: "1.0.0 game data: Supports Attacks that Hit; targets take increased Physical damage while Bleeding from supported skills" },
+  { name: "Open Wound II", tier: 5, tags: ["physical", "bleed", "attack"], moreDpsPct: 28, manaCostMult: 1.2, notes: "1.0.0 game data: Increases Bleeding duration and Physical damage taken while Bleeding lasts" },
+  { name: "First Blood", tier: 1, tags: ["physical", "bleed", "attack"], moreDpsPct: 20, manaCostMult: 1.1, notes: "1.0.0 game data: Supports Attacks that Hit; far more likely to inflict Bleeding on hitting full Life targets" },
+  { name: "Impaling Blade", tier: 1, tags: ["physical", "attack", "sword", "dagger"], moreDpsPct: 22, manaCostMult: 1.2, notes: "1.0.0 game data: Impaling Blade I–III; periodically erupts a sword on hitting in front of you (II/III also Impale)" },
   { name: "Rearm I", tier: 1, tags: ["trap", "hazard", "attack", "spell"], moreDpsPct: 18, manaCostMult: 1.1, notes: "1.0.0 game data & PoB v0.25.0: Supports Hazard skills (including Traps); 20% chance to rearm Hazards after triggering (1.10x cost)" },
   { name: "Rearm II", tier: 2, tags: ["trap", "hazard", "attack", "spell"], moreDpsPct: 26, manaCostMult: 1.1, notes: "1.0.0 game data & PoB v0.25.0: Supports Hazard skills (including Traps); 30% chance to rearm Hazards after triggering (1.10x cost)" },
-  { name: "Calculated Traps", tier: 4, tags: ["trap", "attack", "spell"], moreDpsPct: 27, manaCostMult: 1.2, notes: "1.0.0 game data: Prevents proximity trigger and makes Traps detonatable by Detonators, dealing more Damage (provisional DPS estimate)" },
-  { name: "Multitrap", tier: 4, tags: ["trap", "attack", "spell"], moreDpsPct: 22, manaCostMult: 1.2, notes: "1.0.0 game data: Throws an additional Trap per cast for less per-trap damage, spending a Cooldown use per trap (provisional DPS estimate)" },
-  { name: "Planned Fuse", tier: 5, tags: ["trap", "aoe"], moreDpsPct: 20, manaCostMult: 1.1, notes: "1.0.0 game data: Supports Grenade Skills; makes grenades Detonatable with more damage and limits active grenades (provisional DPS estimate)" },
-  { name: "Conceal", tier: 1, tags: ["chaos", "poison", "trap", "dagger"], moreDpsPct: 20, manaCostMult: 1.1, notes: "1.0.0 game data: Supports Skills that grant Stealth, causing them to grant Darkness when they do (provisional DPS estimate)" },
-  { name: "Rakiata's Flow", tier: "Lineage", tags: ["elemental", "spell", "attack", "endgame"], moreDpsPct: 34, manaCostMult: 1.35, notes: "1.0.0 Lineage Support — supports Empowered Spells or Attacks only (inverts target elemental resistances; DPS estimate is provisional)" },
+  { name: "Calculated Traps", tier: 4, tags: ["trap", "attack", "spell"], moreDpsPct: 27, manaCostMult: 1.2, notes: "1.0.0 game data: Prevents proximity trigger and makes Traps detonatable by Detonators, dealing more Damage" },
+  { name: "Multitrap", tier: 4, tags: ["trap", "attack", "spell"], moreDpsPct: 22, manaCostMult: 1.2, notes: "1.0.0 game data: Throws an additional Trap per cast for less per-trap damage, spending a Cooldown use per trap" },
+  { name: "Planned Fuse", tier: 5, tags: ["trap", "aoe"], moreDpsPct: 20, manaCostMult: 1.1, notes: "1.0.0 game data: Supports Grenade Skills; makes grenades Detonatable with more damage and limits active grenades" },
+  { name: "Conceal", tier: 1, tags: ["chaos", "poison", "trap", "dagger"], moreDpsPct: 20, manaCostMult: 1.1, notes: "1.0.0 game data: Supports Skills that grant Stealth, causing them to grant Darkness when they do" },
+  { name: "Rakiata's Flow", tier: "Lineage", tags: ["elemental", "spell", "attack", "endgame"], moreDpsPct: 34, manaCostMult: 1.35, notes: "1.0.0 Lineage Support — supports Empowered Spells or Attacks only (inverts target elemental resistances)" },
   { name: "Tasalio's Rhythm", tier: "Lineage", tags: ["spell", "attack", "endgame"], moreDpsPct: 30, manaCostMult: 1.3, notes: "1.0.0 Lineage Support — +15% more Damage per stack up to 3 stacks (+45% max), -50% Perfect Timing window per stack" },
   { name: "Vorana's Siege", tier: "Lineage", tags: ["spell", "attack", "endgame"], moreDpsPct: 25, manaCostMult: 1.25, notes: "1.0.0 Lineage Support — +25% more Damage with Hits against Isolated targets (up from 20%)" },
-  { name: "Sin's Lament", tier: "Lineage", tags: ["chaos", "dot", "poison", "attack", "spell", "endgame"], moreDpsPct: 32, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Projectiles always Fork when hitting a Frozen target, cannot build up Freeze themselves (provisional DPS estimate)" },
-  { name: "Solerai's Spite", tier: "Lineage", tags: ["elemental", "fire", "spell", "attack", "endgame"], moreDpsPct: 30, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Self-cast Hit Spells consume Ignite to create Solerai's Sun spreading Ignite (provisional DPS estimate)" },
-  { name: "Greatwolf's Bane", tier: "Lineage", tags: ["physical", "bleed", "attack", "endgame"], moreDpsPct: 30, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Generating an Endurance Charge buffs next Attacks to trigger Bloodmoon Beams (provisional DPS estimate)" },
-  { name: "Hyrri's Draw", tier: "Lineage", tags: ["attack", "bow", "elemental", "endgame"], moreDpsPct: 29, manaCostMult: 1.3, notes: "1.0.0 game data Bow-only Lineage Support: Bow Attacks fire extra Projectiles at lower Attack & Projectile Speed (provisional DPS estimate)" },
-  { name: "Innocence's Ambition", tier: "Lineage", tags: ["elemental", "fire", "spell", "attack", "endgame"], moreDpsPct: 29, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Initial Projectiles always Pierce Ignited targets, cannot inflict Ignite themselves (provisional DPS estimate)" },
-  { name: "Ngamahu's Fire", tier: "Lineage", tags: ["elemental", "fire", "attack", "endgame"], moreDpsPct: 28, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Self-cast Fire Spells consume an Endurance Charge for a powerful Ancestral Boost (provisional DPS estimate)" },
-  { name: "Meginord's Pride", tier: "Lineage", tags: ["physical", "attack", "endgame"], moreDpsPct: 28, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Self-used Melee Attacks gain a Glory requirement, deal more Damage, and inflict Sundered Armour on Fully Broken Armour (provisional DPS estimate)" },
+  { name: "Sin's Lament", tier: "Lineage", tags: ["support", "lineage", "projectile", "cold"], moreDpsPct: 32, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Projectiles always Fork when hitting a Frozen target, cannot build up Freeze themselves" },
+  { name: "Solerai's Spite", tier: "Lineage", tags: ["elemental", "fire", "spell", "attack", "endgame"], moreDpsPct: 30, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Self-cast Hit Spells consume Ignite to create Solerai's Sun spreading Ignite" },
+  { name: "Greatwolf's Bane", tier: "Lineage", tags: ["physical", "bleed", "attack", "endgame"], moreDpsPct: 30, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Generating an Endurance Charge buffs next Attacks to trigger Bloodmoon Beams" },
+  { name: "Hyrri's Draw", tier: "Lineage", tags: ["attack", "bow", "elemental", "endgame"], moreDpsPct: 29, manaCostMult: 1.3, notes: "1.0.0 game data Bow-only Lineage Support: Bow Attacks fire extra Projectiles at lower Attack & Projectile Speed" },
+  { name: "Innocence's Ambition", tier: "Lineage", tags: ["elemental", "fire", "spell", "attack", "endgame"], moreDpsPct: 29, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Initial Projectiles always Pierce Ignited targets, cannot inflict Ignite themselves" },
+  { name: "Ngamahu's Fire", tier: "Lineage", tags: ["elemental", "fire", "attack", "endgame"], moreDpsPct: 28, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Self-cast Fire Spells consume an Endurance Charge for a powerful Ancestral Boost" },
+  { name: "Meginord's Pride", tier: "Lineage", tags: ["physical", "attack", "endgame"], moreDpsPct: 28, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Self-used Melee Attacks gain a Glory requirement, deal more Damage, and inflict Sundered Armour on Fully Broken Armour" },
 ];
 
 export interface SupportSweepResult {
@@ -170,6 +183,12 @@ export interface SupportSweepResult {
   /** Which socket group was analysed and why, when `skill_name` was given. */
   skill_group_choice?: string;
   calculation: "pob_engine" | "pob_engine_required";
+  /** Origin of DPS deltas: live PoB2 LuaJIT simulation (`pob_luajit`) or unsimulated offline fallback (`unverified_heuristic`). */
+  dps_source: SupportDpsSource;
+  /** True when recommendations are unsimulated offline entries rather than verified `[PoB calc]` numbers. */
+  provisional: boolean;
+  /** Caveat emitted on unsimulated offline results instructing the caller to pass build XML for real `[PoB calc]` simulation. */
+  caveat?: string;
   setup_hint?: string;
   /** Engine only: what each socketed support adds, per PoB. */
   current_supports?: Array<{
@@ -219,9 +238,19 @@ export interface SupportRecommendation {
   blocked_reason?: string;
   /** Mana cost multiplier (metadata from catalog). */
   manaCostMult?: number;
+  /** Whether `dps_delta_pct` comes from live PoB2 LuaJIT simulation or an unsimulated offline heuristic. */
+  dps_source?: SupportDpsSource;
+  /** True when this entry is an unsimulated offline fallback rather than a verified `[PoB calc]` result. */
+  provisional?: boolean;
   /** PoB calculation: change from swapping this support in for `replaces`; null when engine unavailable. */
   dps_delta_pct?: number | null;
   ehp_delta_pct?: number | null;
+  /** PoB calculation: change in per-use Mana cost from swapping this support in; null when omitted or offline. */
+  mana_cost_delta?: number | null;
+  /** PoB calculation: change in per-use Life cost from swapping this support in; null when omitted or offline. */
+  life_cost_delta?: number | null;
+  /** Caveat attached to unsimulated offline entries. */
+  caveat?: string;
   replaces?: string;
   /** The DPS gain depends on something PoB assumes is always true. */
   conditional?: true;
@@ -531,8 +560,13 @@ export function rankSupportGems(
   const ranked: SupportRecommendation[] = [...legalRecs.slice(0, legalSlots), ...blockedRecs.slice(0, topLimit)].map(
     ({ moreDpsPct: _moreDpsPct, ...rest }) => ({
       ...rest,
+      dps_source: "unverified_heuristic" as const,
+      provisional: true,
       dps_delta_pct: null,
       ehp_delta_pct: null,
+      mana_cost_delta: null,
+      life_cost_delta: null,
+      caveat: OFFLINE_HEURISTIC_CAVEAT,
     }),
   );
 
@@ -542,6 +576,9 @@ export function rankSupportGems(
     skill_group_index: targetIndex,
     ...(choice ? { skill_group_choice: choice } : {}),
     calculation: "pob_engine_required",
+    dps_source: "unverified_heuristic",
+    provisional: true,
+    caveat: OFFLINE_HEURISTIC_CAVEAT,
     setup_hint: setupHint,
     ...(targetGroup?.source ? { skill_source: targetGroup.source } : {}),
     ...(isGranted ? { is_granted_skill: true } : {}),
@@ -556,8 +593,15 @@ export function rankSupportGems(
   };
 }
 
-interface EngineSupports {
-  base: { dps: number; ehp: number };
+export interface EngineCostFields {
+  mana_cost?: number;
+  life_cost?: number;
+  ManaCost?: number;
+  LifeCost?: number;
+}
+
+export interface EngineSupports {
+  base: { dps: number; ehp: number } & EngineCostFields;
   skill?: string;
   skill_tags?: string;
   current?: unknown;
@@ -567,16 +611,38 @@ interface EngineSupports {
   only_under_a_condition?: unknown;
 }
 
-interface EngineSupportCandidate {
+export interface EngineSupportCandidate {
   name: string;
   replaces?: string;
-  stats: { dps: number; ehp: number };
+  stats: { dps: number; ehp: number } & EngineCostFields;
   lineage: boolean;
   description?: string;
   tags?: string;
   not_calculated?: string[];
   nothing_calculated?: boolean;
+  mana_cost_delta?: number;
+  life_cost_delta?: number;
 }
+
+const pickCost = (obj: EngineCostFields | undefined, kind: "mana" | "life"): number | undefined => {
+  if (!obj) return undefined;
+  const val = kind === "mana" ? (obj.mana_cost ?? obj.ManaCost) : (obj.life_cost ?? obj.LifeCost);
+  return typeof val === "number" && Number.isFinite(val) ? val : undefined;
+};
+
+const computeCostDelta = (
+  explicitDelta: number | undefined,
+  candStats: EngineCostFields | undefined,
+  baseStats: EngineCostFields | undefined,
+  kind: "mana" | "life",
+  round: (n: number) => number,
+): number | null => {
+  if (typeof explicitDelta === "number" && Number.isFinite(explicitDelta)) return round(explicitDelta);
+  const candCost = pickCost(candStats, kind);
+  const baseCost = pickCost(baseStats, kind);
+  if (candCost !== undefined && baseCost !== undefined) return round(candCost - baseCost);
+  return null;
+};
 
 const tierOf = (name: string, lineage: boolean): SupportGemCandidate["tier"] | undefined => {
   if (lineage) return "Lineage";
@@ -585,12 +651,20 @@ const tierOf = (name: string, lineage: boolean): SupportGemCandidate["tier"] | u
 };
 
 /**
- * `rankSupportGems` with real numbers: PoB swaps every support that can legally support the skill into its socket
- * group, in place of the weakest one. Without the engine the catalog estimate is returned, labelled.
+ * `rankSupportGems` with real `[PoB calc]` numbers: PoB2 LuaJIT swaps every support that can legally support the
+ * skill into its socket group, in place of the weakest one. Without the engine an unsimulated offline fallback is
+ * returned, explicitly tagged `dps_source: "unverified_heuristic"` and `provisional: true`.
  */
 export async function rankSupportGemsWithEngine(
   codeOrXml: string,
-  opts: { skill_name?: string; tags?: string[]; top?: number; variants?: boolean; env?: Record<string, string | undefined> } = {},
+  opts: {
+    skill_name?: string;
+    tags?: string[];
+    top?: number;
+    variants?: boolean;
+    env?: Record<string, string | undefined>;
+    engine?: SupportEngineRunner;
+  } = {},
 ): Promise<SupportSweepResult> {
   const xml = decodePobCodeToXml(codeOrXml);
   const build = parsePobBuild(xml);
@@ -599,22 +673,23 @@ export async function rankSupportGemsWithEngine(
   let raw: EngineSupports;
   try {
     if (!group) throw new Error("no skill group to analyse");
-    raw = await runOp<EngineSupports>(
-      "supports",
-      xml,
-      {
-        gems: group.gems.map((g) => g.name),
-        source: group.source,
-        skill: estimate.target_skill,
-        ...(opts.variants !== undefined ? { variants: opts.variants } : {}),
-      },
-      { env: opts.env },
-    );
+    const opArgs = {
+      gems: group.gems.map((g) => g.name),
+      source: group.source,
+      skill: estimate.target_skill,
+      ...(opts.variants !== undefined ? { variants: opts.variants } : {}),
+    };
+    raw = opts.engine
+      ? await opts.engine.runOp<EngineSupports>("supports", xml, opArgs, { env: opts.env })
+      : await runOp<EngineSupports>("supports", xml, opArgs, { env: opts.env });
   } catch (e) {
     const why = `PoB2 engine required — could not calculate support DPS/EHP deltas (${e instanceof Error ? e.message : String(e)}). Setup: ${pobSetupCommand()}`;
     return {
       ...estimate,
       calculation: "pob_engine_required",
+      dps_source: "unverified_heuristic",
+      provisional: true,
+      caveat: OFFLINE_HEURISTIC_CAVEAT,
       setup_hint: pobSetupCommand(),
       warnings: [...(estimate.warnings ?? []), why],
     };
@@ -654,6 +729,7 @@ export async function rankSupportGemsWithEngine(
 
   const elsewhereNorm = new Set(estimate.already_used_elsewhere.map((n) => normalizeSupportName(n)));
   const elsewhereRaw = new Set(estimate.already_used_elsewhere.map((n) => stripSupportSuffix(n)));
+  const inTargetRaw = new Set((estimate.socketed_supports ?? []).map((n) => stripSupportSuffix(n)));
   const recommendations: SupportRecommendation[] = [];
   const excluded: NonNullable<SupportSweepResult["excluded"]> = [];
   const families = new Set<string>();
@@ -666,9 +742,11 @@ export async function rankSupportGemsWithEngine(
     const gemTags = (c.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
     const reason = REMOVED_SUPPORT_SET_1_0.has(stripped)
       ? "Removed from PoE2 1.0"
-      : c.lineage && (elsewhereRaw.has(stripped) || elsewhereNorm.has(normName))
-        ? "PoE2 Lineage Support limit: already used in another skill group (1 copy per character)"
-        : supportMisfit(c.description ?? "", gemTags, profile);
+      : inTargetRaw.has(stripped)
+        ? `Already socketed in ${estimate.target_skill} (or same support family)`
+        : c.lineage && (elsewhereRaw.has(stripped) || elsewhereNorm.has(normName))
+          ? "PoE2 Lineage Support limit: already used in another skill group (1 copy per character)"
+          : supportMisfit(c.description ?? "", gemTags, profile);
     if (reason) {
       excluded.push({ name: c.name, dps_delta_pct: c.dps_delta_pct, reason });
       continue;
@@ -680,8 +758,12 @@ export async function rankSupportGemsWithEngine(
       tags: gemTags,
       notes: c.description ?? "",
       legal: true,
+      dps_source: "pob_luajit",
+      provisional: false,
       dps_delta_pct: c.dps_delta_pct,
       ehp_delta_pct: c.ehp_delta_pct,
+      mana_cost_delta: computeCostDelta(c.mana_cost_delta, c.stats, raw.base, "mana", round1),
+      life_cost_delta: computeCostDelta(c.life_cost_delta, c.stats, raw.base, "life", round1),
       ...(c.replaces ? { replaces: c.replaces } : {}),
       ...(CONDITIONAL_SUPPORT_RE.test(c.description ?? "") ? { conditional: true as const } : {}),
       ...(c.not_calculated?.length ? { not_calculated: c.not_calculated } : {}),
@@ -803,13 +885,15 @@ export async function rankSupportGemsWithEngine(
       : []),
     ...(recommendations.length ? [] : ["No legal support that fits raises DPS over the current setup."]),
   ];
-  const { setup_hint: _setupHint, warnings: estimateWarnings, ...baseEstimate } = estimate;
+  const { setup_hint: _setupHint, caveat: _caveat, warnings: estimateWarnings, ...baseEstimate } = estimate;
   const warnings = (estimateWarnings ?? []).filter(
     (w) => !w.startsWith(ENGINE_REQUIRED_WARNING_PREFIX),
   );
   return {
     ...baseEstimate,
     calculation: "pob_engine",
+    dps_source: "pob_luajit",
+    provisional: false,
     mechanics_notes: [...(baseEstimate.mechanics_notes ?? []), ...notes],
     ...(warnings.length > 0 ? { warnings } : {}),
     current_supports: shares,

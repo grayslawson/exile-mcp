@@ -1,6 +1,13 @@
 import type { AffixSide, CraftPrices, ModTierSpec } from "../types.js";
 import { ALLOY_CATALOG_1_0, findAlloyByName, type AlloySpec } from "../data/alloys-1.0.js";
 import { normalizeEssenceItemClass } from "../data/essences-1.0.js";
+import {
+  EQUIPMENT_CLASSES,
+  EQUIPMENT_CLASS_SET,
+  JEWEL_CLASSES,
+  MARTIAL_WEAPON_CLASSES,
+  MARTIAL_WEAPON_CLASS_SET,
+} from "../data/itemClasses.js";
 import { matchesTargetMod } from "./targetMatch.js";
 
 export type { AlloySpec };
@@ -8,58 +15,8 @@ export { ALLOY_CATALOG_1_0, findAlloyByName };
 
 export const DEFAULT_ALLOY_PRICE_EX = 150;
 
-export const MARTIAL_WEAPON_ALLOY_CLASSES: readonly string[] = [
-  "One Hand Swords",
-  "Two Hand Swords",
-  "One Hand Axes",
-  "Two Hand Axes",
-  "One Hand Maces",
-  "Two Hand Maces",
-  "Spears",
-  "Bows",
-  "Quarterstaves",
-  "Daggers",
-  "Claws",
-  "Crossbows",
-  "Flails",
-  "Talismans",
-  "Traps",
-];
-
-export const ALL_EQUIPMENT_ALLOY_CLASSES: readonly string[] = [
-  ...MARTIAL_WEAPON_ALLOY_CLASSES,
-  "Wands",
-  "Staves",
-  "Sceptres",
-  "Foci",
-  "Quivers",
-  "Helmets",
-  "Body Armours",
-  "Gloves",
-  "Boots",
-  "Tower Shields",
-  "Crest Shields",
-  "Targes",
-  "Bucklers",
-  "Rings",
-  "Amulets",
-  "Belts",
-];
-
-const JEWEL_CLASS_SET = new Set<string>([
-  "Jewels",
-  "Ruby",
-  "Emerald",
-  "Sapphire",
-  "Diamond",
-  "Time-Lost Ruby",
-  "Time-Lost Emerald",
-  "Time-Lost Sapphire",
-  "Time-Lost Diamond",
-]);
-
-const MARTIAL_WEAPON_CLASS_SET = new Set<string>(MARTIAL_WEAPON_ALLOY_CLASSES);
-const EQUIPMENT_CLASS_SET = new Set<string>(ALL_EQUIPMENT_ALLOY_CLASSES);
+export const MARTIAL_WEAPON_ALLOY_CLASSES: readonly string[] = MARTIAL_WEAPON_CLASSES;
+export const ALL_EQUIPMENT_ALLOY_CLASSES: readonly string[] = EQUIPMENT_CLASSES;
 
 export interface AlloyVerifiedOutcome {
   itemClasses: readonly string[];
@@ -180,7 +137,7 @@ export function isAlloyJewelClass(itemClass: string): boolean {
   if (!raw) return false;
   if (/\bjewels?\b/i.test(raw)) return true;
   const canonical = normalizeEssenceItemClass(raw);
-  return JEWEL_CLASS_SET.has(canonical);
+  return JEWEL_CLASSES.has(canonical);
 }
 
 export function isAlloySupportedItemClass(itemClass: string): boolean {

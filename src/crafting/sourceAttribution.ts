@@ -83,8 +83,8 @@ const RUNE_TAG_RE = /\(\s*rune\s*\)/i;
 const FRACTURED_TAG_RE = /\(\s*fractured\s*\)/i;
 const DESECRATED_TAG_RE = /\(\s*desecrated\s*\)/i;
 const CORRUPTED_TAG_RE = /\(\s*corrupted\s*\)/i;
-const ROLL_ANNOTATION_RE = /\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g;
-const DOMAIN_TAG_RE =
+export const ROLL_ANNOTATION_RE = /\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g;
+export const DOMAIN_TAG_RE =
   /\s*\((?:fractured|desecrated|implicit|crafted|enchant|rune|bonded|corrupted|unscalable|augmented|local)\)/gi;
 
 function normalizeLineKey(line: string): string {

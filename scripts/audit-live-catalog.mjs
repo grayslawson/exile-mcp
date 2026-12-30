@@ -149,6 +149,8 @@ export const REMOVED_OR_LEGACY_ITEMS = [
   "Chromatic Orb",
   "Blessed Orb",
   "Crafting Bench",
+  "Vision Rune",
+  "Legacy of Kingsguard Rune",
 ];
 
 const REMOVED_OR_LEGACY_LOWER = new Set(

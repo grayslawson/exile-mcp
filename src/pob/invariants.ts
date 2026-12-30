@@ -1,6 +1,7 @@
 import { baseDefenceProfile } from "../trade/defence.js";
 import { pickPositiveStat, pickStat, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
 import { computeBuildItemRarity } from "./rarity.js";
+import { matchSocketBoundRune } from "./runes.js";
 import { resolveTreePack } from "./tree.js";
 
 type IndexedTreePack = ReturnType<typeof resolveTreePack>;
@@ -160,12 +161,6 @@ const ARMOUR_TO_ELE_RE =
 
 const RAGE_SOURCE_STAT_RE =
   /\bgain\s+\d+\s+rage\s+(?:on\s+(?:melee\s+)?hit|when\s+(?:your\s+hit\s+)?ignites?|when\s+hit)\b|\brage\s+on\s+(?:melee\s+)?hit\b|\brage\s+on\s+ignite\b/i;
-
-const SOCKET_BOUND_RUNES: ReadonlyArray<{ canonical: string; match: RegExp }> = [
-  { canonical: "Astrid's Creativity", match: /^astrid'?s\s+creativity$/i },
-  { canonical: "Legacy of Greymake", match: /^legacy\s+of\s+greymake$/i },
-  { canonical: "Raven-Touched Shard", match: /^raven[\s-]+touched\s+shard$/i },
-];
 
 const NON_ENGAGE_FRENZY_ITEM_OR_TREE_RE =
   /\bgain(?:s)?\s+(?:a\s+|\d+\s+)?frenzy\s+charge|\bcombat\s+frenzy\b|\bsniper'?s\s+mark\b|\bresonance\b/i;
@@ -612,10 +607,9 @@ export function extractBuildInvariants(
     const runeNames = item.runes?.length ? item.runes : extractRawRuneNames(item.raw);
     for (const rawRune of runeNames) {
       const normalized = normalizeRuneName(rawRune);
-      for (const bound of SOCKET_BOUND_RUNES) {
-        if (bound.match.test(normalized)) {
-          socket_bound_runes[bound.canonical] = (socket_bound_runes[bound.canonical] ?? 0) + 1;
-        }
+      const canonical = matchSocketBoundRune(normalized);
+      if (canonical) {
+        socket_bound_runes[canonical] = (socket_bound_runes[canonical] ?? 0) + 1;
       }
     }
 

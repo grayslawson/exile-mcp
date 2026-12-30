@@ -7,8 +7,8 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { resolveDataPath } from "../paths.js";
 import { makeTempPath, renameSyncWithRetry, safeUnlinkSync, writeFileAtomicSync } from "../fs/atomicWrite.js";
 import { fetchPoe2ScoutPrices } from "../meta/fetchers.js";
 import { DEFAULT_POE2_LEAGUE } from "../trade/url.js";
@@ -108,7 +108,7 @@ interface ModPoolsFileShape {
 function resolveDefaultDataDir(explicitDir?: string): string {
   if (explicitDir?.trim()) return resolve(explicitDir.trim());
   const candidates = [
-    fileURLToPath(new URL("../../data", import.meta.url)),
+    resolveDataPath(),
     resolve(process.cwd(), "data"),
     resolve(process.cwd(), "packages/exile-mcp/data"),
   ];

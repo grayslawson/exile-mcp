@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
-import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { resolveDataPath } from "../paths.js";
 import { POE2_BOSS_STATS_1_0, type BossStats } from "./boss-stats-1.0.js";
 import { POE2_BOSSES_1_0 } from "./bosses-1.0.js";
 import { loadEntitiesPack10 } from "./entities.js";
@@ -313,7 +313,7 @@ function resolveGameDbPath(dataPath?: string): string {
     explicit,
     envPath,
     existsSync(userPack) ? userPack : undefined,
-    fileURLToPath(new URL("../../data/gamedb-1.0.json.gz", import.meta.url)),
+    resolveDataPath("gamedb-1.0.json.gz"),
     resolve(process.cwd(), "data/gamedb-1.0.json.gz"),
     resolve(process.cwd(), "packages/exile-mcp/data/gamedb-1.0.json.gz"),
   ].filter((p): p is string => Boolean(p));

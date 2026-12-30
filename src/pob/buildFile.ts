@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import type { IndexedBuildEntry, IndexedBuildSource, IndexedBuildStage } from "../data/builds.js";
+import { POE2_ASCENDANCY_ID_MAP } from "../data/metaEntities.js";
 
 const MAX_ZIP_ENTRIES = 60;
 const MAX_ZIP_ENTRY_BYTES = 2 * 1024 * 1024; // 2 MiB per .build file
@@ -92,49 +93,9 @@ export interface ParsedPoe2BuildBundle {
 
 /**
  * Authoritative Path of Exile 2 GGG internal Ascendancy IDs (used in official `.build` exports)
- * mapped to `{ className, ascendancy }`.
+ * mapped to `{ className, ascendancy }`, derived from `data/tree-1.0.json.gz`.
  */
-export const POE2_ASCENDANCY_ID_MAP: Record<string, { className: string; ascendancy: string }> = {
-  // Ranger
-  Ranger1: { className: "Ranger", ascendancy: "Deadeye" },
-  Ranger2: { className: "Ranger", ascendancy: "Pathfinder" },
-  // Huntress
-  Huntress1: { className: "Huntress", ascendancy: "Amazon" },
-  Huntress2: { className: "Huntress", ascendancy: "Spirit Walker" },
-  Huntress3: { className: "Huntress", ascendancy: "Ritualist" },
-  // Warrior
-  Warrior1: { className: "Warrior", ascendancy: "Titan" },
-  Warrior2: { className: "Warrior", ascendancy: "Warbringer" },
-  Warrior3: { className: "Warrior", ascendancy: "Smith of Kitava" },
-  // Mercenary
-  Mercenary1: { className: "Mercenary", ascendancy: "Tactician" },
-  Mercenary2: { className: "Mercenary", ascendancy: "Witchhunter" },
-  Mercenary3: { className: "Mercenary", ascendancy: "Gemling Legionnaire" },
-  // Druid
-  Druid1: { className: "Druid", ascendancy: "Oracle" },
-  Druid2: { className: "Druid", ascendancy: "Shaman" },
-  // Witch
-  Witch1: { className: "Witch", ascendancy: "Infernalist" },
-  Witch2: { className: "Witch", ascendancy: "Blood Mage" },
-  Witch3: { className: "Witch", ascendancy: "Lich" },
-  Witch4: { className: "Witch", ascendancy: "Abyssal Lich" },
-  // Sorceress
-  Sorceress1: { className: "Sorceress", ascendancy: "Stormweaver" },
-  Sorceress2: { className: "Sorceress", ascendancy: "Chronomancer" },
-  Sorceress3: { className: "Sorceress", ascendancy: "Disciple of Varashta" },
-  // Monk
-  Monk1: { className: "Monk", ascendancy: "Martial Artist" },
-  Monk2: { className: "Monk", ascendancy: "Invoker" },
-  Monk3: { className: "Monk", ascendancy: "Acolyte of Chayula" },
-  // Shadow (1.0)
-  Shadow1: { className: "Shadow", ascendancy: "Assassin" },
-  Shadow2: { className: "Shadow", ascendancy: "Infiltrator" },
-  Shadow3: { className: "Shadow", ascendancy: "Saboteur" },
-  // Duelist / Knight (1.0)
-  Duelist1: { className: "Duelist", ascendancy: "Master-at-Arms" },
-  Duelist2: { className: "Duelist", ascendancy: "Gladiator" },
-  Knight1: { className: "Knight", ascendancy: "Master-at-Arms" },
-};
+export { POE2_ASCENDANCY_ID_MAP };
 
 const ASCENDANCY_TO_CLASS = new Map<string, { className: string; ascendancy: string }>(
   Object.values(POE2_ASCENDANCY_ID_MAP).map((v) => [v.ascendancy.toLowerCase(), v]),
@@ -147,7 +108,8 @@ export function resolvePoe2AscendancyId(raw?: string | null, fallbackText = ""):
     if (exact) return exact;
     const ci = Object.entries(POE2_ASCENDANCY_ID_MAP).find(([k]) => k.toLowerCase() === clean.toLowerCase());
     if (ci) return ci[1];
-    const byName = ASCENDANCY_TO_CLASS.get(clean.toLowerCase());
+    const normalized = clean.toLowerCase().replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+    const byName = ASCENDANCY_TO_CLASS.get(clean.toLowerCase()) ?? ASCENDANCY_TO_CLASS.get(normalized);
     if (byName) return byName;
     // Strip trailing digit if unknown ascendancy number (e.g., "Shadow4" -> class Shadow)
     const clsMatch = clean.match(/^([A-Za-z]+)\d*$/);
@@ -157,8 +119,9 @@ export function resolvePoe2AscendancyId(raw?: string | null, fallbackText = ""):
   }
   if (fallbackText) {
     const lc = fallbackText.toLowerCase();
+    const lcNorm = lc.replace(/[-_]+/g, " ").replace(/\s+/g, " ");
     for (const [name, info] of ASCENDANCY_TO_CLASS) {
-      if (lc.includes(name)) return info;
+      if (lc.includes(name) || lcNorm.includes(name)) return info;
     }
     if (/\bchayula\b/i.test(lc)) return { className: "Monk", ascendancy: "Acolyte of Chayula" };
   }

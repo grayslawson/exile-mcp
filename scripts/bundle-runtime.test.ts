@@ -8,6 +8,7 @@ import {
   bundleRuntime,
   findExternalNonNodeImports,
   findUnrewrittenDepth2AssetRefs,
+  LEGACY_DEPTH2_ASSET_FILES,
   rewriteRelativeAssetPaths,
 } from "./bundle-runtime.mjs";
 
@@ -30,28 +31,30 @@ afterAll(() => {
   }
 });
 
-describe("rewriteRelativeAssetPaths", () => {
-  it("rewrites depth-2 import.meta.url asset references to depth-1", () => {
+describe("rewriteRelativeAssetPaths fallback guard", () => {
+  it("only scopes the legacy fallback guard to the two excluded modules", () => {
+    expect([...LEGACY_DEPTH2_ASSET_FILES].sort()).toEqual([
+      "crafting/validate.js",
+      "meta/creators.js",
+    ]);
+  });
+
+  it("rewrites only depth-2 new URL(..., import.meta.url) references and drops legacy resolve/join rewrites", () => {
     const sample = [
       'const a = fileURLToPath(new URL("../../data/live-catalog-1.0.json", import.meta.url));',
       "const b = fileURLToPath(new URL(`../../data/${filename}`, import.meta.url));",
-      'const c = fileURLToPath(new URL("../../apps/overlay/index.html", import.meta.url));',
-      "const d = fileURLToPath(new URL('../../skills/poe2/SKILL.md', import.meta.url));",
-      'const e = resolve(here, "../../data");',
-      'const f = resolve(here, "../../../data");',
-      'const g = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");',
-      'const h = fileURLToPath(new URL("../sibling/file.js", import.meta.url));',
+      'const c = fileURLToPath(new URL("../sibling/file.js", import.meta.url));',
+      'const d = resolve(here, "../../data");',
+      'const e = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");',
     ].join("\n");
 
     const rewritten = rewriteRelativeAssetPaths(sample, { sourceDepth: 2, targetDepth: 1 });
     expect(rewritten).toContain('new URL("../data/live-catalog-1.0.json", import.meta.url)');
     expect(rewritten).toContain("new URL(`../data/${filename}`, import.meta.url)");
-    expect(rewritten).toContain('new URL("../apps/overlay/index.html", import.meta.url)');
-    expect(rewritten).toContain("new URL('../skills/poe2/SKILL.md', import.meta.url)");
-    expect(rewritten).toContain('resolve(here, "../data")');
-    expect(rewritten).toContain('resolve(here, "../../data")');
-    expect(rewritten).toContain('resolve(dirname(fileURLToPath(import.meta.url)), "..")');
     expect(rewritten).toContain('new URL("../sibling/file.js", import.meta.url)');
+    // Legacy resolve(here, ...) and resolve(dirname(...)) regexes were removed.
+    expect(rewritten).toContain('resolve(here, "../../data")');
+    expect(rewritten).toContain('resolve(dirname(fileURLToPath(import.meta.url)), "..", "..")');
     expect(findUnrewrittenDepth2AssetRefs(rewritten)).toEqual([]);
   });
 

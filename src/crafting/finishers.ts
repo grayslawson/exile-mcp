@@ -1,4 +1,5 @@
 import { normalizeEssenceItemClass } from "../data/essences-1.0.js";
+import { isSocketableClass } from "../data/itemClasses.js";
 
 export interface DivineModTarget {
   label: string;
@@ -351,27 +352,12 @@ export interface VaalCorruptionSummary {
   isCommunityEstimate: true;
 }
 
-const NON_SOCKETABLE_CLASSES = new Set([
-  "Rings",
-  "Amulets",
-  "Belts",
-  "Quivers",
-  "Jewels",
-  "Ruby",
-  "Emerald",
-  "Sapphire",
-  "Diamond",
-  "Time-Lost Ruby",
-  "Time-Lost Emerald",
-  "Time-Lost Sapphire",
-  "Time-Lost Diamond",
-]);
-
 function isClassSocketable(itemClass?: string): boolean {
   if (!itemClass?.trim()) return true;
-  const canon = normalizeEssenceItemClass(itemClass);
-  if (NON_SOCKETABLE_CLASSES.has(canon) || NON_SOCKETABLE_CLASSES.has(itemClass.trim())) return false;
-  if (/\b(?:ring|amulet|belt|quiver|jewel|ruby|emerald|sapphire|diamond)\b/i.test(itemClass)) return false;
+  const raw = itemClass.trim();
+  const canon = normalizeEssenceItemClass(raw);
+  if (!isSocketableClass(canon, raw)) return false;
+  if (/\b(?:ring|amulet|belt|quiver|jewel|ruby|emerald|sapphire|diamond|flask|charm)\b/i.test(itemClass)) return false;
   return true;
 }
 

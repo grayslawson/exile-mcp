@@ -1,5 +1,11 @@
 import { LIQUID_EMOTION_JEWEL_NOTE, normalizeEssenceItemClass } from "../data/essences-1.0.js";
 import { loadEmotionsPack10, type EmotionEntry10 } from "../data/gamedata.js";
+import {
+  ARMOUR_QUALITY_CLASSES,
+  CASTER_QUALITY_CLASSES,
+  maxSocketsForClass,
+  WEAPON_QUALITY_CLASSES,
+} from "../data/itemClasses.js";
 
 export type ChanceProvenance = "community_estimate" | "exact";
 
@@ -117,90 +123,6 @@ export interface AuxiliaryFinisherResult {
 
 const STANDARD_MAX_QUALITY = 20;
 const HARD_MAX_QUALITY_1_0 = 50;
-
-const TWO_HAND_OR_BODY_CLASSES = new Set<string>([
-  "Body Armours",
-  "Bows",
-  "Crossbows",
-  "Staves",
-  "Quarterstaves",
-  "Two Hand Swords",
-  "Two Hand Axes",
-  "Two Hand Maces",
-  "Talismans",
-  "Traps",
-]);
-
-const ONE_SOCKET_CLASSES = new Set<string>([
-  "Helmets",
-  "Gloves",
-  "Boots",
-  "Shields",
-  "Tower Shields",
-  "Crest Shields",
-  "Targes",
-  "Bucklers",
-  "Foci",
-  "One Hand Swords",
-  "One Hand Axes",
-  "One Hand Maces",
-  "Spears",
-  "Daggers",
-  "Claws",
-  "Flails",
-  "Wands",
-  "Sceptres",
-]);
-
-const ZERO_SOCKET_CLASSES = new Set<string>([
-  "Amulets",
-  "Rings",
-  "Belts",
-  "Quivers",
-  "Jewels",
-  "Ruby",
-  "Emerald",
-  "Sapphire",
-  "Diamond",
-  "Time-Lost Ruby",
-  "Time-Lost Emerald",
-  "Time-Lost Sapphire",
-  "Time-Lost Diamond",
-  "Flasks",
-  "Charms",
-]);
-
-const ARMOUR_QUALITY_CLASSES = new Set<string>([
-  "Body Armours",
-  "Helmets",
-  "Gloves",
-  "Boots",
-  "Shields",
-  "Tower Shields",
-  "Crest Shields",
-  "Targes",
-  "Bucklers",
-]);
-
-const CASTER_QUALITY_CLASSES = new Set<string>(["Wands", "Staves", "Sceptres", "Foci"]);
-
-const WEAPON_QUALITY_CLASSES = new Set<string>([
-  "Bows",
-  "Crossbows",
-  "Quarterstaves",
-  "One Hand Swords",
-  "Two Hand Swords",
-  "One Hand Axes",
-  "Two Hand Axes",
-  "One Hand Maces",
-  "Two Hand Maces",
-  "Spears",
-  "Daggers",
-  "Claws",
-  "Flails",
-  "Talismans",
-  "Traps",
-]);
 
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
@@ -387,10 +309,8 @@ function detectJewelInfo(itemClass: string, explicitIsJewel?: boolean): {
 }
 
 function resolveStandardMaxSockets(canonicalClass: string, isJewel: boolean): number {
-  if (isJewel || ZERO_SOCKET_CLASSES.has(canonicalClass)) return 0;
-  if (TWO_HAND_OR_BODY_CLASSES.has(canonicalClass)) return 2;
-  if (ONE_SOCKET_CLASSES.has(canonicalClass)) return 1;
-  return 0;
+  if (isJewel) return 0;
+  return maxSocketsForClass(canonicalClass) ?? 0;
 }
 
 function resolveQualitySpec(

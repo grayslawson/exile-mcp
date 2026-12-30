@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolveDataPath } from "../paths.js";
 import { getUserDataDir } from "./pools.js";
 
 export interface QuestRewardEntry {
@@ -159,7 +159,7 @@ function resolveBundledDataFile(filename: string, explicitPath?: string): string
   const candidates = [
     explicit,
     existsSync(userPack) ? userPack : undefined,
-    fileURLToPath(new URL(`../../data/${filename}`, import.meta.url)),
+    resolveDataPath(filename),
     resolve(process.cwd(), "data", filename),
     resolve(process.cwd(), "packages/exile-mcp/data", filename),
   ].filter((p): p is string => Boolean(p));

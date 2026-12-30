@@ -9,7 +9,6 @@ import {
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import {
   makeTempPath,
@@ -17,6 +16,7 @@ import {
   safeUnlinkSync,
   withAdvisoryLockSync,
 } from "../fs/atomicWrite.js";
+import { resolveDataPath } from "../paths.js";
 
 /** Bump whenever the compiled SQLite schema or indexed source shape changes. */
 export const GAMEDATA_SCHEMA_VERSION = "2";
@@ -121,7 +121,7 @@ export function getDefaultGamedataCacheDir(): string {
 function resolveBundledDataDir(explicitDir?: string): string {
   if (explicitDir?.trim()) return resolve(explicitDir.trim());
   const candidates = [
-    fileURLToPath(new URL("../../data", import.meta.url)),
+    resolveDataPath(),
     resolve(process.cwd(), "data"),
   ];
   for (const candidate of candidates) {
@@ -730,7 +730,7 @@ export function resolveGamedataDbPath(dbPath?: string): string | null {
 
   const candidates = [
     getUserCacheGamedataDbPath(),
-    fileURLToPath(new URL("../../data/gamedata.sqlite", import.meta.url)),
+    resolveDataPath("gamedata.sqlite"),
     resolve(process.cwd(), "data", "gamedata.sqlite"),
   ];
   for (const candidate of candidates) {

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolveDataPath } from "../paths.js";
 import type { AffixSide, ModPoolSpec } from "../types.js";
 import { resolveExPerDiv, type ExPerDivSource } from "../economy/divineRate.js";
 import { detectResistanceElement } from "./flux.js";
@@ -177,7 +177,7 @@ let cachedLiveCatalogSet: ReadonlySet<string> | null = null;
 
 function resolveLiveCatalogFile(): string {
   const candidates = [
-    fileURLToPath(new URL("../../data/live-catalog-1.0.json", import.meta.url)),
+    resolveDataPath("live-catalog-1.0.json"),
     resolve(process.cwd(), "data", "live-catalog-1.0.json"),
     resolve(process.cwd(), "packages/exile-mcp/data", "live-catalog-1.0.json"),
   ];

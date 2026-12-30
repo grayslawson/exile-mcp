@@ -11,6 +11,7 @@ import {
   type ForgemarkSpec,
 } from "../data/conquerors-1.0.js";
 import { ESSENCE_CATALOG_1_0, normalizeEssenceItemClass, type EssenceSpec } from "../data/essences-1.0.js";
+import { maxSocketsForClass } from "../data/itemClasses.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import type { AffixSide, ItemRarity, ModPoolSpec, ModTierSpec } from "../types.js";
 import { findHybridModMatches, matchModLineToTier, matchesModTemplate, parsePoe2Item } from "./parser.js";
@@ -812,66 +813,13 @@ export function itemStateFromText(text: string, opts: { pool?: ModPoolSpec | nul
   };
 }
 
-const TWO_SOCKET_CLASSES = new Set([
-  "Body Armours",
-  "Two Hand Swords",
-  "Two Hand Axes",
-  "Two Hand Maces",
-  "Bows",
-  "Crossbows",
-  "Quarterstaves",
-  "Staves",
-  "Traps",
-  "Talismans",
-]);
-
-const ONE_SOCKET_CLASSES = new Set([
-  "Helmets",
-  "Gloves",
-  "Boots",
-  "Shields",
-  "Tower Shields",
-  "Crest Shields",
-  "Targes",
-  "Bucklers",
-  "Foci",
-  "One Hand Swords",
-  "One Hand Axes",
-  "One Hand Maces",
-  "Spears",
-  "Daggers",
-  "Claws",
-  "Flails",
-  "Wands",
-  "Sceptres",
-]);
-
-const ZERO_SOCKET_CLASSES = new Set([
-  "Rings",
-  "Amulets",
-  "Belts",
-  "Quivers",
-  "Jewels",
-  "Ruby",
-  "Emerald",
-  "Sapphire",
-  "Diamond",
-  "Time-Lost Ruby",
-  "Time-Lost Emerald",
-  "Time-Lost Sapphire",
-  "Time-Lost Diamond",
-]);
-
 /** Returns standard Artificer's Orb max Rune/Soul Core sockets for the class (null if unknown). */
 function maxArtificerSocketsForClass(itemClass?: string, baseType?: string): number | null {
   if (isJewelItem(itemClass, baseType)) return 0;
   const rawClass = itemClass?.trim() || (baseType?.trim() ? resolveBundledModPool(baseType)?.itemClass ?? "" : "");
   if (!rawClass) return null;
   const canon = normalizeEssenceItemClass(rawClass);
-  if (ZERO_SOCKET_CLASSES.has(canon) || ZERO_SOCKET_CLASSES.has(rawClass)) return 0;
-  if (TWO_SOCKET_CLASSES.has(canon) || TWO_SOCKET_CLASSES.has(rawClass)) return 2;
-  if (ONE_SOCKET_CLASSES.has(canon) || ONE_SOCKET_CLASSES.has(rawClass)) return 1;
-  return null;
+  return maxSocketsForClass(canon, rawClass);
 }
 
 /** Parses a free-text action ("Perfect Essence of Haste + Omen of Dextral Crystallisation") into a step with its action key. */
