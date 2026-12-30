@@ -582,6 +582,80 @@ describe("diagnosePoe2Regex", () => {
     expect(err251.matched).toBe(false);
     expect(err251.syntax_errors.some((e) => /250/.test(e))).toBe(true);
   });
+
+  it("evaluates adversarial ReDoS patterns in linear time without hanging", () => {
+    const cases: Array<{ pattern: string; item: string }> = [
+      { pattern: "(a+)+$", item: `${"a".repeat(40)}b` },
+      { pattern: "([a-zA-Z]+)*X", item: `${"a".repeat(40)}!` },
+      { pattern: "(.*a){20}", item: `${"a".repeat(19)}${"b".repeat(40)}` },
+      { pattern: "(a|aa)+$", item: `${"a".repeat(40)}b` },
+    ];
+
+    for (const { pattern, item } of cases) {
+      const start = performance.now();
+      const res = diagnosePoe2Regex(`"${pattern}"`, [item]);
+      const elapsedMs = performance.now() - start;
+
+      expect(elapsedMs, `pattern=${pattern} took ${elapsedMs.toFixed(2)}ms`).toBeLessThan(50);
+      expect(res.syntax_errors, `pattern=${pattern}`).toEqual([]);
+      expect(res.matched, `pattern=${pattern}`).toBe(false);
+    }
+
+    // Also guard custom_pool token verification in compilePoe2Regex
+    const start = performance.now();
+    const compiled = compilePoe2Regex({
+      domain: "waystone",
+      exclude: ["custom_hazard"],
+      custom_pool: [
+        {
+          id: "custom_hazard",
+          text: "Monsters trigger catastrophic backtracking",
+          token: "(a+)+$",
+          archetypes: [],
+        },
+        {
+          id: "benign_mod",
+          text: `${"a".repeat(40)}b`,
+          token: "benign",
+          archetypes: [],
+        },
+      ],
+    });
+    expect(performance.now() - start).toBeLessThan(50);
+    expect(compiled.false_positives).toBe(0);
+  });
+
+  it("matches case-insensitively and rejects invalid syntax, lookarounds, and backreferences", () => {
+    const ci = diagnosePoe2Regex('"MAXIMUM life" "!CHAOS" !cold', [
+      "+85 to maximum Life\n+30% to Fire Resistance",
+    ]);
+    expect(ci.syntax_errors).toEqual([]);
+    expect(ci.matched).toBe(true);
+    expect(ci.clauses[0]?.matched_lines).toEqual(["+85 to maximum Life"]);
+
+    const ciMiss = diagnosePoe2Regex('"!MAXIMUM LIFE"', ["+85 to maximum Life"]);
+    expect(ciMiss.syntax_errors).toEqual([]);
+    expect(ciMiss.matched).toBe(false);
+
+    for (const invalid of ["[unclosed", "(unclosed", "a{100}{100}"]) {
+      const res = diagnosePoe2Regex(`"${invalid}"`, ["sample text"]);
+      expect(res.matched, `invalid=${invalid}`).toBe(false);
+      expect(res.syntax_errors.length, `invalid=${invalid}`).toBeGreaterThan(0);
+      expect(res.clauses[0]?.error, `invalid=${invalid}`).toContain("Invalid regular expression");
+    }
+
+    for (const lookaround of ["(?=foo)bar", "(?!foo)bar", "(?<=foo)bar", "(?<!foo)bar"]) {
+      const res = diagnosePoe2Regex(`"${lookaround}"`, ["foobar"]);
+      expect(res.matched, `lookaround=${lookaround}`).toBe(false);
+      expect(res.syntax_errors.some((e) => /lookaround/i.test(e)), `lookaround=${lookaround}`).toBe(true);
+      expect(res.clauses[0]?.error, `lookaround=${lookaround}`).toBeDefined();
+    }
+
+    const backref = diagnosePoe2Regex('"(a)\\1"', ["aa"]);
+    expect(backref.matched).toBe(false);
+    expect(backref.syntax_errors.length).toBeGreaterThan(0);
+    expect(backref.clauses[0]?.error).toMatch(/invalid regular expression/i);
+  });
 });
 
 describe("compileIntegerRangeRegex and compileDecimalRangeRegex", () => {
