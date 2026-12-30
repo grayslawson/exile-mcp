@@ -14,6 +14,14 @@ export interface SpiritSkillOption {
   notes?: string;
 }
 
+export interface SpiritWeaponSetSummary {
+  reserved_spirit: number;
+  free_spirit: number;
+  /** Set when this weapon set's reservations exceed max_spirit (over-reserved). */
+  spirit_deficit?: number;
+  equipped_spirit_gems: string[];
+}
+
 export interface SpiritKnapsackResult {
   build_aware: boolean;
   archetype: SpiritArchetype;
@@ -28,8 +36,15 @@ export interface SpiritKnapsackResult {
   objective: "balanced" | "dps" | "ehp";
   selected: SpiritSkillOption[];
   total_value: number;
-  /** Assumptions behind max_spirit (e.g. quest rewards unticked in the PoB file). */
+  /** Assumptions behind max_spirit or per-weapon-set Spirit accounting. */
   notes?: string[];
+  /** Concise warnings (e.g. Spirit skills enabled across all weapon sets alongside WS-specific reservations). */
+  warnings?: string[];
+  /** Per-weapon-set Spirit breakdown when the build has multi-weapon-set Spirit splits or active weapon-set data. */
+  per_weapon_set?: {
+    active_weapon_set: 1 | 2 | 3;
+    weapon_sets: Record<string, SpiritWeaponSetSummary>;
+  };
   next_breakpoint: {
     skill: string;
     spirit_needed_total: number;
@@ -305,26 +320,139 @@ export function inferSpiritArchetype(build: ParsedPobBuild): SpiritArchetype {
   return "balanced";
 }
 
-function detectEquippedSpiritGems(build: ParsedPobBuild, pool: readonly SpiritSkillOption[]): string[] {
-  const enabledNames = collectEnabledGemNames(build);
-  const candidateAliases = new Map<string, string>();
-  for (const sk of pool) {
-    candidateAliases.set(sk.name.toLowerCase(), sk.name);
+interface BuildSpiritWeaponSetAnalysis {
+  trackedSets: Array<1 | 2 | 3>;
+  hasWsSpiritSplit: boolean;
+  allEquippedGems: string[];
+  sharedAllSetGems: string[];
+  uncatalogedCostGems: string[];
+  bySet: Record<
+    1 | 2 | 3,
+    {
+      rawReserved: number;
+      reserved_spirit: number;
+      free_spirit: number;
+      spirit_deficit?: number;
+      equipped_spirit_gems: string[];
+    }
+  >;
+}
+
+function analyzeBuildSpiritByWeaponSet(
+  build: ParsedPobBuild,
+  pool: readonly SpiritSkillOption[],
+  maxSpirit: number,
+): BuildSpiritWeaponSetAnalysis {
+  const gemLookup = new Map<string, { name: string; cost: number | null }>();
+  for (const sk of DEFAULT_POE2_SPIRIT_SKILLS) {
+    gemLookup.set(sk.name.toLowerCase(), { name: sk.name, cost: sk.cost });
     for (const al of sk.aliases ?? []) {
-      candidateAliases.set(al.toLowerCase(), sk.name);
+      gemLookup.set(al.toLowerCase(), { name: sk.name, cost: sk.cost });
+    }
+  }
+  for (const sk of pool) {
+    gemLookup.set(sk.name.toLowerCase(), { name: sk.name, cost: sk.cost });
+    for (const al of sk.aliases ?? []) {
+      gemLookup.set(al.toLowerCase(), { name: sk.name, cost: sk.cost });
     }
   }
   for (const extra of EXTRA_KNOWN_SPIRIT_GEMS) {
-    candidateAliases.set(extra.toLowerCase(), extra);
+    const key = extra.toLowerCase();
+    if (!gemLookup.has(key)) {
+      gemLookup.set(key, { name: extra, cost: null });
+    }
   }
 
-  const matched = new Set<string>();
-  for (const rawName of enabledNames) {
-    const key = rawName.trim().toLowerCase();
-    const hit = candidateAliases.get(key);
-    if (hit) matched.add(hit);
+  // PoB2 0.25+ exports default set1="true" set2="true" set3="true" on un-split skills,
+  // so only include WS3 when explicitly active, allocated, or targeted by a subset binding.
+  const hasWs3 =
+    build.activeWeaponSet === 3 ||
+    Boolean(build.weaponSet3NodeIds?.length) ||
+    build.skillGroups.some((g) => g.weaponSets?.includes(3) && g.weaponSets.length < 3);
+  const trackedSets: Array<1 | 2 | 3> = hasWs3 ? [1, 2, 3] : [1, 2];
+
+  const wsGemsMap: Record<1 | 2 | 3, Map<string, number | null>> = {
+    1: new Map(),
+    2: new Map(),
+    3: new Map(),
+  };
+  const allEquippedSet = new Set<string>();
+  const gemSetCoverage = new Map<string, Set<1 | 2 | 3>>();
+  const gemHasAllSetGroup = new Set<string>();
+  const uncatalogedSet = new Set<string>();
+
+  for (const g of build.skillGroups) {
+    if (!g.enabled) continue;
+    const appliesTo = !g.weaponSets?.length
+      ? trackedSets
+      : trackedSets.filter((ws) => g.weaponSets!.includes(ws));
+    if (appliesTo.length === 0) continue;
+    const coversAllSets = appliesTo.length === trackedSets.length;
+
+    for (const gm of g.gems) {
+      if (!gm.enabled || gm.isSupport) continue;
+      const hit = gemLookup.get(gm.name.trim().toLowerCase());
+      if (!hit) continue;
+
+      allEquippedSet.add(hit.name);
+      if (hit.cost === null) uncatalogedSet.add(hit.name);
+
+      let cov = gemSetCoverage.get(hit.name);
+      if (!cov) {
+        cov = new Set();
+        gemSetCoverage.set(hit.name, cov);
+      }
+      for (const ws of appliesTo) {
+        cov.add(ws);
+        if (!wsGemsMap[ws].has(hit.name)) {
+          wsGemsMap[ws].set(hit.name, hit.cost);
+        }
+      }
+      if (coversAllSets) {
+        gemHasAllSetGroup.add(hit.name);
+      }
+    }
   }
-  return [...matched];
+
+  let hasWsSpiritSplit = false;
+  for (const cov of gemSetCoverage.values()) {
+    if (cov.size < trackedSets.length) {
+      hasWsSpiritSplit = true;
+      break;
+    }
+  }
+
+  const sharedAllSetGems = hasWsSpiritSplit
+    ? [...allEquippedSet].filter((name) => gemHasAllSetGroup.has(name))
+    : [];
+
+  const summarize = (ws: 1 | 2 | 3) => {
+    const entries = [...wsGemsMap[ws].entries()];
+    const rawReserved = entries.reduce((sum, [, cost]) => sum + (cost ?? 0), 0);
+    const deficit = rawReserved > maxSpirit ? rawReserved - maxSpirit : undefined;
+    const reserved_spirit = Math.min(maxSpirit, rawReserved);
+    const free_spirit = Math.max(0, maxSpirit - reserved_spirit);
+    return {
+      rawReserved,
+      reserved_spirit,
+      free_spirit,
+      ...(deficit !== undefined ? { spirit_deficit: deficit } : {}),
+      equipped_spirit_gems: entries.map(([name]) => name),
+    };
+  };
+
+  return {
+    trackedSets,
+    hasWsSpiritSplit,
+    allEquippedGems: [...allEquippedSet],
+    sharedAllSetGems,
+    uncatalogedCostGems: [...uncatalogedSet],
+    bySet: {
+      1: summarize(1),
+      2: summarize(2),
+      3: summarize(3),
+    },
+  };
 }
 
 function scoreOf(s: SpiritSkillOption, objective: "balanced" | "dps" | "ehp"): number {
@@ -359,16 +487,8 @@ export function solveSpiritKnapsack(input: {
     build && typeof build.stats.SpiritUnreserved === "number" && Number.isFinite(build.stats.SpiritUnreserved)
       ? Math.floor(build.stats.SpiritUnreserved)
       : undefined;
-
-  const rawReserved =
-    typeof input.reservedSpirit === "number" && Number.isFinite(input.reservedSpirit)
-      ? Math.max(0, Math.floor(input.reservedSpirit))
-      : buildUnreserved !== undefined
-        ? Math.max(0, (savedSpirit || max_spirit) - buildUnreserved)
-        : 0;
-  const spirit_deficit = rawReserved > max_spirit ? rawReserved - max_spirit : undefined;
-  const currently_reserved_spirit = Math.min(max_spirit, rawReserved);
-  const currently_free_spirit = Math.max(0, max_spirit - currently_reserved_spirit);
+  const buildReportedReserved =
+    buildUnreserved !== undefined ? Math.max(0, (savedSpirit || max_spirit) - buildUnreserved) : undefined;
 
   const archetype: SpiritArchetype =
     input.archetype ?? (build ? inferSpiritArchetype(build) : "balanced");
@@ -376,7 +496,26 @@ export function solveSpiritKnapsack(input: {
 
   const hasCustomSkills = Boolean(input.skills?.length);
   const basePool = [...(hasCustomSkills ? input.skills! : DEFAULT_POE2_SPIRIT_SKILLS)].filter((s) => s.cost > 0);
-  const equipped_spirit_gems = build ? detectEquippedSpiritGems(build, basePool) : [];
+  const wsAnalysis = build ? analyzeBuildSpiritByWeaponSet(build, basePool, max_spirit) : undefined;
+  const activeWs: 1 | 2 | 3 = build?.activeWeaponSet ?? 1;
+  const hasExplicitReserved = typeof input.reservedSpirit === "number" && Number.isFinite(input.reservedSpirit);
+
+  const rawReserved = hasExplicitReserved
+    ? Math.max(0, Math.floor(input.reservedSpirit!))
+    : wsAnalysis?.hasWsSpiritSplit
+      ? wsAnalysis.bySet[activeWs].rawReserved
+      : buildReportedReserved !== undefined
+        ? buildReportedReserved
+        : 0;
+  const spirit_deficit = rawReserved > max_spirit ? rawReserved - max_spirit : undefined;
+  const currently_reserved_spirit = Math.min(max_spirit, rawReserved);
+  const currently_free_spirit = Math.max(0, max_spirit - currently_reserved_spirit);
+
+  const equipped_spirit_gems = wsAnalysis
+    ? wsAnalysis.hasWsSpiritSplit
+      ? wsAnalysis.bySet[activeWs].equipped_spirit_gems
+      : wsAnalysis.allEquippedGems
+    : [];
   const equippedLower = new Set(equipped_spirit_gems.map((n) => n.toLowerCase()));
 
   const pool = basePool.filter((s) => {
@@ -464,6 +603,66 @@ export function solveSpiritKnapsack(input: {
     }))
     .sort((a, b) => a.additional_spirit_needed - b.additional_spirit_needed || b.value_gain - a.value_gain);
 
+  const notes: string[] = [];
+  if (build?.questRewardNote && input.maxSpirit === undefined) {
+    notes.push(build.questRewardNote);
+  }
+  if (wsAnalysis?.hasWsSpiritSplit && !hasExplicitReserved) {
+    if (buildReportedReserved !== undefined && buildReportedReserved !== rawReserved) {
+      const summary = wsAnalysis.trackedSets
+        .map((ws) => `WS${ws}: ${wsAnalysis.bySet[ws].rawReserved}`)
+        .join(", ");
+      notes.push(
+        `Weapon-set Spirit split detected (${summary} reserved); using active Weapon Set ${activeWs} instead of PoB2's combined SpiritUnreserved (${buildReportedReserved} reserved across sets/supports).`,
+      );
+    }
+    if (wsAnalysis.uncatalogedCostGems.length > 0) {
+      notes.push(
+        `Base Spirit cost not cataloged for: ${wsAnalysis.uncatalogedCostGems.join(", ")}; per-weapon-set reservation excludes uncataloged gem costs.`,
+      );
+    }
+  }
+
+  const warnings: string[] = [];
+  if (wsAnalysis?.hasWsSpiritSplit && wsAnalysis.sharedAllSetGems.length > 0) {
+    const setsLabel = wsAnalysis.trackedSets.map((ws) => `WS${ws}`).join(" + ");
+    warnings.push(
+      `Spirit skill(s) enabled across all weapon sets (${setsLabel}) alongside weapon-set-specific Spirit reservations: ${wsAnalysis.sharedAllSetGems.join(", ")}. Verify this is intentional and not accidental drain on another weapon set.`,
+    );
+  }
+
+  const per_weapon_set =
+    wsAnalysis && (wsAnalysis.hasWsSpiritSplit || build?.activeWeaponSet !== undefined)
+      ? {
+          active_weapon_set: activeWs,
+          weapon_sets: Object.fromEntries(
+            wsAnalysis.trackedSets.map((ws) => {
+              if (wsAnalysis.hasWsSpiritSplit) {
+                const entry = wsAnalysis.bySet[ws];
+                return [
+                  String(ws),
+                  {
+                    reserved_spirit: entry.reserved_spirit,
+                    free_spirit: entry.free_spirit,
+                    ...(entry.spirit_deficit !== undefined ? { spirit_deficit: entry.spirit_deficit } : {}),
+                    equipped_spirit_gems: entry.equipped_spirit_gems,
+                  },
+                ];
+              }
+              return [
+                String(ws),
+                {
+                  reserved_spirit: currently_reserved_spirit,
+                  free_spirit: currently_free_spirit,
+                  ...(spirit_deficit !== undefined ? { spirit_deficit } : {}),
+                  equipped_spirit_gems,
+                },
+              ];
+            }),
+          ),
+        }
+      : undefined;
+
   return {
     build_aware,
     archetype,
@@ -477,7 +676,9 @@ export function solveSpiritKnapsack(input: {
     objective,
     selected,
     total_value,
-    ...(build?.questRewardNote && input.maxSpirit === undefined ? { notes: [build.questRewardNote] } : {}),
+    ...(notes.length ? { notes } : {}),
+    ...(warnings.length ? { warnings } : {}),
+    ...(per_weapon_set ? { per_weapon_set } : {}),
     next_breakpoint: unselected[0] ?? null,
   };
 }
