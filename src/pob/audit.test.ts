@@ -218,12 +218,19 @@ describe("poe2_pob_audit 1.0 campaign checklist & enemyIsBoss calibration warnin
     expect(audit.campaign_checklist.ele_res_granted).toBe(20); // Missing +10% Fire from Blackjaw
     expect(audit.campaign_checklist.passive_points_expected_at_level).toBe(113); // (90-1) + 24
     expect(audit.campaign_checklist.passive_points_missing).toBe(111);
-    expect(audit.campaign_checklist.configured_choices.some((c) => /Seven Pillars/i.test(c.quest))).toBe(true);
+    // PoE2 1.0 removed Early Access Interludes (including Qimah Seven Pillars): never emit them in configured_choices or missing_or_disabled.
+    expect(audit.campaign_checklist.configured_choices.some((c) => /Seven Pillars/i.test(c.quest))).toBe(false);
     expect(
       audit.campaign_checklist.missing_or_disabled.some(
         (m) => m.status === "disabled" && /King In The Mists/i.test(m.quest),
       ),
     ).toBe(true);
+    // PoE2 1.0 removed Early Access Interludes in favor of Acts 5-6: never emit Interlude labels in missing_or_disabled.
+    expect(
+      audit.campaign_checklist.missing_or_disabled.some(
+        (m) => /interlude/i.test(m.act) || /interlude/i.test(m.quest),
+      ),
+    ).toBe(false);
 
     expect(audit.config_warnings?.some((w) => /enemyIsBoss/i.test(w))).toBe(true);
     expect(audit.config_warnings?.some((w) => /70\/100 Spirit/i.test(w))).toBe(true);

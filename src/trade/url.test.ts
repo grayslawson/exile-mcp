@@ -25,6 +25,7 @@ import {
   resolveTradeLeague,
 } from "./url.js";
 import { buildDirectItemTradeUrl } from "./itemUrl.js";
+import { clearTrade2SearchCache, resetTrade2RateLimitState, searchTrade2 } from "./search.js";
 
 const origPoeLeague = process.env.POE_LEAGUE;
 const origPoe2League = process.env.POE2_LEAGUE;
@@ -1739,5 +1740,115 @@ describe("extractStatValueFromTemplate, twin stat IDs, loose-match guards, and s
     expect(flatFilters.req_filters?.filters).toEqual({ int: { max: 79 } });
     expect(flatFilters.misc_filters).toBeUndefined();
     expect(flatFilters.trade_filters?.filters).toEqual({ indexed: { option: "2weeks" } });
+  });
+
+  it("resolves all-ele-res, Against the Darkness small-passive, and corrupted jewel enchant resistance aliases", () => {
+    const cases: Array<[string, string]> = [
+      ["to all Elemental Resistances", "explicit.stat_2901986750"],
+      ["all Elemental Resistances", "explicit.stat_2901986750"],
+      ["Small Passive Skills in Radius also grant #% to Lightning Resistance", "explicit.stat_3994876825"],
+      ["small passives lightning resistance", "explicit.stat_3994876825"],
+      ["Small Passive Skills in Radius also grant #% to Cold Resistance", "explicit.stat_2884937919"],
+      ["small passives cold resistance", "explicit.stat_2884937919"],
+      ["Small Passive Skills in Radius also grant #% to Chaos Resistance", "explicit.stat_2264240911"],
+      ["small passives chaos resistance", "explicit.stat_2264240911"],
+      ["enchant Lightning Resistance", "enchant.stat_1671376347"],
+      ["corrupted Lightning Resistance", "enchant.stat_1671376347"],
+      ["enchant Chaos Resistance", "enchant.stat_2923486259"],
+      ["corrupted Chaos Resistance", "enchant.stat_2923486259"],
+      ["enchant Cold Resistance", "enchant.stat_4220027924"],
+      ["corrupted Cold Resistance", "enchant.stat_4220027924"],
+      ["enchant Fire Resistance", "enchant.stat_3372524247"],
+      ["corrupted Fire Resistance", "enchant.stat_3372524247"],
+    ];
+
+    for (const [text, expectedId] of cases) {
+      const resolved = resolveTrade2StatId(text);
+      expect(resolved, `Expected "${text}" to resolve`).not.toBeNull();
+      expect(resolved?.id, `Stat "${text}" mismatch`).toBe(expectedId);
+    }
+
+    // Raw enchant IDs and plain (enchant)-tagged resistance text also resolve cleanly
+    expect(resolveTrade2StatId("enchant.stat_1671376347")?.id).toBe("enchant.stat_1671376347");
+    expect(resolveTrade2StatId("+#% to Lightning Resistance (enchant)")?.id).toBe("enchant.stat_1671376347");
+    expect(resolveTrade2StatId("+#% to Fire Resistance (enchant)")?.id).toBe("enchant.stat_3372524247");
+    expect(resolveTrade2StatId("Small Passive Skills in Radius also grant +4% to Chaos Resistance")?.id).toBe(
+      "explicit.stat_2264240911",
+    );
+
+    // Ensure explicit resistance resolution is unchanged
+    expect(resolveTrade2StatId("+#% to Lightning Resistance")?.id).toBe("explicit.stat_1671376347");
+    expect(resolveTrade2StatId("+#% to Fire Resistance")?.id).toBe("explicit.stat_3372524247");
+
+    // Verify end-to-end URL builder output has zero unresolved stats
+    const built = buildTrade2SearchUrl({
+      category: "jewel",
+      stats: [
+        { text: "to all Elemental Resistances", min: 10 },
+        { text: "small passives lightning resistance", min: 4 },
+        { text: "corrupted Chaos Resistance", min: 8 },
+      ],
+    });
+    expect(built.unresolved_stats).toBeUndefined();
+    const stats = (
+      built.query as { query: { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> } }
+    ).query.stats[0]!.filters;
+    expect(stats).toEqual([
+      { id: "explicit.stat_2901986750", value: { min: 10 } },
+      { id: "explicit.stat_3994876825", value: { min: 4 } },
+      { id: "enchant.stat_2923486259", value: { min: 8 } },
+    ]);
+  });
+
+  it("maps min_rune_sockets to equipment_filters.filters.rune_sockets (not gem_sockets) in both buildTrade2SearchUrl and searchTrade2", async () => {
+    const built = buildTrade2SearchUrl({
+      category: "armour.chest",
+      min_rune_sockets: 2,
+    });
+    const urlFilters = (
+      built.query as { query: { filters: Record<string, { filters: Record<string, unknown> }> } }
+    ).query.filters;
+    expect(urlFilters.equipment_filters?.filters).toMatchObject({ rune_sockets: { min: 2 } });
+    expect(urlFilters.misc_filters?.filters?.gem_sockets).toBeUndefined();
+
+    // Verify searchTrade2 sends the identical filter payload
+    clearTrade2SearchCache();
+    resetTrade2RateLimitState();
+    let capturedBody: Record<string, unknown> | null = null;
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        capturedBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        return new Response(JSON.stringify({ id: "q-rune", result: [], total: 0 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ result: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    try {
+      await searchTrade2(
+        {
+          category: "armour.chest",
+          min_rune_sockets: 2,
+          limit: 1,
+        },
+        { fetchImpl: fakeFetch, noCache: true, zeroResultRecovery: false },
+      );
+    } finally {
+      clearTrade2SearchCache();
+      resetTrade2RateLimitState();
+    }
+
+    expect(capturedBody).not.toBeNull();
+    const searchFilters = (
+      capturedBody as unknown as { query: { filters: Record<string, { filters: Record<string, unknown> }> } }
+    ).query.filters;
+    expect(searchFilters.equipment_filters?.filters).toMatchObject({ rune_sockets: { min: 2 } });
+    expect(searchFilters.misc_filters?.filters?.gem_sockets).toBeUndefined();
   });
 });

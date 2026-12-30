@@ -255,6 +255,31 @@ describe("PoE2 1.0 guardrail knowledge entries", () => {
         query: "Charge Regulation level 14",
         patterns: [/Level 14/, /Level 20/, /Intelligence/i, /per-Frenzy/i, /Skill Speed/i],
       },
+      {
+        id: "acts-5-6-no-interludes-1-0",
+        query: "Qimah Seven Pillars Interlude",
+        patterns: [/Acts 5 and 6/i, /Oriath/i, /Interlude 1\/2\/3/i, /Qimah Seven Pillars/i],
+      },
+      {
+        id: "rare-jewels-no-flat-resist-1-0",
+        query: "rare jewel flat resistance",
+        patterns: [/Ruby\/Emerald\/Sapphire/i, /\+1% Max Res/i, /enchant\.stat_/i, /Against the Darkness/i, /Small Passive Skills in Radius/i],
+      },
+      {
+        id: "soul-core-tacati-jiquani-raven-touched-1-0",
+        query: "Soul Core of Tacati Jiquani Raven-Touched Shard",
+        patterns: [/Soul Core of Jiquani/i, /Limited to: 1/i, /Soul Core of Tacati/i, /NO limit/i, /Raven-Touched Shard/i, /2nd Anoint slot/i],
+      },
+      {
+        id: "ring-search-diversity-kalandra-1-0",
+        query: "ring search Gold Ring Breach Ring min_rune_sockets",
+        patterns: [/Gold Rings/i, /Breach Rings/i, /40% max Catalyst Quality/i, /Prismatic Rings/i, /Amethyst Rings/i, /Kalandra's Touch/i, /min_rune_sockets/i],
+      },
+      {
+        id: "mageblood-legacy-of-silver-not-onslaught-1-0",
+        query: "legacy of silver onslaught silver charm mageblood",
+        patterns: [/30% increased Skill Speed/i, /NOT grant Onslaught/i, /Silver Charm/i, /NOT redundant/i],
+      },
     ];
 
     const byId = new Map(POE2_GUARDRAIL_MECHANICS_1_0.map((entry) => [entry.id, entry]));

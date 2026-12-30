@@ -1,0 +1,1164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>City Expedition Field Manual (Vaal &amp; Ezomyte) — PoE 2 1.0.1</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0 / 1.0.1) City Expedition field manual adapted from UncoveringExile: Vaal and Ezomyte Cities, Grand Mirror Delirium fog, Hilda 3+1 vs Doryani, Surpassing remnant tablets, Gaining Traction ordering, Farrow Liquid Verisium rerolls, and verified 0-FP regexes." />
+  <link rel="canonical" href="https://exilemcp.com/farming/city-expedition/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="City Expedition Field Manual (Vaal &amp; Ezomyte) — PoE 2 1.0.1" />
+  <meta property="og:description" content="UncoveringExile's 1.0.1 City Expedition breakdown: Grand Mirror Deli on Cities, Hilda 3+1 vs Doryani, interactive Waystone/Tablet balance tool, remnant order planner, and verified 0-FP regexes." />
+  <meta property="og:url" content="https://exilemcp.com/farming/city-expedition/" />
+  <meta property="og:image" content="https://exilemcp.com/og-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="City Expedition Field Manual (Vaal &amp; Ezomyte) — PoE 2 1.0.1" />
+  <meta name="twitter:description" content="PoE 2 1.0.1 City Expedition guide with interactive Waystone/Tablet balance calc, Gaining Traction order planner, and 0-FP regexes." />
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "City Expedition Field Manual (Vaal & Ezomyte) — PoE 2 1.0.1",
+    "description": "Path of Exile 2 (1.0.1) City Expedition guide adapted from UncoveringExile's video breakdown: Grand Mirror Delirium fog over Vaal and Ezomyte Cities, Atlas Master selection (Hilda vs Doryani vs Jado), Surpassing Verisium Remnant tablets, Gaining Traction ordering, and verified 0-FP stash regexes.",
+    "url": "https://exilemcp.com/farming/city-expedition/",
+    "image": "https://exilemcp.com/og-card.png",
+    "dateModified": "2026-12-29",
+    "author": { "@type": "Organization", "name": "exile-mcp" },
+    "publisher": { "@type": "Organization", "name": "exile-mcp", "url": "https://exilemcp.com/" }
+  }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --abyss-ink: #0a1016;
+      --pelagic-deep: #0e1620;
+      --slate-hull: #131e29;
+      --slate-raised: #182736;
+      --fjord-edge: #243647;
+      --fjord-bright: #344f68;
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --teal: #4cc2b3;
+      --teal-bright: #8ce5d9;
+      --teal-dim: rgba(76, 194, 179, 0.13);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --ember: #e87259;
+      --ember-dim: rgba(232, 114, 89, 0.14);
+      --amethyst: #a98bff;
+      --amethyst-dim: rgba(169, 139, 255, 0.14);
+      --parchment: #efe8da;
+      --muted: #93a4b5;
+      --dim: #687b8d;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--abyss-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      padding-bottom: 4rem;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 85% 45% at 15% -8%, rgba(214, 173, 96, 0.11), transparent 62%),
+        radial-gradient(ellipse 70% 45% at 88% 12%, rgba(76, 194, 179, 0.08), transparent 60%),
+        var(--abyss-ink);
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffe7b3; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--gold-bright);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* Sub-topbar */
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(10, 16, 22, 0.88);
+      border-bottom: 1px solid var(--fjord-edge);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.68rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-links::-webkit-scrollbar { display: none; }
+    .nav-links a {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 0.3rem 0.6rem;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .nav-links a:hover { color: var(--parchment); background: rgba(214, 173, 96, 0.1); }
+
+    /* Layout */
+    .wrap { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    .hero { padding: 3.1rem 0 2rem; border-bottom: 1px solid var(--fjord-edge); }
+    .eyebrow-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; align-items: center; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.26rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-hull);
+      color: var(--parchment);
+      letter-spacing: 0.02em;
+    }
+    .badge-gold { border-color: rgba(214, 173, 96, 0.45); background: var(--gold-dim); color: var(--gold-bright); }
+    .badge-teal { border-color: rgba(76, 194, 179, 0.45); background: var(--teal-dim); color: var(--teal-bright); }
+    .badge-jade { border-color: rgba(88, 214, 163, 0.4); background: var(--jade-dim); color: #95ecc8; }
+    .badge-ember { border-color: rgba(232, 114, 89, 0.45); background: var(--ember-dim); color: #ffb3a1; }
+    .badge-amethyst { border-color: rgba(169, 139, 255, 0.45); background: var(--amethyst-dim); color: #d3c2ff; }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 4.1vw, 3.1rem);
+      line-height: 1.12;
+      margin: 0 0 0.85rem;
+      letter-spacing: 0.02em;
+      color: #f7f1e4;
+    }
+    .hero-lead {
+      font-size: 1.05rem;
+      color: var(--muted);
+      max-width: 78ch;
+      margin: 0 0 1.4rem;
+    }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-bottom: 1.8rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.58rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-raised);
+      color: var(--parchment);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: var(--gold); color: #fff0c9; }
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.28), rgba(214, 173, 96, 0.14));
+      border-color: rgba(214, 173, 96, 0.65);
+      color: var(--gold-bright);
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, rgba(214, 173, 96, 0.4), rgba(214, 173, 96, 0.2)); }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.85rem;
+    }
+    .kpi {
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+    }
+    .kpi .k-label { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi .k-val { font-family: var(--font-display); font-size: 1.4rem; font-weight: 700; color: var(--gold-bright); margin: 0.25rem 0 0.2rem; }
+    .kpi .k-sub { font-size: 0.78rem; color: var(--dim); }
+
+    section.sec { padding: 2.5rem 0; border-bottom: 1px solid rgba(36, 54, 71, 0.75); }
+    .sec-head { margin-bottom: 1.35rem; }
+    .sec-kicker { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--teal-bright); margin-bottom: 0.35rem; }
+    h2 { font-family: var(--font-display); font-size: clamp(1.4rem, 2.5vw, 1.95rem); margin: 0 0 0.45rem; color: #f6efe2; }
+    .sec-sub { color: var(--muted); max-width: 78ch; margin: 0; font-size: 0.96rem; }
+    h3 { font-family: var(--font-display); font-size: 1.08rem; margin: 0 0 0.55rem; color: var(--gold-bright); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+    .panel {
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1.2rem 1.3rem;
+    }
+    .panel ul { margin: 0.4rem 0 0; padding-left: 1.15rem; }
+    .panel li { margin-bottom: 0.42rem; font-size: 0.92rem; color: #dfe7ef; }
+    .panel p { margin: 0.35rem 0; font-size: 0.92rem; color: #d6e0ea; }
+
+    .callout {
+      border-radius: var(--radius);
+      padding: 1rem 1.2rem;
+      border: 1px solid var(--fjord-bright);
+      background: var(--pelagic-deep);
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+    .callout-warn {
+      border-color: rgba(232, 114, 89, 0.5);
+      background: linear-gradient(180deg, rgba(232, 114, 89, 0.09), rgba(14, 22, 32, 0.95));
+    }
+    .callout-teal {
+      border-color: rgba(76, 194, 179, 0.45);
+      background: linear-gradient(180deg, rgba(76, 194, 179, 0.08), rgba(14, 22, 32, 0.95));
+    }
+    .callout strong { color: #f8f1e4; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--fjord-edge); border-radius: var(--radius); background: var(--slate-hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min-width: 640px; }
+    th, td { text-align: left; padding: 0.7rem 0.9rem; border-bottom: 1px solid rgba(36, 54, 71, 0.75); vertical-align: top; }
+    th { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: rgba(14, 22, 32, 0.85); }
+    tr:last-child td { border-bottom: none; }
+
+    .tier {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 0.14rem 0.45rem;
+      border-radius: 4px;
+      letter-spacing: 0.04em;
+    }
+    .tier-s { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.45); }
+    .tier-a { background: var(--teal-dim); color: var(--teal-bright); border: 1px solid rgba(76, 194, 179, 0.4); }
+    .tier-b { background: var(--slate-raised); color: var(--muted); border: 1px solid var(--fjord-bright); }
+    .tier-x { background: var(--ember-dim); color: #ffb3a1; border: 1px solid rgba(232, 114, 89, 0.45); }
+
+    /* Interactive Balance Calculator */
+    .calc-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.1rem; }
+    @media (max-width: 860px) { .calc-grid { grid-template-columns: 1fr; } }
+    .slider-row { margin-bottom: 0.9rem; }
+    .slider-head { display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 0.3rem; }
+    .slider-head span.val { font-family: var(--font-mono); color: var(--gold-bright); font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--gold); cursor: pointer; }
+    select, input[type="number"] {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-bright);
+      color: var(--parchment);
+      border-radius: 6px;
+      padding: 0.42rem 0.65rem;
+      font-family: var(--font-body);
+      font-size: 0.86rem;
+    }
+    .bar-track { height: 10px; border-radius: 999px; background: var(--pelagic-deep); border: 1px solid var(--fjord-edge); overflow: hidden; margin-top: 0.25rem; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+
+    /* Remnant Order Planner */
+    .preset-row { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1rem; }
+    .chip-btn {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      padding: 0.36rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--pelagic-deep);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .chip-btn:hover { color: var(--parchment); border-color: var(--gold); }
+    .chip-btn.active { background: var(--gold-dim); border-color: var(--gold); color: var(--gold-bright); }
+    .order-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+    .order-card {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+      position: relative;
+    }
+    .order-num {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--teal-bright);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .order-card strong { display: block; margin: 0.2rem 0 0.3rem; font-size: 0.95rem; color: #f6efe2; }
+    .order-card p { margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+    /* Regex & Links */
+    .regex-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: #080d12;
+      border: 1px solid var(--fjord-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.6rem 0.85rem;
+      margin-top: 0.45rem;
+      overflow-x: auto;
+    }
+    .regex-str { font-family: var(--font-mono); font-size: 0.82rem; color: var(--gold-bright); white-space: nowrap; }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.3rem 0.65rem;
+      border-radius: 6px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-raised);
+      color: var(--parchment);
+      cursor: pointer;
+      white-space: nowrap;
+      flex: none;
+    }
+    .copy-btn:hover { border-color: var(--gold); color: var(--gold-bright); }
+    .copy-btn.copied { border-color: var(--jade); color: #95ecc8; background: var(--jade-dim); }
+
+    /* Checklist */
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      padding: 0.65rem 0.8rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--fjord-edge);
+      background: var(--pelagic-deep);
+      margin-bottom: 0.5rem;
+      cursor: pointer;
+    }
+    .check-item input { margin-top: 0.22rem; accent-color: var(--jade); width: 16px; height: 16px; cursor: pointer; }
+    .check-item.done { border-color: rgba(88, 214, 163, 0.35); background: rgba(88, 214, 163, 0.06); }
+    .check-item.done span { text-decoration: line-through; color: var(--dim); }
+
+    .cross-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.85rem; }
+    .cross-card {
+      display: block;
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .cross-card:hover { border-color: var(--gold); transform: translateY(-1px); }
+    .cross-card .tag { font-family: var(--font-mono); font-size: 0.68rem; color: var(--teal-bright); text-transform: uppercase; letter-spacing: 0.06em; }
+    .cross-card strong { display: block; color: #f6efe2; margin: 0.25rem 0; font-size: 0.95rem; }
+    .cross-card span { font-size: 0.82rem; color: var(--muted); }
+    footer { padding-top: 2rem; font-size: 0.82rem; color: var(--dim); }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp" />
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+          <polygon points="14,2 26,14 14,26 2,14" fill="none" stroke="#d6ad60" stroke-width="2" />
+          <polygon points="14,7 21,14 14,21 7,14" fill="rgba(214,173,96,0.25)" stroke="#4cc2b3" stroke-width="1.4" />
+          <circle cx="14" cy="14" r="2.2" fill="#f2cf84" />
+        </svg>
+        <span>City Expedition</span>
+      </div>
+      <nav class="nav-links" aria-label="Guide sections">
+        <a href="#reality">1.0 Reality</a>
+        <a href="#masters">Masters</a>
+        <a href="#balance">Tablets &amp; Balance</a>
+        <a href="#cities">Cities &amp; Mirrors</a>
+        <a href="#remnants">Remnant Order</a>
+        <a href="#mistakes">Mistakes</a>
+        <a href="#profit">Profit &amp; Caveats</a>
+        <a href="#tools">Regex &amp; Trade</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="eyebrow-row">
+        <span class="badge badge-gold">Patch 1.0.1 · Conquerors of Wraeclast</span>
+        <span class="badge badge-teal">75-pt Core Atlas (Acts 1–6)</span>
+        <span class="badge badge-amethyst">Source: UncoveringExile (2026-12-28)</span>
+        <span class="badge badge-ember">[Community estimate]</span>
+      </div>
+      <h1>City Expedition Field Manual<br />Vaal &amp; Ezomyte Cities + Grand Mirror Deli</h1>
+      <p class="hero-lead">
+        A high-skill, ultra-high-density endgame loop adapted from <strong>UncoveringExile’s</strong> PoE 2 1.0 City Expedition guide.
+        Instead of running single-chain Logbooks, you drop <strong>Grand Mirror Delirium fog</strong> onto <strong>Vaal</strong> or <strong>Ezomyte Cities</strong>,
+        stack <strong>Surpassing additional Verisium Remnant</strong> tablets under <strong>Hilda (3+1)</strong> or <strong>Doryani (4-tablet)</strong>,
+        and sequence two full expeditions plus individual remnants around <strong>Gaining Traction</strong>.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://www.youtube.com/watch?v=aATq_arDAmU" target="_blank" rel="noopener noreferrer">Watch Source Video (22:18) →</a>
+        <a class="btn" href="/farming/juiced-expedition/">Compare: Grand Expedition Guide</a>
+        <a class="btn" href="/crafting/precursor-tablets/">Precursor Tablet Manual</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="k-label">Claimed Solo Yield</div>
+          <div class="k-val">50 – 100+ div/hr</div>
+          <div class="k-sub">[Community estimate] Creator report, not live telemetry</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Core Atlas Target</div>
+          <div class="k-val">75 Points</div>
+          <div class="k-sub">[1.0 game data] Expedition tree unchanged in 1.0</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Recommended Setup</div>
+          <div class="k-val">3 Exp + 1 Irrad</div>
+          <div class="k-sub">Hilda 3+1 budget pick · Doryani for 4-tablet endgame</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Reroll Currency</div>
+          <div class="k-val">Liquid Verisium</div>
+          <div class="k-sub">Trade Verisium to Farrow (Feeling Lucky? passive)</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. Real Issues vs Misconceptions & 1.0 Changes -->
+    <section class="sec" id="reality">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 01 · Patch 1.0 Changes &amp; Honest Caveats</div>
+        <h2>What Changed in 1.0 — Real Issues vs. Overblown Tropes</h2>
+        <p class="sec-sub">
+          City Expedition is <strong>not plug-and-play</strong>. UncoveringExile separates genuine difficulty walls from stale complaints about Grand Mirror downtime,
+          then breaks down the exact 1.0 buffs and nerfs.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Real Limitations (Verify Before Buying In)</h3>
+          <ul>
+            <li><strong>Hardest content in PoE 2:</strong> Requires a strong, meta, or heavily invested endgame build — mid-tier characters slow to ~10 min/map or die repeatedly to multi-mod City rares.</li>
+            <li><strong>Highest knowledge ceiling (outside Temple building):</strong> Picking Waystone/Tablet balance, reading proliferating runes, and choosing remnant order decide whether you earn 10+ div/map or brick your juice.</li>
+            <li><strong>Half-City Deli coverage:</strong> A Grand Mirror typically covers just over half a City (~6 maps), so you need multiple City clusters and a steady supply of Grand Mirrors.</li>
+            <li><strong>4-tablet penalty:</strong> Cities lost their legacy bonus tablet effect in 1.0, and socketing <strong>4 tablets applies 25% less effect of tablets</strong>.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Why It Still Dominates in 1.0</h3>
+          <ul>
+            <li><strong>Atlas baseline buffed:</strong> <em>Nemesis Rising</em> jumped from 50% to <strong>75% chance for an additional rare in packs</strong>; tree Monster Effectiveness jumped from 15% to <strong>25%</strong>.</li>
+            <li><strong>Biome buffs hit Cities hardest:</strong> <strong>Vaal Cities</strong> (Forest) effectively gain ~<strong>48% increased rare monsters</strong>; <strong>Ezomyte Cities</strong> (Grass) gain ~<strong>20% Monster Effectiveness</strong>, pack size, and Azmeri Spirit chance.</li>
+            <li><strong>Grand Mirrors aren’t dead downtime:</strong> Boss rushing (a top-3 farm in 1.0), Splinter farming, Tablet farming, and Fractured farming all spawn Grand Mirrors profitably on the side.</li>
+            <li><strong>Expedition Atlas tree unchanged:</strong> Unlike other League Pinnacle reductions (3 points per boss in 1.0), Expedition’s own progression tree is unaffected.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout callout-warn" data-freshness-allow>
+        <strong>1.0 Purity Check:</strong> PoE 2 1.0 uses the streamlined <strong>75-pt Core Atlas</strong> and <strong>Acts 1–6 only</strong> (no removed Early Access Interludes).
+        Removed Ritual Omens (<em>Omen of Chaotic Rarity, Quantity, Monsters, and Effectiveness</em>) and legacy currencies (<em>Orb of Alteration</em>, <em>Orb of Scouring</em>, <em>Crafting Bench</em>) do not exist in 1.0.
+      </div>
+    </section>
+
+    <!-- 2. Atlas Masters -->
+    <section class="sec" id="masters">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 02 · Atlas Master Selection</div>
+        <h2>Hilda vs. Doryani vs. Jado</h2>
+        <p class="sec-sub">
+          Patch 1.0 reworked Atlas Master perks: Jado lost remnant reroll chance and Hilda lost Expedition rare-monster selection.
+          Here is how UncoveringExile ranks them for City Expedition <span class="badge badge-ember" style="margin-left:0.35rem;">[Community estimate]</span>.
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
+            <h3 style="margin:0;">Hilda</h3>
+            <span class="tier tier-s">BUDGET / 3+1 PICK</span>
+          </div>
+          <p><strong>Best for most players and 3+1 setups.</strong></p>
+          <ul>
+            <li>Always adds more rare monsters, extra monster mods, and map-boss juice (boss drops div every few maps on average).</li>
+            <li>Lets you run <strong>3x Expedition Tablets + 1x cheap Irradiated Tablet</strong> in the 4th slot instead of paying a premium for a 4th high-end Expedition Tablet.</li>
+            <li>Even though her old Expedition-specific rare selection was removed, her baseline rare + tablet-effect nodes keep budget setups strong.</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
+            <h3 style="margin:0;">Doryani</h3>
+            <span class="tier tier-a">JUICED 4-TABLET</span>
+          </div>
+          <p><strong>Best once you already own top-tier Expedition Tablets.</strong></p>
+          <ul>
+            <li>On a fully juiced setup you already spawn huge packs of rares; Doryani scales the rewards on rares you are already spawning.</li>
+            <li>Requires expensive, well-rolled Expedition Tablets to beat Hilda’s cheap 4th Irradiated slot efficiency.</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
+            <h3 style="margin:0;">Jado</h3>
+            <span class="tier tier-x">AVOID FOR CITY EXP</span>
+          </div>
+          <p><strong>Remnant reroll chance was removed in 1.0.</strong></p>
+          <ul>
+            <li>Only offers ~20% increased tablet effect on average (and can low-roll down to <strong>1%</strong>) plus +1 map mod.</li>
+            <li>Far weaker than Hilda or Doryani specifically for City Expedition.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Waystone + Tablet Balance & Interactive Calculator -->
+    <section class="sec" id="balance">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 03 · Waystones, Tablets &amp; Mod Balancing</div>
+        <h2>Interactive Waystone + Tablet Stat Balancer</h2>
+        <p class="sec-sub">
+          The #1 rule from UncoveringExile: <strong>compensate where you are lacking.</strong> Never stack pure Monster Effectiveness or pure Monster Rarity across both Waystone and Tablets.
+          Pick at least <strong>two of the three</strong> core stats (Monster Rarity, Monster Effectiveness, Pack Size) — chasing all three on every tablet overpays sharply.
+        </p>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel">
+          <h3>Enter Your Map + Tablet Setup</h3>
+          <div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin-bottom:1rem;align-items:center;">
+            <label style="font-size:0.84rem;color:var(--muted);">
+              Slot Setup:
+              <select id="slotMode" onchange="updateBalance()" style="margin-left:0.35rem;">
+                <option value="hilda31">Hilda 3+1 (3 Exp + 1 Irradiated · -25% 4-tablet)</option>
+                <option value="doryani4">Doryani 4x Exp (-25% 4-tablet)</option>
+                <option value="three">3 Tablets Only (0% penalty)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head"><span>Waystone Monster Rarity (%)</span><span class="val" id="vWsRar">35%</span></div>
+            <input type="range" id="wsRar" min="0" max="100" value="35" oninput="updateBalance()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>Waystone Effectiveness (%)</span><span class="val" id="vWsEff">35%</span></div>
+            <input type="range" id="wsEff" min="0" max="80" value="35" oninput="updateBalance()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>Waystone Pack Size (%)</span><span class="val" id="vWsPack">20%</span></div>
+            <input type="range" id="wsPack" min="0" max="60" value="20" oninput="updateBalance()" />
+          </div>
+
+          <hr style="border:none;border-top:1px solid var(--fjord-edge);margin:0.9rem 0;" />
+
+          <div class="slider-row">
+            <div class="slider-head"><span>Tablets Combined Monster Rarity (%)</span><span class="val" id="vTabRar">30%</span></div>
+            <input type="range" id="tabRar" min="0" max="80" value="30" oninput="updateBalance()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>Tablets Combined Effectiveness (%)</span><span class="val" id="vTabEff">25%</span></div>
+            <input type="range" id="tabEff" min="0" max="60" value="25" oninput="updateBalance()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>Tablets Combined Pack Size (%)</span><span class="val" id="vTabPack">14%</span></div>
+            <input type="range" id="tabPack" min="0" max="35" value="14" oninput="updateBalance()" />
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Effective Map Totals (After 4-Tablet Penalty)</h3>
+          <p style="font-size:0.8rem;color:var(--dim);margin-top:0;">Heuristic balance check modeling the 1.0 City 25% less tablet-effect rule on 4-tablet setups [Community estimate].</p>
+
+          <div style="margin:0.9rem 0;">
+            <div class="slider-head"><span>Effective Monster Rarity</span><span class="val" id="outRar">0%</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barRar" style="background:var(--gold);width:50%;"></div></div>
+          </div>
+          <div style="margin:0.9rem 0;">
+            <div class="slider-head"><span>Effective Monster Effectiveness</span><span class="val" id="outEff">0%</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barEff" style="background:var(--teal);width:50%;"></div></div>
+          </div>
+          <div style="margin:0.9rem 0;">
+            <div class="slider-head"><span>Effective Pack Size</span><span class="val" id="outPack">0%</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barPack" style="background:var(--jade);width:50%;"></div></div>
+          </div>
+
+          <div class="callout callout-teal" id="balanceVerdict" style="margin-top:1rem;"></div>
+
+          <p style="font-size:0.82rem;color:var(--muted);margin-top:0.75rem;">
+            <strong>Note on Item Rarity:</strong> Nice bonus if it rolls free, but strictly lower priority than balancing <em>Monster Rarity</em>, <em>Effectiveness</em>, and <em>Pack Size</em>.
+          </p>
+        </div>
+      </div>
+
+      <div class="table-wrap" style="margin-top:1.15rem;">
+        <table>
+          <thead>
+            <tr>
+              <th>Slot / Pool</th>
+              <th>Priority</th>
+              <th>Exact 1.0.1 Modifier Wording</th>
+              <th>Why It Matters</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Expedition Suffix</td>
+              <td><span class="tier tier-s">#1 MUST</span></td>
+              <td><code>Expeditions have +#% Surpassing chance to contain an additional Verisium Remnant</code> (30–40%)</td>
+              <td>Core engine on at least 3 tablets; more remnants = bigger Gaining Traction compounding.</td>
+            </tr>
+            <tr>
+              <td>Expedition Suffix</td>
+              <td><span class="tier tier-a">#2 GREAT</span></td>
+              <td><code>Verisium Remnants have +#% chance to add an additional Runic Modifier</code> (25–35%)</td>
+              <td>Each rune modifier adds another monster wave to the remnant.</td>
+            </tr>
+            <tr>
+              <td>Expedition Suffix</td>
+              <td><span class="tier tier-a">SENTRY</span></td>
+              <td><code>Expeditions contain 1 Additional Verisium Sentry</code></td>
+              <td>Strong when paired with Effectiveness stacking and Extra Explosive tree choice.</td>
+            </tr>
+            <tr>
+              <td>Expedition Suffix</td>
+              <td><span class="tier tier-a">FLEX</span></td>
+              <td><code>#% increased Expedition Monster Rarity in Map</code> (15–25%) · <code>+1 Map Mod</code></td>
+              <td>Direct multiplier on Expedition packs when your Waystone lacks rarity.</td>
+            </tr>
+            <tr>
+              <td>Expedition Suffix</td>
+              <td><span class="tier tier-b">BUDGET</span></td>
+              <td><code>Expeditions contain 1 Vaal Relic</code></td>
+              <td>Surprisingly strong cheap saver — can salvage low-rolled maps with +50% rare monsters.</td>
+            </tr>
+            <tr>
+              <td>Expedition Suffix</td>
+              <td><span class="tier tier-b">NICE</span></td>
+              <td><code>#% increased Expedition Explosive Area of Effect</code> (5–10%)</td>
+              <td>Helps clip an extra Verisium Remnant inside one chain.</td>
+            </tr>
+            <tr>
+              <td>Universal Prefixes</td>
+              <td><span class="tier tier-s">ORDER</span></td>
+              <td><code>Effectiveness</code> → <code>Number of Rare Monsters</code> → <code>Monster Rarity</code> → <code>Pack Size</code> → <code>Magic Monsters</code></td>
+              <td>Exact priority order reported by UncoveringExile across Expedition and 4th-slot tablets.</td>
+            </tr>
+            <tr>
+              <td>Hilda 4th Slot</td>
+              <td><span class="tier tier-s">IRRADIATED</span></td>
+              <td><code>Irradiated Tablet</code> (+1 area level) with <code>+1 Map Mod</code> + top universal prefixes</td>
+              <td>Much cheaper than buying a 4th god-roll Expedition Tablet; fallback is a T16 Waystone + strong cheap tablet.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. Cities & Grand Mirrors -->
+    <section class="sec" id="cities">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 04 · Target Biomes &amp; Delirium Setup</div>
+        <h2>Which Cities to Run &amp; How to Spawn Grand Mirrors</h2>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>City Type</th>
+              <th>Paired Biome</th>
+              <th>Tier</th>
+              <th>1.0 Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Vaal Cities</strong></td>
+              <td>Forest</td>
+              <td><span class="tier tier-s">S-TIER · #1</span></td>
+              <td>Forest biome buffs yield roughly <strong>48–50% increased number of rare monsters</strong>. Top target for every Grand Mirror.</td>
+            </tr>
+            <tr>
+              <td><strong>Ezomyte Cities</strong></td>
+              <td>Grass (or Swamp pivot)</td>
+              <td><span class="tier tier-a">A-TIER · #2</span></td>
+              <td>Grass gives ~<strong>20% Monster Effectiveness</strong>, pack size, and Azmeri Spirit chance. Pivot to <strong>Swamp</strong> (Exalted Orbs chance to drop as Chaos Orbs) only if chaos drops <strong>under 20 chaos per div</strong>.</td>
+            </tr>
+            <tr>
+              <td><strong>Faridun Cities</strong></td>
+              <td>Desert</td>
+              <td><span class="tier tier-b">SKIP / EXCESS</span></td>
+              <td>Desert was nerfed hard in a recent patch. Only run Faridun Cities if you have excess Grand Mirrors sitting idle.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2" style="margin-top:1rem;">
+        <div class="panel">
+          <h3>Spawning Grand Mirrors Efficiently</h3>
+          <ul>
+            <li><strong>Best overall:</strong> Boss rush inside Delirium fog — killing a map boss under Deli fog rolls a chance to spawn a Grand Mirror while earning strong profit.</li>
+            <li><strong>Fastest forced spawn:</strong> Stack multiple Delirium Tablets with fracturing mirror + boss spawn chance. One fracturing mirror type guarantees a Grand Mirror spawn, so full-clear that map when chasing one.</li>
+            <li><strong>Explore ahead:</strong> Because mirror placement is RNG, uncover multiple Vaal/Ezomyte Cities before popping Grand Mirrors so you always have good targets.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Should You Set Up 200% Delirium?</h3>
+          <p><strong>Default answer: No — skip it.</strong></p>
+          <ul>
+            <li>Send your Expedition Tablets directly onto low-Deli fog. You clear faster and preserve higher div/hr than spending extra setup maps chasing 200% Deli.</li>
+            <li><strong>Only exception:</strong> Ultra-expensive tablets, or setups without <em>Surpassing</em> additional Verisium Remnant chance — then open map 1 with Strongboxes to hit 200% Deli in ~5–6 min before running your Expedition tablets.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Remnant Mechanics & Interactive Order Planner -->
+    <section class="sec" id="remnants">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 05 · In-Map Execution</div>
+        <h2>Gaining Traction &amp; Interactive Remnant Order Planner</h2>
+        <p class="sec-sub">
+          City Expedition gives you <strong>two main expeditions</strong> plus <strong>2–3 individual remnants</strong>.
+          Highlighted runes <strong>proliferate</strong> forward through their chain, and the <em>Gaining Traction</em> Expedition passive rewards doing your strongest encounters later — with one crucial exception.
+        </p>
+      </div>
+
+      <div class="preset-row" role="tablist" aria-label="Choose in-map scenario">
+        <button class="chip-btn active" onclick="renderOrder('standard', this)">Standard: Exp B Better</button>
+        <button class="chip-btn" onclick="renderOrder('opulent', this)">Exception: Early Opulent on Better Exp</button>
+        <button class="chip-btn" onclick="renderOrder('ninemod', this)">9-Mod Individual Remnant Found</button>
+      </div>
+      <div class="order-steps" id="orderSteps"></div>
+
+      <div class="grid-2" style="margin-top:1.15rem;">
+        <div class="panel">
+          <h3>Runes Priority &amp; Important 1.0 Discrepancy</h3>
+          <p><strong>UncoveringExile’s list</strong> (explicitly caveated in video at 15:10 as <em>carried over from last league without full 1.0 re-testing</em>):</p>
+          <ul>
+            <li><strong>Early proliferating targets:</strong> <code>Power</code>, <code>Opulent</code>, <code>Oath</code>, <code>Time</code>, <code>Death</code>.</li>
+            <li><strong>Video warns to avoid:</strong> <code>Bond</code> and <code>Rebirth</code> (suspected interaction preventing Time/Oath/Death from firing properly; take only if none of those three rolled).</li>
+          </ul>
+        </div>
+        <div class="panel" style="border-color:rgba(232,114,89,0.45);">
+          <h3 style="color:#ffb3a1;">Compare Against Repo 1.0 Notes</h3>
+          <p>Our <a href="/farming/juiced-expedition/">Grand Expedition Field Manual</a> flags <code>Oath</code> + <code>Bond</code> as a time-wasting trap that propagates endless low-value wave spawns.</p>
+          <ul>
+            <li><strong>Takeaway [Community estimate]:</strong> Treat <code>Power</code>, <code>Opulent</code>, and <code>Death</code> as universally safe early propagators.</li>
+            <li>Test <code>Oath</code>, <code>Bond</code>, and <code>Rebirth</code> in-map on your own build before chaining them blindly.</li>
+            <li>Remember: <strong>Liquid Verisium</strong> (traded from <strong>Farrow</strong> for regular Verisium via <em>Feeling Lucky?</em>) rerolls dead remnants once.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:1rem;">
+        <h3>Expedition Tree Flex Choices &amp; Sentries</h3>
+        <ul>
+          <li><strong>Core Atlas:</strong> Take the best generic rare/effectiveness/pack nodes including <em>Nemesis Rising</em>; swap Forest → Swamp only when chaos drops under 20 chaos per div.</li>
+          <li><strong>Sentry stacking swap:</strong> Consider taking <strong>Extra Explosive</strong> + <strong>Quantity of items per Runic mod</strong> instead of Power Rune chance, and time Sentry pops late in the chain.</li>
+          <li><strong>Lower-DPS safety swap:</strong> Take the passive that spawns monsters with a percentage of life missing if your build struggles with multi-mod rares.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 6. Common Mistakes -->
+    <section class="sec" id="mistakes">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 06 · Avoid Losing div/hr</div>
+        <h2>Top City Expedition Mistakes</h2>
+      </div>
+      <div class="grid-3">
+        <div class="panel">
+          <h3>Rerolling Good 4-Mod Remnants</h3>
+          <p>Don’t blindly reroll a 4-mod remnant just for more waves. A <strong>4-mod with an early Oath/Opulent/Power rune</strong> often beats a junk 5- or 6-mod.</p>
+          <p style="color:var(--gold-bright);font-size:0.84rem;">Tip: Always check a proliferating rune on the 4th mod slot — it is frequently <strong>Opulent</strong>.</p>
+        </div>
+        <div class="panel">
+          <h3>Over-Thinking or Skipping Scans</h3>
+          <p>Rushing past a monster proliferating chain ruins a map; staring at remnants for 3 minutes tanks maps/hr. Scout both expeditions swiftly, pick the order, and go.</p>
+        </div>
+        <div class="panel">
+          <h3>Under-Rolling Monster Rarity</h3>
+          <p>If your second expedition feels dry on rare monsters, stop blaming RNG and immediately rebalance <em>Monster Rarity</em> across your Waystone and Tablets.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Profit & Caveats -->
+    <section class="sec" id="profit">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 07 · Creator Numbers (Provenance Tagged)</div>
+        <h2>Profit Breakdown &amp; Hinekora’s Lock Claim</h2>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Creator-Reported Returns <span class="badge badge-ember">[Community estimate]</span></h3>
+          <ul>
+            <li><strong>Showcase map:</strong> ~<strong>15 div</strong> looted in a single well-rolled map (ending on an 8-mod remnant chain).</li>
+            <li><strong>Creator average:</strong> ~<strong>10 div/map</strong> (~10 min/map on a mid-tier poison dagger build — faster on top meta clear builds).</li>
+            <li><strong>Claimed hourly range:</strong> <strong>50–60 div/hr</strong> minimum up to <strong>100+ div/hr</strong> solo; significantly higher in party play or on the new corrupted maps if your build survives.</li>
+            <li><em>Not live telemetry:</em> Price your own tablets, Waystones, and Grand Mirrors via live Trade2 before assuming profit.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Hinekora’s Lock &amp; High-End Notes <span class="badge badge-ember">[Community estimate]</span></h3>
+          <ul>
+            <li>UncoveringExile claims <strong>Hinekora’s Lock</strong> odds are higher in City Expedition than elsewhere because the pool of remnant types is smaller (unverified drop-rate claim — no official GGG telemetry).</li>
+            <li>Because <em>exile-mcp</em> only includes live-verified items, always double-check Hinekora’s Lock value on live Trade2 before factoring it into your expected returns.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. Verified Regexes, Trade2 URLs & Checklist -->
+    <section class="sec" id="tools">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 08 · Ready-to-Use Filters &amp; Links</div>
+        <h2>Verified 0-FP Regexes, Trade2 Searches &amp; Run Checklist</h2>
+        <p class="sec-sub">
+          Waystone regex compiled with <code>poe2_regex</code> (0 FP / 0 FN, &le;50 chars).
+          Tablet stash filters use verified 0-FP patterns from our <a href="/crafting/precursor-tablets/">Precursor Tablet Manual</a>.
+          Trade2 URLs generated verbatim by <code>poe2_trade_url</code>.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Verified Stash &amp; Waystone Regexes</h3>
+
+          <div style="margin-top:0.75rem;">
+            <strong style="font-size:0.86rem;">Waystone Hazard Exclusion (15/50 chars · 0 FP via <code>poe2_regex</code>)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Excludes Temporal Chains, Enfeeble, and 40% less Recovery Rate.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-ws">"!emp|eble|f l"</code>
+              <button class="copy-btn" onclick="copyText('rx-ws', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.9rem;">
+            <strong style="font-size:0.86rem;">Expedition Tablet: City Chase Mods (0 FP)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches Surpassing Verisium Remnant, Runic Modifier, Duplicate Runic, Verisium Sentry, or Vaal Relic.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-exp">"duplicate runic|additional verisium remnant|additional runic modifier|verisium sentr|vaal relic"</code>
+              <button class="copy-btn" onclick="copyText('rx-exp', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.9rem;">
+            <strong style="font-size:0.86rem;">Expedition Tablet: Double Remnant Combo (AND · 0 FP)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches 1.50× synergy: Additional Verisium Remnant + Additional Runic Modifier.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-combo">"additional verisium remnant" "additional runic modifier"</code>
+              <button class="copy-btn" onclick="copyText('rx-combo', this)">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Live Trade2 Search Links (Conquerors of Wraeclast)</h3>
+          <p style="font-size:0.84rem;color:var(--muted);">Click to open pre-built Trade2 queries, then add your preferred <code>Surpassing</code> / universal prefix stat filters live.</p>
+          <div style="display:flex;flex-direction:column;gap:0.65rem;margin-top:0.85rem;">
+            <a class="btn btn-primary" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22pseudo.pseudo_number_of_affix_mods%22%2C%22value%22%3A%7B%22min%22%3A6%7D%7D%5D%7D%2C%7B%22type%22%3A%22not%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_1629357380%22%7D%2C%7B%22id%22%3A%22explicit.stat_2029171424%22%7D%5D%7D%5D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22map.waystone%22%7D%7D%7D%2C%22map_filters%22%3A%7B%22filters%22%3A%7B%22map_tier%22%3A%7B%22min%22%3A15%7D%2C%22map_rare_monsters%22%3A%7B%22min%22%3A30%7D%7D%7D%2C%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D">
+              Waystones: T15+ · 6+ Mods · 30%+ Monster Rarity (No Temp Chains/Enfeeble) →
+            </a>
+            <a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D">
+              Expedition Tablet Base Search (Add Surpassing Remnant Filter) →
+            </a>
+            <a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22type%22%3A%22Irradiated%20Tablet%22%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D">
+              Irradiated Tablet Search (Hilda 4th Slot) →
+            </a>
+          </div>
+          <p style="font-size:0.78rem;color:var(--dim);margin-top:0.75rem;">
+            Want custom multi-mod tablet pricing &amp; combo regexes? Open the <a href="/crafting/precursor-tablets/">Precursor Tablet Manual</a> or <a href="/regex/">Waystone Regex Studio</a>.
+          </p>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:1.1rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.65rem;">
+          <h3 style="margin:0;">Pre-Session Checklist (Saved Locally)</h3>
+          <button class="copy-btn" onclick="resetChecklist()">Reset</button>
+        </div>
+        <div id="checklistBox"></div>
+      </div>
+    </section>
+
+    <section class="sec" style="border-bottom:none;">
+      <div class="sec-kicker">Related Manuals &amp; Tools</div>
+      <div class="cross-grid">
+        <a class="cross-card" href="/farming/juiced-expedition/">
+          <div class="tag">Farming Manual</div>
+          <strong>Juiced Grand Expedition</strong>
+          <span>Logbooks, Uncharted Waters Rumours, Olroth &amp; Verisium remnant chain simulator.</span>
+        </a>
+        <a class="cross-card" href="/crafting/precursor-tablets/">
+          <div class="tag">Crafting Manual</div>
+          <strong>Precursor Tablet Manual</strong>
+          <span>2P/2S architecture, synergy pricer, and 35 verified 0-FP tablet stash regexes.</span>
+        </a>
+        <a class="cross-card" href="/farming/citadel-halls-rush/">
+          <div class="tag">Farming Manual</div>
+          <strong>Citadel &amp; Halls Boss Rush</strong>
+          <span>Best way to spawn Grand Mirrors on your Atlas profitably before City sessions.</span>
+        </a>
+        <a class="cross-card" href="/regex/">
+          <div class="tag">Interactive Tool</div>
+          <strong>Waystone Regex Studio</strong>
+          <span>Compile custom hazard-free Waystone, Tablet, Relic, and Stash regexes.</span>
+        </a>
+      </div>
+      <footer>
+        Adapted from <a href="https://www.youtube.com/watch?v=aATq_arDAmU" target="_blank" rel="noopener noreferrer">UncoveringExile’s City Expedition Guide (YouTube, 2026-12-28)</a>.
+        All creator yield estimates and unverified rune/drop-rate claims are tagged <code>[Community estimate]</code>. Patch 1.0.1 · exile-mcp.
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    const ORDER_SCENARIOS = {
+      standard: [
+        { num: "Step 1 · Scout", title: "Locate Both Expeditions + Individual Remnants", desc: "Do a fast sweep of the map first so you know which expedition has more mods, early proliferating runes, and where 5+ mod individual remnants sit." },
+        { num: "Step 2 · Start Weak", title: "Run the Weaker Expedition First", desc: "Build your Gaining Traction rarity stack by clearing the lower-value expedition (or 3–4 mod individual remnants nearby) first." },
+        { num: "Step 3 · Finale", title: "Run the Better Expedition Second", desc: "Cash in your compounded Gaining Traction Monster Rarity on the higher-mod expedition with strong early proliferating runes." },
+        { num: "Step 4 · Remnants", title: "Clear Leftover 5+ Mod Individual Remnants", desc: "If pathing is short, finish strong 5+ mod individual remnants last while rarity is maxed; otherwise clear them early to save backtracking." }
+      ],
+      opulent: [
+        { num: "Step 1 · Spot Opulent", title: "Check Early Proliferating Opulent Rune", desc: "Always inspect proliferating runes (including the 4th mod slot — frequently Opulent). Opulent floods Monster Rarity on its own." },
+        { num: "Step 2 · Run Opulent First", title: "Lead With the Opulent Expedition", desc: "Exception to the usual rule: because Opulent already supplies massive Monster Rarity, Gaining Traction adds less marginal value to it." },
+        { num: "Step 3 · Boost the Other", title: "Run the Non-Opulent Expedition Second", desc: "Your weaker/lower-rarity second expedition gets the full Gaining Traction Monster Rarity boost, balancing both payouts upward." },
+        { num: "Step 4 · Sentries", title: "Time Sentries & Remnants Smartly", desc: "Finish any remaining 5+ mod individual remnants after both chains if nearby, and pop Sentries during the peak-rarity wave." }
+      ],
+      ninemod: [
+        { num: "Step 1 · Flag It", title: "Protect the 9-Mod Individual Remnant", desc: "A 9-mod remnant produces 9 full monster waves — save it for the absolute end of the map if it has decent runes." },
+        { num: "Step 2 · Stack Traction", title: "Clear Both Main Expeditions First", desc: "Finish Expedition A, Expedition B, and smaller individual remnants first (still putting any Opulent expedition before a non-Opulent one)." },
+        { num: "Step 3 · Reroll If Dead", title: "Use Liquid Verisium Only If Needed", desc: "Remember: do not reroll a strong 4-mod or proliferating remnant blindly. Save Farrow's Liquid Verisium for dead pillars." },
+        { num: "Step 4 · Detonate", title: "Pop the 9-Mod Remnant Last", desc: "Triggering 9 waves under maximum Gaining Traction rarity is where single-map div spikes happen." }
+      ]
+    };
+
+    function renderOrder(key, btn) {
+      document.querySelectorAll('.preset-row .chip-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const steps = ORDER_SCENARIOS[key] || ORDER_SCENARIOS.standard;
+      document.getElementById('orderSteps').innerHTML = steps.map(s => `
+        <div class="order-card">
+          <div class="order-num">${s.num}</div>
+          <strong>${s.title}</strong>
+          <p>${s.desc}</p>
+        </div>
+      `).join('');
+    }
+
+    function updateBalance() {
+      const mode = document.getElementById('slotMode').value;
+      const mult = mode === 'three' ? 1.0 : 0.75; // 4-tablet 25% less effect in 1.0 Cities
+      const wsRar = +document.getElementById('wsRar').value;
+      const wsEff = +document.getElementById('wsEff').value;
+      const wsPack = +document.getElementById('wsPack').value;
+      const tabRar = +document.getElementById('tabRar').value;
+      const tabEff = +document.getElementById('tabEff').value;
+      const tabPack = +document.getElementById('tabPack').value;
+
+      document.getElementById('vWsRar').textContent = wsRar + '%';
+      document.getElementById('vWsEff').textContent = wsEff + '%';
+      document.getElementById('vWsPack').textContent = wsPack + '%';
+      document.getElementById('vTabRar').textContent = tabRar + '%';
+      document.getElementById('vTabEff').textContent = tabEff + '%';
+      document.getElementById('vTabPack').textContent = tabPack + '%';
+
+      const effRar = Math.round(wsRar + tabRar * mult);
+      const effEff = Math.round(wsEff + tabEff * mult);
+      const effPack = Math.round(wsPack + tabPack * mult);
+
+      document.getElementById('outRar').textContent = effRar + '%';
+      document.getElementById('outEff').textContent = effEff + '%';
+      document.getElementById('outPack').textContent = effPack + '%';
+
+      document.getElementById('barRar').style.width = Math.min(100, (effRar / 120) * 100) + '%';
+      document.getElementById('barEff').style.width = Math.min(100, (effEff / 95) * 100) + '%';
+      document.getElementById('barPack').style.width = Math.min(100, (effPack / 65) * 100) + '%';
+
+      const lowRar = effRar < 30;
+      const lowEff = effEff < 25;
+      const lowPack = effPack < 18;
+      const skewedRar = effRar >= 70 && (lowEff || lowPack);
+      const skewedEff = effEff >= 60 && (lowRar || lowPack);
+      const box = document.getElementById('balanceVerdict');
+
+      if (skewedRar) {
+        box.innerHTML = '<strong>Too skewed toward Monster Rarity.</strong> Swap a Waystone or prefix toward <em>Monster Effectiveness</em> or <em>Pack Size</em> to multiply drops instead of diminishing returns.';
+      } else if (skewedEff) {
+        box.innerHTML = '<strong>Too skewed toward Effectiveness.</strong> Add a <em>Monster Rarity</em> Waystone or prefix (or check if your second expedition is missing rares).';
+      } else if (lowRar && lowEff) {
+        box.innerHTML = '<strong>Low baseline juice.</strong> Roll at least two of <em>Monster Rarity</em>, <em>Effectiveness</em>, and <em>Pack Size</em> across your Waystone + Tablets.';
+      } else {
+        const penNote = mode === 'three' ? 'No 4-tablet penalty active.' : '4-tablet -25% City penalty applied.';
+        box.innerHTML = '<strong>Well-balanced mix.</strong> ' + penNote + ' Keep prioritizing <em>Surpassing additional Verisium Remnant</em> on your Expedition suffix slots.';
+      }
+    }
+
+    function copyText(id, btn) {
+      const txt = document.getElementById(id).textContent;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      });
+      const prev = btn.textContent;
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = prev; btn.classList.remove('copied'); }, 1500);
+    }
+
+    const CHECKLIST_KEY = 'exile_city_expedition_checks_v1';
+    const CHECKLIST_ITEMS = [
+      'Complete 75-pt Core Atlas (Acts 1–6) with Nemesis Rising, Gaining Traction, and Feeling Lucky?',
+      'Uncover multiple Vaal Cities (Forest) and Ezomyte Cities (Grass) before popping Grand Mirrors',
+      'Assign Hilda (3x Expedition + 1x Irradiated) — or Doryani only once you own high-end Expedition Tablets',
+      'Confirm at least 3 Expedition Tablets carry Surpassing chance to contain an additional Verisium Remnant',
+      'Balance Monster Rarity, Effectiveness, and Pack Size (don’t stack pure Effectiveness or pure Rarity)',
+      'Stock Liquid Verisium from Farrow (trade regular Verisium) for dead remnant rerolls',
+      'Skip forcing 200% Delirium unless using ultra-expensive tablets or skipping Surpassing remnant chance',
+      'In-map: run weak expedition first (unless better exp has early Opulent), save 5+ / 9-mod remnants for last'
+    ];
+
+    function renderChecklist() {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}'); } catch {}
+      document.getElementById('checklistBox').innerHTML = CHECKLIST_ITEMS.map((txt, i) => {
+        const done = !!saved[i];
+        return `<label class="check-item ${done ? 'done' : ''}"><input type="checkbox" ${done ? 'checked' : ''} onchange="toggleCheck(${i}, this.checked)" /><span>${txt}</span></label>`;
+      }).join('');
+    }
+    function toggleCheck(i, val) {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}'); } catch {}
+      saved[i] = val;
+      try { localStorage.setItem(CHECKLIST_KEY, JSON.stringify(saved)); } catch {}
+      renderChecklist();
+    }
+    function resetChecklist() {
+      try { localStorage.removeItem(CHECKLIST_KEY); } catch {}
+      renderChecklist();
+    }
+
+    renderOrder('standard');
+    updateBalance();
+    renderChecklist();
+  </script>
+</body>
+</html>

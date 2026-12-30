@@ -48,6 +48,8 @@ const EXPLICIT_DESCRIPTIONS = {
     'High-yield Path of Exile 2 (1.0.1) Breach farming guide featuring Faridun City rare stacking, Lavish Wombgifts, Atlas setups, and tablet rolls.',
   '/farming/juiced-expedition/':
     'Path of Exile 2 (1.0.1) Grand Expedition farming manual: Verisium Remnants, Expedition Precursor Tablets, Uncharted Waters Rumours, and Flux jackpots.',
+  '/farming/city-expedition/':
+    'Path of Exile 2 (1.0.1) City Expedition field manual based on UncoveringExile: Vaal and Ezomyte Cities, Grand Mirror Delirium fog, Hilda 3+1 vs Doryani, Surpassing remnant tablets, and Gaining Traction ordering.',
   '/farming/juiced-tablets/':
     'Path of Exile 2 (1.0.1) Precursor Tablet farming playbook: drop scaling, Rare and Unique tablet flips, 4-tablet map juicing, and trade links.',
   '/farming/splinter-farming/':
@@ -200,6 +202,12 @@ const MANUAL_LINKS = {
     tag: 'Farming',
     title: 'Juiced Grand Expedition',
     desc: 'Verisium Remnants, tablet stacks & Perfect Flux hunts.',
+  },
+  cityExpedition: {
+    href: '/farming/city-expedition/',
+    tag: 'Farming',
+    title: 'City Expedition Manual',
+    desc: 'Vaal/Ezomyte Cities, Grand Mirror Deli & Hilda 3+1 setups.',
   },
   juicedBreach: {
     href: '/farming/juiced-breach/',

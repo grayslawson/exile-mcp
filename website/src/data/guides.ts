@@ -53,6 +53,18 @@ export const FARMING_GUIDES: FarmingGuide[] = [
     tags: ['expedition', 'logbooks', 'verisium', 'juiced'],
   },
   {
+    slug: 'city-expedition',
+    title: 'City Expedition Field Manual (Vaal & Ezomyte)',
+    subtitle: 'UncoveringExile 1.0.1 breakdown: Grand Mirror Deli on Cities, Hilda 3+1 vs Doryani, Surpassing remnant tablets, Gaining Traction ordering, and Farrow Liquid Verisium rerolls.',
+    mechanic: 'Expedition',
+    accent: 'gold',
+    patch: '1.0.1',
+    format: 'Interactive Field Manual',
+    updated: '2026-12-29',
+    highlights: ['Waystone/Tablet Balance Calc', 'Remnant Order Planner', 'Verified 0-FP Regexes'],
+    tags: ['expedition', 'city-expedition', 'vaal-city', 'ezomyte-city', 'grand-mirror', 'hilda', 'doryani', 'uncoveringexile'],
+  },
+  {
     slug: 'juiced-tablets',
     title: 'Juiced Precursor Tablet Farming Guide',
     subtitle: 'Triple Irradiated Tablet stacking, Mountain & Sea Shrine layouts, and live waystone quantity ROI.',

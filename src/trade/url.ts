@@ -1416,10 +1416,69 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
     aliases: [
       "+#% to all Elemental Resistances",
       "+# to all Elemental Resistances",
+      "to all elemental resistances",
+      "to all elemental resistance",
       "all elemental resistances",
       "all elemental resistance",
       "all res",
       "all ele res",
+    ],
+  },
+  // --- Against the Darkness small-passive resistance mods ---
+  {
+    id: "explicit.stat_3994876825",
+    text: "Small Passive Skills in Radius also grant #% to Lightning Resistance",
+    aliases: ["small passives lightning resistance", "small passives lightning res"],
+  },
+  {
+    id: "explicit.stat_2884937919",
+    text: "Small Passive Skills in Radius also grant #% to Cold Resistance",
+    aliases: ["small passives cold resistance", "small passives cold res"],
+  },
+  {
+    id: "explicit.stat_2264240911",
+    text: "Small Passive Skills in Radius also grant #% to Chaos Resistance",
+    aliases: ["small passives chaos resistance", "small passives chaos res"],
+  },
+  // --- Corrupted Jewel Enchant resistance mods ---
+  {
+    id: "enchant.stat_1671376347",
+    text: "#% to Lightning Resistance (enchant)",
+    aliases: [
+      "enchant lightning resistance",
+      "enchant lightning res",
+      "corrupted lightning resistance",
+      "corrupted lightning res",
+    ],
+  },
+  {
+    id: "enchant.stat_2923486259",
+    text: "#% to Chaos Resistance (enchant)",
+    aliases: [
+      "enchant chaos resistance",
+      "enchant chaos res",
+      "corrupted chaos resistance",
+      "corrupted chaos res",
+    ],
+  },
+  {
+    id: "enchant.stat_4220027924",
+    text: "#% to Cold Resistance (enchant)",
+    aliases: [
+      "enchant cold resistance",
+      "enchant cold res",
+      "corrupted cold resistance",
+      "corrupted cold res",
+    ],
+  },
+  {
+    id: "enchant.stat_3372524247",
+    text: "#% to Fire Resistance (enchant)",
+    aliases: [
+      "enchant fire resistance",
+      "enchant fire res",
+      "corrupted fire resistance",
+      "corrupted fire res",
     ],
   },
   {

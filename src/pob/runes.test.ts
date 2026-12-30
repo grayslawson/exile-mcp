@@ -428,5 +428,10 @@ All Mage's Legacies have 42% increased effect per duplicate Mage's Legacy you ha
         (n) => /Mageblood/i.test(n) && /NEVER suggest using a Divine Orb/i.test(n) && /rerolls all 4 Legacy/i.test(n),
       ),
     ).toBe(true);
+    expect(
+      mbAudit.gear_summary.notable_interactions.some(
+        (n) => /Legacy of Silver/i.test(n) && /30% increased Skill Speed/i.test(n) && /NOT Onslaught/i.test(n) && /Silver Charm/i.test(n),
+      ),
+    ).toBe(true);
   });
 });
