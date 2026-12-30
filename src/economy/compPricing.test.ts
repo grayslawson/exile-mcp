@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parsePoe2Item } from "../crafting/parser.js";
 import { createExileMcpMcpHandler } from "../mcp/server.js";
 import { conversionConsistent, loadRealQuestionPack, recordedTrade2Fetch, runRealQuestionEval } from "../eval/real.js";
-import { clearExchangeRateCache } from "../trade/exchange.js";
+import { clearExchangeRateCache, fetchExchangeRates } from "../trade/exchange.js";
 import { clearTrade2SearchCache, resetTrade2RateLimitState } from "../trade/search.js";
 import {
   buildCompStats,
@@ -2794,5 +2794,134 @@ describe("tablet comp pricing integer count & plural regex regressions", () => {
     });
     expect(formatWholeDivineOrChaosPrice({ chaos: 0, chaosPerDivine: 20 })).toBeNull();
     expect(formatWholeDivineOrChaosPrice({ chaos: 10, chaosPerDivine: 0 })).toBeNull();
+  });
+});
+
+describe("priceItemWithComps freshness note (Discussion #6)", () => {
+  let cacheDir: string;
+
+  beforeEach(() => {
+    cacheDir = mkdtempSync(join(tmpdir(), "exile-mcp-comp-freshness-"));
+    clearTrade2SearchCache();
+    clearExchangeRateCache();
+    clearCompPriceCache();
+    resetTrade2RateLimitState();
+  });
+
+  afterEach(() => {
+    rmSync(cacheDir, { recursive: true, force: true });
+  });
+
+  it("reports separate listing and rate cache ages on converted prices and keeps live fetches clean", async () => {
+    let now = 1_700_000_000_000;
+    const baseFetch = recordedTrade2Fetch(pack);
+    const league = "Conquerors of Wraeclast";
+
+    // First verify a completely live run keeps freshness_note omitted and labels both inputs "just now".
+    const liveDir = mkdtempSync(join(tmpdir(), "exile-mcp-comp-live-"));
+    try {
+      const liveOut = await priceItemWithComps({
+        item_text: RING,
+        league,
+        liveComps: true,
+        trade: { fetchImpl: baseFetch, cacheDir: liveDir, nowImpl: () => now, sleepImpl: async () => {} },
+      });
+      expect(liveOut.pricingMethod).toBe("live_comps");
+      expect(liveOut.freshness_note).toBeUndefined();
+      expect(liveOut.comps.freshness?.anyCached).toBe(false);
+      expect(liveOut.comps.freshness?.listing?.label).toBe("just now");
+      expect(liveOut.comps.freshness?.rate?.label).toBe("just now");
+      expect(liveOut.comps.rates?.cached).toBe(false);
+      expect(liveOut.comps.rates?.ageSec).toBe(0);
+    } finally {
+      rmSync(liveDir, { recursive: true, force: true });
+    }
+
+    // Now reproduce Discussion #6: exchange rate fetched at T=0, listings fetched at T=10m, read again at T=12m.
+    clearTrade2SearchCache();
+    clearExchangeRateCache();
+    clearCompPriceCache();
+    resetTrade2RateLimitState();
+
+    // T=0: seed exchange rate (15m disk TTL).
+    await fetchExchangeRates(league, {
+      fetchImpl: baseFetch,
+      cacheDir,
+      nowImpl: () => now,
+      sleepImpl: async () => {},
+    });
+
+    // T=10m: fetch listings fresh while reusing the 10-min-old exchange rate.
+    now += 10 * 60_000;
+    clearExchangeRateCache();
+    const mixed = await priceItemWithComps({
+      item_text: RING,
+      league,
+      liveComps: true,
+      trade: { fetchImpl: baseFetch, cacheDir, nowImpl: () => now, sleepImpl: async () => {} },
+    });
+    expect(mixed.pricingMethod).toBe("live_comps");
+    expect(mixed.freshness_note).toBe("listing fetched just now, rate fetched 10 min ago");
+    expect(mixed.comps.freshness?.anyCached).toBe(true);
+    expect(mixed.comps.freshness?.listing?.source).toBe("live");
+    expect(mixed.comps.freshness?.rate?.source).toBe("disk_cache");
+    expect(mixed.comps.freshness?.rate?.ageSec).toBe(600);
+
+    // T=12m: listing cache was saved at T=10m (2 min ago); exchange rate was saved at T=0 (12 min ago).
+    now += 2 * 60_000;
+    clearTrade2SearchCache();
+    clearExchangeRateCache();
+    clearCompPriceCache();
+
+    const cached = await priceItemWithComps({
+      item_text: RING,
+      league,
+      liveComps: true,
+      trade: { fetchImpl: baseFetch, cacheDir, nowImpl: () => now, sleepImpl: async () => {} },
+    });
+    expect(cached.pricingMethod).toBe("live_comps");
+    expect(cached.freshness_note).toBe("listing fetched 2 min ago, rate fetched 12 min ago");
+    expect(cached.comps.freshness?.anyCached).toBe(true);
+    expect(cached.comps.freshness?.listing).toMatchObject({
+      cached: true,
+      source: "disk_cache",
+      ageSec: 120,
+      label: "2 min ago",
+    });
+    expect(cached.comps.freshness?.rate).toMatchObject({
+      cached: true,
+      source: "disk_cache",
+      ageSec: 720,
+      label: "12 min ago",
+    });
+    expect(cached.comps.rates).toMatchObject({
+      cached: true,
+      ageSec: 720,
+      fetchedAt: new Date(1_700_000_000_000).toISOString(),
+    });
+
+    // T=12m30s: compResultLru replay advances ages accurately without resetting to 0.
+    now += 30_000;
+    const replayed = await priceItemWithComps({
+      item_text: RING,
+      league,
+      liveComps: true,
+      trade: { fetchImpl: baseFetch, cacheDir, nowImpl: () => now, sleepImpl: async () => {} },
+    });
+    expect(replayed.comps.freshness?.listing?.ageSec).toBe(150);
+    expect(replayed.comps.freshness?.rate?.ageSec).toBe(750);
+    expect(replayed.freshness_note).toBe("listing fetched 2 min ago, rate fetched 12 min ago");
+
+    // User-supplied rate + cached listing reports "rate user-supplied".
+    const supplied = await priceItemWithComps({
+      item_text: RING,
+      league,
+      liveComps: true,
+      divine_in_exalted: 100,
+      chaos_per_divine: 20,
+      trade: { fetchImpl: baseFetch, cacheDir, nowImpl: () => now, sleepImpl: async () => {} },
+    });
+    expect(supplied.freshness_note).toBe("listing fetched 2 min ago, rate user-supplied");
+    expect(supplied.comps.freshness?.rate?.source).toBe("input");
   });
 });

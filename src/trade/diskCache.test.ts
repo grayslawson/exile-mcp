@@ -9,6 +9,7 @@ import {
   hashTrade2CacheKey,
   pruneTrade2DiskCache,
   readTrade2DiskCache,
+  readTrade2DiskCacheWithMeta,
   readTrade2RateLimitStateFileDetailed,
   resolveTrade2CacheDir,
   resolveTrade2NamespaceDir,
@@ -382,6 +383,182 @@ describe("trade/diskCache", () => {
       sleepImpl: async () => {},
     });
     expect(fetchCalls).toBe(6);
+  });
+
+  it("returns savedAt, expiresAt, ageMs, and source metadata from readTrade2DiskCacheWithMeta", () => {
+    let now = 1_700_000_000_000;
+    const opts = { cacheDir: tempDir, nowImpl: () => now };
+
+    expect(readTrade2DiskCacheWithMeta("search", "missing", opts)).toBeNull();
+
+    writeTrade2DiskCache("search", "meta-key", { total: 7 }, 10 * 60_000, opts);
+    now += 2 * 60_000;
+    const hit = readTrade2DiskCacheWithMeta<{ total: number }>("search", "meta-key", opts);
+    expect(hit).toEqual({
+      value: { total: 7 },
+      savedAt: 1_700_000_000_000,
+      expiresAt: 1_700_000_000_000 + 10 * 60_000,
+      ageMs: 2 * 60_000,
+      source: "sqlite",
+    });
+
+    // maxAgeMs miss returns null without removing entry
+    expect(readTrade2DiskCacheWithMeta("search", "meta-key", { ...opts, maxAgeMs: 60_000 })).toBeNull();
+    expect(readTrade2DiskCacheWithMeta("search", "meta-key", opts)?.ageMs).toBe(2 * 60_000);
+
+    // Legacy JSON fallback also returns accurate savedAt/ageMs/source
+    const legacySavedAt = 1_700_000_000_000;
+    const legacyFile = join(tempDir, hashTrade2CacheKey("search", "legacy-meta"));
+    writeFileSync(
+      legacyFile,
+      JSON.stringify({
+        v: 1,
+        namespace: "search",
+        createdAt: legacySavedAt,
+        expiresAt: legacySavedAt + 10 * 60_000,
+        value: { ok: true },
+      }),
+      "utf8",
+    );
+    const legacyHit = readTrade2DiskCacheWithMeta<{ ok: boolean }>("search", "legacy-meta", opts);
+    expect(legacyHit).toEqual({
+      value: { ok: true },
+      savedAt: legacySavedAt,
+      expiresAt: legacySavedAt + 10 * 60_000,
+      ageMs: 2 * 60_000,
+      source: "legacy_json",
+    });
+
+    // Expired entry returns null
+    now += 8 * 60_000;
+    expect(readTrade2DiskCacheWithMeta("search", "meta-key", opts)).toBeNull();
+  });
+
+  it("reports listing payload age when a fresh search hits the 10m fetch-item disk cache and preserves age across memory promotion", async () => {
+    let now = 1_700_000_000_000;
+    let fetchCalls = 0;
+    const mockFetch: typeof fetch = async (input) => {
+      fetchCalls++;
+      const url = String(input);
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: `QFRESH${fetchCalls}`, total: 1, result: ["item-age-1"] }), {
+          status: 200,
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [
+            {
+              id: "item-age-1",
+              listing: { price: { amount: 15, currency: "chaos", type: "~b/o" } },
+              item: { name: "Aged Ring", baseType: "Gold Ring", explicitMods: ["+25% to Fire Resistance"] },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const params = { base_type: "Gold Ring", limit: 1 };
+    const first = await searchTrade2(params, {
+      fetchImpl: mockFetch,
+      cacheDir: tempDir,
+      nowImpl: () => now,
+      sleepImpl: async () => {},
+    });
+    expect(first.provenance.cached).toBe(false);
+    expect(first.freshness_note).toBeUndefined();
+    expect(first.provenance.freshness?.anyCached).toBe(false);
+    expect(first.provenance.freshness?.listing?.label).toBe("just now");
+
+    // 6 min later: /search disk TTL (5m) expired, but fetch-item disk TTL (10m) still hits.
+    clearTrade2SearchCache();
+    now += 6 * 60_000;
+    const afterSearchExpiry = await searchTrade2(params, {
+      fetchImpl: mockFetch,
+      cacheDir: tempDir,
+      nowImpl: () => now,
+      sleepImpl: async () => {},
+    });
+    expect(afterSearchExpiry.provenance.cached).toBe(false);
+    expect(afterSearchExpiry.provenance.freshness?.anyCached).toBe(true);
+    expect(afterSearchExpiry.provenance.freshness?.listing).toMatchObject({
+      cached: true,
+      source: "disk_cache",
+      ageSec: 360,
+      label: "6 min ago",
+    });
+    expect(afterSearchExpiry.freshness_note).toBe("listing fetched 6 min ago");
+    expect(fetchCalls).toBe(3);
+
+    // 1 min later: search hits memory LRU, which MUST keep the 7-min-old underlying item age (not 1 min!).
+    now += 60_000;
+    const fromMem = await searchTrade2(params, {
+      fetchImpl: mockFetch,
+      cacheDir: tempDir,
+      nowImpl: () => now,
+      sleepImpl: async () => {},
+    });
+    expect(fromMem.provenance.cached).toBe(true);
+    expect(fromMem.provenance.freshness?.listing?.ageSec).toBe(420);
+    expect(fromMem.freshness_note).toBe("listing fetched 7 min ago");
+    expect(fetchCalls).toBe(3);
+  });
+
+  it("preserves exchange-rate age across disk hit and subsequent memory LRU promotion", async () => {
+    let now = 1_700_000_000_000;
+    const mockFetch: typeof fetch = async (_input, init) => {
+      const body = JSON.parse(String(init?.body)) as { query?: { want?: string[] } };
+      const want = body.query?.want?.[0];
+      const amount = want === "divine" ? 20 : 0.2;
+      return new Response(
+        JSON.stringify({
+          result: {
+            r1: {
+              listing: {
+                offers: [{ exchange: { currency: "chaos", amount }, item: { currency: want, amount: 1 } }],
+              },
+            },
+          },
+        }),
+        { status: 200 },
+      );
+    };
+
+    const live = await fetchExchangeRates("Conquerors of Wraeclast", {
+      fetchImpl: mockFetch,
+      cacheDir: tempDir,
+      nowImpl: () => now,
+      sleepImpl: async () => {},
+    });
+    expect(live.cached).toBe(false);
+    expect(live.cacheSource).toBe("live");
+    expect(live.ageSec).toBe(0);
+
+    // 12 min later: hits 15m disk cache, then promotes to memory cache.
+    clearExchangeRateCache();
+    now += 12 * 60_000;
+    const fromDisk = await fetchExchangeRates("Conquerors of Wraeclast", {
+      fetchImpl: mockFetch,
+      cacheDir: tempDir,
+      nowImpl: () => now,
+      sleepImpl: async () => {},
+    });
+    expect(fromDisk.cached).toBe(true);
+    expect(fromDisk.cacheSource).toBe("disk_cache");
+    expect(fromDisk.ageSec).toBe(720);
+
+    // 1 min later: hits promoted memory cache, preserving original 13-min fetch age.
+    now += 60_000;
+    const fromMem = await fetchExchangeRates("Conquerors of Wraeclast", {
+      fetchImpl: mockFetch,
+      cacheDir: tempDir,
+      nowImpl: () => now,
+      sleepImpl: async () => {},
+    });
+    expect(fromMem.cached).toBe(true);
+    expect(fromMem.cacheSource).toBe("memory_cache");
+    expect(fromMem.ageSec).toBe(780);
   });
 });
 
