@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { loadBasesPack10 } from "../data/gamedata.js";
+import { resolveDataPath } from "../paths.js";
 import { lookupBase } from "./defence.js";
 
 /**
@@ -1107,7 +1107,7 @@ let generatedStatsCount = 0;
 function loadGeneratedTrade2StatsPack(): GeneratedTrade2StatsPack {
   const candidates = [
     process.env.EXILE_MCP_TRADE2_STATS_PATH?.trim(),
-    fileURLToPath(new URL("../../data/trade2-stats-1.0.json.gz", import.meta.url)),
+    resolveDataPath("trade2-stats-1.0.json.gz"),
     resolve(process.cwd(), "data/trade2-stats-1.0.json.gz"),
   ].filter((p): p is string => Boolean(p));
   const filePath = candidates.find((p) => existsSync(p));
