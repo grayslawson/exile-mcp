@@ -39,3 +39,10 @@ export {
   type LiveFarmingPlanResult,
   type RankedFarmingStrategy,
 } from "./farmingCalc.js";
+
+export {
+  FARMING_HUB_URL,
+  matchFarmingWebsiteGuides,
+  type WebsiteGuideRef,
+  type WebsiteGuidesBlock,
+} from "../mcp/websiteGuides.js";
