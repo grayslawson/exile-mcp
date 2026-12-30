@@ -552,7 +552,10 @@ describe("PoE 2 1.0.0c (Conquerors of Wraeclast) real-world player-session E2E r
 
     const oneModRare = ssp!.policy[sspStateKey(0, 1, 0)]!;
     expect(oneModRare.shouldRestart).toBe(false);
-    expect(["chaos", "chaos_greater", "chaos_perfect"]).toContain(oneModRare.actionId);
+    // Under exact without-replacement group depletion (p(gExalt|jp=1)=0.007057 vs SSP 0.007000),
+    // Sinistral Exaltation + Greater Exalted Orb (20.32 ex, Q=7767.22 ex) genuinely beats plain Chaos (11.79 ex, Q=7769.40 ex) at 0:1:0,
+    // saving 37.94 ex across 0:0:0..0:2:0 (9236.35 vs 9274.30 ex) before switching to plain Chaos at full prefixes (0:3:0).
+    expect(["sinistral_exaltation", "chaos", "chaos_greater", "chaos_perfect"]).toContain(oneModRare.actionId);
 
     const fullPrefixJunk = ssp!.policy[sspStateKey(0, 3, 0)]!;
     expect(fullPrefixJunk.shouldRestart).toBe(false);
@@ -576,11 +579,12 @@ describe("PoE 2 1.0.0c (Conquerors of Wraeclast) real-world player-session E2E r
     expect(plan.mechanics_used).not.toContain("whittling_chaos");
     expect(plan.mechanics_used).not.toContain("sinistral_erasure");
     expect(plan.mechanics_used).not.toContain("dextral_erasure");
+    // Principal path opens with Sinistral Exaltation + Greater Exalted Orb (0:0:0 -> 0:2:0) and falls back to plain Chaos at 0:3:0
     expect(
       plan.steps.some(
         (s) =>
-          /\b(?:Greater |Perfect )?Chaos Orb\b/i.test(s.action) ||
-          /\b(?:Greater |Perfect )?Chaos Orb\b/i.test(s.recovery.onMiss),
+          /\b(?:(?:Greater |Perfect )?Chaos Orb|Omen of Sinistral Exaltation)\b/i.test(s.action) ||
+          /\b(?:(?:Greater |Perfect )?Chaos Orb|Omen of Sinistral Exaltation)\b/i.test(s.recovery.onMiss),
       ),
     ).toBe(true);
     expect(
