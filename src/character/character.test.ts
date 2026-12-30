@@ -265,11 +265,11 @@ describe("what-if change mapping and warnings", () => {
     expect(mapped[2]).toEqual({ kind: "nodes", add: ["Feathered Fletching"], weaponSet: 1 });
     expect(mapped[3]).toEqual({ kind: "nodes", add: [12345], weaponSet: 2 });
 
-    for (const bad of [3, -1, 1.5, NaN, "1", null] as unknown[]) {
+    for (const bad of [4, -1, 1.5, NaN, "1", null] as unknown[]) {
       expect(
-        () => toEngineChanges([{ type: "allocate", nodes: ["A"], weapon_set: bad as 0 | 1 | 2 } as WhatIfChange]),
+        () => toEngineChanges([{ type: "allocate", nodes: ["A"], weapon_set: bad as 0 | 1 | 2 | 3 } as WhatIfChange]),
         `expected weapon_set=${String(bad)} to throw`,
-      ).toThrow(/weapon_set must be 0 \(global\), 1 \(Weapon Set 1\), or 2 \(Weapon Set 2\)/);
+      ).toThrow(/weapon_set must be 0 \(global\), 1 \(Weapon Set 1\), 2 \(Weapon Set 2\), or 3 \(Weapon Set 3\)/);
     }
   });
 
@@ -382,11 +382,11 @@ describe("HTTP engine mode (mocked service)", () => {
     expect(byIdxOut.main_socket_group).toBe(6);
     expect(byIdxOut.warnings.some((w) => /Engine baseline DPS.*differs/i.test(w))).toBe(false);
 
-    for (const bad of [0, 3, -1, 1.5, "2"] as unknown[]) {
+    for (const bad of [0, 4, -1, 1.5, "2"] as unknown[]) {
       await expect(
-        runWhatIf(pobCode, [], { env: { POB_ENGINE_URL: url }, activeWeaponSet: bad as 1 | 2 }),
+        runWhatIf(pobCode, [], { env: { POB_ENGINE_URL: url }, activeWeaponSet: bad as 1 | 2 | 3 }),
         `expected activeWeaponSet=${String(bad)} to throw`,
-      ).rejects.toThrow(/active_weapon_set must be 1 \(Weapon Set 1\) or 2 \(Weapon Set 2\)/);
+      ).rejects.toThrow(/active_weapon_set must be 1 \(Weapon Set 1\), 2 \(Weapon Set 2\), or 3 \(Weapon Set 3\)/);
     }
 
     for (const bad of [0, -1, 1.5, "", "   ", true] as unknown[]) {
