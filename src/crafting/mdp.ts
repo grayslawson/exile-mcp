@@ -159,6 +159,8 @@ export interface CraftPlanResultExtended extends CraftPlanResult {
   restart_recovery?: SspRestartRecoverySummary;
   finisher_summary?: CraftPlanFinisherSummary;
   validation?: { verdict: string; blocked: number; unrecognized: number; reasons?: string[] };
+  /** True when the SSP solver hit its 1,500 ms CPU time budget and truncated state expansion. */
+  solver_budget_hit?: boolean;
   /** Provisional placeholder price inputs still at default values because the caller did not override them. */
   prices_unverified?: Array<{ key: string; value_ex: number; note: string }>;
   /** Machine-readable flags for assumptions that are not verified live data (provisional prices, unconfirmed Forgemark lock odds). */
@@ -1312,13 +1314,23 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
       }
     }
 
+    if (ssp.budgetGuardHit) {
+      const budgetNote =
+        "Solver hit the 1,500 ms CPU time budget while expanding crafting states; the returned route may be suboptimal or miss cheaper branches on a loaded machine.";
+      if (!sspNotes.includes(budgetNote)) sspNotes.push(budgetNote);
+    }
+
     if (steps.length === 0 && activeTargets.length > 0) {
-      return makeUnreachable(
+      const reason = ssp.budgetGuardHit
+        ? "Solver hit the 1,500 ms CPU time budget before constructing a complete step sequence; retry with fewer targets or less system load."
+        : "Planner could not construct a valid crafting step sequence for this target combination.";
+      const unreach = makeUnreachable(
         activeTargets.map((t) => ({
           target: t,
-          reason: "Planner could not construct a valid crafting step sequence for this target combination.",
+          reason,
         })),
       );
+      return ssp.budgetGuardHit ? { ...unreach, solver_budget_hit: true } : unreach;
     }
 
     return {
@@ -1373,6 +1385,7 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
           }
         : {}),
       ...(ssp.restartRecovery ? { restart_recovery: ssp.restartRecovery } : {}),
+      ...(ssp.budgetGuardHit ? { solver_budget_hit: true } : {}),
       provisional_notes: sspNotes,
     };
   };

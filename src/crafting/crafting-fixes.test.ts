@@ -1865,4 +1865,28 @@ describe("meta pricing Wave 3A fixes", () => {
       resolveExaltedPairPrice({ directExRate: 42, unitsPerHour: 0.4, divineRatioEx: 50 }),
     ).toEqual({ priceEx: 50, priceBasis: "divine_ratio", unitsPerHour: 0.4 });
   });
+
+  it("propagates SSP solver time-budget exhaustion into solver_budget_hit and provisional_notes", () => {
+    const amuPool = resolveBundledModPool("Gold Amulet")!;
+    let clock = 1_000;
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => {
+      clock += 2_000;
+      return clock;
+    });
+    try {
+      const plan = computeCraftPlan({
+        pool: amuPool,
+        ilvl: 81,
+        targets: ["T1 Spirit", "T1 all elemental resistances", "+3 projectile skills"],
+        sims: 200,
+        seed: 7,
+      });
+      if (plan.solver === "ssp_mdp") {
+        expect(plan.solver_budget_hit).toBe(true);
+        expect((plan.provisional_notes ?? []).join(" ")).toMatch(/1,500 ms CPU time budget/i);
+      }
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
 });

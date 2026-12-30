@@ -1851,4 +1851,37 @@ describe("extractStatValueFromTemplate, twin stat IDs, loose-match guards, and s
     expect(searchFilters.equipment_filters?.filters).toMatchObject({ rune_sockets: { min: 2 } });
     expect(searchFilters.misc_filters?.filters?.gem_sockets).toBeUndefined();
   });
+
+  it("disambiguates Recover #% of maximum Mana on Kill to the separate (Jewel) stat ID on Jewels", () => {
+    expect(resolveTrade2StatId("Recover 2% of maximum Mana on Kill", { category: "jewel" })?.id).toBe(
+      "explicit.stat_1604736568",
+    );
+    expect(resolveTrade2StatId("Recover #% of maximum Mana on Kill", { base_type: "Sapphire" })?.id).toBe(
+      "explicit.stat_1604736568",
+    );
+    expect(resolveTrade2StatId("Recover #% of maximum Mana on Kill (Jewel)")?.id).toBe(
+      "explicit.stat_1604736568",
+    );
+    expect(resolveTrade2StatId("Recover 2% of maximum Mana on Kill", { category: "accessory.ring" })?.id).toBe(
+      "explicit.stat_1030153674",
+    );
+    expect(applyContextStatDisambiguation("explicit.stat_1030153674", { baseType: "Sapphire" })).toBe(
+      "explicit.stat_1604736568",
+    );
+    expect(applyContextStatDisambiguation("explicit.stat_1604736568", { category: "accessory.amulet" })).toBe(
+      "explicit.stat_1030153674",
+    );
+
+    const jewelUrl = buildTrade2SearchUrl({
+      base_type: "Sapphire",
+      stats: [{ text: "Recover #% of maximum Mana on Kill", min: 2 }],
+    });
+    expect(jewelUrl.unresolved_stats ?? []).toEqual([]);
+    const payload = jewelUrl.query as {
+      query: { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> };
+    };
+    expect(payload.query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_1604736568", value: { min: 2 } },
+    ]);
+  });
 });

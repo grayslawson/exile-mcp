@@ -295,13 +295,14 @@ export const POE2_FARMING_STRATEGIES: readonly FarmingStrategy[] = [
     bestBuilds: ["Deadeye", "Assassin", "Stormweaver", "Clear-speed mappers"],
     estDivPerHour: "5 – 9 div/hr",
     summary:
-      "Stack Breach Precursor Tablets + Liquid Paranoia / Diluted Liquid Greed for dense Breach Rings, raw div drops, and Simulacrum Splinters that now drop mid-encounter.",
+      "Stack Breach and Delirium Precursor Tablets on high Pack-Size Waystones for dense Breach Rings, raw div drops, Liquid Emotions, and Simulacrum Splinters that now drop mid-encounter.",
     requirements: [
       "55 Core Atlas points (75-point 1.0.0 Core Atlas)",
-      "Breach Precursor Tablets + Liquid Emotions",
+      "Breach + Delirium Precursor Tablets",
       "High clear-speed T15/T16 mapper",
     ],
     tips: [
+      "Do not buy Liquid Emotions to instill Waystones — Waystone instilling was removed; Liquid Emotions are used on Rare Jewels or sold on the Currency Exchange.",
       "Simulacrum Splinter drops are no longer withheld until the end of Delirium encounters—loot Splinters mid-encounter as you clear.",
       "Breach and Delirium League Pinnacle Bosses now award 3 Atlas Passive Points per defeat (down from 6; Expedition unchanged).",
       "Boss Fragments no longer scale with Tablet Waystone-chance modifiers, so dedicate Tablet slots to Breach density and pack size.",

@@ -912,6 +912,32 @@ function evaluateMetaDemand(
   };
 }
 
+export interface WholeDivineOrChaosPrice {
+  currency: "divine" | "chaos";
+  amount: number;
+  label: string;
+}
+
+/**
+ * Formats a player-facing listing price in **whole divines** (`>= 1` div -> rounded integer `N div`)
+ * or **integer chaos** (`< 1` div -> `M chaos`), never fractional divines.
+ */
+export function formatWholeDivineOrChaosPrice(input: {
+  chaos: number;
+  chaosPerDivine: number;
+}): WholeDivineOrChaosPrice | null {
+  const { chaos, chaosPerDivine } = input;
+  if (!Number.isFinite(chaos) || chaos <= 0 || !Number.isFinite(chaosPerDivine) || chaosPerDivine <= 0) {
+    return null;
+  }
+  if (chaos >= chaosPerDivine) {
+    const amount = Math.max(1, Math.round(chaos / chaosPerDivine));
+    return { currency: "divine", amount, label: `${amount} div` };
+  }
+  const amount = Math.max(1, Math.round(chaos));
+  return { currency: "chaos", amount, label: `${amount} chaos` };
+}
+
 export function pricePoe2Item(input: {
   item_text: string;
   pool?: ModPoolSpec | null;

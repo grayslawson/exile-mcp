@@ -179,8 +179,6 @@ const BASELINE_UNIT_DIV = {
   breachTablet: 0.22,
   deliriumTablet: 0.22,
   expeditionTablet: 0.12,
-  liquidParanoia: 0.06,
-  dilutedLiquidGreed: 0.03,
   liquidEnvy: 0.05,
   simulacrumSplinter: 0.008,
   breachSplinter: 0.007,
@@ -387,8 +385,6 @@ const STRATEGY_SPECS: readonly StrategyCalcSpec[] = [
       { name: "Waystone", qtyPerMap: 1, baselineDiv: BASELINE_UNIT_DIV.waystoneT16 },
       { name: "Breach Tablet", qtyPerMap: 0.3, baselineDiv: BASELINE_UNIT_DIV.breachTablet },
       { name: "Delirium Tablet", qtyPerMap: 0.3, baselineDiv: BASELINE_UNIT_DIV.deliriumTablet },
-      { name: "Liquid Paranoia", qtyPerMap: 2, baselineDiv: BASELINE_UNIT_DIV.liquidParanoia },
-      { name: "Diluted Liquid Greed", qtyPerMap: 1, baselineDiv: BASELINE_UNIT_DIV.dilutedLiquidGreed },
     ],
     outputs: [
       { name: "Simulacrum Splinter", qtyPerMap: 26, baselineDiv: BASELINE_UNIT_DIV.simulacrumSplinter },
@@ -401,6 +397,7 @@ const STRATEGY_SPECS: readonly StrategyCalcSpec[] = [
     ],
     atlasPriorities: [
       "Invest 55 Core Atlas points into Breach pack size, additional Breaches, and Delirium density.",
+      "Do NOT buy Liquid Emotions for Waystones — Waystone instilling is removed; Liquid Emotions are Jewel-crafting currency and loot drops.",
       "Do NOT waste Tablet slots on Waystone-chance mods — Boss Fragments ignore Tablet Waystone-chance.",
       "Loot Simulacrum Splinters mid-encounter (1.0.0 no longer holds them until fog ends).",
     ],

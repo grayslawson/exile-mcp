@@ -6,7 +6,15 @@ import { clearExchangeRateCache } from "../trade/exchange.js";
 import { canonicalizeTrade2BaseType } from "../trade/url.js";
 import { clearTrade2SearchCache, resetTrade2RateLimitState } from "../trade/search.js";
 import { priceItemWithComps } from "./compPricing.js";
-import { isTabletItem, isWaystoneItem, priceTablet, priceWaystone, scoreTabletMod } from "./endgamePricing.js";
+import {
+  diagnoseWaystoneLoot,
+  evaluateTabletRollQuality,
+  isTabletItem,
+  isWaystoneItem,
+  priceTablet,
+  priceWaystone,
+  scoreTabletMod,
+} from "./endgamePricing.js";
 import { assessCleanCraftingBase, pricePoe2Item } from "./pricing.js";
 
 const TABLET_TYPES = [
@@ -512,5 +520,137 @@ describe("Day 1-3 price anchor monotonicity", () => {
         expect(cur.estimatedMaxDiv).toBeGreaterThanOrEqual(prev.estimatedMaxDiv - 1e-6);
       }
     }
+  });
+});
+
+describe("Waystone loot-brick diagnostic & Tablet roll quality evaluator", () => {
+  it("flags all-suffix corrupted T15 Waystones as low-loot bricks before T16/Irradiated upgrades", () => {
+    const allSuffixT15 = [
+      "Item Class: Waystones",
+      "Rarity: Rare",
+      "Secluded Progression",
+      "Waystone (Tier 15)",
+      "--------",
+      "Monster Level: 79",
+      "Revives Available: 0 (augmented)",
+      "Item Rarity: +41% (augmented)",
+      "Pack Size: +7% (augmented)",
+      "Monster Rarity: +18% (augmented)",
+      "Monster Effectiveness: +13% (augmented)",
+      "Waystone Drop Chance: +80% (augmented)",
+      "--------",
+      "Item Level: 81",
+      "--------",
+      '{ Suffix Modifier "of Sleet" (Tier: 1) }',
+      "Area has patches of Chilled Ground",
+      '{ Suffix Modifier "of the Prism" (Tier: 1) }',
+      "+32(30-34)% Monster Elemental Resistances",
+      '{ Suffix Modifier "of Drought" (Tier: 1) }',
+      "Players gain 35(35-30)% reduced Flask Charges",
+      '{ Suffix Modifier "of the Unwavering" (Tier: 1) }',
+      "Monsters have 72(70-79)% increased Ailment Threshold",
+      '{ Suffix Modifier "of Smothering" (Tier: 1) }',
+      "Players have 38(40-36)% less Recovery Rate of Life and Energy Shield",
+      '{ Suffix Modifier "of Obstruction" (Tier: 1) }',
+      "Monsters take 29(26-30)% reduced Extra Damage from Critical Hits",
+      "--------",
+      "Corrupted",
+    ].join("\n");
+
+    const parsed = parsePoe2Item(allSuffixT15);
+    const diag = diagnoseWaystoneLoot(parsed);
+    expect(diag.isAllSuffixBrick).toBe(true);
+    expect(diag.isLowLootBrick).toBe(true);
+    expect(diag.prefixCount).toBe(0);
+    expect(diag.suffixCount).toBe(6);
+    expect(diag.baseAreaLevel).toBe(79);
+    expect(diag.omenOfWhittlingEligible).toBe(true);
+    expect(diag.highIlvlWombgiftReady).toBe(false);
+    expect(diag.priorityFix).toBe("fix_waystone_mods");
+    expect(checkPoe2Copy(diag.reasons.join(" ")).ok).toBe(true);
+
+    const priced = priceWaystone({ item: parsed, league_stage: "week1_2", divine_in_exalted: 266 });
+    expect(priced.sellingTips.join(" ")).toMatch(/All-suffix Waystone/i);
+  });
+
+  it("tracks area-level breakpoints (T10 < 75 Whittling, T16 -> Irradiated -> 81+ ready)", () => {
+    const t10 = parsePoe2Item([
+      "Item Class: Waystones",
+      "Rarity: Rare",
+      "Plain Path",
+      "Waystone (Tier 10)",
+      "--------",
+      "Item Rarity: +90% (augmented)",
+      "Pack Size: +25% (augmented)",
+      "Monster Effectiveness: +22% (augmented)",
+      "--------",
+      "20% increased Monster Damage",
+    ].join("\n"));
+    const d10 = diagnoseWaystoneLoot(t10);
+    expect(d10.effectiveAreaLevel).toBe(74);
+    expect(d10.omenOfWhittlingEligible).toBe(false);
+    expect(d10.priorityFix).toBe("upgrade_to_t16");
+
+    const t16 = parsePoe2Item([
+      "Item Class: Waystones",
+      "Rarity: Rare",
+      "Juiced Citadel",
+      "Waystone (Tier 16)",
+      "--------",
+      "Item Rarity: +110% (augmented)",
+      "Pack Size: +32% (augmented)",
+      "Monster Effectiveness: +25% (augmented)",
+      "--------",
+      "20% increased Monster Damage",
+      "--------",
+      "Corrupted",
+    ].join("\n"));
+    const d16Base = diagnoseWaystoneLoot(t16);
+    expect(d16Base.effectiveAreaLevel).toBe(80);
+    expect(d16Base.highIlvlWombgiftReady).toBe(false);
+    expect(d16Base.priorityFix).toBe("add_irradiated");
+
+    const d16Irr = diagnoseWaystoneLoot(t16, { irradiated: true });
+    expect(d16Irr.effectiveAreaLevel).toBe(81);
+    expect(d16Irr.highIlvlWombgiftReady).toBe(true);
+    expect(d16Irr.priorityFix).toBe("ready");
+    expect(checkPoe2Copy([...d10.reasons, ...d16Base.reasons, ...d16Irr.reasons].join(" ")).ok).toBe(true);
+  });
+
+  it("evaluates inline Tablet roll percentiles and warns on floor-rolled mods", () => {
+    const cosmicEdict = parsePoe2Item([
+      "Item Class: Tablet",
+      "Rarity: Rare",
+      "Cosmic Edict",
+      "Breach Tablet",
+      "--------",
+      "Item Level: 79",
+      "--------",
+      '{ Implicit Modifier }',
+      "Adds an Otherworldy Breach to a Map",
+      "9 uses remaining",
+      "--------",
+      '{ Prefix Modifier "Challenger\'s" (Tier: 1) }',
+      "Monsters have 10(10-15)% increased Effectiveness",
+      '{ Prefix Modifier "Collector\'s" (Tier: 1) }',
+      "11(8-12)% increased Rarity of Items found in Map",
+      '{ Suffix Modifier "of the Hand" (Tier: 1) }',
+      "10(5-20)% increased Effectiveness of Rare Breach Monsters in Map",
+      '{ Suffix Modifier "of the Invasion" (Tier: 1) }',
+      "Unstable Breaches in Map spawn an additional Rare Monster when Stabilised",
+    ].join("\n"));
+
+    const report = evaluateTabletRollQuality(cosmicEdict);
+    expect(report.tabletType).toBe("breach");
+    expect(report.mods).toHaveLength(3);
+    expect(report.floorRolledMods.length).toBe(1);
+    expect(report.weakestMod?.value).toBe(10);
+    expect(report.weakestMod?.rollPct).toBe(0);
+    expect(report.highRolledMods.map((m) => m.rollPct)).toEqual([75]);
+    expect(report.meanRollPct).toBe(36);
+    expect(checkPoe2Copy(report.summary).ok).toBe(true);
+
+    const priced = priceTablet({ item: cosmicEdict, league_stage: "week1_2", divine_in_exalted: 266 });
+    expect(priced.sellingTips.join(" ")).toMatch(/Low-rolled modifier/i);
   });
 });

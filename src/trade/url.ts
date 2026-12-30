@@ -680,6 +680,7 @@ export interface Trade2StatDictionaryEntry {
   localScope?: "weapon" | "armour" | "shield" | "sceptre";
   beltImplicitId?: string;
   sanctumId?: string;
+  jewelId?: string;
   text: string;
   aliases?: readonly string[];
   /** Aliases whose wording has the opposite sign from `text` (e.g. "fewer" vs "additional"); `min`/`max` are swapped and negated. */
@@ -1823,8 +1824,14 @@ export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
   },
   {
     id: "explicit.stat_1030153674",
+    jewelId: "explicit.stat_1604736568",
     text: "Recover #% of maximum Mana on Kill",
     aliases: ["mana on kill", "% mana on kill"],
+  },
+  {
+    id: "explicit.stat_1604736568",
+    text: "Recover #% of maximum Mana on Kill (Jewel)",
+    aliases: ["mana on kill (jewel)", "recover #% of maximum mana on kill (jewel)"],
   },
   {
     id: "explicit.stat_3695891184",
@@ -2530,6 +2537,13 @@ function pickEntryId(entry: Trade2StatDictionaryEntry, rawText: string, ctx?: St
   if (entry.beltImplicitId && isBeltScope(ctx)) {
     return entry.beltImplicitId;
   }
+  if (entry.jewelId) {
+    const cat = (ctx?.category ?? "").trim().toLowerCase();
+    const base = (ctx?.base_type ?? "").trim().toLowerCase();
+    if (cat.startsWith("jewel") || KNOWN_JEWEL_BASES.has(base) || /\(jewel\)/i.test(rawText)) {
+      return entry.jewelId;
+    }
+  }
   if (!entry.localId) return entry.id;
   if (ctx?.local === true || /\(local\)/i.test(rawText)) return entry.localId;
   if (ctx?.local === false || /\(global\)/i.test(rawText)) return entry.id;
@@ -2658,6 +2672,20 @@ function rewriteStatIdPreservingDomain(statId: string, targetBaseStat: string): 
  */
 export const CONTEXT_STAT_DISAMBIGUATION_RULES: readonly ContextStatDisambiguationRule[] = [
   // --- Jewels vs non-Jewels ---
+  {
+    id: "mana-on-kill-jewel",
+    match: "explicit.stat_1030153674",
+    when: (ctx) => ctx.isJewel,
+    rewrite: "explicit.stat_1604736568",
+    reason: "Recover #% of maximum Mana on Kill uses a separate (Jewel) stat ID on Jewels",
+  },
+  {
+    id: "mana-on-kill-non-jewel",
+    match: "explicit.stat_1604736568",
+    when: (ctx) => hasExplicitContext(ctx) && !ctx.isJewel,
+    rewrite: "explicit.stat_1030153674",
+    reason: "Recover #% of maximum Mana on Kill uses the non-Jewel stat ID outside Jewels",
+  },
   {
     id: "allocates-jewel-explicit",
     match: /^enchant\.stat_2954116742\|\d+$/i,
