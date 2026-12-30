@@ -1912,7 +1912,186 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
 
 export function isTrade2ComplexityError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? "");
-  return /Query is too complex/i.test(msg);
+  return /too complex|reduce the amount of filters/i.test(msg);
+}
+
+function isTrade2LoginLimitHint(detail: string): boolean {
+  return /logging in will increase this limit/i.test(detail);
+}
+
+const MULTI_DOMAIN_COLLAPSE_PRIORITY: Record<string, number> = {
+  explicit: 0,
+  fractured: 1,
+  desecrated: 2,
+  crafted: 3,
+};
+
+function canonicalFilterValueKey(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "object") return JSON.stringify(value);
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify(Object.fromEntries(entries));
+}
+
+/**
+ * Collapses multi-domain `count(min: 1)` OR-groups (and multi-domain `not` entries)
+ * produced by `any_mod_source: true`, `include_fractured: true`, or auto-expanded flag mods
+ * into compact single-domain filters (preferring `explicit.*`). Single-stat collapsed groups
+ * are merged into one `type: "and"` group; multi-stat `count(min: 1)` groups retain OR semantics.
+ * Returns `null` if no multi-domain expansions were present to collapse.
+ */
+export function collapseMultiDomainStatGroups(
+  payload: Record<string, unknown>,
+): Record<string, unknown> | null {
+  const query = payload.query;
+  if (!query || typeof query !== "object" || Array.isArray(query)) return null;
+  const queryObj = query as Record<string, unknown>;
+  if (!Array.isArray(queryObj.stats)) return null;
+
+  let changed = false;
+  let existingAndIndex = -1;
+  const nextStats: Array<Record<string, unknown>> = [];
+  const promotedAndFilters: Array<Record<string, unknown>> = [];
+
+  for (const rawGroup of queryObj.stats) {
+    if (!rawGroup || typeof rawGroup !== "object" || Array.isArray(rawGroup)) continue;
+    const group = rawGroup as Record<string, unknown>;
+    const gType = typeof group.type === "string" ? group.type : "and";
+    const filters = Array.isArray(group.filters)
+      ? (group.filters.filter((f) => f && typeof f === "object" && !Array.isArray(f)) as Array<Record<string, unknown>>)
+      : [];
+
+    if (gType === "and") {
+      if (existingAndIndex === -1) {
+        existingAndIndex = nextStats.length;
+        nextStats.push({ ...group, filters: filters.map((f) => ({ ...f })) });
+      } else {
+        const target = nextStats[existingAndIndex]!;
+        const targetFilters = target.filters as Array<Record<string, unknown>>;
+        for (const f of filters) {
+          targetFilters.push({ ...f });
+        }
+        changed = true;
+      }
+      continue;
+    }
+
+    const valObj =
+      group.value && typeof group.value === "object" && !Array.isArray(group.value)
+        ? (group.value as { min?: unknown })
+        : undefined;
+    const countMin = typeof valObj?.min === "number" && Number.isFinite(valObj.min) ? valObj.min : 1;
+    const isCollapsibleCount = gType === "count" && countMin <= 1;
+    const isCollapsibleNot = gType === "not";
+
+    if ((!isCollapsibleCount && !isCollapsibleNot) || filters.length < 2) {
+      nextStats.push(group);
+      continue;
+    }
+
+    // Group mod-source filters sharing the same stat hash and value bounds.
+    const bucketByKey = new Map<
+      string,
+      {
+        domains: Set<string>;
+        bestPriority: number;
+        bestFilter: Record<string, unknown>;
+        order: number;
+        all: Array<{ filter: Record<string, unknown>; order: number }>;
+      }
+    >();
+    const preservedItems: Array<{ filter: Record<string, unknown>; order: number }> = [];
+    let groupChanged = false;
+
+    for (let i = 0; i < filters.length; i++) {
+      const f = filters[i]!;
+      const id = typeof f.id === "string" ? f.id : "";
+      const dot = id.indexOf(".");
+      const domain = dot > 0 ? id.slice(0, dot).toLowerCase() : "";
+      const hash = dot > 0 && dot < id.length - 1 ? id.slice(dot + 1) : "";
+      const priority = domain in MULTI_DOMAIN_COLLAPSE_PRIORITY ? MULTI_DOMAIN_COLLAPSE_PRIORITY[domain]! : -1;
+
+      if (priority === -1 || !hash) {
+        preservedItems.push({ filter: { ...f }, order: i });
+        continue;
+      }
+
+      const key = `${hash}::${canonicalFilterValueKey(f.value)}`;
+      const existing = bucketByKey.get(key);
+      if (!existing) {
+        bucketByKey.set(key, {
+          domains: new Set([domain]),
+          bestPriority: priority,
+          bestFilter: { ...f },
+          order: i,
+          all: [{ filter: { ...f }, order: i }],
+        });
+      } else {
+        existing.all.push({ filter: { ...f }, order: i });
+        if (!existing.domains.has(domain)) {
+          existing.domains.add(domain);
+          groupChanged = true;
+        }
+        if (priority < existing.bestPriority) {
+          existing.bestPriority = priority;
+          existing.bestFilter = { ...f };
+        }
+      }
+    }
+
+    if (!groupChanged) {
+      nextStats.push(group);
+      continue;
+    }
+
+    changed = true;
+    // Only collapse buckets that actually spanned multiple mod-source domains;
+    // keep same-domain duplicates intact to preserve non-domain semantics.
+    const dedupedWithOrder: Array<{ filter: Record<string, unknown>; order: number }> = [...preservedItems];
+    for (const bucket of bucketByKey.values()) {
+      if (bucket.domains.size > 1) {
+        dedupedWithOrder.push({ filter: bucket.bestFilter, order: bucket.order });
+      } else {
+        dedupedWithOrder.push(...bucket.all);
+      }
+    }
+    dedupedWithOrder.sort((a, b) => a.order - b.order);
+    const dedupedFilters = dedupedWithOrder.map((entry) => entry.filter);
+
+    if (isCollapsibleCount && dedupedFilters.length === 1) {
+      promotedAndFilters.push(dedupedFilters[0]!);
+    } else {
+      nextStats.push({ ...group, filters: dedupedFilters });
+    }
+  }
+
+  if (!changed) return null;
+
+  if (promotedAndFilters.length > 0) {
+    if (existingAndIndex === -1) {
+      nextStats.unshift({ type: "and", filters: promotedAndFilters });
+    } else {
+      const targetFilters = nextStats[existingAndIndex]!.filters as Array<Record<string, unknown>>;
+      const seen = new Set(targetFilters.map((f) => JSON.stringify(f)));
+      for (const f of promotedAndFilters) {
+        const sig = JSON.stringify(f);
+        if (!seen.has(sig)) {
+          seen.add(sig);
+          targetFilters.push(f);
+        }
+      }
+    }
+  }
+
+  return {
+    ...payload,
+    query: {
+      ...queryObj,
+      stats: nextStats,
+    },
+  };
 }
 
 function priceToExalted(price: Trade2ItemPrice | null, divineInEx: number): number | null {
@@ -3871,37 +4050,54 @@ export async function searchTrade2(
     return weightedExtract.fallbackPayload;
   };
 
-  const initialPost = await runPostSearchWithFallback(
+  let activePayload: Record<string, unknown> =
     anonymous && hasWeightGroup
       ? useFallback(
           'Unauthenticated PoE2 Trade2 API rejects type:"weight" queries ("Query is too complex"; set EXILE_MCP_POESESSID to run them signed in)',
         )
-      : fullPayload,
-  );
+      : fullPayload;
+  const initialPost = await runPostSearchWithFallback(activePayload);
   if (initialPost.partial) return initialPost.partial;
   let searchRes: Response = initialPost.res;
 
   let fellBackFromSignedIn = false;
+  let collapsedMultiDomain = false;
+  let expiredSessionWarning: string | null = null;
   if (!anonymous && (searchRes.status === 401 || searchRes.status === 403)) {
     markTrade2SessionInvalid(initialCookie, nowImpl());
     initialCookie = null;
     anonymous = true;
     fellBackFromSignedIn = true;
     warnings.push("GGG rejected the EXILE_MCP_POESESSID session (expired or invalid); searched anonymously.");
-    const retryPost = await runPostSearchWithFallback(
-      hasWeightGroup ? useFallback('Anonymous Trade2 rejects type:"weight" queries') : fullPayload,
-    );
+    activePayload = hasWeightGroup ? useFallback('Anonymous Trade2 rejects type:"weight" queries') : fullPayload;
+    const retryPost = await runPostSearchWithFallback(activePayload);
     if (retryPost.partial) return retryPost.partial;
     searchRes = retryPost.res;
   }
 
   if (!searchRes.ok) {
     let detail = await readTrade2ErrorMessage(searchRes);
+    if (searchRes.status === 400 && isTrade2LoginLimitHint(detail)) {
+      if (!anonymous && initialCookie !== null) {
+        markTrade2SessionInvalid(initialCookie, nowImpl());
+        initialCookie = null;
+        anonymous = true;
+        fellBackFromSignedIn = true;
+        expiredSessionWarning =
+          "Configured EXILE_MCP_POESESSID was rejected/expired by GGG (request ran under anonymous limits); refresh your POESESSID cookie.";
+        warnings.push(expiredSessionWarning);
+      } else if (!fellBackFromSignedIn && anonymous && isTrade2SessionMarkedInvalid(undefined, nowImpl())) {
+        expiredSessionWarning =
+          "Configured EXILE_MCP_POESESSID was rejected/expired by GGG (request ran under anonymous limits); refresh your POESESSID cookie.";
+        warnings.push(expiredSessionWarning);
+      }
+    }
     if (hasWeightGroup && !weightedExtract && isTrade2ComplexityError(detail)) {
       const beforeComplexity = estimateTrade2QueryComplexity(fullPayload);
       const consolidatedPayload = consolidateTrade2StatBuckets(fullPayload);
       const afterComplexity = estimateTrade2QueryComplexity(consolidatedPayload);
       if (afterComplexity.score < beforeComplexity.score) {
+        activePayload = consolidatedPayload;
         const consolPost = await runPostSearchWithFallback(consolidatedPayload);
         if (consolPost.partial) return consolPost.partial;
         searchRes = consolPost.res;
@@ -3913,9 +4109,8 @@ export async function searchTrade2(
         }
       }
       if (!searchRes.ok && isTrade2ComplexityError(detail)) {
-        const fbPost = await runPostSearchWithFallback(
-          useFallback("GGG refused the signed-in weighted query as too complex"),
-        );
+        activePayload = useFallback("GGG refused the signed-in weighted query as too complex");
+        const fbPost = await runPostSearchWithFallback(activePayload);
         if (fbPost.partial) return fbPost.partial;
         searchRes = fbPost.res;
         detail = searchRes.ok ? "" : await readTrade2ErrorMessage(searchRes);
@@ -3923,11 +4118,28 @@ export async function searchTrade2(
     }
     const simpler = weightedExtract && isTrade2ComplexityError(detail) ? buildUnauthWeightedFallbackPayload(fullPayload, 3) : null;
     if (simpler) {
+      activePayload = simpler.fallbackPayload;
       const simplerPost = await runPostSearchWithFallback(simpler.fallbackPayload);
       if (simplerPost.partial) return simplerPost.partial;
       searchRes = simplerPost.res;
       detail = searchRes.ok ? "" : await readTrade2ErrorMessage(searchRes);
       if (searchRes.ok) warnings.push("Simplified fallback query further (top 3 weighted stats) to fit unauthenticated API complexity cap.");
+    }
+    if (!searchRes.ok && !collapsedMultiDomain && isTrade2ComplexityError(detail)) {
+      const collapsed = collapseMultiDomainStatGroups(activePayload);
+      if (collapsed) {
+        collapsedMultiDomain = true;
+        activePayload = collapsed;
+        const collapsedPost = await runPostSearchWithFallback(collapsed);
+        if (collapsedPost.partial) return collapsedPost.partial;
+        searchRes = collapsedPost.res;
+        detail = searchRes.ok ? "" : await readTrade2ErrorMessage(searchRes);
+        if (searchRes.ok) {
+          warnings.push(
+            "GGG Trade2 rejected multi-domain OR-groups as too complex (anonymous/unauthenticated limit); automatically retried using compact explicit filters. Refresh EXILE_MCP_POESESSID for full multi-domain/weighted queries.",
+          );
+        }
+      }
     }
     if (!searchRes.ok) {
       if (searchRes.status >= 500) {
@@ -3939,8 +4151,9 @@ export async function searchTrade2(
         : /unknown item name/i.test(detail)
           ? buildUnknownItemNameHint(effectiveParams.unique_name ?? params.unique_name ?? "", opts.dataPath)
           : "";
+      const sessionNote = expiredSessionWarning ? ` ${expiredSessionWarning}` : "";
       throw new Trade2RequestError(
-        `PoE2 Trade2 search failed (${detail}).${hint ? ` ${hint}` : ""} Open search directly in browser: ${fallbackUrl}`,
+        `PoE2 Trade2 search failed (${detail}).${hint ? ` ${hint}` : ""}${sessionNote} Open search directly in browser: ${fallbackUrl}`,
         {
           code: "http_error",
           status: searchRes.status,
@@ -3979,7 +4192,7 @@ export async function searchTrade2(
   let recoveryPayload: Record<string, unknown> | null = null;
   let recoveryNote: string | null = null;
   if (recoverZeroResults && (total === 0 || allIds.length === 0)) {
-    const sentPayload = (usedFallback?.fallbackPayload ?? fullPayload) as Record<string, unknown>;
+    const sentPayload = (collapsedMultiDomain ? activePayload : (usedFallback?.fallbackPayload ?? fullPayload)) as Record<string, unknown>;
     const ladder: Array<{ step: Trade2ZeroResultStep; payload: Record<string, unknown> }> = [];
     const softRangesPayload = relaxTrade2QueryStatRangesSoft(sentPayload);
     if (JSON.stringify(softRangesPayload) !== JSON.stringify(sentPayload)) {

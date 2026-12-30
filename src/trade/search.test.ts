@@ -7,13 +7,17 @@ import { checkPoe2Copy } from "../knowledge/glossary.js";
 import {
   clearTrade2SearchCache,
   clearTrade2StatsCache,
+  collapseMultiDomainStatGroups,
   DEFAULT_TOOL_MAX_WAIT_MS,
   ensureTrade2StatsLoaded,
   fetchTrade2Items,
   fetchTrade2WithRateLimit,
   getTrade2GatewayCircuitUntilMs,
+  getTrade2SessionCookie,
   getTradeRateLimitStats,
+  invalidateTrade2SessionCache,
   isTrade2ComplexityError,
+  isTrade2SessionMarkedInvalid,
   normalizeTrade2Item,
   parseRateLimitHeaders,
   relaxTrade2QueryStatRanges,
@@ -3702,5 +3706,208 @@ describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
     expect(sentBodies[2]?.query.stats).toEqual([
       { type: "and", filters: [{ id: "fractured.stat_2092597503" }] },
     ]);
+  });
+
+  it("auto-collapses multi-domain OR-groups on HTTP 400 complexity limit and detects expired POESESSID without leaking it", async () => {
+    const fakeToken = "expired_session_secret_9876543210";
+    const prevSess = process.env.EXILE_MCP_POESESSID;
+    process.env.EXILE_MCP_POESESSID = fakeToken;
+    invalidateTrade2SessionCache();
+
+    const sentBodies: Array<Record<string, unknown>> = [];
+    const sentCookies: Array<string | null> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const headers = new Headers(init?.headers);
+      if (url.includes("/api/trade2/search/")) {
+        sentCookies.push(headers.get("cookie"));
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        sentBodies.push(body);
+        if (sentBodies.length === 1) {
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: 2,
+                message:
+                  "Query is too complex. Please reduce the amount of filters used. Logging in will increase this limit.",
+              },
+            }),
+            { status: 400, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ id: "BOOTS_COLLAPSED_1", total: 1, result: ["boot1"] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        sentCookies.push(headers.get("cookie"));
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                id: "boot1",
+                listing: { price: { amount: 2, currency: "divine" }, account: { name: "BootSeller#1" } },
+                item: {
+                  name: "Swift Treads",
+                  baseType: "Velour Boots",
+                  ilvl: 82,
+                  explicitMods: ["30% increased Movement Speed", "30% increased Skill Effect Duration"],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    try {
+      const res = await searchTrade2(
+        {
+          category: "armour.boots",
+          rarity: "rare",
+          corrupted: false,
+          max_price: "5 div",
+          any_mod_source: true,
+          stats: [
+            { text: "#% increased Movement Speed", min: 30 },
+            { text: "#% increased Skill Effect Duration", min: 30 },
+          ],
+        },
+        { fetchImpl: mockFetch, noCache: true, bypassCache: true, sleepImpl: async () => {}, zeroResultRecovery: false },
+      );
+
+      // Retried once with collapsed explicit-only filters inside a single `and` group, preserving non-stat filters
+      expect(sentBodies).toHaveLength(2);
+      const firstStats = (sentBodies[0]!.query as { stats: Array<{ type: string; filters: Array<{ id: string }> }> }).stats;
+      expect(firstStats.every((g) => g.type === "count" && g.filters.length >= 2)).toBe(true);
+
+      const retryQuery = sentBodies[1]!.query as {
+        stats: Array<{ type: string; filters: Array<{ id: string; value?: { min?: number } }> }>;
+        filters: Record<string, unknown>;
+      };
+      expect(retryQuery.stats).toHaveLength(1);
+      expect(retryQuery.stats[0]!.type).toBe("and");
+      expect(retryQuery.stats[0]!.filters.every((f) => f.id.startsWith("explicit."))).toBe(true);
+      expect(retryQuery.stats[0]!.filters).toHaveLength(2);
+      expect(retryQuery.filters).toEqual((sentBodies[0]!.query as { filters: Record<string, unknown> }).filters);
+
+      // Dead cookie was sent on attempt 1, NOT sent on retry or /fetch, and marked invalid
+      expect(sentCookies[0]).toBe(`POESESSID=${fakeToken}`);
+      expect(sentCookies[1]).toBeNull();
+      expect(sentCookies[2]).toBeNull();
+      expect(isTrade2SessionMarkedInvalid(`POESESSID=${fakeToken}`)).toBe(true);
+      expect(getTrade2SessionCookie()).toBeNull();
+
+      // Returns listings, accurate retried trade_url, and both warnings without leaking any cookie bytes
+      expect(res.total).toBe(1);
+      expect(res.items).toHaveLength(1);
+      expect(res.trade_url).toContain("BOOTS_COLLAPSED_1");
+      expect(res.warnings.some((w) => /multi-domain OR-groups/i.test(w) && /compact explicit filters/i.test(w))).toBe(true);
+      expect(res.warnings.some((w) => /EXILE_MCP_POESESSID was rejected\/expired by GGG/i.test(w))).toBe(true);
+      expect(JSON.stringify(res)).not.toContain(fakeToken);
+    } finally {
+      if (prevSess !== undefined) process.env.EXILE_MCP_POESESSID = prevSess;
+      else delete process.env.EXILE_MCP_POESESSID;
+      invalidateTrade2SessionCache();
+    }
+  });
+
+  it("collapses multi-domain OR-groups anonymously without emitting expired-session warning and keeps any_stats OR semantics", async () => {
+    invalidateTrade2SessionCache();
+    const prevSess = process.env.EXILE_MCP_POESESSID;
+    delete process.env.EXILE_MCP_POESESSID;
+
+    // Unit check: any_stats keeps type:"count" OR semantics while collapsing domains
+    const anyPayload = {
+      query: {
+        stats: [
+          {
+            type: "count",
+            value: { min: 1 },
+            filters: [
+              { id: "explicit.stat_111", value: { min: 10 } },
+              { id: "fractured.stat_111", value: { min: 10 } },
+              { id: "explicit.stat_222", value: { min: 20 } },
+              { id: "desecrated.stat_222", value: { min: 20 } },
+            ],
+          },
+        ],
+      },
+    };
+    expect(collapseMultiDomainStatGroups(anyPayload)).toEqual({
+      query: {
+        stats: [
+          {
+            type: "count",
+            value: { min: 1 },
+            filters: [
+              { id: "explicit.stat_111", value: { min: 10 } },
+              { id: "explicit.stat_222", value: { min: 20 } },
+            ],
+          },
+        ],
+      },
+    });
+    // Unit check: same-domain count groups (e.g. timeless seeds) return null (untouched)
+    expect(
+      collapseMultiDomainStatGroups({
+        query: {
+          stats: [
+            {
+              type: "count",
+              value: { min: 1 },
+              filters: [
+                { id: "explicit.stat_999", value: { min: 100, max: 100 } },
+                { id: "explicit.stat_999", value: { min: 200, max: 200 } },
+              ],
+            },
+          ],
+        },
+      }),
+    ).toBeNull();
+    // Unit check: complexity matcher catches "reduce the amount of filters"
+    expect(
+      isTrade2ComplexityError(new Error("Please reduce the amount of filters used.")),
+    ).toBe(true);
+
+    let attempts = 0;
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        attempts++;
+        if (attempts === 1) {
+          return new Response(
+            JSON.stringify({
+              error: { message: "Query is too complex. Please reduce the amount of filters used. Logging in will increase this limit." },
+            }),
+            { status: 400 },
+          );
+        }
+        return new Response(JSON.stringify({ id: "ANON_OK", total: 0, result: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    };
+
+    try {
+      const res = await searchTrade2(
+        {
+          category: "armour.boots",
+          any_mod_source: true,
+          stats: [
+            { text: "#% increased Movement Speed", min: 30 },
+            { text: "#% increased Skill Effect Duration", min: 30 },
+          ],
+        },
+        { fetchImpl: mockFetch, noCache: true, bypassCache: true, sleepImpl: async () => {}, zeroResultRecovery: false },
+      );
+      expect(attempts).toBe(2);
+      expect(res.warnings.some((w) => /compact explicit filters/i.test(w))).toBe(true);
+      expect(res.warnings.some((w) => /rejected\/expired/i.test(w))).toBe(false);
+    } finally {
+      if (prevSess !== undefined) process.env.EXILE_MCP_POESESSID = prevSess;
+    }
   });
 });
