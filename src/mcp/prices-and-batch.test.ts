@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Poe2ScoutPricesResult } from "../meta/fetchers.js";
+import { encodeXmlToPobCode } from "../pob/parser.js";
 import { createServerDispatch } from "./serverDispatch.js";
 import { EXILE_MCP_TOOLS } from "./schemas.js";
 import type { JsonRpcRequest, JsonRpcResponse } from "./server.js";
@@ -417,5 +418,44 @@ describe("poe2_module(action=batch) Trade2 sequential pacing (Bug #2)", () => {
     expect(maxActiveLive).toBe(1);
     expect(maxActiveOffline).toBe(2);
     expect(sc.results.map((r) => r.result.tag)).toEqual(["live-plan", "live-bases", "off-1", "off-2"]);
+  });
+});
+
+describe("poe2_meta_snapshot smart default action (Wave 3 #5b)", () => {
+  it("defaults action to 'compare' when code_or_xml is passed without action", async () => {
+    const pobCode = encodeXmlToPobCode(`<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true"><Gem nameSpec="Eviscerate" level="20" enabled="true"/></Skill>
+      </Skills>
+      <Items activeItemSet="1"><ItemSet id="1"/></Items>
+    </PathOfBuilding2>`);
+    const dispatch = makeDispatch(async () => null);
+    const args = { code_or_xml: pobCode, fetch_live: false };
+    const res = await dispatch.handleToolsCall("m1", callReq("poe2_meta_snapshot", args), args, false, {});
+    const sc = getStructured(res);
+
+    expect(sc.error).not.toBe("invalid_arguments");
+    expect(sc.error).toBeUndefined();
+    expect(sc.imported_character).toMatchObject({
+      className: "Duelist",
+      ascendancy: "Master at Arms",
+      level: 92,
+      mainSkill: "Eviscerate",
+    });
+    expect(sc.comparison).toBeDefined();
+  });
+
+  it("defaults action to 'list' when neither action nor code_or_xml is provided, and still rejects invalid explicit action", async () => {
+    const dispatch = makeDispatch(async () => null);
+    const listRes = await dispatch.handleToolsCall("m2", callReq("poe2_meta_snapshot", {}), {}, false, {});
+    const listSc = getStructured(listRes);
+    expect(listSc.error).toBeUndefined();
+    expect(Array.isArray(listSc.snapshots)).toBe(true);
+
+    const badArgs = { action: "not_an_action" };
+    const badRes = await dispatch.handleToolsCall("m3", callReq("poe2_meta_snapshot", badArgs), badArgs, false, {});
+    const badSc = getStructured(badRes);
+    expect(badSc.error).toBe("invalid_arguments");
   });
 });

@@ -1,4 +1,7 @@
 /** "What if" on a character: apply changes in Path of Building's own calculator and report before/after/delta. */
+import { existsSync, readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { resolveDataPath } from "../paths.js";
 import { EngineError, runOp, resolveEngine, NoEngineError } from "../pob/engine.js";
 import { saveLocalPobBuild, validateLocalPobSaveName } from "../pob/localDiscovery.js";
 import {
@@ -609,6 +612,370 @@ export function whatIfWarnings(b: CharacterStats, a: CharacterStats): string[] {
   return w;
 }
 
+const KNOWN_SOCKET_BOUND_RUNES: readonly string[] = [
+  "Astrid's Creativity",
+  "Serle's Triumph",
+  "Aldur's Legacy",
+  "Legacy of Lifesprig Rune",
+  "Legacy of Eyes of the Runefather",
+  "Legacy of Greymake",
+  "Raven-Touched Shard",
+  "Cadigan's Epiphany",
+  "Uhtred's Sidereus",
+  "Kolr's Hunt",
+  "Vorana's Carnage",
+  "Thrud's Might",
+  "Medved's Tending",
+  "Katla's Gloom",
+];
+
+const CAN_ROLL_MOD_RE = /^Can roll .+ modifiers$/i;
+const BONDED_MOD_LINE_RE = /^\s*(?:\{[^}]*\}\s*)*Bonded:\s*/i;
+const META_GEM_NAME_RE =
+  /\b(?:cast\s+on\s+|cast\s+when\s+|(?:elemental|barrier|reaper'?s)\s+invocation\b|spellslinger\b|blasphemy\b)/i;
+
+let canRollRuneMapCache: Map<string, string> | null = null;
+let knownSocketBoundMapCache: Map<string, string> | null = null;
+
+function normalizeRuneKey(raw: string): string {
+  return raw
+    .replace(/<ModRange\b[^>]*\/?>/gi, "")
+    .replace(/\{[^}]*\}/g, "")
+    .replace(/^Rune:\s*/i, "")
+    .replace(/\s*\([^)]*(?:crafted mods?|rune|implicit|enchant|fractured|desecrated)\)\s*$/i, "")
+    .toLowerCase()
+    .replace(/['’]/g, "'")
+    .replace(/[\s-]+/g, " ")
+    .trim();
+}
+
+function getCanRollSocketBoundRuneMap(): Map<string, string> {
+  if (canRollRuneMapCache) return canRollRuneMapCache;
+  const map = new Map<string, string>();
+  try {
+    const filePath = resolveDataPath("gamedb-1.0.json.gz");
+    if (existsSync(filePath)) {
+      const parsed = JSON.parse(gunzipSync(readFileSync(filePath)).toString("utf8")) as {
+        mods_extended?: Array<{ source?: string; name?: string; text?: string }>;
+      };
+      for (const entry of parsed.mods_extended ?? []) {
+        if (entry?.source !== "rune") continue;
+        const text = typeof entry.text === "string" ? entry.text.trim() : "";
+        const name = typeof entry.name === "string" ? entry.name.trim() : "";
+        if (!text || !name || !CAN_ROLL_MOD_RE.test(text)) continue;
+        map.set(normalizeRuneKey(text), name);
+      }
+    }
+  } catch {
+    // Graceful fallback when gamedb pack is unavailable.
+  }
+  canRollRuneMapCache = map;
+  return map;
+}
+
+function getKnownSocketBoundMap(): Map<string, string> {
+  if (knownSocketBoundMapCache) return knownSocketBoundMapCache;
+  const map = new Map<string, string>();
+  for (const name of KNOWN_SOCKET_BOUND_RUNES) {
+    map.set(normalizeRuneKey(name), name);
+  }
+  for (const name of getCanRollSocketBoundRuneMap().values()) {
+    map.set(normalizeRuneKey(name), name);
+  }
+  knownSocketBoundMapCache = map;
+  return map;
+}
+
+function matchLocalSocketBoundRune(rawName: string): string | null {
+  const display = rawName
+    .replace(/<ModRange\b[^>]*\/?>/gi, "")
+    .replace(/\{[^}]*\}/g, "")
+    .replace(/^Rune:\s*/i, "")
+    .replace(/\s*\([^)]*(?:crafted mods?|rune)\)\s*$/i, "")
+    .trim();
+  const key = normalizeRuneKey(display);
+  if (!key) return null;
+  const map = getKnownSocketBoundMap();
+  const direct = map.get(key);
+  if (direct) return direct;
+  const noApos = key.replace(/'/g, "");
+  for (const [k, canonical] of map.entries()) {
+    if (k.replace(/'/g, "") === noApos) return canonical;
+  }
+  if (/^legacy of\s+/i.test(display) || /\bof aldur$/i.test(display)) {
+    return display;
+  }
+  return null;
+}
+
+function stripModTagsForScan(line: string): string {
+  return line
+    .replace(/<ModRange\b[^>]*\/?>/gi, "")
+    .replace(/\{[^}]*\}/g, "")
+    .replace(/\s*\((?:rune|implicit|enchant|fractured|desecrated|crafted)\)\s*$/i, "")
+    .trim();
+}
+
+/** Detect socket-bound runes and socket-count discrepancies on simulated `equip_item` gear. */
+export function whatIfSocketBoundWarnings(changes: WhatIfChange[]): string[] {
+  const warnings: string[] = [];
+  const canRollMap = getCanRollSocketBoundRuneMap();
+
+  for (const ch of changes) {
+    if (ch.type !== "equip_item") continue;
+    const text = ch.item_text?.trim() || (ch.trade_item ? tradeItemText(ch.trade_item) : "");
+    if (!text) continue;
+
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    let declaredSockets: number | null = null;
+    const runeLines: string[] = [];
+    const boundByKey = new Map<string, { name: string; evidence: string; viaModLine: boolean }>();
+
+    for (const line of lines) {
+      const sockMatch = line.match(/^Sockets:\s*(.+)$/i);
+      if (sockMatch) {
+        const tokens = sockMatch[1]!.match(/[SRGBWA]/gi);
+        declaredSockets = tokens ? tokens.length : 0;
+        continue;
+      }
+      const runeMatch = line.match(/^Rune:\s*(.+)$/i);
+      if (runeMatch) {
+        const r = runeMatch[1]!.trim();
+        if (r) runeLines.push(r);
+        continue;
+      }
+      const cleaned = stripModTagsForScan(line);
+      if (!CAN_ROLL_MOD_RE.test(cleaned)) continue;
+      // Grasping Mail base implicit "Can roll Ring Modifiers" is NOT a socket-bound rune.
+      if (/^can roll ring modifiers$/i.test(cleaned)) continue;
+      const mapped = canRollMap.get(normalizeRuneKey(cleaned));
+      if (mapped) {
+        const key = normalizeRuneKey(mapped);
+        boundByKey.set(key, { name: mapped, evidence: cleaned, viaModLine: true });
+      } else if (/\{rune\}|\(rune\)/i.test(line)) {
+        const key = `mod:${normalizeRuneKey(cleaned)}`;
+        boundByKey.set(key, { name: "socket-bound rune", evidence: cleaned, viaModLine: true });
+      }
+    }
+
+    let otherRuneCount = 0;
+    for (const r of runeLines) {
+      const boundName = matchLocalSocketBoundRune(r);
+      if (boundName) {
+        const key = normalizeRuneKey(boundName);
+        if (!boundByKey.has(key)) {
+          boundByKey.set(key, { name: boundName, evidence: r, viaModLine: false });
+        }
+      } else {
+        otherRuneCount += 1;
+      }
+    }
+
+    const boundList = [...boundByKey.values()];
+    for (const b of boundList) {
+      if (b.viaModLine) {
+        warnings.push(
+          `Socket-bound rune on ${ch.slot} (${b.name} — "${b.evidence}"): permanently locks 1 socket and cannot be replaced.`,
+        );
+      } else {
+        warnings.push(
+          `Socket-bound rune on ${ch.slot} (${b.name}): permanently locks 1 socket and cannot be replaced.`,
+        );
+      }
+    }
+
+    if (declaredSockets !== null && boundList.length > 0 && otherRuneCount > declaredSockets - boundList.length) {
+      const requiredTotal = otherRuneCount + boundList.length;
+      const names = boundList.map((b) => b.name).join(", ");
+      warnings.push(
+        `Socket-count discrepancy on ${ch.slot}: lists ${declaredSockets} socket(s) with ${otherRuneCount} other rune(s) alongside socket-bound ${names} (requires ${requiredTotal} total sockets).`,
+      );
+    }
+  }
+
+  return warnings;
+}
+
+function isBondedActiveForAscendancy(ascendancy: string | undefined): boolean {
+  return /\bshaman\b/i.test(ascendancy ?? "");
+}
+
+function stripBondedModLinesFromText(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const out: string[] = [];
+  let implicitsIdx = -1;
+  let implicitsCount = -1;
+  let seenAfterImplicits = 0;
+  let removedFromImplicits = 0;
+
+  for (const line of lines) {
+    const impMatch = line.trim().match(/^Implicits:\s*(\d+)$/i);
+    if (impMatch) {
+      implicitsIdx = out.length;
+      implicitsCount = Number(impMatch[1]);
+      seenAfterImplicits = 0;
+      removedFromImplicits = 0;
+      out.push(line);
+      continue;
+    }
+    const inImplicitBlock = implicitsIdx >= 0 && seenAfterImplicits < implicitsCount;
+    if (implicitsIdx >= 0) seenAfterImplicits += 1;
+    if (BONDED_MOD_LINE_RE.test(line)) {
+      if (inImplicitBlock) removedFromImplicits += 1;
+      continue;
+    }
+    out.push(line);
+  }
+
+  if (implicitsIdx >= 0 && removedFromImplicits > 0) {
+    out[implicitsIdx] = `Implicits: ${Math.max(0, implicitsCount - removedFromImplicits)}`;
+  }
+  return out.join("\n");
+}
+
+function filterBondedFromModArray<T extends string | { description?: string }>(
+  mods: T[] | undefined,
+): T[] | undefined {
+  if (!mods) return mods;
+  return mods.filter((m) => {
+    const text = typeof m === "string" ? m : (m?.description ?? "");
+    return !BONDED_MOD_LINE_RE.test(text);
+  });
+}
+
+function sanitizeChangesForBonded(changes: WhatIfChange[], bondedActive: boolean): WhatIfChange[] {
+  if (bondedActive) return changes;
+  return changes.map((ch) => {
+    if (ch.type !== "equip_item") return ch;
+    let next: WhatIfChange = ch;
+    if (ch.item_text && ch.item_text.split(/\r?\n/).some((l) => BONDED_MOD_LINE_RE.test(l))) {
+      next = { ...next, item_text: stripBondedModLinesFromText(ch.item_text) };
+    }
+    if (ch.trade_item) {
+      const ti = ch.trade_item as Record<string, unknown>;
+      const modKeys = ["runeMods", "enchantMods", "implicitMods", "implicits", "explicitMods"] as const;
+      let changed = false;
+      const copy: Record<string, unknown> = { ...ti };
+      for (const k of modKeys) {
+        const arr = copy[k];
+        if (!Array.isArray(arr)) continue;
+        const filtered = filterBondedFromModArray(arr as Array<string | { description?: string }>);
+        if (filtered && filtered.length !== arr.length) {
+          copy[k] = filtered;
+          changed = true;
+        }
+      }
+      if (changed) {
+        next = { ...next, trade_item: copy as TradeItem | SearchListingItem };
+      }
+    }
+    return next;
+  });
+}
+
+function sanitizeRawWarningsForBonded(warnings: readonly string[], bondedActive: boolean): string[] {
+  if (bondedActive) return [...warnings];
+  return warnings.filter((w) => {
+    if (!/\bBonded:/i.test(w)) return true;
+    return /\b(?:inactive|not active|shaman|canusebonded\s*=\s*false)\b/i.test(w);
+  });
+}
+
+function normalizeGemMatchName(name: string): string {
+  return name
+    .trim()
+    .replace(/\s+support$/i, "")
+    .toLowerCase();
+}
+
+function isMalformedGemId(name: string): boolean {
+  const trimmed = name.trim();
+  return /[/\\]/.test(trimmed) || /^(?:SkillGem|SupportGem)[A-Z]/.test(trimmed);
+}
+
+function matchBuildSkillGroups(build: ParsedPobBuild, groupRef?: string | number) {
+  if (groupRef === undefined) return build.skillGroups;
+  if (typeof groupRef === "number") {
+    const g = build.skillGroups[groupRef - 1];
+    return g ? [g] : [];
+  }
+  const lower = groupRef.trim().toLowerCase();
+  return build.skillGroups.filter(
+    (g) =>
+      g.label.trim().toLowerCase() === lower ||
+      g.gems.some((gm) => !gm.isSupport && gm.name.trim().toLowerCase() === lower),
+  );
+}
+
+/** Guard against silently dropped gem add/swap mutations (e.g. malformed gemId or unmatched gem name). */
+function whatIfGemMutationWarnings(
+  changes: WhatIfChange[],
+  preBuild: ParsedPobBuild,
+  raw: RawWhatIf,
+  hasRealPostXml: boolean,
+  postBuild: ParsedPobBuild,
+): string[] {
+  const warnings: string[] = [];
+  const hasRealAfterSkills = Array.isArray(raw.after?.skills) && raw.after.skills.length > 0;
+
+  for (const ch of changes) {
+    if (ch.type !== "gem" || (ch.action !== "add" && ch.action !== "swap")) continue;
+    const target = (ch.with ?? ch.gem ?? "").trim();
+    if (!target) continue;
+
+    if (isMalformedGemId(target)) {
+      warnings.push(
+        `Gem ${ch.action} "${target}" looks like an internal gemId path rather than a display gem name; Path of Building may silently drop it. Use the exact display gem name (e.g. "Comet", "Martial Tempo Support").`,
+      );
+    }
+
+    if (ch.group !== undefined && matchBuildSkillGroups(preBuild, ch.group).length === 0) {
+      warnings.push(
+        `Gem ${ch.action} "${target}": skill group "${String(ch.group)}" was not found in the build.`,
+      );
+      continue;
+    }
+
+    if (ch.action === "swap" && ch.gem) {
+      const oldNorm = normalizeGemMatchName(ch.gem);
+      const scopedPre = matchBuildSkillGroups(preBuild, ch.group);
+      const existed = scopedPre.some((g) => g.gems.some((gm) => normalizeGemMatchName(gm.name) === oldNorm));
+      if (!existed) {
+        warnings.push(
+          `Gem swap: existing gem "${ch.gem}" was not found in ${ch.group !== undefined ? `skill group "${String(ch.group)}"` : "the build"}; the swap may have been ignored.`,
+        );
+        continue;
+      }
+    }
+
+    const normTarget = normalizeGemMatchName(target);
+    if (hasRealPostXml) {
+      const scopedPost = matchBuildSkillGroups(postBuild, ch.group);
+      const present = scopedPost.some((g) =>
+        g.gems.some((gm) => normalizeGemMatchName(gm.name) === normTarget),
+      );
+      if (!present) {
+        warnings.push(
+          `Gem ${ch.action} "${target}" did not appear in post-simulation skill groups (the engine may have failed to match or load it and dropped it silently). Verify exact gem name spelling.`,
+        );
+      }
+    } else if (hasRealAfterSkills && !/\bsupport$/i.test(target)) {
+      const present = raw.after.skills.some(
+        (s) =>
+          normalizeGemMatchName(s.skill ?? "") === normTarget ||
+          normalizeGemMatchName(s.label ?? "") === normTarget,
+      );
+      if (!present) {
+        warnings.push(
+          `Gem ${ch.action} "${target}" did not appear in post-simulation active skills (the engine may have failed to match or load it and dropped it silently). Verify exact gem name spelling.`,
+        );
+      }
+    }
+  }
+
+  return warnings;
+}
+
 /** Context-aware warnings for gear swaps that headline DPS/EHP deltas hide (Unset Ring skill slots, Herald of Thunder flat Lightning). */
 export function whatIfGearChangeWarnings(character: Character, changes: WhatIfChange[]): string[] {
   const warnings: string[] = [];
@@ -675,9 +1042,18 @@ export function buildWhatIfReport(raw: RawWhatIf, character: Character, changes:
   const b = raw.before.stats, a = raw.after.stats;
   const mainBefore = raw.before.skills.find((s) => s.main), mainAfter = raw.after.skills.find((s) => s.main);
   const afterByIdx = new Map(raw.after.skills.map((s) => [s.index, s]));
+  const bonded_active = isBondedActiveForAscendancy(character.ascendancy);
+  const sanitizedChanges = sanitizeChangesForBonded(changes, bonded_active);
+  const warnings = [
+    ...whatIfWarnings(b, a),
+    ...whatIfGearChangeWarnings(character, sanitizedChanges),
+    ...whatIfSocketBoundWarnings(sanitizedChanges),
+    ...sanitizeRawWarningsForBonded(raw.warnings ?? [], bonded_active),
+  ];
   return {
     character: { className: character.className, ascendancy: character.ascendancy, level: character.level, mainSkill: character.mainSkill, source: character.source },
-    changes_applied: changes,
+    bonded_active,
+    changes_applied: sanitizedChanges,
     dps: {
       main_skill: { skill: mainAfter?.skill ?? mainBefore?.skill ?? raw.main_skill ?? character.mainSkill, ...diff(b.CombinedDPS, a.CombinedDPS) },
       full_dps: diff(b.FullDPS, a.FullDPS),
@@ -688,7 +1064,7 @@ export function buildWhatIfReport(raw: RawWhatIf, character: Character, changes:
     resistances: Object.fromEntries(RES.map((r) => [r.toLowerCase(), diff(b[`${r}Resist` as keyof CharacterStats], a[`${r}Resist` as keyof CharacterStats])])),
     attributes: Object.fromEntries((["Str", "Dex", "Int"] as const).map((k) => [k.toLowerCase(), { have: diff(b[k], a[k]), required: diff(b[`Req${k}` as keyof CharacterStats], a[`Req${k}` as keyof CharacterStats]), met_after: typeof a[k] === "number" && typeof a[`Req${k}` as keyof CharacterStats] === "number" ? (a[k] as number) >= (a[`Req${k}` as keyof CharacterStats] as number) : null }])),
     max_hit_taken: Object.fromEntries(HITS.map((t) => [t.toLowerCase(), diff(b[`${t}MaximumHitTaken` as keyof CharacterStats], a[`${t}MaximumHitTaken` as keyof CharacterStats])])),
-    warnings: [...whatIfWarnings(b, a), ...whatIfGearChangeWarnings(character, changes), ...(raw.warnings ?? [])],
+    warnings,
   };
 }
 
@@ -940,7 +1316,9 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Ru
     }
     validateLocalPobSaveName(opts.saveAs!);
   }
+  const hasGemAddOrSwap = changes.some((c) => c.type === "gem" && (c.action === "add" || c.action === "swap"));
   const exportXml = wantExportCode || hasSaveAs;
+  const requestXml = exportXml || hasGemAddOrSwap;
   const engineChanges = toEngineChanges(changes);
   if ((opts.compare?.length ?? 0) > MAX_COMPARE) throw new Error(`compare: at most ${MAX_COMPARE} items per call`);
   const compare = opts.compare?.map((c, i) => {
@@ -964,7 +1342,7 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Ru
       skipSkillDps,
       ...(opts.activeWeaponSet !== undefined ? { activeWeaponSet: opts.activeWeaponSet } : {}),
       ...(normalizedMainSkill !== undefined ? { mainSkill: normalizedMainSkill } : {}),
-      ...(exportXml ? { exportXml: true } : {}),
+      ...(requestXml ? { exportXml: true } : {}),
     },
     { env: opts.env, fetchImpl: opts.fetchImpl },
   );
@@ -1015,12 +1393,30 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Ru
   const saved = character.computed?.stats.CombinedDPS, now = raw.before.stats.CombinedDPS;
   if (!switchedWeaponSet && !switchedMainSkill && saved && now !== undefined && Math.abs(now - saved) / saved > 0.05) report.warnings.push(`Engine baseline DPS (${Math.round(now)}) differs ${Math.round((Math.abs(now - saved) / saved) * 100)}% from the DPS saved in the PoB export (${Math.round(saved)}): the engine's PoB version/tree differs from the exporter's, or config differs. Trust deltas more than absolutes.`);
   const preBuild = parsePobBuild(build.xml);
+  const hasRealPostXml = typeof raw.xml === "string" && raw.xml.trim().length > 0;
   const postBuild =
-    typeof raw.xml === "string" && raw.xml.trim()
-      ? parsePobBuild(raw.xml)
+    hasRealPostXml
+      ? parsePobBuild(raw.xml!)
       : changes.length > 0
         ? projectChangesForInvariants(preBuild, changes)
         : preBuild;
+  const gemMutationWarnings = whatIfGemMutationWarnings(changes, preBuild, raw, hasRealPostXml, postBuild);
+  if (gemMutationWarnings.length > 0) {
+    report.warnings.push(...gemMutationWarnings);
+  }
+  const hasSlotCapWarning = report.warnings.some((w) => /skill\s*slots?|9[- ]?(?:group|skill|gem)/i.test(w));
+  const hasItemGrantedOrMetaGem = character.skills.some(
+    (s) =>
+      s.enabled &&
+      (/^Item:/i.test((s.source ?? "").trim()) ||
+        META_GEM_NAME_RE.test(s.label ?? "") ||
+        s.gems.some((g) => g.enabled && !g.support && META_GEM_NAME_RE.test(g.name))),
+  );
+  if (hasSlotCapWarning && hasItemGrantedOrMetaGem) {
+    report.warnings.push(
+      'Note: Item-granted skills (source "Item:...") and Tree-granted skills do not consume the 9 base gem skill slots, and meta-gems (e.g. Cast on ..., Invocation, Blasphemy) share one skill group with their socketed triggered skills.',
+    );
+  }
   const beforeInvariants = extractBuildInvariants(preBuild, raw.before.stats as Record<string, number>);
   const afterInvariants = extractBuildInvariants(postBuild, raw.after.stats as Record<string, number>);
   const invariant_regressions: InvariantRegression[] = diffBuildInvariants(

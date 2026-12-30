@@ -2748,6 +2748,25 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
         return response;
       };
       try {
+        // Smart default for poe2_meta_snapshot when action is omitted:
+        // default to "compare" when code_or_xml is provided, otherwise "list".
+        if (name === "poe2_meta_snapshot") {
+          const base = args && typeof args === "object" && !Array.isArray(args) ? args : {};
+          const actionVal = base.action;
+          const missingAction =
+            actionVal === undefined ||
+            actionVal === null ||
+            (typeof actionVal === "string" && actionVal.trim() === "");
+          if (missingAction) {
+            const nestedOpts =
+              base.options && typeof base.options === "object" && !Array.isArray(base.options)
+                ? (base.options as Record<string, unknown>)
+                : undefined;
+            const codeCandidate = base.code_or_xml ?? nestedOpts?.code_or_xml;
+            const hasCode = typeof codeCandidate === "string" && codeCandidate.trim().length > 0;
+            args = { ...base, action: hasCode ? "compare" : "list" };
+          }
+        }
         const zodSchema = TOOL_ZOD_SCHEMAS.get(name);
         if (zodSchema) {
           const parsed = zodSchema.safeParse(args ?? {});

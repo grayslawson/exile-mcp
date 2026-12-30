@@ -902,3 +902,211 @@ describe("runWhatIf multi-weapon-set / multi-skill simulation gate", () => {
     expect(res.multi_ws_summary!.length).toBeLessThanOrEqual(4);
   });
 });
+
+describe("Wave 3 systemic guards: socket-bound runes, non-Shaman Bonded hygiene, gem silent-drop & 9-group note", () => {
+  let server: Server | undefined;
+
+  afterEach(async () => {
+    if (server) {
+      await new Promise<void>((resolve) => server!.close(() => resolve()));
+      server = undefined;
+    }
+  });
+
+  it("detects Uhtred's Sidereus via 'Can roll Chronomancy modifiers', flags socket-count discrepancy, and ignores Grasping Mail base implicit", async () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="94" mainSocketGroup="1"/>
+      <Tree activeSpec="1"><Spec classId="4" ascendClassId="1" treeVersion="1_0" nodes="28492"/></Tree>
+      <Skills>
+        <Skill enabled="true"><Gem nameSpec="Eviscerate" level="20" enabled="true"/></Skill>
+      </Skills>
+      <Items activeItemSet="1"><ItemSet id="1"/></Items>
+    </PathOfBuilding2>`;
+    const snap = { stats: { CombinedDPS: 1_000_000, TotalEHP: 40_000 }, skills: [] };
+    server = createServer((req, res) => {
+      req.resume();
+      req.on("end", () => {
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ ok: true, result: { before: snap, after: snap, warnings: [] } }));
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, resolve));
+    const env = { POB_ENGINE_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+
+    const glyphLeagueBoots = [
+      "Rarity: RARE",
+      "Glyph League",
+      "Secutor Greaves",
+      "Sockets: S S",
+      "Rune: Soul Core of Tacati",
+      "Rune: Soul Core of Tacati",
+      "Implicits: 3",
+      "{enchant}{rune}Can roll Chronomancy modifiers",
+      "{enchant}{rune}+12% to Chaos Resistance",
+      "{enchant}{rune}+12% to Chaos Resistance",
+      "35% increased Movement Speed",
+    ].join("\n");
+
+    const res = await runWhatIf(
+      encodeXmlToPobCode(xml),
+      [{ type: "equip_item", slot: "Boots", item_text: glyphLeagueBoots }],
+      { env },
+    );
+
+    expect(
+      res.warnings.some((w) =>
+        /Socket-bound rune on Boots \(Uhtred's Sidereus — "Can roll Chronomancy modifiers"\): permanently locks 1 socket/i.test(w),
+      ),
+    ).toBe(true);
+    expect(
+      res.warnings.some((w) =>
+        /Socket-count discrepancy on Boots:.*2 socket\(s\).*2 other rune\(s\).*Uhtred's Sidereus.*requires 3 total sockets/i.test(w),
+      ),
+    ).toBe(true);
+
+    // Also verify Grasping Mail's "Can roll Ring Modifiers" does NOT false-positive as a socket-bound rune,
+    // while explicit Rune: entries like Legacy of Greymake / Raven-Touched Shard / Cadigan's Epiphany / of Aldur DO warn.
+    const graspingMail = [
+      "Rarity: RARE",
+      "Grasp Shell",
+      "Grasping Mail",
+      "Sockets: S S",
+      "Implicits: 1",
+      "Can roll Ring Modifiers",
+      "+80 to maximum Life",
+    ].join("\n");
+    const legacyHelm = [
+      "Rarity: RARE",
+      "Iron Crown",
+      "Greathelm",
+      "Sockets: S",
+      "Rune: Legacy of Greymake",
+      "Implicits: 0",
+    ].join("\n");
+    const mailRes = await runWhatIf(
+      encodeXmlToPobCode(xml),
+      [
+        { type: "equip_item", slot: "Body Armour", item_text: graspingMail },
+        { type: "equip_item", slot: "Helmet", item_text: legacyHelm },
+      ],
+      { env },
+    );
+    expect(mailRes.warnings.some((w) => /Body Armour/.test(w) && /Socket-bound/i.test(w))).toBe(false);
+    expect(mailRes.warnings.some((w) => /Socket-bound rune on Helmet \(Legacy of Greymake\)/i.test(w))).toBe(true);
+  });
+
+  it("sets bonded_active=false and strips Bonded: lines on non-Shaman builds while keeping them on Shaman", async () => {
+    const mkXml = (className: string, ascendancy: string) => `<PathOfBuilding2>
+      <Build className="${className}" ascendClassName="${ascendancy}" level="92" mainSocketGroup="1"/>
+      <Tree activeSpec="1"><Spec classId="4" ascendClassId="1" treeVersion="1_0" nodes="28492"/></Tree>
+      <Skills>
+        <Skill enabled="true"><Gem nameSpec="Eviscerate" level="20" enabled="true"/></Skill>
+      </Skills>
+      <Items activeItemSet="1"><ItemSet id="1"/></Items>
+    </PathOfBuilding2>`;
+    const snap = { stats: { CombinedDPS: 900_000, TotalEHP: 35_000 }, skills: [] };
+    server = createServer((req, res) => {
+      req.resume();
+      req.on("end", () => {
+        res.setHeader("content-type", "application/json");
+        res.end(
+          JSON.stringify({
+            ok: true,
+            result: {
+              before: snap,
+              after: snap,
+              warnings: ["Bonded: +20% increased Armour Break applied"],
+            },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, resolve));
+    const env = { POB_ENGINE_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+
+    const bootsWithBonded = [
+      "Rarity: RARE",
+      "Storm Treads",
+      "Secutor Greaves",
+      "Sockets: S",
+      "Rune: Soul Core of Tacati",
+      "Implicits: 2",
+      "{enchant}{rune}+12% to Chaos Resistance",
+      "{enchant}{rune}Bonded: +20% to Chaos Resistance",
+      "35% increased Movement Speed",
+    ].join("\n");
+
+    const masterRes = await runWhatIf(
+      encodeXmlToPobCode(mkXml("Duelist", "Master at Arms")),
+      [{ type: "equip_item", slot: "Boots", item_text: bootsWithBonded }],
+      { env },
+    );
+    expect(masterRes.bonded_active).toBe(false);
+    const echoed = (masterRes.changes_applied[0] as { item_text?: string }).item_text ?? "";
+    expect(echoed).not.toMatch(/Bonded:/i);
+    expect(echoed).toContain("Implicits: 1");
+    expect(masterRes.warnings.some((w) => /Bonded:/i.test(w))).toBe(false);
+
+    const shamanRes = await runWhatIf(
+      encodeXmlToPobCode(mkXml("Druid", "Shaman")),
+      [{ type: "equip_item", slot: "Boots", item_text: bootsWithBonded }],
+      { env },
+    );
+    expect(shamanRes.bonded_active).toBe(true);
+    const shamanEchoed = (shamanRes.changes_applied[0] as { item_text?: string }).item_text ?? "";
+    expect(shamanEchoed).toMatch(/Bonded:/i);
+  });
+
+  it("warns when a gem add/swap fails to match/load in post-simulation output and surfaces note on 9-group warning", async () => {
+    const baseXml = `<PathOfBuilding2>
+      <Build className="Witch" ascendClassName="Infernalist" level="90" mainSocketGroup="1"/>
+      <Tree activeSpec="1"><Spec classId="5" ascendClassId="1" treeVersion="1_0" nodes="28492"/></Tree>
+      <Skills>
+        <Skill enabled="true"><Gem nameSpec="Comet" level="20" enabled="true"/></Skill>
+        <Skill enabled="true" source="Item:1:Rare Sceptre"><Gem nameSpec="Skeletal Warrior" level="18" enabled="true"/></Skill>
+        <Skill enabled="true"><Gem nameSpec="Cast on Critical" level="20" enabled="true"/></Skill>
+      </Skills>
+      <Items activeItemSet="1"><ItemSet id="1"/></Items>
+    </PathOfBuilding2>`;
+    const seenArgs: Array<{ exportXml?: boolean }> = [];
+    server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        const parsed = JSON.parse(body) as { args?: { exportXml?: boolean } };
+        seenArgs.push(parsed.args ?? {});
+        const snap = {
+          stats: { CombinedDPS: 500_000, TotalEHP: 30_000 },
+          skills: [{ index: 1, label: "Comet", skill: "Comet", main: true, CombinedDPS: 500_000 }],
+        };
+        res.setHeader("content-type", "application/json");
+        res.end(
+          JSON.stringify({
+            ok: true,
+            result: {
+              before: snap,
+              after: snap,
+              // Simulate engine silently dropping the malformed gemId from exported XML
+              xml: baseXml,
+              warnings: ["Build uses 10 active skill slots (9 base skill slot cap exceeded)."],
+            },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, resolve));
+    const env = { POB_ENGINE_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+
+    const res = await runWhatIf(
+      encodeXmlToPobCode(baseXml),
+      [{ type: "gem", action: "add", group: 1, gem: "Metadata/Items/Gems/SupportGemFake" }],
+      { env },
+    );
+
+    expect(seenArgs[0]?.exportXml).toBe(true);
+    expect("export_code" in res).toBe(false);
+    expect(res.warnings.some((w) => /internal gemId path/i.test(w))).toBe(true);
+    expect(res.warnings.some((w) => /did not appear in post-simulation skill groups/i.test(w))).toBe(true);
+    expect(res.warnings.some((w) => /Item-granted skills.*do not consume the 9 base gem skill slots/i.test(w))).toBe(true);
+  });
+});
