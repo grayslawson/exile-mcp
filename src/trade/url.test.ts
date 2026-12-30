@@ -1884,4 +1884,53 @@ describe("extractStatValueFromTemplate, twin stat IDs, loose-match guards, and s
       { id: "explicit.stat_1604736568", value: { min: 2 } },
     ]);
   });
+
+  it("resolves verified Tablet stat IDs and labels without a live /data/stats fetch", () => {
+    expect(resolveTrade2StatId("explicit.stat_3793155082")?.id).toBe("explicit.stat_3793155082");
+    expect(resolveTrade2StatId("Map has #% increased number of Rare Monsters")?.id).toBe("explicit.stat_3793155082");
+    expect(resolveTrade2StatId("explicit.stat_3836551197")?.id).toBe("explicit.stat_3836551197");
+    expect(resolveTrade2StatId("#% increased Stack size of Simulacrum Splinters found in Map")?.id).toBe(
+      "explicit.stat_3836551197",
+    );
+    expect(resolveTrade2StatId("#% increased Stack size of Simulacrum Splinters found in Area")?.id).toBe(
+      "explicit.stat_3836551197",
+    );
+    expect(resolveTrade2StatId("pseudo.pseudo_number_of_uses_remaining")?.id).toBe(
+      "pseudo.pseudo_number_of_uses_remaining",
+    );
+    expect(resolveTrade2StatId("# uses remaining (Tablets)")?.id).toBe("pseudo.pseudo_number_of_uses_remaining");
+
+    const urlRes = buildTrade2SearchUrl({
+      stats: [
+        { id: "explicit.stat_3793155082", min: 20 },
+        { id: "explicit.stat_3836551197", min: 15 },
+        { id: "pseudo.pseudo_number_of_uses_remaining", min: 3 },
+      ],
+    });
+    expect(urlRes.unresolved_stats).toBeUndefined();
+    expect(urlRes.warnings).toBeUndefined();
+    const payload = urlRes.query as {
+      query: { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> };
+    };
+    expect(payload.query.stats[0]?.filters).toEqual([
+      { id: "explicit.stat_3793155082", value: { min: 20 } },
+      { id: "explicit.stat_3836551197", value: { min: 15 } },
+      { id: "pseudo.pseudo_number_of_uses_remaining", value: { min: 3 } },
+    ]);
+  });
+
+  it("rejects malformed pipe-suffixed values on non-option dynamic stat IDs (e.g. explicit.stat_3299347043|100)", () => {
+    registerTrade2DynamicStats([
+      { id: "explicit.stat_3299347043", text: "+# to maximum Life" },
+    ]);
+    try {
+      expect(resolveTrade2StatId("explicit.stat_3299347043|100")).toBeNull();
+      const urlRes = buildTrade2SearchUrl({
+        stats: ["explicit.stat_3299347043|100"],
+      });
+      expect(urlRes.unresolved_stats).toEqual(["explicit.stat_3299347043|100"]);
+    } finally {
+      clearTrade2DynamicStatsRegistry();
+    }
+  });
 });
