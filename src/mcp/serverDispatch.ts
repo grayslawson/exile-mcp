@@ -15,6 +15,11 @@ import { attributeItemModSources } from "../crafting/sourceAttribution.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
 import { loadBundledBuildsPack, saveCustomIndexedBuild } from "../data/builds.js";
 import {
+  readTabletTabConfig,
+  readTabletTabSnapshot,
+  resolveTabletSnapshotPath,
+} from "../overlay/tabletTab.js";
+import {
   lookupAnointRecipe,
   lookupAscendancy,
   lookupBossEntity,
@@ -2164,6 +2169,26 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           mimeType = "text/plain";
           text = renderPlayerMemoryContext(loadPlayerMemory());
           break;
+        case "exile-mcp://overlay/tablet-tab": {
+          const snapshot = readTabletTabSnapshot();
+          const config = readTabletTabConfig();
+          text = JSON.stringify({
+            available: Boolean(snapshot),
+            snapshotPath: resolveTabletSnapshotPath(),
+            config: {
+              source: config.source,
+              league: config.league,
+              accountName: config.accountName || null,
+              tabName: config.tabName,
+              isQuad: config.isQuad,
+            },
+            snapshot,
+            hint: snapshot
+              ? "Use snapshot.tablets and snapshot.reforgeGroups to advise on which tablets to sell, alch, aug, regal, exalt, or 3-to-1 at the Forgemaster's Bench."
+              : "No tablet tab snapshot captured yet. Configure your public unpriced stash tab (AccountName#1234 + tab name) in the exile-mcp overlay and click Refresh Tab (POST /api/stash/tablets/refresh).",
+          });
+          break;
+        }
         case TOOL_GUIDE_RESOURCE_URI:
           text = JSON.stringify(buildToolGuideResource(EXILE_MCP_TOOLS));
           break;

@@ -26,6 +26,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 DEFAULT_URL = os.environ.get("EXILE_MCP_OVERLAY_URL", "http://127.0.0.1:4320")
@@ -34,6 +35,8 @@ HTTP_TIMEOUT_SEC = 12.0
 
 GAME_EXE_PREFIX = "pathofexile"
 GAME_WINDOW_TITLE = "path of exile 2"
+GFN_EXE_PREFIX = "geforcenow"
+GFN_WINDOW_SUBSTR = "geforce now"
 OWN_PID = os.getpid()
 CLIP_DEBOUNCE_SECONDS = 1.5
 TOPMOST_REASSERT_SECONDS = 2.0
@@ -283,11 +286,34 @@ def _is_game_window(title: str, exe: str) -> bool:
     return title.strip().lower() == GAME_WINDOW_TITLE
 
 
-def _hotkey_allowed(title: str, exe: str, pid: int, own_pid: int = OWN_PID) -> bool:
-    """True while PoE 2 or this overlay process itself is foregrounded."""
+def _is_gfn_window(title: str, exe: str) -> bool:
+    """True when the foreground window belongs to GeForce NOW (desktop app or browser)."""
+    if exe and exe.lower().startswith(GFN_EXE_PREFIX):
+        return True
+    return GFN_WINDOW_SUBSTR in title.strip().lower()
+
+
+def _hotkey_allowed(
+    title: str,
+    exe: str,
+    pid: int,
+    own_pid: int = OWN_PID,
+    *,
+    allow_gfn: bool = False,
+) -> bool:
+    """True while PoE 2, this overlay process, or (when opted in) GeForce NOW is foregrounded."""
     if pid and pid == own_pid:
         return True
-    return _is_game_window(title, exe)
+    if _is_game_window(title, exe):
+        return True
+    return allow_gfn and _is_gfn_window(title, exe)
+
+
+def _append_token_query(url: str, auth_token: str | None) -> str:
+    if not auth_token or "token=" in url:
+        return url
+    sep = "&" if "?" in url else "?"
+    return f"{url}{sep}token={urllib.parse.quote(auth_token, safe='')}"
 
 
 def _foreground_window_info() -> tuple[str, str, int]:
@@ -732,52 +758,82 @@ def hotkey_loop_windows(
     *,
     auth_token: str | None = None,
     window_title: str = "exile-mcp Overlay",
+    tablet_grid: bool = False,
+    allow_gfn_window: bool = False,
 ) -> None:
     """
-    Dynamically registers hotkeys only while PoE 2 or the overlay itself is foregrounded:
-      - Ctrl+Shift+O: toggle overlay visibility
-      - Ctrl+Shift+A: ask AI advisory sidecar for verdict on current item
-    Also periodically re-asserts HWND_TOPMOST (~2s) and persists the window anchor.
+    Dynamically registers hotkeys only while PoE 2, the overlay itself, or (for GFN tablet
+    grid mode) GeForce NOW is foregrounded:
+      - Standard HUD mode: Ctrl+Shift+O (fallback: Alt+Shift+O) toggle, Ctrl+Shift+A AI advice
+      - Tablet Grid mode: Ctrl+Shift+T (fallback: Alt+Shift+T) toggle, Ctrl+Shift+G calibrate/click-through
+    Also periodically re-asserts HWND_TOPMOST (~2s) and persists the window anchor (standard mode).
     """
     if sys.platform != "win32":
         return
 
+    MOD_ALT = 0x0001
     MOD_CONTROL = 0x0002
     MOD_SHIFT = 0x0004
     MOD_NOREPEAT = 0x4000
     VK_O = 0x4F
     VK_A = 0x41
+    VK_T = 0x54
+    VK_G = 0x47
     WM_HOTKEY = 0x0312
     HOTKEY_TOGGLE_ID = 1
     HOTKEY_AI_ID = 2
+    HOTKEY_INTERACT_ID = 3
     PM_REMOVE = 0x0001
 
     has_toggle = False
     has_ai = False
+    has_interact = False
 
     def register_all() -> None:
-        nonlocal has_toggle, has_ai
-        if not has_toggle:
-            has_toggle = bool(_user32.RegisterHotKey(None, HOTKEY_TOGGLE_ID, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_O))
-        if not has_ai:
-            has_ai = bool(_user32.RegisterHotKey(None, HOTKEY_AI_ID, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_A))
+        nonlocal has_toggle, has_ai, has_interact
+        if tablet_grid:
+            if not has_toggle:
+                has_toggle = bool(
+                    _user32.RegisterHotKey(None, HOTKEY_TOGGLE_ID, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_T)
+                    or _user32.RegisterHotKey(None, HOTKEY_TOGGLE_ID, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_T)
+                )
+            if not has_interact:
+                has_interact = bool(
+                    _user32.RegisterHotKey(None, HOTKEY_INTERACT_ID, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_G)
+                    or _user32.RegisterHotKey(None, HOTKEY_INTERACT_ID, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_G)
+                )
+        else:
+            if not has_toggle:
+                has_toggle = bool(
+                    _user32.RegisterHotKey(None, HOTKEY_TOGGLE_ID, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_O)
+                    or _user32.RegisterHotKey(None, HOTKEY_TOGGLE_ID, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_O)
+                )
+            if not has_ai:
+                has_ai = bool(
+                    _user32.RegisterHotKey(None, HOTKEY_AI_ID, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_A)
+                    or _user32.RegisterHotKey(None, HOTKEY_AI_ID, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_A)
+                )
 
     def unregister_all() -> None:
-        nonlocal has_toggle, has_ai
+        nonlocal has_toggle, has_ai, has_interact
         if has_toggle:
             _user32.UnregisterHotKey(None, HOTKEY_TOGGLE_ID)
             has_toggle = False
         if has_ai:
             _user32.UnregisterHotKey(None, HOTKEY_AI_ID)
             has_ai = False
+        if has_interact:
+            _user32.UnregisterHotKey(None, HOTKEY_INTERACT_ID)
+            has_interact = False
 
     visible = True
+    click_through = tablet_grid
     msg = wintypes.MSG()
     last_topmost_at = 0.0
     try:
         while not stop_event.is_set():
             title, exe, pid = _foreground_window_info()
-            if _hotkey_allowed(title, exe, pid):
+            if _hotkey_allowed(title, exe, pid, allow_gfn=allow_gfn_window or tablet_grid):
                 register_all()
             else:
                 unregister_all()
@@ -788,7 +844,8 @@ def hotkey_loop_windows(
                 hwnd = _find_overlay_hwnd(window_title)
                 if hwnd:
                     _reassert_topmost_windows(hwnd)
-                    _persist_window_anchor_windows(hwnd)
+                    if not tablet_grid:
+                        _persist_window_anchor_windows(hwnd)
 
             while _user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, PM_REMOVE):
                 if msg.message == WM_HOTKEY and msg.wParam == HOTKEY_TOGGLE_ID:
@@ -800,7 +857,12 @@ def hotkey_loop_windows(
                             window.hide()  # type: ignore[attr-defined]
                     except Exception:
                         pass
-                elif msg.message == WM_HOTKEY and msg.wParam == HOTKEY_AI_ID:
+                elif msg.message == WM_HOTKEY and msg.wParam == HOTKEY_INTERACT_ID and tablet_grid:
+                    click_through = not click_through
+                    hwnd = _find_overlay_hwnd(window_title)
+                    if hwnd:
+                        _apply_click_through_windows(hwnd, click_through, alpha=255 if not click_through else 245)
+                elif msg.message == WM_HOTKEY and msg.wParam == HOTKEY_AI_ID and not tablet_grid:
                     threading.Thread(
                         target=post_ai_advise,
                         args=(base_url,),
@@ -815,20 +877,32 @@ def hotkey_loop_windows(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Launch the ToS-safe exile-mcp PoE 2 overlay HUD.")
     parser.add_argument("--url", default=DEFAULT_URL, help=f"Overlay server URL (default: {DEFAULT_URL})")
+    parser.add_argument("--host", default="", help="Optional overlay server host override")
+    parser.add_argument("--port", type=int, default=0, help="Optional overlay server port override")
     parser.add_argument("--width", type=int, default=440, help="Window width in pixels")
     parser.add_argument("--height", type=int, default=560, help="Window height in pixels")
     parser.add_argument("--x", type=int, default=24, help="Initial X position")
     parser.add_argument("--y", type=int, default=24, help="Initial Y position")
     parser.add_argument("--no-clipboard", action="store_true", help="Disable Windows Ctrl+C clipboard watcher")
-    parser.add_argument("--no-hotkey", action="store_true", help="Disable Ctrl+Shift+O / Ctrl+Shift+A hotkeys")
+    parser.add_argument("--no-hotkey", action="store_true", help="Disable global hotkeys")
     parser.add_argument("--targets", default="", help="Optional comma-separated craft targets")
     parser.add_argument("--live-comps", action="store_true", help="Forward liveComps=true on clipboard inspect")
-    parser.add_argument("--auth-token", default=os.environ.get("EXILE_MCP_OVERLAY_TOKEN", ""), help="Optional Bearer token")
+    parser.add_argument("--auth-token", "--token", dest="auth_token", default=os.environ.get("EXILE_MCP_OVERLAY_TOKEN", ""), help="Optional Bearer token")
     parser.add_argument("--league", default=os.environ.get("EXILE_MCP_LEAGUE", ""), help="Optional PoE 2 league name")
     parser.add_argument("--build-path", default="", help="Optional PoB2 .xml build path to forward")
     parser.add_argument("--mini-hud", action="store_true", help="Enable click-through cursor-anchored mini-HUD mode")
+    parser.add_argument("--tablet-grid", action="store_true", help="Launch transparent click-through Tablet Tab Grid overlay (GFN-ready)")
+    parser.add_argument("--allow-gfn-window", action="store_true", help="Keep hotkeys active while GeForce NOW is foregrounded")
     parser.add_argument("--ocr", action="store_true", help="Enable opt-in passive hover-dwell / Alt local OCR helper")
     args = parser.parse_args()
+
+    base_url = args.url
+    if args.host or args.port:
+        parsed = urllib.parse.urlparse(args.url)
+        host = args.host or parsed.hostname or "127.0.0.1"
+        port = args.port or parsed.port or 4320
+        scheme = parsed.scheme or "http"
+        base_url = f"{scheme}://{host}:{port}"
 
     try:
         import webview  # type: ignore[import-not-found]
@@ -837,7 +911,7 @@ def main() -> int:
             "pywebview is required for the frameless desktop overlay.\n"
             "Install it with:\n"
             "  pip install pywebview\n\n"
-            f"Or open {args.url} directly in any browser on Windows, macOS, or Linux.",
+            f"Or open {base_url}{'/tablet-grid' if args.tablet_grid else ''} directly in any browser on Windows, macOS, or Linux.",
             file=sys.stderr,
         )
         return 1
@@ -847,30 +921,39 @@ def main() -> int:
     league = args.league.strip() or None
     build_path = args.build_path.strip() or None
     stop_event = threading.Event()
-    window_title = "exile-mcp Overlay"
+    is_tablet_grid = bool(args.tablet_grid)
+    window_title = "exile-mcp Tablet Grid" if is_tablet_grid else "exile-mcp Overlay"
 
-    width = min(args.width, 360) if args.mini_hud else args.width
-    height = min(args.height, 260) if args.mini_hud else args.height
-
-    initial_x, initial_y = args.x, args.y
-    saved_anchor = _load_window_anchor()
-    if saved_anchor is not None:
-        origin = _origin_from_anchor(saved_anchor, (width, height))
-        work = _monitor_work_area_at(origin[0] + width // 2, origin[1] + 8)
-        if work is not None:
-            initial_x, initial_y = _clamp_to_work_area(origin, (width, height), work)
+    if is_tablet_grid:
+        screen_w = int(_user32.GetSystemMetrics(0)) if sys.platform == "win32" else 1920
+        screen_h = int(_user32.GetSystemMetrics(1)) if sys.platform == "win32" else 1080
+        width, height = screen_w or 1920, screen_h or 1080
+        initial_x, initial_y = 0, 0
+        target_url = _append_token_query(base_url.rstrip("/") + "/tablet-grid", auth_token)
+    else:
+        width = min(args.width, 360) if args.mini_hud else args.width
+        height = min(args.height, 260) if args.mini_hud else args.height
+        initial_x, initial_y = args.x, args.y
+        saved_anchor = _load_window_anchor()
+        if saved_anchor is not None:
+            origin = _origin_from_anchor(saved_anchor, (width, height))
+            work = _monitor_work_area_at(origin[0] + width // 2, origin[1] + 8)
+            if work is not None:
+                initial_x, initial_y = _clamp_to_work_area(origin, (width, height), work)
+        target_url = _append_token_query(base_url, auth_token)
 
     window = webview.create_window(
         window_title,
-        url=f"{args.url}?token={auth_token}" if auth_token and "token=" not in args.url else args.url,
+        url=target_url,
         width=width,
         height=height,
         x=initial_x,
         y=initial_y,
         frameless=True,
         on_top=True,
+        transparent=is_tablet_grid,
         easy_drag=False,
-        background_color="#0b0d13",
+        background_color="#000000" if is_tablet_grid else "#0b0d13",
     )
 
     forward_kwargs: dict[str, object] = {
@@ -882,27 +965,27 @@ def main() -> int:
     }
 
     def on_item_mini_hud() -> None:
-        if not args.mini_hud or sys.platform != "win32":
+        if not args.mini_hud or is_tablet_grid or sys.platform != "win32":
             return
         hwnd = _find_overlay_hwnd(window_title)
         if hwnd:
             _anchor_window_near_cursor(hwnd, width, height)
 
     def on_start() -> None:
-        if args.mini_hud and sys.platform == "win32":
-            def apply_mini_style() -> None:
+        if (args.mini_hud or is_tablet_grid) and sys.platform == "win32":
+            def apply_click_through_style() -> None:
                 for _ in range(20):
                     hwnd = _find_overlay_hwnd(window_title)
                     if hwnd:
-                        _apply_click_through_windows(hwnd, True)
+                        _apply_click_through_windows(hwnd, True, alpha=245 if is_tablet_grid else 235)
                         return
                     stop_event.wait(0.15)
-            threading.Thread(target=apply_mini_style, daemon=True).start()
+            threading.Thread(target=apply_click_through_style, daemon=True).start()
 
-        if sys.platform == "win32" and not args.no_clipboard:
+        if sys.platform == "win32" and not args.no_clipboard and not is_tablet_grid:
             t_clip = threading.Thread(
                 target=clipboard_event_loop_windows,
-                args=(args.url, stop_event),
+                args=(base_url, stop_event),
                 kwargs={"on_item": on_item_mini_hud, "forward_kwargs": forward_kwargs},
                 daemon=True,
             )
@@ -911,19 +994,24 @@ def main() -> int:
         if sys.platform == "win32" and not args.no_hotkey:
             t_key = threading.Thread(
                 target=hotkey_loop_windows,
-                args=(window, args.url, stop_event),
-                kwargs={"auth_token": auth_token, "window_title": window_title},
+                args=(window, base_url, stop_event),
+                kwargs={
+                    "auth_token": auth_token,
+                    "window_title": window_title,
+                    "tablet_grid": is_tablet_grid,
+                    "allow_gfn_window": bool(args.allow_gfn_window or is_tablet_grid),
+                },
                 daemon=True,
             )
             t_key.start()
 
-        if args.ocr:
+        if args.ocr and not is_tablet_grid:
             try:
                 import ocr_worker  # type: ignore[import-not-found]
                 t_ocr = threading.Thread(
                     target=ocr_worker.run_ocr_loop,
                     kwargs={
-                        "base_url": args.url,
+                        "base_url": base_url,
                         "stop_event": stop_event,
                         "auth_token": auth_token,
                         "live_comps": bool(args.live_comps),
@@ -938,7 +1026,7 @@ def main() -> int:
     try:
         webview.start(on_start)
     finally:
-        if sys.platform == "win32":
+        if sys.platform == "win32" and not is_tablet_grid:
             hwnd = _find_overlay_hwnd(window_title)
             if hwnd:
                 _persist_window_anchor_windows(hwnd)

@@ -1494,6 +1494,12 @@ export const EXILE_MCP_RESOURCES = [
     mimeType: "text/plain",
   },
   {
+    uri: "exile-mcp://overlay/tablet-tab",
+    name: "Live Tablet Stash Tab Snapshot (GeForce NOW & Local)",
+    description: "Latest evaluated Precursor Tablet stash tab snapshot (prices, Alch/Aug/Regal/Exalt verdicts, and Forgemaster's Bench 3-to-1 triple groups with grid coordinates) persisted by the exile-mcp overlay.",
+    mimeType: "application/json",
+  },
+  {
     uri: TOOL_GUIDE_RESOURCE_URI,
     name: "Exile MCP Tool Guide",
     description: "Long-form tool notes and routing guidance moved out of tools/list so every tool description stays under 350 characters.",

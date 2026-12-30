@@ -149,8 +149,8 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     const handle = createExileMcpMcpHandler();
     const listRes = await handle({ jsonrpc: "2.0", id: 3, method: "resources/list" });
     const resources = (listRes?.result as { resources: Array<{ uri: string }> }).resources;
-    expect(resources).toHaveLength(14);
-    expect(EXILE_MCP_RESOURCES).toHaveLength(14);
+    expect(resources).toHaveLength(15);
+    expect(EXILE_MCP_RESOURCES).toHaveLength(15);
 
     const expectedUris = [
       "exile-mcp://mechanics/1.0",
@@ -161,6 +161,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
       "exile-mcp://builds/1.0",
       "exile-mcp://memory/profile",
       "exile-mcp://memory/context",
+      "exile-mcp://overlay/tablet-tab",
       TOOL_GUIDE_RESOURCE_URI,
       "exile-mcp://ui/craft-card",
       "exile-mcp://ui/price-card",

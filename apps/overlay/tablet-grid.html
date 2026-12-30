@@ -1,0 +1,996 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>exile-mcp Tablet Grid Overlay</title>
+  <style>
+    :root {
+      --bg: rgba(11, 13, 19, 0.90);
+      --panel: rgba(16, 20, 29, 0.94);
+      --border: rgba(200, 155, 60, 0.34);
+      --border-soft: rgba(255, 255, 255, 0.10);
+      --text: #e6e8ef;
+      --muted: #939bb0;
+      --gold: #d9a441;
+
+      --c-sell: #facc15;
+      --c-alch: #38bdf8;
+      --c-aug: #c084fc;
+      --c-regal: #c084fc;
+      --c-exalt: #34d399;
+      --c-reforge: #fb923c;
+      --c-hold: #94a3b8;
+      --c-run: #ef4444;
+      --c-junk: #64748b;
+
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+
+      /* Dynamic geometry updated by JS in vh units */
+      --grid-left: 1.5vh;
+      --grid-top: 14.8vh;
+      --cell-size: 4.92vh;
+      --grid-cols: 12;
+      --grid-size: calc(var(--cell-size) * var(--grid-cols));
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 12px;
+      line-height: 1.3;
+      overflow: hidden;
+      pointer-events: none;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .stash-stage {
+      position: fixed;
+      left: var(--grid-left);
+      top: var(--grid-top);
+      width: var(--grid-size);
+      height: var(--grid-size);
+      pointer-events: none;
+    }
+
+    .cal-grid {
+      position: absolute;
+      inset: 0;
+      display: none;
+      border: 1.5px dashed rgba(250, 204, 21, 0.72);
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.16) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.16) 1px, transparent 1px);
+      background-size: var(--cell-size) var(--cell-size);
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+    }
+
+    body.calibrating .cal-grid { display: block; }
+
+    .cal-grid::before,
+    .cal-grid::after {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--c-sell);
+      pointer-events: none;
+    }
+    .cal-grid::before { top: -2px; left: -2px; border-right: none; border-bottom: none; }
+    .cal-grid::after { bottom: -2px; right: -2px; border-left: none; border-top: none; }
+
+    .cells-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .cell {
+      position: absolute;
+      padding: 1px;
+      pointer-events: auto;
+      transition: opacity 120ms ease, transform 120ms ease;
+    }
+
+    .cell.dimmed { opacity: 0.16; }
+
+    .cell-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border: 2px solid var(--cell-color, var(--c-junk));
+      border-radius: 3px;
+      background: rgba(8, 10, 16, 0.16);
+      box-shadow:
+        inset 0 0 0 1px rgba(0, 0, 0, 0.65),
+        0 0 6px var(--cell-glow, transparent);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1px 1px 2px;
+      overflow: hidden;
+      cursor: default;
+    }
+
+    .cell:hover .cell-inner {
+      background: rgba(8, 10, 16, 0.34);
+      box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+        0 0 10px var(--cell-glow, rgba(255, 255, 255, 0.25));
+      z-index: 5;
+    }
+
+    .cell.action-HOLD_3_TO_1 .cell-inner {
+      border-style: dashed;
+      border-color: #94a3b8;
+      box-shadow: inset 0 0 0 1px rgba(251, 146, 60, 0.32);
+    }
+
+    .cell.action-REFORGE_3_TO_1 .cell-inner {
+      border-width: 2.5px;
+      box-shadow:
+        inset 0 0 0 1px rgba(0, 0, 0, 0.72),
+        0 0 0 1px var(--cell-color, var(--c-reforge)),
+        0 0 8px var(--cell-glow, rgba(251, 146, 60, 0.42));
+    }
+
+    .cell.action-RUN .cell-inner,
+    .cell.action-JUNK .cell-inner {
+      border-width: 1.5px;
+      opacity: 0.78;
+    }
+
+    .badge {
+      max-width: calc(100% - 2px);
+      padding: 1px 3px;
+      border-radius: 3px;
+      background: rgba(9, 12, 18, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--cell-color, var(--text));
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: clamp(7px, calc(var(--cell-size) * 0.19), 11px);
+      line-height: 1.05;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+      pointer-events: none;
+    }
+
+    .badge-bottom {
+      color: #f1f5f9;
+      font-weight: 600;
+      font-size: clamp(6.5px, calc(var(--cell-size) * 0.17), 10px);
+      background: rgba(9, 12, 18, 0.84);
+    }
+
+    .cell.quad .cell-inner { border-width: 1.5px; padding: 0; }
+    .cell.quad .badge {
+      padding: 0 2px;
+      font-size: clamp(6px, calc(var(--cell-size) * 0.28), 9px);
+      border: none;
+      border-radius: 2px;
+    }
+    .cell.quad .badge-bottom { font-size: clamp(5.5px, calc(var(--cell-size) * 0.24), 8px); }
+
+    .control-bar {
+      position: fixed;
+      left: var(--grid-left);
+      top: calc(var(--grid-top) + var(--grid-size) + 8px);
+      min-width: min(var(--grid-size), 92vw);
+      max-width: 96vw;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+      z-index: 30;
+    }
+
+    .control-bar.dock-top { top: max(6px, calc(var(--grid-top) - 44px)); }
+
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .conn-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+    .conn-dot.live { background: #34d399; box-shadow: 0 0 7px rgba(52, 211, 153, 0.7); }
+    .conn-dot.err { background: #f87171; }
+
+    .tab-name {
+      font-weight: 700;
+      color: var(--gold);
+      white-space: nowrap;
+      max-width: 140px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stat-pill {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-soft);
+      border-radius: 4px;
+      padding: 1px 5px;
+      white-space: nowrap;
+    }
+    .stat-pill.warn {
+      color: #fbbf24;
+      border-color: rgba(251, 191, 36, 0.45);
+      background: rgba(251, 191, 36, 0.12);
+    }
+    .stat-pill.triple {
+      color: #fb923c;
+      border-color: rgba(251, 146, 60, 0.35);
+      background: rgba(251, 146, 60, 0.10);
+    }
+    .stat-muted {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .divider { width: 1px; height: 16px; background: var(--border-soft); margin: 0 2px; }
+
+    .filter-group { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+
+    .pill-btn, .action-btn {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+      border: 1px solid var(--border-soft);
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 100ms ease, color 100ms ease, border-color 100ms ease;
+    }
+
+    .pill-btn:hover, .action-btn:hover { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+    .pill-btn.active { color: #0b0d13; background: var(--pill-color, var(--text)); border-color: var(--pill-color, var(--text)); }
+
+    .action-btn { color: var(--text); font-family: var(--sans); padding: 2px 7px; }
+    .action-btn.active { color: #0b0d13; background: var(--c-sell); border-color: var(--c-sell); }
+    .action-btn.primary { background: rgba(217, 164, 65, 0.22); border-color: rgba(217, 164, 65, 0.55); color: #fde68a; }
+    .action-btn.primary:hover { background: rgba(217, 164, 65, 0.34); }
+    .action-btn:disabled { opacity: 0.5; cursor: wait; }
+
+    .actions-group { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+
+    .cal-drawer {
+      display: none;
+      position: fixed;
+      left: var(--grid-left);
+      top: calc(var(--grid-top) + var(--grid-size) + 48px);
+      width: min(460px, 92vw);
+      padding: 10px 12px;
+      background: var(--panel);
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      border-radius: 8px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(10px);
+      pointer-events: auto;
+      z-index: 40;
+    }
+
+    body.calibrating .cal-drawer { display: block; }
+    .cal-drawer.dock-top { top: max(48px, calc(var(--grid-top) - 218px)); }
+
+    .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .cal-title { font-weight: 700; color: var(--c-sell); font-size: 11.5px; letter-spacing: 0.02em; }
+
+    .cal-row {
+      display: grid;
+      grid-template-columns: 74px 1fr 64px;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .cal-row label { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+    .cal-row input[type="range"] { width: 100%; accent-color: var(--c-sell); }
+    .cal-row input[type="number"],
+    .cal-select {
+      background: rgba(0, 0, 0, 0.42);
+      color: var(--text);
+      border: 1px solid var(--border-soft);
+      border-radius: 4px;
+      padding: 2px 5px;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    .cal-presets { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+    .cal-check { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text); margin-left: auto; cursor: pointer; }
+    .cal-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--border-soft); }
+    .cal-hint { font-size: 10.5px; color: var(--muted); }
+
+    .tooltip {
+      position: fixed;
+      display: none;
+      max-width: 300px;
+      padding: 8px 10px;
+      background: rgba(10, 13, 20, 0.96);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+      z-index: 60;
+    }
+    .tooltip.visible { display: block; }
+    .tt-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+    .tt-name { font-weight: 700; font-size: 12px; color: var(--text); }
+    .tt-action { font-family: var(--mono); font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); white-space: nowrap; }
+    .tt-meta { font-size: 10.5px; color: var(--muted); margin-bottom: 5px; }
+    .tt-mods { margin: 4px 0; padding-left: 14px; font-size: 10.5px; color: #a7f3d0; }
+    .tt-reason { font-size: 10.5px; color: #cbd5e1; border-top: 1px solid var(--border-soft); padding-top: 4px; margin-top: 4px; }
+    .tt-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; font-family: var(--mono); font-size: 10.5px; }
+    .tt-link { color: #38bdf8; text-decoration: none; }
+    .tt-link:hover { text-decoration: underline; }
+
+    .toast {
+      position: fixed;
+      top: 10px;
+      right: 12px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      background: rgba(15, 20, 30, 0.94);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: opacity 150ms ease, transform 150ms ease;
+      pointer-events: none;
+      z-index: 80;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.err { border-color: rgba(248, 113, 113, 0.65); color: #fecaca; }
+  </style>
+</head>
+<body>
+  <div class="stash-stage" id="stashStage">
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="cells-layer" id="cellsLayer"></div>
+  </div>
+
+  <div class="control-bar" id="controlBar">
+    <div class="status-group">
+      <span class="conn-dot" id="connDot" title="SSE connection"></span>
+      <span class="tab-name" id="tabName">Tablets</span>
+      <span class="stat-pill" id="tabletCount">0 tabs</span>
+      <span class="stat-pill" id="totalValue">0 ex</span>
+      <span class="stat-pill triple" id="tripleCount" style="display:none;">0× 3→1</span>
+      <span class="stat-pill warn" id="truncWarn" style="display:none;" title="Stash API returned 100 items; tab may be truncated">⚠ 100+</span>
+      <span class="stat-muted" id="updatedAt">—</span>
+    </div>
+
+    <span class="divider"></span>
+
+    <div class="filter-group" id="filterGroup">
+      <button class="pill-btn active" data-filter="ALL" style="--pill-color:#e6e8ef;">All</button>
+      <button class="pill-btn" data-filter="SELL" style="--pill-color:#facc15;">SELL</button>
+      <button class="pill-btn" data-filter="ALCH" style="--pill-color:#38bdf8;">ALCH</button>
+      <button class="pill-btn" data-filter="REGAL" style="--pill-color:#c084fc;">REGAL</button>
+      <button class="pill-btn" data-filter="EXALT" style="--pill-color:#34d399;">EXALT</button>
+      <button class="pill-btn" data-filter="REFORGE" style="--pill-color:#fb923c;">3→1</button>
+    </div>
+
+    <div class="actions-group">
+      <button class="action-btn" id="refreshBtn" title="Refresh tablet tab snapshot">Refresh</button>
+      <button class="action-btn" id="calibrateBtn" title="Align grid overlay with stash panel">Calibrate</button>
+    </div>
+  </div>
+
+  <div class="cal-drawer" id="calDrawer" role="dialog" aria-label="Stash grid calibration">
+    <div class="cal-head">
+      <span class="cal-title">Grid Calibration (% of viewport height)</span>
+      <button class="action-btn" id="calCloseBtn">Esc</button>
+    </div>
+
+    <div class="cal-presets">
+      <select class="cal-select" id="presetSelect" aria-label="16:9 stash preset">
+        <option value="normal_folder">12×12 · Folder</option>
+        <option value="normal_plain">12×12 · Plain</option>
+        <option value="quad_folder">24×24 · Quad Folder</option>
+        <option value="quad_plain">24×24 · Quad Plain</option>
+        <option value="custom">Custom</option>
+      </select>
+      <label class="cal-check">
+        <input type="checkbox" id="quadCheck" />
+        Quad (24×24)
+      </label>
+    </div>
+
+    <div class="cal-row">
+      <label for="leftNum">Left %</label>
+      <input type="range" id="leftRange" min="0" max="60" step="0.05" />
+      <input type="number" id="leftNum" min="0" max="60" step="0.05" />
+    </div>
+    <div class="cal-row">
+      <label for="topNum">Top %</label>
+      <input type="range" id="topRange" min="0" max="60" step="0.05" />
+      <input type="number" id="topNum" min="0" max="60" step="0.05" />
+    </div>
+    <div class="cal-row">
+      <label for="cellNum">Cell %</label>
+      <input type="range" id="cellRange" min="1.0" max="8.0" step="0.01" />
+      <input type="number" id="cellNum" min="1.0" max="8.0" step="0.01" />
+    </div>
+
+    <div class="cal-foot">
+      <span class="cal-hint" id="calDims">12×12 · 59.04vh</span>
+      <div>
+        <button class="action-btn" id="resetBtn">Reset</button>
+        <button class="action-btn primary" id="saveBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tooltip" id="tooltip"></div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const params = new URLSearchParams(location.search);
+      const authToken = params.get("token");
+
+      const PRESETS = {
+        normal_folder: { leftPct: 1.5, topPct: 14.8, cellPct: 4.92, isQuad: false },
+        normal_plain:  { leftPct: 1.5, topPct: 11.4, cellPct: 4.92, isQuad: false },
+        quad_folder:   { leftPct: 1.5, topPct: 14.8, cellPct: 2.46, isQuad: true },
+        quad_plain:    { leftPct: 1.5, topPct: 11.4, cellPct: 2.46, isQuad: true },
+      };
+
+      const REFORGE_RING_COLORS = [
+        "#fb923c", "#f472b6", "#a3e635", "#2dd4bf", "#f87171", "#818cf8",
+      ];
+
+      const ACTION_STYLES = {
+        SELL:           { color: "#facc15", glow: "rgba(250, 204, 21, 0.36)" },
+        ALCH:           { color: "#38bdf8", glow: "rgba(56, 189, 248, 0.34)" },
+        AUG:            { color: "#c084fc", glow: "rgba(192, 132, 252, 0.34)" },
+        REGAL:          { color: "#c084fc", glow: "rgba(192, 132, 252, 0.34)" },
+        EXALT:          { color: "#34d399", glow: "rgba(52, 211, 153, 0.34)" },
+        REFORGE_3_TO_1: { color: "#fb923c", glow: "rgba(251, 146, 60, 0.38)" },
+        HOLD_3_TO_1:    { color: "#94a3b8", glow: "transparent" },
+        RUN:            { color: "#ef4444", glow: "transparent" },
+        JUNK:           { color: "#64748b", glow: "transparent" },
+      };
+
+      const root = document.documentElement;
+      const cellsLayer = document.getElementById("cellsLayer");
+      const controlBar = document.getElementById("controlBar");
+      const calDrawer = document.getElementById("calDrawer");
+      const connDot = document.getElementById("connDot");
+      const tabNameEl = document.getElementById("tabName");
+      const tabletCountEl = document.getElementById("tabletCount");
+      const totalValueEl = document.getElementById("totalValue");
+      const tripleCountEl = document.getElementById("tripleCount");
+      const truncWarnEl = document.getElementById("truncWarn");
+      const updatedAtEl = document.getElementById("updatedAt");
+      const filterGroup = document.getElementById("filterGroup");
+      const refreshBtn = document.getElementById("refreshBtn");
+      const calibrateBtn = document.getElementById("calibrateBtn");
+      const calCloseBtn = document.getElementById("calCloseBtn");
+      const presetSelect = document.getElementById("presetSelect");
+      const quadCheck = document.getElementById("quadCheck");
+      const leftRange = document.getElementById("leftRange");
+      const leftNum = document.getElementById("leftNum");
+      const topRange = document.getElementById("topRange");
+      const topNum = document.getElementById("topNum");
+      const cellRange = document.getElementById("cellRange");
+      const cellNum = document.getElementById("cellNum");
+      const calDims = document.getElementById("calDims");
+      const resetBtn = document.getElementById("resetBtn");
+      const saveBtn = document.getElementById("saveBtn");
+      const tooltip = document.getElementById("tooltip");
+      const toast = document.getElementById("toast");
+
+      let currentSnapshot = null;
+      let activeFilter = "ALL";
+      let calibrating = false;
+      let toastTimer = null;
+      let tooltipHideTimer = null;
+      let hoveredCell = null;
+      let geom = { ...PRESETS.normal_folder };
+
+      function apiFetch(url, init) {
+        const opts = { ...(init || {}) };
+        if (authToken) {
+          opts.headers = { ...(opts.headers || {}), Authorization: `Bearer ${authToken}` };
+        }
+        return fetch(url, opts);
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function safeHref(url) {
+        return typeof url === "string" && /^https?:\/\//i.test(url.trim()) ? url.trim() : "";
+      }
+
+      function showToast(msg, isErr) {
+        toast.textContent = msg;
+        toast.className = "toast show" + (isErr ? " err" : "");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toast.className = "toast"; }, 2400);
+      }
+
+      function hexToGlow(hex) {
+        const clean = String(hex || "").replace("#", "");
+        if (clean.length !== 6) return "rgba(251, 146, 60, 0.38)";
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        return `rgba(${r}, ${g}, ${b}, 0.42)`;
+      }
+
+      function reforgeColor(groupId) {
+        if (groupId == null) return REFORGE_RING_COLORS[0];
+        let n = 0;
+        if (typeof groupId === "number") {
+          n = Math.abs(Math.floor(groupId));
+        } else {
+          const s = String(groupId);
+          const m = s.match(/(\d+)$/);
+          if (m) n = Math.max(0, parseInt(m[1], 10) - 1);
+          else {
+            for (let i = 0; i < s.length; i++) n = (n * 31 + s.charCodeAt(i)) >>> 0;
+          }
+        }
+        return REFORGE_RING_COLORS[n % REFORGE_RING_COLORS.length];
+      }
+
+      function applyGeometry() {
+        const cols = geom.isQuad ? 24 : 12;
+        const totalPct = cols * geom.cellPct;
+        root.style.setProperty("--grid-left", `${geom.leftPct}vh`);
+        root.style.setProperty("--grid-top", `${geom.topPct}vh`);
+        root.style.setProperty("--cell-size", `${geom.cellPct}vh`);
+        root.style.setProperty("--grid-cols", String(cols));
+
+        const dockTop = (geom.topPct + totalPct) > 86;
+        controlBar.classList.toggle("dock-top", dockTop);
+        calDrawer.classList.toggle("dock-top", dockTop);
+
+        leftRange.value = leftNum.value = geom.leftPct.toFixed(2);
+        topRange.value = topNum.value = geom.topPct.toFixed(2);
+        cellRange.value = cellNum.value = geom.cellPct.toFixed(2);
+        quadCheck.checked = Boolean(geom.isQuad);
+        calDims.textContent = `${cols}×${cols} · ${totalPct.toFixed(2)}vh`;
+
+        let matchedPreset = "custom";
+        for (const [key, p] of Object.entries(PRESETS)) {
+          if (
+            Math.abs(p.leftPct - geom.leftPct) < 0.02 &&
+            Math.abs(p.topPct - geom.topPct) < 0.02 &&
+            Math.abs(p.cellPct - geom.cellPct) < 0.01 &&
+            p.isQuad === Boolean(geom.isQuad)
+          ) {
+            matchedPreset = key;
+            break;
+          }
+        }
+        presetSelect.value = matchedPreset;
+      }
+
+      function setCalibrating(on) {
+        calibrating = Boolean(on);
+        document.body.classList.toggle("calibrating", calibrating);
+        calibrateBtn.classList.toggle("active", calibrating);
+      }
+
+      function matchesFilter(tablet, filter) {
+        if (filter === "ALL") return true;
+        const action = String(tablet.action || "").toUpperCase();
+        if (filter === "REGAL") return action === "REGAL" || action === "AUG";
+        if (filter === "REFORGE") return action === "REFORGE_3_TO_1" || action === "HOLD_3_TO_1";
+        return action === filter;
+      }
+
+      function formatValueSummary(snap) {
+        const div = Number(snap.summary?.totalEstimatedDiv ?? snap.totalValueDiv ?? snap.totalDiv ?? 0);
+        const ex = Number(snap.summary?.totalEstimatedEx ?? snap.totalValueEx ?? snap.totalEx ?? 0);
+        if (div > 0 && ex > 0) return `${div.toFixed(div >= 10 ? 1 : 2)} div · ${Math.round(ex)} ex`;
+        if (div > 0) return `${div.toFixed(div >= 10 ? 1 : 2)} div`;
+        return `${Math.round(ex)} ex`;
+      }
+
+      function formatTime(isoOrMs) {
+        if (!isoOrMs) return "—";
+        const d = new Date(isoOrMs);
+        if (Number.isNaN(d.getTime())) return "—";
+        return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      }
+
+      function countReforgeTriples(snap, tablets) {
+        if (typeof snap.summary?.reforgeTriplesCount === "number") return snap.summary.reforgeTriplesCount;
+        if (typeof snap.reforgeTripleCount === "number") return snap.reforgeTripleCount;
+        if (Array.isArray(snap.reforgeGroups)) return snap.reforgeGroups.length;
+        const ids = new Set();
+        for (const t of tablets) {
+          if (t.action === "REFORGE_3_TO_1" && t.reforgeGroupId != null) {
+            ids.add(String(t.reforgeGroupId));
+          }
+        }
+        return ids.size;
+      }
+
+      function defaultActionLabel(t) {
+        if (t.actionLabel) return t.actionLabel;
+        const a = String(t.action || "JUNK").toUpperCase();
+        if (a === "REFORGE_3_TO_1") return t.reforgeGroupId != null ? `3→1 #${t.reforgeGroupId}` : "3→1";
+        if (a === "HOLD_3_TO_1") return "HOLD";
+        return a;
+      }
+
+      function defaultPriceLabel(t) {
+        if (t.priceLabel != null && t.priceLabel !== "") return String(t.priceLabel);
+        const div = Number(t.estimatedMidDiv ?? t.valueDiv ?? 0);
+        const ex = Number(t.estimatedMidEx ?? t.valueEx ?? 0);
+        if (div >= 1) return `${div.toFixed(1)} div`;
+        if (ex > 0) return `${Math.round(ex)} ex`;
+        return "";
+      }
+
+      function positionTooltip(el) {
+        const rect = el.getBoundingClientRect();
+        tooltip.classList.add("visible");
+        const ttW = tooltip.offsetWidth || 260;
+        const ttH = tooltip.offsetHeight || 120;
+
+        let left = rect.right + 10;
+        if (left + ttW > window.innerWidth - 8) left = rect.left - ttW - 10;
+        if (left < 8) left = Math.min(window.innerWidth - ttW - 8, Math.max(8, rect.left));
+
+        let top = rect.top;
+        if (top + ttH > window.innerHeight - 8) top = window.innerHeight - ttH - 8;
+        if (top < 8) top = 8;
+
+        tooltip.style.left = `${left}px`;
+        tooltip.style.top = `${top}px`;
+      }
+
+      function showTooltip(t, cellEl) {
+        clearTimeout(tooltipHideTimer);
+        hoveredCell = cellEl;
+        const action = String(t.action || "JUNK").toUpperCase();
+        const style = ACTION_STYLES[action] || ACTION_STYLES.JUNK;
+        const color = action === "REFORGE_3_TO_1" && t.reforgeGroupId != null
+          ? reforgeColor(t.reforgeGroupId)
+          : style.color;
+
+        const cell = t.cell || t;
+        const name = cell.name || t.name || cell.baseType || t.baseType || t.base || "Tablet";
+        const base = cell.baseType || t.baseType || t.base || "";
+        const uses = cell.usesRemaining ?? t.usesRemaining ?? t.uses;
+        const mods = Array.isArray(t.matchedChaseMods)
+          ? t.matchedChaseMods
+          : Array.isArray(t.chaseMods)
+            ? t.chaseMods
+            : [];
+        const reason = t.reason || "";
+        const tradeUrl = safeHref(t.tradeSearchUrl || t.tradeUrl || t.trade2Url || "");
+        const price = defaultPriceLabel(t);
+
+        const metaParts = [];
+        if (base && base !== name) metaParts.push(base);
+        if (uses != null) metaParts.push(`${uses} uses`);
+
+        tooltip.innerHTML = `
+          <div class="tt-head">
+            <span class="tt-name">${escapeHtml(name)}</span>
+            <span class="tt-action" style="color:${color};border:1px solid ${color}66;">${escapeHtml(defaultActionLabel(t))}</span>
+          </div>
+          ${metaParts.length ? `<div class="tt-meta">${escapeHtml(metaParts.join(" · "))}</div>` : ""}
+          ${mods.length ? `<ul class="tt-mods">${mods.map((m) => `<li>${escapeHtml(m)}</li>`).join("")}</ul>` : ""}
+          ${reason ? `<div class="tt-reason">${escapeHtml(reason)}</div>` : ""}
+          <div class="tt-foot">
+            <span style="color:${color};">${escapeHtml(price || "—")}</span>
+            ${tradeUrl ? `<a class="tt-link" href="${escapeHtml(tradeUrl)}" target="_blank" rel="noopener noreferrer">Trade2 ↗</a>` : ""}
+          </div>
+        `;
+        positionTooltip(cellEl);
+      }
+
+      function scheduleHideTooltip() {
+        clearTimeout(tooltipHideTimer);
+        tooltipHideTimer = setTimeout(() => {
+          tooltip.classList.remove("visible");
+          hoveredCell = null;
+        }, 120);
+      }
+
+      function applyFilterDimming() {
+        const nodes = cellsLayer.querySelectorAll(".cell");
+        for (const node of nodes) {
+          const idx = Number(node.dataset.idx);
+          const tablet = currentSnapshot?.tablets?.[idx];
+          if (!tablet) continue;
+          node.classList.toggle("dimmed", !matchesFilter(tablet, activeFilter));
+        }
+      }
+
+      function applyConfigObject(cfg) {
+        if (!cfg || typeof cfg !== "object") return;
+        const cal = cfg.calibration || cfg;
+        if (typeof cal.leftPct === "number") geom.leftPct = cal.leftPct;
+        if (typeof cal.topPct === "number") geom.topPct = cal.topPct;
+        if (typeof cal.cellPct === "number") geom.cellPct = cal.cellPct;
+        if (typeof cfg.isQuad === "boolean") geom.isQuad = cfg.isQuad;
+        else if (typeof cal.isQuad === "boolean") geom.isQuad = cal.isQuad;
+      }
+
+      function renderSnapshot(snap) {
+        if (!snap || typeof snap !== "object") return;
+        currentSnapshot = snap;
+
+        if (!calibrating && snap.config) {
+          applyConfigObject(snap.config);
+        } else if (!calibrating && typeof snap.isQuad === "boolean") {
+          geom.isQuad = snap.isQuad;
+        }
+        applyGeometry();
+
+        const tablets = Array.isArray(snap.tablets) ? snap.tablets : [];
+        const isQuad = Boolean(geom.isQuad || snap.isQuad || snap.cols === 24);
+        const tripleCount = countReforgeTriples(snap, tablets);
+
+        tabNameEl.textContent = snap.tabName || "Tablets";
+        tabletCountEl.textContent = `${tablets.length} tab${tablets.length === 1 ? "" : "s"}`;
+        totalValueEl.textContent = formatValueSummary(snap);
+
+        if (tripleCount > 0) {
+          tripleCountEl.style.display = "";
+          tripleCountEl.textContent = `${tripleCount}× 3→1`;
+        } else {
+          tripleCountEl.style.display = "none";
+        }
+
+        truncWarnEl.style.display = snap.truncatedAt100 ? "" : "none";
+        updatedAtEl.textContent = formatTime(snap.updatedAt || snap.fetchedAt);
+
+        const frag = document.createDocumentFragment();
+        tablets.forEach((t, idx) => {
+          const cell = t.cell || t;
+          const x = Number(cell.x ?? 0);
+          const y = Number(cell.y ?? 0);
+          const w = Math.max(1, Number(cell.w ?? 1));
+          const h = Math.max(1, Number(cell.h ?? 1));
+
+          const action = String(t.action || "JUNK").toUpperCase();
+          const baseStyle = ACTION_STYLES[action] || ACTION_STYLES.JUNK;
+          const isReforge = action === "REFORGE_3_TO_1";
+          const color = isReforge ? reforgeColor(t.reforgeGroupId) : baseStyle.color;
+          const glow = isReforge ? hexToGlow(color) : baseStyle.glow;
+
+          const el = document.createElement("div");
+          el.className = `cell action-${action}${isQuad ? " quad" : ""}${matchesFilter(t, activeFilter) ? "" : " dimmed"}`;
+          el.dataset.idx = String(idx);
+          el.style.left = `calc(${x} * var(--cell-size))`;
+          el.style.top = `calc(${y} * var(--cell-size))`;
+          el.style.width = `calc(${w} * var(--cell-size))`;
+          el.style.height = `calc(${h} * var(--cell-size))`;
+          el.style.setProperty("--cell-color", color);
+          el.style.setProperty("--cell-glow", glow);
+
+          const actionLabel = defaultActionLabel(t);
+          const priceLabel = defaultPriceLabel(t);
+
+          el.innerHTML = `
+            <div class="cell-inner">
+              <span class="badge">${escapeHtml(actionLabel)}</span>
+              ${priceLabel ? `<span class="badge badge-bottom">${escapeHtml(priceLabel)}</span>` : ""}
+            </div>
+          `;
+
+          el.addEventListener("mouseenter", () => showTooltip(t, el));
+          el.addEventListener("mouseleave", scheduleHideTooltip);
+          frag.appendChild(el);
+        });
+
+        cellsLayer.innerHTML = "";
+        cellsLayer.appendChild(frag);
+      }
+
+      tooltip.addEventListener("mouseenter", () => clearTimeout(tooltipHideTimer));
+      tooltip.addEventListener("mouseleave", scheduleHideTooltip);
+
+      filterGroup.addEventListener("click", (ev) => {
+        const btn = ev.target.closest(".pill-btn");
+        if (!btn) return;
+        activeFilter = btn.dataset.filter || "ALL";
+        for (const b of filterGroup.querySelectorAll(".pill-btn")) {
+          b.classList.toggle("active", b === btn);
+        }
+        applyFilterDimming();
+      });
+
+      refreshBtn.addEventListener("click", async () => {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = "…";
+        try {
+          const res = await apiFetch("/api/stash/tablets/refresh", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          });
+          if (res.status === 401) {
+            showToast("Unauthorized: add ?token=<token> to URL", true);
+            return;
+          }
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          renderSnapshot(data.snapshot || data);
+          showToast("Tablet tab refreshed");
+        } catch (err) {
+          showToast(`Refresh failed: ${err.message}`, true);
+        } finally {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = "Refresh";
+        }
+      });
+
+      calibrateBtn.addEventListener("click", () => setCalibrating(!calibrating));
+      calCloseBtn.addEventListener("click", () => setCalibrating(false));
+
+      presetSelect.addEventListener("change", () => {
+        const p = PRESETS[presetSelect.value];
+        if (!p) return;
+        geom = { ...p };
+        applyGeometry();
+      });
+
+      quadCheck.addEventListener("change", () => {
+        geom.isQuad = quadCheck.checked;
+        if (geom.isQuad && geom.cellPct > 3.5) geom.cellPct = +(geom.cellPct / 2).toFixed(2);
+        else if (!geom.isQuad && geom.cellPct < 3.0) geom.cellPct = +(geom.cellPct * 2).toFixed(2);
+        applyGeometry();
+      });
+
+      function bindPair(rangeEl, numEl, key) {
+        const update = (val) => {
+          const n = parseFloat(val);
+          if (!Number.isFinite(n)) return;
+          geom[key] = n;
+          applyGeometry();
+        };
+        rangeEl.addEventListener("input", () => update(rangeEl.value));
+        numEl.addEventListener("input", () => update(numEl.value));
+      }
+      bindPair(leftRange, leftNum, "leftPct");
+      bindPair(topRange, topNum, "topPct");
+      bindPair(cellRange, cellNum, "cellPct");
+
+      resetBtn.addEventListener("click", () => {
+        geom = { ...(geom.isQuad ? PRESETS.quad_folder : PRESETS.normal_folder) };
+        applyGeometry();
+      });
+
+      saveBtn.addEventListener("click", async () => {
+        saveBtn.disabled = true;
+        try {
+          const calibration = {
+            leftPct: Number(geom.leftPct.toFixed(3)),
+            topPct: Number(geom.topPct.toFixed(3)),
+            cellPct: Number(geom.cellPct.toFixed(3)),
+            preset: presetSelect.value,
+          };
+          const payload = { isQuad: Boolean(geom.isQuad), calibration };
+          const res = await apiFetch("/api/stash/tablets/config", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (res.status === 401) {
+            showToast("Unauthorized: add ?token=<token> to URL", true);
+            return;
+          }
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          showToast("Calibration saved");
+        } catch (err) {
+          showToast(`Save failed: ${err.message}`, true);
+        } finally {
+          saveBtn.disabled = false;
+        }
+      });
+
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && calibrating) {
+          setCalibrating(false);
+        }
+      });
+
+      window.addEventListener("resize", () => {
+        if (hoveredCell && tooltip.classList.contains("visible")) {
+          positionTooltip(hoveredCell);
+        }
+      });
+
+      async function loadInitial() {
+        try {
+          const res = await apiFetch("/api/stash/tablets");
+          if (res.status === 401) {
+            connDot.className = "conn-dot err";
+            showToast("Unauthorized: open with ?token=<token>", true);
+            return;
+          }
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          connDot.className = "conn-dot live";
+          if (data.config && !calibrating) applyConfigObject(data.config);
+          renderSnapshot(data.snapshot || data);
+        } catch {
+          connDot.className = "conn-dot err";
+          updatedAtEl.textContent = "offline";
+        }
+      }
+
+      function connectSse() {
+        const esUrl = authToken ? `/events?token=${encodeURIComponent(authToken)}` : "/events";
+        const es = new EventSource(esUrl);
+        es.addEventListener("open", () => { connDot.className = "conn-dot live"; });
+        es.addEventListener("tablet_tab", (ev) => {
+          connDot.className = "conn-dot live";
+          try {
+            const payload = JSON.parse(ev.data);
+            if (payload.config && !calibrating) applyConfigObject(payload.config);
+            renderSnapshot(payload.snapshot || payload);
+          } catch {}
+        });
+        es.addEventListener("error", () => { connDot.className = "conn-dot err"; });
+      }
+
+      applyGeometry();
+      if (params.get("calibrate") === "1") setCalibrating(true);
+      loadInitial();
+      connectSse();
+    })();
+  </script>
+</body>
+</html>

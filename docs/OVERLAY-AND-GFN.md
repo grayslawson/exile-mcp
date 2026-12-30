@@ -104,6 +104,19 @@ Because GeForce NOW streams PoE 2 from a cloud VM, a local clipboard watcher or 
 3. Launch PoE 2 on GeForce NOW, open the Steam Overlay (`Shift+Tab`), open `<tunnel-url>/?token=<token>` once, and pin the tab.
 4. While playing: press `Ctrl+C` on an item, `Shift+Tab`, and `Ctrl+V` in the HUD page. Pricing, slot math, and crafting checks run immediately.
 
+### Tablet Tab Price & Triage Overlay (works with GeForce NOW)
+
+Because GeForce NOW blocks File Explorer, local mod folders, and live `Client.txt` access inside the remote VM (and `Alt+Tab` stays on your local PC), the fastest way to triage an entire tab of Precursor Tablets is through GGG's official Trade2 API:
+
+1. In PoE 2 on GeForce NOW, put your tablets into a **public, unpriced premium stash tab** (12×12 normal or 24×24 quad, e.g. `tablets`).
+2. In the local overlay HUD (`http://127.0.0.1:4320/`), enter your `AccountName#1234`, tab name, and select your league from the dropdown, then click **Refresh Tab**.
+3. Open the click-through grid at **`http://127.0.0.1:4320/tablet-grid`** (Tauri desktop app or `python apps/overlay/launch-overlay.py --tablet-grid`).
+   - `Ctrl+Shift+T` (fallback `Alt+Shift+T`, override `EXILE_MCP_TABLET_GRID_HOTKEY`) — show/hide the grid
+   - `Ctrl+Shift+G` (fallback `Alt+Shift+G`, override `EXILE_MCP_TABLET_CALIBRATE_HOTKEY`) — toggle interactive / calibration mode (works while GeForce NOW is focused)
+4. Each cell overlays estimated price (`div` / `ex` / `trash`), craft/sell action (`SELL`, `ALCH`, `AUG`, `REGAL`, `EXALT`, `RUN`, `JUNK`), and color-coded **Forgemaster's Bench `3→1`** triples (strictly matching canonical base + rarity, excluding corrupted). AI agents can read the latest snapshot via MCP resource **`exile-mcp://overlay/tablet-tab`**.
+
+*Limits:* New items take ~1–3 minutes to index on Trade2, and unpriced searches cap at the newest 100 items across your public unpriced tabs (keep other dump tabs private or priced, or use the optional OAuth Stash API fallback).
+
 ---
 
 ## 3. GeForce NOW-Safe Loot Filters

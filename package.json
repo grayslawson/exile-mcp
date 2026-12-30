@@ -70,6 +70,7 @@
     "commands",
     "agents",
     "apps/overlay/index.html",
+    "apps/overlay/tablet-grid.html",
     "assets",
     "!assets/demo-*.gif",
     "!assets/demo-*.mp4",

@@ -567,7 +567,7 @@
       </div>
 
       <div id="errorBox" class="error-banner" style="display:none;"></div>
-      <div id="gfnHint" class="gfn-hint" style="display:none;">Copy / Paste: Ctrl+C in game -&gt; Shift+Tab -&gt; Ctrl+V here</div>
+      <div id="gfnHint" class="gfn-hint" style="display:none;">GFN: Ctrl+C in game -&gt; Shift+Tab -&gt; Ctrl+V here · No Client.txt on cloud VM; use public unpriced tab for Tablet Grid</div>
 
       <div id="verdictCard" class="card">
         <div class="empty-state">
@@ -582,6 +582,24 @@
       <div id="pobCard" class="card" style="display:none;"></div>
       <div id="tradeCard" class="card" style="display:none;"></div>
       <div id="stashCard" class="card" style="display:none;"></div>
+
+      <div id="tabletTabCard" class="card controls">
+        <div class="section-label">
+          <span>Tablet Tab Overlay (GFN-ready)</span>
+          <a id="ttOpenGridLink" href="/tablet-grid" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);text-decoration:none;font-size:10px;text-transform:none;letter-spacing:0;">Open Grid ↗</a>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+          <input id="ttAccountInput" type="text" placeholder="Account#1234" />
+          <input id="ttTabNameInput" type="text" placeholder="Public tab name (e.g. tablets)" />
+        </div>
+        <div class="row">
+          <select id="ttLeagueSelect" aria-label="PoE 2 league" style="flex:1;">
+            <option value="Conquerors of Wraeclast">Conquerors of Wraeclast</option>
+          </select>
+          <button id="ttRefreshBtn" class="btn-primary" type="button">Refresh Tab</button>
+        </div>
+        <div id="ttSummary" class="craft-meta">Put tablets in a public, unpriced premium tab (works in GeForce NOW), enter your Account#1234 + tab name, and click Refresh Tab.</div>
+      </div>
 
       <div id="controlsCard" class="card controls" style="display:none;">
         <div class="section-label">
@@ -637,6 +655,15 @@
       const pobCard = document.getElementById("pobCard");
       const tradeCard = document.getElementById("tradeCard");
       const stashCard = document.getElementById("stashCard");
+      const ttOpenGridLink = document.getElementById("ttOpenGridLink");
+      const ttAccountInput = document.getElementById("ttAccountInput");
+      const ttTabNameInput = document.getElementById("ttTabNameInput");
+      const ttLeagueSelect = document.getElementById("ttLeagueSelect");
+      const ttRefreshBtn = document.getElementById("ttRefreshBtn");
+      const ttSummary = document.getElementById("ttSummary");
+      if (authToken && ttOpenGridLink) {
+        ttOpenGridLink.href = `/tablet-grid?token=${encodeURIComponent(authToken)}`;
+      }
       const controlsCard = document.getElementById("controlsCard");
       const togglePasteBtn = document.getElementById("togglePasteBtn");
       const askAiBtn = document.getElementById("askAiBtn");
@@ -999,6 +1026,101 @@
           ${hl ? `<ul class="mod-list">${hl}</ul>` : `<div class="craft-meta">${stash.lastError ? escapeHtml(stash.lastError) : "No new dump-tab highlights yet."}</div>`}
         `;
         stashCard.style.display = "block";
+      }
+
+      function populateLeagueSelect(leagues, selectedLeague) {
+        const list = Array.isArray(leagues) && leagues.length
+          ? leagues
+          : (selectedLeague ? [selectedLeague] : ["Conquerors of Wraeclast"]);
+        const target = selectedLeague || ttLeagueSelect.value || list[0];
+        const existingValues = Array.from(ttLeagueSelect.options).map((o) => o.value);
+        if (existingValues.join("|") !== list.join("|")) {
+          ttLeagueSelect.innerHTML = "";
+          for (const lg of list) {
+            const opt = document.createElement("option");
+            opt.value = lg;
+            opt.textContent = lg;
+            ttLeagueSelect.appendChild(opt);
+          }
+        }
+        if (target && !list.includes(target)) {
+          const custom = document.createElement("option");
+          custom.value = target;
+          custom.textContent = target;
+          ttLeagueSelect.appendChild(custom);
+        }
+        if (target) ttLeagueSelect.value = target;
+      }
+
+      function renderTabletTabPanel(payload) {
+        if (!payload || typeof payload !== "object") return;
+        const cfg = payload.config || {};
+        if (Array.isArray(payload.leagues)) {
+          populateLeagueSelect(payload.leagues, cfg.league || payload.defaultLeague);
+        } else if (cfg.league) {
+          populateLeagueSelect([], cfg.league);
+        }
+        if (cfg.accountName && document.activeElement !== ttAccountInput) ttAccountInput.value = cfg.accountName;
+        if (cfg.tabName && document.activeElement !== ttTabNameInput) ttTabNameInput.value = cfg.tabName;
+        const snap = payload.snapshot;
+        if (!snap || !snap.summary) {
+          ttSummary.textContent = "No tablet snapshot yet. Enter Account#1234 + public unpriced tab name and click Refresh Tab.";
+          return;
+        }
+        const s = snap.summary;
+        const counts = s.countsByAction || {};
+        const parts = [`${s.totalTablets} tablets (~${s.totalEstimatedDiv} div)`];
+        if (counts.SELL) parts.push(`${counts.SELL} SELL`);
+        if (counts.ALCH) parts.push(`${counts.ALCH} ALCH`);
+        if (counts.AUG) parts.push(`${counts.AUG} AUG`);
+        if (counts.REGAL) parts.push(`${counts.REGAL} REGAL`);
+        if (counts.EXALT) parts.push(`${counts.EXALT} EXALT`);
+        if (s.reforgeTriplesCount) parts.push(`${s.reforgeTriplesCount}× 3→1`);
+        else if (s.reforgeLeftoverCount) parts.push(`${s.reforgeLeftoverCount} 3→1?`);
+        const warn = snap.truncatedAt100 ? " · ⚠ truncated at 100" : "";
+        ttSummary.textContent = parts.join(" · ") + warn;
+      }
+
+      async function loadTabletTabStatus() {
+        try {
+          const res = await apiFetch("/api/stash/tablets");
+          if (!res.ok) return;
+          const data = await res.json();
+          renderTabletTabPanel(data);
+        } catch {}
+      }
+
+      if (ttRefreshBtn) {
+        ttRefreshBtn.addEventListener("click", async () => {
+          const accountName = ttAccountInput.value.trim();
+          const tabName = ttTabNameInput.value.trim() || "Tablets";
+          const league = ttLeagueSelect.value.trim() || "Conquerors of Wraeclast";
+          if (!accountName) {
+            ttSummary.textContent = "Enter your PoE 2 Account#1234 first.";
+            return;
+          }
+          ttRefreshBtn.disabled = true;
+          ttRefreshBtn.textContent = "Scanning…";
+          ttSummary.textContent = `Scanning "${tabName}" in ${league} via Trade2…`;
+          try {
+            const res = await apiFetch("/api/stash/tablets/refresh", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ accountName, tabName, league }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              ttSummary.textContent = data.error || `Refresh failed (HTTP ${res.status})`;
+              return;
+            }
+            renderTabletTabPanel(data);
+          } catch (err) {
+            ttSummary.textContent = err instanceof Error ? err.message : String(err);
+          } finally {
+            ttRefreshBtn.disabled = false;
+            ttRefreshBtn.textContent = "Refresh Tab";
+          }
+        });
       }
 
       function renderAiVerdict(verdict) {
@@ -1515,6 +1637,7 @@
           pendingLogPayload = null;
           renderTracker(payload.tracker, payload.clientLogPath);
           renderStash(payload.stash);
+          if (payload.tabletTab) renderTabletTabPanel(payload.tabletTab);
           if (payload.lastAiAdvice) renderAiVerdict(payload.lastAiAdvice);
           if (payload.lastInspection) {
             const incomingId = payload.lastInspection.inspectionId;
@@ -1666,6 +1789,11 @@
           if (!payload) return;
           renderStash(payload);
         });
+        eventSource.addEventListener("tablet_tab", (ev) => {
+          const payload = safeParse(ev.data);
+          if (!payload) return;
+          renderTabletTabPanel(payload);
+        });
         eventSource.addEventListener("error", () => { connDot.className = "dot err"; });
       }
 
@@ -1685,6 +1813,7 @@
       });
 
       refreshStatus();
+      loadTabletTabStatus();
       connectSse();
     })();
   </script>

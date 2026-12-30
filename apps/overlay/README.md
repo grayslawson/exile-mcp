@@ -68,13 +68,28 @@ GeForce NOW runs PoE 2 in a cloud VM, so a local clipboard watcher and `Client.t
 3. Open `<tunnel-url>/?token=<token>` once in the Steam Overlay browser and pin it. The page passes the token on its API and event calls.
 4. In game: `Ctrl+C` on an item, `Shift+Tab`, `Ctrl+V` in the page. It inspects automatically, with no button click.
 
+## GeForce NOW Tablet Tab Price & Triage Overlay
+
+Drop Precursor Tablets into a **public, unpriced premium stash tab** (12×12 or 24×24 quad) inside PoE 2 on GeForce NOW. `exile-mcp` reads the tab directly from GGG's official Trade2 API (or optional OAuth Stash API) with exact `(x, y)` coordinates — no local `Client.txt`, no remote file access, and no OCR needed.
+
+1. Open the main HUD (`http://127.0.0.1:4320/`), enter your `AccountName#1234`, tab name, and pick the league from the live dropdown in **Tablet Tab Overlay (GFN-ready)**, then click **Refresh Tab**.
+2. Open the transparent click-through grid at **`http://127.0.0.1:4320/tablet-grid`** (or launch via the Tauri desktop app / `python apps/overlay/launch-overlay.py --tablet-grid`).
+3. Hotkeys (with conflict fallback chains + env overrides `EXILE_MCP_TABLET_GRID_HOTKEY` / `EXILE_MCP_TABLET_CALIBRATE_HOTKEY`):
+   - `Ctrl+Shift+T` (fallback: `Alt+Shift+T`) — show / hide the Tablet Grid overlay
+   - `Ctrl+Shift+G` (fallback: `Alt+Shift+G`) — toggle interactive / calibration mode over GeForce NOW or PoE 2
+4. AI agents can read the latest evaluated snapshot anytime via the MCP resource **`exile-mcp://overlay/tablet-tab`**.
+
+*Note on GeForce NOW VM limits:* Nvidia isolates the remote VM filesystem and blocks File Explorer / `Client.txt` tailing (and `Alt+Tab` stays local). Only clipboard text (`Ctrl+C` → `Shift+Tab` Steam Overlay → `Ctrl+V`) and official GGG APIs (Trade2 public tabs / OAuth stash API / cloud loot filters) work inside GeForce NOW.
+
 ## Hotkeys & Controls
 
 | Shortcut | Action |
 |---|---|
 | `Ctrl+C` / `Ctrl+Alt+C` (in PoE 2) | Copies item tooltip; the Windows launcher forwards it automatically to `127.0.0.1:4320/api/inspect` |
 | `Ctrl+V` (in browser HUD) | Inspects pasted item immediately |
-| `Ctrl+Shift+O` (Windows launcher) | Show / hide the overlay window |
+| `Ctrl+Shift+O` (fallback: `Alt+Shift+O`, Windows launcher) | Show / hide the overlay window |
+| `Ctrl+Shift+T` (fallback: `Alt+Shift+T`) | Show / hide the Tablet Tab Grid overlay |
+| `Ctrl+Shift+G` (fallback: `Alt+Shift+G`) | Toggle interactive / calibration mode on the Tablet Grid |
 | `` ` `` (backtick, when HUD focused) or `—` button | Collapse / expand the HUD to a compact zone/level bar |
 
 ## Environment Variables & Integration
@@ -88,7 +103,13 @@ GeForce NOW runs PoE 2 in a cloud VM, so a local clipboard watcher and `Client.t
 ### Local HTTP Endpoints (`127.0.0.1:4320`)
 
 - `GET /` — Serves `apps/overlay/index.html`
-- `GET /api/status` — Returns current `Client.txt` zone/level/death state, tailer path, loaded PoB2 build, and local build list
-- `GET /events` — Server-Sent Events (`state`, `log`, `inspect`, `build`)
-- `POST /api/inspect` (and `POST /api/compare`) — Body `{ rawText, targets?, slot?, liveComps?, buildPath? }` (64 KB cap); returns parsed item (`parsePoe2Item`), prefix/suffix slot counts, offline price estimate (`pricePoe2Item`), optional `adviseMidCraft` next craft step, and optional PoB2 item-swap delta
+- `GET /tablet-grid` — Serves `apps/overlay/tablet-grid.html` (transparent `%vh`-scaled 12×12 / 24×24 grid)
+- `GET /api/leagues` — Returns live PoE 2 leagues from Trade2 `/api/trade2/data/leagues` (24h cached)
+- `GET /api/stash/tablets` — Returns tablet tab config, latest evaluated snapshot, and available leagues
+- `POST /api/stash/tablets/config` — Persists tab settings and calibration (strips any secrets)
+- `POST /api/stash/tablets/refresh` — Fetches the public unpriced tab (or OAuth tab) and re-evaluates all tablets
+- `POST /api/stash/tablets/evaluate` — Evaluates a supplied `cells` batch and persists the snapshot
+- `GET /api/status` — Returns current `Client.txt` zone/level/death state, tailer path, GFN capability summary (in `gfn` mode), loaded PoB2 build, and local build list
+- `GET /events` — Server-Sent Events (`state`, `log`, `inspect`, `inspect_patch`, `build`, `tablet_tab`)
+- `POST /api/inspect` (and `POST /api/compare`) — Body `{ rawText, targets?, slot?, liveComps?, buildPath?, progressive? }` (64 KB cap); returns parsed item (`parsePoe2Item`), prefix/suffix slot counts, offline price estimate (`pricePoe2Item`), optional `adviseMidCraft` next craft step, and optional PoB2 item-swap delta
 - `POST /api/build` — Body `{ buildPath }`; loads or clears a local PoB2 `.xml` build for swap comparison
