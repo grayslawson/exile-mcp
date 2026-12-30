@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nuke Zone Abyss Field Manual (Doryani 8-Mod &amp; Ulaman) — PoE 2 1.0.1</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0.1) Nuke Zone Abyss field manual adapted from Fubgun: 100% more Effectiveness, Doryani 8-mod Corrupted scaling, Ulaman + Agitation + Armaments of Evil, Transcendental Incitement trap warning, interactive evaluator, and verified 0-FP regexes." />
+  <link rel="canonical" href="https://exilemcp.com/farming/nuke-zone-abyss/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="Nuke Zone Abyss Field Manual (Doryani 8-Mod &amp; Ulaman) — PoE 2 1.0.1" />
+  <meta property="og:description" content="Fubgun's Strat #2 for Nuke Zone farming in PoE 2 1.0.1: Doryani 8-mod vs Jado explanation, Ulaman + Lord of the Pit Agitation + max-socket T5 rares, interactive ×2 calculator, tablet roll evaluator, and verified regexes." />
+  <meta property="og:url" content="https://exilemcp.com/farming/nuke-zone-abyss/" />
+  <meta property="og:image" content="https://exilemcp.com/og-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Nuke Zone Abyss Field Manual (Doryani 8-Mod &amp; Ulaman) — PoE 2 1.0.1" />
+  <meta name="twitter:description" content="PoE 2 1.0.1 Nuke Zone Abyss guide with Doryani × Nuke Zone × Agitation calculator, tablet roll evaluator, and verified 0-FP regexes." />
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "Nuke Zone Abyss Field Manual (Doryani 8-Mod & Ulaman) — PoE 2 1.0.1",
+    "description": "Path of Exile 2 (1.0.1) Nuke Zone Abyss field manual adapted from Fubgun's breakdown: Doryani 8-mod Corrupted scaling, Ulaman + Lord of the Pit Agitation + Armaments of Evil Sockets, why Jado fails to scale +1 Random Modifier, Transcendental Incitement warning, and verified 0-FP stash regexes.",
+    "url": "https://exilemcp.com/farming/nuke-zone-abyss/",
+    "image": "https://exilemcp.com/og-card.png",
+    "dateModified": "2026-12-30",
+    "author": { "@type": "Organization", "name": "exile-mcp" },
+    "publisher": { "@type": "Organization", "name": "exile-mcp", "url": "https://exilemcp.com/" }
+  }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --abyss-ink: #080c0f;
+      --pelagic-deep: #0d1419;
+      --slate-hull: #111a20;
+      --slate-raised: #17232c;
+      --fjord-edge: #22343d;
+      --fjord-bright: #334e5a;
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --teal: #4cc2b3;
+      --teal-bright: #8ce5d9;
+      --teal-dim: rgba(76, 194, 179, 0.13);
+      --jade: #58d6a3;
+      --jade-bright: #95ecc8;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --ember: #e87259;
+      --ember-dim: rgba(232, 114, 89, 0.15);
+      --amethyst: #a98bff;
+      --amethyst-dim: rgba(169, 139, 255, 0.14);
+      --parchment: #eef3f0;
+      --muted: #95a8a7;
+      --dim: #6b7f7e;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--abyss-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      color-scheme: dark;
+    }
+    body {
+      margin: 0;
+      padding-bottom: 4rem;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 85% 45% at 16% -8%, rgba(88, 214, 163, 0.12), transparent 62%),
+        radial-gradient(ellipse 70% 45% at 88% 12%, rgba(214, 173, 96, 0.08), transparent 60%),
+        var(--abyss-ink);
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffe7b3; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--jade-bright);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* Sub-topbar */
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 12, 15, 0.9);
+      border-bottom: 1px solid var(--fjord-edge);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.68rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-links::-webkit-scrollbar { display: none; }
+    .nav-links a {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 0.3rem 0.6rem;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .nav-links a:hover { color: var(--jade-bright); background: rgba(88, 214, 163, 0.1); }
+
+    /* Layout */
+    .wrap { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    .hero { padding: 3.1rem 0 2rem; border-bottom: 1px solid var(--fjord-edge); }
+    .eyebrow-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; align-items: center; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.26rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-hull);
+      color: var(--parchment);
+      letter-spacing: 0.02em;
+    }
+    .badge-gold { border-color: rgba(214, 173, 96, 0.45); background: var(--gold-dim); color: var(--gold-bright); }
+    .badge-teal { border-color: rgba(76, 194, 179, 0.45); background: var(--teal-dim); color: var(--teal-bright); }
+    .badge-jade { border-color: rgba(88, 214, 163, 0.45); background: var(--jade-dim); color: var(--jade-bright); }
+    .badge-ember { border-color: rgba(232, 114, 89, 0.45); background: var(--ember-dim); color: #ffb3a1; }
+    .badge-amethyst { border-color: rgba(169, 139, 255, 0.45); background: var(--amethyst-dim); color: #d3c2ff; }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 4.1vw, 3.1rem);
+      line-height: 1.12;
+      margin: 0 0 0.85rem;
+      letter-spacing: 0.02em;
+      color: #f4f7f5;
+    }
+    .hero-lead {
+      font-size: 1.05rem;
+      color: var(--muted);
+      max-width: 78ch;
+      margin: 0 0 1.4rem;
+    }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-bottom: 1.8rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.58rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-raised);
+      color: var(--parchment);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: var(--jade); color: #eafff5; }
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(88, 214, 163, 0.28), rgba(88, 214, 163, 0.13));
+      border-color: rgba(88, 214, 163, 0.65);
+      color: var(--jade-bright);
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, rgba(88, 214, 163, 0.4), rgba(88, 214, 163, 0.2)); }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.85rem;
+    }
+    .kpi {
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+    }
+    .kpi .k-label { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi .k-val { font-family: var(--font-display); font-size: 1.4rem; font-weight: 700; color: var(--jade-bright); margin: 0.25rem 0 0.2rem; }
+    .kpi .k-sub { font-size: 0.78rem; color: var(--dim); }
+
+    section.sec { padding: 2.5rem 0; border-bottom: 1px solid rgba(34, 52, 61, 0.78); }
+    .sec-head { margin-bottom: 1.35rem; }
+    .sec-kicker { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--jade-bright); margin-bottom: 0.35rem; }
+    h2 { font-family: var(--font-display); font-size: clamp(1.4rem, 2.5vw, 1.95rem); margin: 0 0 0.45rem; color: #f2f7f4; }
+    .sec-sub { color: var(--muted); max-width: 78ch; margin: 0; font-size: 0.96rem; }
+    h3 { font-family: var(--font-display); font-size: 1.08rem; margin: 0 0 0.55rem; color: var(--gold-bright); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+    .panel {
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1.2rem 1.3rem;
+    }
+    .panel ul { margin: 0.4rem 0 0; padding-left: 1.15rem; }
+    .panel li { margin-bottom: 0.42rem; font-size: 0.92rem; color: #dfe8e5; }
+    .panel p { margin: 0.35rem 0; font-size: 0.92rem; color: #d6e2df; }
+
+    .callout {
+      border-radius: var(--radius);
+      padding: 1rem 1.2rem;
+      border: 1px solid var(--fjord-bright);
+      background: var(--pelagic-deep);
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+    .callout-warn {
+      border-color: rgba(232, 114, 89, 0.55);
+      background: linear-gradient(180deg, rgba(232, 114, 89, 0.11), rgba(13, 20, 25, 0.95));
+    }
+    .callout-jade {
+      border-color: rgba(88, 214, 163, 0.45);
+      background: linear-gradient(180deg, rgba(88, 214, 163, 0.08), rgba(13, 20, 25, 0.95));
+    }
+    .callout-gold {
+      border-color: rgba(214, 173, 96, 0.45);
+      background: linear-gradient(180deg, rgba(214, 173, 96, 0.09), rgba(13, 20, 25, 0.95));
+    }
+    .callout strong { color: #f6f1e4; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--fjord-edge); border-radius: var(--radius); background: var(--slate-hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min-width: 640px; }
+    th, td { text-align: left; padding: 0.7rem 0.9rem; border-bottom: 1px solid rgba(34, 52, 61, 0.75); vertical-align: top; }
+    th { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: rgba(13, 20, 25, 0.85); }
+    tr:last-child td { border-bottom: none; }
+
+    .tier {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 0.14rem 0.45rem;
+      border-radius: 4px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .tier-s { background: var(--jade-dim); color: var(--jade-bright); border: 1px solid rgba(88, 214, 163, 0.45); }
+    .tier-a { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.45); }
+    .tier-b { background: var(--slate-raised); color: var(--muted); border: 1px solid var(--fjord-bright); }
+    .tier-x { background: var(--ember-dim); color: #ffb3a1; border: 1px solid rgba(232, 114, 89, 0.5); }
+
+    /* Interactive Calculator */
+    .calc-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.1rem; }
+    @media (max-width: 860px) { .calc-grid { grid-template-columns: 1fr; } }
+    .slider-row { margin-bottom: 0.85rem; }
+    .slider-head { display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 0.28rem; gap: 0.5rem; }
+    .slider-head span.val { font-family: var(--font-mono); color: var(--jade-bright); font-weight: 600; white-space: nowrap; }
+    input[type="range"] { width: 100%; accent-color: var(--jade); cursor: pointer; }
+    select, input[type="number"] {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-bright);
+      color: var(--parchment);
+      border-radius: 6px;
+      padding: 0.42rem 0.65rem;
+      font-family: var(--font-body);
+      font-size: 0.86rem;
+      max-width: 100%;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-size: 0.85rem;
+      color: #dfe8e5;
+      margin: 0.6rem 0;
+      cursor: pointer;
+    }
+    .toggle-row input { accent-color: var(--jade); width: 16px; height: 16px; cursor: pointer; }
+    .stat-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.65rem; margin: 0.8rem 0; }
+    @media (max-width: 480px) { .stat-tiles { grid-template-columns: 1fr; } }
+    .stat-tile {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.72rem 0.85rem;
+    }
+    .stat-tile .st-k { font-family: var(--font-mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .stat-tile .st-v { font-family: var(--font-mono); font-size: 1.25rem; font-weight: 700; color: var(--jade-bright); margin-top: 0.15rem; }
+    .stat-tile .st-s { font-size: 0.75rem; color: var(--dim); }
+    .bar-track { height: 10px; border-radius: 999px; background: var(--pelagic-deep); border: 1px solid var(--fjord-edge); overflow: hidden; margin-top: 0.25rem; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease, background 0.2s ease; }
+
+    /* Roll Evaluator chips */
+    .chip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.55rem; margin-top: 0.75rem; }
+    .mod-chip {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      padding: 0.62rem 0.78rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--fjord-edge);
+      background: var(--pelagic-deep);
+      cursor: pointer;
+      font-size: 0.83rem;
+      color: #dfe8e5;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .mod-chip input { margin-top: 0.2rem; accent-color: var(--jade); cursor: pointer; flex: none; }
+    .mod-chip.active { border-color: rgba(88, 214, 163, 0.55); background: rgba(88, 214, 163, 0.08); }
+    .mod-chip.trap.active { border-color: rgba(232, 114, 89, 0.7); background: rgba(232, 114, 89, 0.12); }
+
+    /* Regex & Links */
+    .regex-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: #06090c;
+      border: 1px solid var(--fjord-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.6rem 0.85rem;
+      margin-top: 0.45rem;
+      overflow-x: auto;
+    }
+    .regex-str { font-family: var(--font-mono); font-size: 0.82rem; color: var(--gold-bright); white-space: nowrap; }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.3rem 0.65rem;
+      border-radius: 6px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-raised);
+      color: var(--parchment);
+      cursor: pointer;
+      white-space: nowrap;
+      flex: none;
+    }
+    .copy-btn:hover { border-color: var(--jade); color: var(--jade-bright); }
+    .copy-btn.copied { border-color: var(--jade); color: var(--jade-bright); background: var(--jade-dim); }
+
+    /* Checklist */
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      padding: 0.65rem 0.8rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--fjord-edge);
+      background: var(--pelagic-deep);
+      margin-bottom: 0.5rem;
+      cursor: pointer;
+    }
+    .check-item input { margin-top: 0.22rem; accent-color: var(--jade); width: 16px; height: 16px; cursor: pointer; flex: none; }
+    .check-item.done { border-color: rgba(88, 214, 163, 0.35); background: rgba(88, 214, 163, 0.06); }
+    .check-item.done span { text-decoration: line-through; color: var(--dim); }
+
+    .order-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; margin-top: 1rem; }
+    .order-card {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .order-num { font-family: var(--font-mono); font-size: 0.7rem; color: var(--jade-bright); text-transform: uppercase; letter-spacing: 0.06em; }
+    .order-card strong { display: block; margin: 0.2rem 0 0.3rem; font-size: 0.95rem; color: #f6efe2; }
+    .order-card p { margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+    .cross-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.85rem; }
+    .cross-card {
+      display: block;
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .cross-card:hover { border-color: var(--jade); transform: translateY(-1px); }
+    .cross-card .tag { font-family: var(--font-mono); font-size: 0.68rem; color: var(--jade-bright); text-transform: uppercase; letter-spacing: 0.06em; }
+    .cross-card strong { display: block; color: #f6efe2; margin: 0.25rem 0; font-size: 0.95rem; }
+    .cross-card span { font-size: 0.82rem; color: var(--muted); }
+    footer { padding-top: 2rem; font-size: 0.82rem; color: var(--dim); }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp" />
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+          <polygon points="14,2 26,14 14,26 2,14" fill="none" stroke="#58d6a3" stroke-width="2" />
+          <polygon points="14,7 21,14 14,21 7,14" fill="rgba(88,214,163,0.25)" stroke="#d6ad60" stroke-width="1.4" />
+          <circle cx="14" cy="14" r="2.2" fill="#95ecc8" />
+        </svg>
+        <span>Nuke Zone Abyss</span>
+      </div>
+      <nav class="nav-links" aria-label="Guide sections">
+        <a href="#when">When to Run</a>
+        <a href="#calculator">Doryani × Ulaman Calc</a>
+        <a href="#tablets">Tablets &amp; Evaluator</a>
+        <a href="#atlas">Atlas &amp; Doryani</a>
+        <a href="#tools">Regex &amp; Checklist</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="eyebrow-row">
+        <span class="badge badge-jade">Patch 1.0.1 · Conquerors of Wraeclast</span>
+        <span class="badge badge-gold">Fubgun's Strat #2</span>
+        <span class="badge badge-amethyst">Source: Fubgun (2026-12-30)</span>
+        <span class="badge badge-ember">[Community estimate]</span>
+      </div>
+      <h1>Nuke Zone Abyss Field Manual<br />Doryani 8-Mod &amp; Ulaman Agitation</h1>
+      <p class="hero-lead">
+        Fubgun’s <strong>Strat #2</strong> for Patch 1.0.1’s permanent <strong><code>100% more Effectiveness</code></strong> Nuke Zone.
+        Built for players who love Abyssal Depths and max-socket Tier 5 Abyssal rares inside Cleansed maps — powered by <strong>Doryani’s 8-mod Corrupted scaling</strong>, <strong><code>Ulaman</code></strong>, <strong><code>Lord of the Pit: Agitation</code></strong>, and <strong><code>Armaments of Evil: Sockets</code></strong>.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://www.youtube.com/watch?v=uDnH7tmRPMw" target="_blank" rel="noopener noreferrer">Watch Fubgun Video (9:33) →</a>
+        <a class="btn" href="/farming/nuke-zone-expedition/">Compare: Nuke Zone Expedition (#1 Pick)</a>
+        <a class="btn" href="/farming/abyss-farming/">Standard Abyss Manual</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="k-label">Creator-Reported Yield</div>
+          <div class="k-val">~3–4+ raw div/map</div>
+          <div class="k-sub">[Community estimate] Even from normal Cleansed monsters</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Core Zone Multiplier</div>
+          <div class="k-val">100% MORE Eff</div>
+          <div class="k-sub">Doubles Waystone, Tablet, Atlas &amp; Agitation Eff!</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Atlas Master</div>
+          <div class="k-val">Doryani (8-Mod)</div>
+          <div class="k-sub">Beats Jado (+1 Random Mod doesn't scale)</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Character Item Rarity</div>
+          <div class="k-val">100% – 150%</div>
+          <div class="k-sub">At least 100% IIR; push 150% if build stays safe</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 01. When to Use & Shared Mechanics -->
+    <section class="sec" id="when">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 01 · Strategic Fit &amp; Fast Travel</div>
+        <h2>When to Pick Abyss Over Expedition (+ Nuke Zone Access)</h2>
+        <p class="sec-sub">
+          Honest trade-off: Abyss <strong>burns through your ~100+ finite Nuke Zone maps faster</strong> than <a href="/farming/nuke-zone-expedition/">Nuke Zone Expedition</a> (~7–8 raw div/map <code>[Community estimate]</code>). Run this when you genuinely enjoy Abyss pacing, chasing <strong>Abyssal Depths</strong>, and looting max-socket T5 Abyssal rares in Cleansed zones.
+        </p>
+      </div>
+
+      <div class="order-steps">
+        <div class="order-card">
+          <div class="order-num">Step 1 · Scroll NW</div>
+          <strong>Ziggurat Refuge → Arbiter → Top-Left</strong>
+          <p>Start from Ziggurat Refuge, scroll to the <strong>Arbiter of Ash</strong>, and pan northwest (top-left). Your 100+ map Nuke Zone is auto-revealed.</p>
+        </div>
+        <div class="order-card">
+          <div class="order-num">Step 2 · Castle Hop</div>
+          <strong>Teleport to Castle-Adjacent Node</strong>
+          <p>Click revealed <strong>Faction Castles</strong> beside the Nuke Zone, teleport to a castle-adjacent map (e.g., <code>Garukhan Hold</code>), and clear 1 connecting map.</p>
+        </div>
+        <div class="order-card">
+          <div class="order-num">Step 3 · Cleanse</div>
+          <strong>Clear a Corrupted Nexus Inside</strong>
+          <p>Cleansed Nuke Zone maps <strong>KEEP</strong> <code>Monsters have 100% more Effectiveness</code> while adding <strong>+21 Cleansed packs</strong>, <strong>+1 Monster Level</strong>, and <strong>Fracturing Orbs</strong>.</p>
+        </div>
+        <div class="order-card">
+          <div class="order-num">Step 4 · Finite Map Rule</div>
+          <strong>Wait Until Build Is Geared</strong>
+          <p>The Nuke Zone never expires during the league. 8-mod Corrupted + <code>100% more Effectiveness</code> + Agitation will shred undergeared builds.</p>
+        </div>
+      </div>
+
+      <div class="callout callout-warn" data-freshness-allow>
+        <strong>1.0.1 Compliance Check:</strong> Streamlined <strong>75-pt Core Atlas</strong> (Acts 1–6 only; no Early Access Interludes). Removed items such as <em>Omen of Chaotic Rarity</em>, <em>Omen of Chaotic Quantity</em>, <em>Omen of Chaotic Monsters</em>, <em>Omen of Chaotic Effectiveness</em>, <em>Orb of Alteration</em>, <em>Orb of Scouring</em>, and the <em>Crafting Bench</em> do not exist in 1.0.1.
+      </div>
+    </section>
+
+    <!-- 02. Interactive Doryani 8-Mod × Nuke Zone × Ulaman Agitation Calculator -->
+    <section class="sec" id="calculator">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 02 · Interactive Scaling Simulator</div>
+        <h2>Doryani 8-Mod × Nuke Zone × Ulaman Agitation Calculator</h2>
+        <p class="sec-sub">
+          See how <strong><code>Monsters have 100% more Effectiveness</code></strong> multiplies your Doryani Explicit Mod bonus, Waystone, Tablets, Atlas, and <strong><code>Lord of the Pit: Agitation</code></strong> (<code>+10%</code> per closed Pit, up to <code>+100%</code>) — and watch Abyssal Toughness skyrocket.
+        </p>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel">
+          <h3>Dial In Your Abyss Map</h3>
+
+          <div style="margin-bottom:0.9rem;">
+            <label for="abyssMaster" style="display:block;font-size:0.82rem;color:var(--muted);margin-bottom:0.3rem;">Atlas Master Comparison</label>
+            <select id="abyssMaster" onchange="updateAbyssCalc()" style="width:100%;">
+              <option value="doryani">Doryani (Recommended — 3% Eff / 10% Mod / 12% IIR per Explicit Mod)</option>
+              <option value="jado">Jado (Partial Translations avg +20% — does NOT scale +1 Random Mod!)</option>
+            </select>
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head"><span>Waystone Explicit Modifiers (4–8)</span><span class="val" id="vMods">8 mods</span></div>
+            <input type="range" id="expMods" min="4" max="8" value="8" oninput="updateAbyssCalc()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>Waystone Increased Effectiveness (%)</span><span class="val" id="vWsEff">41%</span></div>
+            <input type="range" id="wsEff" min="0" max="75" value="41" oninput="updateAbyssCalc()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>Abyss Tablets Combined Effectiveness (%)</span><span class="val" id="vTabEff">22%</span></div>
+            <input type="range" id="tabEff" min="0" max="36" value="22" oninput="updateAbyssCalc()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>Core Atlas + Biome Masteries Eff (%)</span><span class="val" id="vAtlasEff">35%</span></div>
+            <input type="range" id="atlasEff" min="0" max="60" value="35" oninput="updateAbyssCalc()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>Closed Abyss Pits (Agitation: +10% each, max 10)</span><span class="val" id="vPits">6 pits</span></div>
+            <input type="range" id="closedPits" min="0" max="10" value="6" oninput="updateAbyssCalc()" />
+          </div>
+
+          <label class="toggle-row">
+            <input type="checkbox" id="cleansedToggle" checked onchange="updateAbyssCalc()" />
+            <span>Cleansed Nuke Zone active (<strong>+21 packs</strong>, <strong>+1 Monster Level</strong>, Fracturing Orbs)</span>
+          </label>
+        </div>
+
+        <div class="panel">
+          <h3>Live Zone &amp; Abyssal Monster Scaling</h3>
+          <p style="font-size:0.8rem;color:var(--dim);margin-top:0;">
+            <code>1% Effectiveness = +2% more Toughness, +1% more XP, +1% more Item Qty</code>. Permanent Nuke Zone doubles all base <code>increased Effectiveness</code>.
+          </p>
+
+          <div class="stat-tiles">
+            <div class="stat-tile">
+              <div class="st-k">Zone Monster Eff (×2)</div>
+              <div class="st-v" id="outZoneEff">0%</div>
+              <div class="st-s" id="outZoneBreak">—</div>
+            </div>
+            <div class="stat-tile" style="border-color:rgba(88,214,163,0.45);">
+              <div class="st-k">Abyssal Monster Eff (×2)</div>
+              <div class="st-v" id="outAbyssEff" style="color:var(--gold-bright);">0%</div>
+              <div class="st-s" id="outAgitationSub">Includes +60% Agitation × 2</div>
+            </div>
+            <div class="stat-tile">
+              <div class="st-k">Abyssal Toughness</div>
+              <div class="st-v" id="outTough" style="color:#ffb3a1;">+0%</div>
+              <div class="st-s">+2% more Toughness per 1% Eff</div>
+            </div>
+            <div class="stat-tile">
+              <div class="st-k">Doryani Mod Bonus</div>
+              <div class="st-v" id="outDoryani" style="color:var(--teal-bright);">—</div>
+              <div class="st-s" id="outDoryaniSub">Eff / Monster Mod / Item Rarity</div>
+            </div>
+          </div>
+
+          <div style="margin:0.85rem 0;">
+            <div class="slider-head"><span>Abyssal Toughness Danger Meter</span><span class="val" id="dangerLabel">—</span></div>
+            <div class="bar-track"><div class="bar-fill" id="dangerBar" style="width:50%;background:var(--gold);"></div></div>
+          </div>
+
+          <div class="callout callout-jade" id="masterCallout" style="margin-top:0.85rem;margin-bottom:0;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03. 3-Tablet Setup & Interactive Roll Evaluator -->
+    <section class="sec" id="tablets">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 03 · Abyss Precursor Tablets</div>
+        <h2>3-Tablet Setup &amp; Interactive Roll Evaluator</h2>
+        <p class="sec-sub">
+          Skip the bait suffix. Run <strong>2× Effectiveness + Monster Rarity + <code>+1 additional Random Modifier</code></strong> tablets paired with <strong>1× Chase <code>4 additional Abysses</code></strong> tablet.
+        </p>
+      </div>
+
+      <div class="callout callout-warn">
+        <strong>TRAP WARNING — Skip <code>Transcendental Incitement</code>!</strong>
+        Fubgun explicitly tested <code>Transcendental Incitement</code> (<em>“Abysses have 100% increased Difficulty and Reward”</em> + Abyssal Depths chance) and <strong>rejected it</strong> as strictly worse than raw <code>Effectiveness</code> + <code>+1 additional Random Modifier</code> + <code>Monster Rarity</code>. Don’t waste a tablet slot on it!
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.4rem;">
+            <h3 style="margin:0;">2× Core Abyss Tablets</h3>
+            <span class="tier tier-s">SLOTS 1 &amp; 2</span>
+          </div>
+          <ul>
+            <li><strong>Prefix 1:</strong> <code>Monsters have (10-12)% increased Effectiveness</code></li>
+            <li><strong>Prefix 2:</strong> <code>Map has (15-26)% increased Monster Rarity</code></li>
+            <li><strong>Suffix:</strong> <code>Map has 1 additional Random Modifier</code> (feeds Doryani’s per-Explicit-Mod scaling!)</li>
+            <li><strong>Bonus if rolled:</strong> <code>additional Abyss</code> or <code>Essences</code>.</li>
+          </ul>
+        </div>
+
+        <div class="panel" style="border-color:rgba(88,214,163,0.45);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.4rem;">
+            <h3 style="margin:0;">1× Chase Abyss Tablet</h3>
+            <span class="tier tier-a">SLOT 3 CHASE</span>
+          </div>
+          <ul>
+            <li><strong>Chase Suffix:</strong> <code>Map has (25-35)% increased chance to contain 4 additional Abysses</code></li>
+            <li><strong>Best companion lines:</strong> <code>Magic Monsters</code>, <code>Monster Rarity</code>, or <code>Monsters have (10-12)% increased Effectiveness</code>.</li>
+            <li>Stacking extra Abysses lets you push <code>Lord of the Pit: Agitation</code> up to 10 closed pits inside a single Nuke Zone map.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:1.1rem;">
+        <h3>Interactive Abyss Tablet Roll Evaluator</h3>
+        <p style="font-size:0.86rem;color:var(--muted);margin-top:0;">Toggle the modifiers on a tablet you’re considering buying or rolling to get an instant slot verdict:</p>
+        <div class="chip-grid" id="evalGrid">
+          <label class="mod-chip"><input type="checkbox" value="eff" onchange="evaluateTablet()" /><span><strong>Monsters have (10-12)% increased Effectiveness</strong><br /><span style="color:var(--dim);font-size:0.76rem;">Doubled by Nuke Zone (Core Prefix)</span></span></label>
+          <label class="mod-chip"><input type="checkbox" value="rar" onchange="evaluateTablet()" /><span><strong>Map has (15-26)% increased Monster Rarity</strong><br /><span style="color:var(--dim);font-size:0.76rem;">Scales rare drops (Core Prefix)</span></span></label>
+          <label class="mod-chip"><input type="checkbox" value="plus1" onchange="evaluateTablet()" /><span><strong>Map has 1 additional Random Modifier</strong><br /><span style="color:var(--dim);font-size:0.76rem;">Feeds Doryani (Core Suffix)</span></span></label>
+          <label class="mod-chip"><input type="checkbox" value="four" onchange="evaluateTablet()" /><span><strong>(25-35)% chance for 4 additional Abysses</strong><br /><span style="color:var(--dim);font-size:0.76rem;">Chase Slot 3 Suffix</span></span></label>
+          <label class="mod-chip"><input type="checkbox" value="bonus" onchange="evaluateTablet()" /><span><strong>Additional Abyss / Magic Monsters / Essences</strong><br /><span style="color:var(--dim);font-size:0.76rem;">Helpful Density Bonus</span></span></label>
+          <label class="mod-chip trap"><input type="checkbox" value="trap" onchange="evaluateTablet()" /><span><strong style="color:#ffb3a1;">Transcendental Incitement</strong><br /><span style="color:var(--dim);font-size:0.76rem;">100% inc. Difficulty &amp; Reward (TRAP)</span></span></label>
+        </div>
+        <div class="callout callout-gold" id="evalVerdict" style="margin-top:0.9rem;margin-bottom:0;"></div>
+      </div>
+    </section>
+
+    <!-- 04. Atlas Trees & Why Doryani Beats Jado -->
+    <section class="sec" id="atlas">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 04 · Atlas Trees &amp; Master Deep Dive</div>
+        <h2>75-pt Core Atlas, Exact 3 Abyss Nodes &amp; Why Doryani Beats Jado</h2>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Core Atlas Tree (75 Points)</h3>
+          <ul>
+            <li><strong><code>The Journey Ahead: Effectiveness</code> (Option 2):</strong> <code>25% increased Effectiveness of Monsters in your Maps</code> (doubled to <code>+50%</code> in Nuke Zone).</li>
+            <li><strong><code>Nemesis Rising: Additional Rare Monster</code> (Option 3):</strong> <code>Rare Monster Packs in your Maps have a 75% increased chance to have an Additional Rare Monster</code>.</li>
+            <li><strong>Biome Masteries:</strong> Stack Effectiveness masteries across your biome slots (e.g., <code>Desert Mastery: Effectiveness</code> Option 3: <code>10% increased Effectiveness</code>).</li>
+          </ul>
+        </div>
+
+        <div class="panel" style="border-color:rgba(88,214,163,0.45);">
+          <h3>Abyss Atlas Tree (Exact 3 Selectable Nodes)</h3>
+          <ul>
+            <li><strong>1. <code>Balance of Power: Ulaman</code> (Option 3)</strong> — Ulaman specialization for Abyssal encounters.</li>
+            <li><strong>2. <code>Lord of the Pit: Agitation</code> (Option 2):</strong> <code>Abyssal Monsters have 10% increased Effectiveness for each closed Pit, up to 100%</code> (up to <strong>+200%</strong> effective in Nuke Zone!).</li>
+            <li><strong>3. <code>Armaments of Evil: Sockets</code> (Option 3):</strong> <code>Guarantee maximum Sockets</code> on Tier 5 Rare Equipment dropped by Abyssal monsters.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:1rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.5rem;">
+          <h3 style="margin:0;">Why Doryani Beats Jado for Nuke Zone Abyss</h3>
+          <span class="tier tier-s">DORYANI MANDATORY</span>
+        </div>
+        <div class="grid-2" style="gap:1rem;">
+          <div>
+            <p><strong>Doryani (<code>Doryani's Science</code> / <code>Evolutionary Pressure</code>):</strong></p>
+            <ul>
+              <li><code>3%</code> Monster Effectiveness <strong>per Explicit Modifier</strong></li>
+              <li><code>10%</code> Monster Mod chance <strong>per Explicit Modifier</strong></li>
+              <li><code>12%</code> Item Rarity <strong>per Explicit Modifier</strong></li>
+              <li><code>25%</code> more Prefix / <code>25%</code> less Suffix</li>
+              <li>Applies <strong>Irradiated</strong> + <strong><code>+1</code> Revive</strong> safety net</li>
+            </ul>
+          </div>
+          <div>
+            <div class="callout callout-warn" style="margin:0;">
+              <strong>Critical Interaction — Why Jado Loses Here:</strong>
+              Jado’s <code>Partial Translations</code> (<code>0–40%</code> increased effect of Explicit Modifiers on Tablets) <strong>DOES NOT scale <code>+1 additional Random Modifier</code></strong> on Abyss Tablets!
+              Because your 2 core Abyss Tablets rely heavily on <code>+1 Random Modifier</code> to feed Explicit Modifiers, Doryani’s per-mod scaling massively outperforms Jado on <strong>8-mod Corrupted Waystones</strong> (<code>40%+</code> Effectiveness + high Monster/Item Rarity).
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05. Regexes, Trade2 & Pre-Flight Checklist -->
+    <section class="sec" id="tools">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 05 · Ready-to-Use Filters &amp; Checklist</div>
+        <h2>Verified Copy-Click Regexes, Trade2 Links &amp; Pre-Flight Checklist</h2>
+        <p class="sec-sub">
+          All regexes are strictly under PoE 2’s <code>250</code>-character client limit, use verified 1.0.1 modifier text, and contain zero removed EA items.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Waystone &amp; Abyss Tablet Stash Regexes</h3>
+
+          <div style="margin-top:0.7rem;">
+            <strong style="font-size:0.86rem;">Waystone: 40%+ Monster Effectiveness (0 FP)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Highlights Waystones rolling 40%+ increased Monster Effectiveness (0 FP vs. Pack Size / Rarity).</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-ws-eff">"([4-9]\d|1\d\d)% increased effectiveness"</code>
+              <button class="copy-btn" onclick="copyText('rx-ws-eff', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.85rem;">
+            <strong style="font-size:0.86rem;">Waystone: Hazard Exclusion (15/50 chars · 0 FP)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Excludes Temporal Chains, Enfeeble, and 40% less Recovery Rate.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-ws-safe">"!emp|eble|f l"</code>
+              <button class="copy-btn" onclick="copyText('rx-ws-safe', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.85rem;">
+            <strong style="font-size:0.86rem;">Abyss Tablet: Core 2-Tablet Combo (Slots 1 &amp; 2)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches Effectiveness + Monster Rarity + additional Random Modifier (excluding Transcendental).</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-ab-core">"increased effectiveness" "monster rarity" "additional random" "!transcendental"</code>
+              <button class="copy-btn" onclick="copyText('rx-ab-core', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.85rem;">
+            <strong style="font-size:0.86rem;">Abyss Tablet: Slot 3 Chase (4 Additional Abysses)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches <code>four additional Abysses</code> tablets without Transcendental Incitement.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-ab-chase">"four additional" "!transcendental"</code>
+              <button class="copy-btn" onclick="copyText('rx-ab-chase', this)">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Live Trade2 Search Links (Conquerors of Wraeclast)</h3>
+          <p style="font-size:0.84rem;color:var(--muted);">Verified 1.0.1 Trade2 stat IDs. Adjust minimum roll values to match current league listings.</p>
+          <div style="display:flex;flex-direction:column;gap:0.65rem;margin-top:0.85rem;">
+            <a class="btn btn-primary" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22pseudo.pseudo_number_of_affix_mods%22%2C%22value%22%3A%7B%22min%22%3A8%7D%7D%2C%7B%22id%22%3A%22explicit.stat_2065500219%22%2C%22value%22%3A%7B%22min%22%3A40%7D%7D%5D%7D%5D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22map.waystone%22%7D%7D%7D%2C%22map_filters%22%3A%7B%22filters%22%3A%7B%22map_tier%22%3A%7B%22min%22%3A15%7D%7D%7D%2C%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D">
+              Waystones: T15+ · 8-Mod · 40%+ Monster Effectiveness →
+            </a>
+            <a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22type%22%3A%22Abyss%20Tablet%22%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_2065500219%22%2C%22value%22%3A%7B%22min%22%3A10%7D%7D%2C%7B%22id%22%3A%22explicit.stat_4142653832%22%2C%22value%22%3A%7B%22min%22%3A15%7D%7D%2C%7B%22id%22%3A%22explicit.stat_588512487%22%2C%22value%22%3A%7B%22min%22%3A1%7D%7D%5D%7D%5D%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D">
+              Abyss Tablet: 10%+ Eff + 15%+ Monster Rarity + 1 Random Mod →
+            </a>
+            <a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22type%22%3A%22Abyss%20Tablet%22%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D">
+              Abyss Tablet Base Search (Add 4 Additional Abysses Filter) →
+            </a>
+          </div>
+          <p style="font-size:0.78rem;color:var(--dim);margin-top:0.75rem;">
+            Verify tablet crafting odds &amp; pricing in the <a href="/crafting/precursor-tablets/">Precursor Tablet Manual</a> or build custom hazard regexes in <a href="/regex/">Waystone Regex Studio</a>.
+          </p>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:1.1rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.65rem;">
+          <h3 style="margin:0;">Pre-Flight Checklist (Saved Locally)</h3>
+          <button class="copy-btn" onclick="resetChecklist()">Reset</button>
+        </div>
+        <div id="checklistBox"></div>
+      </div>
+    </section>
+
+    <section class="sec" style="border-bottom:none;">
+      <div class="sec-kicker">Related Manuals &amp; Tools</div>
+      <div class="cross-grid">
+        <a class="cross-card" href="/farming/nuke-zone-expedition/">
+          <div class="tag">Companion Manual (#1 Pick)</div>
+          <strong>Nuke Zone Expedition</strong>
+          <span>~7–8 raw div/map [Community est.] — best payout per finite Nuke Zone map.</span>
+        </a>
+        <a class="cross-card" href="/farming/abyss-farming/">
+          <div class="tag">Farming Manual</div>
+          <strong>Standard Abyss Field Manual</strong>
+          <span>Abyssal Depths routing, Omen of Light profit/hr calc &amp; 32-mod regex builder.</span>
+        </a>
+        <a class="cross-card" href="/farming/empowered-kulemak/">
+          <div class="tag">Bossing Manual</div>
+          <strong>Empowered Vessel of Kulemak</strong>
+          <span>Lv 82 gauntlet, 3-cycle Lich matrix, and Undying Hate checklist.</span>
+        </a>
+        <a class="cross-card" href="/crafting/precursor-tablets/">
+          <div class="tag">Crafting Manual</div>
+          <strong>Precursor Tablet Manual</strong>
+          <span>2P/2S architecture, synergy pricer, and verified 0-FP tablet stash regexes.</span>
+        </a>
+      </div>
+      <footer>
+        Adapted from <a href="https://www.youtube.com/watch?v=uDnH7tmRPMw" target="_blank" rel="noopener noreferrer">Fubgun’s “Nuke zone farming is Insane, 2 Strats to use - Path of Exile 2” (YouTube, 9:33)</a>.
+        All creator yield estimates are tagged <code>[Community estimate]</code> and are not live telemetry. Patch 1.0.1 · exile-mcp.
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    function updateAbyssCalc() {
+      const master = document.getElementById('abyssMaster').value;
+      const mods = +document.getElementById('expMods').value;
+      const wsEff = +document.getElementById('wsEff').value;
+      const tabEff = +document.getElementById('tabEff').value;
+      const atlasEff = +document.getElementById('atlasEff').value;
+      const pits = +document.getElementById('closedPits').value;
+      const cleansed = document.getElementById('cleansedToggle').checked;
+
+      document.getElementById('vMods').textContent = mods + ' mods';
+      document.getElementById('vWsEff').textContent = wsEff + '%';
+      document.getElementById('vTabEff').textContent = tabEff + '%';
+      document.getElementById('vAtlasEff').textContent = atlasEff + '%';
+      document.getElementById('vPits').textContent = pits + (pits === 1 ? ' pit' : ' pits');
+
+      let doryEff = 0, doryMod = 0, doryIir = 0, tabMult = 1.0;
+      if (master === 'doryani') {
+        doryEff = mods * 3;
+        doryMod = mods * 10;
+        doryIir = mods * 12;
+      } else {
+        tabMult = 1.20; // avg Partial Translations (0–40%)
+      }
+
+      const scaledTab = tabEff * tabMult;
+      const zoneBase = wsEff + scaledTab + atlasEff + doryEff;
+      const zoneTotal = zoneBase * 2; // Nuke Zone: 100% more Effectiveness
+      const agitationBase = pits * 10; // Lord of the Pit: Agitation (max 100%)
+      const abyssTotal = (zoneBase + agitationBase) * 2;
+      const abyssTough = abyssTotal * 2; // +2% more Toughness per 1% Eff
+
+      document.getElementById('outZoneEff').textContent = Math.round(zoneTotal) + '%';
+      document.getElementById('outZoneBreak').textContent = `Base ${Math.round(zoneBase)}% × 2 MORE`;
+      document.getElementById('outAbyssEff').textContent = Math.round(abyssTotal) + '%';
+      document.getElementById('outAgitationSub').textContent = `Includes +${agitationBase}% Agitation × 2`;
+      document.getElementById('outTough').textContent = '+' + Math.round(abyssTough) + '%';
+
+      if (master === 'doryani') {
+        document.getElementById('outDoryani').textContent = `+${doryEff}% / +${doryMod}% / +${doryIir}%`;
+        document.getElementById('outDoryaniSub').textContent = `${mods} mods × (3% Eff / 10% Mod / 12% IIR)`;
+      } else {
+        document.getElementById('outDoryani').textContent = '0% (Jado)';
+        document.getElementById('outDoryaniSub').textContent = 'Jado does NOT scale +1 Random Mod';
+      }
+
+      const bar = document.getElementById('dangerBar');
+      const label = document.getElementById('dangerLabel');
+      bar.style.width = Math.min(100, (abyssTough / 1000) * 100) + '%';
+      if (abyssTough >= 720) {
+        bar.style.background = 'var(--ember)';
+        label.textContent = `LETHAL (+${Math.round(abyssTough)}% Abyss HP)`;
+      } else if (abyssTough >= 500) {
+        bar.style.background = 'var(--gold)';
+        label.textContent = `EXTREME (+${Math.round(abyssTough)}% Abyss HP)`;
+      } else {
+        bar.style.background = 'var(--jade)';
+        label.textContent = `HIGH (+${Math.round(abyssTough)}% Abyss HP)`;
+      }
+
+      const cleansedText = cleansed ? ' Cleansed adds +21 packs, +1 Monster Level & Fracturing Orbs.' : ' Run Cleansed Nexus maps inside the zone for +21 packs & +1 level.';
+      const callout = document.getElementById('masterCallout');
+      if (master === 'doryani') {
+        callout.innerHTML = `<strong>Doryani Active:</strong> <code>${mods}</code> explicit mods grant <strong>+${doryEff}%</strong> base Eff (<strong>+${doryEff * 2}%</strong> in Nuke Zone), <strong>+${doryMod}%</strong> Monster Mod chance, <strong>+${doryIir}%</strong> Item Rarity, Irradiated &amp; +1 Revive.` + cleansedText;
+      } else {
+        callout.innerHTML = `<strong>Why Jado Underperforms Here:</strong> Partial Translations boosts tablet Effectiveness by only <strong>+${(scaledTab - tabEff).toFixed(1)}%</strong> base and <strong>does NOT scale <code>+1 additional Random Modifier</code></strong>. Switch back to <strong>Doryani</strong> for 8-mod Abyss!` + cleansedText;
+      }
+    }
+
+    function evaluateTablet() {
+      const checked = Array.from(document.querySelectorAll('#evalGrid input:checked')).map(el => el.value);
+      document.querySelectorAll('#evalGrid .mod-chip').forEach(label => {
+        const inp = label.querySelector('input');
+        label.classList.toggle('active', inp.checked);
+      });
+
+      const has = k => checked.includes(k);
+      const box = document.getElementById('evalVerdict');
+      if (checked.length === 0) {
+        box.innerHTML = '<strong>Select 1–4 modifiers above</strong> to evaluate a candidate Abyss Precursor Tablet for Nuke Zone farming.';
+        return;
+      }
+      if (has('trap')) {
+        box.innerHTML = '<strong style="color:#ffb3a1;">VERDICT: PASS / TRAP — Transcendental Incitement Detected.</strong> Fubgun explicitly tested and rejected this mod as worse than raw <code>Effectiveness</code> + <code>+1 additional Random Modifier</code> + <code>Monster Rarity</code>.';
+        return;
+      }
+      if (has('four') && (has('eff') || has('rar') || has('bonus'))) {
+        box.innerHTML = '<strong style="color:var(--jade-bright);">VERDICT: CHASE SLOT 3 TABLET.</strong> Ideal 3rd-tablet roll to maximize closed Pits for <code>Lord of the Pit: Agitation</code> while stacking Rarity/Effectiveness.';
+        return;
+      }
+      if (has('eff') && has('rar') && has('plus1')) {
+        box.innerHTML = '<strong style="color:var(--jade-bright);">VERDICT: BIS CORE TABLET (Slots 1 &amp; 2).</strong> Exact triple-mod combo that feeds Doryani’s per-Explicit-Mod scaling and doubles inside the Nuke Zone.';
+        return;
+      }
+      if (has('four')) {
+        box.innerHTML = '<strong style="color:var(--gold-bright);">VERDICT: USABLE SLOT 3.</strong> <code>4 additional Abysses</code> carries the slot — look for Magic Monsters, Monster Rarity, or Effectiveness alongside it when upgrading.';
+        return;
+      }
+      if (has('plus1') && (has('eff') || has('rar'))) {
+        box.innerHTML = '<strong style="color:var(--gold-bright);">VERDICT: SOLID BUDGET SLOT 1/2.</strong> Hits the core Doryani synergy; upgrade to all three core lines (<code>Effectiveness</code> + <code>Monster Rarity</code> + <code>+1 Random Mod</code>) when affordable.';
+        return;
+      }
+      box.innerHTML = '<strong>VERDICT: LOW PRIORITY / PASS.</strong> Missing core Nuke Zone synergies — prioritize <code>Effectiveness</code> + <code>Monster Rarity</code> + <code>+1 Random Modifier</code> (Slots 1–2) or <code>4 additional Abysses</code> (Slot 3).';
+    }
+
+    function copyText(id, btn) {
+      const txt = document.getElementById(id).textContent;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      });
+      const prev = btn.textContent;
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = prev; btn.classList.remove('copied'); }, 1500);
+    }
+
+    const CHECKLIST_KEY = 'exile_nuke_zone_abyss_checks_v1';
+    const CHECKLIST_ITEMS = [
+      'Locate the auto-revealed Nuke Zone (Ziggurat Refuge -> Arbiter of Ash -> scroll northwest / top-left)',
+      'Teleport to a Faction Castle adjacent to the Nuke Zone (e.g., Garukhan Hold), clear 1 connecting map, and enter',
+      'Clear a Corrupted Nexus inside the Nuke Zone for Cleansed maps (+21 packs, +1 Monster Level, Fracturing Orbs)',
+      'Reach 100%–150% character Item Rarity while staying tanky enough for 8-mod + Agitation rares',
+      'Core Atlas (75 pts): The Journey Ahead: Effectiveness (Opt 2), Nemesis Rising: Additional Rare Monster (Opt 3), Biome Effectiveness masteries',
+      'Abyss Atlas (3 nodes): Balance of Power: Ulaman (Opt 3), Lord of the Pit: Agitation (Opt 2), Armaments of Evil: Sockets (Opt 3)',
+      'Assign Doryani (Evolutionary Pressure / Doryani’s Science) — NOT Jado (Partial Translations skips +1 Random Mod)',
+      'Socket 2× Abyss Tablets (10–12% Eff + 15–26% Monster Rarity + 1 Random Mod) + 1× Chase (25–35% for 4 additional Abysses)',
+      'Confirm ZERO Transcendental Incitement tablets slotted; roll 8-mod Corrupted Waystones with 40%+ Monster Effectiveness'
+    ];
+
+    function renderChecklist() {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}'); } catch {}
+      document.getElementById('checklistBox').innerHTML = CHECKLIST_ITEMS.map((txt, i) => {
+        const done = !!saved[i];
+        return `<label class="check-item ${done ? 'done' : ''}"><input type="checkbox" ${done ? 'checked' : ''} onchange="toggleCheck(${i}, this.checked)" /><span>${txt}</span></label>`;
+      }).join('');
+    }
+    function toggleCheck(i, val) {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}'); } catch {}
+      saved[i] = val;
+      try { localStorage.setItem(CHECKLIST_KEY, JSON.stringify(saved)); } catch {}
+      renderChecklist();
+    }
+    function resetChecklist() {
+      try { localStorage.removeItem(CHECKLIST_KEY); } catch {}
+      renderChecklist();
+    }
+
+    updateAbyssCalc();
+    evaluateTablet();
+    renderChecklist();
+  </script>
+</body>
+</html>
