@@ -802,7 +802,8 @@ export type McpResourceDefinition = (typeof EXILE_MCP_RESOURCES)[number];
 export type McpResourceTemplateDefinition = (typeof EXILE_MCP_RESOURCE_TEMPLATES)[number];
 
 export const MCP_LIST_CACHE_TTL_MS = 300_000;
-export const MCP_LIST_CACHE_SCOPE = "global" as const;
+export const MCP_LIST_CACHE_SCOPE = "public" as const;
+export const MCP_LIST_RESULT_TYPE = "complete" as const;
 
 export const SERVER_CAPABILITIES = {
   tools: {},

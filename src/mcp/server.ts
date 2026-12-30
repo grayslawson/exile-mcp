@@ -20,6 +20,7 @@ import {
   EXILE_MCP_TOOL_TITLES,
   MCP_LIST_CACHE_SCOPE,
   MCP_LIST_CACHE_TTL_MS,
+  MCP_LIST_RESULT_TYPE,
   renderPrompt,
   SERVER_CAPABILITIES,
   SERVER_INSTRUCTIONS,
@@ -767,6 +768,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
         id,
         result: {
           tools: exposedTools,
+          resultType: MCP_LIST_RESULT_TYPE,
           ttlMs: MCP_LIST_CACHE_TTL_MS,
           cacheScope: MCP_LIST_CACHE_SCOPE,
         },
@@ -779,6 +781,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
         id,
         result: {
           resources: EXILE_MCP_RESOURCES,
+          resultType: MCP_LIST_RESULT_TYPE,
           ttlMs: MCP_LIST_CACHE_TTL_MS,
           cacheScope: MCP_LIST_CACHE_SCOPE,
         },
@@ -791,6 +794,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
         id,
         result: {
           resourceTemplates: EXILE_MCP_RESOURCE_TEMPLATES,
+          resultType: MCP_LIST_RESULT_TYPE,
           ttlMs: MCP_LIST_CACHE_TTL_MS,
           cacheScope: MCP_LIST_CACHE_SCOPE,
         },
@@ -813,6 +817,7 @@ export function createExileMcpMcpHandler(opts: ExileMcpServerOptions = {}) {
         id,
         result: {
           prompts: EXILE_MCP_PROMPTS,
+          resultType: MCP_LIST_RESULT_TYPE,
           ttlMs: MCP_LIST_CACHE_TTL_MS,
           cacheScope: MCP_LIST_CACHE_SCOPE,
         },

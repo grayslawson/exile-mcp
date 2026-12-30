@@ -69,8 +69,9 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
       jsonrpc: "2.0",
       id: 9,
       result: {
+        resultType: "complete",
         ttlMs: 300_000,
-        cacheScope: "global",
+        cacheScope: "public",
         resourceTemplates: [
           { uriTemplate: "exile-mcp://mod-pool/{base}", mimeType: "application/json" },
           { uriTemplate: "exile-mcp://entity/{kind}/{query}", mimeType: "application/json" },
@@ -3230,11 +3231,11 @@ describe("schema token budgets, grouped-arg backward compat, and compact-by-defa
     expect(String(out.content[0]?.text)).toContain("Unknown tool: nonexistent_async_tool");
   });
 
-  it("adds ttlMs and cacheScope hints to list responses", async () => {
+  it("adds resultType, ttlMs, and cacheScope hints to list responses (MCP 2026-07-28)", async () => {
     const handle = createExileMcpMcpHandler();
     for (const method of ["tools/list", "resources/list", "resources/templates/list", "prompts/list"]) {
       const res = await handle({ jsonrpc: "2.0", id: `cache-${method}`, method });
-      expect(res?.result).toMatchObject({ ttlMs: 300_000, cacheScope: "global" });
+      expect(res?.result).toMatchObject({ resultType: "complete", ttlMs: 300_000, cacheScope: "public" });
     }
   });
 
