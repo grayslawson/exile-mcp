@@ -160,4 +160,73 @@ describe("search over generated data", () => {
     expect(performance.now() - t).toBeLessThan(2000);
     expect(searchKnowledge("Mageblood").results.map((x) => x.id)).toEqual(searchKnowledge("Mageblood").results.map((x) => x.id));
   });
+
+  it("strips raw PoB2 metadata lines from unique rules while preserving mods and implicits", () => {
+    const noiseRe =
+      /^(?:Allow Duplicate Variants|Base Type Id|Variant|Version|Has Alt Variant(?: Two| Three)?|Selected (?:Alt )?Variant(?: Two| Three| Group)?|Selected Version|League|Source|Crafted|Requires Level|LevelReq|Implicits):/i;
+
+    const morior = explainMechanic("Morior Invictus").matched;
+    expect(morior?.id).toBe("unique-morior-invictus");
+    expect(morior?.rules.some((r) => noiseRe.test(r))).toBe(false);
+    expect(morior?.rules).toContain("(300-400)% increased Armour, Evasion and Energy Shield");
+
+    const moriorSearch = searchKnowledge("Morior Invictus", { category: "unique", limit: 1 }).results[0];
+    expect(moriorSearch?.id).toBe("unique-morior-invictus");
+    expect(moriorSearch?.rules.some((r) => noiseRe.test(r))).toBe(false);
+
+    // Every generated unique entry should be free of PoB2 header metadata noise.
+    const allUniques = buildGeneratedEntries(pack).filter((e) => e.category === "unique");
+    for (const u of allUniques) {
+      expect(u.rules.filter((r) => noiseRe.test(r)), `${u.id} leaked metadata`).toEqual([]);
+    }
+
+    // Uniques with u.i > 0 keep their Implicit: labels cleanly.
+    const andvarius = explainMechanic("Andvarius").matched;
+    expect(andvarius?.id).toBe("unique-andvarius");
+    expect(andvarius?.rules[0]).toMatch(/^Implicit: /);
+    expect(andvarius?.rules.slice(1).some((r) => r.startsWith("Implicit: "))).toBe(false);
+
+    // Uniques with PoB2 header metadata followed by `Implicits: N` still label those implicits cleanly.
+    const deathsHarp = explainMechanic("Death's Harp").matched;
+    expect(deathsHarp?.id).toBe("unique-deaths-harp");
+    expect(deathsHarp?.rules[0]).toBe("Implicit: Bow Attacks fire an additional Arrow");
+    expect(deathsHarp?.rules[1]).toBe(
+      "Implicit: Bow Attacks have +50% Surpassing chance to fire an additional Projectile",
+    );
+    expect(deathsHarp?.rules[2]).toMatch(/^\+\(50-70\)% to Critical Damage Bonus/);
+
+    // Synthetic check: metadata preceding implicits, inline tags, and keeping `Limited to:`.
+    const synthetic = buildGeneratedEntries(
+      {
+        ...pack,
+        uniques: [
+          {
+            n: "Synthetic Test Unique",
+            b: "Jade Amulet",
+            c: "Amulet",
+            i: 1,
+            m: [
+              "Variant: Pre 0.2.0",
+              "Has Alt Variant Two: true",
+              "Selected Alt Variant Two: 1",
+              "League: Dawn of the Hunt",
+              "Source: Drops from Boss",
+              "Crafted: true",
+              "Requires Level: 50",
+              "{variant:1}{tags:attribute}{range:0.5}+(10-20) to Strength",
+              "{variant:1}Limited to: 1",
+              "{tags:life}+(30-50) to maximum Life",
+            ],
+          },
+        ],
+      },
+      [],
+    );
+    const syn = synthetic.find((e) => e.id === "unique-synthetic-test-unique")!;
+    expect(syn.rules).toEqual([
+      "Implicit: +(10-20) to Strength",
+      "Limited to: 1",
+      "+(30-50) to maximum Life",
+    ]);
+  });
 });
