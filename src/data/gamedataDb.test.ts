@@ -284,7 +284,6 @@ describe("gamedata SQLite + FTS5 database", () => {
     const built = buildGamedataSqlite({ outPath: dbPath, explicitOut: true });
     expect(built.meta.schema_version).toBe("2");
     expect(built.sizeBytes).toBeLessThan(15 * 1024 * 1024);
-    expect(Number(built.meta.count_mod_pool_tiers)).toBe(13_318);
 
     const rawPack = JSON.parse(
       gunzipSync(readFileSync(join(process.cwd(), "data", "mod-pools-1.0.json.gz"))).toString("utf8"),
@@ -302,6 +301,11 @@ describe("gamedata SQLite + FTS5 database", () => {
         }
       >;
     };
+    const expectedTotalTiers = Object.values(rawPack.classes).reduce(
+      (sum, c) => sum + c.tiers.length,
+      0,
+    );
+    expect(Number(built.meta.count_mod_pool_tiers)).toBe(expectedTotalTiers);
 
     const sampleBase = "Crimson Amulet";
     expect(lookupModPoolBaseClass(sampleBase, { dbPath })).toBe(rawPack.baseClassByName[sampleBase]);

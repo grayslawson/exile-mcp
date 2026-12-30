@@ -54,8 +54,17 @@ const tagsById = byId(data.tags.entries);
 const coeClasses = byId(data.classes.entries);
 
 const SIDES = { PREFIX: "prefix", SUFFIX: "suffix" };
-// Only rollable pools: 6 = base, 1000 = Desecrated (package_poe2.js `influenceLabels`; 1000 has unknown weights).
-const INFLUENCES = { 6: "Base", 1000: "Desecrated" };
+// Rollable pools: 6 = base, 1000 = Desecrated (unknown weights), 1002..1007 = Runeforged rune influences.
+const INFLUENCES = {
+  6: "Base",
+  1000: "Desecrated",
+  1002: "Chronomancy",
+  1003: "Soul",
+  1004: "Berserking",
+  1005: "Marksman",
+  1006: "Decay",
+  1007: "Destruction",
+};
 
 const classes = {};
 for (const [classId, byMod] of Object.entries(data.classmods)) {
@@ -103,7 +112,12 @@ for (const [classId, byMod] of Object.entries(data.classmods)) {
       tier: 0,
       ...(tags.length ? { tags } : {}),
       ...(fams.length ? { families: fams } : {}),
-      ...(influence !== "Base" ? { influence, weightKnown: false } : {}),
+      ...(influence !== "Base"
+        ? {
+            influence,
+            ...(influence === "Desecrated" || weight <= 1 ? { weightKnown: false } : {}),
+          }
+        : {}),
       ...(ranges.length ? { ranges } : {}),
     });
   }
