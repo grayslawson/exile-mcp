@@ -9,9 +9,15 @@ import {
   analyzePobTree,
   clearTreeCache,
   compareTreeSpecs,
+  decodeVariantOverrides,
+  detectConditionalStatLine,
+  lookupTreeNode,
+  lookupTreeNodesById,
   MANIFOLD_MASTER_NODE_ID,
   planNextTreeNodes,
   rankNextTreeNodes,
+  resolveBuildConditionState,
+  scoreStatsForMetric,
   validateTreeLegality,
 } from "./tree.js";
 
@@ -523,5 +529,262 @@ describe("pob/tree validateTreeLegality & Weapon Set 3", () => {
     expect(cmp.specs[0]?.title).toBe("Act 1 > Campaign");
     expect(cmp.specs[1]?.title).toBe("Maps > T15");
     expect(cmp.diffs[0]?.added_node_ids).toEqual([2]);
+  });
+
+  it("flags and demotes Defiance (Low Life conditional padding) on non-Low-Life builds while allowing genuine Low-Life builds", async () => {
+    const dataPath = writeSyntheticTree("conditional-padding.json.gz", {
+      version: "1_0",
+      nodeCount: 5,
+      classes: { Duelist: { integerId: 3, ascendancies: ["Master at Arms"] } },
+      classStartIds: [1],
+      nodes: {
+        "1": { n: "DUELIST", k: "small" },
+        "32354": {
+          n: "Defiance",
+          k: "notable",
+          s: [
+            "20% increased Armour and Evasion Rating",
+            "80% increased Armour and Evasion Rating when on Low Life",
+          ],
+        },
+        "100": {
+          n: "Unconditional Armour",
+          k: "notable",
+          s: ["30% increased Armour", "+25 to maximum Life"],
+        },
+        "101": {
+          n: "Tiny Unconditional Armour",
+          k: "notable",
+          s: ["10% increased Armour"],
+        },
+        "102": {
+          n: "Spell Only",
+          k: "notable",
+          s: ["20% increased Spell Damage"],
+        },
+      },
+      smallNodeIds: [1],
+      adj: { "1": [32354, 100, 101, 102], "32354": [1], "100": [1], "101": [1], "102": [1] },
+    });
+
+    const noEngine = { env: { EXILE_MCP_POB_SRC: join(dir, "no-pob-here") } };
+
+    // Non-Low-Life build (even with stale conditionLowLife="true" ticked without an enabler)
+    const nonLowLifeXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92">
+        <PlayerStat stat="Life" value="2500"/>
+        <PlayerStat stat="LifeUnreservedPercent" value="100"/>
+        <PlayerStat stat="BlockChance" value="0"/>
+      </Build>
+      <Config>
+        <Input name="conditionLowLife" boolean="true"/>
+      </Config>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" nodes="1"/>
+      </Tree>
+    </PathOfBuilding2>`;
+
+    for (const metric of ["phys_max_hit", "ehp"] as const) {
+      const plan = await rankNextTreeNodes(
+        { code_or_xml: nonLowLifeXml, dataPath, max_distance: 2, metric, focus: "ehp" },
+        noEngine,
+      );
+      expect(plan.candidates[0]?.name).toBe("Unconditional Armour");
+      expect(plan.candidates[0]?.conditional_padding).toBeUndefined();
+      // Even a smaller unconditional Armour node beats conditional-padding Defiance on rank tier
+      expect(plan.candidates[1]?.name).toBe("Tiny Unconditional Armour");
+      const defiance = plan.candidates.find((c) => c.name === "Defiance")!;
+      expect(defiance).toBeDefined();
+      expect(defiance.conditional_padding).toBe(true);
+      expect(defiance.conditional_note).toMatch(/Low Life/i);
+      expect(defiance.conditional_note).toMatch(/conditionLowLife/i);
+      // Only the unconditional 20% Armour/Evasion line contributes (NOT the 80% Low Life line)
+      const expectedScore = metric === "phys_max_hit" ? 40 : 16;
+      expect(defiance.metric_score).toBe(expectedScore);
+      // Spell-only (0 metric score) remains below Defiance (positive unconditional portion)
+      expect(plan.candidates.indexOf(defiance)).toBeLessThan(
+        plan.candidates.findIndex((c) => c.name === "Spell Only"),
+      );
+      expect(plan.warnings.some((w) => /conditional_padding/.test(w) && /Defiance/.test(w))).toBe(true);
+    }
+
+    // CI build with conditionLowLife="true" MUST still flag Defiance as conditional_padding
+    const ciXml = `<PathOfBuilding2>
+      <Build className="Witch" ascendClassName="Stormweaver" level="92">
+        <PlayerStat stat="Life" value="1"/>
+        <PlayerStat stat="EnergyShield" value="6000"/>
+      </Build>
+      <Config><Input name="conditionLowLife" boolean="true"/></Config>
+      <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="1"/></Tree>
+    </PathOfBuilding2>`;
+    const ciPlan = await rankNextTreeNodes(
+      { code_or_xml: ciXml, dataPath, max_distance: 2, metric: "phys_max_hit", focus: "ehp" },
+      noEngine,
+    );
+    expect(ciPlan.candidates[0]?.name).toBe("Unconditional Armour");
+    expect(ciPlan.candidates.find((c) => c.name === "Defiance")?.conditional_padding).toBe(true);
+
+    // Genuine Low-Life build via reserved Life (<=35% unreserved)
+    const lowLifeReservedXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92">
+        <PlayerStat stat="Life" value="2500"/>
+        <PlayerStat stat="LifeUnreservedPercent" value="30"/>
+      </Build>
+      <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="1"/></Tree>
+    </PathOfBuilding2>`;
+    const llPlan = await rankNextTreeNodes(
+      { code_or_xml: lowLifeReservedXml, dataPath, max_distance: 2, metric: "phys_max_hit", focus: "ehp" },
+      noEngine,
+    );
+    const llDefiance = llPlan.candidates.find((c) => c.name === "Defiance")!;
+    expect(llDefiance.conditional_padding).toBeUndefined();
+    expect(llDefiance.metric_score).toBe(160);
+    expect(llPlan.candidates[0]?.name).toBe("Defiance");
+
+    // Genuine Low-Life build via Coward's Legacy belt
+    const cowardsXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92">
+        <PlayerStat stat="Life" value="2500"/>
+        <PlayerStat stat="LifeUnreservedPercent" value="100"/>
+      </Build>
+      <Items>
+        <Item id="1">Rarity: UNIQUE
+Coward's Legacy
+Chain Belt
+Item Level: 80
+Implicits: 0
+You count as on Low Life while you are Cursed with Vulnerability
+        </Item>
+        <Slot name="Belt" itemId="1"/>
+      </Items>
+      <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="1"/></Tree>
+    </PathOfBuilding2>`;
+    const cowardsPlan = await rankNextTreeNodes(
+      { code_or_xml: cowardsXml, dataPath, max_distance: 2, metric: "phys_max_hit", focus: "ehp" },
+      noEngine,
+    );
+    expect(cowardsPlan.candidates[0]?.name).toBe("Defiance");
+    expect(cowardsPlan.candidates[0]?.conditional_padding).toBeUndefined();
+  });
+
+  it("detects other conditional-padding stat lines without false positives on enemy conditions or negated checks", () => {
+    const plainBuild = parsePobBuild(`<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="90">
+        <PlayerStat stat="Life" value="2000"/>
+        <PlayerStat stat="LifeUnreservedPercent" value="100"/>
+        <PlayerStat stat="BlockChance" value="0"/>
+      </Build>
+      <Tree activeSpec="1"><Spec treeVersion="1_0" nodes=""/></Tree>
+    </PathOfBuilding2>`);
+    const plainState = resolveBuildConditionState(plainBuild);
+
+    expect(detectConditionalStatLine("50% increased Evasion Rating when on Full Life", plainState)?.kind).toBe("full_life");
+    expect(detectConditionalStatLine("75% increased Thorns damage if you've Blocked Recently", plainState)?.kind).toBe("blocked_recently");
+    expect(detectConditionalStatLine("30% increased Armour while stationary", plainState)?.kind).toBe("stationary");
+    expect(detectConditionalStatLine("100% increased Evasion Rating if you have been Hit Recently", plainState)?.kind).toBe("been_hit_recently");
+    expect(detectConditionalStatLine("30% increased Block chance while Surrounded", plainState)?.kind).toBe("surrounded");
+
+    // Non-padding lines: enemy state & negated conditions
+    expect(detectConditionalStatLine("60% increased Damage with Hits against Enemies that are on Low Life", plainState)).toBeNull();
+    expect(detectConditionalStatLine("16% increased Mana Regeneration Rate while not on Low Mana", plainState)).toBeNull();
+    expect(detectConditionalStatLine("20% increased Armour and Evasion Rating", plainState)).toBeNull();
+
+    // Active block enables Blocked Recently lines
+    const blockBuild = parsePobBuild(`<PathOfBuilding2>
+      <Build className="Warrior" ascendClassName="Warbringer" level="90">
+        <PlayerStat stat="BlockChance" value="40"/>
+      </Build>
+      <Tree activeSpec="1"><Spec treeVersion="1_0" nodes=""/></Tree>
+    </PathOfBuilding2>`);
+    expect(
+      detectConditionalStatLine(
+        "75% increased Thorns damage if you've Blocked Recently",
+        resolveBuildConditionState(blockBuild),
+      ),
+    ).toBeNull();
+
+    // Unconditional scoreStatsForMetric (without conditionState) stays backwards-compatible
+    expect(
+      scoreStatsForMetric(
+        ["20% increased Armour and Evasion Rating", "80% increased Armour and Evasion Rating when on Low Life"],
+        "phys_max_hit",
+      ).score,
+    ).toBe(160);
+    expect(
+      scoreStatsForMetric(
+        ["20% increased Armour and Evasion Rating", "80% increased Armour and Evasion Rating when on Low Life"],
+        "phys_max_hit",
+        plainState,
+      ).score,
+    ).toBe(40);
+  });
+
+  it("provides lookupTreeNodesById and decodeVariantOverrides helpers against bundled tree-1.0.json.gz", () => {
+    clearTreeCache();
+
+    // Single node lookup now exposes multi-variant choices
+    const formative = lookupTreeNode(30726);
+    expect(formative?.name).toBe("Formative Years");
+    expect(formative?.multi_variant).toBe(true);
+    expect(formative?.variants?.some((v) => v.effect_id === 19496 && v.name === "Blackguard Training")).toBe(true);
+
+    // Batch lookup resolves class options, VariantOverride selections, deduplicates, and reports missing IDs
+    const batch = lookupTreeNodesById([30726, 57008, 42781, 30726, 999999999], {
+      build: {
+        className: "Huntress",
+        ascendancy: "Amazon",
+        variantOverrides: {
+          30726: 19496,
+          57008: 60964,
+        },
+      },
+    });
+    expect(batch.missing_ids).toEqual([999999999]);
+    expect(batch.list).toHaveLength(3);
+    expect(batch.nodes[30726]).toMatchObject({
+      id: 30726,
+      name: "Blackguard Training",
+      selected_effect_id: 19496,
+      multi_variant: true,
+    });
+    expect(batch.nodes[30726]?.stats).toEqual(["Grants Skill: Blades of the Blackguard"]);
+    expect(batch.nodes[57008]).toMatchObject({
+      id: 57008,
+      name: "Restraint",
+      selected_effect_id: 60964,
+    });
+    expect(batch.nodes[57008]?.stats.some((s) => /Prevent 0\.5% of Life Loss/i.test(s))).toBe(true);
+    expect(batch.nodes[42781]).toMatchObject({
+      id: 42781,
+      name: "Stalk and Leap",
+      switched_for: "Huntress",
+    });
+
+    // decodeVariantOverrides handles matched, unmatched effectId, and unknown nodeId cleanly
+    const decoded = decodeVariantOverrides({ 30726: 19496, 57008: 123456, 88888888: 1 });
+    expect(decoded).toHaveLength(3);
+    expect(decoded[0]).toMatchObject({
+      node_id: 30726,
+      node_name: "Formative Years",
+      effect_id: 19496,
+      selected_name: "Blackguard Training",
+      selected_stats: ["Grants Skill: Blades of the Blackguard"],
+      matched: true,
+      ascendancy: "Master at Arms",
+    });
+    expect(decoded[1]).toMatchObject({
+      node_id: 57008,
+      node_name: "Defensive Styles",
+      effect_id: 123456,
+      selected_name: null,
+      matched: false,
+    });
+    expect(decoded[1]!.available_variants.length).toBeGreaterThanOrEqual(3);
+    expect(decoded[2]).toMatchObject({
+      node_id: 88888888,
+      matched: false,
+      selected_name: null,
+      available_variants: [],
+    });
   });
 });

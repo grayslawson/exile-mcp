@@ -768,6 +768,12 @@ export function resolveTreePack(opts: { dataPath?: string } = {}): IndexedTreePa
   return indexed;
 }
 
+export interface DecodedTreeNodeVariant {
+  effect_id?: number;
+  name: string;
+  stats: string[];
+}
+
 export interface TreeNodeLookup {
   id: number;
   name: string;
@@ -778,6 +784,40 @@ export interface TreeNodeLookup {
   free: boolean;
   quest_reward: boolean;
   jewel_socket: boolean;
+  multi_variant?: boolean;
+  variants?: DecodedTreeNodeVariant[];
+}
+
+export interface LookupTreeNodesByIdOptions {
+  dataPath?: string;
+  /** Optional build context to resolve class/ascendancy option switching and `<VariantOverride>` selections. */
+  build?: Pick<ParsedPobBuild, "className" | "ascendancy" | "variantOverrides">;
+  /** Optional explicit `<VariantOverride>` map (`nodeId -> effectId`); overrides `build.variantOverrides`. */
+  variantOverrides?: Record<number, number>;
+}
+
+export interface ResolvedTreeNodeLookup extends TreeNodeLookup {
+  switched_for?: string;
+  selected_effect_id?: number;
+}
+
+export interface DecodedVariantOverride {
+  node_id: number;
+  node_name: string;
+  effect_id: number;
+  selected_name: string | null;
+  selected_stats: string[];
+  matched: boolean;
+  ascendancy?: string;
+  available_variants: DecodedTreeNodeVariant[];
+}
+
+function toDecodedVariants(node: BundledTreeNode): DecodedTreeNodeVariant[] {
+  return (node.v ?? []).map((v) => ({
+    ...(v.eid !== undefined ? { effect_id: v.eid } : {}),
+    name: v.n,
+    stats: v.s ?? [],
+  }));
 }
 
 /** Looks up one node of the bundled tree by passive id (small, notable, keystone, socket, ascendancy, quest). */
@@ -785,6 +825,7 @@ export function lookupTreeNode(id: number, opts: { dataPath?: string } = {}): Tr
   const { raw } = resolveTreePack(opts);
   const node = raw.nodes[String(id)];
   if (!node) return undefined;
+  const variants = toDecodedVariants(node);
   return {
     id,
     name: node.n,
@@ -795,7 +836,147 @@ export function lookupTreeNode(id: number, opts: { dataPath?: string } = {}): Tr
     free: Boolean(node.as || node.fa || node.mc),
     quest_reward: Boolean(node.q),
     jewel_socket: Boolean(node.js),
+    ...(node.mv ? { multi_variant: true } : {}),
+    ...(variants.length > 0 ? { variants } : {}),
   };
+}
+
+/**
+ * Batch-resolves passive node IDs from the bundled PoE2 1.0 tree (`data/tree-1.0.json.gz`),
+ * optionally applying class/ascendancy option switching and `<VariantOverride>` selections.
+ */
+export function lookupTreeNodesById(
+  ids: ReadonlyArray<number>,
+  opts: LookupTreeNodesByIdOptions = {},
+): { nodes: Record<number, ResolvedTreeNodeLookup>; list: ResolvedTreeNodeLookup[]; missing_ids: number[] } {
+  const { raw, smallIdSet } = resolveTreePack({ dataPath: opts.dataPath });
+  const mergedOverrides: Record<number, number> | undefined =
+    opts.variantOverrides || opts.build?.variantOverrides
+      ? { ...(opts.build?.variantOverrides ?? {}), ...(opts.variantOverrides ?? {}) }
+      : undefined;
+  const buildCtx =
+    opts.build || mergedOverrides
+      ? ({
+          className: opts.build?.className ?? "",
+          ascendancy: opts.build?.ascendancy ?? "",
+          variantOverrides: mergedOverrides,
+        } as ParsedPobBuild)
+      : null;
+
+  const nodes: Record<number, ResolvedTreeNodeLookup> = {};
+  const list: ResolvedTreeNodeLookup[] = [];
+  const missing_ids: number[] = [];
+  const seen = new Set<number>();
+
+  for (const id of ids) {
+    if (!Number.isInteger(id) || id <= 0) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        missing_ids.push(id);
+      }
+      continue;
+    }
+    if (seen.has(id)) continue;
+    seen.add(id);
+
+    const node = raw.nodes[String(id)];
+    if (!node) {
+      if (smallIdSet.has(id)) {
+        const entry: ResolvedTreeNodeLookup = {
+          id,
+          name: "Small Passive",
+          kind: "small",
+          stats: [],
+          connections: raw.adj?.[String(id)] ?? [],
+          free: false,
+          quest_reward: false,
+          jewel_socket: false,
+        };
+        nodes[id] = entry;
+        list.push(entry);
+      } else {
+        missing_ids.push(id);
+      }
+      continue;
+    }
+
+    const variants = toDecodedVariants(node);
+    const resolved = buildCtx
+      ? resolveNodeForBuild(id, node, buildCtx)
+      : { name: node.n, stats: node.s ?? [], ascendancyName: node.a, switchedFor: undefined };
+    const overrideEffectId = mergedOverrides?.[id];
+    const matchedVariant =
+      node.mv && overrideEffectId !== undefined ? node.v?.find((v) => v.eid === overrideEffectId) : undefined;
+
+    const entry: ResolvedTreeNodeLookup = {
+      id,
+      name: resolved.name,
+      kind: node.k,
+      stats: resolved.stats,
+      ...(resolved.ascendancyName ? { ascendancy: resolved.ascendancyName } : {}),
+      connections: raw.adj?.[String(id)] ?? [],
+      free: Boolean(node.as || node.fa || node.mc),
+      quest_reward: Boolean(node.q),
+      jewel_socket: Boolean(node.js),
+      ...(node.mv ? { multi_variant: true } : {}),
+      ...(variants.length > 0 ? { variants } : {}),
+      ...(resolved.switchedFor ? { switched_for: resolved.switchedFor } : {}),
+      ...(matchedVariant?.eid !== undefined ? { selected_effect_id: matchedVariant.eid } : {}),
+    };
+    nodes[id] = entry;
+    list.push(entry);
+  }
+
+  return { nodes, list, missing_ids };
+}
+
+/**
+ * Decodes PoB2 `<Spec><Overrides><VariantOverride nodeId="..." effectId="..."/></Overrides>`
+ * entries directly against the bundled PoE2 1.0 tree (`data/tree-1.0.json.gz`).
+ */
+export function decodeVariantOverrides(
+  overridesOrBuild: Record<number, number> | Pick<ParsedPobBuild, "variantOverrides"> | undefined,
+  opts: { dataPath?: string } = {},
+): DecodedVariantOverride[] {
+  const overrides =
+    overridesOrBuild && "variantOverrides" in overridesOrBuild
+      ? (overridesOrBuild.variantOverrides as Record<number, number> | undefined)
+      : (overridesOrBuild as Record<number, number> | undefined);
+  if (!overrides) return [];
+
+  const entries = Object.entries(overrides)
+    .map(([k, v]) => [Number(k), Number(v)] as const)
+    .filter(([nodeId, effectId]) => Number.isInteger(nodeId) && nodeId > 0 && Number.isFinite(effectId))
+    .sort((a, b) => a[0] - b[0]);
+  if (entries.length === 0) return [];
+
+  const { raw } = resolveTreePack(opts);
+  return entries.map(([nodeId, effectId]) => {
+    const node = raw.nodes[String(nodeId)];
+    if (!node) {
+      return {
+        node_id: nodeId,
+        node_name: `Unknown Node #${nodeId}`,
+        effect_id: effectId,
+        selected_name: null,
+        selected_stats: [],
+        matched: false,
+        available_variants: [],
+      };
+    }
+    const available_variants = toDecodedVariants(node);
+    const hit = node.v?.find((v) => v.eid === effectId);
+    return {
+      node_id: nodeId,
+      node_name: node.n,
+      effect_id: effectId,
+      selected_name: hit?.n ?? null,
+      selected_stats: hit?.s ?? [],
+      matched: Boolean(hit),
+      ...(node.a ? { ascendancy: node.a } : {}),
+      available_variants,
+    };
+  });
 }
 
 function resolveNodeForBuild(
@@ -1379,6 +1560,10 @@ export interface NextTreeNodeCandidate {
   value_per_point: number | null;
   /** Per-point score for the requested granular `metric` when `metric` is set. */
   metric_score?: number;
+  /** True when the node contains conditional-padding stats gated behind an inactive build condition (e.g. Low Life on a non-Low-Life build). */
+  conditional_padding?: boolean;
+  /** Explains which conditional-padding line(s) are inactive/excluded on this build. */
+  conditional_note?: string;
   /** Set when the shortest path starts on a Weapon Set passive. */
   attaches_to_weapon_set?: number;
   /** Points needed using global passive points only, when the path above starts on a Weapon Set passive. */
@@ -1588,14 +1773,261 @@ function lineNumericMagnitude(line: string): { mag: number; signedNegative: bool
   return { mag: Math.max(1, Math.abs(first)), signedNegative: first < 0 };
 }
 
+export type ConditionalPaddingKind =
+  | "low_life"
+  | "full_life"
+  | "blocked_recently"
+  | "stationary"
+  | "been_hit_recently"
+  | "not_been_hit_recently"
+  | "surrounded"
+  | "low_mana"
+  | "full_energy_shield"
+  | "low_energy_shield"
+  | "stunned_recently";
+
+export interface BuildConditionState {
+  is_ci: boolean;
+  low_life_active: boolean;
+  /** True when PoB config ticks `conditionLowLife` without a verified Low-Life enabler. */
+  low_life_config_unverified: boolean;
+  full_life_active: boolean;
+  block_active: boolean;
+  stationary_active: boolean;
+  been_hit_recently_active: boolean;
+  not_been_hit_recently_active: boolean;
+  surrounded_active: boolean;
+  low_mana_active: boolean;
+  full_energy_shield_active: boolean;
+  low_energy_shield_active: boolean;
+  stunned_recently_active: boolean;
+}
+
+export interface ConditionalStatMatch {
+  kind: ConditionalPaddingKind;
+  label: string;
+  line: string;
+}
+
+const LOW_LIFE_ENABLER_MOD_RE = /\b(?:counts?\s+as\s+on\s+low\s+life|always\s+(?:on\s+)?low\s+life)\b/i;
+const SHIELD_BASE_RE = /\b(?:shield|buckler|targe|crest)\b/i;
+const BLOCK_MOD_RE = /\bchance\s+to\s+block\b/i;
+const ENEMY_CONDITION_RE = /\benemies?\s+(?:that\s+are\s+)?(?:on\s+)?(?:low|full)\s+life\b/i;
+
+const CONDITIONAL_PATTERNS: ReadonlyArray<{
+  kind: ConditionalPaddingKind;
+  label: string;
+  re: RegExp;
+  exclude?: RegExp;
+  isActive: (s: BuildConditionState) => boolean;
+}> = [
+  {
+    kind: "low_life",
+    label: "Low Life",
+    re: /\b(?:when|while|if)\s+(?:you(?:'re|\s+are)\s+)?on\s+low\s+life\b/i,
+    exclude: ENEMY_CONDITION_RE,
+    isActive: (s) => s.low_life_active,
+  },
+  {
+    kind: "full_life",
+    label: "Full Life",
+    re: /\b(?:when|while|if)\s+(?:you(?:'re|\s+are)\s+)?on\s+full\s+life\b/i,
+    exclude: /\bnot\s+on\s+full\s+life\b/i,
+    isActive: (s) => s.full_life_active,
+  },
+  {
+    kind: "blocked_recently",
+    label: "Blocked Recently",
+    re: /\bif\s+you(?:'ve|\s+have)\s+blocked\s+recently\b/i,
+    isActive: (s) => s.block_active,
+  },
+  {
+    kind: "stationary",
+    label: "Stationary",
+    re: /\bwhile\s+stationary\b/i,
+    isActive: (s) => s.stationary_active,
+  },
+  {
+    kind: "been_hit_recently",
+    label: "Hit Recently",
+    re: /\bif\s+you(?:'ve|\s+have)\s+been\s+hit\s+recently\b/i,
+    isActive: (s) => s.been_hit_recently_active,
+  },
+  {
+    kind: "not_been_hit_recently",
+    label: "not Hit Recently",
+    re: /\bif\s+you\s+haven'?t\s+been\s+hit\s+recently\b/i,
+    isActive: (s) => s.not_been_hit_recently_active,
+  },
+  {
+    kind: "surrounded",
+    label: "Surrounded",
+    re: /\bwhile\s+surrounded\b/i,
+    isActive: (s) => s.surrounded_active,
+  },
+  {
+    kind: "low_mana",
+    label: "Low Mana",
+    re: /\b(?:when|while|if)\s+(?:you(?:'re|\s+are)\s+)?on\s+low\s+mana\b/i,
+    exclude: /\bnot\s+on\s+low\s+mana\b/i,
+    isActive: (s) => s.low_mana_active,
+  },
+  {
+    kind: "full_energy_shield",
+    label: "Full Energy Shield",
+    re: /\b(?:when|while|if)\s+(?:you(?:'re|\s+are)\s+)?on\s+full\s+energy\s+shield\b/i,
+    exclude: /\bnot\s+on\s+full\s+energy\s+shield\b/i,
+    isActive: (s) => s.full_energy_shield_active,
+  },
+  {
+    kind: "low_energy_shield",
+    label: "Low Energy Shield",
+    re: /\b(?:when|while|if)\s+(?:you(?:'re|\s+are)\s+)?on\s+low\s+energy\s+shield\b/i,
+    exclude: /\bnot\s+on\s+low\s+energy\s+shield\b/i,
+    isActive: (s) => s.low_energy_shield_active,
+  },
+  {
+    kind: "stunned_recently",
+    label: "Stunned Recently",
+    re: /\bif\s+you(?:'ve|\s+have)\s+been\s+(?:heavy\s+)?stunned\s+recently\b/i,
+    isActive: (s) => s.stunned_recently_active,
+  },
+];
+
+function configBool(cfg: Record<string, string | number | boolean>, key: string): boolean {
+  const v = cfg[key];
+  return v === true || v === "true" || v === 1;
+}
+
+/**
+ * Infers which conditional passive states are genuinely active on a build so conditional-padding
+ * bonuses (e.g. `Defiance`'s 80% Armour/Evasion when on Low Life) are not ranked ahead of
+ * unconditional nodes when the build is not built/configured for that condition.
+ */
+export function resolveBuildConditionState(
+  build: ParsedPobBuild,
+  configOverrides: Record<string, string | number | boolean> = {},
+  pack?: IndexedTreePack,
+): BuildConditionState {
+  const stats = build.stats ?? {};
+  const cfg = { ...(build.config ?? {}), ...configOverrides };
+  const activeGear = (build.items ?? []).filter((i) => !i.isSwap);
+  const customMods = build.customMods ?? [];
+  const itemText = (i: (typeof activeGear)[number]) => [...(i.implicits ?? []), ...(i.explicits ?? [])].join("\n");
+
+  const hasCiNode = pack
+    ? (build.passiveNodeIds ?? []).some((id) => pack.raw.nodes[String(id)]?.n === "Chaos Inoculation")
+    : false;
+  const is_ci =
+    (stats.Life === 1 && (stats.EnergyShield ?? 0) > 0) || stats.ChaosInoculation === 1 || hasCiNode;
+
+  const life = stats.Life ?? 0;
+  const lifeUnreservedPct = stats.LifeUnreservedPercent ?? 0;
+  const lifeReservedPct = stats.LifeReservedPercent ?? 0;
+  const lifeUnreserved = stats.LifeUnreserved ?? 0;
+  const hasReservedToLowLife =
+    (lifeUnreservedPct > 0 && lifeUnreservedPct <= 35) ||
+    lifeReservedPct >= 65 ||
+    (life > 0 && lifeUnreserved > 0 && lifeUnreserved / life <= 0.35);
+  const hasCowardsLegacy = activeGear.some((i) => /coward'?s\s+legacy/i.test(i.name));
+  const hasExplicitLowLifeMod =
+    activeGear.some((i) => LOW_LIFE_ENABLER_MOD_RE.test(itemText(i))) ||
+    customMods.some((line) => LOW_LIFE_ENABLER_MOD_RE.test(line));
+  const low_life_active = !is_ci && (hasReservedToLowLife || hasCowardsLegacy || hasExplicitLowLifeMod);
+  const low_life_config_unverified = configBool(cfg, "conditionLowLife") && !low_life_active;
+
+  const full_life_active = is_ci || (!low_life_active && configBool(cfg, "conditionFullLife"));
+
+  const blockChance = stats.BlockChance ?? 0;
+  const hasShieldOrBlock = activeGear.some(
+    (i) => SHIELD_BASE_RE.test(i.base) || BLOCK_MOD_RE.test(itemText(i)),
+  );
+  const block_active = blockChance > 0 || hasShieldOrBlock;
+
+  const manaUnreservedPct = stats.ManaUnreservedPercent ?? 0;
+  const manaReservedPct = stats.ManaReservedPercent ?? 0;
+  const low_mana_active =
+    (manaUnreservedPct > 0 && manaUnreservedPct <= 35) ||
+    manaReservedPct >= 65 ||
+    configBool(cfg, "conditionLowMana");
+
+  return {
+    is_ci,
+    low_life_active,
+    low_life_config_unverified,
+    full_life_active,
+    block_active,
+    stationary_active: configBool(cfg, "conditionStationary"),
+    been_hit_recently_active: configBool(cfg, "conditionBeenHitRecently"),
+    not_been_hit_recently_active: configBool(cfg, "conditionNotBeenHitRecently"),
+    surrounded_active: configBool(cfg, "conditionSurrounded"),
+    low_mana_active,
+    full_energy_shield_active: configBool(cfg, "conditionFullEnergyShield"),
+    low_energy_shield_active: configBool(cfg, "conditionLowEnergyShield"),
+    stunned_recently_active:
+      configBool(cfg, "conditionBeenStunnedRecently") || configBool(cfg, "conditionHeavyStunnedRecently"),
+  };
+}
+
+/** Returns inactive conditional-padding metadata for a single stat line, or null if unconditional/active. */
+export function detectConditionalStatLine(
+  rawLine: string,
+  conditionState: BuildConditionState,
+): ConditionalStatMatch | null {
+  const line = rawLine.replace(/\s+/g, " ").trim();
+  if (!line) return null;
+  for (const pat of CONDITIONAL_PATTERNS) {
+    if (pat.exclude && pat.exclude.test(line)) continue;
+    if (!pat.re.test(line)) continue;
+    if (pat.isActive(conditionState)) return null;
+    return { kind: pat.kind, label: pat.label, line };
+  }
+  return null;
+}
+
+function lineMatchesMetricRules(line: string, metric: TreeRankingMetric): boolean {
+  for (const rule of METRIC_RULES[metric]) {
+    if (rule.exclude && rule.exclude.test(line)) continue;
+    if (rule.re.test(line)) return true;
+  }
+  return false;
+}
+
+function assessNodeConditionalPadding(
+  stats: ReadonlyArray<string>,
+  metrics: ReadonlyArray<TreeRankingMetric>,
+  conditionState: BuildConditionState | undefined,
+): { conditional_padding: true; conditional_note: string } | null {
+  if (!conditionState || stats.length === 0) return null;
+  const flagged: ConditionalStatMatch[] = [];
+  for (const raw of stats) {
+    const cond = detectConditionalStatLine(raw, conditionState);
+    if (!cond) continue;
+    if (metrics.some((m) => lineMatchesMetricRules(cond.line, m))) {
+      flagged.push(cond);
+    }
+  }
+  if (flagged.length === 0) return null;
+
+  const hasUnverifiedLowLife =
+    conditionState.low_life_config_unverified && flagged.some((f) => f.kind === "low_life");
+  const labels = [...new Set(flagged.map((f) => f.label))];
+  const quotes = flagged.slice(0, 2).map((f) => `"${f.line}"`).join("; ");
+  const extra = flagged.length > 2 ? ` (+${flagged.length - 2} more)` : "";
+  const note = `Conditional bonus excluded (${labels.join(", ")} not active on this build${hasUnverifiedLowLife ? "; PoB config ticks conditionLowLife without a verified Low-Life enabler" : ""}): ${quotes}${extra}`;
+  return { conditional_padding: true, conditional_note: note };
+}
+
 /** Scores passive stat lines offline against a granular target metric. */
 export function scoreStatsForMetric(
   stats: ReadonlyArray<string>,
   metric: TreeRankingMetric,
-): { score: number; matched: string[] } {
+  conditionState?: BuildConditionState,
+): { score: number; matched: string[]; skipped_conditional: ConditionalStatMatch[] } {
   const rules = METRIC_RULES[metric];
   let total = 0;
   const matched: string[] = [];
+  const skipped_conditional: ConditionalStatMatch[] = [];
 
   for (const raw of stats) {
     const line = raw.replace(/\s+/g, " ").trim();
@@ -1613,6 +2045,14 @@ export function scoreStatsForMetric(
     }
     if (!bestRule) continue;
 
+    if (conditionState) {
+      const cond = detectConditionalStatLine(line, conditionState);
+      if (cond) {
+        skipped_conditional.push(cond);
+        continue;
+      }
+    }
+
     // A "reduced X" line is negative unless that rule marks reduction as beneficial (e.g. reduced damage taken).
     let sign = signedNegative ? -1 : 1;
     if (hasReductionWord) {
@@ -1624,7 +2064,7 @@ export function scoreStatsForMetric(
     matched.push(line);
   }
 
-  return { score: round2(total), matched };
+  return { score: round2(total), matched, skipped_conditional };
 }
 
 /**
@@ -1913,8 +2353,16 @@ function planSettings(params: PlanNextTreeNodesInput) {
   const ws1 = build.weaponSet1NodeIds ?? [];
   const ws2 = build.weaponSet2NodeIds ?? [];
   const ws3 = build.weaponSet3NodeIds ?? [];
+  let packForState: IndexedTreePack | undefined;
+  try {
+    packForState = resolveTreePack({ dataPath: params.dataPath });
+  } catch {
+    packForState = undefined;
+  }
+  const conditionState = resolveBuildConditionState(build, params.config, packForState);
   return {
     build,
+    conditionState,
     maxDistance: Math.max(1, Math.min(10, params.max_distance ?? 4)),
     focus: (params.focus ?? "balanced") as Focus,
     mode: (params.mode ?? "allocate") as TreeRankingMode,
@@ -1954,6 +2402,15 @@ function makeCandidate(
         : cfg.focus === "jewel"
           ? (node.kind === "jewel" ? 50 : 0) + dpsPt + ehpPt * 0.6
           : dpsPt + ehpPt * 0.7;
+  const targetMetrics: TreeRankingMetric[] =
+    cfg.metric !== undefined
+      ? [cfg.metric]
+      : cfg.focus === "ehp"
+        ? ["ehp"]
+        : cfg.focus === "dps"
+          ? ["dps"]
+          : ["dps", "ehp"];
+  const conditional = assessNodeConditionalPadding(node.stats, targetMetrics, cfg.conditionState);
   const metricScore =
     cfg.metric !== undefined
       ? round2(
@@ -1961,7 +2418,7 @@ function makeCandidate(
             ? dpsPt
             : gain && cfg.metric === "ehp"
               ? ehpPt
-              : scoreStatsForMetric(node.stats, cfg.metric).score / points,
+              : scoreStatsForMetric(node.stats, cfg.metric, cfg.conditionState).score / points,
         )
       : undefined;
   return {
@@ -1973,6 +2430,7 @@ function makeCandidate(
     ehp_per_point_pct: gain ? round2(ehpPt) : null,
     value_per_point: gain ? round2(value) : null,
     ...(metricScore !== undefined ? { metric_score: metricScore } : {}),
+    ...(conditional ?? {}),
     ...extra,
     blocked_by_weapon_set: isBlocked,
     ...(isBlocked
@@ -1994,17 +2452,44 @@ function finishPlan(
   const jewelFirst = (c: NextTreeNodeCandidate) => (cfg.focus === "jewel" && c.kind === "jewel" ? 1 : 0);
   const candidates = all.filter((c) => !c.blocked_by_weapon_set);
   const blocked = all.filter((c) => c.blocked_by_weapon_set);
+  const rankTier = (c: NextTreeNodeCandidate): number => {
+    const hasPositive =
+      cfg.metric !== undefined
+        ? (c.metric_score ?? 0) > 0 || (c.value_per_point ?? 0) > 0
+        : calculation === "pob"
+          ? (c.value_per_point ?? 0) > 0
+          : cfg.focus === "ehp"
+            ? scoreStatsForMetric(c.stats, "ehp", cfg.conditionState).score > 0
+            : cfg.focus === "dps"
+              ? scoreStatsForMetric(c.stats, "dps", cfg.conditionState).score > 0
+              : scoreStatsForMetric(c.stats, "dps", cfg.conditionState).score > 0 ||
+                scoreStatsForMetric(c.stats, "ehp", cfg.conditionState).score > 0;
+    if (!hasPositive) return 0;
+    return c.conditional_padding ? 1 : 2;
+  };
   if (cfg.metric !== undefined) {
     candidates.sort(
       (a, b) =>
         jewelFirst(b) - jewelFirst(a) ||
+        rankTier(b) - rankTier(a) ||
         (b.metric_score ?? 0) - (a.metric_score ?? 0) ||
         (b.value_per_point ?? 0) - (a.value_per_point ?? 0) ||
         a.points_needed - b.points_needed,
     );
   } else {
     candidates.sort(
-      (a, b) => jewelFirst(b) - jewelFirst(a) || (b.value_per_point ?? 0) - (a.value_per_point ?? 0) || a.points_needed - b.points_needed,
+      (a, b) =>
+        jewelFirst(b) - jewelFirst(a) ||
+        rankTier(b) - rankTier(a) ||
+        (b.value_per_point ?? 0) - (a.value_per_point ?? 0) ||
+        a.points_needed - b.points_needed,
+    );
+  }
+  const conditionalFlagged = candidates.filter((c) => c.conditional_padding);
+  if (conditionalFlagged.length > 0) {
+    const sampleNames = conditionalFlagged.slice(0, 3).map((c) => c.name).join(", ");
+    warnings.push(
+      `${conditionalFlagged.length} candidate(s) with inactive conditional bonuses (${sampleNames}) were flagged \`conditional_padding: true\` and demoted below unconditional nodes.`,
     );
   }
   blocked.sort((a, b) => a.points_needed - b.points_needed || (b.value_per_point ?? 0) - (a.value_per_point ?? 0));
