@@ -1,8 +1,21 @@
 /** "What if" on a character: apply changes in Path of Building's own calculator and report before/after/delta. */
 import { EngineError, runOp, resolveEngine, NoEngineError } from "../pob/engine.js";
 import { saveLocalPobBuild, validateLocalPobSaveName } from "../pob/localDiscovery.js";
-import { encodeXmlToPobCode, itemExtraSkillSlots, parsePobBuild, POE2_BASE_SKILL_SLOTS } from "../pob/parser.js";
+import {
+  encodeXmlToPobCode,
+  itemExtraSkillSlots,
+  parsePobBuild,
+  POE2_BASE_SKILL_SLOTS,
+  type ParsedPobBuild,
+  type PobItemSlot,
+} from "../pob/parser.js";
 import { verifyPobBuildInvariants } from "../pob/buildVerifier.js";
+import {
+  diffBuildInvariants,
+  extractBuildInvariants,
+  type BuildConstraints,
+  type InvariantRegression,
+} from "../pob/invariants.js";
 import { tradeItemText, type SearchListingItem, type TradeItem } from "../pob/tradeItem.js";
 import type { Character, CharacterStats, SkillDps } from "./model.js";
 import { characterFromXml } from "./model.js";
@@ -208,6 +221,164 @@ export interface RunWhatIfOptions extends ImportOptions {
   allowLocalFiles?: boolean;
   homeDir?: string;
   platform?: NodeJS.Platform;
+  /** Optional user/character constraints checked by diffBuildInvariants on every what-if result. */
+  constraints?: BuildConstraints;
+}
+
+function parseProjectedItemText(slot: string, text: string): PobItemSlot {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  let rarity = "rare";
+  const runes: string[] = [];
+  const titleLines: string[] = [];
+  let implicitsCount = -1;
+  let implicitsLineIdx = -1;
+  let seenMeta = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (/^Item Class:/i.test(line)) continue;
+    if (/^Rarity:/i.test(line)) {
+      rarity = line.replace(/^Rarity:\s*/i, "").trim().toLowerCase() || "rare";
+      continue;
+    }
+    if (/^Rune:/i.test(line)) {
+      const r = line.replace(/^Rune:\s*/i, "").trim();
+      if (r) runes.push(r);
+      seenMeta = true;
+      continue;
+    }
+    if (/^(?:Item Level|Quality|Sockets|Armour|Evasion|Energy Shield|Block|Ward|Physical Damage|Elemental Damage|Critical|Attacks per Second|LevelReq|Requirements|Str|Dex|Int):/i.test(line)) {
+      seenMeta = true;
+      continue;
+    }
+    if (/^Implicits:/i.test(line)) {
+      implicitsCount = Number(line.replace(/^Implicits:\s*/i, "").trim());
+      if (!Number.isFinite(implicitsCount) || implicitsCount < 0) implicitsCount = 0;
+      implicitsLineIdx = i;
+      seenMeta = true;
+      continue;
+    }
+    if (!seenMeta && titleLines.length < 2) titleLines.push(line);
+  }
+  const name = titleLines[0] ?? slot;
+  const base = titleLines[1] ?? titleLines[0] ?? "";
+  const modLines = implicitsLineIdx >= 0 ? lines.slice(implicitsLineIdx + 1) : [];
+  const implicits = implicitsCount > 0 ? modLines.slice(0, implicitsCount) : [];
+  const explicits = implicitsCount >= 0 ? modLines.slice(Math.max(0, implicitsCount)) : [];
+  return { slot, name, base, rarity, raw: text, runes, implicits, explicits, isSwap: false };
+}
+
+function projectChangesForInvariants(preBuild: ParsedPobBuild, changes: WhatIfChange[]): ParsedPobBuild {
+  const next: ParsedPobBuild = {
+    ...preBuild,
+    config: { ...preBuild.config },
+    items: preBuild.items.map((i) => ({
+      ...i,
+      runes: i.runes ? [...i.runes] : undefined,
+      implicits: i.implicits ? [...i.implicits] : undefined,
+      explicits: i.explicits ? [...i.explicits] : undefined,
+    })),
+    skillGroups: preBuild.skillGroups.map((g) => ({
+      ...g,
+      weaponSets: g.weaponSets ? [...g.weaponSets] : undefined,
+      gems: g.gems.map((gm) => ({ ...gm })),
+    })),
+    passiveNodeIds: [...preBuild.passiveNodeIds],
+    weaponSet1NodeIds: preBuild.weaponSet1NodeIds ? [...preBuild.weaponSet1NodeIds] : undefined,
+    weaponSet2NodeIds: preBuild.weaponSet2NodeIds ? [...preBuild.weaponSet2NodeIds] : undefined,
+    weaponSet3NodeIds: preBuild.weaponSet3NodeIds ? [...preBuild.weaponSet3NodeIds] : undefined,
+  };
+
+  const matchGroup = (groupRef?: string | number) => {
+    if (groupRef === undefined) return next.skillGroups;
+    if (typeof groupRef === "number") {
+      const g = next.skillGroups[groupRef - 1];
+      return g ? [g] : [];
+    }
+    const lower = groupRef.trim().toLowerCase();
+    return next.skillGroups.filter((g) => g.label.trim().toLowerCase() === lower);
+  };
+
+  const gemMatches = (a: string, b: string) =>
+    a.trim().replace(/\s+support$/i, "").toLowerCase() === b.trim().replace(/\s+support$/i, "").toLowerCase();
+
+  for (const ch of changes) {
+    switch (ch.type) {
+      case "equip_item": {
+        const text = ch.item_text?.trim() || (ch.trade_item ? tradeItemText(ch.trade_item) : "");
+        if (!text) break;
+        const parsedItem = parseProjectedItemText(ch.slot, text);
+        const idx = next.items.findIndex((i) => i.slot.trim().toLowerCase() === ch.slot.trim().toLowerCase());
+        if (idx >= 0) {
+          parsedItem.isSwap = next.items[idx]!.isSwap;
+          next.items[idx] = parsedItem;
+        } else {
+          next.items.push(parsedItem);
+        }
+        break;
+      }
+      case "gem": {
+        const groups = matchGroup(ch.group);
+        if (ch.action === "remove" && ch.gem) {
+          for (const g of groups) {
+            for (const gm of g.gems) {
+              if (gemMatches(gm.name, ch.gem)) gm.enabled = false;
+            }
+          }
+        } else if (ch.action === "swap" && ch.gem && ch.with) {
+          for (const g of groups) {
+            for (const gm of g.gems) {
+              if (gemMatches(gm.name, ch.gem)) gm.name = ch.with;
+            }
+          }
+        } else if (ch.action === "set" && ch.gem) {
+          for (const g of groups) {
+            for (const gm of g.gems) {
+              if (gemMatches(gm.name, ch.gem)) {
+                if (typeof ch.enabled === "boolean") gm.enabled = ch.enabled;
+                if (typeof ch.level === "number") gm.level = ch.level;
+                if (typeof ch.quality === "number") gm.quality = ch.quality;
+              }
+            }
+          }
+        } else if (ch.action === "add") {
+          const name = ch.with ?? ch.gem;
+          if (name && groups.length > 0) {
+            groups[0]!.gems.push({
+              name,
+              level: ch.level ?? 20,
+              quality: ch.quality ?? 0,
+              enabled: ch.enabled ?? true,
+              isSupport: /\bsupport\b/i.test(name),
+            });
+          }
+        }
+        break;
+      }
+      case "config":
+        next.config[ch.key] = ch.value;
+        break;
+      case "allocate": {
+        const numeric = ch.nodes.filter((n): n is number => typeof n === "number" && Number.isInteger(n));
+        for (const id of numeric) {
+          if (!next.passiveNodeIds.includes(id)) next.passiveNodeIds.push(id);
+        }
+        break;
+      }
+      case "unallocate": {
+        const removeSet = new Set(ch.nodes.filter((n): n is number => typeof n === "number" && Number.isInteger(n)));
+        if (removeSet.size > 0) {
+          next.passiveNodeIds = next.passiveNodeIds.filter((id) => !removeSet.has(id));
+          if (next.weaponSet1NodeIds) next.weaponSet1NodeIds = next.weaponSet1NodeIds.filter((id) => !removeSet.has(id));
+          if (next.weaponSet2NodeIds) next.weaponSet2NodeIds = next.weaponSet2NodeIds.filter((id) => !removeSet.has(id));
+          if (next.weaponSet3NodeIds) next.weaponSet3NodeIds = next.weaponSet3NodeIds.filter((id) => !removeSet.has(id));
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return next;
 }
 
 /** Full what-if: import any build input, run the changes in PoB, and shape the report. Throws NoEngineError with no engine. */
@@ -322,11 +493,27 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Ru
       raw.main_skill.toLowerCase() !== character.mainSkill!.toLowerCase());
   const saved = character.computed?.stats.CombinedDPS, now = raw.before.stats.CombinedDPS;
   if (!switchedWeaponSet && !switchedMainSkill && saved && now !== undefined && Math.abs(now - saved) / saved > 0.05) report.warnings.push(`Engine baseline DPS (${Math.round(now)}) differs ${Math.round((Math.abs(now - saved) / saved) * 100)}% from the DPS saved in the PoB export (${Math.round(saved)}): the engine's PoB version/tree differs from the exporter's, or config differs. Trust deltas more than absolutes.`);
-  const postBuild = typeof raw.xml === "string" && raw.xml.trim() ? parsePobBuild(raw.xml) : parsePobBuild(build.xml);
+  const preBuild = parsePobBuild(build.xml);
+  const postBuild =
+    typeof raw.xml === "string" && raw.xml.trim()
+      ? parsePobBuild(raw.xml)
+      : changes.length > 0
+        ? projectChangesForInvariants(preBuild, changes)
+        : preBuild;
+  const beforeInvariants = extractBuildInvariants(preBuild, raw.before.stats as Record<string, number>);
+  const afterInvariants = extractBuildInvariants(postBuild, raw.after.stats as Record<string, number>);
+  const invariant_regressions: InvariantRegression[] = diffBuildInvariants(
+    beforeInvariants,
+    afterInvariants,
+    opts.constraints,
+  );
+  const invariants_passed = !invariant_regressions.some((r) => r.severity === "error");
   const build_health = verifyPobBuildInvariants(postBuild, raw.after.stats as Record<string, number>);
   return {
     ...report,
     build_health,
+    invariants_passed,
+    invariant_regressions,
     ...(typeof raw.active_weapon_set === "number" ? { active_weapon_set: raw.active_weapon_set } : {}),
     ...(typeof raw.main_socket_group === "number" ? { main_socket_group: raw.main_socket_group } : {}),
     ...(exportedCode !== undefined ? { export_code: exportedCode } : {}),
