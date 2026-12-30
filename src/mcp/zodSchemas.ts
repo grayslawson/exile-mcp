@@ -221,7 +221,20 @@ export const Poe2ModPoolArgsSchema = z.looseObject({
   ilvl: z.number().int().optional().describe("ilvl"),
   min_mod_level: z.number().int().optional().describe("Min mod ilvl"),
   influence: z
-    .enum(["all", "base", "desecrated", "kurgal", "amanamu", "ulaman"])
+    .enum([
+      "all",
+      "base",
+      "desecrated",
+      "kurgal",
+      "amanamu",
+      "ulaman",
+      "chronomancy",
+      "soul",
+      "berserking",
+      "marksman",
+      "decay",
+      "destruction",
+    ])
     .optional()
     .describe("Influence"),
   query: z.string().optional().describe("Query"),
@@ -234,6 +247,7 @@ export const Poe2CraftOddsArgsSchema = z.looseObject({
   target: z.string().describe("Target mod"),
   lever: z.string().optional().describe("Orb/lever"),
   omen: z.string().optional().describe("Omen name(s)"),
+  active_influences: z.array(z.string()).optional().describe("Rune infl"),
   options: z.looseObject({}).optional().describe("Options"),
 });
 
@@ -242,6 +256,7 @@ export const Poe2CraftSweetspotArgsSchema = z.looseObject({
   targets: z.array(z.string()).describe("Target mods"),
   lever: z.string().optional().describe("Orb/lever"),
   omen: z.string().optional().describe("Omen name(s)"),
+  active_influences: z.array(z.string()).optional().describe("Rune infl"),
 });
 
 export const Poe2CraftPlanArgsSchema = z.looseObject({
@@ -256,6 +271,7 @@ export const Poe2CraftPlanArgsSchema = z.looseObject({
   serle_triumph: z.boolean().optional().describe("Serle's Triumph"),
   astrid_creativity: z.boolean().optional().describe("Astrid's Creativity"),
   fractured_mods: z.array(z.string()).optional().describe("Fractured mods"),
+  active_influences: z.array(z.string()).optional().describe("Rune infl"),
   quality: z.number().finite().optional().describe("Quality%"),
   partial_hit_resale_ex: z.number().finite().optional().describe("Resale (ex)"),
   options: z.looseObject({}).optional().describe("Options"),
@@ -1029,6 +1045,8 @@ export const POE2_ENTITY_KINDS = [
   "world_area",
   "boss_skill",
   "synergy",
+  "rune",
+  "catalyst",
   "all",
 ] as const;
 
