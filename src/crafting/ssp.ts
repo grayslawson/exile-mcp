@@ -47,6 +47,20 @@ import {
   effectiveBailoutCostEx,
   type Restart3To1Options,
 } from "./recovery.js";
+import {
+  RUNE_INFLUENCE_NAMES,
+  RUNE_INFLUENCE_SPECS,
+  STRUCTURAL_CRAFTING_RUNES,
+  activatePoolInfluences,
+  findAldurTransformForTarget,
+  getAldurEquivalentTargetQueries,
+  getRuneForInfluence,
+  inferRequiredRuneInfluencesForTargets,
+  isRuneInfluence,
+  type RequiredRuneInfluenceAnalysis,
+  type RuneInfluenceName,
+  type RuneInfluenceSpec,
+} from "./craftingRunes.js";
 import { matchesTargetMod, normalizeTargetQuery, stripTierQualifier } from "./targetMatch.js";
 
 export type { CraftPrices, ForgemarkConfig };
@@ -64,6 +78,7 @@ export interface CraftPricesWithExtras extends CraftPrices {
   essencePrices?: Record<string, number>;
   fluxPrices?: Record<string, number>;
   alloyPrices?: Record<string, number>;
+  runePrices?: Record<string, number>;
   [key: string]: unknown;
 }
 
@@ -514,7 +529,7 @@ export const VALID_CRAFT_PRICE_KEYS: string[] = [
 /** Returns unknown keys in a numeric price override map. Snake_case and camelCase spellings are accepted. */
 export function validateCraftPriceOverrides(raw: unknown): string[] {
   if (!raw || typeof raw !== "object") return [];
-  const nestedOk = new Set(["catalystPrices", "essencePrices", "fluxPrices", "alloyPrices"]);
+  const nestedOk = new Set(["catalystPrices", "essencePrices", "fluxPrices", "alloyPrices", "runePrices"]);
   const unknown: string[] = [];
   for (const key of Object.keys(raw as Record<string, unknown>)) {
     if (nestedOk.has(key)) continue;
@@ -720,6 +735,220 @@ export interface SspSolveOptions {
   skipFracturingComparison?: boolean;
   /** Enable first-class Desecrate + Omen of Light loops in SSP MDP (default true). */
   includeDesecrate?: boolean;
+  /** Optional Runeforged rune influences (e.g. ["Chronomancy"]) to activate on top of Base tiers. */
+  activeInfluences?: readonly string[];
+  /** Snake-case alias accepted from MCP callers. */
+  active_influences?: readonly string[];
+  /** Internal guard: when true, caller (e.g. mdp.ts) adds runeSetupCostEx itself so optimalEvEx excludes it. */
+  skipRuneSetupCost?: boolean;
+}
+
+export interface PlannerRuneInfluenceResolution {
+  activeInfluences: RuneInfluenceName[];
+  requiredRunes: RuneInfluenceSpec[];
+  analysis: RequiredRuneInfluenceAnalysis;
+  effectivePool: ModPoolSpec;
+}
+
+const SERLE_TRIUMPH_SPEC = STRUCTURAL_CRAFTING_RUNES.find((r) => r.runeName === "Serle's Triumph")!;
+
+function normalizeRunePriceLookupKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/['’`]/g, "")
+    .replace(/[^a-z0-9]+/g, "");
+}
+
+/**
+ * Looks up a crafting-modifying rune's exalted orb price from caller overrides (`prices.runePrices`
+ * or flat keys like `uhtredsSidereusEx` / `serlesTriumphEx`), falling back to `fallbackPriceEx`.
+ */
+export function getCraftingRunePriceEx(
+  runeName: string,
+  fallbackPriceEx: number,
+  prices?: CraftPrices | CraftPricesWithExtras | Record<string, number>,
+): number {
+  if (prices && typeof prices === "object") {
+    const raw = prices as Record<string, unknown>;
+    const targetNorm = normalizeRunePriceLookupKey(runeName);
+    const targetNoS = targetNorm.replace(/s(?=[a-z0-9]*$)/, "");
+    const checkMap = (map: Record<string, unknown>): number | null => {
+      for (const [k, v] of Object.entries(map)) {
+        if (typeof v !== "number" || !Number.isFinite(v) || v < 0) continue;
+        const kNorm = normalizeRunePriceLookupKey(k).replace(/ex$/i, "");
+        if (kNorm === targetNorm || kNorm === targetNoS || kNorm === targetNorm.replace(/['’`]/g, "")) {
+          return v;
+        }
+      }
+      return null;
+    };
+    if (raw.runePrices && typeof raw.runePrices === "object") {
+      const hit = checkMap(raw.runePrices as Record<string, unknown>);
+      if (hit !== null) return hit;
+    }
+    const flatHit = checkMap(raw);
+    if (flatHit !== null) return flatHit;
+  }
+  return fallbackPriceEx;
+}
+
+/**
+ * Infers required Runeforged influence runes from targets, merges any explicit `activeInfluences`,
+ * and returns an activated pool view containing Base + active Runeforged tiers only.
+ */
+export function resolvePlannerRuneInfluences(
+  pool: ModPoolSpec,
+  targets: readonly string[],
+  ilvl: number,
+  explicitInfluences?: readonly string[],
+): PlannerRuneInfluenceResolution {
+  const analysis = inferRequiredRuneInfluencesForTargets(pool, targets, ilvl);
+  const activeSet = new Set<RuneInfluenceName>();
+  for (const raw of explicitInfluences ?? []) {
+    const lc = raw.trim().toLowerCase();
+    const canonical = RUNE_INFLUENCE_NAMES.find((n) => n.toLowerCase() === lc);
+    if (canonical) activeSet.add(canonical);
+  }
+  for (const inf of analysis.requiredInfluences) {
+    activeSet.add(inf);
+  }
+  const activeInfluences = RUNE_INFLUENCE_NAMES.filter((n) => activeSet.has(n));
+  const requiredRunes = RUNE_INFLUENCE_SPECS.filter((s) => activeSet.has(s.influence));
+  const hasRuneTiers = pool.tiers.some((t) => isRuneInfluence(t.influence));
+  const effectivePool =
+    activeInfluences.length > 0 && hasRuneTiers ? activatePoolInfluences(pool, activeInfluences) : pool;
+  return {
+    activeInfluences,
+    requiredRunes,
+    analysis,
+    effectivePool,
+  };
+}
+
+/**
+ * Returns true when `Serle's Triumph` (+1 Suffix Modifier allowed) should be auto-enabled because
+ * more than `pool.maxSuffixes ?? 3` suffix-only targets (plus fractured suffixes) are requested
+ * on a compatible weapon/armour/caster base.
+ */
+export function shouldAutoEnableSerleTriumph(
+  pool: ModPoolSpec,
+  ilvl: number,
+  targets: readonly string[],
+  explicitSerle?: boolean,
+  fracturedSuffixCount = 0,
+): boolean {
+  if (explicitSerle) return true;
+  if (!SERLE_TRIUMPH_SPEC.itemClassRe.test(pool.itemClass)) return false;
+  const maxS = pool.maxSuffixes ?? 3;
+  let suffixOnlyCount = fracturedSuffixCount;
+  for (const raw of targets) {
+    const target = raw.trim();
+    if (!target) continue;
+    const odds = computeCraftOdds({
+      pool,
+      ilvl,
+      target,
+      lever: "exalt",
+      openPrefixes: pool.maxPrefixes ?? 3,
+      openSuffixes: maxS,
+      skipWarnings: true,
+    });
+    if (odds.matchedTiers.length === 0) continue;
+    const hasPrefix = odds.matchedTiers.some((t) => t.side === "prefix");
+    const hasSuffix = odds.matchedTiers.some((t) => t.side === "suffix");
+    if (hasSuffix && !hasPrefix) {
+      suffixOnlyCount++;
+    }
+  }
+  return suffixOnlyCount > maxS;
+}
+
+const TARGET_ELEMENT_WORD_RE = /\b(fire|cold|lightning|chaos)\b/gi;
+
+/**
+ * Evaluates Aldur element-transform rune strategies on Weapon/Caster crafts targeting single-element
+ * Fire/Cold/Lightning/Chaos modifiers, reporting the hit-odds multiplier from equivalent off-element
+ * tiers plus a socket-bound conflict warning if another target asks for a different element.
+ */
+export function computeAldurStrategyNotes(
+  pool: ModPoolSpec,
+  ilvl: number,
+  targets: readonly string[],
+  prices?: CraftPrices | CraftPricesWithExtras | Record<string, number>,
+): string[] {
+  const notes: string[] = [];
+  const seen = new Set<string>();
+
+  const targetElements: Array<{ target: string; elements: Set<string> }> = targets.map((t) => {
+    const elems = new Set<string>();
+    for (const m of t.matchAll(TARGET_ELEMENT_WORD_RE)) {
+      elems.add(m[1]!.toLowerCase());
+    }
+    return { target: t, elements: elems };
+  });
+
+  for (const target of targets) {
+    const aldur = findAldurTransformForTarget(pool.itemClass, target);
+    if (!aldur) continue;
+    const key = `${aldur.runeName}:${target.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const directOdds = computeCraftOdds({
+      pool,
+      ilvl,
+      target,
+      lever: "exalt",
+      openPrefixes: pool.maxPrefixes ?? 3,
+      openSuffixes: pool.maxSuffixes ?? 3,
+      skipWarnings: true,
+    });
+    if (directOdds.hitProbability <= 0 || directOdds.totalPoolWeight <= 0) continue;
+
+    const eqQueries = getAldurEquivalentTargetQueries(target, aldur);
+    if (eqQueries.length === 0) continue;
+
+    const seenTierWeights = new Map<string, number>();
+    for (const t of directOdds.matchedTiers) seenTierWeights.set(t.id, t.weight);
+    for (const eq of eqQueries) {
+      const eqRes = computeCraftOdds({
+        pool,
+        ilvl,
+        target: eq,
+        lever: "exalt",
+        openPrefixes: pool.maxPrefixes ?? 3,
+        openSuffixes: pool.maxSuffixes ?? 3,
+        skipWarnings: true,
+      });
+      for (const t of eqRes.matchedTiers) {
+        if (!seenTierWeights.has(t.id)) seenTierWeights.set(t.id, t.weight);
+      }
+    }
+    let combinedWeight = 0;
+    for (const w of seenTierWeights.values()) combinedWeight += w;
+    const combinedProb = Math.min(1, combinedWeight / directOdds.totalPoolWeight);
+    if (combinedProb <= directOdds.hitProbability * 1.05) continue;
+
+    const multiplier = Math.round((combinedProb / directOdds.hitProbability) * 100) / 100;
+    const aldurPrice = Math.round(getCraftingRunePriceEx(aldur.runeName, aldur.fallbackPriceEx, prices));
+    const conflictingElements = new Set<string>();
+    for (const te of targetElements) {
+      if (te.target === target) continue;
+      for (const e of te.elements) {
+        if (e !== aldur.targetElement) conflictingElements.add(e);
+      }
+    }
+    const conflictNote =
+      conflictingElements.size > 0
+        ? ` Trade-off warning: ${aldur.runeName} is permanently socket-bound and transforms ALL Cold/Lightning/Fire modifiers on the weapon into ${aldur.targetElement}, which would overwrite your ${[...conflictingElements].join("/")} target!`
+        : ` Trade-off: permanently socket-bound (~${aldurPrice} ex, consumes 1 augment socket) and transforms ALL matching elemental modifiers on the item.`;
+
+    notes.push(
+      `Aldur element-transform strategy (${aldur.runeName}): roll any of "${target}" / ${eqQueries.map((q) => `"${q}"`).join(" / ")} for ${(combinedProb * 100).toFixed(2)}% hit odds (${multiplier}x vs ${(directOdds.hitProbability * 100).toFixed(2)}% direct), then socket ${aldur.runeName} to convert to ${aldur.targetElement}.${conflictNote}`,
+    );
+  }
+  return notes;
 }
 
 export interface FracturedModResolution {
@@ -1180,6 +1409,10 @@ export interface SspMdpResult {
   fracturingComparison?: SspFracturingComparison;
   restartRecovery?: SspRestartRecoverySummary;
   budgetGuardHit?: boolean;
+  activeInfluences?: RuneInfluenceName[];
+  requiredRuneInfluences?: RuneInfluenceSpec[];
+  runeSetupCostEx?: number;
+  serleTriumphAutoEnabled?: boolean;
 }
 
 export function sspStateKey(
@@ -1350,14 +1583,41 @@ export function solveCraftSspMdp(
     maxIterations?: number;
   },
 ): SspMdpResult | null {
-  const maxP = input.pool.maxPrefixes ?? 3;
-  const maxS = (input.pool.maxSuffixes ?? 3) + (input.serleTriumph ? 1 : 0);
-  if (maxP <= 0 && maxS <= 0) return null;
-
-  const maxCraftedMods = input.astridCreativityEnabled ? 2 : 1;
-  const fracInfo = resolveFracturedMods(input.pool, input.ilvl, input.fracturedMods, input.targets, maxP);
+  const explicitInfluences = [...(input.activeInfluences ?? []), ...(input.active_influences ?? [])];
+  const runeSetup = resolvePlannerRuneInfluences(input.pool, input.targets, input.ilvl, explicitInfluences);
+  const rawSkipRuneSetupCost = input.skipRuneSetupCost === true;
+  const maxP = runeSetup.effectivePool.maxPrefixes ?? 3;
+  const fracInfo = resolveFracturedMods(runeSetup.effectivePool, input.ilvl, input.fracturedMods, input.targets, maxP);
   const fracP = fracInfo.fracP;
   const fracS = fracInfo.fracS;
+  const serleTriumphAutoEnabled =
+    !input.serleTriumph &&
+    shouldAutoEnableSerleTriumph(runeSetup.effectivePool, input.ilvl, input.targets, input.serleTriumph, fracS);
+  const effectiveSerleTriumph = Boolean(input.serleTriumph) || serleTriumphAutoEnabled;
+  const maxS = (runeSetup.effectivePool.maxSuffixes ?? 3) + (effectiveSerleTriumph ? 1 : 0);
+  if (maxP <= 0 && maxS <= 0) return null;
+
+  const runeSetupCostEx =
+    runeSetup.requiredRunes.reduce(
+      (sum, spec) => sum + getCraftingRunePriceEx(spec.runeName, spec.fallbackPriceEx, input.prices),
+      0,
+    ) +
+    (serleTriumphAutoEnabled
+      ? getCraftingRunePriceEx(SERLE_TRIUMPH_SPEC.runeName, SERLE_TRIUMPH_SPEC.fallbackPriceEx, input.prices)
+      : 0);
+
+  // Rebind input to the activated pool view & effective Serle's flag so every solver path and
+  // recursive comparison (openingComparison, fracturingComparison) uses exact Base + active influence weights
+  // without double-counting runeSetupCostEx.
+  input = {
+    ...input,
+    pool: runeSetup.effectivePool,
+    serleTriumph: effectiveSerleTriumph,
+    activeInfluences: runeSetup.activeInfluences,
+    skipRuneSetupCost: true,
+  };
+
+  const maxCraftedMods = input.astridCreativityEnabled ? 2 : 1;
   if (fracP > maxP || fracS > maxS) return null;
   const availP = maxP - fracP;
   const availS = maxS - fracS;
@@ -5415,6 +5675,9 @@ export function solveCraftSspMdp(
     }
   }
 
+  for (const inf of runeSetup.activeInfluences) {
+    mechanicsSet.add(`rune_influence:${inf}`);
+  }
   if (input.serleTriumph) {
     mechanicsSet.add("serle_triumph");
   }
@@ -5494,10 +5757,29 @@ export function solveCraftSspMdp(
       `Conquerors 1.0 Varric's Reforging Bench: 1-time Reforge per item using N Forgemarks (N * forgemarkEx for N marked mods; replacement mods become Fractured; Desecrated mods cannot be fractured) optionally combined with 1 suffix-only Bloodvial (minModLevel 65, max 1 per item; draws from exclusive bloodforged suffix pool; provisional uniform estimate (~70 Bloodforged suffixes across 4 Bloodvials; ~15–20 per vial)); market currency prices remain provisional (preserveLockedProb=${preserveLockedProb.toFixed(2)}). ${BLOODFORGED_POOL_NOTE}`,
     );
   }
+  if (runeSetup.requiredRunes.length > 0) {
+    for (const r of runeSetup.requiredRunes) {
+      const rCost = getCraftingRunePriceEx(r.runeName, r.fallbackPriceEx, input.prices);
+      provisionalNotes.push(
+        `Socket ${r.runeName} (Socket-bound, Limited to: 1 — unlocks ${r.influence} modifiers; consumes 1 augment socket; ~${Math.round(rCost * 10) / 10} ex).`,
+      );
+    }
+  }
+  for (const conflict of runeSetup.analysis.conflicts) {
+    provisionalNotes.push(conflict);
+  }
   if (input.serleTriumph) {
+    const serlePrice = Math.round(
+      getCraftingRunePriceEx(SERLE_TRIUMPH_SPEC.runeName, SERLE_TRIUMPH_SPEC.fallbackPriceEx, input.prices) * 10,
+    ) / 10;
     provisionalNotes.push(
-      "Serle's Triumph active: socket-bound rune raises max suffixes to 4 (+1 Suffix Modifier allowed).",
+      serleTriumphAutoEnabled
+        ? `Serle's Triumph auto-enabled (Socket-bound, Limited to: 1 — +1 Suffix Modifier allowed, raising max suffixes to 4; consumes 1 augment socket; ~${serlePrice} ex).`
+        : "Serle's Triumph active: socket-bound rune raises max suffixes to 4 (+1 Suffix Modifier allowed).",
     );
+  }
+  for (const aldurNote of computeAldurStrategyNotes(input.pool, input.ilvl, input.targets, input.prices)) {
+    provisionalNotes.push(aldurNote);
   }
   if (input.astridCreativityEnabled) {
     const remainingAffixesAfterTargets = Math.max(0, availP - totalTargetP) + Math.max(0, availS - totalTargetS);
@@ -5571,8 +5853,8 @@ export function solveCraftSspMdp(
     ...(fracS > 0 ? { preLockedSuffixes: fracS } : {}),
     ...(fracInfo.resolved.length > 0 ? { fracturedModsResolved: fracInfo.resolved } : {}),
     restartCostEx,
-    optimalEvEx,
-    initialRemainingEx,
+    optimalEvEx: rawSkipRuneSetupCost ? optimalEvEx : optimalEvEx + runeSetupCostEx,
+    initialRemainingEx: rawSkipRuneSetupCost ? initialRemainingEx : initialRemainingEx + runeSetupCostEx,
     policy,
     policyByIdx,
     restartStatesCount,
@@ -5587,5 +5869,9 @@ export function solveCraftSspMdp(
     ...(fracturingComparison ? { fracturingComparison } : {}),
     restartRecovery,
     ...(budgetGuardHit ? { budgetGuardHit: true } : {}),
+    ...(runeSetup.activeInfluences.length > 0 ? { activeInfluences: runeSetup.activeInfluences } : {}),
+    ...(runeSetup.requiredRunes.length > 0 ? { requiredRuneInfluences: runeSetup.requiredRunes } : {}),
+    ...(runeSetupCostEx > 0 ? { runeSetupCostEx } : {}),
+    ...(serleTriumphAutoEnabled ? { serleTriumphAutoEnabled: true } : {}),
   };
 }

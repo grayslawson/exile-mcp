@@ -1,4 +1,5 @@
 import type { AffixSide, CraftPlanInput, CraftPlanResult, CraftPlanStep, ForgemarkConfig, ModPoolSpec } from "../types.js";
+import { STRUCTURAL_CRAFTING_RUNES, inferRequiredRuneInfluencesForTargets } from "./craftingRunes.js";
 import { guardPlan } from "./guard.js";
 import { findMatchingBloodvials, matchBloodforgedKnownMod } from "../data/conquerors-1.0.js";
 import { findMatchingEssences, type MatchedEssenceResult } from "../data/essences-1.0.js";
@@ -35,13 +36,17 @@ import { describeRestart3To1Recovery, effectiveBailoutCostEx } from "./recovery.
 import { DEFAULT_FLUX_PRICES_EX } from "./flux.js";
 import {
   CRAFT_PRICE_METADATA,
+  computeAldurStrategyNotes,
   getBoneName,
   getBonePriceEx,
   getCatalystUnitPriceEx,
+  getCraftingRunePriceEx,
   getEssencePriceEx,
   mergeCraftPrices,
   resolveCatalystQualityForPlan,
   resolveFracturedMods,
+  resolvePlannerRuneInfluences,
+  shouldAutoEnableSerleTriumph,
   solveCraftSspMdp,
   type CraftPrices,
   type CraftPricesWithExtras,
@@ -105,6 +110,10 @@ export interface CraftPlanExtendedInput extends CraftPlanInput {
   baseName?: string;
   /** Optional endgame finisher configuration (`Divine Orb`, `Hinekora's Lock`, `Vaal Orb`, `Omen of Sanctification`, `Artificer's Orb`, `Liquid Emotions`). */
   finisherConfig?: CraftPlanFinisherConfig;
+  /** Optional Runeforged rune influences (e.g. ["Chronomancy"]) to activate on top of Base tiers. */
+  activeInfluences?: readonly string[];
+  /** Snake-case alias accepted from MCP callers. */
+  active_influences?: readonly string[];
 }
 
 export interface CraftPlanStepRejectedAlt {
@@ -185,6 +194,18 @@ export interface CraftPlanResultExtended extends CraftPlanResult {
   prices_unverified?: Array<{ key: string; value_ex: number; note: string }>;
   /** Machine-readable flags for assumptions that are not verified live data (provisional prices, unconfirmed Forgemark lock odds). */
   unverified?: string[];
+  /** Active Runeforged rune influences (Base + listed influences). */
+  active_influences?: string[];
+  /** Required socket-bound crafting-modifying runes included in setup cost and steps. */
+  required_crafting_runes?: Array<{
+    runeName: string;
+    reason: string;
+    costExalted: number;
+    socketBound: boolean;
+    limit: 1 | null;
+  }>;
+  /** Aldur element-transform strategy notes for single-element Weapon/Caster crafts. */
+  aldur_strategy_notes?: string[];
 }
 
 function maxStepCostEx(steps: readonly CraftPlanStepExtended[]): number {
@@ -297,6 +318,12 @@ function diagnoseUnreachableTarget(input: {
   if (highIlvlOdds.hitProbability > 0 && highIlvlOdds.matchedTiers.length > 0) {
     const minReqIlvl = Math.min(...highIlvlOdds.matchedTiers.map((t) => t.ilvl));
     return `Requires ilvl ${minReqIlvl}+ (item is ilvl ${ilvl}).`;
+  }
+
+  // Check ilvl-blocked Runeforged influence tiers
+  const runeAnalysis = inferRequiredRuneInfluencesForTargets(pool, [target], ilvl);
+  if (runeAnalysis.notes.length > 0) {
+    return runeAnalysis.notes[0]!;
   }
 
   // Check Desecrated-only pool
@@ -781,14 +808,123 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
   const sims = Math.max(200, Math.min(MAX_CRAFT_PLAN_SIMS, rawSims));
   const buy = input.buy_exalted ?? null;
 
-  const maxP = input.pool.maxPrefixes ?? 3;
-  const maxS = (input.pool.maxSuffixes ?? 3) + (input.serleTriumph ? 1 : 0);
-  const maxCraftedMods = input.astridCreativityEnabled ? 2 : 1;
+  const explicitInfluences = [...(input.activeInfluences ?? []), ...(input.active_influences ?? [])];
+  const runeSetup = resolvePlannerRuneInfluences(input.pool, input.targets, input.ilvl, explicitInfluences);
+  const effectivePool = runeSetup.effectivePool;
 
+  const maxP = effectivePool.maxPrefixes ?? 3;
   const rawFractured = input.fracturedMods ?? input.fractured_mods;
-  const fracInfo = resolveFracturedMods(input.pool, input.ilvl, rawFractured, input.targets, maxP);
+  const fracInfo = resolveFracturedMods(effectivePool, input.ilvl, rawFractured, input.targets, maxP);
   const fracP = fracInfo.fracP;
   const fracS = fracInfo.fracS;
+
+  const serleSpec = STRUCTURAL_CRAFTING_RUNES.find((r) => r.runeName === "Serle's Triumph")!;
+  const serleTriumphAutoEnabled =
+    !input.serleTriumph &&
+    shouldAutoEnableSerleTriumph(effectivePool, input.ilvl, input.targets, input.serleTriumph, fracS);
+  const effectiveSerleTriumph = Boolean(input.serleTriumph) || serleTriumphAutoEnabled;
+
+  const maxS = (effectivePool.maxSuffixes ?? 3) + (effectiveSerleTriumph ? 1 : 0);
+  const maxCraftedMods = input.astridCreativityEnabled ? 2 : 1;
+
+  // Build socket-bound crafting rune setup steps & honest total setup cost (counted once across SSP/MC/buy_vs_craft).
+  const requiredCraftingRunes: Array<{
+    runeName: string;
+    reason: string;
+    costExalted: number;
+    socketBound: boolean;
+    limit: 1 | null;
+  }> = [];
+  const runeSetupSteps: CraftPlanStepExtended[] = [];
+  const runeSetupNotes: string[] = [];
+  let runeSetupCostEx = 0;
+
+  for (const spec of runeSetup.requiredRunes) {
+    const rCost = Math.round(getCraftingRunePriceEx(spec.runeName, spec.fallbackPriceEx, input.prices) * 10) / 10;
+    runeSetupCostEx += rCost;
+    const reason = `unlocks ${spec.influence} modifiers`;
+    const action = `Socket ${spec.runeName} (Socket-bound, Limited to: 1 — ${reason}; consumes 1 augment socket)`;
+    requiredCraftingRunes.push({
+      runeName: spec.runeName,
+      reason,
+      costExalted: rCost,
+      socketBound: spec.socketBound,
+      limit: spec.limit,
+    });
+    runeSetupSteps.push({
+      step: 1,
+      action,
+      hit_prob: 1,
+      expected_attempts: 1,
+      cost_exalted: rCost,
+      expected_step_cost_ex: rCost,
+      price_breakdown: { rune_ex: rCost },
+      notes: `${spec.runeName} (${spec.modText}) is permanently socket-bound (Limited to: 1) and consumes 1 augment socket.`,
+      recovery: {
+        onHit: `${spec.influence} modifier pool unlocked — proceed to rolling steps`,
+        onMiss: "Deterministic socket setup (permanently socket-bound once applied).",
+        bailoutNote: `Budget ${rCost} ex for ${spec.runeName} before rolling on this base.`,
+      },
+    });
+    runeSetupNotes.push(action);
+  }
+
+  if (serleTriumphAutoEnabled) {
+    const sCost = Math.round(getCraftingRunePriceEx(serleSpec.runeName, serleSpec.fallbackPriceEx, input.prices) * 10) / 10;
+    runeSetupCostEx += sCost;
+    const reason = "+1 Suffix Modifier allowed";
+    const action = `Socket ${serleSpec.runeName} (Socket-bound, Limited to: 1 — ${reason}; consumes 1 augment socket)`;
+    requiredCraftingRunes.push({
+      runeName: serleSpec.runeName,
+      reason,
+      costExalted: sCost,
+      socketBound: serleSpec.socketBound,
+      limit: serleSpec.limit,
+    });
+    runeSetupSteps.push({
+      step: 1,
+      action,
+      hit_prob: 1,
+      expected_attempts: 1,
+      cost_exalted: sCost,
+      expected_step_cost_ex: sCost,
+      price_breakdown: { rune_ex: sCost },
+      notes: `Auto-enabled because >${effectivePool.maxSuffixes ?? 3} suffix-only targets were requested on ${effectivePool.itemClass}. ${serleSpec.runeName} is permanently socket-bound (Limited to: 1) and consumes 1 augment socket.`,
+      recovery: {
+        onHit: "Suffix cap raised to 4 — proceed to rolling steps",
+        onMiss: "Deterministic socket setup (permanently socket-bound once applied).",
+        bailoutNote: `Budget ${sCost} ex for ${serleSpec.runeName} before rolling on this base.`,
+      },
+    });
+    runeSetupNotes.push(action);
+  }
+
+  const aldurStrategyNotes = computeAldurStrategyNotes(effectivePool, input.ilvl, input.targets, input.prices);
+  const runeConflictNotes = [...runeSetup.analysis.conflicts];
+  const runeMechanics = runeSetup.activeInfluences.map((inf) => `rune_influence:${inf}`);
+  if (effectiveSerleTriumph) runeMechanics.push("serle_triumph");
+
+  const cloneRuneSetupSteps = (): CraftPlanStepExtended[] =>
+    runeSetupSteps.map((s) => ({
+      ...s,
+      ...(s.price_breakdown ? { price_breakdown: { ...s.price_breakdown } } : {}),
+      ...(s.recovery ? { recovery: { ...s.recovery } } : {}),
+    }));
+
+  const appendUniqueNotes = (targetNotes: string[], additions: readonly string[]) => {
+    for (const n of additions) {
+      if (n && !targetNotes.includes(n)) targetNotes.push(n);
+    }
+  };
+
+  // Rebind local input to the activated pool view & effective Serle's flag so every solver path uses exact weights.
+  input = {
+    ...input,
+    pool: effectivePool,
+    serleTriumph: effectiveSerleTriumph,
+    activeInfluences: runeSetup.activeInfluences,
+  };
+
   const availP = Math.max(0, maxP - fracP);
   const availS = Math.max(0, maxS - fracS);
   const isFracturedStart = fracP + fracS > 0;
@@ -1415,12 +1551,12 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
     }
 
     runCosts.sort((a, b) => a - b);
-    const expectedRaw = desecrateFinisher ? desecrateFinisher.totalEvEx : ssp.optimalEvEx;
+    const expectedRaw = (desecrateFinisher ? desecrateFinisher.totalEvEx : ssp.optimalEvEx) + runeSetupCostEx;
     const expected = Math.round(expectedRaw * 10) / 10;
-    const p10 = quantile(runCosts, 0.1);
-    const p50 = quantile(runCosts, 0.5);
-    const p80 = quantile(runCosts, 0.8);
-    const p95 = quantile(runCosts, 0.95);
+    const p10 = Math.round((quantile(runCosts, 0.1) + runeSetupCostEx) * 10) / 10;
+    const p50 = Math.round((quantile(runCosts, 0.5) + runeSetupCostEx) * 10) / 10;
+    const p80 = Math.round((quantile(runCosts, 0.8) + runeSetupCostEx) * 10) / 10;
+    const p95 = Math.round((quantile(runCosts, 0.95) + runeSetupCostEx) * 10) / 10;
     const mcStandardError =
       runCosts.length > 1
         ? (() => {
@@ -1621,7 +1757,13 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
     });
 
     const mechanicsUsed = [...ssp.mechanicsUsed];
+    for (const rm of runeMechanics) {
+      if (!mechanicsUsed.includes(rm)) mechanicsUsed.push(rm);
+    }
     const sspNotes = [...ssp.provisionalNotes];
+    appendUniqueNotes(sspNotes, runeSetupNotes);
+    appendUniqueNotes(sspNotes, runeConflictNotes);
+    appendUniqueNotes(sspNotes, aldurStrategyNotes);
 
     // Ensure an explicit Fracturing Orb step appears when recommended on the principal path
     // AND the item actually reaches >= 4 non-Desecrated modifiers before the step (PoE2 1.0 rule).
@@ -1765,6 +1907,13 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
       return ssp.budgetGuardHit ? { ...unreach, solver_budget_hit: true } : unreach;
     }
 
+    if (runeSetupSteps.length > 0 && steps.length > 0) {
+      steps.unshift(...cloneRuneSetupSteps());
+      steps.forEach((s, i) => {
+        s.step = i + 1;
+      });
+    }
+
     return {
       base: input.pool.itemClass,
       ilvl: input.ilvl,
@@ -1790,6 +1939,9 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
       solver: "ssp_mdp",
       sunk_cost_restart_ex: expected,
       mechanics_used: mechanicsUsed,
+      ...(runeSetup.activeInfluences.length > 0 ? { active_influences: [...runeSetup.activeInfluences] } : {}),
+      ...(requiredCraftingRunes.length > 0 ? { required_crafting_runes: requiredCraftingRunes } : {}),
+      ...(aldurStrategyNotes.length > 0 ? { aldur_strategy_notes: aldurStrategyNotes } : {}),
       ...(fracInfo.resolved.length > 0
         ? { fractured_mods_applied: formatFracturedApplied(fracInfo.resolved, input.targets) }
         : {}),
@@ -1957,6 +2109,8 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
           includeVoidFlux: input.includeVoidFlux,
           includeFracturingOrb: input.includeFracturingOrb,
           includeDesecrate: input.includeDesecrate,
+          activeInfluences: runeSetup.activeInfluences,
+          skipRuneSetupCost: true,
         });
         if (!baseSsp) continue;
 
@@ -2163,6 +2317,8 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
         includeVoidFlux: input.includeVoidFlux,
         includeFracturingOrb: input.includeFracturingOrb,
         includeDesecrate: input.includeDesecrate,
+        activeInfluences: runeSetup.activeInfluences,
+        skipRuneSetupCost: true,
       });
       if (budgetSsp) {
         budgetCandidate = buildSspPlanParts(budgetSsp, altSims, 101, undefined, true);
@@ -2368,6 +2524,8 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
           includeVoidFlux: input.includeVoidFlux,
           includeFracturingOrb: input.includeFracturingOrb,
           includeDesecrate: input.includeDesecrate,
+          activeInfluences: runeSetup.activeInfluences,
+          skipRuneSetupCost: true,
         })
       : null;
 
@@ -3272,11 +3430,13 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
     }
     runCosts.sort((a, b) => a - b);
   }
-  const expected = runCosts.length ? Math.round((runCosts.reduce((a, b) => a + b, 0) / runCosts.length) * 10) / 10 : 0;
-  const p10 = quantile(runCosts, 0.1);
-  const p50 = quantile(runCosts, 0.5);
-  const p80 = quantile(runCosts, 0.8);
-  const p95 = quantile(runCosts, 0.95);
+  const expected = runCosts.length
+    ? Math.round(((runCosts.reduce((a, b) => a + b, 0) / runCosts.length) + runeSetupCostEx) * 10) / 10
+    : Math.round(runeSetupCostEx * 10) / 10;
+  const p10 = Math.round((quantile(runCosts, 0.1) + runeSetupCostEx) * 10) / 10;
+  const p50 = Math.round((quantile(runCosts, 0.5) + runeSetupCostEx) * 10) / 10;
+  const p80 = Math.round((quantile(runCosts, 0.8) + runeSetupCostEx) * 10) / 10;
+  const p95 = Math.round((quantile(runCosts, 0.95) + runeSetupCostEx) * 10) / 10;
 
   const bailout = buy !== null ? Math.round((runCosts.length ? Math.min(p80, buy * 0.85) : buy * 0.85) * 10) / 10 : p80;
   const verdict: CraftPlanResult["trade_vs_craft"] =
@@ -3338,10 +3498,18 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
   }
 
   const fallbackProvisionalNotes: string[] = [];
+  for (const rm of runeMechanics) {
+    heuristicMechanics.add(rm);
+  }
+  appendUniqueNotes(fallbackProvisionalNotes, runeSetupNotes);
+  appendUniqueNotes(fallbackProvisionalNotes, runeConflictNotes);
+  appendUniqueNotes(fallbackProvisionalNotes, aldurStrategyNotes);
   if (input.serleTriumph) {
     heuristicMechanics.add("serle_triumph");
     fallbackProvisionalNotes.push(
-      "Serle's Triumph active: socket-bound rune raises max suffixes to 4 (+1 Suffix Modifier allowed).",
+      serleTriumphAutoEnabled
+        ? "Serle's Triumph auto-enabled: socket-bound rune raises max suffixes to 4 (+1 Suffix Modifier allowed)."
+        : "Serle's Triumph active: socket-bound rune raises max suffixes to 4 (+1 Suffix Modifier allowed).",
     );
   }
   if (input.astridCreativityEnabled) {
@@ -3372,6 +3540,13 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
     );
   }
 
+  if (runeSetupSteps.length > 0 && steps.length > 0) {
+    steps.unshift(...cloneRuneSetupSteps());
+    steps.forEach((s, i) => {
+      s.step = i + 1;
+    });
+  }
+
   const heuristicResult: CraftPlanResultExtended = {
     base: input.pool.itemClass,
     ilvl: input.ilvl,
@@ -3393,6 +3568,9 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
     prices_used: pricesUsed,
     solver: "heuristic",
     mechanics_used: [...heuristicMechanics],
+    ...(runeSetup.activeInfluences.length > 0 ? { active_influences: [...runeSetup.activeInfluences] } : {}),
+    ...(requiredCraftingRunes.length > 0 ? { required_crafting_runes: requiredCraftingRunes } : {}),
+    ...(aldurStrategyNotes.length > 0 ? { aldur_strategy_notes: aldurStrategyNotes } : {}),
     ...(fracInfo.resolved.length > 0
       ? { fractured_mods_applied: formatFracturedApplied(fracInfo.resolved, input.targets) }
       : {}),
