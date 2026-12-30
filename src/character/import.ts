@@ -1,8 +1,9 @@
 /** One entry point for every way a build reaches exile-mcp: PoB code/XML, pobb.in / pob.codes / poe.ninja-pob / maxroll links, a file, or poe.ninja character JSON. */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 import { fetchPobImportCode } from "../meta/fetchers.js";
 import { decodePobCodeToXml } from "../pob/parser.js";
 import { characterFromXml, type Character, type CharacterSource } from "./model.js";
@@ -277,14 +278,13 @@ async function fromUrl(url: string, opts: ImportOptions): Promise<ImportedBuild>
     throw err;
   }
   const out = fromText(res.code, { kind: kindOfUrl(url), ref: res.url });
-  const tmpFile = `${file}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
   try {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(tmpFile, JSON.stringify({ xml: out.xml, source: out.source, generated: out.generated, calculable: out.calculable }), "utf8");
-    renameSync(tmpFile, file);
+    writeFileAtomicSync(
+      file,
+      JSON.stringify({ xml: out.xml, source: out.source, generated: out.generated, calculable: out.calculable }),
+    );
     pruneCharacterCache(dir);
   } catch {
-    safeUnlink(tmpFile);
     /* the cache is best-effort */
   }
   return out;

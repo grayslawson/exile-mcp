@@ -15,7 +15,11 @@ import {
   type Trade2ItemPrice,
   type Trade2SearchOptions,
 } from "../trade/search.js";
-import { fetchDirectExPerDivine, fetchExchangeRates, type ExchangeRates } from "../trade/exchange.js";
+import {
+  fetchDirectExPerDivineWithMeta,
+  fetchExchangeRates,
+  type ExchangeRates,
+} from "../trade/exchange.js";
 import type { Trade2LiveSearchParams } from "../trade/search.js";
 import {
   buildTrade2SearchUrl,
@@ -30,7 +34,16 @@ import {
   fetchPoe2ScoutPrices,
   toPoe2ScoutApiId,
 } from "../meta/fetchers.js";
-import { readTrade2DiskCache, writeTrade2DiskCache } from "../trade/diskCache.js";
+import { readTrade2DiskCacheWithMeta, writeTrade2DiskCache } from "../trade/diskCache.js";
+import {
+  buildPriceFreshness,
+  makeInputFreshness,
+  pickOldestInputFreshness,
+  refreshInputFreshness,
+  type FreshnessSource,
+  type InputFreshness,
+  type PriceFreshness,
+} from "../trade/freshness.js";
 import { loadLiveCalibrationProfile, recordLiveCalibrationObservation } from "./calibration.js";
 import { inferTabletType, isTabletItem, isWaystoneItem, scoreTabletMod } from "./endgamePricing.js";
 import type { ParsedPoe2Item, TabletType } from "../types.js";
@@ -148,6 +161,8 @@ export type CompPriceResult = Omit<
   doubtFlags?: CompDoubtFlag[];
   /** Explicit warnings (e.g., stale price snapshot > 24 hours). */
   warnings?: string[];
+  /** Concise phone-friendly freshness note populated whenever listing or rate data came from cache. */
+  freshness_note?: string;
   /** Zero-comp heuristic numbers, kept for reference when comps were used or allowHeuristicGuess is true. */
   heuristicEstimate?: { minEx: number; maxEx: number; minDiv: number; maxDiv: number; tierBand: ZeroCompPriceEstimate["tierBand"] };
   comps: {
@@ -156,7 +171,13 @@ export type CompPriceResult = Omit<
     count: number;
     outliersRemoved: number;
     chaos: { q1: number; median: number; q3: number; min: number; max: number } | null;
-    rates: Pick<CompExchangeRates, "chaosPerDivine" | "chaosPerExalted" | "exaltedPerDivine" | "source"> | null;
+    rates: (Pick<CompExchangeRates, "chaosPerDivine" | "chaosPerExalted" | "exaltedPerDivine" | "source"> & {
+      fetchedAt?: string;
+      cached?: boolean;
+      ageSec?: number;
+    }) | null;
+    /** Structured freshness metadata for listing payload(s) and exchange rate inputs. */
+    freshness?: PriceFreshness;
     listings: CompListingEvidence[];
     fallbackReason?: string;
     fracturedFloor?: {
@@ -260,6 +281,8 @@ interface CompLevelCacheEntry {
   tradeUrl: string;
   prices: Array<Trade2ItemPrice | null>;
   items: CompLevelCacheItem[];
+  /** Epoch ms of the oldest underlying listing payload used to populate this level. */
+  listingFetchedAtMs?: number;
 }
 
 const STALE_SNAPSHOT_THRESHOLD_MS = 24 * 60 * 60 * 1000; // 24 hours (1440 min)
@@ -368,22 +391,42 @@ async function searchCompLevel(
   params: Trade2LiveSearchParams,
   league: string,
   trade: Trade2SearchOptions | undefined,
-): Promise<CompLevelCacheEntry> {
+): Promise<{ entry: CompLevelCacheEntry; listingFreshness: InputFreshness }> {
+  const nowImpl = trade?.nowImpl ?? Date.now;
   const cacheTtl = getCompLevelCacheTtlMs();
   const noCache = trade?.noCache === true || trade?.bypassCache === true;
-  const cacheOpts = { cacheDir: trade?.cacheDir, noCache, nowImpl: trade?.nowImpl };
+  const cacheOpts = { cacheDir: trade?.cacheDir, noCache, nowImpl };
   const cacheKey = canonicalStableStringify({
     v: COMP_LEVEL_CACHE_VERSION,
     league: league.trim().toLowerCase(),
     params,
   });
   if (!noCache && cacheTtl > 0) {
-    const cached = readTrade2DiskCache<CompLevelCacheEntry>(COMP_LEVEL_CACHE_NAMESPACE, cacheKey, cacheOpts);
+    const cachedHit = readTrade2DiskCacheWithMeta<CompLevelCacheEntry>(COMP_LEVEL_CACHE_NAMESPACE, cacheKey, cacheOpts);
+    const cached = cachedHit?.value;
     if (cached && typeof cached.total === "number" && Array.isArray(cached.prices) && Array.isArray(cached.items)) {
-      return cached;
+      const now = nowImpl();
+      const baseSavedAt = Number.isFinite(cachedHit.savedAt) ? cachedHit.savedAt : now;
+      const effectiveSavedAt =
+        typeof cached.listingFetchedAtMs === "number" && Number.isFinite(cached.listingFetchedAtMs)
+          ? Math.min(cached.listingFetchedAtMs, baseSavedAt)
+          : baseSavedAt;
+      return {
+        entry: cached,
+        listingFreshness: makeInputFreshness(effectiveSavedAt, now, "disk_cache"),
+      };
     }
   }
   const res = await searchTrade2(params, { ...trade, defaultLeague: league });
+  const now = nowImpl();
+  const searchListing = res.provenance.freshness?.listing;
+  const parsedListingMs = searchListing?.fetchedAt ? Date.parse(searchListing.fetchedAt) : NaN;
+  const fallbackSearchMs = Date.parse(res.provenance.fetchedAt);
+  const listingFetchedAtMs = Number.isFinite(parsedListingMs)
+    ? parsedListingMs
+    : Number.isFinite(fallbackSearchMs)
+      ? fallbackSearchMs
+      : now;
   const items: CompLevelCacheItem[] = res.items.map((it) => {
     const keyRolls = [
       ...new Set([
@@ -414,11 +457,15 @@ async function searchCompLevel(
     tradeUrl: res.trade_url,
     prices: items.map((it) => it.price),
     items,
+    listingFetchedAtMs,
   };
   if (!noCache && cacheTtl > 0) {
     writeTrade2DiskCache(COMP_LEVEL_CACHE_NAMESPACE, cacheKey, entry, cacheTtl, cacheOpts);
   }
-  return entry;
+  const listingFreshness = searchListing
+    ? refreshInputFreshness(searchListing, now)
+    : makeInputFreshness(listingFetchedAtMs, now, res.provenance.cached ? "memory_cache" : "live");
+  return { entry, listingFreshness };
 }
 
 const FLUFF_MOD_RE =
@@ -1696,14 +1743,34 @@ async function resolveCompExchangeRates(league: string, opts: Trade2SearchOption
   }
 
   if (rates.chaosPerDivine) {
-    const directExPerDiv = await fetchDirectExPerDivine(league, opts);
-    if (directExPerDiv && directExPerDiv > rates.chaosPerDivine) {
+    const direct = await fetchDirectExPerDivineWithMeta(league, opts);
+    if (direct.value && direct.value > rates.chaosPerDivine) {
+      const now = (opts.nowImpl ?? Date.now)();
+      const ratesMs = Date.parse(rates.fetchedAt);
+      const mergedMs =
+        direct.savedAt !== null && Number.isFinite(direct.savedAt) && Number.isFinite(ratesMs)
+          ? Math.min(ratesMs, direct.savedAt)
+          : Number.isFinite(ratesMs)
+            ? ratesMs
+            : (direct.savedAt ?? now);
+      const isCached = Boolean(rates.cached) || direct.source === "disk_cache" || direct.source === "stale_cache";
+      const mergedSource: FreshnessSource =
+        rates.cacheSource === "stale_cache" || direct.source === "stale_cache"
+          ? "stale_cache"
+          : rates.cacheSource === "disk_cache" || direct.source === "disk_cache"
+            ? "disk_cache"
+            : rates.cacheSource === "memory_cache"
+              ? "memory_cache"
+              : "live";
       return {
         chaosPerDivine: rates.chaosPerDivine,
-        chaosPerExalted: rates.chaosPerDivine / directExPerDiv,
-        exaltedPerDivine: directExPerDiv,
+        chaosPerExalted: rates.chaosPerDivine / direct.value,
+        exaltedPerDivine: direct.value,
         source: "trade2_exchange",
-        fetchedAt: rates.fetchedAt,
+        fetchedAt: new Date(mergedMs).toISOString(),
+        cached: isCached,
+        cacheSource: mergedSource,
+        ageSec: Math.max(0, Math.floor((now - mergedMs) / 1000)),
       };
     }
   }
@@ -1713,6 +1780,7 @@ async function resolveCompExchangeRates(league: string, opts: Trade2SearchOption
     const divEx = scout.items.find((i) => /^divine orb$/i.test(i.name))?.priceEx ?? null;
     const chaosEx = scout.items.find((i) => /^chaos orb$/i.test(i.name))?.priceEx ?? null;
     if (divEx && divEx > 0 && chaosEx && chaosEx > 0) {
+      const now = (opts.nowImpl ?? Date.now)();
       const chaosPerDivine = rates.chaosPerDivine ?? divEx / chaosEx;
       const exaltedPerDivine = divEx;
       return {
@@ -1720,7 +1788,10 @@ async function resolveCompExchangeRates(league: string, opts: Trade2SearchOption
         chaosPerExalted: chaosPerDivine / exaltedPerDivine,
         exaltedPerDivine,
         source: "poe2scout",
-        fetchedAt: new Date((opts.nowImpl ?? Date.now)()).toISOString(),
+        fetchedAt: new Date(now).toISOString(),
+        cached: false,
+        cacheSource: "live",
+        ageSec: 0,
       };
     }
   } catch {
@@ -1758,7 +1829,43 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   if (!bypassResultCache) {
     const cached = lruGet(compResultLru, resultCacheKey);
     if (cached && cached.expiresAt > nowImpl()) {
-      return { ...cached.result, comps: { ...cached.result.comps } };
+      const replayNow = nowImpl();
+      const prevFresh = cached.result.comps.freshness;
+      const refreshedListing = prevFresh?.listing
+        ? refreshInputFreshness(prevFresh.listing, replayNow, "memory_cache")
+        : undefined;
+      const refreshedRate = prevFresh?.rate
+        ? refreshInputFreshness(
+            prevFresh.rate,
+            replayNow,
+            prevFresh.rate.source === "input" ? undefined : "memory_cache",
+          )
+        : undefined;
+      const freshness =
+        refreshedListing || refreshedRate
+          ? buildPriceFreshness({ listing: refreshedListing, rate: refreshedRate })
+          : undefined;
+      const { freshness_note: _prevNote, ...rest } = cached.result;
+      const refreshedRates = cached.result.comps.rates
+        ? {
+            ...cached.result.comps.rates,
+            ...(refreshedRate && refreshedRate.source !== "input"
+              ? {
+                  cached: refreshedRate.cached,
+                  ...(refreshedRate.ageSec !== null ? { ageSec: refreshedRate.ageSec } : {}),
+                }
+              : {}),
+          }
+        : null;
+      return {
+        ...rest,
+        ...(freshness?.anyCached ? { freshness_note: freshness.note } : {}),
+        comps: {
+          ...cached.result.comps,
+          rates: refreshedRates,
+          ...(freshness ? { freshness } : {}),
+        },
+      };
     }
     if (cached) compResultLru.delete(resultCacheKey);
   }
@@ -1789,7 +1896,28 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     chaosPerExalted: r.chaosPerExalted,
     exaltedPerDivine: r.exaltedPerDivine,
     source: r.source,
+    fetchedAt: r.fetchedAt,
+    ...(r.cached !== undefined ? { cached: r.cached } : {}),
+    ...(r.ageSec !== undefined ? { ageSec: r.ageSec } : {}),
   });
+
+  const buildFreshnessSnapshot = (
+    listing?: InputFreshness | null,
+    nowMs = nowImpl(),
+  ): PriceFreshness | undefined => {
+    const rateFreshness: InputFreshness | undefined = suppliedRates
+      ? makeInputFreshness(null, nowMs, "input")
+      : rates
+        ? makeInputFreshness(
+            Date.parse(rates.fetchedAt),
+            nowMs,
+            rates.cacheSource ?? (rates.cached ? "disk_cache" : rates.source === "unavailable" ? "fallback" : "live"),
+          )
+        : undefined;
+    const refreshedListing = listing ? refreshInputFreshness(listing, nowMs) : undefined;
+    if (!refreshedListing && !rateFreshness) return undefined;
+    return buildPriceFreshness({ listing: refreshedListing, rate: rateFreshness });
+  };
 
   const deriveEmptyReason = (explicit?: CompEmptyReason): CompEmptyReason => {
     if (explicit) return explicit;
@@ -1821,6 +1949,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     searchUrl?: string | null;
     extraTips?: string[];
     extraCaveat?: string;
+    listingFreshness?: InputFreshness | null;
     overrideTierBand?: ZeroCompPriceEstimate["tierBand"];
     overrideMinChaos?: number;
     overrideMaxChaos?: number;
@@ -1848,6 +1977,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
 
     if (allowHeuristicGuess) {
       const caveat = `${baseLabelNote} Showing low-confidence heuristic estimate because allowHeuristicGuess=true.${opts.extraCaveat ? ` ${opts.extraCaveat}` : ""} ${h.caveat}${unrevealedNote ? ` ${unrevealedNote.caveat}` : ""}`;
+      const freshness = buildFreshnessSnapshot(opts.listingFreshness);
       return {
         ...h,
         sellingTips,
@@ -1869,6 +1999,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         recommendedListCurrency: opts.overrideListCurrency ?? h.recommendedListCurrency,
         recommendedStartPrice: opts.overrideStartPrice ?? h.recommendedStartPrice,
         ...(opts.fracturedFloorDiv != null ? { fractured_floor_div: opts.fracturedFloorDiv } : {}),
+        ...(freshness?.anyCached ? { freshness_note: freshness.note } : {}),
         compSearchUrl: resolvedUrl,
         tradeSearchUrl: resolvedUrl,
         caveat,
@@ -1886,6 +2017,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
           outliersRemoved: opts.outliersRemoved ?? 0,
           chaos: opts.chaos ?? null,
           rates: rates && ratesView(rates),
+          ...(freshness ? { freshness } : {}),
           listings,
           fallbackReason: opts.reason,
           ...(opts.fracturedFloor ? { fracturedFloor: opts.fracturedFloor } : {}),
@@ -1898,6 +2030,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         ? `Thin market (${opts.reason}). Returning ${listings.length} live listing(s) without inventing a numeric price range. Open compSearchUrl to verify listings directly.${opts.extraCaveat ? ` ${opts.extraCaveat}` : ""}${unrevealedNote ? ` ${unrevealedNote.caveat}` : ""}`
         : `No live comps (${opts.reason}). Numeric estimate withheld rather than guessing — open compSearchUrl to check Trade2 manually.${opts.extraCaveat ? ` ${opts.extraCaveat}` : ""}${unrevealedNote ? ` ${unrevealedNote.caveat}` : ""}`;
 
+    const freshness = buildFreshnessSnapshot(opts.listingFreshness);
     return {
       ...h,
       sellingTips,
@@ -1918,6 +2051,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       estimatedMaxChaos: null,
       recommendedStartPrice: null,
       ...(opts.fracturedFloorDiv != null ? { fractured_floor_div: opts.fracturedFloorDiv } : {}),
+      ...(freshness?.anyCached ? { freshness_note: freshness.note } : {}),
       compSearchUrl: resolvedUrl,
       tradeSearchUrl: resolvedUrl,
       caveat: strictCaveat,
@@ -1928,6 +2062,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         outliersRemoved: opts.outliersRemoved ?? 0,
         chaos: opts.chaos ?? null,
         rates: rates && ratesView(rates),
+        ...(freshness ? { freshness } : {}),
         listings,
         fallbackReason: opts.reason,
         ...(opts.fracturedFloor ? { fracturedFloor: opts.fracturedFloor } : {}),
@@ -2112,6 +2247,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
             : `${exRounded} ex${hasRates ? ` (~${chaosSpot} chaos, ~${divSpot} div at ${rateText})` : ""}`;
 
       const volNote = quantity != null ? `; ~${quantity} listed/volume` : "";
+      const scoutFreshness = hasRates ? buildFreshnessSnapshot(null) : undefined;
       const scoutResult: CompPriceResult = {
         ...heuristic,
         sellingTips: [
@@ -2140,6 +2276,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
           : {}),
         recommendedListCurrency: listCurrency,
         recommendedStartPrice: `${startPrice} (poe2scout spot price)`,
+        ...(scoutFreshness?.anyCached ? { freshness_note: scoutFreshness.note } : {}),
         compSearchUrl: searchUrl,
         tradeSearchUrl: searchUrl,
         caveat: `Priced "${namedCommodity.name}" from live poe2scout "${resolvedCategory}" category data (${exRounded} ex spot price${volNote}), rather than rare-gear Trade2 comp quartiles.${hasRates ? "" : " Chaos/divine exchange rates were unavailable, so only exalted price is reported."}`,
@@ -2153,6 +2290,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
               ? { q1: chaosSpot, median: chaosSpot, q3: chaosSpot, min: chaosSpot, max: chaosSpot }
               : null,
           rates: hasRates ? ratesView(rates) : null,
+          ...(scoutFreshness ? { freshness: scoutFreshness } : {}),
           listings: [],
           fallbackReason: `poe2scout:${resolvedCategory}`,
         },
@@ -2299,6 +2437,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     tag?: CompCandidateTag;
     labels: string[];
     params: Trade2LiveSearchParams;
+    listingFreshness: InputFreshness;
   };
   let best: BestComp | null = null;
   const currentBest = (): BestComp | null => best;
@@ -2433,12 +2572,18 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     i: number,
     candidate: CompLevelCandidate,
     report: CompLevelReport,
-  ): Promise<{ i: number; candidate: CompLevelCandidate; report: CompLevelReport; entry?: CompLevelCacheEntry }> => {
+  ): Promise<{
+    i: number;
+    candidate: CompLevelCandidate;
+    report: CompLevelReport;
+    entry?: CompLevelCacheEntry;
+    listingFreshness?: InputFreshness;
+  }> => {
     // Pushed synchronously before the first await, so wave entries land in candidate order.
     levels.push(report);
     try {
-      const entry = await searchCompLevel(candidate.params, league, input.trade);
-      return { i, candidate, report, entry };
+      const { entry, listingFreshness } = await searchCompLevel(candidate.params, league, input.trade);
+      return { i, candidate, report, entry, listingFreshness };
     } catch (err) {
       recordCompLevelError(report, err);
       return { i, candidate, report };
@@ -2446,10 +2591,16 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   };
 
   const applyResult = (
-    res: { i: number; candidate: CompLevelCandidate; report: CompLevelReport; entry?: CompLevelCacheEntry },
+    res: {
+      i: number;
+      candidate: CompLevelCandidate;
+      report: CompLevelReport;
+      entry?: CompLevelCacheEntry;
+      listingFreshness?: InputFreshness;
+    },
     recordOnly = false,
   ): { stop: boolean } => {
-    const { i, candidate, report, entry } = res;
+    const { i, candidate, report, entry, listingFreshness } = res;
     if (!entry) {
       if (!recordOnly && (report.errorCode === "rate_limited" || (report.error && /rate limit/i.test(report.error)))) {
         return { stop: true };
@@ -2480,6 +2631,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       return { stop: true };
     }
     if (!cur || report.usable > cur.report.usable) {
+      const now = nowImpl();
       best = {
         level: i,
         chaos,
@@ -2491,6 +2643,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         tag: candidate.tag,
         labels: candidate.labels,
         params: candidate.params,
+        listingFreshness: listingFreshness ?? makeInputFreshness(now, now, "live"),
       };
     }
     // Stop as soon as level 0 meets MIN_USABLE (preserving tighter level-0 comps), or when >= minComps.
@@ -2569,6 +2722,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
   let fracturedFloorOutliers = 0;
   let fracturedFloorLevel: number | null = null;
   let fracturedFloorReport: CompLevelReport | null = null;
+  let fracturedFloorFreshness: InputFreshness | null = null;
   const earlierRateLimitedOrBlocked = levels.some(
     (l) =>
       l.errorCode === "rate_limited" ||
@@ -2591,7 +2745,8 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     const report: CompLevelReport = { level: fcLevel, stats: fc.labels, total: 0, priced: 0, usable: 0 };
     levels.push(report);
     try {
-      const entry = await searchCompLevel(fc.params, league, input.trade);
+      const { entry, listingFreshness } = await searchCompLevel(fc.params, league, input.trade);
+      fracturedFloorFreshness = listingFreshness;
       if (entry.tradeUrl && !lastAttemptedUrl) lastAttemptedUrl = entry.tradeUrl;
       const { chaos, keptEntries, summary } = hydrateReport(report, entry, fc.tag);
       if (summary && summary.kept >= 1) {
@@ -2620,6 +2775,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
 
   if (!hasComboComps && fracturedFloor && fracturedFloorChaos && fracturedFloorLevel != null && fracturedFloorReport) {
     if (fracturedFloor.count >= MIN_USABLE) {
+      const now = nowImpl();
       best = {
         level: fracturedFloorLevel,
         chaos: fracturedFloorChaos,
@@ -2631,6 +2787,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         tag: "clean_fractured_floor",
         labels: fracturedFloorReport.stats,
         params: cleanBasePlan!.fracturedFloorCandidate!.params,
+        listingFreshness: fracturedFloorFreshness ?? makeInputFreshness(now, now, "live"),
       };
     } else {
       const floorNote = `Bare single-fractured ${baseLabel} floor (${fracturedFloor.mod}, ${ilvlNote}fractured: true): ${fracturedFloor.div} div from ${fracturedFloor.count} comp(s). Never vendor or list below the bare fractured base.`;
@@ -2653,6 +2810,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         searchUrl: fracturedFloor.url,
         extraTips: [floorNote],
         extraCaveat: floorNote,
+        listingFreshness: fracturedFloorFreshness,
         ...(allowHeuristicGuess
           ? {
               overrideTierBand: safeTierBandForFloor(heuristic.tierBand, fracturedFloor.div),
@@ -2685,6 +2843,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
         outliersRemoved: thinSum.removed,
         chaos: { q1: thinSum.q1, median: thinSum.median, q3: thinSum.q3, min: thinSum.min, max: thinSum.max },
         searchUrl: best.url,
+        listingFreshness: best.listingFreshness,
       });
     }
     return buildNoCompsResult({
@@ -2855,6 +3014,12 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     }
   }
 
+  const combinedListingFreshness = pickOldestInputFreshness([
+    best.listingFreshness,
+    fracturedFloor ? fracturedFloorFreshness : null,
+  ]);
+  const finalFreshness = buildFreshnessSnapshot(combinedListingFreshness);
+
   const finalResult: CompPriceResult = {
     ...heuristic,
     tierBand,
@@ -2881,6 +3046,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
     ...(fracturedFloor ? { fractured_floor_div: fracturedFloor.div } : {}),
     ...(doubtFlags.length > 0 ? { doubtFlags } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
+    ...(finalFreshness?.anyCached ? { freshness_note: finalFreshness.note } : {}),
     caveat,
     comps: {
       levels,
@@ -2889,6 +3055,7 @@ export async function priceItemWithComps(input: CompPriceInput): Promise<CompPri
       outliersRemoved: sum.removed,
       chaos: { q1: sum.q1, median: sum.median, q3: sum.q3, min: sum.min, max: sum.max },
       rates: ratesView(rates),
+      ...(finalFreshness ? { freshness: finalFreshness } : {}),
       listings: evidenceListings,
       ...(fracturedFloor ? { fracturedFloor } : {}),
     },

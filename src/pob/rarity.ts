@@ -1,5 +1,5 @@
 import { loadRunesPack10, type RuneSlotEntry10 } from "../data/gamedata.js";
-import type { ParsedPobBuild, PobItemSlot } from "./parser.js";
+import { decodeXmlEntities, type ParsedPobBuild, type PobItemSlot } from "./parser.js";
 
 export interface BuildItemRaritySlot {
   slot: string;
@@ -18,17 +18,8 @@ const RED_RARITY_RE = /([+-]?\d+(?:\.\d+)?)%\s+reduced\s+Rarity\s+of\s+Items\s+f
 const KALANDRA_RE = /kalandra'?s\s+touch/i;
 const BONDED_LINE_RE = /^\s*(?:\{[^}]+\}\s*)*Bonded:/i;
 
-function decodeXmlEntitiesSimple(text: string): string {
-  return text
-    .replace(/&apos;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
-}
-
 function normalizeRuneName(name: string): string {
-  return decodeXmlEntitiesSimple(name)
+  return decodeXmlEntities(name)
     .replace(/[\u2018\u2019]/g, "'")
     .trim()
     .toLowerCase();
@@ -118,7 +109,7 @@ function lookupRuneRarityPct(
 function extractRawRuneNames(raw: string): string[] {
   if (!raw) return [];
   const names: string[] = [];
-  for (const line of decodeXmlEntitiesSimple(raw).split(/\r?\n/)) {
+  for (const line of decodeXmlEntities(raw).split(/\r?\n/)) {
     const m = line.trim().match(/^Rune:\s*(.+)$/i);
     if (m && m[1]) names.push(m[1].trim());
   }
@@ -141,7 +132,7 @@ function computeSingleItemRarity(
   }
 
   // Track `{rune}` rarity lines already present in raw after `Implicits:` so socketed runes are never double-counted.
-  const raw = item.raw ? decodeXmlEntitiesSimple(item.raw.replace(/<ModRange\b[^>]*\/?>/gi, "")) : "";
+  const raw = item.raw ? decodeXmlEntities(item.raw.replace(/<ModRange\b[^>]*\/?>/gi, "")) : "";
   const rawLines = raw ? raw.split(/\r?\n/).map((l) => l.trim()) : [];
   const impLineIdx = rawLines.findIndex((l) => /^Implicits:\s*\d+/i.test(l));
 

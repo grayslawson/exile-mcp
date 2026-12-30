@@ -359,19 +359,33 @@ function pruneNamespaceInDb(entry: CachedTrade2Db, namespace: string, maxEntries
   return removed;
 }
 
+/** Cached entry payload paired with its persistence timestamps and computed age. */
+export interface Trade2DiskCacheReadEntry<T> {
+  value: T;
+  /** Epoch ms when the entry was saved/fetched into disk cache. */
+  savedAt: number;
+  /** Epoch ms when the entry expires. */
+  expiresAt: number;
+  /** Age in milliseconds at read time (`Math.max(0, now - savedAt)`). */
+  ageMs: number;
+  /** Backing store that served this cache hit. */
+  source: "sqlite" | "legacy_json";
+}
+
 function readLegacyJsonCache<T>(
   dir: string,
   namespace: string,
   key: string,
   now: number,
   maxAgeMs?: number,
-): T | null {
+): Trade2DiskCacheReadEntry<T> | null {
   const filename = hashTrade2CacheKey(namespace, key);
   const nsPath = join(resolveTrade2NamespaceDir(dir, namespace), filename);
   const filePath = existsSync(nsPath) ? nsPath : join(dir, filename);
   try {
     if (!existsSync(filePath)) return null;
-    if (statSync(filePath).size > MAX_DISK_CACHE_ENTRY_BYTES) {
+    const stat = statSync(filePath);
+    if (stat.size > MAX_DISK_CACHE_ENTRY_BYTES) {
       safeUnlink(filePath);
       return null;
     }
@@ -394,29 +408,37 @@ function readLegacyJsonCache<T>(
       return null;
     }
 
+    const createdAt =
+      typeof parsed.createdAt === "number" && Number.isFinite(parsed.createdAt) ? parsed.createdAt : null;
     if (maxAgeMs !== undefined && Number.isFinite(maxAgeMs)) {
-      const createdAt = typeof parsed.createdAt === "number" && Number.isFinite(parsed.createdAt) ? parsed.createdAt : null;
       if (maxAgeMs <= 0 || createdAt === null || createdAt + maxAgeMs <= now) {
         return null;
       }
     }
 
-    return parsed.value as T;
+    const savedAt = createdAt ?? stat.mtimeMs;
+    return {
+      value: parsed.value as T,
+      savedAt,
+      expiresAt: parsed.expiresAt,
+      ageMs: Math.max(0, now - savedAt),
+      source: "legacy_json",
+    };
   } catch {
     return null;
   }
 }
 
 /**
- * Reads a cached entry from `<cacheDir>/trade2-cache.sqlite` (with fallback lookup
- * in legacy namespaced/flat `.json` files for seamless migration).
+ * Reads a cached entry plus its `savedAt` / `expiresAt` / `ageMs` metadata from
+ * `<cacheDir>/trade2-cache.sqlite` (with legacy `.json` fallback).
  * Returns `null` on miss, expiry, corruption, disabled cache, or any disk error.
  */
-export function readTrade2DiskCache<T>(
+export function readTrade2DiskCacheWithMeta<T>(
   namespace: string,
   key: string,
   opts: Trade2DiskCacheOptions = {},
-): T | null {
+): Trade2DiskCacheReadEntry<T> | null {
   if (opts.noCache) return null;
   const dir = resolveTrade2CacheDir(opts.cacheDir);
   if (!dir) return null;
@@ -454,7 +476,13 @@ export function readTrade2DiskCache<T>(
           return null;
         }
         try {
-          return JSON.parse(row.value_json) as T;
+          return {
+            value: JSON.parse(row.value_json) as T,
+            savedAt: row.saved_at,
+            expiresAt: row.expires_at,
+            ageMs: Math.max(0, now - row.saved_at),
+            source: "sqlite",
+          };
         } catch {
           entry.stmtDeleteOne.run(namespace, key);
           return null;
@@ -468,6 +496,19 @@ export function readTrade2DiskCache<T>(
   }
 
   return readLegacyJsonCache<T>(dir, namespace, key, now, maxAgeMs);
+}
+
+/**
+ * Reads a cached entry from `<cacheDir>/trade2-cache.sqlite` (with fallback lookup
+ * in legacy namespaced/flat `.json` files for seamless migration).
+ * Returns `null` on miss, expiry, corruption, disabled cache, or any disk error.
+ */
+export function readTrade2DiskCache<T>(
+  namespace: string,
+  key: string,
+  opts: Trade2DiskCacheOptions = {},
+): T | null {
+  return readTrade2DiskCacheWithMeta<T>(namespace, key, opts)?.value ?? null;
 }
 
 function pruneLegacyJsonFiles(dir: string, maxEntries: number, nowMs: number): number {

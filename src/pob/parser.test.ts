@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parsePobBuild } from "./parser.js";
+import { decodeXmlEntities, parsePobBuild } from "./parser.js";
+import { withCampaignQuestRewards } from "./quests.js";
 
 describe("parsePobBuild XML hygiene", () => {
   it("ignores decoy <Item> and <PlayerStat> inside <Notes> and XML comments", () => {
@@ -69,5 +70,74 @@ Implicits: 0
     const build = parsePobBuild(xml);
     expect(build.stats.Spirit).toBeUndefined();
     expect(build.items.find((i) => i.slot === "Helmet")?.name).toBe("Real Helm");
+  });
+
+  it("handles bare '>' in quoted attributes, <Input> void/paired tags, <ModRange/> inside <Item>, and XML entities", () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="92" className="Witch" ascendClassName="Blood Mage" mainSocketGroup="1">
+    <PlayerStat stat="Life" value="3100"/>
+  </Build>
+  <Config activeConfigSet="1">
+    <ConfigSet id="1">
+      <Input name="enemyIsBoss" string="Pinnacle"/>
+      <Input name="customNote" string="DPS > 100k &amp; &#39;safe&#39; &apos;ok&apos; &quot;quoted&quot;"></Input>
+      <Input name="customMods" string="+10% to Fire Resistance&#10;# comment line&#10;15% increased Rarity of Items found"/>
+    </ConfigSet>
+  </Config>
+  <Skills activeSkillSet="1">
+    <SkillSet id="1">
+      <Skill label="Main > Bossing" enabled="true" mainActiveSkill="1">
+        <Gem nameSpec="Spark" level="20" quality="20" enabled="true"/>
+        <Gem nameSpec="Arcane Tempo Support" gemId="SupportArcaneTempo" level="20" quality="0" enabled="true"/>
+      </Skill>
+    </SkillSet>
+  </Skills>
+  <Items activeItemSet="1">
+    <Item id="1">Rarity: UNIQUE
+Kalandra&apos;s Touch
+Ring
+<ModRange id="1" range="0.5"/>
+Implicits: 0
+Reflects your other Ring</Item>
+    <ItemSet id="1">
+      <Slot name="Ring 1" itemId="1"/>
+    </ItemSet>
+  </Items>
+  <Tree activeSpec="1">
+    <Spec treeVersion="1_0" nodes="1,2"/>
+    <Spec treeVersion="1_0" title="Swap > Endgame" nodes="1,2,3">
+      <WeaponSet1 nodes="2"/>
+    </Spec>
+  </Tree>
+</PathOfBuilding2>`;
+
+    const build = parsePobBuild(xml);
+    expect(build.config.enemyIsBoss).toBe("Pinnacle");
+    expect(build.config.customNote).toBe(`DPS > 100k & 'safe' 'ok' "quoted"`);
+    expect(build.skillGroups[0]?.label).toBe("Main > Bossing");
+    expect(build.skillGroups[0]?.gems).toHaveLength(2);
+    expect(build.mainSkill).toBe("Spark");
+    const ring = build.items.find((i) => i.slot === "Ring 1");
+    expect(ring?.name).toBe("Kalandra's Touch");
+    expect(ring?.raw).toContain("<ModRange");
+    expect(ring?.explicits).toEqual(["Reflects your other Ring"]);
+    expect(build.passiveNodeIds).toEqual([1, 2]);
+    expect(decodeXmlEntities("a &apos;b&#39; &quot;c&quot; &lt;d&gt; &amp; e")).toBe(`a 'b' "c" <d> & e`);
+  });
+
+  it("ignores decoy <Build level> in <Notes> inside withCampaignQuestRewards", () => {
+    const lowLevelXml = `<PathOfBuilding2>
+  <Notes><Build level="95"/></Notes>
+  <Build level="40"/>
+  <Config><ConfigSet id="1"><Input name="questAct 1FreythornKing In The Mists" boolean="false"/></ConfigSet></Config>
+</PathOfBuilding2>`;
+    expect(withCampaignQuestRewards(lowLevelXml)).toContain('boolean="false"');
+
+    const endgameXml = `<PathOfBuilding2>
+  <Build level="90"/>
+  <Config><ConfigSet id="1"><Input name='questAct 1FreythornKing In The Mists' boolean='false'/></ConfigSet></Config>
+</PathOfBuilding2>`;
+    expect(withCampaignQuestRewards(endgameXml)).not.toContain("boolean='false'");
   });
 });

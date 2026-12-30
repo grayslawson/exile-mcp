@@ -3,10 +3,30 @@ import { MCP_TASKS_EXTENSION_ID } from "./tasks.js";
 import { TOOL_GUIDE_RESOURCE_URI } from "./toolNotes.js";
 import { MCP_APP_MIME_TYPE, MCP_UI_RESOURCES } from "./uiCards.js";
 import {
+  POE2_ANOINT_PLAN_INPUT_SCHEMA,
+  POE2_COMMANDER_PLAN_INPUT_SCHEMA,
+  POE2_CRAFT_COACH_INPUT_SCHEMA,
+  POE2_CRAFT_NEXT_INPUT_SCHEMA,
+  POE2_CRAFT_ODDS_INPUT_SCHEMA,
+  POE2_CRAFT_PLAN_INPUT_SCHEMA,
+  POE2_CRAFT_SWEETSPOT_INPUT_SCHEMA,
+  POE2_EXPLAIN_MECHANIC_INPUT_SCHEMA,
+  POE2_JEWEL_RECOMMEND_INPUT_SCHEMA,
   POE2_MEMORY_INPUT_SCHEMA,
+  POE2_MOD_POOL_INPUT_SCHEMA,
   POE2_POB_AUDIT_INPUT_SCHEMA,
+  POE2_POB_FIX_GAPS_INPUT_SCHEMA,
+  POE2_POB_ROADMAP_INPUT_SCHEMA,
+  POE2_POB_SPIRIT_INPUT_SCHEMA,
+  POE2_POB_TREE_INPUT_SCHEMA,
+  POE2_POB_TREE_NEXT_INPUT_SCHEMA,
+  POE2_PRICE_ITEM_INPUT_SCHEMA,
+  POE2_PRICES_LIVE_INPUT_SCHEMA,
   POE2_REGEX_INPUT_SCHEMA,
+  POE2_SEARCH_KNOWLEDGE_INPUT_SCHEMA,
   POE2_TRADE_SEARCH_INPUT_SCHEMA,
+  POE2_TRADE_UPGRADE_INPUT_SCHEMA,
+  POE2_WHATIF_INPUT_SCHEMA,
 } from "./zodSchemas.js";
 
 export interface McpToolAnnotations {
@@ -93,29 +113,14 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Look up PoE2 1.0 mechanics and anti-hallucination rules by topic.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: {
-      type: "object",
-      properties: {
-        topic: { type: "string", description: "Mechanic topic" },
-      },
-      required: ["topic"],
-    },
+    inputSchema: POE2_EXPLAIN_MECHANIC_INPUT_SCHEMA,
   },
   {
     name: "poe2_search_knowledge",
     description:
       "Search PoE2 1.0 mechanics, crafting, and class facts by keyword.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: { type: "string", description: "Search query" },
-        category: { type: "string", description: "Category" },
-        limit: { type: "integer", description: "Max results" },
-        include_wiki: { type: "boolean", description: "Fetch wiki summary" },
-      },
-      required: ["query"],
-    },
+    inputSchema: POE2_SEARCH_KNOWLEDGE_INPUT_SCHEMA,
   },
   {
     name: "poe2_parse_item",
@@ -138,111 +143,42 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Inspect bundled PoE2 1.0 mod tiers, sides, ilvls, and weights.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: {
-      type: "object",
-      properties: {
-        base_type: { type: "string", description: "Base type" },
-        side: { type: "string", enum: ["prefix", "suffix", "all"], description: "Affix side" },
-        ilvl: { type: "integer", description: "Item level" },
-        min_mod_level: { type: "integer", description: "Min mod ilvl" },
-        influence: {
-          type: "string",
-          enum: ["all", "base", "desecrated", "kurgal", "amanamu", "ulaman"],
-          description: "Influence/lineage",
-        },
-        query: { type: "string", description: "Search query" },
-        limit: { type: "integer", description: "Max results" },
-      },
-      required: ["base_type"],
-    },
+    inputSchema: POE2_MOD_POOL_INPUT_SCHEMA,
   },
   {
     name: "poe2_craft_odds",
     description:
       "Compute conditional PoE2 crafting orb, omen, and catalyst hit odds.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        base: { type: "string", description: "Base/class" },
-        ilvl: { type: "integer", description: "Item level" },
-        target: { type: "string", description: "Target mod" },
-        lever: { type: "string", description: "Orb/lever" },
-        omen: { type: "string", description: "Omen name(s)" },
-        options: { type: "object", description: "Extra options" },
-      },
-      required: ["base", "ilvl", "target"],
-    },
+    inputSchema: POE2_CRAFT_ODDS_INPUT_SCHEMA,
   },
   {
     name: "poe2_craft_sweetspot",
     description:
       "Sweep ilvl 1..84 for peak crafting hit rate before mod dilution.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: {
-      type: "object",
-      properties: {
-        base: { type: "string", description: "Base/class" },
-        targets: { type: "array", items: { type: "string" }, description: "Target mods" },
-        lever: { type: "string", description: "Crafting orb/lever" },
-        omen: { type: "string", description: "Omen name(s)" },
-      },
-      required: ["base", "targets"],
-    },
+    inputSchema: POE2_CRAFT_SWEETSPOT_INPUT_SCHEMA,
   },
   {
     name: "poe2_craft_plan",
     description:
       "Plan MDP crafting with provisional Forgemarks for Castle Treasury Reforging.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: {
-      type: "object",
-      properties: {
-        base: { type: "string", description: "Base" },
-        ilvl: { type: "integer", description: "Item level" },
-        targets: { type: "array", items: { type: "string" }, description: "Targets" },
-        buy_exalted: { type: "number", description: "Buy price (ex)" },
-        include_forgemarks: { type: "boolean", description: "Provisional Forgemarks (Castle Treasury Reforging)" },
-        serle_triumph: { type: "boolean", description: "Serle's Triumph" },
-        astrid_creativity: { type: "boolean", description: "Astrid's Creativity" },
-        fractured_mods: { type: "array", items: { type: "string" }, description: "Fractured mods" },
-        quality: { type: "number", description: "Quality%" },
-        partial_hit_resale_ex: { type: "number", description: "Resale (ex)" },
-        options: { type: "object", description: "Extra options" },
-      },
-      required: ["base", "ilvl", "targets"],
-    },
+    inputSchema: POE2_CRAFT_PLAN_INPUT_SCHEMA,
   },
   {
     name: "poe2_craft_next",
     description:
       "Advise next mid-craft step for a pasted Ctrl+C PoE2 item.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: {
-      type: "object",
-      properties: {
-        item_text: { type: "string", description: "Item text" },
-        targets: { type: "array", items: { type: "string" }, description: "Targets" },
-        buy_exalted: { type: "number", description: "Buy price (ex)" },
-        options: { type: "object", description: "Extra options" },
-      },
-      required: ["item_text", "targets"],
-    },
+    inputSchema: POE2_CRAFT_NEXT_INPUT_SCHEMA,
   },
   {
     name: "poe2_craft_coach",
     description:
       "End-to-end validated mid-craft coaching for a pasted Ctrl+C item.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: {
-      type: "object",
-      properties: {
-        item_text: { type: "string", description: "Item text" },
-        targets: { type: "array", items: { type: "string" }, description: "Targets" },
-        options: { type: "object", description: "Extra options" },
-      },
-      required: ["item_text", "targets"],
-    },
+    inputSchema: POE2_CRAFT_COACH_INPUT_SCHEMA,
   },
   {
     name: "poe2_craft_validate",
@@ -282,113 +218,28 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Run real headless PoB2 what-if edits, compare items, or export XML.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        changes: {
-          type: "array",
-          description: "Edits (equip_item, allocate w/ weapon_set, gem, config)",
-          items: {
-            type: "object",
-            properties: {
-              type: {
-                type: "string",
-                enum: ["equip_item", "allocate", "unallocate", "gem", "socket_jewel", "config"],
-                description: "Change type",
-              },
-              weapon_set: {
-                type: "integer",
-                enum: [0, 1, 2],
-                description: "Weapon set (0/1/2)",
-              },
-            },
-            required: ["type"],
-          },
-        },
-        compare: {
-          type: "array",
-          description: "Candidate items",
-          items: {
-            type: "object",
-            description: "Candidate",
-          },
-        },
-        active_weapon_set: {
-          type: "integer",
-          enum: [1, 2],
-          description: "Active weapon set",
-        },
-        main_skill: {
-          type: ["string", "integer"],
-          description: "Main skill",
-        },
-        options: { type: "object", description: "Extra options" },
-      },
-      required: ["code_or_xml"],
-    },
+    inputSchema: POE2_WHATIF_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_tree",
     description:
       "Decode PoB2 passive tree, pathfind nodes/targets, or inspect jewel radii.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        from: { type: "string", description: "BFS start node/class" },
-        to: { type: "string", description: "BFS/branch target node" },
-        targets: {
-          type: "array",
-          items: { type: "string", description: "Target node" },
-          description: "Steiner targets",
-        },
-        socket: { type: "string", description: "Jewel socket ID/name/all" },
-        radius: { type: "string", description: "Jewel radius tier/units" },
-        branch_to: { type: "string", description: "Branch target from build" },
-        compare_specs: { type: "boolean", description: "Diff multi-spec progression" },
-        render_svg: { type: "boolean", description: "Render passive tree SVG highlighting jewel sockets, radius rings, and paths" },
-        svg_mode: { type: "string", enum: ["cluster", "overview"], description: "Passive tree SVG view: zoomed cluster or full tree overview" },
-        svg_out_path: { type: "string", description: "Optional .svg file path to write the rendered passive tree diagram" },
-      },
-    },
+    inputSchema: POE2_POB_TREE_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_spirit",
     description:
       "Solve 0/1 knapsack PoE2 Spirit reservation and breakpoints.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        max_spirit: { type: "integer", description: "Spirit override" },
-        assume_quest_rewards: { type: "boolean", description: "Assume quest rewards" },
-        reserved_spirit: { type: "integer", description: "Reserved spirit" },
-        archetype: { type: "string", enum: ["minion", "caster", "attack", "bleed", "es", "balanced"], description: "Build archetype" },
-        objective: { type: "string", enum: ["balanced", "dps", "ehp"], description: "Objective" },
-      },
-    },
+    inputSchema: POE2_POB_SPIRIT_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_fix_gaps",
     description:
       "Fix PoE2 resist and attribute gaps with Runes and Soul Cores.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: {
-      type: "object",
-      properties: {
-        fire_res: { type: "number", description: "Fire res%" },
-        cold_res: { type: "number", description: "Cold res%" },
-        lightning_res: { type: "number", description: "Lightning res%" },
-        chaos_res: { type: "number", description: "Chaos res%" },
-        str_deficit: { type: "number", description: "Str deficit" },
-        dex_deficit: { type: "number", description: "Dex deficit" },
-        int_deficit: { type: "number", description: "Int deficit" },
-        available_sockets: { type: "integer", description: "Free sockets" },
-      },
-    },
+    inputSchema: POE2_POB_FIX_GAPS_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_supports",
@@ -410,45 +261,14 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Rank nearby unallocated PoB2 passives by DPS/EHP per point.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        max_distance: { type: "integer", minimum: 1, maximum: 10, description: "Max distance" },
-        focus: { type: "string", enum: ["balanced", "dps", "ehp", "jewel"], description: "Focus" },
-        mode: { type: "string", enum: ["allocate", "respec", "both"], description: "Allocate or respec mode" },
-        metric: {
-          type: "string",
-          enum: ["dps", "ehp", "life", "es", "phys_max_hit", "ele_max_hit", "dot_dps", "bleed_dps", "ignite_dps", "poison_dps", "crit", "block", "move_speed"],
-          description: "Target ranking metric",
-        },
-        limit: { type: "integer", minimum: 1, maximum: 40, description: "Max results" },
-        render_svg: { type: "boolean", description: "Render passive tree SVG highlighting recommended path and jewel sockets" },
-        svg_mode: { type: "string", enum: ["cluster", "overview"], description: "Passive tree SVG view: zoomed cluster or full tree overview" },
-        svg_out_path: { type: "string", description: "Optional .svg file path to write the rendered passive tree diagram" },
-        options: { type: "object", description: "Extra options" },
-      },
-    },
+    inputSchema: POE2_POB_TREE_NEXT_INPUT_SCHEMA,
   },
   {
     name: "poe2_anoint_plan",
     description:
       "Rank Amulet anoint Notables by PoB2 DPS/EHP gain and Emotion cost.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        notable: { type: "string", description: "Notable name" },
-        league: { type: "string", description: "League" },
-        focus: { type: "string", enum: ["balanced", "dps", "ehp"], description: "Focus" },
-        target_slot: { type: "string", enum: ["auto", "Amulet", "Helmet"], description: "Anoint target slot (auto detects Raven-Touched Helmet)" },
-        budget_ex: { type: "number", description: "Budget (ex)" },
-        ex_per_div: { type: "number", description: "Ex per div" },
-        execute: { type: "boolean", description: "Run live call" },
-        limit: { type: "integer", minimum: 1, maximum: 25, description: "Max results" },
-      },
-    },
+    inputSchema: POE2_ANOINT_PLAN_INPUT_SCHEMA,
   },
   {
     name: "poe2_rune_compare",
@@ -750,45 +570,14 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Audit equipped jewels and recommend PoE2 1.0 jewel upgrades.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        ascendancy: { type: "string", description: "Ascendancy" },
-        skill: { type: "string", description: "Main skill" },
-        damage_focus: { type: "string", description: "Damage focus" },
-        focus: { type: "string", enum: ["dps", "ehp", "balanced"], description: "Ranking focus" },
-        budget_div: { type: "number", description: "Budget (div)" },
-        league: { type: "string", description: "League" },
-        target_node_id: { type: "integer", description: "Jewel socket ID" },
-        limit: { type: "integer", description: "Max results" },
-        execute: { type: "boolean", description: "Run live call" },
-        live_prices: { type: "boolean", description: "Use live prices" },
-        historic_jewel: { type: "object", description: "Solve Heroic Tragedy or Undying Hate seeds for a socket" },
-        render_svg: { type: "boolean", description: "Render passive tree SVG highlighting target jewel socket and radius rings" },
-        svg_mode: { type: "string", enum: ["cluster", "overview"], description: "Passive tree SVG view: zoomed cluster or full tree overview" },
-        svg_out_path: { type: "string", description: "Optional .svg file path to write the rendered jewel socket diagram" },
-      },
-    },
+    inputSchema: POE2_JEWEL_RECOMMEND_INPUT_SCHEMA,
   },
   {
     name: "poe2_trade_upgrade",
     description:
       "Find PoB2-aware single-slot weighted Trade2 gear upgrades.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        slot: { type: "string", description: "Slot" },
-        budget_div: { type: "number", description: "Budget (div)" },
-        max_price: { type: "string", description: "Max price" },
-        league: { type: "string", description: "League" },
-        execute: { type: "boolean", description: "Run live call" },
-        filters: { type: "object", description: "Extra Trade2 filters" },
-      },
-      required: ["slot"],
-    },
+    inputSchema: POE2_TRADE_UPGRADE_INPUT_SCHEMA,
   },
   {
     name: "poe2_trade_exchange",
@@ -824,58 +613,21 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Price a PoE2 item via live Trade2 comps or labelled heuristic.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        item_text: { type: "string", description: "Ctrl+C item text" },
-        league: { type: "string", description: "League" },
-        league_stage: { type: "string", enum: ["day1_3", "week1_2", "mid_late"], description: "League stage" },
-        divine_in_exalted: { type: "number", description: "Ex per div" },
-        chaos_per_divine: { type: "number", description: "Chaos per div" },
-        live_comps: { type: "boolean", description: "Use live comps" },
-        allow_heuristic_guess: {
-          type: "boolean",
-          description:
-            "Allow heuristic guess (default false)",
-        },
-        meta_context: {
-          type: "object",
-          description: "Meta context",
-        },
-      },
-      required: ["item_text"],
-    },
+    inputSchema: POE2_PRICE_ITEM_INPUT_SCHEMA,
   },
   {
     name: "poe2_commander_plan",
     description:
       "Plan 1.0 NPC Commander dispatch via provisional heuristic ROI model.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: {
-      type: "object",
-      properties: {
-        waystone_tier: { type: "integer", minimum: 1, maximum: 16, description: "Waystone tier" },
-        input_cost_ex: { type: "number", description: "Input cost (ex)" },
-        options: { type: "object", description: "Extra options" },
-      },
-      required: ["waystone_tier", "input_cost_ex"],
-    },
+    inputSchema: POE2_COMMANDER_PLAN_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_roadmap",
     description:
       "Solve multi-slot Pareto upgrade bundles across div budget tiers.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        budget_div: { type: "number", description: "Budget (div)" },
-        goal: { type: "string", enum: ["balanced", "bossing", "mapping", "mf_rarity"], description: "Goal" },
-        objective_weights: { type: "object", description: "Goal weights" },
-        options: { type: "object", description: "Extra options" },
-      },
-    },
+    inputSchema: POE2_POB_ROADMAP_INPUT_SCHEMA,
   },
   {
     name: "poe2_meta_live",
@@ -900,17 +652,7 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Fetch live poe2scout PoE2 currency, omen, and unique prices.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        league: { type: "string", description: "League" },
-        category: { type: "string", description: "Category" },
-        kind: { type: "string", description: "Kind" },
-        categories: { type: "array", items: { type: "string" }, description: "Category list" },
-        query: { type: "string", description: "Search query" },
-        limit: { type: "integer", minimum: 1, maximum: 500, description: "Max results" },
-      },
-    },
+    inputSchema: POE2_PRICES_LIVE_INPUT_SCHEMA,
   },
   {
     name: "poe2_hype_scan",

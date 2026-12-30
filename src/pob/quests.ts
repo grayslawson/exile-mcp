@@ -1,4 +1,5 @@
 import { loadQuestsPack10 } from "../data/gamedata.js";
+import { findXmlElement, getXmlAttr, parsePobXml } from "./parser.js";
 
 /** Past the last quest area (level 63): a character this high has done the campaign. */
 const ENDGAME_LEVEL = 65;
@@ -8,9 +9,10 @@ const ENDGAME_LEVEL = 65;
  * characters often are. For an endgame character, drop those inputs so PoB's own default (ticked) applies.
  */
 export function withCampaignQuestRewards(xml: string): string {
-  const level = Number(xml.match(/<Build\b[^>]*\blevel="(\d+)"/i)?.[1] ?? 0);
+  const buildEl = findXmlElement(parsePobXml(xml), "Build");
+  const level = Number(getXmlAttr(buildEl, "level") ?? 0);
   if (level < ENDGAME_LEVEL) return xml;
-  return xml.replace(/<Input\b(?=[^>]*\bname="quest)(?=[^>]*\bboolean="false")[^>]*\/>/gi, "");
+  return xml.replace(/<Input\b(?=[^>]*\bname=(?:"quest|'quest))(?=[^>]*\bboolean=(?:"false"|'false'))[^>]*\/>/gi, "");
 }
 
 /**

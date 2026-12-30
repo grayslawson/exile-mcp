@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   buildSeaConfig,
@@ -230,5 +231,33 @@ describe("Node SEA config & version gating", () => {
       useSnapshot: false,
       useCodeCache: false,
     });
+  });
+});
+
+describe("Dockerfile & desktop packaging invariants", () => {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+  it("ships production-only node_modules in the final Dockerfile stage as non-root", () => {
+    const dockerfile = readFileSync(join(repoRoot, "Dockerfile"), "utf8");
+    const stages = dockerfile.split(/(?=^FROM\s+)/im).filter((s) => /^FROM\s+/i.test(s.trim()));
+    expect(stages.length).toBeGreaterThanOrEqual(3);
+
+    const prodDepsStage = stages.find((s) => /\bnpm ci\b[^\n]*--omit=dev\b/.test(s));
+    expect(prodDepsStage).toBeDefined();
+    const prodStageName = prodDepsStage!.match(/^FROM\s+\S+\s+\S+\s+AS\s+(\S+)/im)?.[1];
+    expect(prodStageName).toBeTruthy();
+
+    const finalStage = stages[stages.length - 1]!;
+    expect(finalStage).toMatch(
+      new RegExp(`^COPY\\s+--from=${prodStageName}\\s+/app/node_modules\\s+\\./node_modules\\s*$`, "m"),
+    );
+    expect(finalStage).toMatch(/^USER\s+node\s*$/m);
+  });
+
+  it("mentions node_modules/ alongside dist/, data/, and apps/overlay/ in the Node 24 SEA fallback hint", () => {
+    const script = readFileSync(join(repoRoot, "scripts", "build-desktop-bundle.mjs"), "utf8");
+    expect(script).toContain(
+      "Place the resulting executable beside the extracted dist/, data/, node_modules/, and apps/overlay/ folders.",
+    );
   });
 });
