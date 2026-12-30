@@ -10,7 +10,12 @@ import {
   readResponseTextWithCap,
 } from "../net/httpLimits.js";
 import { resolveUserAgent } from "../net/userAgent.js";
-import { POE2_RUNES_AND_CORES, SOCKET_BOUND_RUNES } from "../pob/runes.js";
+import {
+  matchSocketBoundRune,
+  matchSocketBoundRuneMod,
+  POE2_RUNES_AND_CORES,
+  SOCKET_BOUND_RUNES,
+} from "../pob/runes.js";
 import {
   getTrade2FetchCacheTtlMs,
   getTrade2SearchCacheTtlMs,
@@ -1416,17 +1421,6 @@ function parseElementalAndChaosDps(
   };
 }
 
-const SOCKET_BOUND_RUNE_NAMES = new Set<string>([
-  ...POE2_RUNES_AND_CORES.filter((r) => r.socketBound).map((r) => r.name.toLowerCase()),
-  "astrid's creativity",
-  "serle's triumph",
-  "cadigan's epiphany",
-  "legacy of serle's grit",
-  "legacy of lifesprig rune",
-  "legacy of eyes of the runefather",
-  "aldur's legacy",
-]);
-
 const SOCKET_BOUND_RUNE_MOD_PATTERNS: ReadonlyArray<{ pattern: RegExp; name: string }> = [
   { pattern: /\badditional\s+Crafted\s+Modifier\b/i, name: "Astrid's Creativity" },
   { pattern: /\+1\s+Suffix\s+Modifier\s+allowed/i, name: "Serle's Triumph" },
@@ -1443,9 +1437,9 @@ const IRON_RUNE_PHYS_PCT: Readonly<Record<string, number>> = {
 
 function isNonDamageLockedRuneName(name: string): boolean {
   const lower = name.trim().toLowerCase();
-  if (SOCKET_BOUND_RUNE_NAMES.has(lower)) return true;
-  for (const bound of SOCKET_BOUND_RUNE_NAMES) {
-    if (lower.startsWith(bound)) return true;
+  if (matchSocketBoundRune(name) !== null) return true;
+  for (const bound of SOCKET_BOUND_RUNES) {
+    if (lower.startsWith(bound.toLowerCase())) return true;
   }
   return false;
 }
@@ -1535,7 +1529,6 @@ function getKnownSocketableAugmentNames(): Set<string> {
   if (cachedKnownAugmentNames) return cachedKnownAugmentNames;
   const names = new Set<string>([
     ...POE2_RUNES_AND_CORES.map((r) => r.name.toLowerCase()),
-    ...SOCKET_BOUND_RUNE_NAMES,
     ...[...SOCKET_BOUND_RUNES].map((name) => name.toLowerCase()),
   ]);
   try {
@@ -1762,19 +1755,30 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
   const lockedRuneNames: string[] = [];
   let lockedSockets = 0;
   for (const rName of socketedRunes) {
-    if (SOCKET_BOUND_RUNE_NAMES.has(rName.toLowerCase())) {
+    const matchedBound = matchSocketBoundRune(rName);
+    if (matchedBound) {
       lockedSockets++;
-      lockedRuneNames.push(rName);
+      lockedRuneNames.push(matchedBound);
     }
   }
   for (const rMod of runeMods) {
-    for (const { pattern, name: boundName } of SOCKET_BOUND_RUNE_MOD_PATTERNS) {
-      if (!pattern.test(rMod)) continue;
-      if (lockedRuneNames.some((n) => n.toLowerCase().includes(boundName.toLowerCase()))) continue;
-      pushUnique(lockedRuneNames, boundName);
-      if (sockets === 0 || lockedSockets < sockets) {
-        lockedSockets++;
-      }
+    const boundName =
+      matchSocketBoundRuneMod(rMod) ??
+      matchSocketBoundRuneMod(`${rMod} (rune)`) ??
+      SOCKET_BOUND_RUNE_MOD_PATTERNS.find(({ pattern }) => pattern.test(rMod))?.name ??
+      null;
+    if (!boundName) continue;
+    const boundLower = boundName.toLowerCase();
+    if (
+      lockedRuneNames.some(
+        (n) => n.toLowerCase().includes(boundLower) || matchSocketBoundRune(n) === boundName,
+      )
+    ) {
+      continue;
+    }
+    pushUnique(lockedRuneNames, boundName);
+    if (sockets === 0 || lockedSockets < sockets) {
+      lockedSockets++;
     }
   }
   if (
@@ -1786,6 +1790,11 @@ export function normalizeTrade2Item(rawEntry: unknown): Trade2SearchItem | null 
     if (socketedRunes.length < sockets || (sockets === 0 && lockedSockets === 0)) {
       lockedSockets++;
     }
+  }
+  if (lockedSockets === 0 && runeMods.some((rMod) => /^socket-bound$/i.test(rMod.trim()))) {
+    const fallbackBoundName = socketedRunes[0] || "Socket-bound rune";
+    pushUnique(lockedRuneNames, fallbackBoundName);
+    lockedSockets = 1;
   }
   const freeSockets = sockets > 0 ? Math.max(0, sockets - lockedSockets) : 0;
   const nonDamageLockedRunes = lockedRuneNames.filter(isNonDamageLockedRuneName);
@@ -4064,15 +4073,40 @@ export async function searchTrade2(
   let collapsedMultiDomain = false;
   let expiredSessionWarning: string | null = null;
   if (!anonymous && (searchRes.status === 401 || searchRes.status === 403)) {
-    markTrade2SessionInvalid(initialCookie, nowImpl());
-    initialCookie = null;
-    anonymous = true;
-    fellBackFromSignedIn = true;
-    warnings.push("GGG rejected the EXILE_MCP_POESESSID session (expired or invalid); searched anonymously.");
-    activePayload = hasWeightGroup ? useFallback('Anonymous Trade2 rejects type:"weight" queries') : fullPayload;
-    const retryPost = await runPostSearchWithFallback(activePayload);
-    if (retryPost.partial) return retryPost.partial;
-    searchRes = retryPost.res;
+    const rejectedCookie = initialCookie;
+    markTrade2SessionInvalid(rejectedCookie, nowImpl());
+    const fallbackCookie = getTrade2SessionCookie({ nowImpl });
+    if (fallbackCookie && fallbackCookie !== rejectedCookie) {
+      initialCookie = fallbackCookie;
+      warnings.push(
+        "GGG rejected the EXILE_MCP_POESESSID session (expired or invalid); retried using fallback OS keyring session.",
+      );
+      const keyringRetryPost = await runPostSearchWithFallback(activePayload);
+      if (keyringRetryPost.partial) return keyringRetryPost.partial;
+      searchRes = keyringRetryPost.res;
+      if (searchRes.status === 401 || searchRes.status === 403) {
+        markTrade2SessionInvalid(fallbackCookie, nowImpl());
+        initialCookie = null;
+        anonymous = true;
+        fellBackFromSignedIn = true;
+        warnings.push(
+          "GGG also rejected the fallback OS keyring POESESSID session (expired or invalid); searched anonymously.",
+        );
+        activePayload = hasWeightGroup ? useFallback('Anonymous Trade2 rejects type:"weight" queries') : fullPayload;
+        const anonRetryPost = await runPostSearchWithFallback(activePayload);
+        if (anonRetryPost.partial) return anonRetryPost.partial;
+        searchRes = anonRetryPost.res;
+      }
+    } else {
+      initialCookie = null;
+      anonymous = true;
+      fellBackFromSignedIn = true;
+      warnings.push("GGG rejected the EXILE_MCP_POESESSID session (expired or invalid); searched anonymously.");
+      activePayload = hasWeightGroup ? useFallback('Anonymous Trade2 rejects type:"weight" queries') : fullPayload;
+      const retryPost = await runPostSearchWithFallback(activePayload);
+      if (retryPost.partial) return retryPost.partial;
+      searchRes = retryPost.res;
+    }
   }
 
   if (!searchRes.ok) {
