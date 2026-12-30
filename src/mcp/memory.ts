@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { writeFileAtomicSync } from "../fs/atomicWrite.js";
+import { withAdvisoryLockSync, writeFileAtomicSync } from "../fs/atomicWrite.js";
 import {
   clearBuildConstraints,
   getBuildConstraintsPath,
@@ -1334,6 +1334,7 @@ export function handlePlayerMemory(
   opts: PlayerMemoryOptions = {},
 ): PlayerMemoryResult {
   const file = getPlayerMemoryPath(opts.memoryPath);
+  const lockPath = `${file}.lock`;
   const nowIso = (opts.nowImpl ? opts.nowImpl() : new Date()).toISOString();
 
   switch (input.action) {
@@ -1412,62 +1413,64 @@ export function handlePlayerMemory(
         throw new Error("set_profile requires at least one profile field to update or clear");
       }
 
-      const store = loadPlayerMemory(opts);
-      const requestedChar =
-        typeof input.character === "string" && input.character.trim()
-          ? sanitizeCharacterName(input.character)
-          : "";
-      const targetChar = requestedChar
-        ? (findCharacterKey(store.characters, requestedChar) ?? requestedChar)
-        : store.active_character;
-      const existingProfile = store.characters[targetChar] ?? {};
-      const previousLeague = existingProfile.league?.trim() ?? "";
+      return withAdvisoryLockSync(lockPath, () => {
+        const store = loadPlayerMemory(opts);
+        const requestedChar =
+          typeof input.character === "string" && input.character.trim()
+            ? sanitizeCharacterName(input.character)
+            : "";
+        const targetChar = requestedChar
+          ? (findCharacterKey(store.characters, requestedChar) ?? requestedChar)
+          : store.active_character;
+        const existingProfile = store.characters[targetChar] ?? {};
+        const previousLeague = existingProfile.league?.trim() ?? "";
 
-      const { nextProfile, updated_fields, cleared_fields } = applyProfilePatch(existingProfile, patch);
-      if (updated_fields.length === 0 && cleared_fields.length === 0) {
-        throw new Error("set_profile requires at least one valid profile field");
-      }
+        const { nextProfile, updated_fields, cleared_fields } = applyProfilePatch(existingProfile, patch);
+        if (updated_fields.length === 0 && cleared_fields.length === 0) {
+          throw new Error("set_profile requires at least one valid profile field");
+        }
 
-      nextProfile.updated_at = nowIso;
-      store.characters[targetChar] = nextProfile;
-      syncActiveProfile(store);
+        nextProfile.updated_at = nowIso;
+        store.characters[targetChar] = nextProfile;
+        syncActiveProfile(store);
 
-      const nextLeague = nextProfile.league?.trim() ?? "";
-      let archived_previous_league_count = 0;
-      if (
-        previousLeague !== "" &&
-        nextLeague !== "" &&
-        previousLeague.toLowerCase() !== nextLeague.toLowerCase()
-      ) {
-        const prevLower = previousLeague.toLowerCase();
-        for (const note of store.notes) {
-          if ((note.status ?? "active") === "active" && note.league?.trim().toLowerCase() === prevLower) {
-            note.status = "archived";
-            note.updated_at = nowIso;
-            archived_previous_league_count++;
+        const nextLeague = nextProfile.league?.trim() ?? "";
+        let archived_previous_league_count = 0;
+        if (
+          previousLeague !== "" &&
+          nextLeague !== "" &&
+          previousLeague.toLowerCase() !== nextLeague.toLowerCase()
+        ) {
+          const prevLower = previousLeague.toLowerCase();
+          for (const note of store.notes) {
+            if ((note.status ?? "active") === "active" && note.league?.trim().toLowerCase() === prevLower) {
+              note.status = "archived";
+              note.updated_at = nowIso;
+              archived_previous_league_count++;
+            }
+          }
+          for (const craft of store.crafts) {
+            if (craft.status === "active" && craft.league?.trim().toLowerCase() === prevLower) {
+              craft.status = "archived";
+              craft.updated_at = nowIso;
+              archived_previous_league_count++;
+            }
           }
         }
-        for (const craft of store.crafts) {
-          if (craft.status === "active" && craft.league?.trim().toLowerCase() === prevLower) {
-            craft.status = "archived";
-            craft.updated_at = nowIso;
-            archived_previous_league_count++;
-          }
-        }
-      }
 
-      savePlayerMemory(store, opts);
+        savePlayerMemory(store, opts);
 
-      return {
-        action: "set_profile",
-        active_character: store.active_character,
-        character: targetChar,
-        profile: nextProfile,
-        updated_fields,
-        cleared_fields,
-        archived_previous_league_count,
-        path: file,
-      };
+        return {
+          action: "set_profile" as const,
+          active_character: store.active_character,
+          character: targetChar,
+          profile: nextProfile,
+          updated_fields,
+          cleared_fields,
+          archived_previous_league_count,
+          path: file,
+        };
+      });
     }
 
     case "switch_character": {
@@ -1482,49 +1485,51 @@ export function handlePlayerMemory(
         throw new Error("switch_character requires a non-empty character name");
       }
 
-      const store = loadPlayerMemory(opts);
-      const previous_character = store.active_character;
-      const existingKey = findCharacterKey(store.characters, cleanName);
-      let created = false;
-      let targetKey: string;
+      return withAdvisoryLockSync(lockPath, () => {
+        const store = loadPlayerMemory(opts);
+        const previous_character = store.active_character;
+        const existingKey = findCharacterKey(store.characters, cleanName);
+        let created = false;
+        let targetKey: string;
 
-      if (existingKey) {
-        targetKey = existingKey;
-      } else {
-        targetKey = cleanName;
-        store.characters[targetKey] = {
-          character_name: targetKey,
-          updated_at: nowIso,
-        };
-        created = true;
-      }
-
-      // Optionally apply any profile fields supplied alongside switch_character.
-      const patch = extractProfilePatch(input);
-      if (Object.keys(patch).length > 0) {
-        const { nextProfile, updated_fields, cleared_fields } = applyProfilePatch(
-          store.characters[targetKey]!,
-          patch,
-        );
-        if (updated_fields.length > 0 || cleared_fields.length > 0) {
-          nextProfile.updated_at = nowIso;
-          store.characters[targetKey] = nextProfile;
+        if (existingKey) {
+          targetKey = existingKey;
+        } else {
+          targetKey = cleanName;
+          store.characters[targetKey] = {
+            character_name: targetKey,
+            updated_at: nowIso,
+          };
+          created = true;
         }
-      }
 
-      store.active_character = targetKey;
-      syncActiveProfile(store);
-      savePlayerMemory(store, opts);
+        // Optionally apply any profile fields supplied alongside switch_character.
+        const patch = extractProfilePatch(input);
+        if (Object.keys(patch).length > 0) {
+          const { nextProfile, updated_fields, cleared_fields } = applyProfilePatch(
+            store.characters[targetKey]!,
+            patch,
+          );
+          if (updated_fields.length > 0 || cleared_fields.length > 0) {
+            nextProfile.updated_at = nowIso;
+            store.characters[targetKey] = nextProfile;
+          }
+        }
 
-      return {
-        action: "switch_character",
-        active_character: store.active_character,
-        previous_character,
-        created,
-        profile: store.profile,
-        character_count: Object.keys(store.characters).length,
-        path: file,
-      };
+        store.active_character = targetKey;
+        syncActiveProfile(store);
+        savePlayerMemory(store, opts);
+
+        return {
+          action: "switch_character" as const,
+          active_character: store.active_character,
+          previous_character,
+          created,
+          profile: store.profile,
+          character_count: Object.keys(store.characters).length,
+          path: file,
+        };
+      });
     }
 
     case "list_characters": {
@@ -1574,135 +1579,108 @@ export function handlePlayerMemory(
         : "user_stated";
       const normalizedTags = input.tags !== undefined ? normalizeTags(input.tags) : undefined;
 
-      const store = loadPlayerMemory(opts);
-      const explicitChar =
-        typeof input.character === "string" && input.character.trim()
-          ? sanitizeCharacterName(input.character)
-          : undefined;
-      const noteChar = explicitChar ?? store.active_character;
-      const charProfile = store.characters[findCharacterKey(store.characters, noteChar) ?? noteChar];
-      const explicitLeague =
-        typeof input.league === "string" && input.league.trim()
-          ? scrubMemorySecrets(input.league.trim(), MAX_PROFILE_FIELD_CHARS).trim()
-          : undefined;
-      const noteLeague = explicitLeague ?? charProfile?.league ?? store.profile.league;
+      return withAdvisoryLockSync(lockPath, () => {
+        const store = loadPlayerMemory(opts);
+        const explicitChar =
+          typeof input.character === "string" && input.character.trim()
+            ? sanitizeCharacterName(input.character)
+            : undefined;
+        const noteChar = explicitChar ?? store.active_character;
+        const charProfile = store.characters[findCharacterKey(store.characters, noteChar) ?? noteChar];
+        const explicitLeague =
+          typeof input.league === "string" && input.league.trim()
+            ? scrubMemorySecrets(input.league.trim(), MAX_PROFILE_FIELD_CHARS).trim()
+            : undefined;
+        const noteLeague = explicitLeague ?? charProfile?.league ?? store.profile.league;
 
-      const matchKey = scrubbedText.toLowerCase();
-      const noteCharLower = (noteChar ?? DEFAULT_CHARACTER_KEY).toLowerCase();
-      const noteLeagueLower = noteLeague?.trim().toLowerCase() ?? "";
-      const existingIdx = store.notes.findIndex((n) => {
-        if (n.text.trim().toLowerCase() !== matchKey) return false;
-        // Scope deduplication to matching character (case-insensitive).
-        if ((n.character?.toLowerCase() ?? DEFAULT_CHARACTER_KEY) !== noteCharLower) {
-          return false;
-        }
-        // Scope deduplication to matching league when set on either side.
-        if (noteLeagueLower || n.league?.trim()) {
-          if ((n.league?.trim().toLowerCase() ?? "") !== noteLeagueLower) {
+        const matchKey = scrubbedText.toLowerCase();
+        const noteCharLower = (noteChar ?? DEFAULT_CHARACTER_KEY).toLowerCase();
+        const noteLeagueLower = noteLeague?.trim().toLowerCase() ?? "";
+        const existingIdx = store.notes.findIndex((n) => {
+          if (n.text.trim().toLowerCase() !== matchKey) return false;
+          // Scope deduplication to matching character (case-insensitive).
+          if ((n.character?.toLowerCase() ?? DEFAULT_CHARACTER_KEY) !== noteCharLower) {
             return false;
           }
+          // Scope deduplication to matching league when set on either side.
+          if (noteLeagueLower || n.league?.trim()) {
+            if ((n.league?.trim().toLowerCase() ?? "") !== noteLeagueLower) {
+              return false;
+            }
+          }
+          // Keep archived notes from previous leagues intact rather than overwriting them.
+          if (
+            (n.status ?? "active") === "archived" &&
+            noteLeagueLower &&
+            n.league?.toLowerCase() !== noteLeagueLower
+          ) {
+            return false;
+          }
+          return true;
+        });
+
+        let note: PlayerMemoryNote;
+        let deduplicated = false;
+        let evicted_count = 0;
+
+        if (existingIdx >= 0) {
+          const existing = store.notes[existingIdx]!;
+          const updatedTags = input.tags !== undefined ? normalizedTags : existing.tags;
+          const updatedLeague = explicitLeague ?? existing.league ?? noteLeague;
+          const updatedChar = explicitChar ?? existing.character ?? noteChar;
+          const updatedStatus = hasExplicitStatus ? status : existing.status;
+          const updatedProvenance = hasExplicitProvenance ? provenance : existing.provenance;
+          note = {
+            id: existing.id,
+            category: hasExplicitCategory ? category : existing.category,
+            text: scrubbedText,
+            ...(updatedTags ? { tags: updatedTags } : {}),
+            ...(updatedLeague ? { league: updatedLeague } : {}),
+            ...(updatedChar ? { character: updatedChar } : {}),
+            ...(updatedStatus ? { status: updatedStatus } : {}),
+            ...(updatedProvenance ? { provenance: updatedProvenance } : {}),
+            created_at: existing.created_at,
+            updated_at: nowIso,
+          };
+          store.notes[existingIdx] = note;
+          deduplicated = true;
+        } else {
+          note = {
+            id: `mem_${randomUUID().slice(0, 8)}`,
+            category,
+            text: scrubbedText,
+            ...(normalizedTags ? { tags: normalizedTags } : {}),
+            ...(noteLeague ? { league: noteLeague } : {}),
+            ...(noteChar ? { character: noteChar } : {}),
+            status,
+            provenance,
+            created_at: nowIso,
+            updated_at: nowIso,
+          };
+          store.notes.push(note);
+          const capped = enforceLruCap(store.notes, MAX_MEMORY_NOTES);
+          store.notes = capped.notes;
+          evicted_count = capped.evicted;
         }
-        // Keep archived notes from previous leagues intact rather than overwriting them.
-        if (
-          (n.status ?? "active") === "archived" &&
-          noteLeagueLower &&
-          n.league?.toLowerCase() !== noteLeagueLower
-        ) {
-          return false;
-        }
-        return true;
+
+        savePlayerMemory(store, opts);
+
+        return {
+          action: "remember" as const,
+          note,
+          deduplicated,
+          evicted_count,
+          count: store.notes.length,
+          path: file,
+        };
       });
-
-      let note: PlayerMemoryNote;
-      let deduplicated = false;
-      let evicted_count = 0;
-
-      if (existingIdx >= 0) {
-        const existing = store.notes[existingIdx]!;
-        const updatedTags = input.tags !== undefined ? normalizedTags : existing.tags;
-        const updatedLeague = explicitLeague ?? existing.league ?? noteLeague;
-        const updatedChar = explicitChar ?? existing.character ?? noteChar;
-        const updatedStatus = hasExplicitStatus ? status : existing.status;
-        const updatedProvenance = hasExplicitProvenance ? provenance : existing.provenance;
-        note = {
-          id: existing.id,
-          category: hasExplicitCategory ? category : existing.category,
-          text: scrubbedText,
-          ...(updatedTags ? { tags: updatedTags } : {}),
-          ...(updatedLeague ? { league: updatedLeague } : {}),
-          ...(updatedChar ? { character: updatedChar } : {}),
-          ...(updatedStatus ? { status: updatedStatus } : {}),
-          ...(updatedProvenance ? { provenance: updatedProvenance } : {}),
-          created_at: existing.created_at,
-          updated_at: nowIso,
-        };
-        store.notes[existingIdx] = note;
-        deduplicated = true;
-      } else {
-        note = {
-          id: `mem_${randomUUID().slice(0, 8)}`,
-          category,
-          text: scrubbedText,
-          ...(normalizedTags ? { tags: normalizedTags } : {}),
-          ...(noteLeague ? { league: noteLeague } : {}),
-          ...(noteChar ? { character: noteChar } : {}),
-          status,
-          provenance,
-          created_at: nowIso,
-          updated_at: nowIso,
-        };
-        store.notes.push(note);
-        const capped = enforceLruCap(store.notes, MAX_MEMORY_NOTES);
-        store.notes = capped.notes;
-        evicted_count = capped.evicted;
-      }
-
-      savePlayerMemory(store, opts);
-
-      return {
-        action: "remember",
-        note,
-        deduplicated,
-        evicted_count,
-        count: store.notes.length,
-        path: file,
-      };
     }
 
     case "record_craft": {
-      const store = loadPlayerMemory(opts);
       const targetId = typeof input.id === "string" && input.id.trim() ? input.id.trim() : "";
       const rawBase = typeof input.base === "string" ? scrubMemorySecrets(input.base.trim(), MAX_CRAFT_BASE_CHARS).trim() : "";
       const hasExplicitStatus = input.status !== undefined;
       const status: PlayerCraftStatus = hasExplicitStatus ? assertValidCraftStatus(input.status) : "active";
-
-      const explicitChar =
-        typeof input.character === "string" && input.character.trim()
-          ? sanitizeCharacterName(input.character)
-          : undefined;
-      const craftChar = explicitChar ?? store.active_character;
-      const charProfile = store.characters[findCharacterKey(store.characters, craftChar) ?? craftChar];
-      const explicitLeague =
-        typeof input.league === "string" && input.league.trim()
-          ? scrubMemorySecrets(input.league.trim(), MAX_PROFILE_FIELD_CHARS).trim()
-          : undefined;
-      const craftLeague = explicitLeague ?? charProfile?.league ?? store.profile.league;
-
-      let existingIdx = -1;
-      if (targetId) {
-        existingIdx = store.crafts.findIndex((c) => c.id === targetId);
-      } else if (rawBase) {
-        const baseLower = rawBase.toLowerCase();
-        const craftCharLower = (craftChar ?? DEFAULT_CHARACTER_KEY).toLowerCase();
-        const craftLeagueLower = craftLeague?.trim().toLowerCase() ?? "";
-        existingIdx = store.crafts.findIndex(
-          (c) =>
-            c.status === "active" &&
-            c.base.toLowerCase() === baseLower &&
-            (c.character?.toLowerCase() ?? DEFAULT_CHARACTER_KEY) === craftCharLower &&
-            (c.league?.trim().toLowerCase() ?? "") === craftLeagueLower,
-        );
-      }
 
       const spentInput =
         input.spent_div !== undefined ? assertNonNegativeFinite(input.spent_div, "spent_div") : undefined;
@@ -1730,76 +1708,107 @@ export function handlePlayerMemory(
           ? scrubMemorySecrets(input.notes.trim(), MAX_CRAFT_NOTES_CHARS).trim() || undefined
           : undefined;
 
-      let craft: PlayerCraftRecord;
-      let created = false;
-      let evicted_count = 0;
+      return withAdvisoryLockSync(lockPath, () => {
+        const store = loadPlayerMemory(opts);
+        const explicitChar =
+          typeof input.character === "string" && input.character.trim()
+            ? sanitizeCharacterName(input.character)
+            : undefined;
+        const craftChar = explicitChar ?? store.active_character;
+        const charProfile = store.characters[findCharacterKey(store.characters, craftChar) ?? craftChar];
+        const explicitLeague =
+          typeof input.league === "string" && input.league.trim()
+            ? scrubMemorySecrets(input.league.trim(), MAX_PROFILE_FIELD_CHARS).trim()
+            : undefined;
+        const craftLeague = explicitLeague ?? charProfile?.league ?? store.profile.league;
 
-      if (existingIdx >= 0) {
-        const existing = store.crafts[existingIdx]!;
-        let nextSpent = spentInput !== undefined ? spentInput : existing.spent_div;
-        if (addSpentInput !== undefined) {
-          nextSpent = roundDiv(nextSpent + addSpentInput);
+        let existingIdx = -1;
+        if (targetId) {
+          existingIdx = store.crafts.findIndex((c) => c.id === targetId);
+        } else if (rawBase) {
+          const baseLower = rawBase.toLowerCase();
+          const craftCharLower = (craftChar ?? DEFAULT_CHARACTER_KEY).toLowerCase();
+          const craftLeagueLower = craftLeague?.trim().toLowerCase() ?? "";
+          existingIdx = store.crafts.findIndex(
+            (c) =>
+              c.status === "active" &&
+              c.base.toLowerCase() === baseLower &&
+              (c.character?.toLowerCase() ?? DEFAULT_CHARACTER_KEY) === craftCharLower &&
+              (c.league?.trim().toLowerCase() ?? "") === craftLeagueLower,
+          );
         }
-        const nextBailout = bailoutInput === null ? undefined : bailoutInput ?? existing.bailout_div;
-        const nextTargetMods =
-          input.target_mods !== undefined ? normalizeTargetMods(input.target_mods) : existing.target_mods;
-        const nextNotes = input.notes !== undefined ? notesInput : existing.notes;
-        const nextLeague = explicitLeague ?? existing.league ?? craftLeague;
-        const nextChar = explicitChar ?? existing.character ?? craftChar;
 
-        craft = {
-          id: existing.id,
-          base: rawBase || existing.base,
-          ...(ilvlInput !== undefined
-            ? { ilvl: ilvlInput }
-            : existing.ilvl !== undefined
-              ? { ilvl: existing.ilvl }
-              : {}),
-          target_mods: nextTargetMods,
-          spent_div: nextSpent,
-          ...(nextBailout !== undefined ? { bailout_div: nextBailout } : {}),
-          status: hasExplicitStatus ? status : existing.status,
-          ...(nextNotes ? { notes: nextNotes } : {}),
-          ...(nextChar ? { character: nextChar } : {}),
-          ...(nextLeague ? { league: nextLeague } : {}),
-          updated_at: nowIso,
-        };
-        store.crafts[existingIdx] = craft;
-      } else {
-        if (!rawBase) {
-          throw new Error("record_craft requires a non-empty base name when creating a new craft");
+        let craft: PlayerCraftRecord;
+        let created = false;
+        let evicted_count = 0;
+
+        if (existingIdx >= 0) {
+          const existing = store.crafts[existingIdx]!;
+          let nextSpent = spentInput !== undefined ? spentInput : existing.spent_div;
+          if (addSpentInput !== undefined) {
+            nextSpent = roundDiv(nextSpent + addSpentInput);
+          }
+          const nextBailout = bailoutInput === null ? undefined : bailoutInput ?? existing.bailout_div;
+          const nextTargetMods =
+            input.target_mods !== undefined ? normalizeTargetMods(input.target_mods) : existing.target_mods;
+          const nextNotes = input.notes !== undefined ? notesInput : existing.notes;
+          const nextLeague = explicitLeague ?? existing.league ?? craftLeague;
+          const nextChar = explicitChar ?? existing.character ?? craftChar;
+
+          craft = {
+            id: existing.id,
+            base: rawBase || existing.base,
+            ...(ilvlInput !== undefined
+              ? { ilvl: ilvlInput }
+              : existing.ilvl !== undefined
+                ? { ilvl: existing.ilvl }
+                : {}),
+            target_mods: nextTargetMods,
+            spent_div: nextSpent,
+            ...(nextBailout !== undefined ? { bailout_div: nextBailout } : {}),
+            status: hasExplicitStatus ? status : existing.status,
+            ...(nextNotes ? { notes: nextNotes } : {}),
+            ...(nextChar ? { character: nextChar } : {}),
+            ...(nextLeague ? { league: nextLeague } : {}),
+            updated_at: nowIso,
+          };
+          store.crafts[existingIdx] = craft;
+        } else {
+          if (!rawBase) {
+            throw new Error("record_craft requires a non-empty base name when creating a new craft");
+          }
+          const initialSpent = roundDiv((spentInput ?? 0) + (addSpentInput ?? 0));
+          craft = {
+            id: targetId ? scrubMemorySecrets(targetId, 64).trim() : `craft_${randomUUID().slice(0, 8)}`,
+            base: rawBase,
+            ...(ilvlInput !== undefined ? { ilvl: ilvlInput } : {}),
+            target_mods: input.target_mods !== undefined ? normalizeTargetMods(input.target_mods) : [],
+            spent_div: initialSpent,
+            ...(bailoutInput !== undefined && bailoutInput !== null ? { bailout_div: bailoutInput } : {}),
+            status,
+            ...(notesInput ? { notes: notesInput } : {}),
+            ...(craftChar ? { character: craftChar } : {}),
+            ...(craftLeague ? { league: craftLeague } : {}),
+            updated_at: nowIso,
+          };
+          store.crafts.push(craft);
+          const capped = enforceCraftCap(store.crafts, MAX_MEMORY_CRAFTS);
+          store.crafts = capped.crafts;
+          evicted_count = capped.evicted;
+          created = true;
         }
-        const initialSpent = roundDiv((spentInput ?? 0) + (addSpentInput ?? 0));
-        craft = {
-          id: targetId ? scrubMemorySecrets(targetId, 64).trim() : `craft_${randomUUID().slice(0, 8)}`,
-          base: rawBase,
-          ...(ilvlInput !== undefined ? { ilvl: ilvlInput } : {}),
-          target_mods: input.target_mods !== undefined ? normalizeTargetMods(input.target_mods) : [],
-          spent_div: initialSpent,
-          ...(bailoutInput !== undefined && bailoutInput !== null ? { bailout_div: bailoutInput } : {}),
-          status,
-          ...(notesInput ? { notes: notesInput } : {}),
-          ...(craftChar ? { character: craftChar } : {}),
-          ...(craftLeague ? { league: craftLeague } : {}),
-          updated_at: nowIso,
+
+        savePlayerMemory(store, opts);
+
+        return {
+          action: "record_craft" as const,
+          craft,
+          created,
+          evicted_count,
+          count: store.crafts.length,
+          path: file,
         };
-        store.crafts.push(craft);
-        const capped = enforceCraftCap(store.crafts, MAX_MEMORY_CRAFTS);
-        store.crafts = capped.crafts;
-        evicted_count = capped.evicted;
-        created = true;
-      }
-
-      savePlayerMemory(store, opts);
-
-      return {
-        action: "record_craft",
-        craft,
-        created,
-        evicted_count,
-        count: store.crafts.length,
-        path: file,
-      };
+      });
     }
 
     case "record_upgrade": {
@@ -1834,47 +1843,49 @@ export function handlePlayerMemory(
       const provenance: PlayerMemoryProvenance =
         input.provenance !== undefined ? assertValidProvenance(input.provenance) : "user_stated";
 
-      const store = loadPlayerMemory(opts);
-      const explicitChar =
-        typeof input.character === "string" && input.character.trim()
-          ? sanitizeCharacterName(input.character)
-          : undefined;
-      const upgradeChar = explicitChar ?? store.active_character;
-      const charProfile = store.characters[findCharacterKey(store.characters, upgradeChar) ?? upgradeChar];
-      const explicitLeague =
-        typeof input.league === "string" && input.league.trim()
-          ? scrubMemorySecrets(input.league.trim(), MAX_PROFILE_FIELD_CHARS).trim()
-          : undefined;
-      const upgradeLeague = explicitLeague ?? charProfile?.league ?? store.profile.league;
+      return withAdvisoryLockSync(lockPath, () => {
+        const store = loadPlayerMemory(opts);
+        const explicitChar =
+          typeof input.character === "string" && input.character.trim()
+            ? sanitizeCharacterName(input.character)
+            : undefined;
+        const upgradeChar = explicitChar ?? store.active_character;
+        const charProfile = store.characters[findCharacterKey(store.characters, upgradeChar) ?? upgradeChar];
+        const explicitLeague =
+          typeof input.league === "string" && input.league.trim()
+            ? scrubMemorySecrets(input.league.trim(), MAX_PROFILE_FIELD_CHARS).trim()
+            : undefined;
+        const upgradeLeague = explicitLeague ?? charProfile?.league ?? store.profile.league;
 
-      const upgrade: PlayerUpgradeRecord = {
-        id:
-          typeof input.id === "string" && input.id.trim()
-            ? scrubMemorySecrets(input.id.trim(), 64).trim()
-            : `upg_${randomUUID().slice(0, 8)}`,
-        slot,
-        item_summary,
-        ...(price_div !== undefined ? { price_div } : {}),
-        ...(dps_delta_pct !== undefined ? { dps_delta_pct } : {}),
-        ...(ehp_delta_pct !== undefined ? { ehp_delta_pct } : {}),
-        ...(upgradeChar ? { character: upgradeChar } : {}),
-        ...(upgradeLeague ? { league: upgradeLeague } : {}),
-        provenance,
-        recorded_at: nowIso,
-      };
+        const upgrade: PlayerUpgradeRecord = {
+          id:
+            typeof input.id === "string" && input.id.trim()
+              ? scrubMemorySecrets(input.id.trim(), 64).trim()
+              : `upg_${randomUUID().slice(0, 8)}`,
+          slot,
+          item_summary,
+          ...(price_div !== undefined ? { price_div } : {}),
+          ...(dps_delta_pct !== undefined ? { dps_delta_pct } : {}),
+          ...(ehp_delta_pct !== undefined ? { ehp_delta_pct } : {}),
+          ...(upgradeChar ? { character: upgradeChar } : {}),
+          ...(upgradeLeague ? { league: upgradeLeague } : {}),
+          provenance,
+          recorded_at: nowIso,
+        };
 
-      store.upgrades.push(upgrade);
-      const capped = enforceUpgradeCap(store.upgrades, MAX_MEMORY_UPGRADES);
-      store.upgrades = capped.upgrades;
-      savePlayerMemory(store, opts);
+        store.upgrades.push(upgrade);
+        const capped = enforceUpgradeCap(store.upgrades, MAX_MEMORY_UPGRADES);
+        store.upgrades = capped.upgrades;
+        savePlayerMemory(store, opts);
 
-      return {
-        action: "record_upgrade",
-        upgrade,
-        evicted_count: capped.evicted,
-        count: store.upgrades.length,
-        path: file,
-      };
+        return {
+          action: "record_upgrade" as const,
+          upgrade,
+          evicted_count: capped.evicted,
+          count: store.upgrades.length,
+          path: file,
+        };
+      });
     }
 
     case "forget": {
@@ -1884,54 +1895,56 @@ export function handlePlayerMemory(
         throw new Error("forget requires id or query");
       }
 
-      const store = loadPlayerMemory(opts);
-      const removed_ids: string[] = [];
-      const keptNotes: PlayerMemoryNote[] = [];
+      return withAdvisoryLockSync(lockPath, () => {
+        const store = loadPlayerMemory(opts);
+        const removed_ids: string[] = [];
+        const keptNotes: PlayerMemoryNote[] = [];
 
-      for (const note of store.notes) {
-        const idMatch = targetId !== "" && note.id === targetId;
-        const queryMatch = targetQuery !== "" && matchesNoteQuery(note, targetQuery);
-        if (idMatch || queryMatch) {
-          removed_ids.push(note.id);
-        } else {
-          keptNotes.push(note);
-        }
-      }
-
-      if (targetId !== "") {
-        const keptCrafts: PlayerCraftRecord[] = [];
-        for (const craft of store.crafts) {
-          if (craft.id === targetId) {
-            removed_ids.push(craft.id);
+        for (const note of store.notes) {
+          const idMatch = targetId !== "" && note.id === targetId;
+          const queryMatch = targetQuery !== "" && matchesNoteQuery(note, targetQuery);
+          if (idMatch || queryMatch) {
+            removed_ids.push(note.id);
           } else {
-            keptCrafts.push(craft);
+            keptNotes.push(note);
           }
         }
-        store.crafts = keptCrafts;
 
-        const keptUpgrades: PlayerUpgradeRecord[] = [];
-        for (const upgrade of store.upgrades) {
-          if (upgrade.id === targetId) {
-            removed_ids.push(upgrade.id);
-          } else {
-            keptUpgrades.push(upgrade);
+        if (targetId !== "") {
+          const keptCrafts: PlayerCraftRecord[] = [];
+          for (const craft of store.crafts) {
+            if (craft.id === targetId) {
+              removed_ids.push(craft.id);
+            } else {
+              keptCrafts.push(craft);
+            }
           }
+          store.crafts = keptCrafts;
+
+          const keptUpgrades: PlayerUpgradeRecord[] = [];
+          for (const upgrade of store.upgrades) {
+            if (upgrade.id === targetId) {
+              removed_ids.push(upgrade.id);
+            } else {
+              keptUpgrades.push(upgrade);
+            }
+          }
+          store.upgrades = keptUpgrades;
         }
-        store.upgrades = keptUpgrades;
-      }
 
-      if (removed_ids.length > 0) {
-        store.notes = keptNotes;
-        savePlayerMemory(store, opts);
-      }
+        if (removed_ids.length > 0) {
+          store.notes = keptNotes;
+          savePlayerMemory(store, opts);
+        }
 
-      return {
-        action: "forget",
-        removed_count: removed_ids.length,
-        removed_ids,
-        count: store.notes.length,
-        path: file,
-      };
+        return {
+          action: "forget" as const,
+          removed_count: removed_ids.length,
+          removed_ids,
+          count: store.notes.length,
+          path: file,
+        };
+      });
     }
 
     case "clear": {
@@ -1951,35 +1964,37 @@ export function handlePlayerMemory(
         throw new Error(`Invalid clear scope "${String(scope)}" (expected "all" | "profile" | "notes")`);
       }
 
-      const store = loadPlayerMemory(opts);
-      if (scope === "all") {
-        store.active_character = DEFAULT_CHARACTER_KEY;
-        store.characters = {};
-        store.profile = {};
-        store.notes = [];
-        store.crafts = [];
-        store.upgrades = [];
-      } else if (scope === "profile") {
-        const activeKey = findCharacterKey(store.characters, store.active_character);
-        if (activeKey) {
-          delete store.characters[activeKey];
+      return withAdvisoryLockSync(lockPath, () => {
+        const store = loadPlayerMemory(opts);
+        if (scope === "all") {
+          store.active_character = DEFAULT_CHARACTER_KEY;
+          store.characters = {};
+          store.profile = {};
+          store.notes = [];
+          store.crafts = [];
+          store.upgrades = [];
+        } else if (scope === "profile") {
+          const activeKey = findCharacterKey(store.characters, store.active_character);
+          if (activeKey) {
+            delete store.characters[activeKey];
+          }
+          const remainingKeys = Object.keys(store.characters);
+          store.active_character = remainingKeys[0] ?? DEFAULT_CHARACTER_KEY;
+          syncActiveProfile(store);
+        } else if (scope === "notes") {
+          store.notes = [];
         }
-        const remainingKeys = Object.keys(store.characters);
-        store.active_character = remainingKeys[0] ?? DEFAULT_CHARACTER_KEY;
-        syncActiveProfile(store);
-      } else if (scope === "notes") {
-        store.notes = [];
-      }
-      savePlayerMemory(store, opts);
+        savePlayerMemory(store, opts);
 
-      return {
-        action: "clear",
-        cleared: true,
-        scope,
-        profile: store.profile,
-        count: store.notes.length,
-        path: file,
-      };
+        return {
+          action: "clear" as const,
+          cleared: true,
+          scope,
+          profile: store.profile,
+          count: store.notes.length,
+          path: file,
+        };
+      });
     }
 
     case "export": {
@@ -2028,103 +2043,105 @@ export function handlePlayerMemory(
         throw new Error("Invalid import snapshot: expected schemaVersion 1 or 2 player memory JSON");
       }
 
-      const store = loadPlayerMemory(opts);
-      const imported = { characters: 0, notes: 0, crafts: 0, upgrades: 0 };
-      let skipped_duplicates = 0;
+      return withAdvisoryLockSync(lockPath, () => {
+        const store = loadPlayerMemory(opts);
+        const imported = { characters: 0, notes: 0, crafts: 0, upgrades: 0 };
+        let skipped_duplicates = 0;
 
-      // Merge characters
-      for (const [charName, charProfile] of Object.entries(incoming.characters)) {
-        const existingKey = findCharacterKey(store.characters, charName);
-        if (existingKey) {
-          store.characters[existingKey] = {
-            ...store.characters[existingKey],
-            ...charProfile,
-          };
-        } else {
-          store.characters[charName] = { ...charProfile };
+        // Merge characters
+        for (const [charName, charProfile] of Object.entries(incoming.characters)) {
+          const existingKey = findCharacterKey(store.characters, charName);
+          if (existingKey) {
+            store.characters[existingKey] = {
+              ...store.characters[existingKey],
+              ...charProfile,
+            };
+          } else {
+            store.characters[charName] = { ...charProfile };
+          }
+          imported.characters++;
         }
-        imported.characters++;
-      }
 
-      // Adopt incoming active character if local store has no characters yet
-      if (
-        Object.keys(store.characters).length > 0 &&
-        !findCharacterKey(store.characters, store.active_character)
-      ) {
-        const preferred = findCharacterKey(store.characters, incoming.active_character);
-        store.active_character = preferred ?? Object.keys(store.characters)[0]!;
-      }
-      syncActiveProfile(store);
+        // Adopt incoming active character if local store has no characters yet
+        if (
+          Object.keys(store.characters).length > 0 &&
+          !findCharacterKey(store.characters, store.active_character)
+        ) {
+          const preferred = findCharacterKey(store.characters, incoming.active_character);
+          store.active_character = preferred ?? Object.keys(store.characters)[0]!;
+        }
+        syncActiveProfile(store);
 
-      // Merge notes by id or (text, league)
-      for (const inNote of incoming.notes) {
-        const existingIdx = store.notes.findIndex(
-          (n) =>
-            n.id === inNote.id ||
-            (n.text.toLowerCase() === inNote.text.toLowerCase() &&
-              (n.league ?? "").toLowerCase() === (inNote.league ?? "").toLowerCase()),
-        );
-        if (existingIdx >= 0) {
-          const existing = store.notes[existingIdx]!;
-          if (timestampSortKey(inNote.updated_at) > timestampSortKey(existing.updated_at)) {
-            store.notes[existingIdx] = inNote;
+        // Merge notes by id or (text, league)
+        for (const inNote of incoming.notes) {
+          const existingIdx = store.notes.findIndex(
+            (n) =>
+              n.id === inNote.id ||
+              (n.text.toLowerCase() === inNote.text.toLowerCase() &&
+                (n.league ?? "").toLowerCase() === (inNote.league ?? "").toLowerCase()),
+          );
+          if (existingIdx >= 0) {
+            const existing = store.notes[existingIdx]!;
+            if (timestampSortKey(inNote.updated_at) > timestampSortKey(existing.updated_at)) {
+              store.notes[existingIdx] = inNote;
+              imported.notes++;
+            } else {
+              skipped_duplicates++;
+            }
+          } else {
+            store.notes.push(inNote);
             imported.notes++;
-          } else {
-            skipped_duplicates++;
           }
-        } else {
-          store.notes.push(inNote);
-          imported.notes++;
         }
-      }
-      store.notes = enforceLruCap(store.notes, MAX_MEMORY_NOTES).notes;
+        store.notes = enforceLruCap(store.notes, MAX_MEMORY_NOTES).notes;
 
-      // Merge crafts by id
-      for (const inCraft of incoming.crafts) {
-        const existingIdx = store.crafts.findIndex((c) => c.id === inCraft.id);
-        if (existingIdx >= 0) {
-          const existing = store.crafts[existingIdx]!;
-          if (timestampSortKey(inCraft.updated_at) > timestampSortKey(existing.updated_at)) {
-            store.crafts[existingIdx] = inCraft;
+        // Merge crafts by id
+        for (const inCraft of incoming.crafts) {
+          const existingIdx = store.crafts.findIndex((c) => c.id === inCraft.id);
+          if (existingIdx >= 0) {
+            const existing = store.crafts[existingIdx]!;
+            if (timestampSortKey(inCraft.updated_at) > timestampSortKey(existing.updated_at)) {
+              store.crafts[existingIdx] = inCraft;
+              imported.crafts++;
+            } else {
+              skipped_duplicates++;
+            }
+          } else {
+            store.crafts.push(inCraft);
             imported.crafts++;
-          } else {
-            skipped_duplicates++;
           }
-        } else {
-          store.crafts.push(inCraft);
-          imported.crafts++;
         }
-      }
-      store.crafts = enforceCraftCap(store.crafts, MAX_MEMORY_CRAFTS).crafts;
+        store.crafts = enforceCraftCap(store.crafts, MAX_MEMORY_CRAFTS).crafts;
 
-      // Merge upgrades by id
-      const existingUpgradeIds = new Set(store.upgrades.map((u) => u.id));
-      for (const inUpgrade of incoming.upgrades) {
-        if (existingUpgradeIds.has(inUpgrade.id)) {
-          skipped_duplicates++;
-          continue;
+        // Merge upgrades by id
+        const existingUpgradeIds = new Set(store.upgrades.map((u) => u.id));
+        for (const inUpgrade of incoming.upgrades) {
+          if (existingUpgradeIds.has(inUpgrade.id)) {
+            skipped_duplicates++;
+            continue;
+          }
+          store.upgrades.push(inUpgrade);
+          existingUpgradeIds.add(inUpgrade.id);
+          imported.upgrades++;
         }
-        store.upgrades.push(inUpgrade);
-        existingUpgradeIds.add(inUpgrade.id);
-        imported.upgrades++;
-      }
-      store.upgrades = enforceUpgradeCap(store.upgrades, MAX_MEMORY_UPGRADES).upgrades;
+        store.upgrades = enforceUpgradeCap(store.upgrades, MAX_MEMORY_UPGRADES).upgrades;
 
-      savePlayerMemory(store, opts);
+        savePlayerMemory(store, opts);
 
-      return {
-        action: "import",
-        imported,
-        skipped_duplicates,
-        active_character: store.active_character,
-        counts: {
-          characters: Object.keys(store.characters).length,
-          notes: store.notes.length,
-          crafts: store.crafts.length,
-          upgrades: store.upgrades.length,
-        },
-        path: file,
-      };
+        return {
+          action: "import" as const,
+          imported,
+          skipped_duplicates,
+          active_character: store.active_character,
+          counts: {
+            characters: Object.keys(store.characters).length,
+            notes: store.notes.length,
+            crafts: store.crafts.length,
+            upgrades: store.upgrades.length,
+          },
+          path: file,
+        };
+      });
     }
 
     case "set_constraints": {

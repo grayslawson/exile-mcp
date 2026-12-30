@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -1007,5 +1007,33 @@ describe("player memory system", () => {
     const afterClear = handlePlayerMemory({ action: "get" }, { memoryPath }) as PlayerMemoryGetResult;
     expect(afterClear.active_character).toBe("Alpha");
     expect(afterClear.profile.ascendancy).toBe("Deadeye");
+  });
+
+  it("serializes read-modify-write mutations with an advisory lockfile and recovers stale locks", () => {
+    const { memoryPath } = createTempMemoryPath();
+    const lockPath = `${memoryPath}.lock`;
+
+    // Seed a stale lockfile (10 seconds old, exceeding the 5s stale takeover threshold)
+    writeFileSync(lockPath, JSON.stringify({ pid: 999999, ts: Date.now() - 10_000, token: "stale" }), "utf8");
+    const past = new Date(Date.now() - 10_000);
+    utimesSync(lockPath, past, past);
+
+    const r1 = handlePlayerMemory(
+      { action: "remember", category: "goal", text: "Acquire lock after stale takeover" },
+      { memoryPath },
+    ) as PlayerMemoryRememberResult;
+    expect(r1.count).toBe(1);
+    expect(existsSync(lockPath)).toBe(false);
+
+    const r2 = handlePlayerMemory(
+      { action: "record_craft", base: "Dualstring Bow", spent_div: 2 },
+      { memoryPath },
+    ) as PlayerMemoryRecordCraftResult;
+    expect(r2.count).toBe(1);
+    expect(existsSync(lockPath)).toBe(false);
+
+    const state = handlePlayerMemory({ action: "get" }, { memoryPath }) as PlayerMemoryGetResult;
+    expect(state.notes.map((n) => n.text)).toEqual(["Acquire lock after stale takeover"]);
+    expect(state.crafts).toHaveLength(1);
   });
 });

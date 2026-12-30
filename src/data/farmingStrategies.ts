@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 import { getUserDataDir } from "./pools.js";
 
 export type IndexedFarmingSource =
@@ -208,14 +209,10 @@ export function saveCustomFarmingStrategy(
   } else {
     existing.push(entry);
   }
-  mkdirSync(dirname(customPath), { recursive: true });
-  const tmp = `${customPath}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(
-    tmp,
+  writeFileAtomicSync(
+    customPath,
     `${JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), strategies: existing }, null, 2)}\n`,
-    "utf8",
   );
-  renameSync(tmp, customPath);
   customFarmingCache.delete(customPath);
   clearBundledFarmingCache();
   return { saved: true, updated, customPath, totalCustomStrategies: existing.length, entry };
@@ -231,14 +228,10 @@ export function removeCustomFarmingStrategy(
   const idx = existing.findIndex((s) => s.id.toLowerCase() === q || s.title.toLowerCase() === q);
   if (idx < 0) return { removed: false, customPath };
   const [removed] = existing.splice(idx, 1);
-  mkdirSync(dirname(customPath), { recursive: true });
-  const tmp = `${customPath}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(
-    tmp,
+  writeFileAtomicSync(
+    customPath,
     `${JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), strategies: existing }, null, 2)}\n`,
-    "utf8",
   );
-  renameSync(tmp, customPath);
   customFarmingCache.delete(customPath);
   clearBundledFarmingCache();
   return { removed: true, removedTitle: removed?.title, customPath };

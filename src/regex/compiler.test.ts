@@ -1,8 +1,10 @@
+import { RE2JS } from "re2js";
 import { describe, expect, it } from "vitest";
 import { POE2_RELIC_MODS, POE2_TABLET_MODS } from "../data/poe2re-tables.js";
 import {
   WAYSTONE_HEADER_AND_PROPERTY_LINES,
   WAYSTONE_MODS,
+  WAYSTONE_OPTIMIZATION_TABLE,
 } from "../data/waystone-mods.js";
 import {
   compileDecimalRangeRegex,
@@ -818,6 +820,13 @@ describe("regression fixes (tiers, tablet uses, 1000%+ rolls, anchor-free tokens
           .replace(/#/g, "10");
         expect(re.test(sample), `${name}: token="${tok}" failed to match "${sample}"`).toBe(true);
       }
+    }
+  });
+
+  it("compiles every WAYSTONE_OPTIMIZATION_TABLE pattern cleanly with RE2JS", () => {
+    expect(WAYSTONE_OPTIMIZATION_TABLE.length).toBeGreaterThan(0);
+    for (const entry of WAYSTONE_OPTIMIZATION_TABLE) {
+      expect(() => RE2JS.compile(entry.regex, RE2JS.CASE_INSENSITIVE), `regex=${entry.regex}`).not.toThrow();
     }
   });
 });

@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { parsePoe2Item } from "../crafting/parser.js";
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { inferTabletType, scoreTabletMod, TABLET_MOD_RULES } from "../economy/endgamePricing.js";
 import { pricePoe2Item } from "../economy/pricing.js";
+import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 import { readResponseTextWithCap } from "../net/httpLimits.js";
 import { resolveUserAgent } from "../net/userAgent.js";
 import { DEFAULT_POE2_LEAGUE } from "../trade/url.js";
@@ -1065,20 +1066,7 @@ export function resolveTabletConfigPath(): string {
 }
 
 function writeJsonAtomic(filePath: string, data: unknown): void {
-  const dir = dirname(filePath);
-  const tmpPath = `${filePath}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  try {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(tmpPath, JSON.stringify(data, null, 2), "utf8");
-    renameSync(tmpPath, filePath);
-  } catch (err) {
-    try {
-      rmSync(tmpPath, { force: true });
-    } catch {
-      // Ignore cleanup error
-    }
-    throw err;
-  }
+  writeFileAtomicSync(filePath, JSON.stringify(data, null, 2));
 }
 
 export function writeTabletTabSnapshot(snapshot: TabletTabSnapshot, filePath?: string): void {

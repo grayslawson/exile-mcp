@@ -2,7 +2,6 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  renameSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -10,6 +9,11 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
+import {
+  makeTempPath,
+  renameSyncWithRetry,
+  safeUnlinkSync,
+} from "../fs/atomicWrite.js";
 import {
   DEFAULT_MAX_JSON_RESPONSE_BYTES,
   readResponseBytesWithCap,
@@ -1656,17 +1660,13 @@ function writeAtomicFile(
   beforeRename?: () => void,
 ): void {
   mkdirSync(dirname(targetPath), { recursive: true });
-  const tmpPath = `${targetPath}.tmp.${process.pid}.${Date.now()}`;
+  const tmpPath = makeTempPath(targetPath);
   try {
     writeFileSync(tmpPath, data);
     beforeRename?.();
-    renameSync(tmpPath, targetPath);
+    renameSyncWithRetry(tmpPath, targetPath);
   } catch (err) {
-    try {
-      unlinkSync(tmpPath);
-    } catch {
-      // ignore cleanup error
-    }
+    safeUnlinkSync(tmpPath);
     throw err;
   }
 }

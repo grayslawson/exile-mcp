@@ -629,7 +629,7 @@ const OPTIMIZATION_CANDIDATES = [...WAYSTONE_OPTIMIZATION_TABLE]
   })
   .flatMap((entry) => {
     try {
-      return [{ entry, re: new RegExp(entry.regex, "i") }];
+      return [{ entry, re: RE2JS.compile(entry.regex, RE2JS.CASE_INSENSITIVE) }];
     } catch {
       return [];
     }
@@ -658,7 +658,7 @@ function compressWaystoneTokens(
 
   for (const { entry, re } of OPTIMIZATION_CANDIDATES) {
     if (!entry.ids.every((id) => remainingIds.has(id))) continue;
-    if (forbiddenLines.some((line) => re.test(line))) continue;
+    if (forbiddenLines.some((line) => re.matcher(line).find())) continue;
     chosen.push(entry.regex);
     for (const id of entry.ids) remainingIds.delete(id);
   }

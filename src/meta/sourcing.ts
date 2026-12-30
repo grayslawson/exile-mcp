@@ -10,9 +10,10 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 
 /** Default long-TTL for last-good payloads (7 days). */
 export const DEFAULT_LAST_GOOD_TTL_MS = 7 * 24 * 3_600_000;
@@ -214,7 +215,6 @@ export class LastGoodStore {
 
   private writeDisk(key: string, record: LastGoodRecord<unknown>): void {
     try {
-      mkdirSync(this.dir!, { recursive: true });
       const payload: LastGoodFile<unknown> = {
         v: LAST_GOOD_FILE_VERSION,
         key,
@@ -223,18 +223,7 @@ export class LastGoodStore {
       };
       const body = JSON.stringify(payload);
       const target = this.filePath(key);
-      const tmp = `${target}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
-      try {
-        writeFileSync(tmp, body, "utf8");
-        renameSync(tmp, target);
-      } catch (err) {
-        try {
-          unlinkSync(tmp);
-        } catch {
-          // best-effort cleanup
-        }
-        throw err;
-      }
+      writeFileAtomicSync(target, body);
       this.pruneDir();
     } catch {
       // Best-effort only: last-good persistence must never break a live fetch.
