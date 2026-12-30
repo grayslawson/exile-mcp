@@ -150,7 +150,7 @@ describe("computeLiveFarmingPlan", () => {
 
   it("flags strategies whose minBankrollDiv exceeds budgetDiv", () => {
     const plan = computeLiveFarmingPlan({
-      budgetDiv: 2.0,
+      budgetDiv: 1.5,
     });
 
     const essence = plan.strategies.find((s) => s.id === "essence-strongbox-alch-go")!;
@@ -319,5 +319,19 @@ describe("computeLiveFarmingPlan", () => {
     expect(overflowPlan.waystoneRegex).toMatch(/^"![^"]+"$/);
     expect(overflowPlan.waystoneRegex).not.toContain("er 16");
     expect(overflowPlan.waystoneRegex).not.toContain("corr");
+  });
+
+  it("does not budget removed Liquid Emotion Waystone instilling as map inputs", () => {
+    const plan = computeLiveFarmingPlan();
+    for (const s of plan.strategies) {
+      for (const inp of s.inputs) {
+        expect(inp.name, `${s.id} should not use Liquid Emotions as Waystone inputs`).not.toMatch(
+          /\bliquid\s+(?:paranoia|greed|envy|emotion|disgust|fear|despair|guilt|ire|suffering|isolation)\b/i,
+        );
+      }
+    }
+    const breachStrat = POE2_FARMING_STRATEGIES.find((s) => s.id === "breach-delirium-packsize")!;
+    expect(breachStrat.summary).not.toMatch(/Liquid Paranoia|Diluted Liquid Greed/i);
+    expect(breachStrat.tips.join(" ")).toMatch(/Waystone instilling was removed/i);
   });
 });

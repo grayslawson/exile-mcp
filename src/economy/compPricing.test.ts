@@ -18,6 +18,7 @@ import {
 import {
   assessCleanCraftingBase,
   extractItemHeaderMetrics,
+  formatWholeDivineOrChaosPrice,
   isExceptionalSocketsForClass,
   normalizeValueAt20Quality,
   pricePoe2Item,
@@ -2768,5 +2769,30 @@ describe("tablet comp pricing integer count & plural regex regressions", () => {
       trade: trade(mockFetch),
     });
     expect(out.comps.rates?.source).toBe("poe2scout");
+  });
+
+  it("formats pricing advice in whole divines or integer chaos without fractional divines", () => {
+    expect(formatWholeDivineOrChaosPrice({ chaos: 20, chaosPerDivine: 20 })).toEqual({
+      currency: "divine",
+      amount: 1,
+      label: "1 div",
+    });
+    expect(formatWholeDivineOrChaosPrice({ chaos: 34, chaosPerDivine: 20 })).toEqual({
+      currency: "divine",
+      amount: 2,
+      label: "2 div",
+    });
+    expect(formatWholeDivineOrChaosPrice({ chaos: 19.4, chaosPerDivine: 20 })).toEqual({
+      currency: "chaos",
+      amount: 19,
+      label: "19 chaos",
+    });
+    expect(formatWholeDivineOrChaosPrice({ chaos: 0.2, chaosPerDivine: 20 })).toEqual({
+      currency: "chaos",
+      amount: 1,
+      label: "1 chaos",
+    });
+    expect(formatWholeDivineOrChaosPrice({ chaos: 0, chaosPerDivine: 20 })).toBeNull();
+    expect(formatWholeDivineOrChaosPrice({ chaos: 10, chaosPerDivine: 0 })).toBeNull();
   });
 });

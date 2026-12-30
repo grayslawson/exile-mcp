@@ -54,7 +54,7 @@ npx -y exile-mcp@latest init --all
 npx -y exile-mcp@latest doctor
 ```
 
-Target a single client with `init --claude`, `init --cursor`, `init --codex`, or `init --t3 --global`. The default `core` profile exposes **10 core tools** (including `poe2_module` for progressive discovery); pass `--profile full` to expose all **68 tools** and **13 resources** upfront. Setup for 15+ clients, Docker, Nix, and Kubernetes lives in [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md).
+Target a single client with `init --claude`, `init --cursor`, `init --codex`, or `init --t3 --global`. The default `core` profile exposes **10 core tools** (including `poe2_module` for progressive discovery); pass `--profile full` to expose all **68 tools** and **14 resources** upfront. Setup for 15+ clients, Docker, Nix, and Kubernetes lives in [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md).
 
 ### 3. Offline CLI (no AI needed)
 
@@ -76,21 +76,21 @@ npx -y exile-mcp@latest craft next --item @item.txt --targets "T1 maximum Life,T
 </details>
 
 <details>
-<summary>Opt-in nightly channel (daily builds from <code>main</code>)</summary>
+<summary>Release schedule: weekly stable (<code>@latest</code>) &amp; opt-in daily <code>@nightly</code></summary>
 
-Nightly builds run at `05:00 UTC` whenever `main` has new commits. They pass the same CI gates and publish only under `@nightly` / `:nightly` as GitHub prereleases, never touching `@latest` or the MCP Registry. Note: `@nightly` enables anonymous diagnostic telemetry by default (Trade2 queue counters and scrubbed error fingerprints; still no PoB codes, cookies, rare names, paths, or IPs). Opt out anytime with `exile-mcp telemetry disable` or `DO_NOT_TRACK=1`.
+Stable releases ship **weekly every Tuesday** on `@latest` / `:latest` (zero telemetry by default). Opt-in **nightly builds** run daily at `05:00 UTC` whenever `main` has new commits, passing the same CI gates and publishing only under `@nightly` / `:nightly` as GitHub prereleases (never touching `@latest` or the MCP Registry). Note: `@nightly` enables anonymous diagnostic telemetry by default (Trade2 queue counters and scrubbed error fingerprints; still no PoB codes, cookies, rare names, paths, or IPs). Opt out anytime with `exile-mcp telemetry disable` or `DO_NOT_TRACK=1`.
 
 ```sh
 # Opt in (CLI / MCP)
 npx -y exile-mcp@nightly init --all
-npm install -g exile-mcp@nightly --prefer-online
+exile-mcp upgrade --nightly
 
 # Docker
 docker pull ghcr.io/grayslawson/exile-mcp:nightly
 
-# Roll back to stable anytime
+# Roll back to weekly stable anytime
 npx -y exile-mcp@latest init --all
-npm install -g exile-mcp@latest
+exile-mcp upgrade --stable
 ```
 
 </details>
@@ -166,9 +166,9 @@ Paste a `Ctrl+C` or `Ctrl+Alt+C` item to see open prefix/suffix slots, legal PoE
 
 Pull Trade2 comparables with dilution guards, outlier-stripped quartiles, live Currency Exchange rates, and direct Trade2 links, or batch-price up to 25 `Ctrl+C` dump-tab items in one rate-limit-safe pass. When live comps are missing, `exile-mcp` labels its output as a low-confidence `heuristic_fallback` instead of presenting it as a live quote.
 
-### Find real PoB2 upgrades
+### Find real PoB2 upgrades & solve Timeless Jewels
 
-Audit PoB2 exports, `pobb.in` / `poe.ninja /pob/` links, or local `.xml` files for resistance gaps, max hits, Spirit reservation, rune/Soul Core/`Flux` fixes, amulet anoints, and inflated config toggles. Add the optional headless PoB2 LuaJIT engine ([docs/POB2-SETUP.md](docs/POB2-SETUP.md)) for exact before/after DPS and EHP deltas across up to 100 candidate items in one call. Without it, tools return `pathing_only`, `candidates_only`, or `unavailable`.
+Audit PoB2 exports, `pobb.in` / `poe.ninja /pob/` links, or local `.xml` files for resistance gaps, max hits, Spirit reservation, rune/Soul Core/`Flux` fixes, amulet anoints, inflated config toggles, uncounted mods (`not_counted`), and per-slot `if_removed` marginal impact. Compare two builds with single-swap `rank_swaps`, get connectivity-safe passive `respec` advice, granular metric sweeps, and `Σ` folded passive stat summaries, or run the clean-room `Heroic Tragedy` & `Undying Hate` Timeless Jewel seed solver with Pareto frontiers and chunked Trade2 seed URLs. Add the optional headless PoB2 LuaJIT engine ([docs/POB2-SETUP.md](docs/POB2-SETUP.md)) for exact before/after DPS and EHP deltas across up to 100 candidate items in one call. Without it, tools return `pathing_only`, `candidates_only`, or `unavailable`.
 
 ### Roll safer waystones and heal broken filters
 
@@ -189,7 +189,7 @@ Run `exile-mcp overlay --mode gfn` behind a tunnel for a tokenized Steam Overlay
 | Tool type | Great for | What `exile-mcp` adds |
 | :--- | :--- | :--- |
 | **Desktop trade overlays** | Fast in-game `Ctrl+C` price popups and local stash tracking. | Mid-craft `Omen of Whittling` keeper-deletion guards, 3-to-1 Reforging Bench recovery EV, headless PoB2 swaps, GeForce NOW `Shift+Tab` HUD, and zero-install browser tools (`/regex/`, `/check/`). |
-| **PoB2-only AI wrappers** | Visual build inspection and local chat around a single PoB2 export. | MIT license with 0 runtime npm dependencies, one-command `npx` setup for 15 AI clients, portable local memory (`~/.exile-mcp/memory.json`) that follows you across every client and fresh chat with automatic secret scrubbing, CI-gated `1.0.1` live-catalog allowlist blocking removed PoE 1 items, `Sanguar` loot filter healing, Conquerors NPC Commander ROI, and live YouTube/RSS creator pulse. |
+| **PoB2-only AI wrappers** | Visual build inspection and local chat around a single PoB2 export. | MIT license with lightweight, pure-JS dependencies (no native addons), one-command `npx` setup for 15 AI clients, portable local memory (`~/.exile-mcp/memory.json`) that follows you across every client and fresh chat with automatic secret scrubbing, CI-gated `1.0.1` live-catalog allowlist blocking removed PoE 1 items, `Sanguar` loot filter healing, Conquerors NPC Commander ROI, and live YouTube/RSS creator pulse. |
 | **Static wikis & web calculators** | Quick manual lookups with no local setup. | Connects `1.0.1` mod pools, live Trade2 comps, Currency Exchange spreads, and verified 0-false-positive regexes directly to your pasted items and PoB2 export in one chat or terminal. |
 
 ---
@@ -213,7 +213,7 @@ Run date `2026-12-28` UTC · Node `v24.19.0` · PoE 2 patch `1.0.1` (`Conquerors
 | --- | --- | --- |
 | Universal 4-Facet Benchmark (`npm run bench:universal`) | **113/113 (100.0%)** · Perf Grade A **7/7** | Knowledge `35/35`, System `25/25`, Synthetic & Metamorphic `53/53`, `0` OOS; warm `p50/p95` **`1.28 / 4.61 ms`**, 10-way concurrent stdio **`1,177 RPS`**, cold **`157 ms`** (`core`) / **`127 ms`** (`full`), `100%` Glama A (68 tools) |
 | 65-Task Player-Voice Benchmark (`fixture` mode) | **65/65 (100.0%)** | Core `50/50`, Frontier `15/15`, `0` known-gap failures; `answer 42/42`, `caveat 11/11`, `provisional 4/4`, `refuse 8/8`; **`~864`** est. tok/answer (**-45.8%**), RSS **`53.58 MB`**, init probe **`15.89 ms`**, fresh-proc call median **`368 ms`** ([snapshot](benchmarks/results/2026-12-28-player-bench.json)) |
-| Anonymized 7-Tool Live Head-to-Head (20 tasks, PoE 2 `1.0.1`) | **`exile-mcp` 20/20 (100.0%)** | **`5 ms`** median warm (`63 ms` p90, prior H2H run) · **`1.7k core / 11.0k full`** est. tok · **`132 ms`** cold (`full`) · `0` runtime npm deps · MIT |
+| Anonymized 7-Tool Live Head-to-Head (20 tasks, PoE 2 `1.0.1`) | **`exile-mcp` 20/20 (100.0%)** | **`5 ms`** median warm (`63 ms` p90, prior H2H run) · **`1.7k core / 11.0k full`** est. tok · **`132 ms`** cold (`full`) · lightweight, pure-JS deps · MIT |
 | Offline pricing backtest (16 fixtures) | **100%** range overlap · Spearman **0.979** · **14.6%** MdAPE | Deterministic offline backtest ([`offline-evals.json`](benchmarks/results/offline-evals.json), not live market availability) |
 
 ### Anonymized 7-Tool Live Head-to-Head (20 PoE 2 `1.0.1` tasks)
@@ -293,8 +293,8 @@ Explore the live site at **[exilemcp.com](https://exilemcp.com)** (with instant 
 | Crafting & pricing | [docs/CRAFTING-AND-PRICING.md](docs/CRAFTING-AND-PRICING.md): mid-craft safety, Trade2 comps, dump tabs & `report-sale` |
 | Exact PoB2 math | [docs/POB2-SETUP.md](docs/POB2-SETUP.md): optional PathOfBuilding-PoE2 + LuaJIT setup & fallback modes |
 | AI clients & self-hosting | [docs/MCP-CLIENTS.md](docs/MCP-CLIENTS.md): 15+ clients, Docker, Nix & Kubernetes |
-| Complete tool & CLI index | [docs/REFERENCE.md](docs/REFERENCE.md): all **68 tools**, **10 core**, **13 resources**, **6 prompts** |
+| Complete tool & CLI index | [docs/REFERENCE.md](docs/REFERENCE.md): all **68 tools**, **10 core**, **14 resources**, **6 prompts** |
 | Agent installer & index | [llms-install.md](llms-install.md) · [llms.txt](llms.txt): machine-readable setup & tool map |
 | Benchmarks & privacy | [BENCHMARKS.md](BENCHMARKS.md) · [PRIVACY.md](PRIVACY.md) · [SECURITY.md](SECURITY.md) |
 
-MIT licensed · Zero runtime npm dependencies · Independent of Grinding Gear Games · [Discord](https://discord.gg/s6dYqsBjGB) · Published in the [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp).
+MIT licensed · Lightweight, pure-JS dependencies (no native addons) · Independent of Grinding Gear Games · [Discord](https://discord.gg/s6dYqsBjGB) · Published in the [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp).

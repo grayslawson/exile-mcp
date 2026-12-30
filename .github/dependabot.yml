@@ -11,7 +11,7 @@ updates:
     commit-message:
       prefix: ci
 
-  # Dev tooling only: the package ships with zero new runtime deps unless explicitly approved.
+  # Keep runtime dependencies lightweight and pure-JS (no native addons or bloated deps).
   - package-ecosystem: npm
     directory: /
     schedule:

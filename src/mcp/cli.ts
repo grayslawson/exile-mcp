@@ -104,7 +104,46 @@ const BOOLEAN_CLI_FLAGS = new Set([
   "inject-build-bases",
   "strip-paths",
   "include-archived",
+  "nightly",
+  "stable",
 ]);
+
+export interface ReleaseChannelInfo {
+  current: "stable" | "nightly";
+  distTag: "latest" | "nightly";
+  stableCadence: "weekly";
+  nightlyCadence: "daily (05:00 UTC)";
+  summary: string;
+  switchToNightly: string;
+  switchToStable: string;
+}
+
+export function getReleaseChannelInfo(version: string = EXILE_MCP_VERSION): ReleaseChannelInfo {
+  const isNightly = /-nightly(?:\.|$)/i.test(version);
+  return {
+    current: isNightly ? "nightly" : "stable",
+    distTag: isNightly ? "nightly" : "latest",
+    stableCadence: "weekly",
+    nightlyCadence: "daily (05:00 UTC)",
+    summary: "Weekly stable releases (@latest) · Daily opt-in builds (@nightly, 05:00 UTC)",
+    switchToNightly: "npx -y exile-mcp@nightly",
+    switchToStable: "npx -y exile-mcp@latest",
+  };
+}
+
+export function resolveUpgradeTargetTag(
+  argv: readonly string[],
+  currentVersion: string = EXILE_MCP_VERSION,
+): "latest" | "nightly" {
+  let explicit: "latest" | "nightly" | null = null;
+  for (const arg of argv) {
+    if (arg === "--") break;
+    if (arg === "--nightly" || arg === "--nightly=true") explicit = "nightly";
+    else if (arg === "--stable" || arg === "--stable=true") explicit = "latest";
+  }
+  if (explicit) return explicit;
+  return /-nightly(?:\.|$)/i.test(currentVersion) ? "nightly" : "latest";
+}
 
 export function parseCliArgs(argv: readonly string[]): ParsedArgs {
   const positionals: string[] = [];
@@ -594,7 +633,7 @@ Shell CLI Subcommands (add --json for machine-readable output):
   exile-mcp setup-pob [--dir <path>] [--dry-run] [--force] [--json] Auto-provision PathOfBuilding-PoE2 + compatible LuaJIT locally
   exile-mcp telemetry status|enable|disable|preview [--endpoint <https://...>] [--json]
   exile-mcp report-sale --item <text|@file> --sold "<price>" [--stage day1_3|week1_2|mid_late] [--notes "..."] [--dry-run] [--json]
-  exile-mcp upgrade [--check] [--refresh-skills] [--json]
+  exile-mcp upgrade [--nightly|--stable] [--check] [--refresh-skills] [--json]
   exile-mcp update-data [--url <https://...>] [--json]
   exile-mcp eval [--pricing|--real] [--json] Run 31-check PoE2 1.0 conformance, pricing backtest, or real-question evals (fixtured network)
   exile-mcp doctor [--check-updates] [--json] Verify Node 24+ (LTS 26), mod pools, ${EXILE_MCP_TOOLS.length} tools, ${EXILE_MCP_RESOURCES.length} resources, ${EXILE_MCP_PROMPTS.length} prompts
@@ -678,10 +717,12 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
             `(${token ? "bearer auth enabled" : "local loopback, no token"} · profile: ${profile} · local files: ${allowLocalFiles ? "enabled" : "disabled"} · MCP: /mcp, OpenAPI: /openapi.json, REST: /api/tools/:name)`,
         );
         if (/-nightly(?:\.|$)/i.test(EXILE_MCP_VERSION)) {
-          void import("./telemetry.js").then(({ getNightlyTelemetryNotice }) => {
-            const nightlyNotice = getNightlyTelemetryNotice();
-            if (nightlyNotice) console.error(nightlyNotice);
-          });
+          void import("./telemetry.js")
+            .then(({ getNightlyTelemetryNotice }) => {
+              const nightlyNotice = getNightlyTelemetryNotice();
+              if (nightlyNotice) console.error(nightlyNotice);
+            })
+            .catch(() => {});
         }
       });
       return 0;
@@ -856,14 +897,18 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     const { checkForUpdate } = await import("./upgrade.js");
     const checkOnly = boolFlag(flags, "check");
     const refreshSkills = boolFlag(flags, "refresh-skills");
+    const releaseChannel = getReleaseChannelInfo(EXILE_MCP_VERSION);
+    const targetTag = resolveUpgradeTargetTag(argv, EXILE_MCP_VERSION);
+    const targetPkg = `exile-mcp@${targetTag}`;
+    const switchingChannel = targetTag !== releaseChannel.distTag;
     const status = await checkForUpdate({ currentVersion: EXILE_MCP_VERSION, bypassCache: true });
 
     let installedGlobal = false;
     let installFailed = false;
     let installError: string | undefined;
-    if (!checkOnly && status.installMethod === "npm-global" && status.updateAvailable) {
+    if (!checkOnly && status.installMethod === "npm-global" && (status.updateAvailable || switchingChannel)) {
       const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
-      const res = spawnSync(npmCmd, ["install", "-g", "exile-mcp@latest"], {
+      const res = spawnSync(npmCmd, ["install", "-g", targetPkg], {
         stdio: asJson ? "ignore" : "inherit",
         shell: process.platform === "win32",
       });
@@ -883,16 +928,20 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
         })
       : null;
 
-    const payload = { ...status, installedGlobal, ...(installFailed ? { installFailed, installError } : {}), refreshed };
+    const payload = { ...status, targetTag, releaseChannel, installedGlobal, ...(installFailed ? { installFailed, installError } : {}), refreshed };
+    const switchHint = targetTag === "nightly" ? releaseChannel.switchToNightly : releaseChannel.switchToStable;
     printOutput(payload, asJson, [
       `exile-mcp upgrade (current: v${status.currentVersion}, latest: ${status.latestVersion ? `v${status.latestVersion}` : "unknown"} via ${status.source})`,
-      `  Install method: ${status.installMethod}`,
+      `  Install method: ${status.installMethod} (target: ${targetPkg})`,
+      `  Release train: weekly stable (@latest) · daily opt-in (@nightly, 05:00 UTC)`,
       status.updateAvailable
         ? `  Update available! Run: ${status.upgradeCommand}`
-        : status.latestVersion
-          ? `  Up to date.`
-          : `  ${status.note ?? "Unable to check registry."}`,
-      ...(installedGlobal ? [`  Installed exile-mcp@latest globally via npm.`] : []),
+        : switchingChannel
+          ? `  Channel switch requested (@${targetTag}). Run: ${status.installMethod === "npm-global" ? `npm install -g ${targetPkg}` : switchHint}`
+          : status.latestVersion
+            ? `  Up to date.`
+            : `  ${status.note ?? "Unable to check registry."}`,
+      ...(installedGlobal ? [`  Installed ${targetPkg} globally via npm.`] : []),
       ...(installFailed ? [`  Global npm install FAILED: ${installError}`] : []),
       ...(refreshed ? [`  Refreshed skills/configs (${refreshed.written.length} updated, ${refreshed.unchanged.length} unchanged).`] : []),
     ]);
@@ -968,10 +1017,12 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
       }
     })();
     const telemetryTip = getOptInTelemetryTip();
+    const releaseChannel = getReleaseChannelInfo(EXILE_MCP_VERSION);
     const diag = await runDoctor({ checkNetwork: boolFlag(flags, "check-network") });
     const report = {
       ok: nodeMajor >= 24 && EXILE_MCP_TOOLS.length >= 48 && EXILE_MCP_RESOURCES.length >= 8 && EXILE_MCP_PROMPTS.length === 6 && poolClasses.length > 0 && diag.ok,
       version: EXILE_MCP_VERSION,
+      releaseChannel,
       node: process.version,
       nodeOk: nodeMajor >= 24,
       recommendedNode: "26 (Active LTS)",
@@ -990,6 +1041,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     printOutput(report, asJson, [
       `exile-mcp doctor v${EXILE_MCP_VERSION}`,
       `  Node.js: ${report.node} (${report.nodeOk ? "OK — LTS 26 recommended" : "REQUIRE >=24"})`,
+      `  Release channel: ${releaseChannel.current} (@${releaseChannel.distTag}) — ${releaseChannel.summary} (${releaseChannel.current === "nightly" ? `return to stable: ${releaseChannel.switchToStable}` : `try nightly: ${releaseChannel.switchToNightly}`})`,
       `  Bundled mod pools: ${report.bundledModPools} classes (${poolClasses.join(", ")})`,
       `  MCP Tools: ${report.tools} (expected ${EXILE_MCP_TOOLS.length})`,
       `  MCP Resources: ${report.resources} (expected ${EXILE_MCP_RESOURCES.length}, incl. 5 MCP App UI cards)`,

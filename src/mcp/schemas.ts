@@ -2,6 +2,12 @@ import { compactAnnotations } from "./profile.js";
 import { MCP_TASKS_EXTENSION_ID } from "./tasks.js";
 import { TOOL_GUIDE_RESOURCE_URI } from "./toolNotes.js";
 import { MCP_APP_MIME_TYPE, MCP_UI_RESOURCES } from "./uiCards.js";
+import {
+  POE2_MEMORY_INPUT_SCHEMA,
+  POE2_POB_AUDIT_INPUT_SCHEMA,
+  POE2_REGEX_INPUT_SCHEMA,
+  POE2_TRADE_SEARCH_INPUT_SCHEMA,
+} from "./zodSchemas.js";
 
 export interface McpToolAnnotations {
   readOnlyHint?: boolean;
@@ -80,17 +86,7 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Compile 0-FP PoE2 stash, vendor, waystone, tablet, or relic search regex.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: {
-      type: "object",
-      properties: {
-        domain: { type: "string", enum: ["waystone", "vendor", "tablet", "relic", "stash", "item", "jewel"], description: "Domain" },
-        archetypes: { type: "array", items: { type: "string" }, description: "Archetypes" },
-        include: { type: "array", items: { type: "string" }, description: "Include terms" },
-        exclude: { type: "array", items: { type: "string" }, description: "Exclude terms" },
-        max_chars: { type: "integer", description: "Char limit" },
-        options: { type: "object", description: "Extra options" },
-      },
-    },
+    inputSchema: POE2_REGEX_INPUT_SCHEMA,
   },
   {
     name: "poe2_explain_mechanic",
@@ -279,14 +275,7 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Audit a PoB2 code, XML, URL, or file for DPS, EHP, and bottlenecks.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
-        code_or_url: { type: "string", description: "code_or_xml alias" },
-      },
-      required: ["code_or_xml"],
-    },
+    inputSchema: POE2_POB_AUDIT_INPUT_SCHEMA,
   },
   {
     name: "poe2_whatif",
@@ -358,6 +347,10 @@ const RAW_EXILE_MCP_TOOLS = [
         socket: { type: "string", description: "Jewel socket ID/name/all" },
         radius: { type: "string", description: "Jewel radius tier/units" },
         branch_to: { type: "string", description: "Branch target from build" },
+        compare_specs: { type: "boolean", description: "Diff multi-spec progression" },
+        render_svg: { type: "boolean", description: "Render passive tree SVG highlighting jewel sockets, radius rings, and paths" },
+        svg_mode: { type: "string", enum: ["cluster", "overview"], description: "Passive tree SVG view: zoomed cluster or full tree overview" },
+        svg_out_path: { type: "string", description: "Optional .svg file path to write the rendered passive tree diagram" },
       },
     },
   },
@@ -423,10 +416,16 @@ const RAW_EXILE_MCP_TOOLS = [
         code_or_xml: { type: "string", description: "PoB2 code/XML/URL/path" },
         max_distance: { type: "integer", minimum: 1, maximum: 10, description: "Max distance" },
         focus: { type: "string", enum: ["balanced", "dps", "ehp", "jewel"], description: "Focus" },
+        mode: { type: "string", enum: ["allocate", "respec", "both"], description: "Allocate or respec mode" },
+        metric: {
+          type: "string",
+          enum: ["dps", "ehp", "life", "es", "phys_max_hit", "ele_max_hit", "dot_dps", "bleed_dps", "ignite_dps", "poison_dps", "crit", "block", "move_speed"],
+          description: "Target ranking metric",
+        },
         limit: { type: "integer", minimum: 1, maximum: 40, description: "Max results" },
-        render_svg: { type: "boolean", description: "Return SVG" },
-        svg_mode: { type: "string", enum: ["cluster", "overview"], description: "SVG style" },
-        svg_out_path: { type: "string", description: "SVG output path" },
+        render_svg: { type: "boolean", description: "Render passive tree SVG highlighting recommended path and jewel sockets" },
+        svg_mode: { type: "string", enum: ["cluster", "overview"], description: "Passive tree SVG view: zoomed cluster or full tree overview" },
+        svg_out_path: { type: "string", description: "Optional .svg file path to write the rendered passive tree diagram" },
         options: { type: "object", description: "Extra options" },
       },
     },
@@ -443,6 +442,7 @@ const RAW_EXILE_MCP_TOOLS = [
         notable: { type: "string", description: "Notable name" },
         league: { type: "string", description: "League" },
         focus: { type: "string", enum: ["balanced", "dps", "ehp"], description: "Focus" },
+        target_slot: { type: "string", enum: ["auto", "Amulet", "Helmet"], description: "Anoint target slot (auto detects Raven-Touched Helmet)" },
         budget_ex: { type: "number", description: "Budget (ex)" },
         ex_per_div: { type: "number", description: "Ex per div" },
         execute: { type: "boolean", description: "Run live call" },
@@ -509,6 +509,9 @@ const RAW_EXILE_MCP_TOOLS = [
       properties: {
         code_a: { type: "string", description: "Baseline PoB2" },
         code_b: { type: "string", description: "Comparison PoB2" },
+        rank_swaps: { type: "boolean", description: "Rank single-slot swaps" },
+        goal: { type: "string", enum: ["dps", "ehp", "life", "balanced"], description: "Swap ranking goal" },
+        max_swaps: { type: "integer", description: "Max swaps to evaluate" },
       },
       required: ["code_a", "code_b"],
     },
@@ -589,6 +592,7 @@ const RAW_EXILE_MCP_TOOLS = [
         stats: { type: "array", description: "AND stat filters", items: { type: "object", description: "Stat filter" } },
         map_filters: { type: "object", description: "Map/gem/misc filters" },
         filters: { type: "object", description: "Extra Trade2 filters" },
+        timeless_seeds: { type: "object", description: "Chunked timeless jewel seeds (jewel, leader, seeds, chunk_size)" },
       },
     },
   },
@@ -597,22 +601,7 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Run a live PoE2 Trade2 search returning priced listings and URLs.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    inputSchema: {
-      type: "object",
-      properties: {
-        league: { type: "string", description: "League" },
-        base_type: { type: "string", description: "Base type" },
-        unique_name: { type: "string", description: "Unique name" },
-        category: { type: "string", description: "Category" },
-        rarity: { type: "string", description: "Rarity" },
-        min_ilvl: { type: "integer", description: "Min ilvl" },
-        max_price: { type: "string", description: "Max price" },
-        limit: { type: "integer", description: "Max results" },
-        stats: { type: "array", description: "AND stat filters", items: { type: "object", description: "Stat filter" } },
-        map_filters: { type: "object", description: "Map/gem/misc filters" },
-        filters: { type: "object", description: "Extra Trade2 filters" },
-      },
-    },
+    inputSchema: POE2_TRADE_SEARCH_INPUT_SCHEMA,
   },
   {
     name: "poe2_trade_bases",
@@ -730,7 +719,7 @@ const RAW_EXILE_MCP_TOOLS = [
         league: { type: "string", description: "League" },
         budget_div: { type: "number", description: "Budget (div)" },
         character: { type: "object", description: "Character" },
-        current_item: { description: "Equipped item" },
+        current_item: { type: ["string", "object"], description: "Equipped item" },
         base_type: { type: "string", description: "Base type" },
         preferences: { type: "object", description: "Filter opts (min_rarity, min_move_speed, dry_run)" },
         filters: { type: "object", description: "Extra Trade2 filters" },
@@ -775,6 +764,10 @@ const RAW_EXILE_MCP_TOOLS = [
         limit: { type: "integer", description: "Max results" },
         execute: { type: "boolean", description: "Run live call" },
         live_prices: { type: "boolean", description: "Use live prices" },
+        historic_jewel: { type: "object", description: "Solve Heroic Tragedy or Undying Hate seeds for a socket" },
+        render_svg: { type: "boolean", description: "Render passive tree SVG highlighting target jewel socket and radius rings" },
+        svg_mode: { type: "string", enum: ["cluster", "overview"], description: "Passive tree SVG view: zoomed cluster or full tree overview" },
+        svg_out_path: { type: "string", description: "Optional .svg file path to write the rendered jewel socket diagram" },
       },
     },
   },
@@ -1139,34 +1132,9 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_memory",
     description:
-      "Manage local PoE2 player profile, notes, crafts, and upgrades.",
+      "Manage local PoE2 player profile, notes, crafts, upgrades, and build constraints.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
-    inputSchema: {
-      type: "object",
-      properties: {
-        action: {
-          type: "string",
-          enum: [
-            "get",
-            "set_profile",
-            "remember",
-            "forget",
-            "clear",
-            "switch_character",
-            "list_characters",
-            "record_craft",
-            "record_upgrade",
-            "export",
-            "import",
-          ],
-          description: "Action",
-        },
-        payload: { type: "object", description: "Action fields" },
-        character: { type: "string", description: "Character" },
-        confirm: { type: "boolean", description: "Confirm" },
-      },
-      required: ["action"],
-    },
+    inputSchema: POE2_MEMORY_INPUT_SCHEMA,
   },
   {
     name: "poe2_ninja_builds",
@@ -1481,6 +1449,12 @@ export const EXILE_MCP_RESOURCES = [
     mimeType: "text/plain",
   },
   {
+    uri: "exile-mcp://overlay/tablet-tab",
+    name: "Live Tablet Stash Tab Snapshot (GeForce NOW & Local)",
+    description: "Latest evaluated Precursor Tablet stash tab snapshot (prices, Alch/Aug/Regal/Exalt verdicts, and Forgemaster's Bench 3-to-1 triple groups with grid coordinates) persisted by the exile-mcp overlay.",
+    mimeType: "application/json",
+  },
+  {
     uri: TOOL_GUIDE_RESOURCE_URI,
     name: "Exile MCP Tool Guide",
     description: "Long-form tool notes and routing guidance moved out of tools/list so every tool description stays under 350 characters.",
@@ -1534,7 +1508,7 @@ export const SERVER_CAPABILITIES = {
 } as const;
 
 export const SERVER_INSTRUCTIONS =
-  "Use exile-mcp as source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 URLs (copy ?q= verbatim). Verify mechanics via tools; if unconfirmed, omit or say it is unverified. Core mode exposes 68 tools via poe2_module. Call poe2_memory({ action: 'get' }) at session start. Mention update_available once if present. Guides: exile-mcp://rules/anti-hallucination and exile-mcp://tools/guide. Report gaps with poe2_submit_feedback.";
+  "Use exile-mcp for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 URLs (copy ?q= verbatim). Verify mechanics; if unconfirmed, say it is unverified. Verify-Before-Recommend: check poe2_whatif invariant_regressions and respect poe2_memory active_constraints before tree/gem/gear swaps. Core exposes 68 tools via poe2_module. Call poe2_memory({ action: 'get' }) at start. Mention update_available once. Guides: exile-mcp://rules/anti-hallucination and exile-mcp://tools/guide. Report gaps via poe2_submit_feedback.";
 
 export const COMPLETION_LIMIT = 20;
 export const PROMPT_COMPLETION_VALUES: Readonly<Record<string, readonly string[]>> = {

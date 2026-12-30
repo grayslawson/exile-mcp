@@ -318,4 +318,46 @@ describe("verifyPobBuildInvariants", () => {
     expect(rBacked.warning_count).toBe(0);
     expect(rBacked.unbacked_config_flags).toEqual([]);
   });
+
+  it("recognizes Engage + Greentusk (including Weapon Set 3 swap slot) as a valid Frenzy Charge generator", () => {
+    const withGreentuskSet3 = makeCleanBuild({
+      ascendancy: "Master at Arms",
+      config: { enemyIsBoss: "Pinnacle", useFrenzyCharges: true },
+      items: [
+        {
+          slot: "Weapon 2 Set 3",
+          name: "Greentusk",
+          base: "Barricade Tower Shield",
+          rarity: "unique",
+          isSwap: true,
+          raw: "",
+        },
+      ],
+      skillGroups: [
+        {
+          label: "Engage",
+          enabled: true,
+          gems: [{ name: "Engage", level: 20, quality: 20, enabled: true, isSupport: false }],
+        },
+      ],
+    });
+    const rSet3 = verifyPobBuildInvariants(withGreentuskSet3, undefined, { skipTreeLookup: true });
+    expect(rSet3.unbacked_config_flags).not.toContain("useFrenzyCharges");
+    expect(rSet3.violations.some((v) => v.id === "unbacked_config_useFrenzyCharges")).toBe(false);
+
+    const engageOnly = makeCleanBuild({
+      ascendancy: "Master at Arms",
+      config: { enemyIsBoss: "Pinnacle", useFrenzyCharges: true },
+      items: [],
+      skillGroups: [
+        {
+          label: "Engage",
+          enabled: true,
+          gems: [{ name: "Engage", level: 20, quality: 20, enabled: true, isSupport: false }],
+        },
+      ],
+    });
+    const rEngageOnly = verifyPobBuildInvariants(engageOnly, undefined, { skipTreeLookup: true });
+    expect(rEngageOnly.unbacked_config_flags).toContain("useFrenzyCharges");
+  });
 });

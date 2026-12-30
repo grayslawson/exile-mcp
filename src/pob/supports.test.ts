@@ -388,4 +388,133 @@ describe("rankSupportGemsWithEngine engine-required warning and setup_hint", () 
       },
     ]);
   });
+
+  it("filters out Inexorable Critical (base, Support suffix, I, and II) as removed PoE2 1.0 supports", async () => {
+    expect(POE2_REMOVED_SUPPORTS_1_0).toContain("Inexorable Critical");
+    expect(POE2_REMOVED_SUPPORTS_1_0).toContain("Inexorable Critical I");
+    expect(POE2_REMOVED_SUPPORTS_1_0).toContain("Inexorable Critical II");
+    expect(POE2_SUPPORT_CATALOG.some((c) => /inexorable critical/i.test(c.name))).toBe(false);
+
+    const inexXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true">
+          <Gem nameSpec="Engage" level="20" enabled="true"/>
+          <Gem nameSpec="Inexorable Critical" gemId="SupportInexorableCritical" level="20" enabled="true"/>
+        </Skill>
+      </Skills>
+    </PathOfBuilding2>`;
+    const offline = rankSupportGems(parsePobBuild(inexXml), { top: 50 });
+    expect(offline.removed_supports_detected).toContain("Inexorable Critical");
+    expect(offline.recommendations.some((r) => /inexorable critical/i.test(r.name))).toBe(false);
+
+    vi.mocked(engine.runOp).mockResolvedValueOnce({
+      base: { dps: 100_000, ehp: 30_000 },
+      skill: "Engage",
+      skill_tags: "Attack, Melee",
+      current: [{ name: "Fork", dps_without: 90_000 }],
+      candidates: [
+        {
+          name: "Inexorable Critical",
+          stats: { dps: 130_000, ehp: 30_000 },
+          lineage: false,
+          description: "Critical hit chance scaling",
+          tags: "Critical",
+        },
+        {
+          name: "Inexorable Critical I",
+          stats: { dps: 128_000, ehp: 30_000 },
+          lineage: false,
+          description: "Critical hit chance scaling",
+          tags: "Critical",
+        },
+        {
+          name: "Inexorable Critical II Support",
+          stats: { dps: 126_000, ehp: 30_000 },
+          lineage: false,
+          description: "Critical hit chance scaling",
+          tags: "Critical",
+        },
+        {
+          name: "Supercritical",
+          stats: { dps: 115_000, ehp: 30_000 },
+          lineage: false,
+          description: "+75% increased Critical Damage Bonus",
+          tags: "Critical",
+        },
+      ],
+      swaps: [
+        { from: "Fork", to: "Inexorable Critical", dps_delta_pct: 30.0 },
+        { from: "Fork", to: "Supercritical", dps_delta_pct: 15.0 },
+      ],
+      only_under_a_condition: [
+        { name: "Inexorable Critical", replaces: "Fork", dps_delta_pct: 30.0 },
+      ],
+    });
+
+    const sweep = await rankSupportGemsWithEngine(inexXml, { skill_name: "Engage", top: 10 });
+    expect(sweep.recommendations.map((r) => r.name)).toEqual(["Supercritical"]);
+    expect(sweep.excluded?.filter((e) => /inexorable critical/i.test(e.name))).toHaveLength(3);
+    expect(sweep.swaps?.some((s) => /inexorable critical/i.test(s.to))).toBe(false);
+    expect(sweep.only_under_a_condition ?? []).toEqual([]);
+  });
+
+  it("blocks Bow-only Lineage Support Hyrri's Draw on non-Bow melee skills and allows it on Bow skills", async () => {
+    const meleeXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true"><Gem nameSpec="Shock and Awe" level="20" enabled="true"/></Skill>
+      </Skills>
+    </PathOfBuilding2>`;
+    const offlineMelee = rankSupportGems(parsePobBuild(meleeXml), { top: 50 });
+    expect(offlineMelee.recommendations.some((r) => r.name === "Hyrri's Draw")).toBe(false);
+
+    vi.mocked(engine.runOp).mockResolvedValueOnce({
+      base: { dps: 100_000, ehp: 30_000 },
+      skill: "Shock and Awe",
+      skill_tags: "Attack, Melee, Area",
+      current: [{ name: "Heft", dps_without: 85_000 }],
+      candidates: [
+        {
+          name: "Hyrri's Draw",
+          stats: { dps: 129_000, ehp: 30_000 },
+          lineage: true,
+          description: "Bow Attacks fire extra Projectiles at lower Attack & Projectile Speed",
+          tags: "Attack, Bow",
+        },
+        {
+          name: "Brutality II",
+          stats: { dps: 118_000, ehp: 30_000 },
+          lineage: false,
+          description: "30% of all Damage gained as extra Physical",
+          tags: "Physical, Attack",
+        },
+      ],
+    });
+    const engineMelee = await rankSupportGemsWithEngine(meleeXml, { skill_name: "Shock and Awe", top: 10 });
+    expect(engineMelee.recommendations.map((r) => r.name)).toEqual(["Brutality II"]);
+    expect(engineMelee.excluded).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Hyrri's Draw", reason: expect.stringMatching(/Bow-only/i) }),
+      ]),
+    );
+
+    vi.mocked(engine.runOp).mockResolvedValueOnce({
+      base: { dps: 100_000, ehp: 30_000 },
+      skill: "Ice Shot",
+      skill_tags: "Attack, Projectile, Cold, Bow",
+      current: [{ name: "Fork", dps_without: 90_000 }],
+      candidates: [
+        {
+          name: "Hyrri's Draw",
+          stats: { dps: 129_000, ehp: 30_000 },
+          lineage: true,
+          description: "Bow Attacks fire extra Projectiles at lower Attack & Projectile Speed",
+          tags: "Attack, Bow",
+        },
+      ],
+    });
+    const engineBow = await rankSupportGemsWithEngine(RANGER_XML, { skill_name: "Ice Shot", top: 10 });
+    expect(engineBow.recommendations.map((r) => r.name)).toContain("Hyrri's Draw");
+  });
 });

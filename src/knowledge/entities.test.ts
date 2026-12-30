@@ -159,6 +159,21 @@ describe("lookupEntity errors", () => {
       lookupEntity({ kind: "all", query: "__definitely_not_anything__" }),
     ).toThrow(/base_type/);
   });
+
+  it("adds actionable cross-kind, essence, and mechanic hints on misses", () => {
+    expect(() =>
+      lookupEntity({ kind: "gem", query: "Chaos Inoculation" }),
+    ).toThrow(/poe2_explain_mechanic.*Chaos Inoculation/i);
+    expect(() =>
+      lookupEntity({ kind: "gem", query: "Adonia's Ego" }),
+    ).toThrow(/Did you mean kind "unique"/i);
+    expect(() =>
+      lookupEntity({ kind: "unique", query: "Adherent Bow" }),
+    ).toThrow(/Did you mean kind "base"/i);
+    expect(() =>
+      lookupEntity({ kind: "gem", query: "Lesser Essence of Electricity" }),
+    ).toThrow(/poe2_search_knowledge.*Lesser Essence of Electricity/i);
+  });
 });
 
 describe("normalizeEntityKind and aliases", () => {

@@ -358,10 +358,26 @@ describe("overlay companion server", () => {
     expect((await fetch(`${srv.url}/?token=${token}`)).status).toBe(200);
     const statusRes = await fetch(`${srv.url}/api/status`, { headers: { Authorization: `Bearer ${token}` } });
     expect(statusRes.status).toBe(200);
-    const status = (await statusRes.json()) as { mode: string; authRequired: boolean; clientLogAvailable: boolean };
+    const status = (await statusRes.json()) as {
+      mode: string;
+      authRequired: boolean;
+      clientLogAvailable: boolean;
+      clientLog: { candidates: string[] };
+      gfn?: { localClientLogAvailable: boolean; tabletTabApiSupported: boolean; steamOverlayPasteSupported: boolean };
+    };
     expect(status.mode).toBe("gfn");
     expect(status.authRequired).toBe(true);
     expect(status.clientLogAvailable).toBe(false);
+    expect(status.clientLog.candidates).toEqual([]);
+    expect(status.gfn?.localClientLogAvailable).toBe(false);
+    expect(status.gfn?.tabletTabApiSupported).toBe(true);
+    expect(status.gfn?.steamOverlayPasteSupported).toBe(true);
+
+    for (const path of ["/tablet-grid", "/api/leagues", "/api/stash/tablets"]) {
+      const res = await fetch(`${srv.url}${path}`);
+      expect(res.status).toBe(401);
+    }
+    expect((await fetch(`${srv.url}/api/leagues`, { headers: { Authorization: `Bearer ${token}` } })).status).toBe(200);
 
     const okInspect = await fetch(`${srv.url}/api/inspect`, {
       method: "POST",

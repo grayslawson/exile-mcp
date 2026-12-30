@@ -8,16 +8,17 @@ use std::time::Duration;
 
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, Position, RunEvent, Size, State};
+use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, Position, RunEvent, Size, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use crate::clipboard::{post_json, show_overlay_no_activate, start_clipboard_watcher};
 use crate::sidecar::{
-    build_overlay_url, normalize_base_url, open_in_browser, start_sidecar_and_navigate,
-    SidecarGuard,
+    build_overlay_url, normalize_base_url, open_in_browser, percent_encode_query_value,
+    start_sidecar_and_navigate, SidecarGuard,
 };
 
 const DEFAULT_OVERLAY_URL: &str = "http://127.0.0.1:4320";
+const TABLET_GRID_LABEL: &str = "tablet-grid";
 const FULL_WIDTH: f64 = 440.0;
 const FULL_HEIGHT: f64 = 720.0;
 const COMPACT_WIDTH: f64 = 360.0;
@@ -29,15 +30,19 @@ struct BoundShortcuts {
     toggle: Option<(Shortcut, String)>,
     click_through: Option<(Shortcut, String)>,
     ai: Option<(Shortcut, String)>,
+    tablet_grid: Option<(Shortcut, String)>,
+    tablet_grid_interact: Option<(Shortcut, String)>,
 }
 
 struct AppState {
     sidecar: Arc<Mutex<SidecarGuard>>,
     click_through: AtomicBool,
+    tablet_grid_click_through: AtomicBool,
     ai_in_flight: AtomicBool,
     watcher_stop: Arc<AtomicBool>,
     clipboard_slot: Mutex<Option<Arc<(Mutex<Option<String>>, Condvar)>>>,
     click_through_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
+    tablet_grid_interact_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
     ai_agent: ureq::Agent,
     base_url: String,
     auth_token: Option<String>,
@@ -201,6 +206,136 @@ fn toggle_click_through(app: &AppHandle) {
     apply_click_through(app, next);
 }
 
+fn tablet_grid_url(base_url: &str, auth_token: Option<&str>) -> String {
+    let base = normalize_base_url(base_url);
+    match auth_token.filter(|t| !t.is_empty()) {
+        Some(tok) => format!("{base}/tablet-grid?token={}", percent_encode_query_value(tok)),
+        None => format!("{base}/tablet-grid"),
+    }
+}
+
+fn show_window_no_activate(window: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    {
+        if let Ok(hwnd) = window.hwnd() {
+            unsafe {
+                windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(
+                    hwnd.0 as windows_sys::Win32::Foundation::HWND,
+                    windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE,
+                );
+            }
+            return;
+        }
+    }
+    let _ = window.show();
+}
+
+fn ensure_tablet_grid_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    if let Some(window) = app.get_webview_window(TABLET_GRID_LABEL) {
+        return Some(window);
+    }
+    let state = app.state::<AppState>();
+    let target = tablet_grid_url(&state.base_url, state.auth_token.as_deref());
+    let parsed = match tauri::Url::parse(&target) {
+        Ok(url) => url,
+        Err(err) => {
+            eprintln!("[exile-mcp-desktop] Invalid tablet-grid URL '{target}': {err}");
+            return None;
+        }
+    };
+    let click_through = state.tablet_grid_click_through.load(Ordering::Relaxed);
+    match WebviewWindowBuilder::new(app, TABLET_GRID_LABEL, WebviewUrl::External(parsed))
+        .title("ExileMCP Tablet Grid")
+        .transparent(true)
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .maximized(true)
+        .shadow(false)
+        .build()
+    {
+        Ok(window) => {
+            if let Err(err) = window.set_ignore_cursor_events(click_through) {
+                eprintln!(
+                    "[exile-mcp-desktop] tablet-grid set_ignore_cursor_events({click_through}) failed: {err}"
+                );
+            }
+            Some(window)
+        }
+        Err(err) => {
+            eprintln!("[exile-mcp-desktop] Failed to create tablet-grid window: {err}");
+            None
+        }
+    }
+}
+
+fn toggle_tablet_grid_visibility(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(TABLET_GRID_LABEL) {
+        let is_visible = window.is_visible().unwrap_or(false);
+        if is_visible {
+            let _ = window.hide();
+        } else {
+            let click_through = app
+                .state::<AppState>()
+                .tablet_grid_click_through
+                .load(Ordering::Relaxed);
+            if click_through {
+                show_window_no_activate(&window);
+            } else {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }
+        return;
+    }
+    if let Some(window) = ensure_tablet_grid_window(app) {
+        let click_through = app
+            .state::<AppState>()
+            .tablet_grid_click_through
+            .load(Ordering::Relaxed);
+        if click_through {
+            show_window_no_activate(&window);
+        } else {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    }
+}
+
+fn toggle_tablet_grid_interact(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let next_click_through = !state.tablet_grid_click_through.load(Ordering::Relaxed);
+    state
+        .tablet_grid_click_through
+        .store(next_click_through, Ordering::Relaxed);
+    let interactive = !next_click_through;
+
+    let window = app.get_webview_window(TABLET_GRID_LABEL).or_else(|| {
+        if interactive {
+            ensure_tablet_grid_window(app)
+        } else {
+            None
+        }
+    });
+
+    if let Some(win) = window {
+        if let Err(err) = win.set_ignore_cursor_events(next_click_through) {
+            eprintln!(
+                "[exile-mcp-desktop] tablet-grid set_ignore_cursor_events({next_click_through}) failed: {err}"
+            );
+        }
+        if interactive {
+            let _ = win.show();
+            let _ = win.set_focus();
+        }
+    }
+    if let Ok(guard) = state.tablet_grid_interact_item.lock() {
+        if let Some(item) = guard.as_ref() {
+            let _ = item.set_checked(interactive);
+        }
+    };
+}
+
 fn trigger_ai_advice(app: &AppHandle) {
     let state = app.state::<AppState>();
     if state
@@ -288,10 +423,12 @@ pub fn run() {
     let app_state = AppState {
         sidecar: Arc::clone(&sidecar),
         click_through: AtomicBool::new(false),
+        tablet_grid_click_through: AtomicBool::new(true),
         ai_in_flight: AtomicBool::new(false),
         watcher_stop: Arc::clone(&watcher_stop),
         clipboard_slot: Mutex::new(None),
         click_through_item: Mutex::new(None),
+        tablet_grid_interact_item: Mutex::new(None),
         ai_agent,
         base_url: base_url.clone(),
         auth_token: auth_token.clone(),
@@ -323,6 +460,18 @@ pub fn run() {
                         toggle_click_through(app);
                     } else if bound.ai.as_ref().is_some_and(|(sc, _)| sc == shortcut) {
                         trigger_ai_advice(app);
+                    } else if bound
+                        .tablet_grid
+                        .as_ref()
+                        .is_some_and(|(sc, _)| sc == shortcut)
+                    {
+                        toggle_tablet_grid_visibility(app);
+                    } else if bound
+                        .tablet_grid_interact
+                        .as_ref()
+                        .is_some_and(|(sc, _)| sc == shortcut)
+                    {
+                        toggle_tablet_grid_interact(app);
                     }
                 })
                 .build(),
@@ -377,17 +526,51 @@ pub fn run() {
                 ),
                 &mut used,
             );
+            let tablet_grid = register_first_available(
+                gs,
+                "tablet grid overlay",
+                build_candidates(
+                    "EXILE_MCP_TABLET_GRID_HOTKEY",
+                    &[
+                        (Modifiers::CONTROL | Modifiers::SHIFT, Code::KeyT),
+                        (Modifiers::ALT | Modifiers::SHIFT, Code::KeyT),
+                        (Modifiers::CONTROL | Modifiers::ALT, Code::KeyT),
+                    ],
+                ),
+                &mut used,
+            );
+            let tablet_grid_interact = register_first_available(
+                gs,
+                "tablet grid calibrate/interact",
+                build_candidates(
+                    "EXILE_MCP_TABLET_CALIBRATE_HOTKEY",
+                    &[
+                        (Modifiers::CONTROL | Modifiers::SHIFT, Code::KeyG),
+                        (Modifiers::ALT | Modifiers::SHIFT, Code::KeyG),
+                        (Modifiers::CONTROL | Modifiers::ALT, Code::KeyG),
+                    ],
+                ),
+                &mut used,
+            );
 
             let bound = BoundShortcuts {
                 toggle,
                 click_through,
                 ai,
+                tablet_grid,
+                tablet_grid_interact,
             };
 
             let toggle_label = format_menu_label("Toggle Overlay", bound.toggle.as_ref());
             let click_through_label = format_menu_label(
                 "Toggle Click-Through Mini-HUD",
                 bound.click_through.as_ref(),
+            );
+            let tablet_grid_label =
+                format_menu_label("Toggle Tablet Grid", bound.tablet_grid.as_ref());
+            let tablet_grid_interact_label = format_menu_label(
+                "Calibrate / Interact Tablet Grid",
+                bound.tablet_grid_interact.as_ref(),
             );
             let ai_label = format_menu_label("Trigger AI Advice", bound.ai.as_ref());
             let tooltip = match bound.toggle.as_ref() {
@@ -408,6 +591,21 @@ pub fn run() {
                 false,
                 None::<&str>,
             )?;
+            let tablet_grid_item = MenuItem::with_id(
+                app,
+                "toggle_tablet_grid",
+                tablet_grid_label,
+                true,
+                None::<&str>,
+            )?;
+            let tablet_grid_interact_item = CheckMenuItem::with_id(
+                app,
+                "toggle_tablet_grid_interact",
+                tablet_grid_interact_label,
+                true,
+                false,
+                None::<&str>,
+            )?;
             let ai_item = MenuItem::with_id(app, "trigger_ai", ai_label, true, None::<&str>)?;
             let open_browser_item = MenuItem::with_id(
                 app,
@@ -422,12 +620,17 @@ pub fn run() {
             if let Ok(mut guard) = app.state::<AppState>().click_through_item.lock() {
                 *guard = Some(click_through_item.clone());
             }
+            if let Ok(mut guard) = app.state::<AppState>().tablet_grid_interact_item.lock() {
+                *guard = Some(tablet_grid_interact_item.clone());
+            }
 
             let tray_menu = Menu::with_items(
                 app,
                 &[
                     &toggle_item,
                     &click_through_item,
+                    &tablet_grid_item,
+                    &tablet_grid_interact_item,
                     &ai_item,
                     &open_browser_item,
                     &separator,
@@ -442,6 +645,8 @@ pub fn run() {
                 .on_menu_event(move |app, event| match event.id().as_ref() {
                     "toggle_overlay" => toggle_overlay_visibility(app),
                     "toggle_click_through" => toggle_click_through(app),
+                    "toggle_tablet_grid" => toggle_tablet_grid_visibility(app),
+                    "toggle_tablet_grid_interact" => toggle_tablet_grid_interact(app),
                     "trigger_ai" => trigger_ai_advice(app),
                     "open_browser" => {
                         let state = app.state::<AppState>();

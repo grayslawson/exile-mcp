@@ -342,7 +342,7 @@ docker run -d \
   --name exile-mcp \
   -p 8091:8091 \
   -e EXILE_MCP_TOKEN="your-secret-token" \
-  ghcr.io/grayslawson/exile-mcp:alpha \
+  ghcr.io/grayslawson/exile-mcp:latest \
   --http --port=8091 --token="your-secret-token"
 ```
 
@@ -351,7 +351,7 @@ docker run -d \
 ```yaml
 services:
   exile-mcp:
-    image: ghcr.io/grayslawson/exile-mcp:alpha
+    image: ghcr.io/grayslawson/exile-mcp:latest
     restart: unless-stopped
     ports:
       - "8091:8091"
@@ -518,8 +518,8 @@ npx -y exile-mcp eval
 
 `exile-mcp doctor` verifies:
 - Node.js runtime (`>=24`)
-- Bundled offline mod-pool pack (`data/mod-pools-1.0.json.gz`, 104+ item classes)
-- Full MCP surface (68 tools, 13 resources, 6 prompts, `io.modelcontextprotocol/tasks`, Form & URL Elicitation)
+- Bundled offline mod-pool pack (`data/mod-pools-1.0.json.gz`, 105 item classes)
+- Full MCP surface (68 tools, 14 resources, 6 prompts, `io.modelcontextprotocol/tasks`, Form & URL Elicitation)
 - Local PoB2 LuaJIT engine auto-detection status (when installed)
 
 ### Environment Variables
@@ -530,13 +530,13 @@ npx -y exile-mcp eval
 | `LUAJIT` | `luajit` on `PATH` (or Scoop/Winget/Choco) | Path to the `luajit` executable used by the headless PoB2 engine |
 | `POB_ENGINE_URL` | _(unset)_ | Optional HTTP `services/pob-engine` URL (`POST /op`) instead of local LuaJIT |
 | `EXILE_MCP_POESESSID` | _(unset)_ | Optional `pathofexile.com` session cookie for signed-in Trade2 weighted searches (moves trade-search rate-limit accounting from IP to account; same limits. Prefer `exile-mcp auth login`; never logged or sent to telemetry) |
-| `EXILE_MCP_LATEST` | _(unset)_ | Optional known-latest version (e.g. `0.2.0-alpha.12`) for the offline upgrade prompt; no network or cache read |
+| `EXILE_MCP_LATEST` | _(unset)_ | Optional known-latest version (e.g. `1.1.0`) for the offline upgrade prompt; no network or cache read |
 | `EXILE_MCP_NO_UPDATE_CHECK` | _(unset)_ | Set `1` to disable update checks and the `update_available` notice |
 | `EXILE_MCP_LIVE_COMPS` | `1` (on) | Set `0` to skip live Trade2 comp pricing in `poe2_price_item` and use the zero-comp heuristic only |
 | `EXILE_MCP_DATA_PATH` | Bundled `data/mod-pools-1.0.json.gz` | Override path to a custom or patch-day PoE2 mod-pool `.json` / `.json.gz` pack |
 | `EXILE_MCP_TOKEN` | _(unset — open localhost)_ | Bearer token required on `/mcp` and `/api/tools/:name` in `--http` mode (verified with timing-safe SHA-256 comparison) |
 | `EXILE_MCP_PORT` | `8091` | HTTP listen port when `--port` is omitted |
-| `EXILE_MCP_DEFAULT_LEAGUE` | `Conquerors of Wraeclast` | Default PoE2 league for live `poe.ninja` / `poe2scout` / Trade2 lookups |
+| `POE2_LEAGUE` / `POE_LEAGUE` | `Conquerors of Wraeclast` | Default PoE2 league for live `poe.ninja` / `poe2scout` / Trade2 lookups |
 | `EXILE_MCP_TELEMETRY` / `DO_NOT_TRACK` | OFF (`0`) | Opt-in telemetry is OFF by default; `DO_NOT_TRACK=1` or `EXILE_MCP_TELEMETRY=0` always disables it |
 
 ### Common Issues

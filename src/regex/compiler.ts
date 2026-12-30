@@ -1,3 +1,4 @@
+import { RE2JS } from "re2js";
 import {
   loadBundledModPools,
   resolveBundledModPool,
@@ -946,7 +947,7 @@ export function diagnosePoe2Regex(regex: string, itemTexts: string[]): RegexDiag
     negated: boolean;
     negation_style: RegexDiagnosticClause["negation_style"];
     error?: string;
-    compiled: RegExp | null;
+    compiled: RE2JS | null;
   }> = [];
 
   let i = 0;
@@ -1035,10 +1036,10 @@ export function diagnosePoe2Regex(regex: string, itemTexts: string[]): RegexDiag
       syntax_errors.push(error);
     }
 
-    let compiled: RegExp | null = null;
+    let compiled: RE2JS | null = null;
     if (!error) {
       try {
-        compiled = new RegExp(pattern, "i");
+        compiled = RE2JS.compile(pattern, RE2JS.CASE_INSENSITIVE);
       } catch (err) {
         error = `Invalid regular expression in clause "${raw}": ${err instanceof Error ? err.message : String(err)}`;
         syntax_errors.push(error);
@@ -1067,7 +1068,7 @@ export function diagnosePoe2Regex(regex: string, itemTexts: string[]): RegexDiag
 
     const matchedLines: string[] = [];
     for (const line of allLines) {
-      if (tok.compiled.test(line)) {
+      if (tok.compiled.matcher(line).find()) {
         matchedLines.push(line);
       }
     }
@@ -1089,7 +1090,7 @@ export function diagnosePoe2Regex(regex: string, itemTexts: string[]): RegexDiag
     preprocessedItems.some((itemLines) =>
       parsedTokens.every((tok) => {
         if (!tok.compiled || tok.error) return false;
-        const hits = itemLines.some((line) => tok.compiled!.test(line));
+        const hits = itemLines.some((line) => tok.compiled!.matcher(line).find());
         return tok.negated ? !hits : hits;
       }),
     );
@@ -1491,8 +1492,8 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
         if (poe2ReCompatible && preferredToken) {
           let safe = false;
           try {
-            const re = new RegExp(preferredToken, "i");
-            safe = forbiddenLines.every((line) => !re.test(line));
+            const re = RE2JS.compile(preferredToken, RE2JS.CASE_INSENSITIVE);
+            safe = forbiddenLines.every((line) => !re.matcher(line).find());
           } catch {
             safe = false;
           }
@@ -1554,16 +1555,16 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
         const pat = keptTokens.join("|");
         const formatted = formatNegatedGroup(keptTokens);
         // Unmatched user terms are already escaped via escapeRegExpLiteral() above so the
-        // emitted regex and verification RegExp stay identical and safe from SyntaxError/ReDoS.
-        let re: RegExp | null = null;
+        // emitted regex and verification RE2JS matcher stay identical and safe from SyntaxError/ReDoS.
+        let re: RE2JS | null = null;
         try {
-          re = new RegExp(pat, "i");
+          re = RE2JS.compile(pat, RE2JS.CASE_INSENSITIVE);
         } catch {
           re = null;
         }
         const matchedExcludedTexts = re
           ? targetList
-              .filter((m) => expandModLines(m).some((line) => re!.test(line)))
+              .filter((m) => expandModLines(m).some((line) => re!.matcher(line).find()))
               .map((m) => m.text)
           : [];
         parts.push(formatted);
@@ -1578,10 +1579,10 @@ export function compilePoe2Regex(input: CompileRegexInput = {}): CompiledRegexRe
 
         if (re) {
           for (const line of forbiddenLines) {
-            if (re.test(line)) falsePositives++;
+            if (re.matcher(line).find()) falsePositives++;
           }
           for (const m of targetList) {
-            if (!expandModLines(m).some((line) => re!.test(line))) falseNegatives++;
+            if (!expandModLines(m).some((line) => re!.matcher(line).find())) falseNegatives++;
           }
         }
       }

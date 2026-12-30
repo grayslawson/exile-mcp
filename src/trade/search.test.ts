@@ -3198,4 +3198,204 @@ describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
     );
     expect(uniqueRuby.warnings.some((w) => /only roll 2 Prefixes \+ 2 Suffixes/i.test(w))).toBe(false);
   });
+
+  it("forwards equipment_filters and req_filters, preserves es.max=0/req_filters on relaxation, and excludes ES > 0 items post-fetch", async () => {
+    const sentBodies: Array<Record<string, unknown>> = [];
+    const fetchUrls: string[] = [];
+    const listings: Record<string, unknown> = {
+      id_siren: {
+        id: "id_siren",
+        listing: {
+          price: { amount: 1, currency: "divine", type: "~price" },
+          account: { name: "sellerA" },
+        },
+        item: {
+          name: "Spirit Veil",
+          baseType: "Sirenscale Gloves",
+          rarity: "Rare",
+          ilvl: 82,
+          extended: { es: 112, ev: 0, ar: 0 },
+          properties: [{ name: "Energy Shield", values: [["112", 1]], type: 18 }],
+          requirements: [{ name: "Level", values: [["75", 0]], type: 62 }],
+        },
+      },
+      id_cuffs: {
+        id: "id_cuffs",
+        listing: {
+          price: { amount: 2, currency: "divine", type: "~price" },
+          account: { name: "sellerB" },
+        },
+        item: {
+          name: "Glyph Hand",
+          baseType: "Runeforged Bound Cuffs",
+          rarity: "Rare",
+          ilvl: 81,
+          extended: { ar: 160, es: 48, ev: 0 },
+          properties: [
+            { name: "Armour", values: [["160", 1]], type: 16 },
+            { name: "Energy Shield", values: [["48", 1]], type: 18 },
+          ],
+          requirements: [{ name: "Level", values: [["72", 0]], type: 62 }],
+        },
+      },
+      id_clean: {
+        id: "id_clean",
+        listing: {
+          price: { amount: 3, currency: "divine", type: "~price" },
+          account: { name: "sellerC" },
+        },
+        item: {
+          name: "Iron Grip",
+          baseType: "Titan Mitts",
+          rarity: "Rare",
+          ilvl: 82,
+          extended: { ar: 210, es: 0, ev: 0 },
+          properties: [{ name: "Armour", values: [["210", 1]], type: 16 }],
+          requirements: [{ name: "Level", values: [["75", 0]], type: 62 }],
+        },
+      },
+    };
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/search/")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        sentBodies.push(body);
+        // Simulate 0 results on the first strict query, then return mixed ES/clean listings on relaxation.
+        if (sentBodies.length === 1) {
+          return new Response(JSON.stringify({ id: "Q_EMPTY", total: 0, result: [] }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({ id: "Q_RELAXED", total: 3, result: ["id_siren", "id_cuffs", "id_clean"] }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        fetchUrls.push(url);
+        const idsPart = url.split("/api/trade2/fetch/")[1]?.split("?")[0] ?? "";
+        const ids = decodeURIComponent(idsPart).split(",").filter(Boolean);
+        return new Response(JSON.stringify({ result: ids.map((id) => listings[id]).filter(Boolean) }), {
+          status: 200,
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+
+    resetTrade2RateLimitState();
+    const res = await searchTrade2(
+      {
+        category: "armour.gloves",
+        limit: 1,
+        zero_result_recovery: true,
+        // MCP-flattened shape from mergeTradeMapFiltersArg(args)
+        equipment_filters: {
+          filters: { ar: { min: 150 }, es: { max: 0 }, ev: { max: 0 } },
+        },
+        req_filters: {
+          filters: { int: { max: 79 } },
+        },
+      },
+      { fetchImpl: mockFetch, bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+
+    expect(sentBodies.length).toBeGreaterThanOrEqual(2);
+    const initialFilters = (sentBodies[0]!.query as { filters: Record<string, { filters: Record<string, unknown> }> }).filters;
+    expect(initialFilters.equipment_filters?.filters).toEqual({
+      ar: { min: 150 },
+      es: { max: 0 },
+      ev: { max: 0 },
+    });
+    expect(initialFilters.req_filters?.filters).toEqual({ int: { max: 79 } });
+
+    const relaxedFilters = (sentBodies[1]!.query as { filters: Record<string, { filters: Record<string, unknown> }> }).filters;
+    expect(relaxedFilters.equipment_filters?.filters).toEqual({
+      ar: { min: 120 },
+      es: { max: 0 },
+      ev: { max: 0 },
+    });
+    expect(relaxedFilters.req_filters?.filters).toEqual({ int: { max: 79 } });
+
+    // Oversampled beyond limit=1 so excluding ES > 0 items still returns the clean item.
+    expect(fetchUrls[0]).toContain("id_siren,id_cuffs,id_clean");
+    expect(res.items.map((item) => item.baseType)).toEqual(["Titan Mitts"]);
+    expect(
+      res.warnings.some(
+        (w) =>
+          /Excluded 2 listing\(s\) with ES > 0 despite equipment_filters\.es\.max = 0/i.test(w) &&
+          w.includes("Spirit Veil (112 ES)") &&
+          w.includes("Glyph Hand (48 ES)"),
+      ),
+    ).toBe(true);
+  });
+
+  it("excludes ES > 0 items when flat max_es: 0 or nested filters.equipment_filters.filters.es.max = 0 is passed", async () => {
+    const sentBodies: Array<Record<string, unknown>> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes("/api/trade2/search/")) {
+        sentBodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+        return new Response(JSON.stringify({ id: "Q_ES0", total: 2, result: ["id_es", "id_ok"] }), { status: 200 });
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                id: "id_es",
+                listing: { price: { amount: 1, currency: "exalted" }, account: { name: "a" } },
+                item: {
+                  name: "",
+                  baseType: "Sirenscale Gloves",
+                  ilvl: 80,
+                  properties: [{ name: "Energy Shield", values: [["95", 0]], type: 18 }],
+                },
+              },
+              {
+                id: "id_ok",
+                listing: { price: { amount: 2, currency: "exalted" }, account: { name: "b" } },
+                item: {
+                  name: "",
+                  baseType: "Steel Plate Gauntlets",
+                  ilvl: 80,
+                  extended: { ar: 180 },
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+
+    resetTrade2RateLimitState();
+    const nested = await searchTrade2(
+      {
+        category: "armour.gloves",
+        limit: 5,
+        filters: {
+          equipment_filters: { filters: { ar: { min: 150 }, es: { max: 0 }, ev: { max: 0 } } },
+          req_filters: { filters: { int: { max: 79 } } },
+        },
+      },
+      { fetchImpl: mockFetch, bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(
+      (sentBodies[0]!.query as { filters: Record<string, { filters: Record<string, unknown> }> }).filters
+        .equipment_filters?.filters,
+    ).toEqual({ ar: { min: 150 }, es: { max: 0 }, ev: { max: 0 } });
+    expect(
+      (sentBodies[0]!.query as { filters: Record<string, { filters: Record<string, unknown> }> }).filters
+        .req_filters?.filters,
+    ).toEqual({ int: { max: 79 } });
+    expect(nested.items.map((item) => item.baseType)).toEqual(["Steel Plate Gauntlets"]);
+    expect(nested.warnings.some((w) => w.includes("Sirenscale Gloves (95 ES)"))).toBe(true);
+
+    resetTrade2RateLimitState();
+    const flat = await searchTrade2(
+      { category: "armour.gloves", max_es: 0, limit: 5 },
+      { fetchImpl: mockFetch, bypassCache: true, noCache: true, sleepImpl: async () => {} },
+    );
+    expect(flat.items.map((item) => item.baseType)).toEqual(["Steel Plate Gauntlets"]);
+  });
 });

@@ -149,8 +149,8 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
     const handle = createExileMcpMcpHandler();
     const listRes = await handle({ jsonrpc: "2.0", id: 3, method: "resources/list" });
     const resources = (listRes?.result as { resources: Array<{ uri: string }> }).resources;
-    expect(resources).toHaveLength(14);
-    expect(EXILE_MCP_RESOURCES).toHaveLength(14);
+    expect(resources).toHaveLength(15);
+    expect(EXILE_MCP_RESOURCES).toHaveLength(15);
 
     const expectedUris = [
       "exile-mcp://mechanics/1.0",
@@ -161,6 +161,7 @@ describe("exile-mcp MCP server (v0.2.0)", () => {
       "exile-mcp://builds/1.0",
       "exile-mcp://memory/profile",
       "exile-mcp://memory/context",
+      "exile-mcp://overlay/tablet-tab",
       TOOL_GUIDE_RESOURCE_URI,
       "exile-mcp://ui/craft-card",
       "exile-mcp://ui/price-card",
@@ -2193,6 +2194,9 @@ describe("poe2_whatif export_code & save_as MCP security and telemetry invariant
       "record_upgrade",
       "export",
       "import",
+      "set_constraints",
+      "get_constraints",
+      "clear_constraints",
     ]);
 
     const handle = createExileMcpMcpHandler({ allowLocalFiles: true });
@@ -2539,6 +2543,45 @@ describe("poe2_whatif export_code & save_as MCP security and telemetry invariant
     expect(typeof overviewSc.svg).toBe("string");
     expect(String(overviewSc.svg)).toContain("<svg");
     expect(String(overviewSc.svg)).toContain("WITCH / SORCERESS");
+
+    // poe2_pob_tree socket radius SVG rendering
+    const treeSocketRes = await handle({
+      jsonrpc: "2.0",
+      id: "svg-tree-socket",
+      method: "tools/call",
+      params: { name: "poe2_pob_tree", arguments: { socket: "20785", radius: "large", render_svg: true } },
+    });
+    const treeSocketSc = (treeSocketRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(typeof treeSocketSc.svg).toBe("string");
+    expect(String(treeSocketSc.svg)).toContain("<svg");
+    expect(String(treeSocketSc.svg)).toContain("</svg>");
+
+    // poe2_jewel_recommend renders passive tree SVG with jewel socket highlight and exposes visual_hint when omitted
+    const jewelHintRes = await handle({
+      jsonrpc: "2.0",
+      id: "jewel-visual-hint",
+      method: "tools/call",
+      params: { name: "poe2_jewel_recommend", arguments: { code_or_xml: minimalPobXml, execute: false, live_prices: false } },
+    });
+    const jewelHintSc = (jewelHintRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(typeof jewelHintSc.visual_hint).toBe("string");
+    expect(String(jewelHintSc.visual_hint)).toContain("render_svg: true");
+    expect(jewelHintSc.svg).toBeUndefined();
+
+    const jewelSvgRes = await handle({
+      jsonrpc: "2.0",
+      id: "svg-jewel-recommend",
+      method: "tools/call",
+      params: {
+        name: "poe2_jewel_recommend",
+        arguments: { code_or_xml: minimalPobXml, target_node_id: 20785, render_svg: true, execute: false, live_prices: false },
+      },
+    });
+    const jewelSvgSc = (jewelSvgRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(typeof jewelSvgSc.svg).toBe("string");
+    expect(String(jewelSvgSc.svg)).toContain("<svg");
+    expect(String(jewelSvgSc.svg)).toContain("</svg>");
+    expect(jewelSvgSc.visual_hint).toBeUndefined();
   });
 
   it("wires include_sources on poe2_parse_item", async () => {

@@ -13,12 +13,15 @@ import { priceItemWithComps, type CompPriceResult } from "../economy/compPricing
 import { isTabletItem, isWaystoneItem } from "../economy/endgamePricing.js";
 import { pricePoe2Item, type LeaguePricingStage, type PricingCalibrationProfile, type ZeroCompPriceEstimate } from "../economy/pricing.js";
 import { EXILE_MCP_VERSION } from "../version.js";
+import { readCachedUpdateCheck } from "../mcp/upgrade.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { engineStatus } from "../pob/engine.js";
 import { listLocalPobBuilds, readLocalPobBuild, type LocalPobBuildEntry } from "../pob/localDiscovery.js";
 import { simulateMapClear, type MapClearResult } from "../pob/mapClear.js";
 import { parsePobBuild, type ParsedPobBuild } from "../pob/parser.js";
 import { fetchExchangeRates, type ExchangeRates } from "../trade/exchange.js";
+import { fetchTrade2Leagues } from "../trade/leagues.js";
+import { DEFAULT_POE2_LEAGUE } from "../trade/url.js";
 import type { ModPoolSpec } from "../types.js";
 import { AiAdvisor, type AiAdvisorConfig, type AiVerdict, type McpSamplingBridgeFn } from "./aiAdvisor.js";
 import {
@@ -32,6 +35,19 @@ import {
   type ClientLogTailer,
 } from "./clientLog.js";
 import { StashWatcher, type StashSnapshotStatus } from "./stashWatcher.js";
+import {
+  evaluateTabletTab,
+  fetchOAuthStashTabTablets,
+  fetchPublicStashTabTablets,
+  readTabletTabConfig,
+  readTabletTabSnapshot,
+  TABLET_TAB_CALIBRATION_PRESETS,
+  writeTabletTabConfig,
+  writeTabletTabSnapshot,
+  type TabletGridCell,
+  type TabletTabConfig,
+  type TabletTabSnapshot,
+} from "./tabletTab.js";
 
 export const DEFAULT_OVERLAY_HOST = "127.0.0.1";
 export const DEFAULT_OVERLAY_PORT = 4320;
@@ -40,6 +56,7 @@ export const MAX_OVERLAY_BODY_BYTES = 64 * 1024; // 64 KiB cap
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 const EXCHANGE_RATE_CACHE_TTL_MS = 5 * 60_000;
 const NEGATIVE_RATE_CACHE_TTL_MS = 45_000;
+const MAX_RATES_CACHE_ENTRIES = 32;
 const LOCAL_BUILDS_CACHE_TTL_MS = 30_000;
 const MAX_POB_COMPARE_CACHE_ENTRIES = 64;
 const MAX_SESSION_REPORTS = 200;
@@ -167,6 +184,16 @@ export interface OverlayServerOptions {
   fetchExchangeRatesFn?: (league: string) => Promise<ExchangeRates>;
   /** Optional atomic JSON path for persisting sessionReports and overlay preferences (never click_through). Defaults to `~/.exile-mcp/overlay-session.json` outside Vitest. */
   sessionPersistPath?: string | null;
+  /** Optional override for `apps/overlay/tablet-grid.html`. */
+  tabletGridHtmlPath?: string;
+  /** Optional override for persisted tablet tab snapshot JSON path. */
+  tabletSnapshotPath?: string;
+  /** Optional override for persisted tablet tab config JSON path. */
+  tabletConfigPath?: string;
+  /** Optional custom fetch implementation for tablet tab API calls (testing). */
+  tabletFetchImpl?: typeof fetch;
+  /** Optional custom league list loader (defaults to live Trade2 `/api/trade2/data/leagues` outside Vitest). */
+  fetchLeaguesFn?: () => Promise<Array<{ id: string; text?: string }>>;
 }
 
 export interface OverlaySlotsSummary {
@@ -363,6 +390,60 @@ function resolveHtmlPath(explicitPath?: string): string {
     if (existsSync(p)) return p;
   }
   return candidates[0]!;
+}
+
+function resolveTabletGridHtmlPath(explicitPath?: string): string {
+  if (explicitPath?.trim()) return explicitPath.trim();
+  const candidates = [
+    fileURLToPath(new URL("../../apps/overlay/tablet-grid.html", import.meta.url)),
+    resolve(process.cwd(), "apps/overlay/tablet-grid.html"),
+  ];
+
+  for (const p of candidates) {
+    if (existsSync(p)) return p;
+  }
+  return candidates[0]!;
+}
+
+function mergeTabletTabConfig(base: TabletTabConfig, patch: Record<string, unknown>): TabletTabConfig {
+  const next: TabletTabConfig = {
+    ...base,
+    calibration: { ...base.calibration },
+  };
+  if (patch.source === "trade2_public" || patch.source === "oauth_stash") next.source = patch.source;
+  if (typeof patch.league === "string" && patch.league.trim()) next.league = patch.league.trim().slice(0, 80);
+  if (typeof patch.accountName === "string") next.accountName = patch.accountName.trim().slice(0, 80);
+  if (typeof patch.tabName === "string" && patch.tabName.trim()) next.tabName = patch.tabName.trim().slice(0, 80);
+  if (typeof patch.tabId === "string") next.tabId = patch.tabId.trim().slice(0, 120) || undefined;
+  if (typeof patch.isQuad === "boolean") next.isQuad = patch.isQuad;
+  if (typeof patch.includePriced === "boolean") next.includePriced = patch.includePriced;
+  const clampNum = (v: unknown, min: number, max: number, fallback: number) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+  if ("sellThresholdEx" in patch) next.sellThresholdEx = clampNum(patch.sellThresholdEx, 1, 10000, next.sellThresholdEx);
+  if ("alchCostEx" in patch) next.alchCostEx = clampNum(patch.alchCostEx, 0, 1000, next.alchCostEx);
+  if ("regalCostEx" in patch) next.regalCostEx = clampNum(patch.regalCostEx, 0, 1000, next.regalCostEx);
+  if ("exaltCostEx" in patch) next.exaltCostEx = clampNum(patch.exaltCostEx, 0, 1000, next.exaltCostEx);
+  if ("minUsesForCraft" in patch) next.minUsesForCraft = Math.round(clampNum(patch.minUsesForCraft, 0, 20, next.minUsesForCraft));
+  if ("divineInExalted" in patch) next.divineInExalted = clampNum(patch.divineInExalted, 1, 10000, next.divineInExalted);
+  if ("chaosPerDivine" in patch) next.chaosPerDivine = clampNum(patch.chaosPerDivine, 1, 10000, next.chaosPerDivine);
+  if (patch.calibration && typeof patch.calibration === "object" && !Array.isArray(patch.calibration)) {
+    const cal = patch.calibration as Record<string, unknown>;
+    const presetRaw = typeof cal.preset === "string" ? cal.preset : "";
+    if (
+      presetRaw === "normal_folder" ||
+      presetRaw === "normal_plain" ||
+      presetRaw === "quad_folder" ||
+      presetRaw === "quad_plain"
+    ) {
+      next.calibration = { ...TABLET_TAB_CALIBRATION_PRESETS[presetRaw] };
+    } else if (presetRaw === "custom") {
+      next.calibration.preset = "custom";
+    }
+    if ("leftPct" in cal) next.calibration.leftPct = clampNum(cal.leftPct, 0, 80, next.calibration.leftPct);
+    if ("topPct" in cal) next.calibration.topPct = clampNum(cal.topPct, 0, 80, next.calibration.topPct);
+    if ("cellPct" in cal) next.calibration.cellPct = clampNum(cal.cellPct, 0.5, 15, next.calibration.cellPct);
+  }
+  return next;
 }
 
 function setSecurityHeaders(req: IncomingMessage, res: ServerResponse): void {
@@ -944,6 +1025,29 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
   const authToken = opts.authToken?.trim() || (mode === "gfn" ? randomBytes(32).toString("hex") : undefined);
   const defaultHost = assertAllowedHost(opts.host ?? DEFAULT_OVERLAY_HOST, mode, authToken);
   const htmlPath = resolveHtmlPath(opts.htmlPath);
+  const tabletGridHtmlPath = resolveTabletGridHtmlPath(opts.tabletGridHtmlPath);
+  let tabletTabConfig: TabletTabConfig = readTabletTabConfig(opts.tabletConfigPath);
+  let tabletTabSnapshot: TabletTabSnapshot | null = readTabletTabSnapshot(opts.tabletSnapshotPath);
+
+  const defaultLeaguesFallback = (): string[] => [
+    DEFAULT_POE2_LEAGUE,
+    `HC ${DEFAULT_POE2_LEAGUE}`,
+    "Standard",
+    "Hardcore",
+  ];
+  const resolveAvailableLeagues = async (): Promise<string[]> => {
+    if (!opts.fetchLeaguesFn && process.env.VITEST) {
+      return defaultLeaguesFallback();
+    }
+    try {
+      const list = opts.fetchLeaguesFn ? await opts.fetchLeaguesFn() : await fetchTrade2Leagues();
+      const ids = list.map((l) => l.id).filter((id): id is string => typeof id === "string" && id.trim().length > 0);
+      if (ids.length > 0) return ids;
+    } catch {
+      // Fallback below
+    }
+    return defaultLeaguesFallback();
+  };
 
   const sessionPersistPath =
     opts.sessionPersistPath === null
@@ -1016,7 +1120,7 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
     const targetLeague = league?.trim() || opts.league?.trim() || "Standard";
     const key = targetLeague.toLowerCase();
     const now = Date.now();
-    const entry = ratesCache.get(key);
+    const entry = lruGet(ratesCache, key);
     if (entry && now - entry.fetchedAtMs < entry.ttlMs) {
       return entry.rates;
     }
@@ -1033,7 +1137,12 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
           : await fetchExchangeRates(targetLeague);
         const fetchedAtMs = Date.now();
         if (rates && rates.source !== "unavailable" && (rates.exaltedPerDivine || rates.chaosPerDivine)) {
-          ratesCache.set(key, { fetchedAtMs, ttlMs: EXCHANGE_RATE_CACHE_TTL_MS, rates });
+          lruSet(
+            ratesCache,
+            key,
+            { fetchedAtMs, ttlMs: EXCHANGE_RATE_CACHE_TTL_MS, rates },
+            MAX_RATES_CACHE_ENTRIES,
+          );
           stashWatcher.setExchangeRates({
             exaltedPerDivine: rates.exaltedPerDivine,
             chaosPerDivine: rates.chaosPerDivine,
@@ -1041,24 +1150,35 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
           return rates;
         }
         // Negative-cache unavailable/empty results for 45s so outages don't hammer Trade2.
-        ratesCache.set(key, { fetchedAtMs, ttlMs: NEGATIVE_RATE_CACHE_TTL_MS, rates: null });
+        lruSet(
+          ratesCache,
+          key,
+          { fetchedAtMs, ttlMs: NEGATIVE_RATE_CACHE_TTL_MS, rates: null },
+          MAX_RATES_CACHE_ENTRIES,
+        );
         return null;
       } catch {
-        ratesCache.set(key, { fetchedAtMs: Date.now(), ttlMs: NEGATIVE_RATE_CACHE_TTL_MS, rates: null });
+        lruSet(
+          ratesCache,
+          key,
+          { fetchedAtMs: Date.now(), ttlMs: NEGATIVE_RATE_CACHE_TTL_MS, rates: null },
+          MAX_RATES_CACHE_ENTRIES,
+        );
         return null;
       }
     })();
 
-    if (ratesCache.size > 32 && !ratesCache.has(key)) {
-      const oldestKey = ratesCache.keys().next().value;
-      if (oldestKey !== undefined) ratesCache.delete(oldestKey);
-    }
-    ratesCache.set(key, {
-      fetchedAtMs: entry?.fetchedAtMs ?? 0,
-      ttlMs: entry?.ttlMs ?? 0,
-      rates: entry?.rates ?? null,
-      inFlight: fetchPromise,
-    });
+    lruSet(
+      ratesCache,
+      key,
+      {
+        fetchedAtMs: entry?.fetchedAtMs ?? 0,
+        ttlMs: entry?.ttlMs ?? 0,
+        rates: entry?.rates ?? null,
+        inFlight: fetchPromise,
+      },
+      MAX_RATES_CACHE_ENTRIES,
+    );
     return fetchPromise;
   };
 
@@ -1066,7 +1186,7 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
     const targetLeague = league?.trim() || opts.league?.trim() || "Standard";
     const key = targetLeague.toLowerCase();
     const now = Date.now();
-    const entry = ratesCache.get(key);
+    const entry = lruGet(ratesCache, key);
     if (entry && now - entry.fetchedAtMs < entry.ttlMs) {
       return entry.rates;
     }
@@ -1256,11 +1376,40 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
       pobEngineMode = "none";
     }
 
+    const releaseChannel: "nightly" | "stable" = /-nightly(?:\.|$)/i.test(EXILE_MCP_VERSION) ? "nightly" : "stable";
+    const releaseSchedule = {
+      stable_cadence: "weekly",
+      nightly_cadence: "daily (05:00 UTC)",
+      summary: "Weekly stable releases (@latest) · Daily opt-in builds (@nightly, 05:00 UTC)",
+      switch_to_nightly: "npx -y exile-mcp@nightly",
+      switch_to_stable: "npx -y exile-mcp@latest",
+    };
+    let update: {
+      update_available: boolean;
+      latest_version: string | null;
+      upgrade_command: string;
+    } | null = null;
+    try {
+      const cachedUpdate = readCachedUpdateCheck({ currentVersion: EXILE_MCP_VERSION });
+      if (cachedUpdate) {
+        update = {
+          update_available: cachedUpdate.updateAvailable,
+          latest_version: cachedUpdate.latestVersion,
+          upgrade_command: cachedUpdate.upgradeCommand,
+        };
+      }
+    } catch {
+      update = null;
+    }
+
     const urlHost = bound.host === "::1" ? "[::1]" : bound.host;
     return {
       ok: true,
       service: "exile-mcp-overlay",
       version: EXILE_MCP_VERSION,
+      release_channel: releaseChannel,
+      release_schedule: releaseSchedule,
+      update,
       host: bound.host,
       port: bound.port,
       url: `http://${urlHost}:${bound.port}`,
@@ -1270,8 +1419,19 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
       clientLog: {
         path: resolvedClientLogPath,
         watching: Boolean(tailer),
-        candidates: getDefaultClientLogPaths(),
+        candidates: mode === "gfn" && !explicitLogPath ? [] : getDefaultClientLogPaths(),
       },
+      ...(mode === "gfn"
+        ? {
+            gfn: {
+              localClientLogAvailable: Boolean(resolvedClientLogPath),
+              localClipboardAvailable: false,
+              steamOverlayPasteSupported: true,
+              tabletTabApiSupported: true,
+              note: "GeForce NOW isolates the remote VM filesystem and blocks Client.txt / File Explorer. Use Shift+Tab Steam Overlay Ctrl+V for single items, or a public unpriced premium stash tab for the Tablet Tab Grid Overlay.",
+            },
+          }
+        : {}),
       tracker: trackerState,
       build: {
         ...getBuildSummary(),
@@ -1334,6 +1494,130 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
           "Content-Length": Buffer.byteLength(html, "utf8"),
         });
         res.end(html);
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/tablet-grid") {
+        if (!existsSync(tabletGridHtmlPath)) {
+          sendJson(req, res, 404, { ok: false, error: "Tablet grid overlay UI not found" });
+          return;
+        }
+        const html = readFileSync(tabletGridHtmlPath, "utf8");
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Length": Buffer.byteLength(html, "utf8"),
+        });
+        res.end(html);
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/leagues") {
+        const leagues = await resolveAvailableLeagues();
+        sendJson(req, res, 200, { ok: true, defaultLeague: DEFAULT_POE2_LEAGUE, leagues });
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/stash/tablets") {
+        const leagues = await resolveAvailableLeagues();
+        sendJson(req, res, 200, {
+          ok: true,
+          defaultLeague: DEFAULT_POE2_LEAGUE,
+          leagues,
+          config: tabletTabConfig,
+          snapshot: tabletTabSnapshot,
+        });
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/stash/tablets/config") {
+        assertJsonContentType(req);
+        const parsedBody = await readJsonBodyWithCap(req);
+        if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+          throw new BadRequestError("Request body must be a JSON object");
+        }
+        tabletTabConfig = mergeTabletTabConfig(tabletTabConfig, parsedBody as Record<string, unknown>);
+        writeTabletTabConfig(tabletTabConfig, opts.tabletConfigPath);
+        broadcastSse("tablet_tab", { config: tabletTabConfig, snapshot: tabletTabSnapshot });
+        sendJson(req, res, 200, { ok: true, config: tabletTabConfig });
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/stash/tablets/refresh") {
+        let record: Record<string, unknown> = {};
+        const hasBody = Number(req.headers["content-length"] ?? "0") > 0 || Boolean(req.headers["transfer-encoding"]);
+        if (hasBody || req.headers["content-type"]) {
+          assertJsonContentType(req);
+          const parsedBody = await readJsonBodyWithCap(req);
+          if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+            throw new BadRequestError("Request body must be a JSON object");
+          }
+          record = parsedBody as Record<string, unknown>;
+        }
+        if (Object.keys(record).length > 0) {
+          tabletTabConfig = mergeTabletTabConfig(tabletTabConfig, record);
+          writeTabletTabConfig(tabletTabConfig, opts.tabletConfigPath);
+        }
+        const rates = await resolveRates(tabletTabConfig.league);
+        const evalConfig: TabletTabConfig = {
+          ...tabletTabConfig,
+          divineInExalted: rates?.exaltedPerDivine ?? tabletTabConfig.divineInExalted,
+          chaosPerDivine: rates?.chaosPerDivine ?? tabletTabConfig.chaosPerDivine,
+        };
+
+        const fetchResult =
+          evalConfig.source === "oauth_stash"
+            ? await fetchOAuthStashTabTablets({
+                league: evalConfig.league,
+                tabId: evalConfig.tabId ?? "",
+                accessToken:
+                  (typeof record.accessToken === "string" && record.accessToken.trim()) ||
+                  process.env.EXILE_MCP_POE_OAUTH_TOKEN ||
+                  "",
+                fetchImpl: opts.tabletFetchImpl,
+              })
+            : await fetchPublicStashTabTablets({
+                league: evalConfig.league,
+                accountName: evalConfig.accountName,
+                tabName: evalConfig.tabName,
+                includePriced: evalConfig.includePriced,
+                fetchImpl: opts.tabletFetchImpl,
+              });
+
+        tabletTabSnapshot = evaluateTabletTab(fetchResult.cells, evalConfig, {
+          totalUnpricedOnAccount: fetchResult.totalUnpricedOnAccount,
+          fetchedCount: fetchResult.fetchedCount,
+          truncatedAt100: fetchResult.truncatedAt100,
+          warnings: fetchResult.warnings,
+        });
+        writeTabletTabSnapshot(tabletTabSnapshot, opts.tabletSnapshotPath);
+        broadcastSse("tablet_tab", { config: tabletTabConfig, snapshot: tabletTabSnapshot });
+        sendJson(req, res, 200, { ok: true, config: tabletTabConfig, snapshot: tabletTabSnapshot });
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/stash/tablets/evaluate") {
+        assertJsonContentType(req);
+        const parsedBody = await readJsonBodyWithCap(req);
+        if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+          throw new BadRequestError("Request body must be a JSON object");
+        }
+        const record = parsedBody as Record<string, unknown>;
+        if (!Array.isArray(record.cells)) {
+          throw new BadRequestError("cells must be an array of TabletGridCell objects");
+        }
+        const evalConfig = mergeTabletTabConfig(tabletTabConfig, record);
+        const rates = await resolveRates(evalConfig.league);
+        const effectiveConfig: TabletTabConfig = {
+          ...evalConfig,
+          divineInExalted: rates?.exaltedPerDivine ?? evalConfig.divineInExalted,
+          chaosPerDivine: rates?.chaosPerDivine ?? evalConfig.chaosPerDivine,
+        };
+        tabletTabSnapshot = evaluateTabletTab(record.cells as TabletGridCell[], effectiveConfig, {
+          fetchedCount: record.cells.length,
+        });
+        writeTabletTabSnapshot(tabletTabSnapshot, opts.tabletSnapshotPath);
+        broadcastSse("tablet_tab", { config: tabletTabConfig, snapshot: tabletTabSnapshot });
+        sendJson(req, res, 200, { ok: true, config: tabletTabConfig, snapshot: tabletTabSnapshot });
         return;
       }
 
@@ -1587,7 +1871,11 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
           return;
         }
 
-        const normBuild = (p: string | null | undefined) => (p ? resolve(p).toLowerCase() : null);
+        const normBuild = (p: string | null | undefined) => {
+          if (!p) return null;
+          const resolved = resolve(p);
+          return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+        };
         const requestedBuildPath =
           typeof record.buildPath === "string" && record.buildPath.trim()
             ? record.buildPath.trim()
@@ -1706,6 +1994,10 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
             ai: aiAdvisor.getPublicConfig(),
             lastAiAdvice,
             stash: stashWatcher.getStatus(),
+            tabletTab: {
+              config: tabletTabConfig,
+              snapshot: tabletTabSnapshot,
+            },
             preferences: overlayPreferences,
             lastInspection,
             lastInspectionMeta,

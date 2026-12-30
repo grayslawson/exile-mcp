@@ -1,8 +1,11 @@
 import { loadEntitiesPack10, type EntitiesPack10 } from "../data/entities.js";
+import { ESSENCE_CATALOG_1_0 } from "../data/essences-1.0.js";
+import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import {
   inspectModPool,
   type InspectedModTier,
 } from "../data/modPoolInspector.js";
+import { POE2_GUARDRAIL_MECHANICS_1_0 } from "./guardrails.js";
 import { KnowledgeQueryError } from "./search.js";
 import { validateSupportGemTier } from "./supportTiers.js";
 
@@ -218,6 +221,70 @@ const ENTITIES_PROVENANCE =
 const MOD_POOLS_PROVENANCE =
   "Bundled PoE2 1.0 mod-pool pack (data/mod-pools-1.0.json.gz). Mod weights are community estimates; verify exact spawn rates against in-game crafting outcomes.";
 
+function buildEntityMissHint(
+  pack: EntitiesPack10,
+  requestedKind: EntityKindQuery,
+  tokens: string[],
+  ilvl: number | undefined,
+): string {
+  const hints: string[] = [];
+
+  if (requestedKind !== "all") {
+    const otherKinds: Array<{ kind: Exclude<EntityKind, "mod">; samples: string[] }> = [];
+    if (requestedKind !== "base") {
+      const bases = pack.bases
+        .filter((b) => matchesAll(`${b.n} ${b.c}`.toLowerCase(), tokens) && (ilvl === undefined || b.l <= ilvl))
+        .map((b) => b.n);
+      if (bases.length > 0) otherKinds.push({ kind: "base", samples: bases.slice(0, 3) });
+    }
+    if (requestedKind !== "unique") {
+      const uniques = pack.uniques
+        .filter(
+          (u) =>
+            matchesAll(`${u.n} ${u.b ?? ""} ${u.c ?? ""} ${u.m.join(" ")}`.toLowerCase(), tokens) &&
+            (ilvl === undefined || u.l === undefined || u.l <= ilvl),
+        )
+        .map((u) => u.n);
+      if (uniques.length > 0) otherKinds.push({ kind: "unique", samples: uniques.slice(0, 3) });
+    }
+    if (requestedKind !== "gem") {
+      const gems = pack.gems
+        .filter((g) => matchesAll(`${g.n} ${g.t} ${g.g.join(" ")}`.toLowerCase(), tokens))
+        .map((g) => g.n);
+      if (gems.length > 0) otherKinds.push({ kind: "gem", samples: gems.slice(0, 3) });
+    }
+    for (const alt of otherKinds) {
+      hints.push(`Did you mean kind "${alt.kind}" (e.g. ${alt.samples.join(", ")})?`);
+    }
+  }
+
+  const essences = ESSENCE_CATALOG_1_0.filter((es) =>
+    matchesAll(`${es.name} ${es.family} ${es.tier} essence`.toLowerCase(), tokens),
+  ).map((es) => es.name);
+  if (essences.length > 0) {
+    hints.push(
+      `Essences are indexed in poe2_search_knowledge / poe2_explain_mechanic (e.g. ${essences.slice(0, 3).join(", ")}).`,
+    );
+  }
+
+  const handMechanics = [...POE2_MECHANICS_1_0, ...POE2_GUARDRAIL_MECHANICS_1_0];
+  const mechMatches = handMechanics
+    .filter((entry) =>
+      matchesAll(
+        `${entry.topic} ${entry.keywords.join(" ")} ${(entry.aliases ?? []).join(" ")}`.toLowerCase(),
+        tokens,
+      ),
+    )
+    .map((entry) => entry.topic);
+  if (mechMatches.length > 0) {
+    hints.push(
+      `Try poe2_explain_mechanic or poe2_search_knowledge (matched: ${mechMatches.slice(0, 2).join("; ")}).`,
+    );
+  }
+
+  return hints.length > 0 ? ` ${hints.join(" ")}` : "";
+}
+
 /**
  * Deterministically looks up a bundled PoE2 1.0 static entity: item base,
  * unique, skill gem, or mod tier. Query matches are case-insensitive token AND
@@ -315,15 +382,16 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
   );
   const results = matches.slice(0, maxResults);
   if (results.length === 0) {
+    const hint = buildEntityMissHint(pack, kind, tokens, ilvl);
     if (kind === "all") {
       throw new KnowledgeQueryError(
         base_type
-          ? `poe2_entity: no base, unique, gem, or mod matched query "${query}".`
-          : `poe2_entity: no base, unique, or gem matched query "${query}". (Pass base_type to also search mod tiers.)`,
+          ? `poe2_entity: no base, unique, gem, or mod matched query "${query}".${hint}`
+          : `poe2_entity: no base, unique, or gem matched query "${query}". (Pass base_type to also search mod tiers.)${hint}`,
       );
     }
     throw new KnowledgeQueryError(
-      `poe2_entity: no ${kind} matched query "${query}".`,
+      `poe2_entity: no ${kind} matched query "${query}".${hint}`,
     );
   }
   return {

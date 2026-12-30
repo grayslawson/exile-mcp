@@ -11,6 +11,7 @@ export interface AnointPlanParams {
   build?: ParsedPobBuild;
   league?: string;
   focus?: "balanced" | "dps" | "ehp";
+  target_slot?: "auto" | "Amulet" | "Helmet";
   budget_ex?: number;
   ex_per_div?: number;
   emotion_prices_override?: Record<string, number>;
@@ -44,7 +45,11 @@ export interface AnointPlanResult {
     level: number;
     mainSkill: string | null;
     current_anoint: string | null;
+    helmet_anoint?: string | null;
+    raven_touched_helmet?: boolean;
   } | null;
+  anoint_mode?: "amulet" | "helmet_second_anoint";
+  target_slot?: "Amulet" | "Helmet";
   league: string;
   focus: "balanced" | "dps" | "ehp";
   price_source: "poe2scout" | "override" | "offline_tier_fallback";
@@ -78,6 +83,68 @@ interface EngineAnoints {
   base: { dps: number; ehp: number };
   main_skill?: string;
   nodes: unknown;
+}
+
+interface EngineItems {
+  base: { dps: number; ehp: number };
+  main_skill?: string;
+  items: Array<{ stats?: { dps: number; ehp: number }; unread?: string[]; error?: string }>;
+}
+
+const MANA_FLASK_DEPENDENT_RE = /\bif you'?ve used a mana flask\b|\bwhen you use a mana flask\b/i;
+
+function isManaFlaskDependentNotable(notable: Pick<NotableRecipeEntry10, "name" | "stats">): boolean {
+  if (/^fortified flask$/i.test(notable.name.trim())) return true;
+  return MANA_FLASK_DEPENDENT_RE.test(notable.stats.join(" "));
+}
+
+function stripModTags(line: string): string {
+  return line.replace(/\{[^}]*\}/g, "").trim();
+}
+
+function findItemAnoint(item: { implicits?: string[]; explicits?: string[] } | undefined): string | null {
+  if (!item) return null;
+  const line = [...(item.implicits ?? []), ...(item.explicits ?? [])].find((l) =>
+    /^Allocates\s+/i.test(stripModTags(l)),
+  );
+  return line ? stripModTags(line).replace(/^Allocates\s+/i, "").trim() : null;
+}
+
+function hasRavenTouchedMod(item: { runes?: string[]; implicits?: string[]; explicits?: string[] } | undefined): boolean {
+  if (!item) return false;
+  if ((item.runes ?? []).some((r) => /raven[- ]touched/i.test(r))) return true;
+  return [...(item.implicits ?? []), ...(item.explicits ?? [])].some((l) =>
+    /\braven[- ]touched\b/i.test(stripModTags(l)),
+  );
+}
+
+function decodeXmlEntitiesSimple(text: string): string {
+  return text
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+function injectAnointIntoItemRaw(raw: string, notableName: string): string {
+  const cleaned = decodeXmlEntitiesSimple(raw.replace(/<ModRange\b[^>]*\/?>/gi, "")).trim();
+  const lines = cleaned.split(/\r?\n/);
+  const existingAllocIdx = lines.findIndex((l) => /^Allocates\s+/i.test(stripModTags(l)));
+  if (existingAllocIdx >= 0) {
+    lines[existingAllocIdx] = `{enchant}Allocates ${notableName}`;
+    return lines.join("\n");
+  }
+  const impIdx = lines.findIndex((l) => /^Implicits:\s*\d+/i.test(l.trim()));
+  if (impIdx >= 0) {
+    const match = lines[impIdx]!.match(/Implicits:\s*(\d+)/i);
+    const count = match ? Number(match[1]) : 0;
+    lines[impIdx] = `Implicits: ${count + 1}`;
+    lines.splice(impIdx + 1, 0, `{enchant}Allocates ${notableName}`);
+    return lines.join("\n");
+  }
+  lines.push("Implicits: 1", `{enchant}Allocates ${notableName}`);
+  return lines.join("\n");
 }
 
 function defaultEmotionPriceEx(name: string, tierLevel: number): number {
@@ -157,20 +224,100 @@ export async function planAmuletAnoint(
 
   const allocatedIds = new Set<number>(build?.passiveNodeIds ?? []);
   let currentAnoint: string | null = null;
+  let helmetAnoint: string | null = null;
+  let ravenTouchedHelmet = false;
+  let hasCradleOfBlood = false;
+  let hasManaFlask = false;
+  let helmetItem: ParsedPobBuild["items"][number] | undefined;
+
   if (build) {
     const amulet = build.items.find((i) => !i.isSwap && /^amulet$/i.test(i.slot));
-    const anointLine = [...(amulet?.implicits ?? []), ...(amulet?.explicits ?? [])].find((l) =>
-      /^Allocates\s+/i.test(l.trim()),
+    currentAnoint = findItemAnoint(amulet);
+
+    helmetItem = build.items.find((i) => !i.isSwap && /^helmet$/i.test(i.slot));
+    helmetAnoint = findItemAnoint(helmetItem);
+    ravenTouchedHelmet = hasRavenTouchedMod(helmetItem);
+
+    hasCradleOfBlood = build.items.some(
+      (i) =>
+        !i.isSwap &&
+        (/cradle of blood/i.test(i.name) ||
+          /cradle of blood/i.test(i.base) ||
+          (/anemic/i.test(i.base) &&
+            [...(i.implicits ?? []), ...(i.explicits ?? [])].some((l) => /no mana recovery/i.test(stripModTags(l))))),
     );
-    if (anointLine) {
-      currentAnoint = anointLine.trim().replace(/^Allocates\s+/i, "").trim();
-    }
+    const equippedFlasks = build.items.filter((i) => !i.isSwap && /^flask\s+\d+$/i.test(i.slot));
+    hasManaFlask = equippedFlasks.some(
+      (i) =>
+        (/mana\s+flask/i.test(i.base) || /mana\s+flask/i.test(i.name)) &&
+        !/cradle of blood/i.test(i.name) &&
+        !/cradle of blood/i.test(i.base) &&
+        ![...(i.implicits ?? []), ...(i.explicits ?? [])].some((l) => /no mana recovery/i.test(stripModTags(l))),
+    );
+
     const tree = analyzePobTree(build, { dataPath: params.dataPath });
     for (const n of tree.notables) allocatedIds.add(n.id);
   }
 
+  const manaFlaskUnavailable = build ? hasCradleOfBlood || !hasManaFlask : false;
+  const requestedSlot = params.target_slot ?? "auto";
+  const isHelmetSecondAnoint =
+    requestedSlot === "Helmet"
+      ? Boolean(helmetItem)
+      : requestedSlot === "Amulet"
+        ? false
+        : Boolean(ravenTouchedHelmet && !helmetAnoint && currentAnoint);
+  const targetSlot: "Amulet" | "Helmet" = isHelmetSecondAnoint ? "Helmet" : "Amulet";
+  const anointMode: "amulet" | "helmet_second_anoint" = isHelmetSecondAnoint ? "helmet_second_anoint" : "amulet";
+
+  if (requestedSlot === "Helmet" && !helmetItem) {
+    warnings.push("target_slot was set to Helmet, but no equipped Helmet was found in the build; falling back to Amulet.");
+  } else if (requestedSlot === "Helmet" && !ravenTouchedHelmet) {
+    warnings.push(
+      "target_slot is Helmet, but the equipped Helmet does not currently have a Raven-Touched Shard socketed (required in PoE2 1.0 to anoint a Helmet).",
+    );
+  } else if (isHelmetSecondAnoint && helmetAnoint) {
+    warnings.push(
+      `Evaluating replacement anoints for your Raven-Touched Helmet (replacing "${helmetAnoint}" while preserving Amulet anoint${currentAnoint ? ` "${currentAnoint}"` : ""}).`,
+    );
+  } else if (isHelmetSecondAnoint) {
+    warnings.push(
+      `Raven-Touched Helmet detected with no Helmet anoint yet while Amulet has "${currentAnoint}". Evaluating candidates as an additive 2nd Helmet anoint (preserving "${currentAnoint}" and excluding it from recommendations).`,
+    );
+  } else if (ravenTouchedHelmet && helmetAnoint && currentAnoint && requestedSlot === "auto") {
+    warnings.push(
+      `Raven-Touched Helmet already allocates "${helmetAnoint}" alongside Amulet "${currentAnoint}". Evaluating Amulet swaps by default; pass target_slot: "Helmet" to evaluate replacing the Helmet's "${helmetAnoint}" anoint instead.`,
+    );
+  } else if (ravenTouchedHelmet && !helmetAnoint && !currentAnoint) {
+    warnings.push(
+      "Raven-Touched Helmet detected with no Helmet anoint yet; once the Amulet is anointed, the Helmet can hold an additional additive 2nd anoint.",
+    );
+  }
+
+  if (manaFlaskUnavailable && currentAnoint) {
+    const currentEntry = pack.notables.find((n) => n.name.toLowerCase() === currentAnoint!.toLowerCase());
+    if (currentEntry && isManaFlaskDependentNotable(currentEntry)) {
+      warnings.push(
+        `Current anoint "${currentAnoint}" depends on using a Mana Flask, which cannot trigger because ${
+          hasCradleOfBlood
+            ? "the build equips Cradle of Blood (No Mana Recovery Anemic Flask)"
+            : "no Mana Flask is equipped"
+        }.`,
+      );
+    }
+  }
+
+  const excludedNames = new Set<string>();
+  if (currentAnoint) excludedNames.add(currentAnoint.toLowerCase());
+  if (helmetAnoint) excludedNames.add(helmetAnoint.toLowerCase());
+
+  const filteredManaFlaskNotables: string[] = [];
   const affordable = pack.notables.flatMap((notable) => {
-    if (allocatedIds.has(notable.nodeId) || notable.name === currentAnoint) return [];
+    if (allocatedIds.has(notable.nodeId) || excludedNames.has(notable.name.toLowerCase())) return [];
+    if (manaFlaskUnavailable && isManaFlaskDependentNotable(notable)) {
+      filteredManaFlaskNotables.push(notable.name);
+      return [];
+    }
     const breakdown = notable.recipe.map((emName) => ({
       name: emName,
       price_ex: Math.round((priceMap.get(emName.toLowerCase()) ?? 10) * 100) / 100,
@@ -180,30 +327,69 @@ export async function planAmuletAnoint(
     return [{ notable, breakdown, totalCostEx }];
   });
 
+  if (manaFlaskUnavailable && filteredManaFlaskNotables.length > 0) {
+    const sample = filteredManaFlaskNotables.includes("Fortified Flask")
+      ? "Fortified Flask"
+      : filteredManaFlaskNotables[0]!;
+    warnings.push(
+      `Filtered out ${filteredManaFlaskNotables.length} Mana-Flask-dependent anoint(s) (including ${sample}) because ${
+        hasCradleOfBlood
+          ? "the build equips Cradle of Blood (No Mana Recovery Anemic Flask)"
+          : "no Mana Flask is equipped"
+      }.`,
+    );
+  }
+
   // Net DPS/EHP change per Notable name, from Path of Building. Null means no numbers: nothing is estimated.
   let gains: Map<string, { dps: number; ehp: number }> | null = null;
   let calculated: { main_skill?: string; base_dps: number; base_ehp: number } | null = null;
   try {
     if (!params.code_or_xml) throw new Error("no build XML to calculate");
-    const raw = await runOp<EngineAnoints>(
-      "anoints",
-      decodePobCodeToXml(params.code_or_xml),
-      { names: affordable.map((c) => c.notable.name) },
-      { env: opts.env },
-    );
+    const xml = decodePobCodeToXml(params.code_or_xml);
     const round2 = (n: number) => Math.round(n * 100) / 100;
-    gains = new Map(
-      list<{ name: string; stats: { dps: number; ehp: number } }>(raw.nodes).map((n) => [
-        n.name,
-        { dps: round2(pctChange(n.stats.dps, raw.base.dps)), ehp: round2(pctChange(n.stats.ehp, raw.base.ehp)) },
-      ]),
-    );
-    calculated = {
-      ...(raw.main_skill ? { main_skill: raw.main_skill } : {}),
-      base_dps: Math.round(raw.base.dps),
-      base_ehp: Math.round(raw.base.ehp),
-    };
-    if (raw.base.dps <= 0) warnings.push("The build's main skill deals no DPS in Path of Building, so every DPS change reads 0.");
+    if (isHelmetSecondAnoint && helmetItem?.raw) {
+      // Evaluate as an additive Helmet anoint via `items` so the Amulet's existing anoint stays untouched.
+      const candidates = affordable.map((c) => ({
+        slot: "Helmet",
+        raw: injectAnointIntoItemRaw(helmetItem!.raw, c.notable.name),
+      }));
+      const raw = await runOp<EngineItems>("items", xml, { candidates }, { env: opts.env });
+      const itemsRes = list<EngineItems["items"][number]>(raw.items);
+      gains = new Map();
+      for (let i = 0; i < affordable.length; i++) {
+        const res = itemsRes[i];
+        if (!res || res.error || !res.stats) continue;
+        gains.set(affordable[i]!.notable.name, {
+          dps: round2(pctChange(res.stats.dps, raw.base.dps)),
+          ehp: round2(pctChange(res.stats.ehp, raw.base.ehp)),
+        });
+      }
+      calculated = {
+        ...(raw.main_skill ? { main_skill: raw.main_skill } : {}),
+        base_dps: Math.round(raw.base.dps),
+        base_ehp: Math.round(raw.base.ehp),
+      };
+      if (raw.base.dps <= 0) warnings.push("The build's main skill deals no DPS in Path of Building, so every DPS change reads 0.");
+    } else {
+      const raw = await runOp<EngineAnoints>(
+        "anoints",
+        xml,
+        { names: affordable.map((c) => c.notable.name) },
+        { env: opts.env },
+      );
+      gains = new Map(
+        list<{ name: string; stats: { dps: number; ehp: number } }>(raw.nodes).map((n) => [
+          n.name,
+          { dps: round2(pctChange(n.stats.dps, raw.base.dps)), ehp: round2(pctChange(n.stats.ehp, raw.base.ehp)) },
+        ]),
+      );
+      calculated = {
+        ...(raw.main_skill ? { main_skill: raw.main_skill } : {}),
+        base_dps: Math.round(raw.base.dps),
+        base_ehp: Math.round(raw.base.ehp),
+      };
+      if (raw.base.dps <= 0) warnings.push("The build's main skill deals no DPS in Path of Building, so every DPS change reads 0.");
+    }
   } catch (e) {
     warnings.push(
       `No DPS/EHP numbers: Path of Building did not run (${e instanceof Error ? e.message : String(e)}). Candidates are listed by Liquid Emotion cost only, not by how good they are for the build.`,
@@ -247,11 +433,14 @@ export async function planAmuletAnoint(
   const recommendations = scored.slice(0, limit);
   for (const c of recommendations) {
     registerTrade2AllocateStats([{ notable: c.name, hash: String(c.node_id) }]);
-    c.trade_url = buildTrade2SearchUrl({ league, category: "accessory.amulet", stats: [`Allocates ${c.name}`] }).url;
+    const tradeCategory = isHelmetSecondAnoint ? "armour.helmet" : "accessory.amulet";
+    c.trade_url = buildTrade2SearchUrl({ league, category: tradeCategory, stats: [`Allocates ${c.name}`] }).url;
   }
   if (gains && recommendations.length === 0) {
     warnings.push(
-      `No ${params.budget_ex != null ? "affordable " : ""}anoint improves DPS or EHP${currentAnoint ? ` over the current one (${currentAnoint})` : ""}.`,
+      isHelmetSecondAnoint
+        ? `No ${params.budget_ex != null ? "affordable " : ""}2nd Helmet anoint improves DPS or EHP alongside "${currentAnoint}".`
+        : `No ${params.budget_ex != null ? "affordable " : ""}anoint improves DPS or EHP${currentAnoint ? ` over the current one (${currentAnoint})` : ""}.`,
     );
   }
 
@@ -272,8 +461,12 @@ export async function planAmuletAnoint(
           level: build.level,
           mainSkill: build.mainSkill,
           current_anoint: currentAnoint,
+          helmet_anoint: helmetAnoint,
+          raven_touched_helmet: ravenTouchedHelmet,
         }
       : null,
+    anoint_mode: anointMode,
+    target_slot: targetSlot,
     league,
     focus,
     price_source: priceSource,

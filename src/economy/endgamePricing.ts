@@ -1,4 +1,5 @@
 import { resolveBundledModPool } from "../data/pools.js";
+import { waystoneTierAreaLevel } from "../data/conquerors-1.0.js";
 import { WAYSTONE_MODS, type WaystoneMod } from "../data/waystone-mods.js";
 import { buildTrade2SearchUrl } from "../trade/url.js";
 import type { ModPoolSpec, ParsedPoe2Item, TabletType } from "../types.js";
@@ -1064,6 +1065,12 @@ export function priceTablet(input: EndgamePricingInput): ZeroCompPriceEstimate {
       `Partially spent Tablet (${usesRemaining}/${DEFAULT_TABLET_USES} uses remaining): price scales proportionally (${Math.round(usesScale * 100)}% of fresh equivalent).`,
     );
   }
+  const rollQuality = evaluateTabletRollQuality(item);
+  if (rollQuality.floorRolledMods.length > 0 && usesRemaining !== 0) {
+    sellingTips.push(
+      `Low-rolled modifier(s) detected (mean ${rollQuality.meanRollPct}% of range): ${rollQuality.floorRolledMods.map((m) => `${m.value} in ${m.min}-${m.max} (${m.rollPct}%)`).join(", ")} — price below max-roll comps.`,
+    );
+  }
   for (const n of synergy.notes) sellingTips.push(n);
   if (item.rarity === "magic" && allLines.length <= 2 && tierBand !== "gg_premium" && tierBand !== "great") {
     sellingTips.push(
@@ -1313,6 +1320,16 @@ export function priceWaystone(input: EndgamePricingInput): ZeroCompPriceEstimate
   });
 
   const sellingTips: string[] = [...stateNotes, ...hazardWarnings];
+  const lootDiag = diagnoseWaystoneLoot(item);
+  if (lootDiag.isAllSuffixBrick) {
+    sellingTips.push(
+      `All-suffix Waystone (0 prefixes, ${lootDiag.suffixCount} suffixes): suffixes mostly add Waystone Drop Chance (+${lootDiag.waystoneDropPct}%) and danger rather than rare-monster loot — do not treat this as a juiced farm map.`,
+    );
+  } else if (lootDiag.isLowLootBrick && tier >= 14) {
+    sellingTips.push(
+      `Low-loot high-tier Waystone (+${lootDiag.itemRarityPct}% Item Rarity, +${lootDiag.packSizePct}% Pack Size, +${lootDiag.monsterEffectivenessPct}% Effectiveness): upgrade loot modifiers before worrying about T16 or Irradiated Tablets.`,
+    );
+  }
   if (hazardMult <= 0.48) {
     sellingTips.push(
       "Brick / narrow-buyer verdict: lethal hazard combo restricts this Waystone to immune archetypes. Price steeply below clean comps or reroll/vendor unless heavily juiced T16.",
@@ -1349,5 +1366,250 @@ export function priceWaystone(input: EndgamePricingInput): ZeroCompPriceEstimate
     sellingTips,
     tradeSearchUrl: tradeLink.url,
     caveat: `Waystone Tier ${tier} zero-comp valuation (juice index ${juiceIndex.toFixed(2)}, hazard mult ${hazardMult.toFixed(2)}x). Cross-check live Trade2 listings via tradeSearchUrl.`,
+  };
+}
+
+export interface TabletModRollAssessment {
+  line: string;
+  key: string | null;
+  value: number;
+  min: number;
+  max: number;
+  /** Roll percentile within [min, max], clamped to 0..100. */
+  rollPct: number;
+  tier: "floor" | "mid" | "high";
+}
+
+export interface TabletRollQualityReport {
+  tabletType: TabletType | null;
+  mods: TabletModRollAssessment[];
+  floorRolledMods: TabletModRollAssessment[];
+  highRolledMods: TabletModRollAssessment[];
+  meanRollPct: number | null;
+  weakestMod: TabletModRollAssessment | null;
+  summary: string;
+}
+
+const INLINE_ROLL_RANGE_RE = /(-?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/;
+
+/**
+ * Evaluates how well a Tablet's numeric affixes rolled within their possible `[min, max]` ranges.
+ * Prefers explicit inline Ctrl+Alt+C ranges (`10(5-20)`) and falls back to `TABLET_MOD_RULES` ranges.
+ */
+export function evaluateTabletRollQuality(
+  item: Pick<ParsedPoe2Item, "itemClass" | "baseType" | "name" | "rarity" | "tabletMeta" | "explicits" | "desecrated" | "fracturedMods">,
+): TabletRollQualityReport {
+  const tabletType = inferTabletType(item);
+  const lines = [...new Set([...item.explicits, ...item.desecrated, ...(item.fracturedMods ?? [])])];
+  const mods: TabletModRollAssessment[] = [];
+
+  for (const line of lines) {
+    const cleaned = line.replace(/(?<=\d)\([+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)/g, "").trim();
+    const matchedRule = TABLET_MOD_RULES.find((r) => r.pattern.test(cleaned)) ?? null;
+
+    let value: number | null = null;
+    let min: number | null = null;
+    let max: number | null = null;
+
+    const inlineMatch = line.match(INLINE_ROLL_RANGE_RE);
+    if (inlineMatch) {
+      value = Number(inlineMatch[1]);
+      const a = Number(inlineMatch[2]);
+      const b = Number(inlineMatch[3]);
+      min = Math.min(a, b);
+      max = Math.max(a, b);
+    } else if (matchedRule?.range) {
+      const m = cleaned.match(matchedRule.pattern);
+      if (m && m[1] != null) {
+        value = Number(m[1]);
+        const [lo, hi] = matchedRule.range;
+        min = Math.min(lo, hi);
+        max = Math.max(lo, hi);
+      }
+    }
+
+    if (
+      value === null ||
+      min === null ||
+      max === null ||
+      !Number.isFinite(value) ||
+      !Number.isFinite(min) ||
+      !Number.isFinite(max) ||
+      max <= min
+    ) {
+      continue;
+    }
+
+    const rollPct = Math.round(clamp((value - min) / (max - min), 0, 1) * 100);
+    const tier: TabletModRollAssessment["tier"] = rollPct <= 25 ? "floor" : rollPct >= 75 ? "high" : "mid";
+    mods.push({
+      line,
+      key: matchedRule?.key ?? null,
+      value,
+      min,
+      max,
+      rollPct,
+      tier,
+    });
+  }
+
+  const floorRolledMods = mods.filter((m) => m.tier === "floor");
+  const highRolledMods = mods.filter((m) => m.tier === "high");
+  const meanRollPct =
+    mods.length > 0 ? Math.round(mods.reduce((acc, m) => acc + m.rollPct, 0) / mods.length) : null;
+  const weakestMod =
+    mods.length > 0 ? mods.reduce((w, cur) => (cur.rollPct < w.rollPct ? cur : w)) : null;
+
+  let summary: string;
+  if (mods.length === 0) {
+    summary = "No ranged Tablet modifiers detected to score roll quality.";
+  } else if (floorRolledMods.length > 0 && weakestMod) {
+    summary = `${floorRolledMods.length}/${mods.length} ranged Tablet mod(s) are floor-rolled (<=25%); weakest is ${weakestMod.value} in ${weakestMod.min}-${weakestMod.max} (${weakestMod.rollPct}%). Mean roll: ${meanRollPct}%.`;
+  } else {
+    summary = `Mean Tablet roll quality: ${meanRollPct}% across ${mods.length} ranged mod(s) (${highRolledMods.length} high-rolled).`;
+  }
+
+  return {
+    tabletType,
+    mods,
+    floorRolledMods,
+    highRolledMods,
+    meanRollPct,
+    weakestMod,
+    summary,
+  };
+}
+
+export interface WaystoneLootDiagnosticOptions {
+  /** True when the Atlas node is Irradiated (+1 area level). */
+  irradiated?: boolean;
+  /** True when the Atlas node has Corruption (+1 area level). */
+  corruptedArea?: boolean;
+}
+
+export type WaystoneLootPriorityFix = "fix_waystone_mods" | "upgrade_to_t16" | "add_irradiated" | "ready";
+
+export interface WaystoneLootDiagnostic {
+  tier: number;
+  baseAreaLevel: number;
+  effectiveAreaLevel: number;
+  prefixCount: number;
+  suffixCount: number;
+  itemRarityPct: number;
+  packSizePct: number;
+  monsterRarityPct: number;
+  monsterEffectivenessPct: number;
+  waystoneDropPct: number;
+  isAllSuffixBrick: boolean;
+  isLowLootBrick: boolean;
+  /** True at area level 75+ (T11+), where high-tier Ritual Omens like Omen of Whittling begin appearing. */
+  omenOfWhittlingEligible: boolean;
+  /** True at area level 81+, unlocking top-end Wombgift and base item level drops. */
+  highIlvlWombgiftReady: boolean;
+  priorityFix: WaystoneLootPriorityFix;
+  reasons: string[];
+}
+
+/**
+ * Diagnoses whether a Waystone is actually juiced for monster/rare loot versus an
+ * all-suffix / Waystone-drop-heavy brick, and reports effective area-level breakpoints
+ * (`T11 = 75` for Omen of Whittling, `T15 = 79`, `T16 = 80`, `+1` Irradiated, `+1` Corrupted area).
+ */
+export function diagnoseWaystoneLoot(
+  item: Pick<ParsedPoe2Item, "waystoneMeta" | "explicits" | "desecrated" | "affixHints">,
+  opts: WaystoneLootDiagnosticOptions = {},
+): WaystoneLootDiagnostic {
+  const meta = item.waystoneMeta ?? {};
+  const tier = clamp(Math.round(meta.tier ?? 15), 1, 16);
+  const baseAreaLevel = waystoneTierAreaLevel(tier);
+  const effectiveAreaLevel = baseAreaLevel + (opts.irradiated ? 1 : 0) + (opts.corruptedArea ? 1 : 0);
+
+  const allLines = [...new Set([...item.explicits, ...item.desecrated])];
+  let prefixCount = 0;
+  let suffixCount = 0;
+  for (const line of allLines) {
+    const hintSide = item.affixHints?.[line]?.side;
+    if (hintSide === "prefix") {
+      prefixCount++;
+    } else if (hintSide === "suffix") {
+      suffixCount++;
+    } else {
+      const matched = matchWaystoneMod(line);
+      if (matched?.side === "prefix") prefixCount++;
+      else if (matched?.side === "suffix") suffixCount++;
+    }
+  }
+
+  const itemRarityPct = Math.max(0, meta.itemRarityPct ?? 0);
+  const packSizePct = Math.max(0, meta.packSizePct ?? 0);
+  const monsterRarityPct = Math.max(0, meta.monsterRarityPct ?? 0);
+  const monsterEffectivenessPct = Math.max(0, meta.monsterEffectivenessPct ?? 0);
+  const waystoneDropPct = Math.max(0, meta.waystoneDropPct ?? 0);
+
+  const isAllSuffixBrick = prefixCount === 0 && suffixCount >= 3;
+  const isLowLootBrick =
+    isAllSuffixBrick ||
+    (itemRarityPct < 60 && packSizePct < 20 && monsterEffectivenessPct < 20 && monsterRarityPct < 30);
+
+  const omenOfWhittlingEligible = effectiveAreaLevel >= 75;
+  const highIlvlWombgiftReady = effectiveAreaLevel >= 81;
+
+  const reasons: string[] = [];
+  let priorityFix: WaystoneLootPriorityFix = "ready";
+
+  if (isAllSuffixBrick) {
+    priorityFix = "fix_waystone_mods";
+    reasons.push(
+      `0 prefixes and ${suffixCount} suffixes: suffixes mainly scale difficulty and Waystone Drop Chance (+${waystoneDropPct}%), not rare-monster loot.`,
+    );
+  } else if (isLowLootBrick) {
+    priorityFix = "fix_waystone_mods";
+    reasons.push(
+      `Low monster loot multipliers (+${itemRarityPct}% Item Rarity, +${packSizePct}% Pack Size, +${monsterEffectivenessPct}% Effectiveness, +${monsterRarityPct}% Monster Rarity). Fix Waystone rolls before moving to T16 or Irradiated Tablets.`,
+    );
+  } else if (tier < 15) {
+    priorityFix = "upgrade_to_t16";
+    reasons.push(
+      `Tier ${tier} (area level ${baseAreaLevel}) leaves loot and ilvl on the table; move up to well-rolled T15 (79) or T16 (80) Waystones.`,
+    );
+  } else if (!highIlvlWombgiftReady && tier < 16) {
+    priorityFix = "upgrade_to_t16";
+    reasons.push(
+      `T15 well-rolled Waystone is fine for rare-loot volume; upgrade to well-rolled T16 (area level 80) when chasing higher-ilvl Wombgifts or bases.`,
+    );
+  } else if (!highIlvlWombgiftReady) {
+    priorityFix = "add_irradiated";
+    reasons.push(
+      `Effective area level is ${effectiveAreaLevel}; add an Irradiated Tablet or run an Irradiated/Corrupted Atlas node to reach area level 81+.`,
+    );
+  } else {
+    reasons.push(
+      `Solid loot-rolled Waystone at effective area level ${effectiveAreaLevel} (high-ilvl Wombgifts and bases unlocked).`,
+    );
+  }
+
+  if (!omenOfWhittlingEligible) {
+    reasons.push(
+      `Effective area level ${effectiveAreaLevel} is below 75 (T11): Ritual Omen of Whittling requires area level 75+.`,
+    );
+  }
+
+  return {
+    tier,
+    baseAreaLevel,
+    effectiveAreaLevel,
+    prefixCount,
+    suffixCount,
+    itemRarityPct,
+    packSizePct,
+    monsterRarityPct,
+    monsterEffectivenessPct,
+    waystoneDropPct,
+    isAllSuffixBrick,
+    isLowLootBrick,
+    omenOfWhittlingEligible,
+    highIlvlWombgiftReady,
+    priorityFix,
+    reasons,
   };
 }

@@ -15,6 +15,11 @@ import { attributeItemModSources } from "../crafting/sourceAttribution.js";
 import { computeIlvlSweetspot } from "../crafting/sweetspot.js";
 import { loadBundledBuildsPack, saveCustomIndexedBuild } from "../data/builds.js";
 import {
+  readTabletTabConfig,
+  readTabletTabSnapshot,
+  resolveTabletSnapshotPath,
+} from "../overlay/tabletTab.js";
+import {
   lookupAnointRecipe,
   lookupAscendancy,
   lookupBossEntity,
@@ -99,7 +104,13 @@ import { importBuild } from "../character/import.js";
 import type { Character, CharacterStats } from "../character/model.js";
 import { computeCharacter, runWhatIf } from "../character/whatif.js";
 import { planAmuletAnoint, type AnointPlanParams } from "../pob/anoint.js";
-import { auditPobBuild, auditPobBuildWithEngine, comparePobBuilds } from "../pob/audit.js";
+import {
+  auditPobBuild,
+  auditPobBuildWithEngine,
+  comparePobBuilds,
+  comparePobBuildsWithEngine,
+  type PobCompareGoal,
+} from "../pob/audit.js";
 import { EngineError, NoEngineError, resolveEngine } from "../pob/engine.js";
 import {
   buildBundleToIndexedBuild,
@@ -121,7 +132,13 @@ import { compareRunes, solveResistAndAttrGaps, type CompareRunesParams } from ".
 import { simulateUpgradeEfficiency, type UpgradeEfficiencyParams } from "../pob/simulator.js";
 import { solveSpiritKnapsack } from "../pob/spirit.js";
 import { rankSupportGemsWithEngine } from "../pob/supports.js";
-import { analyzePobTree, rankNextTreeNodes } from "../pob/tree.js";
+import {
+  analyzePobTree,
+  compareTreeSpecs,
+  rankNextTreeNodes,
+  type TreeRankingMetric,
+  type TreeRankingMode,
+} from "../pob/tree.js";
 import { computePobStatWeights } from "../pob/weights.js";
 import { compilePoe2Regex, diagnosePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
 import {
@@ -153,8 +170,14 @@ import {
   type FinishedListingInput,
   type SemiFinishedListingInput,
 } from "../trade/semiFinished.js";
-import { buildTrade2ExchangeUrl, buildTrade2SearchUrl } from "../trade/url.js";
+import {
+  buildTimelessSeedTradeUrls,
+  buildTrade2ExchangeUrl,
+  buildTrade2SearchUrl,
+  type TimelessSeedBatchParams,
+} from "../trade/url.js";
 import type { ModPoolSpec, ParsedPoe2Item } from "../types.js";
+import { detectRadiusJewel } from "../pob/jewelRadius.js";
 import {
   renderItemTooltipSvg,
   renderPassiveTreeClusterSvg,
@@ -162,6 +185,7 @@ import {
   type ItemRarity as SvgItemRarity,
   type ItemTooltipMod,
   type ItemTooltipOptions,
+  type PassiveTreeJewelSocketOption,
 } from "../visuals/renderSvg.js";
 import {
   buildElicitationHint,
@@ -175,6 +199,11 @@ import {
   type PlayerMemoryInput,
   type PlayerMemoryProfile,
 } from "./memory.js";
+import {
+  applyConstraintsToTradeParams,
+  loadBuildConstraints,
+  type BuildConstraints,
+} from "../memory/buildConstraints.js";
 import { getTrade2QueueMetrics } from "../trade/queue.js";
 import { extractTelemetryOutcome, getOptInTelemetryTip, isNightlyVersion, recordOptInToolOutcome, submitSaleReport } from "./telemetry.js";
 import {
@@ -214,6 +243,7 @@ import {
   TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES,
   type McpToolDefinition,
 } from "./schemas.js";
+import { TOOL_ZOD_SCHEMAS } from "./zodSchemas.js";
 import {
   computeProvenanceConfidence,
   getRecentToolTimings,
@@ -495,6 +525,7 @@ const TRADE_COMMON_LEGACY_ARGS = [
   "min_armour",
   "min_evasion",
   "min_es",
+  "max_es",
   "min_spirit",
   "min_block",
   "min_ward",
@@ -662,6 +693,16 @@ const LEGACY_GROUPED_TOOL_ARGS: Readonly<Record<string, readonly string[]>> = {
     "ehp_delta_pct",
     "strip_paths",
     "snapshot",
+    "constraints",
+    "merge",
+    "locked_gems",
+    "locked_slots",
+    "min_rarity_pct",
+    "banned_base_types",
+    "min_armour",
+    "min_life",
+    "min_ele_overcap_pct",
+    "never_divine",
   ],
   poe2_regex: [
     "avoid_hazards",
@@ -1667,6 +1708,90 @@ function compactToolPayload(toolName: string, data: unknown): unknown {
       return out;
     }
 
+    case "poe2_pob_audit": {
+      const out: Record<string, unknown> = { ...rec };
+      if (JSON.stringify(out).length <= 44_000) return out;
+
+      // 1. Trim verbose equipped/swap mod lists while preserving names, bases, runes, and alerts.
+      if (out.gear_summary && typeof out.gear_summary === "object" && !Array.isArray(out.gear_summary)) {
+        const gs = { ...(out.gear_summary as Record<string, unknown>) };
+        if (Array.isArray(gs.weapon_swap_items)) {
+          gs.weapon_swap_items = gs.weapon_swap_items.map((w) => {
+            if (!w || typeof w !== "object" || Array.isArray(w)) return w;
+            const item = { ...(w as Record<string, unknown>) };
+            delete item.key_mods;
+            delete item.mods;
+            return item;
+          });
+        }
+        if (Array.isArray(gs.equipped)) {
+          gs.equipped = gs.equipped.map((e) => {
+            if (!e || typeof e !== "object" || Array.isArray(e)) return e;
+            const item = { ...(e as Record<string, unknown>) };
+            if (Array.isArray(item.key_mods) && item.key_mods.length > 4) {
+              item.key_mods = item.key_mods.slice(0, 4);
+            }
+            if (Array.isArray(item.mods) && item.mods.length > 4) {
+              item.mods = item.mods.slice(0, 4);
+            }
+            return item;
+          });
+        }
+        out.gear_summary = gs;
+      }
+      if (JSON.stringify(out).length <= 44_000) return out;
+
+      // 2. Trim verbose tree_summary lists (keep empty socket landmarks and counts).
+      if (out.tree_summary && typeof out.tree_summary === "object" && !Array.isArray(out.tree_summary)) {
+        const ts = { ...(out.tree_summary as Record<string, unknown>) };
+        if (Array.isArray(ts.jewel_sockets)) {
+          ts.jewel_sockets = ts.jewel_sockets.map((s) => {
+            if (!s || typeof s !== "object" || Array.isArray(s)) return s;
+            const sock = { ...(s as Record<string, unknown>) };
+            if (sock.occupied === true) delete sock.nearby_notables;
+            return sock;
+          });
+        }
+        if (Array.isArray(ts.notables) && ts.notables.length > 20) {
+          ts.notables_omitted = ts.notables.length - 20;
+          ts.notables = ts.notables.slice(0, 20);
+        }
+        out.tree_summary = ts;
+      }
+      if (JSON.stringify(out).length <= 44_000) return out;
+
+      // 3. Compact item_rarity sources if still large.
+      if (out.item_rarity && typeof out.item_rarity === "object" && !Array.isArray(out.item_rarity)) {
+        const ir = { ...(out.item_rarity as Record<string, unknown>) };
+        if (Array.isArray(ir.sources) && ir.sources.length > 4) {
+          ir.sources = ir.sources.slice(0, 4);
+        }
+        out.item_rarity = ir;
+      }
+      if (JSON.stringify(out).length <= 44_000) return out;
+
+      // 4. Trim secondary verbose ledgers (not_counted, build_interactions, slot_constraints) as safeguard.
+      for (const k of ["not_counted", "build_interactions", "slot_constraints", "scaling_profile"] as const) {
+        if (JSON.stringify(out).length <= 44_000) break;
+        const val = out[k];
+        if (Array.isArray(val) && val.length > 4) {
+          out[k] = val.slice(0, 4);
+        } else if (val && typeof val === "object" && !Array.isArray(val)) {
+          const obj = { ...(val as Record<string, unknown>) };
+          for (const [subK, subV] of Object.entries(obj)) {
+            if (Array.isArray(subV) && subV.length > 4) {
+              obj[subK] = subV.slice(0, 4);
+            }
+          }
+          out[k] = obj;
+        }
+      }
+      if (JSON.stringify(out).length > 46_000 && "ui_card" in out) {
+        delete out.ui_card;
+      }
+      return out;
+    }
+
     default:
       return data;
   }
@@ -1790,6 +1915,101 @@ function maybeWriteSvgFile(svg: string, outPathRaw: unknown, allowLocalFiles: bo
       svg_write_skipped: `Failed to write svg_out_path: ${err instanceof Error ? err.message : String(err)}; returning inline svg only.`,
     };
   }
+}
+
+function collectAllocatedNodeIdsFromBuild(parsed: ParsedPobBuild | null): number[] {
+  if (!parsed) return [];
+  return Array.from(
+    new Set([
+      ...parsed.passiveNodeIds,
+      ...(parsed.weaponSet1NodeIds ?? []),
+      ...(parsed.weaponSet2NodeIds ?? []),
+      ...(parsed.weaponSet3NodeIds ?? []),
+    ]),
+  );
+}
+
+function buildJewelSocketSvgOptions(
+  parsed: ParsedPobBuild | null,
+  focusSocketIds?: number[],
+  explicitRadii?: Map<number, number>,
+): PassiveTreeJewelSocketOption[] {
+  const byId = new Map<number, PassiveTreeJewelSocketOption>();
+  if (parsed?.jewels) {
+    for (const j of parsed.jewels) {
+      if (!Number.isInteger(j.nodeId) || j.nodeId <= 0) continue;
+      const radiusInfo = detectRadiusJewel(j);
+      byId.set(j.nodeId, {
+        id: j.nodeId,
+        label: j.name || j.base || `Socket #${j.nodeId}`,
+        ...(radiusInfo ? { radius: radiusInfo.radius_units } : {}),
+      });
+    }
+  }
+  if (focusSocketIds && focusSocketIds.length > 0) {
+    const focused: PassiveTreeJewelSocketOption[] = [];
+    for (const id of focusSocketIds) {
+      if (!Number.isInteger(id) || id <= 0) continue;
+      const existing = byId.get(id);
+      const overrideRadius = explicitRadii?.get(id);
+      focused.push({
+        id,
+        label: existing?.label ?? `Socket #${id}`,
+        ...(overrideRadius !== undefined
+          ? { radius: overrideRadius }
+          : existing?.radius !== undefined
+            ? { radius: existing.radius }
+            : {}),
+      });
+    }
+    return focused;
+  }
+  if (explicitRadii) {
+    for (const [id, radius] of explicitRadii.entries()) {
+      const existing = byId.get(id);
+      byId.set(id, {
+        id,
+        label: existing?.label ?? `Socket #${id}`,
+        radius,
+      });
+    }
+  }
+  return Array.from(byId.values());
+}
+
+function renderPassiveTreeSvgFields(params: {
+  title: string;
+  subtitle?: string;
+  className?: string;
+  ascendancy?: string;
+  allocatedIds: number[];
+  highlightPathIds?: number[];
+  jewelSockets?: PassiveTreeJewelSocketOption[];
+  svgMode?: unknown;
+  outPathRaw?: unknown;
+  allowLocalFiles: boolean;
+  dataPath?: string;
+}): SvgOutputFields {
+  const svgRaw =
+    params.svgMode === "overview"
+      ? renderPassiveTreeOverviewSvg({
+          title: params.title,
+          subtitle: params.subtitle,
+          className: params.className,
+          ascendancy: params.ascendancy,
+          allocatedIds: params.allocatedIds,
+          highlightPathIds: params.highlightPathIds,
+          dataPath: params.dataPath,
+        })
+      : renderPassiveTreeClusterSvg({
+          title: params.title,
+          subtitle: params.subtitle,
+          allocatedIds: params.allocatedIds,
+          highlightPathIds: params.highlightPathIds,
+          jewelSockets: params.jewelSockets,
+          dataPath: params.dataPath,
+        });
+  return maybeWriteSvgFile(svgRaw, params.outPathRaw, params.allowLocalFiles);
 }
 
 function buildItemTooltipSvgOptionsFromParsed(
@@ -1941,6 +2161,45 @@ function getAutoHydratedProfile(): PlayerMemoryProfile | undefined {
   return loadPlayerMemory().profile;
 }
 
+function getAutoLoadedBuildConstraints(): BuildConstraints | null {
+  if (process.env.VITEST && !process.env.EXILE_MCP_MEMORY_PATH?.trim()) {
+    return null;
+  }
+  return loadBuildConstraints();
+}
+
+const CONSTRAINTS_PAYLOAD_SAFE_BYTES = 47_500;
+
+function attachConstraintsSafe(
+  payload: Record<string, unknown>,
+  activeConstraints: BuildConstraints | null,
+  appliedConstraints: string[] = [],
+): Record<string, unknown> {
+  if (!activeConstraints && appliedConstraints.length === 0) return payload;
+  const candidate: Record<string, unknown> = {
+    ...payload,
+    ...(activeConstraints ? { active_constraints: activeConstraints } : {}),
+    ...(appliedConstraints.length > 0 ? { applied_constraints: appliedConstraints } : {}),
+  };
+  try {
+    if (JSON.stringify(candidate).length < CONSTRAINTS_PAYLOAD_SAFE_BYTES) {
+      return candidate;
+    }
+    if (appliedConstraints.length > 0) {
+      const compactCandidate: Record<string, unknown> = {
+        ...payload,
+        applied_constraints: appliedConstraints,
+      };
+      if (JSON.stringify(compactCandidate).length < CONSTRAINTS_PAYLOAD_SAFE_BYTES) {
+        return compactCandidate;
+      }
+    }
+  } catch {
+    // Never break tool output if serialization fails.
+  }
+  return payload;
+}
+
 export function mergeToolGroupedArgs(name: string, args: Record<string, unknown>): Record<string, unknown> {
   let merged = args;
   const groupKeys = TOOL_GROUP_KEYS[name];
@@ -2061,8 +2320,28 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           break;
         case "exile-mcp://memory/context":
           mimeType = "text/plain";
-          text = renderPlayerMemoryContext(loadPlayerMemory());
+          text = renderPlayerMemoryContext(loadPlayerMemory(), loadBuildConstraints());
           break;
+        case "exile-mcp://overlay/tablet-tab": {
+          const snapshot = readTabletTabSnapshot();
+          const config = readTabletTabConfig();
+          text = JSON.stringify({
+            available: Boolean(snapshot),
+            snapshotPath: resolveTabletSnapshotPath(),
+            config: {
+              source: config.source,
+              league: config.league,
+              accountName: config.accountName || null,
+              tabName: config.tabName,
+              isQuad: config.isQuad,
+            },
+            snapshot,
+            hint: snapshot
+              ? "Use snapshot.tablets and snapshot.reforgeGroups to advise on which tablets to sell, alch, aug, regal, exalt, or 3-to-1 at the Forgemaster's Bench."
+              : "No tablet tab snapshot captured yet. Configure your public unpriced stash tab (AccountName#1234 + tab name) in the exile-mcp overlay and click Refresh Tab (POST /api/stash/tablets/refresh).",
+          });
+          break;
+        }
         case TOOL_GUIDE_RESOURCE_URI:
           text = JSON.stringify(buildToolGuideResource(EXILE_MCP_TOOLS));
           break;
@@ -2391,6 +2670,39 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
         return response;
       };
       try {
+        const zodSchema = TOOL_ZOD_SCHEMAS.get(name);
+        if (zodSchema) {
+          const parsed = zodSchema.safeParse(args ?? {});
+          if (!parsed.success) {
+            const issueLines = parsed.error.issues.map((issue) => {
+              const path = issue.path.length > 0 ? issue.path.join(".") : "(root)";
+              return `${path}: ${issue.message}`;
+            });
+            const msg = `Invalid arguments for ${name}: ${issueLines.join("; ")}`;
+            return finish(
+              {
+                jsonrpc: "2.0",
+                id,
+                result: {
+                  isError: true,
+                  content: [{ type: "text", text: `${msg}\n\n${FEEDBACK_HINT}` }],
+                  structuredContent: {
+                    error: "invalid_arguments",
+                    tool: name,
+                    message: msg,
+                    issues: parsed.error.issues.map((issue) => ({
+                      path: issue.path.join("."),
+                      code: issue.code,
+                      message: issue.message,
+                    })),
+                  },
+                },
+              },
+              false,
+              new Error(msg),
+            );
+          }
+        }
         const result = await (async (): Promise<JsonRpcResponse> => {
         switch (name) {
           case "exile-mcp_status": {
@@ -2405,6 +2717,14 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                   name: "exile-mcp",
                   version: EXILE_MCP_VERSION,
                   license: "MIT",
+                  release_channel: {
+                    current: isNightlyVersion(EXILE_MCP_VERSION) ? "nightly" : "stable",
+                    stable_cadence: "weekly",
+                    nightly_cadence: "daily (05:00 UTC)",
+                    summary: "Weekly stable releases (@latest) · Daily opt-in builds (@nightly, 05:00 UTC)",
+                    switch_to_nightly: "npx -y exile-mcp@nightly",
+                    switch_to_stable: "npx -y exile-mcp@latest",
+                  },
                   patch,
                   data_vintage: getDataVintage(opts.dataPath),
                   mcp_profile: profile,
@@ -3048,11 +3368,12 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               "";
             const pobInput = explicitPob || (allowLocalFiles ? (getAutoHydratedProfile()?.pob_path ?? "") : "");
             const resolved = await resolvePobInput(pobInput);
+            const includeSlotImpact = args.include_slot_impact === true;
             const engineMode = resolveEngine().mode;
             const audit =
               engineMode !== "none"
-                ? await auditPobBuildWithEngine(resolved)
-                : auditPobBuild(parsePobBuild(resolved));
+                ? await auditPobBuildWithEngine(resolved, { include_slot_impact: includeSlotImpact })
+                : auditPobBuild(parsePobBuild(resolved), { include_slot_impact: includeSlotImpact });
             const calculationMethod =
               audit.stats.estimation_method === "pob_engine"
                 ? "pob_engine"
@@ -3095,11 +3416,13 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             const mainSkill = args.main_skill as string | number | undefined;
             const exportCode = args.export_code === true;
             const saveAs = args.save_as;
+            const activeConstraints = getAutoLoadedBuildConstraints();
+            const constraintsArg = activeConstraints ?? undefined;
             let out: Record<string, unknown>;
             if (changes.length || compare?.length || activeWeaponSet !== undefined || mainSkill !== undefined || exportCode || saveAs !== undefined) {
-              out = await runWhatIf(input, changes, { compare, skillDps, activeWeaponSet, mainSkill, exportCode, saveAs, allowLocalFiles });
+              out = await runWhatIf(input, changes, { compare, skillDps, activeWeaponSet, mainSkill, exportCode, saveAs, allowLocalFiles, constraints: constraintsArg });
             } else if (resolveEngine().mode !== "none") {
-              const baseline = await runWhatIf(input, [], { skillDps });
+              const baseline = await runWhatIf(input, [], { skillDps, constraints: constraintsArg });
               out = {
                 ...baseline,
                 warnings: [
@@ -3111,6 +3434,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               const computed = await computeCharacter(input);
               out = compactBaselineWhatIf(computed.character, computed.engine, { skillDps });
             }
+            out = attachConstraintsSafe(out, activeConstraints);
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_pob_tree": {
@@ -3132,14 +3456,47 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 ? args.radius
                 : undefined;
 
+            const wantsSvg = args.render_svg === true || (typeof args.svg_out_path === "string" && args.svg_out_path.trim().length > 0);
+
             if (socketArg !== "") {
               const radiusRes = inspectJewelSocketRadius({ socket: socketArg, radius: radiusArg });
+              let svgFields: SvgOutputFields | undefined;
+              if (wantsSvg) {
+                const parsedForSvg = rawCode ? parsePobBuild(await resolvePobInput(rawCode)) : null;
+                const targetSockets =
+                  radiusRes.socket.name === "all"
+                    ? (radiusRes.sockets ?? []).map((s) => s.socket.id)
+                    : [radiusRes.socket.id];
+                const radiiMap = new Map<number, number>(
+                  targetSockets.map((sid) => [sid, radiusRes.radius_units]),
+                );
+                const jewelSockets = buildJewelSocketSvgOptions(parsedForSvg, targetSockets, radiiMap);
+                const allocatedIds = parsedForSvg
+                  ? collectAllocatedNodeIdsFromBuild(parsedForSvg)
+                  : targetSockets;
+                svgFields = renderPassiveTreeSvgFields({
+                  title:
+                    radiusRes.socket.name === "all"
+                      ? `Jewel Sockets (${radiusRes.radius})`
+                      : `Jewel Socket #${radiusRes.socket.id} (${radiusRes.radius})`,
+                  subtitle: `${radiusRes.counts.notables} notables · ${radiusRes.counts.small} small passives in ${radiusRes.radius_units}u radius`,
+                  className: parsedForSvg?.className || undefined,
+                  ascendancy: parsedForSvg?.ascendancy || undefined,
+                  allocatedIds,
+                  jewelSockets,
+                  svgMode: args.svg_mode,
+                  outPathRaw: args.svg_out_path,
+                  allowLocalFiles,
+                  dataPath: opts.dataPath,
+                });
+              }
               return {
                 jsonrpc: "2.0",
                 id,
                 result: textResult(
                   {
                     ...radiusRes,
+                    ...(svgFields ?? {}),
                     summary:
                       radiusRes.socket.name === "all"
                         ? `Inspected ${radiusRes.sockets?.length ?? 0} jewel sockets (${radiusRes.radius}, ${radiusRes.radius_units} units): ${radiusRes.counts.keystones} keystones, ${radiusRes.counts.notables} notables, ${radiusRes.counts.small} small nodes in radius.`
@@ -3152,12 +3509,13 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
 
             if (targetsArg.length > 0) {
               let allocated: number[] | undefined;
+              let parsedForSteiner: ParsedPobBuild | null = null;
               let effectiveFrom = fromArg;
               if (rawCode) {
-                const parsed = parsePobBuild(await resolvePobInput(rawCode));
-                allocated = parsed.passiveNodeIds;
+                parsedForSteiner = parsePobBuild(await resolvePobInput(rawCode));
+                allocated = parsedForSteiner.passiveNodeIds;
                 if (!effectiveFrom) {
-                  effectiveFrom = parsed.className || (allocated[0] ? String(allocated[0]) : "");
+                  effectiveFrom = parsedForSteiner.className || (allocated[0] ? String(allocated[0]) : "");
                 }
               }
               if (!effectiveFrom) {
@@ -3170,12 +3528,29 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 targets: targetsArg,
                 allocated,
               });
+              const steinerPathIds = steinerRes.path.map((n) => n.id);
+              const svgFields = wantsSvg
+                ? renderPassiveTreeSvgFields({
+                    title: `Path to ${steinerRes.targets.map((t) => t.name).join(", ")}`,
+                    subtitle: `${steinerRes.point_count} added points (${steinerRes.total_nodes} total nodes)`,
+                    className: parsedForSteiner?.className || undefined,
+                    ascendancy: parsedForSteiner?.ascendancy || undefined,
+                    allocatedIds: parsedForSteiner ? collectAllocatedNodeIdsFromBuild(parsedForSteiner) : steinerPathIds,
+                    highlightPathIds: steinerPathIds,
+                    jewelSockets: buildJewelSocketSvgOptions(parsedForSteiner),
+                    svgMode: args.svg_mode,
+                    outPathRaw: args.svg_out_path,
+                    allowLocalFiles,
+                    dataPath: opts.dataPath,
+                  })
+                : undefined;
               return {
                 jsonrpc: "2.0",
                 id,
                 result: textResult(
                   {
                     ...steinerRes,
+                    ...(svgFields ?? {}),
                     summary: `Multi-target path from ${steinerRes.from.name} to ${steinerRes.targets.map((t) => t.name).join(", ")}: ${steinerRes.point_count} added passive points (${steinerRes.total_nodes} total nodes).`,
                   },
                   patch,
@@ -3190,12 +3565,30 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 allocated: parsed.passiveNodeIds,
                 to: target,
               });
+              const svgFields = wantsSvg
+                ? renderPassiveTreeSvgFields({
+                    title: `Branch to ${branchRes.to.name}`,
+                    subtitle: branchRes.already_allocated
+                      ? "Already allocated"
+                      : `${branchRes.added_points} passive points from ${branchRes.branch_from.name}`,
+                    className: parsed.className || undefined,
+                    ascendancy: parsed.ascendancy || undefined,
+                    allocatedIds: collectAllocatedNodeIdsFromBuild(parsed),
+                    highlightPathIds: branchRes.path.map((n) => n.id),
+                    jewelSockets: buildJewelSocketSvgOptions(parsed),
+                    svgMode: args.svg_mode,
+                    outPathRaw: args.svg_out_path,
+                    allowLocalFiles,
+                    dataPath: opts.dataPath,
+                  })
+                : undefined;
               return {
                 jsonrpc: "2.0",
                 id,
                 result: textResult(
                   {
                     ...branchRes,
+                    ...(svgFields ?? {}),
                     summary: branchRes.already_allocated
                       ? `${branchRes.to.name} (${branchRes.to.id}) is already allocated in this build.`
                       : `Branch from ${branchRes.branch_from.name} (${branchRes.branch_from.id}) to ${branchRes.to.name} (${branchRes.to.id}): ${branchRes.added_points} passive points.`,
@@ -3207,12 +3600,26 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
 
             if (!rawCode && fromArg && toArg) {
               const pathRes = findShortestPassivePath({ from: fromArg, to: toArg });
+              const shortPathIds = pathRes.path.map((n) => n.id);
+              const svgFields = wantsSvg
+                ? renderPassiveTreeSvgFields({
+                    title: `Path: ${pathRes.from.name} → ${pathRes.to.name}`,
+                    subtitle: `${pathRes.point_count} passive points (${pathRes.hop_count} hops)`,
+                    allocatedIds: shortPathIds,
+                    highlightPathIds: shortPathIds,
+                    svgMode: args.svg_mode,
+                    outPathRaw: args.svg_out_path,
+                    allowLocalFiles,
+                    dataPath: opts.dataPath,
+                  })
+                : undefined;
               return {
                 jsonrpc: "2.0",
                 id,
                 result: textResult(
                   {
                     ...pathRes,
+                    ...(svgFields ?? {}),
                     hops: pathRes.hop_count,
                     summary: `Shortest path from ${pathRes.from.name} to ${pathRes.to.name}: ${pathRes.point_count} passive points (${pathRes.hop_count} hops).`,
                   },
@@ -3226,10 +3633,34 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               );
             }
             const resolved = await resolvePobInput(rawCode);
+            const parsedTreeBuild = parsePobBuild(resolved);
+            const analysis = analyzePobTree(parsedTreeBuild);
+            const specComparison = args.compare_specs === true ? compareTreeSpecs(resolved, { dataPath: opts.dataPath }) : undefined;
+            const svgFields = wantsSvg
+              ? renderPassiveTreeSvgFields({
+                  title: `${parsedTreeBuild.ascendancy || parsedTreeBuild.className || "Build"} Passive Tree`,
+                  subtitle: `${analysis.regular_points_spent} passives · ${analysis.jewel_sockets.length} jewel sockets`,
+                  className: parsedTreeBuild.className || undefined,
+                  ascendancy: parsedTreeBuild.ascendancy || undefined,
+                  allocatedIds: collectAllocatedNodeIdsFromBuild(parsedTreeBuild),
+                  jewelSockets: buildJewelSocketSvgOptions(parsedTreeBuild),
+                  svgMode: args.svg_mode ?? "overview",
+                  outPathRaw: args.svg_out_path,
+                  allowLocalFiles,
+                  dataPath: opts.dataPath,
+                })
+              : undefined;
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(analyzePobTree(parsePobBuild(resolved)), patch),
+              result: textResult(
+                {
+                  ...analysis,
+                  ...(specComparison ? { spec_comparison: specComparison } : {}),
+                  ...(svgFields ?? {}),
+                },
+                patch,
+              ),
             };
           }
           case "poe2_pob_spirit": {
@@ -3306,7 +3737,12 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               code_or_xml: resolvedTree,
               max_distance: typeof args.max_distance === "number" ? args.max_distance : undefined,
               focus: typeof args.focus === "string" ? (args.focus as "balanced" | "dps" | "ehp" | "jewel") : undefined,
-              weapon_set: wsRaw === 0 || wsRaw === 1 || wsRaw === 2 ? wsRaw : undefined,
+              mode:
+                args.mode === "allocate" || args.mode === "respec" || args.mode === "both"
+                  ? (args.mode as TreeRankingMode)
+                  : undefined,
+              metric: typeof args.metric === "string" ? (args.metric as TreeRankingMetric) : undefined,
+              weapon_set: wsRaw === 0 || wsRaw === 1 || wsRaw === 2 || wsRaw === 3 ? wsRaw : undefined,
               limit: typeof args.limit === "number" ? args.limit : undefined,
               main_skill: typeof args.main_skill === "string" || typeof args.main_skill === "number" ? args.main_skill : undefined,
               config:
@@ -3327,6 +3763,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                       ...parsedBuild.passiveNodeIds,
                       ...(parsedBuild.weaponSet1NodeIds ?? []),
                       ...(parsedBuild.weaponSet2NodeIds ?? []),
+                      ...(parsedBuild.weaponSet3NodeIds ?? []),
                     ]),
                   )
                 : [];
@@ -3470,14 +3907,38 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_pob_compare": {
+            const pickSide = (...keys: string[]): string => {
+              for (const k of keys) {
+                const v = args[k];
+                if (typeof v === "string" && v.trim()) return v;
+              }
+              return "";
+            };
             const [resolvedA, resolvedB] = await Promise.all([
-              resolvePobInput(String(args.code_a ?? "")),
-              resolvePobInput(String(args.code_b ?? "")),
+              resolvePobInput(
+                pickSide("code_a", "code_or_xml_a", "pob_a", "build_a", "file_a", "path_a", "xml_a"),
+              ),
+              resolvePobInput(
+                pickSide("code_b", "code_or_xml_b", "pob_b", "build_b", "file_b", "path_b", "xml_b"),
+              ),
             ]);
+            const rankSwaps = args.rank_swaps === true;
+            const goal =
+              args.goal === "dps" || args.goal === "ehp" || args.goal === "life" || args.goal === "balanced"
+                ? (args.goal as PobCompareGoal)
+                : undefined;
+            const maxSwaps = typeof args.max_swaps === "number" ? args.max_swaps : undefined;
+            const result = rankSwaps
+              ? await comparePobBuildsWithEngine(resolvedA, resolvedB, {
+                  rank_swaps: true,
+                  goal,
+                  max_swaps: maxSwaps,
+                })
+              : comparePobBuilds(parsePobBuild(resolvedA), parsePobBuild(resolvedB));
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(comparePobBuilds(parsePobBuild(resolvedA), parsePobBuild(resolvedB)), patch),
+              result: textResult(result, patch),
             };
           }
           case "poe2_boss_ev":
@@ -3674,17 +4135,64 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
-          case "poe2_trade_url":
+          case "poe2_trade_url": {
+            const effectiveLeague = resolveEffectiveDefaultLeague(args.league);
+            const activeConstraints = getAutoLoadedBuildConstraints();
+            if (args.timeless_seeds && typeof args.timeless_seeds === "object" && !Array.isArray(args.timeless_seeds)) {
+              const ts = args.timeless_seeds as Partial<TimelessSeedBatchParams>;
+              if (
+                (ts.jewel === "heroic_tragedy" || ts.jewel === "undying_hate") &&
+                typeof ts.leader === "string" &&
+                Array.isArray(ts.seeds) &&
+                ts.seeds.length > 0
+              ) {
+                const chunked = buildTimelessSeedTradeUrls(
+                  {
+                    jewel: ts.jewel,
+                    leader: ts.leader,
+                    seeds: ts.seeds.map(Number),
+                    league: typeof args.league === "string" ? args.league : ts.league,
+                    chunk_size: typeof ts.chunk_size === "number" ? ts.chunk_size : undefined,
+                  },
+                  effectiveLeague,
+                );
+                return {
+                  jsonrpc: "2.0",
+                  id,
+                  result: textResult(
+                    attachConstraintsSafe(chunked as unknown as Record<string, unknown>, activeConstraints),
+                    patch,
+                  ),
+                };
+              }
+            }
+            const mergedTradeArgs = mergeTradeMapFiltersArg(args);
+            const { params: constrainedTradeArgs, applied_constraints } = applyConstraintsToTradeParams(
+              mergedTradeArgs,
+              activeConstraints,
+            );
+            const urlOut = buildTrade2SearchUrl(constrainedTradeArgs, effectiveLeague);
             return {
               jsonrpc: "2.0",
               id,
               result: textResult(
-                buildTrade2SearchUrl(mergeTradeMapFiltersArg(args), resolveEffectiveDefaultLeague(args.league)),
+                attachConstraintsSafe(
+                  urlOut as unknown as Record<string, unknown>,
+                  activeConstraints,
+                  applied_constraints,
+                ),
                 patch,
               ),
             };
+          }
           case "poe2_trade_search": {
-            const searchArgs = mergeTradeMapFiltersArg(args) as Trade2LiveSearchParams;
+            const activeConstraints = getAutoLoadedBuildConstraints();
+            const mergedSearchArgs = mergeTradeMapFiltersArg(args);
+            const { params: constrainedSearchArgs, applied_constraints } = applyConstraintsToTradeParams(
+              mergedSearchArgs,
+              activeConstraints,
+            );
+            const searchArgs = constrainedSearchArgs as Trade2LiveSearchParams;
             const out = await searchTrade2(
               // Zero-result recovery ladder is on by default for this tool; callers opt out with false.
               { ...searchArgs, zero_result_recovery: searchArgs.zero_result_recovery !== false },
@@ -3694,7 +4202,18 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 userAgent: EXILE_MCP_USER_AGENT,
               },
             );
-            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(
+                attachConstraintsSafe(
+                  out as unknown as Record<string, unknown>,
+                  activeConstraints,
+                  applied_constraints,
+                ),
+                patch,
+              ),
+            };
           }
           case "poe2_trade_bases": {
             const out = await findCraftingBases(
@@ -3847,7 +4366,41 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               code_or_xml: rawInput,
               league: typeof args.league === "string" ? args.league : defaultLeague,
             });
-            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+            const wantsSvg = args.render_svg === true || (typeof args.svg_out_path === "string" && args.svg_out_path.trim().length > 0);
+            let svgFields: SvgOutputFields | undefined;
+            if (wantsSvg && rawInput) {
+              const parsedBuild = parsePobBuild(rawInput);
+              const focusIds =
+                typeof args.target_node_id === "number" && Number.isInteger(args.target_node_id) && args.target_node_id > 0
+                  ? [args.target_node_id]
+                  : undefined;
+              const jewelSockets = buildJewelSocketSvgOptions(parsedBuild, focusIds);
+              const buildLabel = parsedBuild.ascendancy || parsedBuild.className || "Build";
+              svgFields = renderPassiveTreeSvgFields({
+                title: focusIds
+                  ? `${buildLabel} — Jewel Socket #${focusIds[0]}`
+                  : `${buildLabel} — Jewel Sockets`,
+                subtitle: jewelSockets.length > 0
+                  ? jewelSockets.map((js) => js.label || `#${js.id}`).slice(0, 4).join(" · ")
+                  : "Passive tree jewel sockets",
+                className: parsedBuild.className || undefined,
+                ascendancy: parsedBuild.ascendancy || undefined,
+                allocatedIds: collectAllocatedNodeIdsFromBuild(parsedBuild),
+                jewelSockets,
+                svgMode: args.svg_mode ?? (focusIds ? "cluster" : "overview"),
+                outPathRaw: args.svg_out_path,
+                allowLocalFiles,
+                dataPath: opts.dataPath,
+              });
+            }
+            const visualHint =
+              !wantsSvg && rawInput
+                ? {
+                    visual_hint:
+                      "Pass render_svg: true (and svg_out_path) to render a passive tree diagram showing exact jewel socket positions and radius rings.",
+                  }
+                : {};
+            return { jsonrpc: "2.0", id, result: textResult({ ...out, ...visualHint, ...(svgFields ?? {}) }, patch) };
           }
           case "poe2_trade_upgrade": {
             const rawInput = String(args.code_or_xml ?? args.code_or_url ?? args.pob_code ?? args.pob_file ?? "");

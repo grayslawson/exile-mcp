@@ -13,6 +13,13 @@ export interface PobSkillGroup {
   gems: Array<{ name: string; level: number; quality: number; enabled: boolean; isSupport: boolean }>;
 }
 
+export interface PobRemovedSkillGroup {
+  label: string;
+  slot?: string;
+  source?: string;
+  gems: string[];
+}
+
 /** Base active skill gem slots in PoE2 before Unset Ring implicit bonuses. */
 export const POE2_BASE_SKILL_SLOTS = 9;
 
@@ -167,6 +174,8 @@ export interface ParsedPobBuild {
   /** Set when quest rewards are unticked in the file: what `stats` assumes about them. */
   questRewardNote?: string;
   skillGroups: PobSkillGroup[];
+  /** Stale `<Skill removed="true">` ghost groups present in the active SkillSet XML (omitted from `skillGroups`). */
+  removedSkillGroups?: PobRemovedSkillGroup[];
   passiveNodeIds: number[];
   /** Node IDs allocated exclusively for Weapon Set 1 (<WeaponSet1 nodes="..."/>). */
   weaponSet1NodeIds?: number[];
@@ -326,7 +335,8 @@ export function encodeXmlToPobCode(xml: string): string {
     .replace(/\//g, "_");
 }
 
-function decodeXmlEntities(s: string): string {
+/** Decodes common XML character entities (`&apos;`, `&#39;`, `&quot;`, `&lt;`, `&gt;`, `&amp;`). */
+export function decodeXmlEntities(s: string): string {
   return s
     .replace(/&apos;|&#39;/gi, "'")
     .replace(/&quot;/gi, '"')
@@ -335,9 +345,17 @@ function decodeXmlEntities(s: string): string {
     .replace(/&amp;/gi, "&");
 }
 
-function xmlAttr(tag: string, name: string): string | null {
-  const m = tag.match(new RegExp(`\\b${name}="([^"]*)"`, "i"));
-  return m ? decodeXmlEntities(m[1]!) : null;
+/** Strips XML comments and `<Notes>...</Notes>` blocks before regex tag scanning. */
+export function stripXmlCommentsAndNotes(xml: string): string {
+  return xml
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<Notes\b(?![^>]*\/>)[^>]*>[\s\S]*?<\/Notes>/gi, "");
+}
+
+/** Extracts and entity-decodes an XML attribute value (double- or single-quoted). */
+export function xmlAttr(tag: string, name: string): string | null {
+  const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i"));
+  return m ? decodeXmlEntities(m[1] ?? m[2] ?? "") : null;
 }
 
 /** Returns the first finite stat value for any of `keys` (including 0 or negative resistances). */
@@ -660,9 +678,7 @@ function parseSkillWeaponSets(attrs: string): { weaponSets?: Array<1 | 2 | 3>; s
  * Parses a Path of Building 2 export code (base64+zlib) or raw XML into a structured build object.
  */
 export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: boolean } = {}): ParsedPobBuild {
-  const xml = escapeQuotedGtInXmlTags(decodePobCodeToXml(codeOrXml))
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<Notes\b(?![^>]*\/>)[^>]*>[\s\S]*?<\/Notes>/gi, "");
+  const xml = stripXmlCommentsAndNotes(escapeQuotedGtInXmlTags(decodePobCodeToXml(codeOrXml)));
   const buildTag = xml.match(/<Build\b[^>]*>/i)?.[0] ?? "";
   const className = xmlAttr(buildTag, "className") ?? "Unknown";
   const ascendancy = xmlAttr(buildTag, "ascendClassName") ?? "None";
@@ -723,13 +739,31 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
     : xml;
 
   const skillGroups: PobSkillGroup[] = [];
+  const removedSkillGroups: PobRemovedSkillGroup[] = [];
   let mainSkill: string | null = null;
   let mainSkillGroup: number | null = null;
   let socketIndex = 0;
   for (const sm of skillSource.matchAll(/<Skill\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Skill>)/gi)) {
     socketIndex++;
     const attrs = sm[1] ?? "";
-    if (xmlAttr(attrs, "removed") === "true") continue;
+    if (xmlAttr(attrs, "removed") === "true") {
+      const removedLabel = xmlAttr(attrs, "label") ?? "";
+      const removedSlot = xmlAttr(attrs, "slot") ?? undefined;
+      const removedSource = xmlAttr(attrs, "source") ?? undefined;
+      const removedGems: string[] = [];
+      for (const gm of (sm[2] ?? "").matchAll(/<Gem\b([^>]*)\/?>/gi)) {
+        const ga = gm[1] ?? "";
+        const name = xmlAttr(ga, "nameSpec") ?? xmlAttr(ga, "skillId") ?? "";
+        if (name) removedGems.push(name);
+      }
+      removedSkillGroups.push({
+        label: removedLabel || removedGems[0] || removedSource || removedSlot || "Removed Skill",
+        ...(removedSlot ? { slot: removedSlot } : {}),
+        ...(removedSource ? { source: removedSource } : {}),
+        gems: removedGems,
+      });
+      continue;
+    }
     const body = sm[2] ?? "";
     const enabled = xmlAttr(attrs, "enabled") !== "false";
     const label = xmlAttr(attrs, "label") ?? "";
@@ -970,6 +1004,7 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
     useSecondWeaponSet,
     activeWeaponSet,
     skillGroups,
+    ...(removedSkillGroups.length > 0 ? { removedSkillGroups } : {}),
     passiveNodeIds,
     ...(weaponSet1NodeIds.length > 0 ? { weaponSet1NodeIds: [...new Set(weaponSet1NodeIds)] } : {}),
     ...(weaponSet2NodeIds.length > 0 ? { weaponSet2NodeIds: [...new Set(weaponSet2NodeIds)] } : {}),

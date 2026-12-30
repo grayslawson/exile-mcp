@@ -10,7 +10,7 @@
 
 **[正则编译 `/regex/`](https://exilemcp.com/regex/)** · **[1.0 目录查询 `/check/`](https://exilemcp.com/check/)** · **[工艺规划 `/craft/`](https://exilemcp.com/craft/)** · **[征服者战争 `/war/`](https://exilemcp.com/war/)**
 
-**`exile-mcp`** 是一个独立开源（**MIT 协议**）的 **《流放之路 2》（Path of Exile 2 `1.0.1` — *Conquerors of Wraeclast / 瓦尔克拉斯征服者*）** AI 智能引擎，基于 **TypeScript + Node.js >=24** 构建，**0 运行时 npm 依赖**，原生支持 MCP `2026-07-28`（`structuredContent`、无状态 Streamable HTTP、交互式 MCP Apps HTML 卡片与表单引导）。
+**`exile-mcp`** 是一个独立开源（**MIT 协议**）的 **《流放之路 2》（Path of Exile 2 `1.0.1` — *Conquerors of Wraeclast / 瓦尔克拉斯征服者*）** AI 智能引擎，基于 **TypeScript + Node.js >=24** 构建，**轻量级纯 JS 依赖（无原生插件）**，原生支持 MCP `2026-07-28`（`structuredContent`、无状态 Streamable HTTP、交互式 MCP Apps HTML 卡片与表单引导）。
 
 > **运行方式：** `exile-mcp` **绝不**读取游戏内存、**绝不**注入游戏覆盖层，也**绝不**自动化任何按键或鼠标操作。所有能力均严格基于离线数学求解、你手动 `Ctrl+C` 复制粘贴的装备文本、本地无头 PoB2 计算，以及只读的公开接口（Trade2 / `poe.ninja` / `poe2scout` / YouTube RSS / Reddit）。
 >
@@ -73,7 +73,7 @@ npm run build && npm run build:mcpb
 | 模式 | 启动方式 | 暴露工具数 | 说明 |
 | --- | --- | --- | --- |
 | **`core`（默认）** | `exile-mcp` 或 `exile-mcp mcp` | **10 个核心工具** | 包含 `exile-mcp_status`、`poe2_search_knowledge`、`poe2_craft_next`、`poe2_craft_plan`、`poe2_craft_coach`、`poe2_pob_audit`、`poe2_price_item`、`poe2_trade_search`、`poe2_memory`，以及 **`poe2_module` 动态调度器** |
-| **`full`（完整）** | `exile-mcp --profile=full` 或 `exile-mcp mcp --profile=full` | **全部 68 个工具** | 直接展开全量 68 个 MCP 工具、13 个资源与 6 个引导提示词 |
+| **`full`（完整）** | `exile-mcp --profile=full` 或 `exile-mcp mcp --profile=full` | **全部 68 个工具** | 直接展开全量 68 个 MCP 工具、14 个资源与 6 个引导提示词 |
 
 在默认的 `core` 模式下，AI 可以通过 **`poe2_module`** 按 8 大模块（`knowledge`、`crafting`、`pob`、`trade`、`economy`、`filter`、`meta`、`memory`）按需列出并调用剩余工具，兼顾低 token 消耗与完整能力。
 
@@ -95,7 +95,7 @@ npm run build && npm run build:mcpb
 | --- | --- | --- |
 | 通用 4 维度基准（`npm run bench:universal`） | **113/113 (100.0%)** · Perf Grade A **7/7** | 知识 `35/35`、系统 `25/25`、合成与蜕变 `53/53`、`0` OOS；热态 `p50/p95` **`1.28 / 4.61 ms`**、10 并发 stdio **`1,177 RPS`**、冷启动 **`157 ms`** (`core`) / **`127 ms`** (`full`)、`100%` Glama A（68 工具） |
 | 65 题玩家真实问题基准（`fixture` 模式） | **65/65 (100.0%)** | 核心 `50/50`、前沿 `15/15`、`0` 已知缺口；`answer 42/42`、`caveat 11/11`、`provisional 4/4`、`refuse 8/8`；**`~864`** est. tok/回答（**-45.8%**），RSS **`53.58 MB`**（[快照](benchmarks/results/2026-12-28-player-bench.json)） |
-| 匿名 7 工具实测对比（20 题，PoE 2 `1.0.1`） | **`exile-mcp` 20/20 (100.0%)** | **`5 ms`** 热态中位 · **`1.7k core / 11.0k full`** est. tok · **`132 ms`** 冷启动（`full`）· `0` 运行时 npm 依赖 · MIT |
+| 匿名 7 工具实测对比（20 题，PoE 2 `1.0.1`） | **`exile-mcp` 20/20 (100.0%)** | **`5 ms`** 热态中位 · **`1.7k core / 11.0k full`** est. tok · **`132 ms`** 冷启动（`full`）· 轻量级纯 JS 依赖 · MIT |
 | 离线定价回测（16 样本） | **100%** 区间重叠 · Spearman **0.979** · **14.6%** MdAPE | 确定性离线回测（[`offline-evals.json`](benchmarks/results/offline-evals.json)，非实盘市场可得性） |
 
 复现命令：

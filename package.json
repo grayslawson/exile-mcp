@@ -1,8 +1,8 @@
 {
   "name": "exile-mcp",
   "mcpName": "io.github.grayslawson/exile-mcp",
-  "version": "1.0.0",
-  "description": "MIT Path of Exile 2 (1.0.1) MCP server & CLI: crafting calculator, live Trade2 price checker, 0-FP waystone regex, loot filter healer, PoB2 LuaJIT math & GeForce NOW overlay.",
+  "version": "1.1.0",
+  "description": "MIT Path of Exile 2 (1.0.1) MCP server & CLI: crafting calculator, Timeless Jewel solver, live Trade2 price checker, 0-FP waystone regex, loot filter healer, PoB2 LuaJIT math & overlay.",
   "license": "MIT",
   "author": "Grayswandir",
   "homepage": "https://exilemcp.com",
@@ -69,7 +69,11 @@
     "skills",
     "commands",
     "agents",
+    "apps/overlay/index.html",
+    "apps/overlay/tablet-grid.html",
     "assets",
+    "!assets/demo-*.gif",
+    "!assets/demo-*.mp4",
     "docs",
     "examples",
     ".claude-plugin",
@@ -115,8 +119,12 @@
     "telemetry:dashboard": "node deploy/telemetry/dashboard/server.mjs"
   },
   "devDependencies": {
+    "@types/node": "^26",
     "typescript": "7.1.2",
-    "vitest": "5.1.2",
-    "@types/node": "^26"
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "re2js": "^2.13.1",
+    "zod": "^4.6.7"
   }
 }

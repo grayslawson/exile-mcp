@@ -3,15 +3,14 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { renameSyncWithRetry, writeFileAtomicSync } from "../fs/atomicWrite.js";
 import { fetchPoe2ScoutPrices } from "../meta/fetchers.js";
 import { DEFAULT_POE2_LEAGUE } from "../trade/url.js";
 import { closeGamedataDb, getUserCacheGamedataDbPath } from "./gamedataDb.js";
@@ -134,18 +133,6 @@ function findMatchingDataFiles(dataDir: string, prefix: string): string[] {
     .filter((f) => f.startsWith(prefix) && (f.endsWith(".json") || f.endsWith(".json.gz")))
     .sort()
     .map((f) => join(dataDir, f));
-}
-
-function writeFileAtomic(targetPath: string, content: string): void {
-  mkdirSync(dirname(targetPath), { recursive: true });
-  const tmpPath = `${targetPath}.tmp.${process.pid}.${Date.now()}`;
-  try {
-    writeFileSync(tmpPath, content, "utf8");
-    renameSync(tmpPath, targetPath);
-  } catch (err) {
-    if (existsSync(tmpPath)) rmSync(tmpPath, { force: true });
-    throw err;
-  }
 }
 
 function countSnapshotItems(snapshot: LiveCatalogSnapshot): number {
@@ -454,7 +441,7 @@ function buildDatabaseAtomic(opts: {
 
     // Release any open read-only handle before replacing the target file (critical on Windows).
     closeGamedataDb();
-    renameSync(tmpPath, opts.outPath);
+    renameSyncWithRetry(tmpPath, opts.outPath);
 
     return { dbSizeBytes, meta };
   } catch (err) {
@@ -565,7 +552,7 @@ export async function runUpdateData(opts: UpdateDataOptions = {}): Promise<Updat
     const fetchedCount = countSnapshotItems(fetched);
     if (fetchedCount >= 400) {
       snapshot = fetched;
-      writeFileAtomic(cachedLiveCatalogPath, `${JSON.stringify(snapshot, null, 2)}\n`);
+      writeFileAtomicSync(cachedLiveCatalogPath, `${JSON.stringify(snapshot, null, 2)}\n`);
       liveCatalogPath = cachedLiveCatalogPath;
       updated = true;
     } else {

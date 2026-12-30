@@ -376,6 +376,11 @@ async function runOverlaySmokeTest(cliEntryPath, installDir, expectedVersion) {
     assert.equal(statusPayload.service, "exile-mcp-overlay");
     assert.equal(statusPayload.version, expectedVersion);
 
+    const uiResponse = await fetch(`${startInfo.url}/`, { signal: AbortSignal.timeout(10_000) });
+    assert.equal(uiResponse.status, 200, `Expected HTTP 200 from ${startInfo.url}/ (overlay UI), got ${uiResponse.status}`);
+    const uiHtml = await uiResponse.text();
+    assert.ok(/<!doctype html|<html/i.test(uiHtml), "GET / did not return overlay HTML");
+
     return {
       url: startInfo.url,
       port: startInfo.port,

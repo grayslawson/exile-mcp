@@ -39,8 +39,9 @@ function monthKey(ev) {
  * Builds an `isExcludedEvent(ev)` predicate for the owner's own traffic:
  *  - `ev.internal === true` (EXILE_MCP_TELEMETRY_INTERNAL=1 clients)
  *  - `ev.installId` equals / starts with an entry of `excludeInstallIds`
- *  - `ev.installId` equals SHA-256(`${rawId}:${YYYY-MM}`) for the event's UTC month, or the raw id itself
- *    (user_feedback events carry the unhashed installId).
+ *  - `ev.installId` equals SHA-256(`${rawId}:${YYYY-MM}`) for the event's UTC month
+ *    (user_feedback events are also hashed via `getMonthlyAnonymousId(rawInstallId)`),
+ *    or the raw id itself for backwards compatibility with any legacy unhashed events.
  */
 export function makeExcludeMatcher({ excludeInstallIds = [], excludeRawIds = [] } = {}) {
   const prefixes = excludeInstallIds.map((s) => String(s).trim().toLowerCase()).filter(Boolean);

@@ -1,3 +1,15 @@
+export interface GuideChecklistItem {
+  label: string;
+  detail: string;
+}
+
+export interface GuideChecklist {
+  title: string;
+  url?: string;
+  urlLabel?: string;
+  items: GuideChecklistItem[];
+}
+
 export interface FarmingGuide {
   slug: string;
   title: string;
@@ -10,6 +22,7 @@ export interface FarmingGuide {
   updated: string;
   highlights: string[];
   tags: string[];
+  checklist?: GuideChecklist;
 }
 
 export const FARMING_GUIDES: FarmingGuide[] = [
@@ -38,6 +51,18 @@ export const FARMING_GUIDES: FarmingGuide[] = [
     updated: '2026-12-26',
     highlights: ['Remnant Priority Matrix', 'Live ROI Calculator', 'Trade Links & Regex'],
     tags: ['expedition', 'logbooks', 'verisium', 'juiced'],
+  },
+  {
+    slug: 'city-expedition',
+    title: 'City Expedition Field Manual (Vaal & Ezomyte)',
+    subtitle: 'UncoveringExile 1.0.1 breakdown: Grand Mirror Deli on Cities, Hilda 3+1 vs Doryani, Surpassing remnant tablets, Gaining Traction ordering, and Farrow Liquid Verisium rerolls.',
+    mechanic: 'Expedition',
+    accent: 'gold',
+    patch: '1.0.1',
+    format: 'Interactive Field Manual',
+    updated: '2026-12-29',
+    highlights: ['Waystone/Tablet Balance Calc', 'Remnant Order Planner', 'Verified 0-FP Regexes'],
+    tags: ['expedition', 'city-expedition', 'vaal-city', 'ezomyte-city', 'grand-mirror', 'hilda', 'doryani', 'uncoveringexile'],
   },
   {
     slug: 'juiced-tablets',
@@ -121,8 +146,31 @@ export const FARMING_GUIDES: FarmingGuide[] = [
     patch: '1.0.1',
     format: 'Interactive Field Manual',
     updated: '2026-12-26',
-    highlights: ['3-Cycle Lich Matrix', 'Ancient Bone Floor EV', 'Grip of Kulemak'],
-    tags: ['kulemak', 'well-of-souls', 'abyss', 'bossing'],
+    highlights: ['3-Cycle Lich Matrix', 'Ancient Bone Floor EV', 'Grip of Kulemak', 'Undying Hate Checklist'],
+    tags: ['kulemak', 'well-of-souls', 'abyss', 'bossing', 'undying-hate'],
+    checklist: {
+      title: 'Undying Hate Post-Solver Checklist',
+      url: 'https://app.solvedexile.com',
+      urlLabel: 'Browse seeds at app.solvedexile.com',
+      items: [
+        {
+          label: 'Leader Line',
+          detail: 'Match the Abyssal tribute leader (Amanamu, Kulemak, Kurgal, Tecrod, or Ulaman — Trade2 explicit.stat_3418580811|24..28) before checking seeds.',
+        },
+        {
+          label: 'Tribute Count',
+          detail: 'Verify the exact printed soul/Tribute count for your target passive socket — dead seeds price at floor while BIS seeds carry steep dispersion.',
+        },
+        {
+          label: 'Desecration Instability Warning',
+          detail: 'Undying Hate carries intrinsic instability: desecrating it can brick or destroy the jewel, and existing desecrated mods add heavy variance.',
+        },
+        {
+          label: 'Trade2 Seed-Chunking Tip',
+          detail: 'Respect Trade2\'s per-query stat-filter cap by chunking solved seed lists into any_stats batches with min_any_match: 1 (or K for K-of-N matching).',
+        },
+      ],
+    },
   },
   {
     slug: 'buried-strongboxes',

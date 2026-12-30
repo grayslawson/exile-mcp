@@ -222,4 +222,108 @@ describe("PoE2 1.0 guardrail knowledge entries", () => {
       obtainable: true,
     });
   });
+
+  it("blocks suggesting Divining a Mageblood in PoE2 1.0", () => {
+    const s = searchKnowledge("divine mageblood");
+    expect(s.results[0]?.id).toBe("mageblood-divine-orb-trap-1-0");
+    const e = explainMechanic("divine mageblood");
+    expect(e.matched?.id).toBe("mageblood-divine-orb-trap-1-0");
+    const text = joinedEntryText(e.matched);
+    expect(text).toMatch(/NEVER suggest using a Divine Orb on a Mageblood/i);
+    expect(text).toMatch(/rerolls all 4 Legacy/i);
+  });
+
+  it("includes and indexes all session-learned guardrail IDs with clean glossary copy", () => {
+    const cases: Array<{ id: string; query: string; patterns: RegExp[] }> = [
+      {
+        id: "conquerors-multi-fractured-base-audit-1-0",
+        query: "multi-fractured crafting base",
+        patterns: [/audit every fractured line/i, /Conquerors of Wraeclast/i, /Life per enemy killed/i, /affix slot/i],
+      },
+      {
+        id: "armour-low-int-es-base-mismatch-1-0",
+        query: "Sirenscale Gloves Iron Reflexes",
+        patterns: [/Bound Cuffs/i, /Vaal Gloves/i, /Sirenscale Gloves/i, /Intelligence/i, /Armour-to-Elemental/i],
+      },
+      {
+        id: "manifold-master-weapon-set-budget-1-0",
+        query: "Manifold Master weapon set points",
+        patterns: [/\+6 Weapon Set points/, /24 campaign \+ 6 = 30/, /1 free Weapon Mastery/, /31 nodes/, /strictly disjoint/i],
+      },
+      {
+        id: "charge-regulation-level-14-int-tech-1-0",
+        query: "Charge Regulation level 14",
+        patterns: [/Level 14/, /Level 20/, /Intelligence/i, /per-Frenzy/i, /Skill Speed/i],
+      },
+      {
+        id: "acts-5-6-no-interludes-1-0",
+        query: "Qimah Seven Pillars Interlude",
+        patterns: [/Acts 5 and 6/i, /Oriath/i, /Interlude 1\/2\/3/i, /Qimah Seven Pillars/i],
+      },
+      {
+        id: "rare-jewels-no-flat-resist-1-0",
+        query: "rare jewel flat resistance",
+        patterns: [/Ruby\/Emerald\/Sapphire/i, /\+1% Max Res/i, /enchant\.stat_/i, /Against the Darkness/i, /Small Passive Skills in Radius/i],
+      },
+      {
+        id: "soul-core-tacati-jiquani-raven-touched-1-0",
+        query: "Soul Core of Tacati Jiquani Raven-Touched Shard",
+        patterns: [/Soul Core of Jiquani/i, /Limited to: 1/i, /Soul Core of Tacati/i, /NO limit/i, /Raven-Touched Shard/i, /2nd Anoint slot/i],
+      },
+      {
+        id: "ring-search-diversity-kalandra-1-0",
+        query: "ring search Gold Ring Breach Ring min_rune_sockets",
+        patterns: [/Gold Rings/i, /Breach Rings/i, /40% max Catalyst Quality/i, /Prismatic Rings/i, /Amethyst Rings/i, /Kalandra's Touch/i, /min_rune_sockets/i],
+      },
+      {
+        id: "mageblood-legacy-of-silver-not-onslaught-1-0",
+        query: "legacy of silver onslaught silver charm mageblood",
+        patterns: [/30% increased Skill Speed/i, /NOT grant Onslaught/i, /Silver Charm/i, /NOT redundant/i],
+      },
+      {
+        id: "cradle-of-blood-karui-artefacts-guard-1-0",
+        query: "Cradle of Blood Karui Artefacts Guard",
+        patterns: [/No Mana Recovery/i, /Karui Artefacts/i, /0 Guard/i, /Uhtred's Chalice/i],
+      },
+      {
+        id: "abundance-life-leech-weapon-swap-restraint-1-0",
+        query: "Abundance weapon swap Atalui's Bloodletting LifeLeechGainRate",
+        patterns: [/LifePerSecondCost/i, /LifeLeechGainRate/i, /-80% less Life Leech/i, /Restraint/i],
+      },
+      {
+        id: "exposure-overcap-ailment-charms-1-0",
+        query: "thin elemental overcap Dousing Charm Grounding Charm",
+        patterns: [/-30%/i, /Dousing Charm/i, /Grounding Charm/i, /The Black Cat/i, /Iron Reflexes/i],
+      },
+      {
+        id: "hyrris-draw-bow-only-lineage-1-0",
+        query: "Hyrri's Draw bow only",
+        patterns: [/Bow-only Lineage Support/i, /Shock and Awe/i, /Eviscerate/i],
+      },
+      {
+        id: "satiated-blood-ground-time-of-need-1-0",
+        query: "Sanguine Rite Vampiric Embrace Time of Need Second Wind",
+        patterns: [/Sanguine Rite/i, /Vampiric Embrace/i, /Blood Ground/i, /Cooldown Recovery II/i],
+      },
+    ];
+
+    const byId = new Map(POE2_GUARDRAIL_MECHANICS_1_0.map((entry) => [entry.id, entry]));
+    for (const c of cases) {
+      const entry = byId.get(c.id);
+      expect(entry, `missing guardrail entry: ${c.id}`).toBeDefined();
+      const glossaryCheck = checkPoe2Copy(
+        [entry!.topic, entry!.summary, ...entry!.rules, ...entry!.poe1Traps].join("\n"),
+      );
+      expect(glossaryCheck.issues, `glossary issues in ${c.id}`).toEqual([]);
+
+      const s = searchKnowledge(c.query);
+      expect(s.results[0]?.id, `searchKnowledge("${c.query}")`).toBe(c.id);
+      const e = explainMechanic(c.query);
+      expect(e.matched?.id, `explainMechanic("${c.query}")`).toBe(c.id);
+      const text = joinedEntryText(e.matched);
+      for (const re of c.patterns) {
+        expect(text, `${c.id} should match ${re}`).toMatch(re);
+      }
+    }
+  });
 });

@@ -3,7 +3,9 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as engine from "./engine.js";
 import { resolveEngine } from "./engine.js";
-import { canSocketLimitedRune, compareRunes, isRemovedRune, POE2_REMOVED_RUNES, POE2_RUNES_AND_CORES, solveResistAndAttrGaps } from "./runes.js";
+import { canSocketLimitedRune, compareRunes, isRemovedRune, isSocketBoundRune, POE2_REMOVED_RUNES, POE2_RUNES_AND_CORES, solveResistAndAttrGaps } from "./runes.js";
+import { auditPobBuild } from "./audit.js";
+import { parsePobBuild } from "./parser.js";
 import { loadRunesPack10 } from "../data/gamedata.js";
 
 describe("poe2_rune_compare 1.0 Runes & Soul Cores comparator", () => {
@@ -344,5 +346,92 @@ Implicits: 0
     const res = await compareRunes({ code_or_xml: TWO_SOCKET_BOW_XML, slot: "bow", execute: false, limit: 10 });
     expect(runOpSpy).toHaveBeenCalledTimes(1);
     expect(res.best_damage_set).toBeUndefined();
+  });
+
+  it("identifies socket-bound runes and blocks suggesting replacing Astrid's Creativity in compareRunes and auditPobBuild", async () => {
+    expect(isSocketBoundRune("Astrid's Creativity")).toBe(true);
+    expect(isSocketBoundRune("Rune: Astrid's Creativity")).toBe(true);
+    expect(isSocketBoundRune("Serle's Triumph")).toBe(true);
+    expect(isSocketBoundRune("Legacy of Erian's Cobble")).toBe(true);
+    expect(isSocketBoundRune("Perfect Iron Rune")).toBe(false);
+
+    const astridSwordXml = `<PathOfBuilding>
+  <Build level="95" className="Duelist" ascendClassName="Master at Arms" mainSocketGroup="1">
+    <PlayerStat stat="CombinedDPS" value="500000"/>
+    <PlayerStat stat="Life" value="3500"/>
+    <PlayerStat stat="FireResist" value="75"/>
+    <PlayerStat stat="ColdResist" value="75"/>
+    <PlayerStat stat="LightningResist" value="75"/>
+    <PlayerStat stat="ChaosResist" value="75"/>
+  </Build>
+  <Skills><SkillSet id="1"><Skill enabled="true" mainActiveSkill="1"><Gem nameSpec="Eviscerate" level="20" quality="20" enabled="true"/></Skill></SkillSet></Skills>
+  <Items activeItemSet="1">
+    <Item id="1">Rarity: RARE
+Corpse Slicer
+Greatsword
+Quality: 22
+Sockets: S S
+Rune: Perfect Iron Rune
+Rune: Astrid's Creativity
+LevelReq: 73
+Implicits: 2
+{enchant}{rune}Can have 1 additional Crafted Modifier
+{enchant}{rune}20% increased Physical Damage
+Adds 44 to 81 Physical Damage
+178% increased Physical Damage
++5 to Level of all Melee Skills
+62% increased Critical Hit Chance
+</Item>
+    <ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet>
+  </Items>
+  <Tree activeSpec="1"><Spec nodes="32349"/></Tree>
+</PathOfBuilding>`;
+
+    const cmp = await compareRunes({
+      code_or_xml: astridSwordXml,
+      slot: "Weapon 1",
+      execute: false,
+      limit: 10,
+      env: { POB_ENGINE_URL: "", EXILE_MCP_POB_SRC: "" },
+    });
+    expect(cmp.warnings.some((w) => /Astrid's Creativity/i.test(w) && /socket-bound/i.test(w) && /never be replaced/i.test(w))).toBe(true);
+
+    const audit = auditPobBuild(parsePobBuild(astridSwordXml));
+    const sword = audit.gear_summary.equipped.find((g) => g.name === "Corpse Slicer");
+    expect(sword?.socket_bound_runes).toEqual(["Astrid's Creativity"]);
+    expect(
+      audit.gear_summary.notable_interactions.some(
+        (n) => /SOCKET-BOUND/i.test(n) && /Astrid's Creativity/i.test(n) && /never suggest swapping/i.test(n),
+      ),
+    ).toBe(true);
+
+    const magebloodXml = astridSwordXml.replace(
+      '<ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet>',
+      `<Item id="2">Rarity: UNIQUE
+Mageblood
+Utility Belt
+LevelReq: 55
+Implicits: 2
+Has 2 Charm Slots
+20% of Flask Recovery applied Instantly
+Legacy of Diamond
+Legacy of Diamond
+Legacy of Silver
+Legacy of Jade
+All Mage's Legacies have 42% increased effect per duplicate Mage's Legacy you have
+</Item>
+    <ItemSet id="1"><Slot name="Weapon 1" itemId="1"/><Slot name="Belt" itemId="2"/></ItemSet>`,
+    );
+    const mbAudit = auditPobBuild(parsePobBuild(magebloodXml));
+    expect(
+      mbAudit.gear_summary.notable_interactions.some(
+        (n) => /Mageblood/i.test(n) && /NEVER suggest using a Divine Orb/i.test(n) && /rerolls all 4 Legacy/i.test(n),
+      ),
+    ).toBe(true);
+    expect(
+      mbAudit.gear_summary.notable_interactions.some(
+        (n) => /Legacy of Silver/i.test(n) && /30% increased Skill Speed/i.test(n) && /NOT Onslaught/i.test(n) && /Silver Charm/i.test(n),
+      ),
+    ).toBe(true);
   });
 });

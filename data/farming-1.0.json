@@ -48,6 +48,57 @@
       "updatedAt": "2026-12-25T01:50:00Z"
     },
     {
+      "id": "city-expedition-uncoveringexile",
+      "title": "City Expedition (Vaal & Ezomyte Cities + Grand Mirror Deli)",
+      "creator": "UncoveringExile",
+      "source": "youtube",
+      "url": "https://www.youtube.com/watch?v=aATq_arDAmU",
+      "videoUrl": "https://www.youtube.com/watch?v=aATq_arDAmU",
+      "patch": "1.0.1",
+      "provenance": "community_estimate",
+      "stage": "endgame",
+      "budget": "high",
+      "atlasPointsNeeded": 75,
+      "master": "Hilda",
+      "biomes": ["Vaal Cities (Forest)", "Ezomyte Cities (Grass)", "Ezomyte Cities (Swamp pivot < 20 chaos per div)"],
+      "mechanics": ["Expedition", "Cities", "Delirium", "Grand Mirror", "Verisium Remnants", "Sentries"],
+      "bestBuilds": ["Very strong / high-investment endgame builds", "High-DPS meta rare-killers"],
+      "estDivPerHour": "50 - 100+ div/hr",
+      "estDivPerHourLow": 50,
+      "estDivPerHourHigh": 100,
+      "entryCost": "High (strong build + Grand Mirrors + 3x Expedition Tablets with Surpassing additional Verisium Remnant + 1x Irradiated Tablet under Hilda, or 4-tablet Doryani)",
+      "profitDrivers": [
+        "High baseline raw div drops and multi-mod rare density from buffed 1.0 Atlas nodes (Nemesis Rising 75% extra rare, +25% monster effectiveness)",
+        "Gaining Traction compounding across two City expeditions plus 2-3 individual remnants (saved 5+ / 9-mod finales)",
+        "Creator-reported 10 div average per map (15 div showcase map in ~10 min on mid-tier poison daggers) — community estimate, not live telemetry",
+        "Reduced remnant-type pool claimed to raise Hinekora's Lock odds (community estimate)"
+      ],
+      "requirements": [
+        "Full 75-point Core Atlas (Expedition progression unaffected by 1.0.0 3-point League Pinnacle reduction) + Nemesis Rising + Gaining Traction + Feeling Lucky?",
+        "Strong endgame build capable of clearing the hardest City rare-monster content in the game",
+        "Grand Mirrors spawned via boss rushing (or Delirium tablets with fracturing mirrors) placed on Vaal or Ezomyte Cities",
+        "Liquid Verisium traded from Farrow (for regular Verisium) to reroll weak remnants"
+      ],
+      "tips": [
+        "Balance Monster Rarity, Monster Effectiveness, and Pack Size across your Waystone and Tablets — pick at least two of the three and avoid stacking pure Effectiveness or pure Monster Rarity.",
+        "Hilda is the best budget/3+1 Atlas Master: run 3x Expedition Tablets with Surpassing chance for an additional Verisium Remnant plus 1x cheap Irradiated Tablet (+1 Map Mod, Effectiveness, Rares, Monster Rarity, Pack Size, Magic Monsters). Swap to Doryani only once you own high-end Expedition Tablets.",
+        "Avoid Jado for City Expedition in 1.0: remnant reroll chance was removed, leaving ~20% increased tablet effect (can low-roll to 1%) and +1 map mod.",
+        "Run Vaal Cities (forest biome, ~48% increased rare monsters) first, then Ezomyte Cities (grass biome, ~20% effectiveness + pack size + Azmeri Spirit chance; pivot to Swamp Exalted Orb to Chaos Orb conversion only if chaos drops under 20 chaos per div). Faridun Cities are weakest after the desert nerf.",
+        "Skip forcing 200% Delirium unless using ultra-expensive tablets or skipping Surpassing remnant chance; send Expedition Tablets directly on low-Deli fog (if setting up 200% Deli, open with Strongboxes on map 1).",
+        "Gaining Traction order: run the weaker expedition first and the better one second, EXCEPT when the better expedition has an early proliferating Opulent rune (run Opulent first because it already floods Monster Rarity). Save 5+ / 9-mod individual remnants for last if layout permits.",
+        "Do not blindly reroll 4-mod remnants that already carry a good early proliferating rune (and check 4th-slot proliferating runes, which are frequently Opulent). For Sentry stacking, consider Extra Explosive over Power Rune chance."
+      ],
+      "warnings": [
+        "Creator-reported 50 - 100+ div/hr solo (and double on new corrupted maps) is a community estimate, not live telemetry. Results vary heavily with build strength and remnant-reading skill.",
+        "Cities lost bonus tablet effect in 1.0 and running 4 tablets incurs 25% less effect of tablets; Grand Mirrors typically cover just over half a City (~6 maps).",
+        "Remnant rune disclaimer: UncoveringExile carried over last-league notes (Power, Opulent, Oath, Time, Death good; avoid Bond and Rebirth due to a possible bug affecting Time/Oath/Death). Compare against PoE2 1.0 reports warning that Oath + Bond can spawn time-wasting wave chains — verify in-map before chaining.",
+        "Never use removed EA Interludes or removed Ritual Omens (Omen of Chaotic Rarity, Quantity, Monsters, or Effectiveness)."
+      ],
+      "tags": ["expedition", "city-expedition", "vaal-city", "ezomyte-city", "grand-mirror", "delirium", "hilda", "doryani", "liquid-verisium", "farrow", "uncoveringexile", "1.0.1", "top-tier"],
+      "summary": "UncoveringExile's 1.0.1 City Expedition guide [Community estimate]: Grand Mirror Delirium fog over Vaal or Ezomyte Cities, Hilda 3+1 (or Doryani 4-tablet), Surpassing additional Verisium Remnant tablets, and Gaining Traction remnant ordering (50 - 100+ div/hr solo claimed).",
+      "updatedAt": "2026-12-29T00:00:00Z"
+    },
+    {
       "id": "anomaly-citadel-halls-rush",
       "title": "Anomaly, Citadel & Halls Map Rush",
       "creator": "r/PathOfExile2 / Mobalytics",

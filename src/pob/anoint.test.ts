@@ -107,4 +107,252 @@ describe.runIf(resolveEngine().mode === "local")("anoint ranking with Path of Bu
       expect(irrelevant).not.toContain(c.name);
     }
   });
+
+  it("evaluates Raven-Touched Helmet 2nd anoint additively via PoB without replacing Amulet anoint", { timeout: 180_000 }, async () => {
+    const xmlWithZarokh = ICE_SHOT
+      .replace(/\{enchant\}Allocates Honed Blade/, "{enchant}Allocates Zarokh's Gift")
+      .replace(
+        /(<Item id="19">[\s\S]*?Implicits:\s*)(\d+)/,
+        (_m, prefix: string, impCount: string) => `${prefix}${Number(impCount) + 1}\n{enchant}{rune}Raven-Touched`,
+      );
+    const prices = {
+      "diluted liquid ire": 1,
+      "diluted liquid guilt": 1,
+      "liquid envy": 1,
+      "diluted liquid greed": 500,
+      "liquid paranoia": 500,
+      "liquid disgust": 500,
+      "liquid despair": 500,
+      "concentrated liquid fear": 500,
+      "concentrated liquid suffering": 500,
+      "concentrated liquid isolation": 500,
+      "potent liquid melancholy": 500,
+      "potent liquid ferocity": 500,
+      "potent liquid contempt": 500,
+    };
+    const res = await planAmuletAnoint({
+      code_or_xml: xmlWithZarokh,
+      execute: false,
+      emotion_prices_override: prices,
+      budget_ex: 10,
+      focus: "ehp",
+      limit: 10,
+    });
+    expect(res.build?.current_anoint).toBe("Zarokh's Gift");
+    expect(res.build?.raven_touched_helmet).toBe(true);
+    expect(res.anoint_mode).toBe("helmet_second_anoint");
+    expect(res.target_slot).toBe("Helmet");
+    expect(res.calculation).toBe("pob");
+    expect(res.recommendations.map((r) => r.name)).not.toContain("Zarokh's Gift");
+    expect(res.warnings.join(" ")).toMatch(/additive 2nd Helmet anoint/i);
+  });
+});
+
+describe("Cradle of Blood / missing Mana Flask filtering and Raven-Touched Helmet 2nd anoint", () => {
+  const NO_POB_ENV = { env: { EXILE_MCP_POB_SRC: resolve(tmpdir(), "no-pob-here") } };
+
+  // Prices that make Fortified Flask (Guilt + Ire + Envy) and Zarokh's Gift cheap so they would always appear near the top.
+  const cheapFortifiedPrices: Record<string, number> = {
+    "diluted liquid guilt": 0.1,
+    "diluted liquid ire": 0.1,
+    "liquid envy": 0.1,
+    "diluted liquid greed": 500,
+    "liquid paranoia": 500,
+    "liquid disgust": 500,
+    "liquid despair": 500,
+    "concentrated liquid fear": 500,
+    "concentrated liquid suffering": 500,
+    "concentrated liquid isolation": 500,
+    "potent liquid melancholy": 500,
+    "potent liquid ferocity": 500,
+    "potent liquid contempt": 500,
+  };
+
+  function makeBuildXml(opts: {
+    amuletAnoint?: string;
+    helmetRavenTouched?: boolean;
+    helmetAnoint?: string;
+    flask1?: string;
+    flask2?: string;
+  }): string {
+    const items: string[] = [];
+    const slots: string[] = [];
+    let nextId = 1;
+
+    const addItem = (slot: string, body: string) => {
+      const id = nextId++;
+      items.push(`<Item id="${id}">${body}</Item>`);
+      slots.push(`<Slot name="${slot}" itemId="${id}"/>`);
+    };
+
+    const amImps = opts.amuletAnoint ? [`{enchant}Allocates ${opts.amuletAnoint}`] : [];
+    addItem(
+      "Amulet",
+      `Rarity: RARE\nTest Amulet\nGold Amulet\nImplicits: ${amImps.length}\n${amImps.join("\n")}\n+50 to maximum Life`,
+    );
+
+    const helmImps: string[] = [];
+    if (opts.helmetRavenTouched) helmImps.push("{enchant}{rune}Raven-Touched");
+    if (opts.helmetAnoint) helmImps.push(`{enchant}Allocates ${opts.helmetAnoint}`);
+    addItem(
+      "Helmet",
+      `Rarity: RARE\nTest Helm\nKamasa Tiara\n${opts.helmetRavenTouched ? "Rune: Raven-Touched Shard\n" : ""}Implicits: ${helmImps.length}\n${helmImps.join("\n")}\n+60 to maximum Energy Shield`,
+    );
+
+    if (opts.flask1) addItem("Flask 1", opts.flask1);
+    if (opts.flask2) addItem("Flask 2", opts.flask2);
+
+    return `<PathOfBuilding2>
+      <Build className="Witch" ascendClassName="Blood Mage" level="94"/>
+      <Tree activeSpec="1"><Spec treeVersion="1_0" classId="6" ascendClassId="1" nodes=""/></Tree>
+      <Items activeItemSet="1">
+        ${items.join("\n")}
+        <ItemSet id="1">${slots.join("\n")}</ItemSet>
+      </Items>
+    </PathOfBuilding2>`;
+  }
+
+  it("filters out Fortified Flask and other Mana-Flask-dependent anoints when Cradle of Blood is equipped", async () => {
+    const xml = makeBuildXml({
+      flask1: "Rarity: MAGIC\nUltimate Life Flask\nImplicits: 0",
+      flask2: "Rarity: UNIQUE\nCradle of Blood\nAnemic Flask\nImplicits: 0\nNo Mana Recovery",
+    });
+    const res = await planAmuletAnoint(
+      {
+        code_or_xml: xml,
+        execute: false,
+        emotion_prices_override: cheapFortifiedPrices,
+        budget_ex: 1,
+        limit: 25,
+      },
+      NO_POB_ENV,
+    );
+    const names = res.recommendations.map((r) => r.name);
+    expect(names).not.toContain("Fortified Flask");
+    expect(res.warnings.join(" ")).toMatch(/Cradle of Blood/i);
+    expect(res.warnings.join(" ")).toMatch(/Fortified Flask/i);
+  });
+
+  it("filters out Fortified Flask when no Mana Flask is equipped, but keeps it when a Mana Flask is equipped", async () => {
+    const noManaXml = makeBuildXml({
+      flask1: "Rarity: MAGIC\nUltimate Life Flask\nImplicits: 0",
+    });
+    const resNoMana = await planAmuletAnoint(
+      {
+        code_or_xml: noManaXml,
+        execute: false,
+        emotion_prices_override: cheapFortifiedPrices,
+        budget_ex: 1,
+        limit: 25,
+      },
+      NO_POB_ENV,
+    );
+    expect(resNoMana.recommendations.map((r) => r.name)).not.toContain("Fortified Flask");
+    expect(resNoMana.warnings.join(" ")).toMatch(/no Mana Flask is equipped/i);
+
+    const withManaXml = makeBuildXml({
+      flask1: "Rarity: MAGIC\nUltimate Life Flask\nImplicits: 0",
+      flask2: "Rarity: MAGIC\nSubstantial Ultimate Mana Flask of the Surgeon\nImplicits: 0",
+    });
+    const resWithMana = await planAmuletAnoint(
+      {
+        code_or_xml: withManaXml,
+        execute: false,
+        emotion_prices_override: cheapFortifiedPrices,
+        budget_ex: 1,
+        limit: 25,
+      },
+      NO_POB_ENV,
+    );
+    expect(resWithMana.recommendations.map((r) => r.name)).toContain("Fortified Flask");
+  });
+
+  it("warns when the current anoint itself depends on a Mana Flask with Cradle of Blood equipped", async () => {
+    const xml = makeBuildXml({
+      amuletAnoint: "Fortified Flask",
+      flask2: "Rarity: UNIQUE\nCradle of Blood\nAnemic Flask\nImplicits: 0\nNo Mana Recovery",
+    });
+    const res = await planAmuletAnoint({ code_or_xml: xml, execute: false, limit: 5 }, NO_POB_ENV);
+    expect(res.warnings.join(" ")).toMatch(/Current anoint "Fortified Flask" depends on using a Mana Flask/i);
+  });
+
+  it("detects Raven-Touched Helmet 2nd Anoint mode, preserves Amulet anoint, and excludes it from candidates", async () => {
+    const zarokh = loadEmotionsPack10().notables.find((n) => /zarokh/i.test(n.name));
+    const amuletAnointName = zarokh?.name ?? "Honed Blade";
+    const xml = makeBuildXml({
+      amuletAnoint: amuletAnointName,
+      helmetRavenTouched: true,
+      flask1: "Rarity: MAGIC\nUltimate Mana Flask\nImplicits: 0",
+    });
+    const res = await planAmuletAnoint(
+      {
+        code_or_xml: xml,
+        execute: false,
+        limit: 25,
+      },
+      NO_POB_ENV,
+    );
+    expect(res.anoint_mode).toBe("helmet_second_anoint");
+    expect(res.target_slot).toBe("Helmet");
+    expect(res.build?.current_anoint).toBe(amuletAnointName);
+    expect(res.build?.helmet_anoint).toBeNull();
+    expect(res.build?.raven_touched_helmet).toBe(true);
+    expect(res.recommendations.map((r) => r.name)).not.toContain(amuletAnointName);
+    expect(res.warnings.join(" ")).toMatch(/additive 2nd Helmet anoint/i);
+    expect(res.warnings.join(" ")).toContain(amuletAnointName);
+  });
+
+  it("does not stay in helmet_second_anoint mode when the Helmet already has an anoint, and excludes both anoints", async () => {
+    const xml = makeBuildXml({
+      amuletAnoint: "Honed Blade",
+      helmetRavenTouched: true,
+      helmetAnoint: "Fortified Flask",
+      flask1: "Rarity: MAGIC\nUltimate Mana Flask\nImplicits: 0",
+    });
+    const res = await planAmuletAnoint(
+      {
+        code_or_xml: xml,
+        execute: false,
+        emotion_prices_override: cheapFortifiedPrices,
+        budget_ex: 1,
+        limit: 25,
+      },
+      NO_POB_ENV,
+    );
+    expect(res.anoint_mode).toBe("amulet");
+    expect(res.target_slot).toBe("Amulet");
+    expect(res.build?.current_anoint).toBe("Honed Blade");
+    expect(res.build?.helmet_anoint).toBe("Fortified Flask");
+    expect(res.recommendations.map((r) => r.name)).not.toContain("Honed Blade");
+    expect(res.recommendations.map((r) => r.name)).not.toContain("Fortified Flask");
+    expect(res.warnings.join(" ")).toMatch(/target_slot: "Helmet"/i);
+  });
+
+  it("supports explicit target_slot: 'Helmet' to evaluate replacing an existing Raven-Touched Helmet anoint", async () => {
+    const xml = makeBuildXml({
+      amuletAnoint: "Honed Blade",
+      helmetRavenTouched: true,
+      helmetAnoint: "Fortified Flask",
+      flask1: "Rarity: MAGIC\nUltimate Mana Flask\nImplicits: 0",
+    });
+    const res = await planAmuletAnoint(
+      {
+        code_or_xml: xml,
+        target_slot: "Helmet",
+        execute: false,
+        emotion_prices_override: cheapFortifiedPrices,
+        budget_ex: 1,
+        limit: 25,
+      },
+      NO_POB_ENV,
+    );
+    expect(res.anoint_mode).toBe("helmet_second_anoint");
+    expect(res.target_slot).toBe("Helmet");
+    expect(res.recommendations.map((r) => r.name)).not.toContain("Honed Blade");
+    expect(res.recommendations.map((r) => r.name)).not.toContain("Fortified Flask");
+    expect(res.warnings.join(" ")).toMatch(/replacing "Fortified Flask"/i);
+    if (res.recommendations.length > 0) {
+      expect(res.recommendations[0]!.trade_url).toContain("armour.helmet");
+    }
+  });
 });

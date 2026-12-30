@@ -47,6 +47,7 @@ export const POE2_REMOVED_SUPPORTS_1_0: readonly string[] = [
   "Lighting Penetration",
   "Lightning Penetration",
   "Glaciation",
+  "Inexorable Critical",
   "Inexorable Critical I",
   "Inexorable Critical II",
   "Pinpoint Critical",
@@ -147,7 +148,7 @@ export const POE2_SUPPORT_CATALOG: readonly SupportGemCandidate[] = [
   { name: "Sin's Lament", tier: "Lineage", tags: ["chaos", "dot", "poison", "attack", "spell", "endgame"], moreDpsPct: 32, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Projectiles always Fork when hitting a Frozen target, cannot build up Freeze themselves (provisional DPS estimate)" },
   { name: "Solerai's Spite", tier: "Lineage", tags: ["elemental", "fire", "spell", "attack", "endgame"], moreDpsPct: 30, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Self-cast Hit Spells consume Ignite to create Solerai's Sun spreading Ignite (provisional DPS estimate)" },
   { name: "Greatwolf's Bane", tier: "Lineage", tags: ["physical", "bleed", "attack", "endgame"], moreDpsPct: 30, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Generating an Endurance Charge buffs next Attacks to trigger Bloodmoon Beams (provisional DPS estimate)" },
-  { name: "Hyrri's Draw", tier: "Lineage", tags: ["attack", "elemental", "endgame"], moreDpsPct: 29, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Bow Attacks fire extra Projectiles at lower Attack & Projectile Speed (provisional DPS estimate)" },
+  { name: "Hyrri's Draw", tier: "Lineage", tags: ["attack", "bow", "elemental", "endgame"], moreDpsPct: 29, manaCostMult: 1.3, notes: "1.0.0 game data Bow-only Lineage Support: Bow Attacks fire extra Projectiles at lower Attack & Projectile Speed (provisional DPS estimate)" },
   { name: "Innocence's Ambition", tier: "Lineage", tags: ["elemental", "fire", "spell", "attack", "endgame"], moreDpsPct: 29, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Initial Projectiles always Pierce Ignited targets, cannot inflict Ignite themselves (provisional DPS estimate)" },
   { name: "Ngamahu's Fire", tier: "Lineage", tags: ["elemental", "fire", "attack", "endgame"], moreDpsPct: 28, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Self-cast Fire Spells consume an Endurance Charge for a powerful Ancestral Boost (provisional DPS estimate)" },
   { name: "Meginord's Pride", tier: "Lineage", tags: ["physical", "attack", "endgame"], moreDpsPct: 28, manaCostMult: 1.3, notes: "1.0.0 game data Lineage Support: Self-used Melee Attacks gain a Glory requirement, deal more Damage, and inflict Sundered Armour on Fully Broken Armour (provisional DPS estimate)" },
@@ -237,8 +238,14 @@ const CONDITIONAL_SUPPORT_RE = /consum\w+[^.]*\b(?:charges?|rage)\b|mana flask|r
 export function supportMisfit(
   text: string,
   tags: readonly string[],
-  skill: { fire: boolean; freezes: boolean; combo: boolean },
+  skill: { fire: boolean; freezes: boolean; combo: boolean; bow?: boolean },
 ): string | null {
+  if (
+    skill.bow === false &&
+    (tags.some((t) => /^bow$/i.test(t)) || /\bbow[- ]only\b|\bbow\s+attacks?\b/i.test(text))
+  ) {
+    return "Bow-only support on a non-Bow skill (verify in-game if socketed on melee/non-Bow weapons)";
+  }
   if (!skill.combo && /\bCombo\b/i.test(text)) return "Needs Combo, which this skill does not build";
   if (!skill.fire && (tags.some((t) => /^(?:fire|ignite)$/i.test(t)) || /\bignit/i.test(text))) {
     return "Fire/Ignite support on a skill that deals no Fire damage";
@@ -474,10 +481,17 @@ export function rankSupportGems(
     }
   }
 
+  const hasBowEquipped = build.items.some((i) => /\bbow\b/i.test(i.base) && !/\bcrossbow\b/i.test(i.base));
+  const isBowSkill =
+    /\b(?:bow|arrow|snipe|barrage|quiver|rain of arrows|tornado shot|spiral volley|toxic domain|freezing salvo)\b/i.test(
+      hintText.replace(/\bcrossbow\b/gi, ""),
+    ) ||
+    (hasBowEquipped && !/\b(?:sword|dagger|axe|mace|slam|strike|eviscerate|sandblast|shock and awe)\b/i.test(targetSkill));
   const profile = {
     fire: inferredTags.has("fire"),
     freezes: inferredTags.has("cold") && !isHeraldOfIce,
     combo: !inferredTags.has("projectile"),
+    bow: isBowSkill,
   };
   const filtered = POE2_SUPPORT_CATALOG.map((cand) => {
     const lc = cand.name.toLowerCase();
@@ -618,11 +632,19 @@ export async function rankSupportGemsWithEngine(
   }>(raw.current);
   const candidates = list<EngineSupportCandidate>(raw.candidates);
   const socketedText = current.map((c) => `${c.name} ${candidates.find((x) => x.name === c.name)?.description ?? ""}`).join(" ");
+  const hasBowEquippedEngine = build.items.some((i) => /\bbow\b/i.test(i.base) && !/\bcrossbow\b/i.test(i.base));
+  const engineIsBow =
+    tags.some((t) => /^bow$/i.test(t)) ||
+    /\b(?:bow|arrow|snipe|barrage|rain of arrows|tornado shot|spiral volley|toxic domain|freezing salvo)\b/i.test(
+      estimate.target_skill.replace(/\bcrossbow\b/gi, ""),
+    ) ||
+    (tags.length === 0 && hasBowEquippedEngine);
   const profile = {
     fire: tags.includes("Fire"),
     // Ice Bite and Freeze pay off only while the skill can still Freeze.
     freezes: (tags.includes("Cold") && !/herald of ice/i.test(estimate.target_skill)) || /\bfreez|ice bite/i.test(socketedText),
     combo: /combo/i.test(socketedText),
+    bow: engineIsBow,
   };
 
   const round1 = (n: number) => Math.round(n * 10) / 10;

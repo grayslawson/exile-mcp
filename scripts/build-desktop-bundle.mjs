@@ -5,15 +5,17 @@
  * Builds a portable zip archive containing:
  *   - dist/
  *   - data/
+ *   - node_modules/ (production runtime dependencies only, when non-empty)
  *   - apps/overlay/
  *   - apps/launcher/
  *   - package.json
  *   - LICENSE (when present)
  *   - README-PORTABLE.txt
  *
- * Optional `--sea` flag builds a Node.js 24+ Single Executable Application
- * prep blob via `node --experimental-sea-config` (and injects into a copied
- * Node binary automatically if `postject` is installed locally).
+ * Optional `--sea` flag builds a Node.js Single Executable Application:
+ *   - On Node 25.5+ / 26+: uses built-in `node --build-sea <config>` (no postject needed).
+ *   - On Node 24: generates a prep blob via `node --experimental-sea-config` (and injects
+ *     into a copied Node binary automatically if `postject` is installed locally).
  *
  * Usage:
  *   node scripts/build-desktop-bundle.mjs
@@ -25,7 +27,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createZipBuffer } from "./build-mcpb.mjs";
+import { collectRuntimeNodeModuleEntries, createZipBuffer } from "./build-mcpb.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
@@ -216,6 +218,44 @@ function findLocalPostject() {
   return null;
 }
 
+/**
+ * Returns true when the given Node.js version supports built-in `node --build-sea`
+ * (Node.js 25.5+ and 26+).
+ */
+export function supportsBuiltInBuildSea(nodeVersion = process.versions.node) {
+  const parts = String(nodeVersion).replace(/^v/i, "").split(".");
+  const major = Number.parseInt(parts[0] ?? "", 10);
+  const minor = Number.parseInt(parts[1] ?? "0", 10);
+  if (!Number.isFinite(major)) return false;
+  if (major >= 26) return true;
+  if (major === 25 && Number.isFinite(minor) && minor >= 5) return true;
+  return false;
+}
+
+/**
+ * Builds the JSON config object for either `node --build-sea` (Node 25.5+ / 26+)
+ * or `node --experimental-sea-config` (Node 24 fallback).
+ */
+export function buildSeaConfig({ entryPath, exePath, blobPath, nodeVersion = process.versions.node }) {
+  if (supportsBuiltInBuildSea(nodeVersion)) {
+    return {
+      main: entryPath,
+      mainFormat: "commonjs",
+      output: exePath,
+      disableExperimentalSEAWarning: true,
+      useSnapshot: false,
+      useCodeCache: false,
+    };
+  }
+  return {
+    main: entryPath,
+    output: blobPath,
+    disableExperimentalSEAWarning: true,
+    useSnapshot: false,
+    useCodeCache: false,
+  };
+}
+
 function buildSeaArtifact(outDir, dryRun) {
   const major = Number.parseInt(process.versions.node.split(".")[0], 10);
   if (!Number.isFinite(major) || major < 24) {
@@ -228,24 +268,31 @@ function buildSeaArtifact(outDir, dryRun) {
   const blobPath = resolve(seaDir, "sea-prep.blob");
   const exeName = process.platform === "win32" ? "exile-mcp.exe" : "exile-mcp";
   const exePath = resolve(outDir, exeName);
-
-  const seaConfig = {
-    main: entryPath,
-    output: blobPath,
-    disableExperimentalSEAWarning: true,
-    useSnapshot: false,
-    useCodeCache: false,
-  };
+  const useBuiltInBuildSea = supportsBuiltInBuildSea(process.versions.node);
+  const seaConfig = buildSeaConfig({ entryPath, exePath, blobPath, nodeVersion: process.versions.node });
 
   if (dryRun) {
-    console.log(`[dry-run] Would generate SEA config (${configPath}) and blob (${blobPath}) via node --experimental-sea-config`);
-    console.log(`[dry-run] Target executable: ${exePath}`);
-    return { configPath, blobPath, exePath, injected: false };
+    if (useBuiltInBuildSea) {
+      console.log(`[dry-run] Would generate SEA config (${configPath}) and executable (${exePath}) via node --build-sea`);
+    } else {
+      console.log(`[dry-run] Would generate SEA config (${configPath}) and blob (${blobPath}) via node --experimental-sea-config`);
+      console.log(`[dry-run] Target executable: ${exePath}`);
+    }
+    return { configPath, blobPath: useBuiltInBuildSea ? null : blobPath, exePath, injected: false, method: useBuiltInBuildSea ? "build-sea" : "postject" };
   }
 
   mkdirSync(seaDir, { recursive: true });
   writeFileSync(entryPath, createSeaEntrySource(), "utf8");
   writeFileSync(configPath, `${JSON.stringify(seaConfig, null, 2)}\n`, "utf8");
+
+  if (useBuiltInBuildSea) {
+    execFileSync(process.execPath, ["--build-sea", configPath], { stdio: "inherit" });
+    console.log(`Built SEA executable via --build-sea: ${exePath} (${(statSync(exePath).size / (1024 * 1024)).toFixed(1)} MB)`);
+    if (process.platform === "darwin") {
+      console.log(`Note (macOS): sign the executable before distributing: codesign --sign - "${exePath}"`);
+    }
+    return { configPath, blobPath: null, exePath, injected: true, method: "build-sea" };
+  }
 
   execFileSync(process.execPath, [`--experimental-sea-config=${configPath}`], { stdio: "inherit" });
   console.log(`Generated SEA blob: ${blobPath} (${(statSync(blobPath).size / 1024).toFixed(1)} KB)`);
@@ -260,7 +307,7 @@ function buildSeaArtifact(outDir, dryRun) {
       shell: process.platform === "win32" && postjectPath.toLowerCase().endsWith(".cmd"),
     });
     console.log(`Injected SEA executable: ${exePath} (${(statSync(exePath).size / (1024 * 1024)).toFixed(1)} MB)`);
-    return { configPath, blobPath, exePath, injected: true };
+    return { configPath, blobPath, exePath, injected: true, method: "postject" };
   }
 
   const macFlag = process.platform === "darwin" ? " --macho-segment-name NODE_SEA" : "";
@@ -281,7 +328,7 @@ function buildSeaArtifact(outDir, dryRun) {
       .filter(Boolean)
       .join("\n"),
   );
-  return { configPath, blobPath, exePath, injected: false };
+  return { configPath, blobPath, exePath, injected: false, method: "postject" };
 }
 
 export function collectBundleEntries(rootDir = ROOT) {
@@ -325,6 +372,8 @@ export function collectBundleEntries(rootDir = ROOT) {
     collectDir(rootDir, req.abs, req.kind, BUNDLE_TOP_DIR, entries);
   }
 
+  entries.push(...collectRuntimeNodeModuleEntries(rootDir, pkg, BUNDLE_TOP_DIR));
+
   return { pkg, entries };
 }
 
@@ -338,7 +387,7 @@ function main() {
         "Options:",
         "  --out <dir>         Output directory (default: dist-desktop)",
         "  --zip-name <name>   Portable zip filename (default: exile-mcp-win-portable.zip)",
-        "  --sea               Also build Node.js 24+ SEA prep blob (injects if postject is installed)",
+        "  --sea               Build Node.js SEA executable (--build-sea on Node 25.5+/26+, postject fallback on Node 24)",
         "  --dry-run           Validate inputs and print bundle summary without writing files",
         "  -h, --help          Show this help message",
       ].join("\n"),

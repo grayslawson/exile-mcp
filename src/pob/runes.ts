@@ -87,6 +87,41 @@ export function canSocketLimitedRune(name: string, alreadySocketedCount: number)
   return alreadySocketedCount < limit;
 }
 
+const STATIC_SOCKET_BOUND_RUNES_LOWER = new Set<string>([
+  "astrid's creativity",
+  "serle's triumph",
+  "aldur's legacy",
+  "legacy of lifesprig rune",
+  "legacy of eyes of the runefather",
+]);
+
+/**
+ * True when a rune/augment is permanently socket-bound in PoE2 1.0 and can NEVER be replaced
+ * or overwritten once inserted into an item socket (even if 0 crafted modifiers remain).
+ */
+export function isSocketBoundRune(name: string, dataPath?: string): boolean {
+  const clean = normalizeSocketedRuneName(name);
+  if (!clean) return false;
+  const lower = clean.toLowerCase();
+  if (STATIC_SOCKET_BOUND_RUNES_LOWER.has(lower)) return true;
+  if (POE2_RUNES_AND_CORES.some((r) => r.socketBound && r.name.toLowerCase() === lower)) {
+    return true;
+  }
+  try {
+    const pack = loadRunesPack10(dataPath);
+    const exact = pack.runes[clean];
+    if (exact && Object.values(exact).some((e) => e.isSocketBound)) return true;
+    for (const [rName, slotMap] of Object.entries(pack.runes)) {
+      if (rName.toLowerCase() === lower) {
+        return Object.values(slotMap).some((e) => e.isSocketBound);
+      }
+    }
+  } catch {
+    // Fall back to static list if data pack is unavailable
+  }
+  return false;
+}
+
 export const POE2_RUNES_AND_CORES: readonly RuneDef[] = [
   // Armour socketables (PoE2 1.0.0)
   { name: "Desert Rune", slot: "armour", fireRes: 14 },
@@ -273,7 +308,7 @@ export const POE2_RUNES_AND_CORES: readonly RuneDef[] = [
     tradeHash: "rune.stat_1963398329",
     effect: "Can have 1 additional Crafted Modifier",
     itemConstraints: ["Weapon", "Armour", "Caster", "Jewellery"],
-    notes: "Socket-bound (limit 1): raises the Crafted Modifier cap from 1 to 2 (rune.stat_1963398329); cannot be overwritten while 2 crafted modifiers exist on the item until one is removed (PoE2 1.0.0 PoE2DB).",
+    notes: "Socket-bound (limit 1): raises the Crafted Modifier cap from 1 to 2 (rune.stat_1963398329); permanently bound to its socket once inserted and can NEVER be overwritten or replaced with another rune, even if 0 crafted modifiers exist on the item (PoE2 1.0.0 PoE2DB).",
   },
   {
     name: "Serle's Triumph",
@@ -978,15 +1013,18 @@ export async function compareRunes(
   const rawItemLocked =
     engineItemLocked ||
     Boolean(equippedItem && /\b(?:corrupted|sanctified|mirrored)\b/i.test(equippedItem.raw));
-  const equippedHasBoundRune =
-    engineHasBoundRune ||
-    Boolean(
-      equippedItem?.runes?.some((rawR) => {
-        const clean = normalizeSocketedRuneName(rawR);
-        const slotMap = pack.runes[clean];
-        return slotMap ? Object.values(slotMap).some((e) => e.isSocketBound) : false;
-      }),
+  const equippedBoundRunes = (equippedItem?.runes ?? [])
+    .map((rawR) => normalizeSocketedRuneName(rawR))
+    .filter((clean) => Boolean(clean) && isSocketBoundRune(clean, params.dataPath));
+  const equippedHasBoundRune = engineHasBoundRune || equippedBoundRunes.length > 0;
+  if (
+    equippedBoundRunes.length > 0 &&
+    !warnings.some((w) => /socket-bound/i.test(w))
+  ) {
+    warnings.push(
+      `Socket-bound rune(s) permanently locked in ${pobSlot} (${equippedBoundRunes.join(", ")}): socket-bound runes can NEVER be replaced or overwritten once socketed.`,
     );
+  }
 
   if (hasEngine && xml && engineBase && engineBase.dps > 0 && socketCount >= 2 && !rawItemLocked && !equippedHasBoundRune) {
     // Count limited runes on all OTHER equipped items (excluding the target slot being re-socketed).

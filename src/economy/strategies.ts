@@ -295,13 +295,14 @@ export const POE2_FARMING_STRATEGIES: readonly FarmingStrategy[] = [
     bestBuilds: ["Deadeye", "Assassin", "Stormweaver", "Clear-speed mappers"],
     estDivPerHour: "5 – 9 div/hr",
     summary:
-      "Stack Breach Precursor Tablets + Liquid Paranoia / Diluted Liquid Greed for dense Breach Rings, raw div drops, and Simulacrum Splinters that now drop mid-encounter.",
+      "Stack Breach and Delirium Precursor Tablets on high Pack-Size Waystones for dense Breach Rings, raw div drops, Liquid Emotions, and Simulacrum Splinters that now drop mid-encounter.",
     requirements: [
       "55 Core Atlas points (75-point 1.0.0 Core Atlas)",
-      "Breach Precursor Tablets + Liquid Emotions",
+      "Breach + Delirium Precursor Tablets",
       "High clear-speed T15/T16 mapper",
     ],
     tips: [
+      "Do not buy Liquid Emotions to instill Waystones — Waystone instilling was removed; Liquid Emotions are used on Rare Jewels or sold on the Currency Exchange.",
       "Simulacrum Splinter drops are no longer withheld until the end of Delirium encounters—loot Splinters mid-encounter as you clear.",
       "Breach and Delirium League Pinnacle Bosses now award 3 Atlas Passive Points per defeat (down from 6; Expedition unchanged).",
       "Boss Fragments no longer scale with Tablet Waystone-chance modifiers, so dedicate Tablet slots to Breach density and pack size.",
@@ -350,6 +351,32 @@ export const POE2_FARMING_STRATEGIES: readonly FarmingStrategy[] = [
       "Choose one of the 3 Factions to siege 100+ Castles for increased item rarity, special maps, Atlas launch points, and Castle Treasury fractured reforging materials; keep real-time Atlas Commanders clearing safe Waystones.",
       "Beware the 6 fail-on-death maps that cannot be repeated on death: The Jade Isles, Sacred Reservoir, Derelict Mansion, Sealed Vault, The Patriarch Halls, and The Matriarch Halls.",
       "The streamlined 1.0.0 Core Atlas requires 75 points for full allocation (typically finished alongside the Fortress Pinnacle boss), while League Pinnacle Bosses award 3 Atlas Passive Points (down from 6; Expedition unchanged).",
+    ],
+  },
+  {
+    id: "city-expedition-uncoveringexile",
+    name: "City Expedition (Vaal & Ezomyte Cities + Grand Mirror Deli)",
+    stage: "endgame",
+    budget: "high",
+    atlasPointsNeeded: 75,
+    mechanics: ["Expedition", "Cities", "Delirium", "Grand Mirror", "Verisium Remnants"],
+    bestBuilds: ["Very strong / high-investment endgame builds", "Meta clear + rare-killer builds"],
+    estDivPerHour: "50 – 100+ div/hr",
+    summary:
+      "UncoveringExile's 1.0.1 City Expedition strategy [Community estimate]: Grand Mirror Delirium fog over Vaal or Ezomyte Cities, 3x Expedition Tablets (Surpassing additional Verisium Remnant) + 1x Irradiated Tablet under Hilda (or 4-tablet Doryani), and Gaining Traction remnant ordering for 50 - 100+ div/hr solo.",
+    requirements: [
+      "Full 75-point Core Atlas (Expedition progression unaffected by 1.0.0 3-point League Pinnacle reduction) + Nemesis Rising + Gaining Traction + Feeling Lucky?",
+      "High-power endgame build capable of clearing the hardest City rare-monster content in the game",
+      "Grand Mirrors spawned via boss rushing (or Delirium tablets with fracturing mirrors) placed on Vaal or Ezomyte Cities",
+      "Liquid Verisium purchased from Farrow (trading regular Verisium) to reroll weak remnants",
+    ],
+    tips: [
+      "Balance Monster Rarity, Monster Effectiveness, and Pack Size across your Waystone and Tablets — avoid stacking pure Effectiveness or pure Monster Rarity.",
+      "Use Hilda on budget/3+1 setups (3x Expedition Tablets with Surpassing additional Verisium Remnant + 1x cheap Irradiated Tablet with +1 Map Mod / juice prefixes). Swap to Doryani only once you own high-end Expedition Tablets.",
+      "Avoid Jado for City Expedition in 1.0: remnant reroll chance was removed, leaving only ~20% increased tablet effect (can low-roll to 1%) and +1 map mod.",
+      "Target Vaal Cities (forest biome, ~48% increased rare monsters) first, then Ezomyte Cities (grass biome, ~20% effectiveness + pack size; pivot to Swamp Exalted Orb to Chaos Orb conversion only if chaos falls under 20 chaos per div). Faridun Cities are weakest after the desert nerf.",
+      "Skip forcing 200% Delirium unless using very expensive tablets or skipping Surpassing remnant chance; just run your Expedition Tablets straight onto low-Deli fog.",
+      "Remnant order with Gaining Traction: run the weaker expedition first and the better one second, EXCEPT when the better expedition has an early proliferating Opulent rune (run Opulent first since it already floods Monster Rarity). Save 5+ / 9-mod individual remnants for last when pathing allows.",
     ],
   },
 ];
