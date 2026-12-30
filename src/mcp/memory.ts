@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 import {
   clearBuildConstraints,
   getBuildConstraintsPath,
@@ -847,14 +848,6 @@ function enforceUpgradeCap(upgrades: PlayerUpgradeRecord[], maxUpgrades = MAX_ME
   return { upgrades: copy, evicted };
 }
 
-function safeUnlink(filePath: string): void {
-  try {
-    unlinkSync(filePath);
-  } catch {
-    // Best-effort cleanup of temp file.
-  }
-}
-
 function migrateOrNormalizeRawStore(raw: unknown): PlayerMemoryStore | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const obj = raw as Record<string, unknown>;
@@ -921,30 +914,6 @@ function migrateOrNormalizeRawStore(raw: unknown): PlayerMemoryStore | null {
 
 function stripBom(raw: string): string {
   return raw.replace(/^\uFEFF/, "");
-}
-
-function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-const WINDOWS_RENAME_RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
-const RENAME_RETRY_DELAYS_MS = [20, 50, 100] as const;
-
-function renameSyncWithRetry(fromPath: string, toPath: string): void {
-  let attempt = 0;
-  for (;;) {
-    try {
-      renameSync(fromPath, toPath);
-      return;
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException | null)?.code;
-      if (!code || !WINDOWS_RENAME_RETRY_CODES.has(code) || attempt >= RENAME_RETRY_DELAYS_MS.length) {
-        throw err;
-      }
-      sleepSync(RENAME_RETRY_DELAYS_MS[attempt]!);
-      attempt++;
-    }
-  }
 }
 
 function backupCorruptMemoryFile(file: string): string | null {
@@ -1036,16 +1005,8 @@ export function savePlayerMemory(store: PlayerMemoryStore, opts: PlayerMemoryOpt
     serialized = `${JSON.stringify(doc, null, 2)}\n`;
   }
 
-  mkdirSync(dirname(file), { recursive: true });
   backupCorruptMemoryFile(file);
-  const tmpPath = `${file}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
-  try {
-    writeFileSync(tmpPath, serialized, "utf8");
-    renameSyncWithRetry(tmpPath, file);
-  } catch (err) {
-    safeUnlink(tmpPath);
-    throw err;
-  }
+  writeFileAtomicSync(file, serialized);
   return file;
 }
 

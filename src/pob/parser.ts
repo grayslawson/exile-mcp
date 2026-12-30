@@ -335,7 +335,8 @@ export function encodeXmlToPobCode(xml: string): string {
     .replace(/\//g, "_");
 }
 
-function decodeXmlEntities(s: string): string {
+/** Decodes common XML character entities (`&apos;`, `&#39;`, `&quot;`, `&lt;`, `&gt;`, `&amp;`). */
+export function decodeXmlEntities(s: string): string {
   return s
     .replace(/&apos;|&#39;/gi, "'")
     .replace(/&quot;/gi, '"')
@@ -344,9 +345,17 @@ function decodeXmlEntities(s: string): string {
     .replace(/&amp;/gi, "&");
 }
 
-function xmlAttr(tag: string, name: string): string | null {
-  const m = tag.match(new RegExp(`\\b${name}="([^"]*)"`, "i"));
-  return m ? decodeXmlEntities(m[1]!) : null;
+/** Strips XML comments and `<Notes>...</Notes>` blocks before regex tag scanning. */
+export function stripXmlCommentsAndNotes(xml: string): string {
+  return xml
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<Notes\b(?![^>]*\/>)[^>]*>[\s\S]*?<\/Notes>/gi, "");
+}
+
+/** Extracts and entity-decodes an XML attribute value (double- or single-quoted). */
+export function xmlAttr(tag: string, name: string): string | null {
+  const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i"));
+  return m ? decodeXmlEntities(m[1] ?? m[2] ?? "") : null;
 }
 
 /** Returns the first finite stat value for any of `keys` (including 0 or negative resistances). */
@@ -669,9 +678,7 @@ function parseSkillWeaponSets(attrs: string): { weaponSets?: Array<1 | 2 | 3>; s
  * Parses a Path of Building 2 export code (base64+zlib) or raw XML into a structured build object.
  */
 export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: boolean } = {}): ParsedPobBuild {
-  const xml = escapeQuotedGtInXmlTags(decodePobCodeToXml(codeOrXml))
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<Notes\b(?![^>]*\/>)[^>]*>[\s\S]*?<\/Notes>/gi, "");
+  const xml = stripXmlCommentsAndNotes(escapeQuotedGtInXmlTags(decodePobCodeToXml(codeOrXml)));
   const buildTag = xml.match(/<Build\b[^>]*>/i)?.[0] ?? "";
   const className = xmlAttr(buildTag, "className") ?? "Unknown";
   const ascendancy = xmlAttr(buildTag, "ascendClassName") ?? "None";

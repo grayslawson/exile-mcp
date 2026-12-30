@@ -3,15 +3,18 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  renameSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import {
+  renameSyncWithRetry,
+  safeUnlinkSync,
+  writeFileAtomicSync,
+} from "../fs/atomicWrite.js";
 import {
   DEFAULT_MAX_JSON_RESPONSE_BYTES,
   readResponseJsonWithCap,
@@ -363,30 +366,6 @@ function makeTempPath(targetPath: string): string {
   return `${targetPath}.tmp.${process.pid}.${Date.now()}.${nonce}`;
 }
 
-function safeUnlink(filePath: string): void {
-  try {
-    if (existsSync(filePath)) rmSync(filePath, { force: true });
-  } catch {
-    // ignore cleanup errors
-  }
-}
-
-function writeFileAtomic(targetPath: string, data: Buffer | string): void {
-  mkdirSync(dirname(targetPath), { recursive: true });
-  const tmpPath = makeTempPath(targetPath);
-  try {
-    if (typeof data === "string") {
-      writeFileSync(tmpPath, data, "utf8");
-    } else {
-      writeFileSync(tmpPath, data);
-    }
-    renameSync(tmpPath, targetPath);
-  } catch (err) {
-    safeUnlink(tmpPath);
-    throw err;
-  }
-}
-
 function readLocalManifestIndex(hotDataDir: string): LocalManifestIndex | null {
   const manifestPath = resolveContainedPath(hotDataDir, HOT_DATA_MANIFEST_FILENAME);
   if (!manifestPath || !existsSync(manifestPath)) return null;
@@ -583,9 +562,9 @@ export async function syncHotDataChannel(
       downloaded.push(filename);
     }
 
-    // Commit phase: atomically move verified temp files into place.
+    // Commit phase: atomically move verified temp files into place (with Windows retry).
     for (const item of staged) {
-      renameSync(item.tmpPath, item.targetPath);
+      renameSyncWithRetry(item.tmpPath, item.targetPath);
     }
 
     const existingIndex = readLocalManifestIndex(hotDataDir);
@@ -615,7 +594,7 @@ export async function syncHotDataChannel(
     if (!manifestTarget) {
       throw new Error("Invalid hot-data manifest target path");
     }
-    writeFileAtomic(manifestTarget, `${JSON.stringify(nextIndex, null, 2)}\n`);
+    writeFileAtomicSync(manifestTarget, `${JSON.stringify(nextIndex, null, 2)}\n`);
 
     return {
       manifest,
@@ -625,7 +604,7 @@ export async function syncHotDataChannel(
     };
   } catch (err) {
     for (const item of staged) {
-      safeUnlink(item.tmpPath);
+      safeUnlinkSync(item.tmpPath);
     }
     throw err;
   }

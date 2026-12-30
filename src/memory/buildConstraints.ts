@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 
 export const BUILD_CONSTRAINTS_SCHEMA_VERSION = 1 as const;
 export const BUILD_CONSTRAINTS_FILENAME = "build-constraints.json";
@@ -35,9 +36,6 @@ const NON_ARMOUR_CATEGORY_PREFIXES = [
   "card",
   "logbook",
 ];
-
-const WINDOWS_RENAME_RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
-const RENAME_RETRY_DELAYS_MS = [20, 50, 100] as const;
 
 export interface BuildConstraints {
   locked_gems?: string[];
@@ -252,35 +250,6 @@ export function hasActiveBuildConstraints(
   return Object.keys(constraints).length > 0;
 }
 
-function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-function renameSyncWithRetry(fromPath: string, toPath: string): void {
-  let attempt = 0;
-  for (;;) {
-    try {
-      renameSync(fromPath, toPath);
-      return;
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException | null)?.code;
-      if (!code || !WINDOWS_RENAME_RETRY_CODES.has(code) || attempt >= RENAME_RETRY_DELAYS_MS.length) {
-        throw err;
-      }
-      sleepSync(RENAME_RETRY_DELAYS_MS[attempt]!);
-      attempt++;
-    }
-  }
-}
-
-function safeUnlink(filePath: string): void {
-  try {
-    unlinkSync(filePath);
-  } catch {
-    // Best-effort temp file cleanup.
-  }
-}
-
 function createEmptyStore(): BuildConstraintsStore {
   return {
     schemaVersion: BUILD_CONSTRAINTS_SCHEMA_VERSION,
@@ -342,15 +311,7 @@ function writeStoreAtomic(store: BuildConstraintsStore, opts: BuildConstraintsOp
   if (Buffer.byteLength(serialized, "utf8") > MAX_BUILD_CONSTRAINTS_FILE_BYTES) {
     throw new Error(`Build constraints exceed ${MAX_BUILD_CONSTRAINTS_FILE_BYTES} byte limit`);
   }
-  mkdirSync(dirname(file), { recursive: true });
-  const tmpPath = `${file}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
-  try {
-    writeFileSync(tmpPath, serialized, "utf8");
-    renameSyncWithRetry(tmpPath, file);
-  } catch (err) {
-    safeUnlink(tmpPath);
-    throw err;
-  }
+  writeFileAtomicSync(file, serialized);
   return file;
 }
 

@@ -5,7 +5,14 @@ import { gunzipSync } from "node:zlib";
 import { getUserDataDir } from "../data/pools.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { list, pctChange as pct, runOp } from "./engine.js";
-import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild, type PobJewelSlot } from "./parser.js";
+import {
+  decodePobCodeToXml,
+  parsePobBuild,
+  stripXmlCommentsAndNotes,
+  xmlAttr,
+  type ParsedPobBuild,
+  type PobJewelSlot,
+} from "./parser.js";
 
 export interface BundledTreeNode {
   n: string;
@@ -1054,13 +1061,6 @@ export function analyzePobTree(build: ParsedPobBuild, opts: { dataPath?: string 
   };
 }
 
-function localXmlAttr(tag: string, name: string): string | null {
-  const re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i");
-  const m = tag.match(re);
-  if (!m) return null;
-  return (m[1] ?? m[2] ?? "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
-}
-
 function parseLocalNodeIdList(raw: string | null): number[] {
   if (!raw) return [];
   const ids: number[] = [];
@@ -1121,14 +1121,12 @@ export interface CompareTreeSpecsResult {
  * progression stages (e.g. Leveling → Maps → Endgame).
  */
 export function compareTreeSpecs(codeOrXml: string, opts: { dataPath?: string } = {}): CompareTreeSpecsResult {
-  const xml = decodePobCodeToXml(codeOrXml)
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<Notes\b(?![^>]*\/>)[^>]*>[\s\S]*?<\/Notes>/gi, "");
+  const xml = stripXmlCommentsAndNotes(decodePobCodeToXml(codeOrXml));
   const baseBuild = parsePobBuild(xml);
   const { raw: pack } = resolveTreePack(opts);
 
   const treeMatch = xml.match(/<Tree\b([^>]*)>([\s\S]*?)<\/Tree>/i);
-  const activeSpecIdx = Math.max(1, Number(treeMatch ? (localXmlAttr(treeMatch[1] ?? "", "activeSpec") ?? 1) : 1) || 1);
+  const activeSpecIdx = Math.max(1, Number(treeMatch ? (xmlAttr(treeMatch[1] ?? "", "activeSpec") ?? 1) : 1) || 1);
   const treeSection = treeMatch?.[2] ?? xml;
   const specMatches = [...treeSection.matchAll(/<Spec\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Spec>)/gi)];
 
@@ -1142,9 +1140,9 @@ export function compareTreeSpecs(codeOrXml: string, opts: { dataPath?: string } 
     const attrs = match[1] ?? "";
     const body = match[2] ?? "";
     const index = i + 1;
-    const title = localXmlAttr(attrs, "title")?.trim() || `Spec ${index}`;
-    const treeVersion = localXmlAttr(attrs, "treeVersion") ?? undefined;
-    const passiveNodeIds = parseLocalNodeIdList(localXmlAttr(attrs, "nodes"));
+    const title = xmlAttr(attrs, "title")?.trim() || `Spec ${index}`;
+    const treeVersion = xmlAttr(attrs, "treeVersion") ?? undefined;
+    const passiveNodeIds = parseLocalNodeIdList(xmlAttr(attrs, "nodes"));
     const variantOverrides: Record<number, number> = {};
     const weaponSet1NodeIds: number[] = [];
     const weaponSet2NodeIds: number[] = [];
@@ -1153,18 +1151,18 @@ export function compareTreeSpecs(codeOrXml: string, opts: { dataPath?: string } 
     if (body) {
       for (const om of body.matchAll(/<VariantOverride\b([^>]*)\/?>/gi)) {
         const oa = om[1] ?? "";
-        const nodeId = Number(localXmlAttr(oa, "nodeId"));
-        const effectId = Number(localXmlAttr(oa, "effectId"));
+        const nodeId = Number(xmlAttr(oa, "nodeId"));
+        const effectId = Number(xmlAttr(oa, "effectId"));
         if (Number.isFinite(nodeId) && Number.isFinite(effectId)) {
           variantOverrides[nodeId] = effectId;
         }
       }
       const ws1 = body.match(/<WeaponSet1\b([^>]*)\/?>/i);
-      if (ws1) weaponSet1NodeIds.push(...parseLocalNodeIdList(localXmlAttr(ws1[1] ?? "", "nodes")));
+      if (ws1) weaponSet1NodeIds.push(...parseLocalNodeIdList(xmlAttr(ws1[1] ?? "", "nodes")));
       const ws2 = body.match(/<WeaponSet2\b([^>]*)\/?>/i);
-      if (ws2) weaponSet2NodeIds.push(...parseLocalNodeIdList(localXmlAttr(ws2[1] ?? "", "nodes")));
+      if (ws2) weaponSet2NodeIds.push(...parseLocalNodeIdList(xmlAttr(ws2[1] ?? "", "nodes")));
       const ws3 = body.match(/<WeaponSet3\b([^>]*)\/?>/i);
-      if (ws3) weaponSet3NodeIds.push(...parseLocalNodeIdList(localXmlAttr(ws3[1] ?? "", "nodes")));
+      if (ws3) weaponSet3NodeIds.push(...parseLocalNodeIdList(xmlAttr(ws3[1] ?? "", "nodes")));
     }
 
     const specBuild: ParsedPobBuild = {
@@ -1685,39 +1683,67 @@ export function findRemovableLeafNodes(
     }
   }
 
-  const removable: number[] = [];
-  for (const id of graphAllocated) {
-    if (rootSet.has(id) || classStartSet.has(id)) continue;
-    if (!inRootComp.has(id)) continue;
-    if (opts.occupiedSocketIds?.has(id)) continue;
+  // Iterative Tarjan articulation-point pass in O(V + E) over `inRootComp` augmented with
+  // a virtual super-root (-1) connected to every node in `startRoots`. A non-root node `id`
+  // is removable iff deleting it keeps every remaining node in `inRootComp` reachable from
+  // at least one node in `startRoots` (i.e. `id` is not an articulation point).
+  const VIRTUAL_ROOT = -1;
+  const getNeighbors = (u: number): ReadonlyArray<number> =>
+    u === VIRTUAL_ROOT ? startRoots : (adj[String(u)] ?? []);
 
-    const allocNbrs = (adj[String(id)] ?? []).filter((nbr) => inRootComp.has(nbr) && nbr !== id);
-    if (allocNbrs.length <= 1) {
-      removable.push(id);
-      continue;
-    }
+  const disc = new Map<number, number>();
+  const low = new Map<number, number>();
+  const parent = new Map<number, number>();
+  const articulation = new Set<number>();
+  let timer = 0;
 
-    // Articulation check: removing `id` is safe iff every allocated neighbor still reaches `startRoots`.
-    const seen = new Set<number>();
-    const queue: number[] = [];
-    for (const r of startRoots) {
-      if (r === id || seen.has(r)) continue;
-      seen.add(r);
-      queue.push(r);
-    }
-    let head = 0;
-    const needed = new Set(allocNbrs);
-    for (const r of startRoots) needed.delete(r);
-    while (head < queue.length && needed.size > 0) {
-      const cur = queue[head++]!;
-      for (const nbr of adj[String(cur)] ?? []) {
-        if (nbr === id || !inRootComp.has(nbr) || seen.has(nbr)) continue;
-        seen.add(nbr);
-        needed.delete(nbr);
-        queue.push(nbr);
+  disc.set(VIRTUAL_ROOT, timer);
+  low.set(VIRTUAL_ROOT, timer);
+  timer++;
+  parent.set(VIRTUAL_ROOT, VIRTUAL_ROOT);
+
+  const stack: Array<{ u: number; nbrs: ReadonlyArray<number>; idx: number }> = [
+    { u: VIRTUAL_ROOT, nbrs: getNeighbors(VIRTUAL_ROOT), idx: 0 },
+  ];
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1]!;
+    const u = frame.u;
+
+    if (frame.idx < frame.nbrs.length) {
+      const v = frame.nbrs[frame.idx++]!;
+      if (v === u) continue;
+      if (u !== VIRTUAL_ROOT && !inRootComp.has(v)) continue;
+      if (!disc.has(v)) {
+        parent.set(v, u);
+        disc.set(v, timer);
+        // Back-edge to VIRTUAL_ROOT for roots discovered via another root.
+        low.set(v, u !== VIRTUAL_ROOT && rootSet.has(v) ? 0 : timer);
+        timer++;
+        stack.push({ u: v, nbrs: getNeighbors(v), idx: 0 });
+      } else if (v !== parent.get(u)) {
+        const curLow = low.get(u)!;
+        const vDisc = disc.get(v)!;
+        if (vDisc < curLow) low.set(u, vDisc);
+      }
+    } else {
+      stack.pop();
+      if (u !== VIRTUAL_ROOT) {
+        const p = parent.get(u)!;
+        const uLow = low.get(u)!;
+        const pLow = low.get(p)!;
+        if (uLow < pLow) low.set(p, uLow);
+        if (p !== VIRTUAL_ROOT && uLow >= disc.get(p)!) {
+          articulation.add(p);
+        }
       }
     }
-    if (needed.size === 0) {
+  }
+
+  const removable: number[] = [];
+  for (const id of inRootComp) {
+    if (rootSet.has(id) || classStartSet.has(id)) continue;
+    if (opts.occupiedSocketIds?.has(id)) continue;
+    if (!articulation.has(id)) {
       removable.push(id);
     }
   }

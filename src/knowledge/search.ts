@@ -1,6 +1,7 @@
 import { loadEntitiesPack10 } from "../data/entities.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import { loadBundledModPools } from "../data/pools.js";
+import { lruGet, lruSet } from "../net/httpLimits.js";
 import type { MechanicEntry } from "../types.js";
 import { GENERATED_CATEGORIES, getGeneratedEntries } from "./generated.js";
 import { POE2_GUARDRAIL_MECHANICS_1_0 } from "./guardrails.js";
@@ -381,24 +382,6 @@ let GENERATED: GeneratedIndex | undefined;
 const MAX_RESULT_CACHE = 512;
 const EXPLAIN_CACHE = new Map<string, ExplainMechanicResult>();
 const SEARCH_CACHE = new Map<string, SearchKnowledgeResult>();
-
-function lruGet<T>(cache: Map<string, T>, key: string): T | undefined {
-  const hit = cache.get(key);
-  if (hit === undefined) return undefined;
-  cache.delete(key);
-  cache.set(key, hit);
-  return hit;
-}
-
-function lruSet<T>(cache: Map<string, T>, key: string, value: T, max = MAX_RESULT_CACHE): void {
-  if (cache.has(key)) {
-    cache.delete(key);
-  } else if (cache.size >= max) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
-  }
-  cache.set(key, value);
-}
 
 /** Input validation failure for knowledge queries (empty/whitespace query, etc.). */
 export class KnowledgeQueryError extends Error {
@@ -883,7 +866,7 @@ export function explainMechanic(topic: string): ExplainMechanicResult {
   if (cached) return cached;
 
   const result = computeExplainMechanic(topic);
-  lruSet(EXPLAIN_CACHE, topic, result);
+  lruSet(EXPLAIN_CACHE, topic, result, MAX_RESULT_CACHE);
   return result;
 }
 
@@ -1099,7 +1082,7 @@ export function searchKnowledge(
   if (cached) return cached;
 
   const result = computeSearchKnowledge(query, limit, opts.category, catLower);
-  lruSet(SEARCH_CACHE, cacheKey, result);
+  lruSet(SEARCH_CACHE, cacheKey, result, MAX_RESULT_CACHE);
   return result;
 }
 

@@ -11,6 +11,7 @@ import {
   parsePobBuild,
   pickPositiveStat,
   pickStat,
+  xmlAttr,
   type ParsedPobBuild,
   type PobDamageBreakdown,
   type PobItemSlot,
@@ -871,12 +872,13 @@ function findDroppedItemsInXml(xml: string): Array<{ slot: string; item_id: numb
   const itemsBody = itemsMatch[2] ?? "";
 
   const definedIds = new Set<number>();
-  for (const m of itemsBody.matchAll(/<Item\b[^>]*\bid="(\d+)"/gi)) {
-    const id = Number(m[1]);
+  for (const m of itemsBody.matchAll(/<Item\b([^>]*)>/gi)) {
+    const idRaw = xmlAttr(m[1] ?? "", "id");
+    const id = idRaw ? Number(idRaw) : 0;
     if (Number.isFinite(id) && id > 0) definedIds.add(id);
   }
 
-  const activeSetId = itemsAttrs.match(/\bactiveItemSet="([^"]*)"/i)?.[1];
+  const activeSetId = xmlAttr(itemsAttrs, "activeItemSet");
   let slotSource = itemsBody;
   let foundSet = false;
   let firstSetBody: string | null = null;
@@ -885,7 +887,7 @@ function findDroppedItemsInXml(xml: string): Array<{ slot: string; item_id: numb
     const setAttrs = m[1] ?? "";
     const setBody = m[2] ?? "";
     if (firstSetBody === null) firstSetBody = setBody;
-    const sid = setAttrs.match(/\bid="([^"]*)"/i)?.[1];
+    const sid = xmlAttr(setAttrs, "id");
     if (activeSetId && sid === activeSetId) {
       slotSource = setBody;
       firstSetBody = null;
@@ -896,8 +898,8 @@ function findDroppedItemsInXml(xml: string): Array<{ slot: string; item_id: numb
 
   for (const m of slotSource.matchAll(/<Slot\b([^>]*)>/gi)) {
     const attrs = m[1] ?? "";
-    const slotName = attrs.match(/\bname="([^"]*)"/i)?.[1];
-    const idRaw = attrs.match(/\bitemId="(\d+)"/i)?.[1];
+    const slotName = xmlAttr(attrs, "name");
+    const idRaw = xmlAttr(attrs, "itemId");
     const id = idRaw ? Number(idRaw) : 0;
     if (slotName && id > 0 && !definedIds.has(id)) {
       dropped.push({ slot: slotName, item_id: id });

@@ -1,19 +1,23 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
-  closeSync,
   existsSync,
   mkdirSync,
-  openSync,
   readdirSync,
   readFileSync,
-  renameSync,
   statSync,
-  unlinkSync,
-  writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
+import {
+  DEFAULT_ADVISORY_LOCK_STALE_MS,
+  safeUnlinkSync,
+  withAdvisoryLockSync,
+  writeFileAtomicSync,
+  type AdvisoryLockOptions,
+} from "../fs/atomicWrite.js";
+
+export { DEFAULT_ADVISORY_LOCK_STALE_MS };
 
 /** Default persistent disk cache TTL for Trade2 live searches (5 minutes). */
 export const TRADE2_SEARCH_DISK_TTL_MS = 5 * 60_000;
@@ -31,8 +35,6 @@ export const TRADE2_CACHE_DB_FILENAME = "trade2-cache.sqlite";
 export const RATE_LIMIT_STATE_FILENAME = "rate-limit-state.json";
 /** Filename for cross-process advisory lock protecting `rate-limit-state.json`. */
 export const RATE_LIMIT_LOCK_FILENAME = "rate-limit-state.lock";
-/** Default age after which an advisory lockfile is considered stale and taken over (5 seconds). */
-export const DEFAULT_ADVISORY_LOCK_STALE_MS = 5_000;
 const MAX_RATE_LIMIT_FILE_BYTES = 256 * 1024;
 /** Age after which orphaned `.tmp.` files from crashed writes are swept (10 minutes). */
 const STALE_TMP_MS = 10 * 60_000;
@@ -215,13 +217,7 @@ export function hashTrade2CacheKey(namespace: string, key: string): string {
   return `${safeNs}-${digest}.json`;
 }
 
-function safeUnlink(filePath: string): void {
-  try {
-    unlinkSync(filePath);
-  } catch {
-    // Best-effort cleanup; never throw on disk errors.
-  }
-}
+const safeUnlink = safeUnlinkSync;
 
 function closeCachedEntry(entry: CachedTrade2Db): void {
   try {
@@ -711,21 +707,6 @@ export interface RateLimitStateReadResult<T> {
 }
 
 const MAX_RATE_LIMIT_HARD_FILE_BYTES = MAX_RATE_LIMIT_FILE_BYTES * 16;
-const RENAME_MAX_RETRIES = 4;
-
-function isTransientWindowsRenameError(err: unknown): boolean {
-  const code = (err as NodeJS.ErrnoException | null)?.code;
-  return code === "EPERM" || code === "EACCES" || code === "EBUSY";
-}
-
-function sleepSyncMs(ms: number): void {
-  if (ms <= 0) return;
-  try {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.trunc(ms));
-  } catch {
-    // Atomics.wait unavailable; fall through immediately.
-  }
-}
 
 function compactRateLimitPayloadForWrite(data: unknown): string | null {
   let serialized = JSON.stringify(data);
@@ -807,30 +788,14 @@ export function readTrade2RateLimitStateFile<T>(filePath: string): T | null {
  * Fail-open on error (returns `false`).
  */
 export function writeTrade2RateLimitStateFile<T>(filePath: string, data: T): boolean {
-  const tmpPath = `${filePath}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
   try {
-    mkdirSync(dirname(filePath), { recursive: true });
     const serialized = compactRateLimitPayloadForWrite(data);
     if (serialized === null) {
       return false;
     }
-    writeFileSync(tmpPath, serialized, "utf8");
-    for (let attempt = 0; attempt <= RENAME_MAX_RETRIES; attempt++) {
-      try {
-        renameSync(tmpPath, filePath);
-        return true;
-      } catch (err) {
-        if (attempt < RENAME_MAX_RETRIES && isTransientWindowsRenameError(err)) {
-          const jitterMs = 10 + Math.floor(Math.random() * 31);
-          sleepSyncMs(jitterMs);
-          continue;
-        }
-        throw err;
-      }
-    }
-    return false;
+    writeFileAtomicSync(filePath, serialized);
+    return true;
   } catch {
-    safeUnlink(tmpPath);
     return false;
   }
 }
@@ -841,86 +806,6 @@ export function clearTrade2RateLimitStateFile(filePath: string): void {
   safeUnlink(resolveTrade2RateLimitLockPath(filePath));
 }
 
-interface HeldAdvisoryLock {
-  fd: number;
-  token: string;
-}
-
-function writeLockMetadata(fd: number, nowMs: number, token: string): void {
-  try {
-    writeFileSync(fd, JSON.stringify({ pid: process.pid, ts: nowMs, token }), "utf8");
-  } catch {
-    // ignore metadata write failure; lockfile itself is still held
-  }
-}
-
-function tryAcquireLockSync(lockPath: string, staleMs: number, nowMs: number): HeldAdvisoryLock | null {
-  const token = `${process.pid}:${nowMs}:${randomBytes(6).toString("hex")}`;
-  try {
-    mkdirSync(dirname(lockPath), { recursive: true });
-    const fd = openSync(lockPath, "wx");
-    writeLockMetadata(fd, nowMs, token);
-    return { fd, token };
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException | null)?.code;
-    if (code !== "EEXIST") return null;
-    try {
-      const st = statSync(lockPath);
-      if (nowMs - st.mtimeMs >= staleMs) {
-        // Re-read and verify the lockfile did not change underneath us before unlinking,
-        // preventing Process C from deleting Process B's newly acquired lock.
-        let beforeRaw = "";
-        try {
-          beforeRaw = readFileSync(lockPath, "utf8");
-        } catch {
-          return null;
-        }
-        const stConfirm = statSync(lockPath);
-        if (stConfirm.mtimeMs !== st.mtimeMs || stConfirm.size !== st.size) {
-          return null;
-        }
-        let afterRaw = "";
-        try {
-          afterRaw = readFileSync(lockPath, "utf8");
-        } catch {
-          return null;
-        }
-        if (afterRaw !== beforeRaw) {
-          return null;
-        }
-        safeUnlink(lockPath);
-        const fd = openSync(lockPath, "wx");
-        writeLockMetadata(fd, nowMs, token);
-        return { fd, token };
-      }
-    } catch {
-      // Lost race with another process; caller will retry or proceed fail-open.
-    }
-    return null;
-  }
-}
-
-function releaseLockSync(lockPath: string, held: HeldAdvisoryLock | null): void {
-  if (!held) return;
-  try {
-    closeSync(held.fd);
-  } catch {
-    // ignore
-  }
-  try {
-    const raw = readFileSync(lockPath, "utf8");
-    const parsed = JSON.parse(raw) as { token?: unknown } | null;
-    if (parsed && typeof parsed === "object" && parsed.token === held.token) {
-      safeUnlink(lockPath);
-    } else if (!parsed || parsed.token === undefined) {
-      // Metadata write may have failed; best-effort cleanup only if empty.
-      if (raw.trim() === "") safeUnlink(lockPath);
-    }
-  } catch {
-    // Lockfile already gone or taken over by another process; do not unlink blindly.
-  }
-}
-
 /**
  * Runs a synchronous callback under an `O_EXCL` advisory lockfile with stale takeover
  * (default 5 seconds). Fail-open: if the lock cannot be acquired within a brief bounded spin,
@@ -929,27 +814,7 @@ function releaseLockSync(lockPath: string, held: HeldAdvisoryLock | null): void 
 export function withTrade2AdvisoryLockSync<T>(
   lockPath: string,
   fn: () => T,
-  opts: { staleMs?: number; maxWaitMs?: number; nowImpl?: () => number } = {},
+  opts: AdvisoryLockOptions = {},
 ): T {
-  const staleMs = opts.staleMs ?? DEFAULT_ADVISORY_LOCK_STALE_MS;
-  const maxWaitMs = opts.maxWaitMs ?? 400;
-  const nowImpl = opts.nowImpl ?? Date.now;
-  const deadline = Date.now() + Math.max(0, maxWaitMs);
-
-  let held: HeldAdvisoryLock | null = tryAcquireLockSync(lockPath, staleMs, nowImpl());
-  while (held === null && Date.now() < deadline) {
-    // Brief synchronous yield using Atomics.wait when available (non-busy-wait)
-    try {
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
-    } catch {
-      break;
-    }
-    held = tryAcquireLockSync(lockPath, staleMs, nowImpl());
-  }
-
-  try {
-    return fn();
-  } finally {
-    releaseLockSync(lockPath, held);
-  }
+  return withAdvisoryLockSync(lockPath, fn, opts);
 }

@@ -56,6 +56,7 @@ export const MAX_OVERLAY_BODY_BYTES = 64 * 1024; // 64 KiB cap
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 const EXCHANGE_RATE_CACHE_TTL_MS = 5 * 60_000;
 const NEGATIVE_RATE_CACHE_TTL_MS = 45_000;
+const MAX_RATES_CACHE_ENTRIES = 32;
 const LOCAL_BUILDS_CACHE_TTL_MS = 30_000;
 const MAX_POB_COMPARE_CACHE_ENTRIES = 64;
 const MAX_SESSION_REPORTS = 200;
@@ -1119,7 +1120,7 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
     const targetLeague = league?.trim() || opts.league?.trim() || "Standard";
     const key = targetLeague.toLowerCase();
     const now = Date.now();
-    const entry = ratesCache.get(key);
+    const entry = lruGet(ratesCache, key);
     if (entry && now - entry.fetchedAtMs < entry.ttlMs) {
       return entry.rates;
     }
@@ -1136,7 +1137,12 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
           : await fetchExchangeRates(targetLeague);
         const fetchedAtMs = Date.now();
         if (rates && rates.source !== "unavailable" && (rates.exaltedPerDivine || rates.chaosPerDivine)) {
-          ratesCache.set(key, { fetchedAtMs, ttlMs: EXCHANGE_RATE_CACHE_TTL_MS, rates });
+          lruSet(
+            ratesCache,
+            key,
+            { fetchedAtMs, ttlMs: EXCHANGE_RATE_CACHE_TTL_MS, rates },
+            MAX_RATES_CACHE_ENTRIES,
+          );
           stashWatcher.setExchangeRates({
             exaltedPerDivine: rates.exaltedPerDivine,
             chaosPerDivine: rates.chaosPerDivine,
@@ -1144,24 +1150,35 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
           return rates;
         }
         // Negative-cache unavailable/empty results for 45s so outages don't hammer Trade2.
-        ratesCache.set(key, { fetchedAtMs, ttlMs: NEGATIVE_RATE_CACHE_TTL_MS, rates: null });
+        lruSet(
+          ratesCache,
+          key,
+          { fetchedAtMs, ttlMs: NEGATIVE_RATE_CACHE_TTL_MS, rates: null },
+          MAX_RATES_CACHE_ENTRIES,
+        );
         return null;
       } catch {
-        ratesCache.set(key, { fetchedAtMs: Date.now(), ttlMs: NEGATIVE_RATE_CACHE_TTL_MS, rates: null });
+        lruSet(
+          ratesCache,
+          key,
+          { fetchedAtMs: Date.now(), ttlMs: NEGATIVE_RATE_CACHE_TTL_MS, rates: null },
+          MAX_RATES_CACHE_ENTRIES,
+        );
         return null;
       }
     })();
 
-    if (ratesCache.size > 32 && !ratesCache.has(key)) {
-      const oldestKey = ratesCache.keys().next().value;
-      if (oldestKey !== undefined) ratesCache.delete(oldestKey);
-    }
-    ratesCache.set(key, {
-      fetchedAtMs: entry?.fetchedAtMs ?? 0,
-      ttlMs: entry?.ttlMs ?? 0,
-      rates: entry?.rates ?? null,
-      inFlight: fetchPromise,
-    });
+    lruSet(
+      ratesCache,
+      key,
+      {
+        fetchedAtMs: entry?.fetchedAtMs ?? 0,
+        ttlMs: entry?.ttlMs ?? 0,
+        rates: entry?.rates ?? null,
+        inFlight: fetchPromise,
+      },
+      MAX_RATES_CACHE_ENTRIES,
+    );
     return fetchPromise;
   };
 
@@ -1169,7 +1186,7 @@ export function createOverlayServer(opts: OverlayServerOptions = {}): http.Serve
     const targetLeague = league?.trim() || opts.league?.trim() || "Standard";
     const key = targetLeague.toLowerCase();
     const now = Date.now();
-    const entry = ratesCache.get(key);
+    const entry = lruGet(ratesCache, key);
     if (entry && now - entry.fetchedAtMs < entry.ttlMs) {
       return entry.rates;
     }
