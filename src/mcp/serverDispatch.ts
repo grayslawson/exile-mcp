@@ -147,6 +147,7 @@ import {
   type TreeRankingMetric,
   type TreeRankingMode,
 } from "../pob/tree.js";
+import { buildFreshPassiveTree } from "../pob/treeBuilder.js";
 import { computePobStatWeights } from "../pob/weights.js";
 import { compilePoe2Regex, diagnosePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
 import {
@@ -3959,6 +3960,38 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               jsonrpc: "2.0",
               id,
               result: textResult(svgFields ? { ...treeNextResult, ...svgFields } : treeNextResult, patch),
+            };
+          }
+          case "poe2_pob_tree_build": {
+            const builtTree = buildFreshPassiveTree({
+              class_name: String(args.class_name ?? ""),
+              ascendancy: typeof args.ascendancy === "string" ? args.ascendancy : undefined,
+              targets: Array.isArray(args.targets) ? (args.targets as Array<string | number>) : [],
+              weapon_set_1_targets: Array.isArray(args.weapon_set_1_targets)
+                ? (args.weapon_set_1_targets as Array<string | number>)
+                : undefined,
+              weapon_set_2_targets: Array.isArray(args.weapon_set_2_targets)
+                ? (args.weapon_set_2_targets as Array<string | number>)
+                : undefined,
+              max_global_points: typeof args.max_global_points === "number" ? args.max_global_points : undefined,
+              max_weapon_set_points:
+                typeof args.max_weapon_set_points === "number" ? args.max_weapon_set_points : undefined,
+              exclude_nodes: Array.isArray(args.exclude_nodes)
+                ? (args.exclude_nodes as Array<string | number>)
+                : undefined,
+              preferred_attribute:
+                args.preferred_attribute === "str" ||
+                args.preferred_attribute === "dex" ||
+                args.preferred_attribute === "int"
+                  ? args.preferred_attribute
+                  : undefined,
+              search_stat: typeof args.search_stat === "string" ? args.search_stat : undefined,
+              dataPath: opts.dataPath,
+            });
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(builtTree, patch),
             };
           }
           case "poe2_anoint_plan": {

@@ -47,6 +47,7 @@ import {
   POE2_POB_ROADMAP_INPUT_SCHEMA,
   POE2_POB_SPIRIT_INPUT_SCHEMA,
   POE2_POB_SUPPORTS_INPUT_SCHEMA,
+  POE2_POB_TREE_BUILD_INPUT_SCHEMA,
   POE2_POB_TREE_INPUT_SCHEMA,
   POE2_POB_TREE_NEXT_INPUT_SCHEMA,
   POE2_POB_WEIGHTS_INPUT_SCHEMA,
@@ -270,6 +271,13 @@ const RAW_EXILE_MCP_TOOLS = [
       "Rank nearby unallocated PoB2 passives by DPS/EHP per point.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: POE2_POB_TREE_NEXT_INPUT_SCHEMA,
+  },
+  {
+    name: "poe2_pob_tree_build",
+    description:
+      "Build a fresh legal PoE2 1.0 passive tree from targets.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: POE2_POB_TREE_BUILD_INPUT_SCHEMA,
   },
   {
     name: "poe2_anoint_plan",
@@ -638,6 +646,7 @@ export const EXILE_MCP_TOOL_TITLES = {
   poe2_pob_fix_gaps: "Solve Resist & Attribute Gaps",
   poe2_pob_supports: "Rank Support Gems",
   poe2_pob_tree_next: "Rank Next Passive Nodes",
+  poe2_pob_tree_build: "Build Fresh Passive Tree",
   poe2_anoint_plan: "Plan Amulet Anoint",
   poe2_rune_compare: "Compare Runes & Soul Cores",
   poe2_upgrade_efficiency: "Simulate Upgrade Efficiency",
@@ -804,7 +813,7 @@ export const SERVER_CAPABILITIES = {
 } as const;
 
 export const SERVER_INSTRUCTIONS =
-  "Use exile-mcp for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 URLs (copy ?q= verbatim). Verify mechanics; if unconfirmed, say it is unverified. Verify-Before-Recommend: check poe2_whatif invariant_regressions and respect poe2_memory active_constraints before tree/gem/gear swaps. Core exposes 68 tools via poe2_module. Call poe2_memory({ action: 'get' }) at start. Mention update_available once. Guides: exile-mcp://rules/anti-hallucination and exile-mcp://tools/guide. Report gaps via poe2_submit_feedback.";
+  "Use exile-mcp for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 URLs (copy ?q= verbatim). Verify mechanics; if unconfirmed, say it is unverified. Verify-Before-Recommend: check poe2_whatif invariant_regressions and respect poe2_memory active_constraints before tree/gem/gear swaps. Core exposes 69 tools via poe2_module. Call poe2_memory({ action: 'get' }) at start. Mention update_available once. Guides: exile-mcp://rules/anti-hallucination and exile-mcp://tools/guide. Report gaps via poe2_submit_feedback.";
 
 export const COMPLETION_LIMIT = 20;
 export const PROMPT_COMPLETION_VALUES: Readonly<Record<string, readonly string[]>> = {

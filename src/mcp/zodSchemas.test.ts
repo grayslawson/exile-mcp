@@ -54,6 +54,7 @@ import {
   POE2_POB_ROADMAP_INPUT_SCHEMA,
   POE2_POB_SPIRIT_INPUT_SCHEMA,
   POE2_POB_SUPPORTS_INPUT_SCHEMA,
+  POE2_POB_TREE_BUILD_INPUT_SCHEMA,
   POE2_POB_TREE_INPUT_SCHEMA,
   POE2_POB_TREE_NEXT_INPUT_SCHEMA,
   POE2_POB_WEIGHTS_INPUT_SCHEMA,
@@ -198,7 +199,7 @@ describe("zodToMcpInputSchema", () => {
     expect(BuildConstraintsZodSchema).toBe(SourceBuildConstraintsZodSchema);
   });
 
-  it("registers all 68 EXILE_MCP_TOOLS + poe2_module in TOOL_ZOD_SCHEMAS and wires pre-computed schemas into EXILE_MCP_TOOLS", () => {
+  it("registers all 69 EXILE_MCP_TOOLS + poe2_module in TOOL_ZOD_SCHEMAS and wires pre-computed schemas into EXILE_MCP_TOOLS", () => {
     const expectedEntries = [
       ["exile-mcp_status", EXILE_MCP_STATUS_INPUT_SCHEMA],
       ["poe2_anoint_plan", POE2_ANOINT_PLAN_INPUT_SCHEMA],
@@ -245,6 +246,7 @@ describe("zodToMcpInputSchema", () => {
       ["poe2_pob_spirit", POE2_POB_SPIRIT_INPUT_SCHEMA],
       ["poe2_pob_supports", POE2_POB_SUPPORTS_INPUT_SCHEMA],
       ["poe2_pob_tree", POE2_POB_TREE_INPUT_SCHEMA],
+      ["poe2_pob_tree_build", POE2_POB_TREE_BUILD_INPUT_SCHEMA],
       ["poe2_pob_tree_next", POE2_POB_TREE_NEXT_INPUT_SCHEMA],
       ["poe2_pob_weights", POE2_POB_WEIGHTS_INPUT_SCHEMA],
       ["poe2_price_batch", POE2_PRICE_BATCH_INPUT_SCHEMA],
@@ -272,10 +274,10 @@ describe("zodToMcpInputSchema", () => {
 
     const allRegistered = [...expectedEntries.map(([name]) => name), "poe2_module"].sort();
     expect([...TOOL_ZOD_SCHEMAS.keys()].sort()).toEqual(allRegistered);
-    expect(TOOL_ZOD_SCHEMAS.size).toBe(69);
+    expect(TOOL_ZOD_SCHEMAS.size).toBe(70);
 
     const byName = new Map(EXILE_MCP_TOOLS.map((t) => [t.name, t]));
-    expect(EXILE_MCP_TOOLS).toHaveLength(68);
+    expect(EXILE_MCP_TOOLS).toHaveLength(69);
     for (const [toolName, schema] of expectedEntries) {
       expect(byName.get(toolName)?.inputSchema, `${toolName} inputSchema mismatch`).toBe(schema);
       expect(schema, `${toolName} must not leak $schema`).not.toHaveProperty("$schema");
@@ -711,6 +713,48 @@ describe("handleToolsCall Zod runtime validation", () => {
       expect((badEntityLimit?.result as { structuredContent?: { error?: string } }).structuredContent?.error).toBe(
         "invalid_arguments",
       );
+
+      // 8. poe2_pob_tree_build is reachable via poe2_module (pob lazy module) and validated by Zod
+      const badTreeBuild = await handle({
+        jsonrpc: "2.0",
+        id: "val-9",
+        method: "tools/call",
+        params: {
+          name: "poe2_module",
+          arguments: { action: "call", tool: "poe2_pob_tree_build", args: { class_name: "Duelist" } },
+        },
+      });
+      expect((badTreeBuild?.result as { structuredContent?: { error?: string } }).structuredContent?.error).toBe(
+        "invalid_arguments",
+      );
+
+      const okTreeBuild = await handle({
+        jsonrpc: "2.0",
+        id: "ok-5",
+        method: "tools/call",
+        params: {
+          name: "poe2_module",
+          arguments: {
+            action: "call",
+            tool: "poe2_pob_tree_build",
+            args: {
+              class_name: "Duelist",
+              ascendancy: "Master at Arms",
+              targets: ["Giant's Blood", "Iron Reflexes", "Prolonged Assault"],
+            },
+          },
+        },
+      });
+      const tbSc = (
+        okTreeBuild?.result as {
+          isError?: boolean;
+          structuredContent?: { connectivity_verified?: boolean; start_node_id?: number; global_nodes?: number[] };
+        }
+      );
+      expect(tbSc.isError).toBeUndefined();
+      expect(tbSc.structuredContent?.connectivity_verified).toBe(true);
+      expect(tbSc.structuredContent?.start_node_id).toBe(50986);
+      expect(tbSc.structuredContent?.global_nodes).toEqual(expect.arrayContaining([32349, 28492, 19442]));
     } finally {
       if (prevMemPath === undefined) delete process.env.EXILE_MCP_MEMORY_PATH;
       else process.env.EXILE_MCP_MEMORY_PATH = prevMemPath;
