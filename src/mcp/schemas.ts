@@ -137,6 +137,46 @@ const TRADE2_MAP_FILTERS_SCHEMA_PROPERTY = {
   properties: TRADE2_MAP_AND_MOD_SCHEMA_PROPERTIES,
 } as const;
 
+function withMultiDomainTradeProperties<T extends { type: "object"; properties: Record<string, unknown>; required?: readonly string[] }>(
+  schema: T,
+  includeStatGroups: boolean,
+): T {
+  return {
+    ...schema,
+    properties: {
+      ...schema.properties,
+      any_mod_source: {
+        type: "boolean",
+        description: "OR mod sources",
+      },
+      include_fractured: {
+        type: "boolean",
+        description: "OR fractured",
+      },
+      ...(includeStatGroups
+        ? {
+            stat_groups: {
+              type: "array",
+              description: "Explicit Trade2 stat groups",
+              items: {
+                type: "object",
+                description: "Stat group",
+                properties: {
+                  type: { type: "string", description: "Group type (and, count, not, weight, weight2)" },
+                  filters: {
+                    type: "array",
+                    description: "Stat filters",
+                    items: { type: "object", description: "Stat filter" },
+                  },
+                },
+              },
+            },
+          }
+        : {}),
+    },
+  };
+}
+
 const RAW_EXILE_MCP_TOOLS = [
   {
     name: "exile-mcp_status",
@@ -339,14 +379,14 @@ const RAW_EXILE_MCP_TOOLS = [
     description:
       "Build an offline PoE2 Trade2 search URL with item and stat filters.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: POE2_TRADE_URL_INPUT_SCHEMA,
+    inputSchema: withMultiDomainTradeProperties(POE2_TRADE_URL_INPUT_SCHEMA, true),
   },
   {
     name: "poe2_trade_search",
     description:
       "Run a live PoE2 Trade2 search returning priced listings and URLs.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    inputSchema: POE2_TRADE_SEARCH_INPUT_SCHEMA,
+    inputSchema: withMultiDomainTradeProperties(POE2_TRADE_SEARCH_INPUT_SCHEMA, false),
   },
   {
     name: "poe2_trade_bases",

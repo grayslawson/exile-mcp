@@ -26,7 +26,17 @@ export interface Trade2StatFilterInput {
   desecrated?: boolean;
   implicit?: boolean;
   enchant?: boolean;
+  include_fractured?: boolean;
+  any_mod_source?: boolean;
   value?: { min?: number; max?: number; weight?: number };
+}
+
+export interface Trade2StatGroupInput {
+  type?: "and" | "count" | "not" | "weight" | "weight2" | "if";
+  value?: { min?: number; max?: number };
+  min?: number;
+  max?: number;
+  filters?: Array<Trade2StatFilterInput | string | unknown>;
 }
 
 export type Trade2SortOption =
@@ -128,6 +138,11 @@ export interface Trade2SearchParams {
   min_weighted_sum?: number;
   weight_mode?: "weight" | "weight2";
   exclude_stats?: Array<Trade2StatFilterInput | string | unknown> | string;
+  stat_groups?: Trade2StatGroupInput[];
+  /** Expand unpinned stat filters into count(min:1) OR-groups across explicit and fractured domains when present. */
+  include_fractured?: boolean;
+  /** Expand unpinned stat filters into count(min:1) OR-groups across explicit, fractured, crafted, and desecrated domains when present. */
+  any_mod_source?: boolean;
   exclude_locked_sockets?: boolean;
   exclude_base_types?: string[];
   timeless_seeds?: {
@@ -170,8 +185,10 @@ export interface Trade2SearchParams {
 export interface ResolvedTrade2Stat {
   input: string;
   id: string;
-  /** All equivalent twin IDs when Trade2 lists exact duplicate `(domain, text)` entries. */
+  /** All equivalent twin IDs when Trade2 lists exact duplicate `(domain, text)` entries or multi-domain OR-group expansions. */
   ids?: string[];
+  /** All Trade2 domains where this stat hash exists in the bundled `data/trade2-stats-1.0.json.gz` pack. */
+  availableDomains?: string[];
   text: string;
   matchType: "id" | "exact" | "alias" | "fuzzy";
   scope?: "local" | "global";
@@ -1090,12 +1107,51 @@ interface GeneratedTrade2StatEntry {
 }
 
 const MAX_TRADE2_STATS_JSON_BYTES = 16 * 1024 * 1024;
+const TRADE2_DOMAIN_ORDER: readonly string[] = [
+  "explicit",
+  "fractured",
+  "crafted",
+  "desecrated",
+  "implicit",
+  "enchant",
+  "rune",
+  "sanctum",
+  "skill",
+  "pseudo",
+];
+const TRADE2_DOMAIN_RANK = new Map<string, number>(TRADE2_DOMAIN_ORDER.map((d, i) => [d, i]));
+const MOD_SOURCE_DOMAINS: readonly string[] = ["explicit", "fractured", "crafted", "desecrated"];
+const EXPLICIT_AND_FRACTURED_DOMAINS: readonly string[] = ["explicit", "fractured"];
+
+interface BundledTrade2StatIndexRecord {
+  id: string;
+  hash: string;
+  text: string;
+  folded: string;
+  lower: string;
+  tokens: Set<string>;
+  domains: string[];
+  ids: string[];
+}
+
+export interface BundledTrade2StatSearchResult {
+  id: string;
+  hash: string;
+  text: string;
+  domains: string[];
+  ids: string[];
+  score: number;
+}
+
 const EXACT_STAT_MAP = new Map<string, Trade2StatDictionaryEntry>();
 const ALIAS_STAT_MAP = new Map<string, Trade2StatDictionaryEntry>();
 const NEGATED_ALIAS_STAT_MAP = new Map<string, Trade2StatDictionaryEntry>();
 const STAT_TOKENS: Array<{ entry: Trade2StatDictionaryEntry; folded: string; tokens: Set<string> }> = [];
 const GENERATED_STATS_BY_ID = new Map<string, GeneratedTrade2StatEntry[]>();
 const GENERATED_STATS_BY_FOLDED = new Map<string, GeneratedTrade2StatEntry[]>();
+const GENERATED_DOMAINS_BY_HASH = new Map<string, string[]>();
+const GENERATED_STAT_BY_HASH = new Map<string, GeneratedTrade2StatEntry>();
+const GENERATED_SEARCH_ENTRIES: BundledTrade2StatIndexRecord[] = [];
 const OPTION_STAT_TEXT_BY_ID = new Map<string, string>();
 const OPTION_STAT_TEXT_BY_BASE = new Map<string, string>();
 const OPTION_STAT_BASE_IDS = new Set<string>();
@@ -1103,6 +1159,25 @@ const GENERATED_ALLOCATES_BY_NAME = new Map<string, { notableName: string; hash:
 const GENERATED_ALLOCATES_BY_HASH = new Map<string, string>();
 let generatedStatsLoaded = false;
 let generatedStatsCount = 0;
+
+function extractStatHash(statId: string): string {
+  const dotIdx = statId.indexOf(".");
+  return (dotIdx >= 0 ? statId.slice(dotIdx + 1) : statId).trim();
+}
+
+function extractStatDomain(statId: string): string {
+  const dotIdx = statId.indexOf(".");
+  return dotIdx > 0 ? statId.slice(0, dotIdx).toLowerCase() : "explicit";
+}
+
+function sortTrade2Domains(domains: Iterable<string>): string[] {
+  return [...new Set(domains)].sort((a, b) => {
+    const ra = TRADE2_DOMAIN_RANK.get(a) ?? TRADE2_DOMAIN_ORDER.length;
+    const rb = TRADE2_DOMAIN_RANK.get(b) ?? TRADE2_DOMAIN_ORDER.length;
+    if (ra !== rb) return ra - rb;
+    return a.localeCompare(b);
+  });
+}
 
 function loadGeneratedTrade2StatsPack(): GeneratedTrade2StatsPack {
   const candidates = [
@@ -1124,12 +1199,14 @@ function ensureTrade2StatsLoaded(): void {
   if (generatedStatsLoaded) return;
   generatedStatsLoaded = true;
   const pack = loadGeneratedTrade2StatsPack();
+  const domainSetsByHash = new Map<string, Set<string>>();
   for (const group of pack.groups ?? []) {
     const groupDomain = (group.id ?? "").toLowerCase();
     for (const [id, text] of group.entries ?? []) {
       if (!id || !text) continue;
       const dotIdx = id.indexOf(".");
       const domain = dotIdx > 0 ? id.slice(0, dotIdx).toLowerCase() : groupDomain || "explicit";
+      const hash = extractStatHash(id);
       const item: GeneratedTrade2StatEntry = { id, text, domain };
       generatedStatsCount += 1;
 
@@ -1139,6 +1216,25 @@ function ensureTrade2StatsLoaded(): void {
         GENERATED_STATS_BY_ID.set(id, byIdBucket);
       }
       byIdBucket.push(item);
+
+      if (hash) {
+        let domSet = domainSetsByHash.get(hash);
+        if (!domSet) {
+          domSet = new Set();
+          domainSetsByHash.set(hash, domSet);
+        }
+        domSet.add(domain);
+        const existingPrimary = GENERATED_STAT_BY_HASH.get(hash);
+        if (!existingPrimary) {
+          GENERATED_STAT_BY_HASH.set(hash, item);
+        } else {
+          const curRank = TRADE2_DOMAIN_RANK.get(existingPrimary.domain) ?? TRADE2_DOMAIN_ORDER.length;
+          const nextRank = TRADE2_DOMAIN_RANK.get(domain) ?? TRADE2_DOMAIN_ORDER.length;
+          if (nextRank < curRank) {
+            GENERATED_STAT_BY_HASH.set(hash, item);
+          }
+        }
+      }
 
       const folded = foldStatText(text);
       if (folded) {
@@ -1156,6 +1252,25 @@ function ensureTrade2StatsLoaded(): void {
         OPTION_STAT_BASE_IDS.add(base);
         if (!OPTION_STAT_TEXT_BY_BASE.has(base)) OPTION_STAT_TEXT_BY_BASE.set(base, text);
       }
+    }
+  }
+  for (const [hash, domSet] of domainSetsByHash) {
+    const domains = sortTrade2Domains(domSet);
+    GENERATED_DOMAINS_BY_HASH.set(hash, domains);
+    const primary = GENERATED_STAT_BY_HASH.get(hash);
+    if (primary) {
+      const folded = foldStatText(primary.text);
+      const ids = domains.map((d) => `${d}.${hash}`);
+      GENERATED_SEARCH_ENTRIES.push({
+        id: primary.id,
+        hash,
+        text: primary.text,
+        folded,
+        lower: primary.text.toLowerCase(),
+        tokens: new Set(tokenizeStat(folded)),
+        domains,
+        ids,
+      });
     }
   }
   for (const [hash, notableName] of pack.allocates ?? []) {
@@ -1217,6 +1332,94 @@ export function getGeneratedTrade2StatsSummary(): {
     optionCount: OPTION_STAT_TEXT_BY_ID.size,
     allocateCount: GENERATED_ALLOCATES_BY_HASH.size,
   };
+}
+
+/**
+ * Pure offline lookup returning all Trade2 domains (e.g. `explicit`, `fractured`, `crafted`, `desecrated`,
+ * `implicit`, `enchant`, `rune`, `sanctum`, `skill`, `pseudo`) where a stat ID, bare hash, or mod text
+ * exists in the bundled `data/trade2-stats-1.0.json.gz` catalog.
+ */
+export function getTrade2StatDomains(statIdOrText: string): string[] {
+  const trimmed = statIdOrText.trim();
+  if (!trimmed) return [];
+  ensureTrade2StatsLoaded();
+  if (TRADE2_STAT_ID_RE.test(trimmed)) {
+    const hash = extractStatHash(trimmed);
+    const bundled = GENERATED_DOMAINS_BY_HASH.get(hash);
+    if (bundled) return [...bundled];
+    if (DYNAMIC_STATS_BY_ID.has(trimmed)) return [extractStatDomain(trimmed)];
+    return [];
+  }
+  if (/^(?:stat_\d+(?:\|\d+)?|pseudo_[a-z0-9_]+)$/i.test(trimmed)) {
+    const bundled = GENERATED_DOMAINS_BY_HASH.get(trimmed.toLowerCase());
+    return bundled ? [...bundled] : [];
+  }
+  const resolved = resolveTrade2StatId(trimmed);
+  if (!resolved) return [];
+  const bundled = GENERATED_DOMAINS_BY_HASH.get(extractStatHash(resolved.id));
+  if (bundled) return [...bundled];
+  return resolved.availableDomains ? [...resolved.availableDomains] : [extractStatDomain(resolved.id)];
+}
+
+/**
+ * Pure offline full-text and hash search across the bundled `data/trade2-stats-1.0.json.gz` catalog,
+ * deduplicated by stat hash with all available Trade2 domains listed on each result.
+ */
+export function searchBundledTrade2Stats(query: string, limit = 20): BundledTrade2StatSearchResult[] {
+  const trimmed = query.trim();
+  if (!trimmed || limit <= 0) return [];
+  ensureTrade2StatsLoaded();
+  const lowerQuery = trimmed.toLowerCase();
+  const hashQuery = TRADE2_STAT_ID_RE.test(trimmed)
+    ? extractStatHash(trimmed).toLowerCase()
+    : /^(?:stat_\d+(?:\|\d+)?|pseudo_[a-z0-9_]+)$/i.test(trimmed)
+      ? lowerQuery
+      : "";
+  const foldedQuery = foldStatText(trimmed);
+  const qTokens = tokenizeStat(foldedQuery);
+  const qSet = new Set(qTokens);
+
+  const results: BundledTrade2StatSearchResult[] = [];
+  for (const entry of GENERATED_SEARCH_ENTRIES) {
+    let score = 0;
+    const entryHashLower = entry.hash.toLowerCase();
+    if (hashQuery) {
+      if (entryHashLower === hashQuery || entry.id.toLowerCase() === lowerQuery) score = 1;
+      else if (entryHashLower.startsWith(hashQuery) || entryHashLower.includes(hashQuery)) score = 0.85;
+    }
+    if (score === 0 && foldedQuery) {
+      if (entry.folded === foldedQuery || entry.lower === lowerQuery) {
+        score = 1;
+      } else if (entry.folded.includes(foldedQuery) || entry.lower.includes(lowerQuery)) {
+        const lenRatio = Math.min(1, foldedQuery.length / Math.max(1, entry.folded.length));
+        score = 0.78 + 0.18 * lenRatio;
+      } else if (qSet.size > 0 && entry.tokens.size > 0) {
+        let inter = 0;
+        for (const t of qSet) {
+          if (entry.tokens.has(t)) inter++;
+        }
+        if (inter > 0) {
+          const recall = inter / qSet.size;
+          const jaccard = inter / (qSet.size + entry.tokens.size - inter);
+          if (recall >= 0.6 || (qSet.size === 1 && inter === 1)) {
+            score = 0.5 * recall + 0.5 * jaccard;
+          }
+        }
+      }
+    }
+    if (score > 0) {
+      results.push({
+        id: entry.id,
+        hash: entry.hash,
+        text: entry.text,
+        domains: [...entry.domains],
+        ids: [...entry.ids],
+        score: Math.round(score * 1000) / 1000,
+      });
+    }
+  }
+  results.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  return results.slice(0, limit);
 }
 
 export type Trade2StatDomainOverride = "fractured" | "desecrated" | "implicit" | "enchant";
@@ -1769,6 +1972,8 @@ export interface StatResolutionResult {
   id: string;
   /** All equivalent twin IDs when Trade2 lists exact duplicate `(domain, text)` entries. */
   ids?: string[];
+  /** All Trade2 domains where this stat hash exists in the bundled `data/trade2-stats-1.0.json.gz` pack. */
+  availableDomains?: string[];
   text: string;
   matchType: "id" | "exact" | "alias" | "fuzzy";
   scope?: "local" | "global";
@@ -1793,13 +1998,24 @@ function rewriteNegativePolarity(text: string): string | null {
   return changed && rewritten !== text ? rewritten : null;
 }
 
+function withAvailableDomains(res: StatResolutionResult | null): StatResolutionResult | null {
+  if (!res) return null;
+  const hash = extractStatHash(res.id);
+  const bundled = GENERATED_DOMAINS_BY_HASH.get(hash);
+  if (bundled && bundled.length > 0) {
+    return { ...res, availableDomains: [...bundled] };
+  }
+  const fallbackDomain = extractStatDomain(res.id);
+  return { ...res, availableDomains: [fallbackDomain] };
+}
+
 /**
  * Resolves either a raw PoE2 Trade2 stat ID (`explicit.stat_...`, `pseudo.pseudo_...`) or a human/game mod text
  * (e.g. `"Adds # to # Physical Damage to Attacks"`, `"+#% to Chaos Resistance"`) into a verified Trade2 stat ID.
  * Returns `null` when no verified stat matches with high confidence.
  */
 export function resolveTrade2StatId(raw: string, ctx?: StatResolveContext): StatResolutionResult | null {
-  return resolveTrade2StatIdInner(raw, ctx, true);
+  return withAvailableDomains(resolveTrade2StatIdInner(raw, ctx, true));
 }
 
 function resolveTrade2StatIdInner(
@@ -2167,11 +2383,80 @@ function parseFiniteNum(v: unknown): number | undefined {
   return undefined;
 }
 
+interface MultiDomainExpandOptions {
+  any_mod_source?: boolean;
+  include_fractured?: boolean;
+  allowAutoFlagExpand?: boolean;
+}
+
 interface StatFilterConversion {
   filter: Record<string, unknown> | null;
   twinFilters?: Array<Record<string, unknown>>;
+  multiDomainFilters?: Array<Record<string, unknown>>;
   resolved?: ResolvedTrade2Stat;
   unresolved?: string;
+}
+
+const EXPLICIT_DOMAIN_TAG_RE = /\((?:explicit|fractured|desecrated|crafted|implicit|enchant|rune)\)/i;
+
+function computeMultiDomainIds(
+  resolved: StatResolutionResult,
+  opts: {
+    rawInput: string;
+    isDomainPinned: boolean;
+    hasBounds: boolean;
+    perStatAnyModSource?: boolean;
+    perStatIncludeFractured?: boolean;
+    defaults?: MultiDomainExpandOptions;
+  },
+): string[] | null {
+  // Explicit opt-out on the stat filter object always wins.
+  if (opts.perStatAnyModSource === false || opts.perStatIncludeFractured === false) return null;
+
+  const available = resolved.availableDomains ?? [];
+  if (available.length < 2) return null;
+  const availableSet = new Set(available);
+  const baseDomain = extractStatDomain(resolved.id);
+
+  let targetDomains: readonly string[] | null = null;
+  if (opts.perStatAnyModSource === true) {
+    targetDomains = MOD_SOURCE_DOMAINS;
+  } else if (opts.perStatIncludeFractured === true) {
+    targetDomains = EXPLICIT_AND_FRACTURED_DOMAINS;
+  } else if (!opts.isDomainPinned) {
+    if (opts.defaults?.any_mod_source === true) {
+      targetDomains = MOD_SOURCE_DOMAINS;
+    } else if (opts.defaults?.include_fractured === true) {
+      targetDomains = EXPLICIT_AND_FRACTURED_DOMAINS;
+    } else if (
+      opts.defaults?.allowAutoFlagExpand !== false &&
+      !resolved.text.includes("#") &&
+      !opts.hasBounds &&
+      baseDomain === "explicit" &&
+      availableSet.has("fractured")
+    ) {
+      targetDomains = EXPLICIT_AND_FRACTURED_DOMAINS;
+    }
+  }
+
+  if (!targetDomains) return null;
+  const baseIds = resolved.ids && resolved.ids.length > 0 ? resolved.ids : [resolved.id];
+  const expanded: string[] = [];
+  const seen = new Set<string>();
+  for (const baseId of baseIds) {
+    const hash = extractStatHash(baseId);
+    const hashDomains = GENERATED_DOMAINS_BY_HASH.get(hash) ?? available;
+    const hashDomSet = new Set(hashDomains);
+    for (const dom of targetDomains) {
+      if (!hashDomSet.has(dom)) continue;
+      const candidate = `${dom}.${hash}`;
+      if (!seen.has(candidate)) {
+        seen.add(candidate);
+        expanded.push(candidate);
+      }
+    }
+  }
+  return expanded.length > 1 ? expanded : null;
 }
 
 function negateZeroSafe(n: number): number {
@@ -2188,10 +2473,13 @@ function flipBoundsForNegativePolarity(min: number | undefined, max: number | un
 function toStatFilter(
   entry: Trade2StatFilterInput | string | unknown,
   ctx?: StatResolveContext,
+  multiDomainOpts?: MultiDomainExpandOptions,
 ): StatFilterConversion {
   if (typeof entry === "string") {
     const raw = entry.trim();
     if (!raw) return { filter: null };
+    const { cleaned } = stripStatDomainTag(raw);
+    const isDomainPinned = TRADE2_STAT_ID_RE.test(cleaned) || EXPLICIT_DOMAIN_TAG_RE.test(raw);
     const resolved = resolveTrade2StatId(raw, ctx);
     if (!resolved) return { filter: null, unresolved: raw };
     const rawMin = optionStatMinFromText(resolved, raw);
@@ -2203,11 +2491,18 @@ function toStatFilter(
     if (bounds.min !== undefined) value.min = bounds.min;
     if (bounds.max !== undefined) value.max = bounds.max;
     const hasValue = Object.keys(value).length > 0;
-    const hasTwins = Boolean(resolved.ids && resolved.ids.length > 1);
+    const multiIds = computeMultiDomainIds(resolved, {
+      rawInput: raw,
+      isDomainPinned,
+      hasBounds: hasValue,
+      defaults: multiDomainOpts,
+    });
+    const hasTwins = !multiIds && Boolean(resolved.ids && resolved.ids.length > 1);
     const resolvedMeta: ResolvedTrade2Stat = {
       input: raw,
       id: resolved.id,
-      ...(hasTwins ? { ids: resolved.ids } : {}),
+      ...(multiIds ? { ids: multiIds } : hasTwins ? { ids: resolved.ids } : {}),
+      ...(resolved.availableDomains ? { availableDomains: resolved.availableDomains } : {}),
       text: resolved.text,
       matchType: resolved.matchType,
       ...(resolved.scope ? { scope: resolved.scope } : {}),
@@ -2215,6 +2510,13 @@ function toStatFilter(
       ...(bounds.max !== undefined ? { max: bounds.max } : {}),
       ...(resolved.negateBounds ? { negateBounds: true } : {}),
     };
+    if (multiIds) {
+      return {
+        filter: null,
+        multiDomainFilters: multiIds.map((id) => (hasValue ? { id, value: { ...value } } : { id })),
+        resolved: resolvedMeta,
+      };
+    }
     if (hasTwins) {
       return {
         filter: null,
@@ -2254,6 +2556,11 @@ function toStatFilter(
           : e.enchant === true
             ? "enchant"
             : undefined;
+  const { cleaned: cleanedIdentifier } = stripStatDomainTag(rawIdentifier);
+  const isDomainPinned =
+    domainOverride !== undefined ||
+    TRADE2_STAT_ID_RE.test(cleanedIdentifier) ||
+    EXPLICIT_DOMAIN_TAG_RE.test(rawIdentifier);
   const effectiveCtx: StatResolveContext | undefined =
     localOverride !== undefined || domainOverride !== undefined
       ? {
@@ -2283,12 +2590,25 @@ function toStatFilter(
   if (min !== undefined) value.min = min;
   if (max !== undefined) value.max = max;
   if (weight !== undefined) value.weight = weight;
+  const hasValue = Object.keys(value).length > 0;
 
-  const hasTwins = Boolean(resolved.ids && resolved.ids.length > 1);
+  const perStatAnyModSource = typeof e.any_mod_source === "boolean" ? e.any_mod_source : undefined;
+  const perStatIncludeFractured = typeof e.include_fractured === "boolean" ? e.include_fractured : undefined;
+  const multiIds = computeMultiDomainIds(resolved, {
+    rawInput: rawIdentifier,
+    isDomainPinned,
+    hasBounds: hasValue,
+    perStatAnyModSource,
+    perStatIncludeFractured,
+    defaults: multiDomainOpts,
+  });
+
+  const hasTwins = !multiIds && Boolean(resolved.ids && resolved.ids.length > 1);
   const resolvedMeta: ResolvedTrade2Stat = {
     input: rawIdentifier,
     id: resolved.id,
-    ...(hasTwins ? { ids: resolved.ids } : {}),
+    ...(multiIds ? { ids: multiIds } : hasTwins ? { ids: resolved.ids } : {}),
+    ...(resolved.availableDomains ? { availableDomains: resolved.availableDomains } : {}),
     text: resolved.text,
     matchType: resolved.matchType,
     ...(resolved.scope ? { scope: resolved.scope } : {}),
@@ -2297,15 +2617,22 @@ function toStatFilter(
     ...(weight !== undefined ? { weight } : {}),
     ...(resolved.negateBounds ? { negateBounds: true } : {}),
   };
+  if (multiIds) {
+    return {
+      filter: null,
+      multiDomainFilters: multiIds.map((id) => (hasValue ? { id, value: { ...value } } : { id })),
+      resolved: resolvedMeta,
+    };
+  }
   if (hasTwins) {
     return {
       filter: null,
-      twinFilters: resolved.ids!.map((id) => (Object.keys(value).length ? { id, value: { ...value } } : { id })),
+      twinFilters: resolved.ids!.map((id) => (hasValue ? { id, value: { ...value } } : { id })),
       resolved: resolvedMeta,
     };
   }
   return {
-    filter: Object.keys(value).length ? { id: resolved.id, value } : { id: resolved.id },
+    filter: hasValue ? { id: resolved.id, value } : { id: resolved.id },
     resolved: resolvedMeta,
   };
 }
@@ -2313,6 +2640,8 @@ function toStatFilter(
 interface NormalizedStatListResult {
   filters: Array<Record<string, unknown>>;
   twinGroups: Array<Array<Record<string, unknown>>>;
+  multiDomainGroups: Array<Array<Record<string, unknown>>>;
+  hasMultiDomainExpansion: boolean;
   resolved: ResolvedTrade2Stat[];
   unresolved: string[];
 }
@@ -2322,13 +2651,16 @@ function normalizeStatList(
   ctx?: StatResolveContext,
   isWeighted = false,
   splitTwins = false,
+  multiDomainOpts?: MultiDomainExpandOptions,
 ): NormalizedStatListResult {
   const filters: Array<Record<string, unknown>> = [];
   const twinGroups: Array<Array<Record<string, unknown>>> = [];
+  const multiDomainGroups: Array<Array<Record<string, unknown>>> = [];
+  let hasMultiDomainExpansion = false;
   const resolved: ResolvedTrade2Stat[] = [];
   const unresolved: string[] = [];
 
-  if (!raw) return { filters, twinGroups, resolved, unresolved };
+  if (!raw) return { filters, twinGroups, multiDomainGroups, hasMultiDomainExpansion, resolved, unresolved };
 
   const push = (conv: StatFilterConversion) => {
     if (conv.filter) filters.push(conv.filter);
@@ -2336,37 +2668,42 @@ function normalizeStatList(
       if (splitTwins) twinGroups.push(conv.twinFilters);
       else filters.push(...conv.twinFilters);
     }
+    if (conv.multiDomainFilters && conv.multiDomainFilters.length > 0) {
+      hasMultiDomainExpansion = true;
+      if (splitTwins) multiDomainGroups.push(conv.multiDomainFilters);
+      else filters.push(...conv.multiDomainFilters);
+    }
     if (conv.resolved) resolved.push(conv.resolved);
     if (conv.unresolved) unresolved.push(conv.unresolved);
   };
 
   if (typeof raw === "string") {
     for (const part of raw.split(",").map((s) => s.trim()).filter(Boolean)) {
-      push(toStatFilter(part, ctx));
+      push(toStatFilter(part, ctx, multiDomainOpts));
     }
-    return { filters, twinGroups, resolved, unresolved };
+    return { filters, twinGroups, multiDomainGroups, hasMultiDomainExpansion, resolved, unresolved };
   }
   if (Array.isArray(raw)) {
     for (const item of raw) {
-      push(toStatFilter(item, ctx));
+      push(toStatFilter(item, ctx, multiDomainOpts));
     }
-    return { filters, twinGroups, resolved, unresolved };
+    return { filters, twinGroups, multiDomainGroups, hasMultiDomainExpansion, resolved, unresolved };
   }
   if (typeof raw === "object") {
     for (const [key, v] of Object.entries(raw)) {
       if (!key.trim()) continue;
       const numVal = parseFiniteNum(v);
       if (numVal !== undefined) {
-        push(toStatFilter({ id: key, ...(isWeighted ? { weight: numVal } : { min: numVal }) }, ctx));
+        push(toStatFilter({ id: key, ...(isWeighted ? { weight: numVal } : { min: numVal }) }, ctx, multiDomainOpts));
       } else if (v && typeof v === "object") {
-        push(toStatFilter({ id: key, ...(v as Record<string, unknown>) }, ctx));
+        push(toStatFilter({ id: key, ...(v as Record<string, unknown>) }, ctx, multiDomainOpts));
       } else {
-        push(toStatFilter(key, ctx));
+        push(toStatFilter(key, ctx, multiDomainOpts));
       }
     }
-    return { filters, twinGroups, resolved, unresolved };
+    return { filters, twinGroups, multiDomainGroups, hasMultiDomainExpansion, resolved, unresolved };
   }
-  return { filters, twinGroups, resolved, unresolved };
+  return { filters, twinGroups, multiDomainGroups, hasMultiDomainExpansion, resolved, unresolved };
 }
 
 export function parseMaxPrice(input?: string | { amount: number; currency: string }): { max: number; option: string } | null {
@@ -2981,10 +3318,21 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     };
     clampArray(norm.filters);
     for (const twinGroup of norm.twinGroups) clampArray(twinGroup);
+    for (const mdGroup of norm.multiDomainGroups) clampArray(mdGroup);
+  };
+
+  const multiDomainDefaults: MultiDomainExpandOptions = {
+    any_mod_source: params.any_mod_source,
+    include_fractured: params.include_fractured,
+    allowAutoFlagExpand: true,
   };
 
   // Always place the weight / weight2 group at query.stats[0] so statgroup.0 is invariant.
-  const weightedStats = normalizeStatList(params.weighted_stats, statCtx, true);
+  const weightedStats = normalizeStatList(params.weighted_stats, statCtx, true, false, {
+    any_mod_source: params.any_mod_source,
+    include_fractured: params.include_fractured,
+    allowAutoFlagExpand: false,
+  });
   clampStatGroupFilters(weightedStats);
   allResolved.push(...weightedStats.resolved);
   allUnresolved.push(...weightedStats.unresolved);
@@ -2998,7 +3346,7 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     summary.push(`${weightedStats.filters.length} weighted stat(s)`);
   }
 
-  const andStats = normalizeStatList(params.stats, statCtx, false, true);
+  const andStats = normalizeStatList(params.stats, statCtx, false, true, multiDomainDefaults);
   clampStatGroupFilters(andStats);
   allResolved.push(...andStats.resolved);
   allUnresolved.push(...andStats.unresolved);
@@ -3058,20 +3406,30 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   for (const twinFilters of andStats.twinGroups) {
     statGroups.push({ type: "count", value: { min: 1 }, filters: deduplicateCountFracturedOverlaps(twinFilters) });
   }
-  const andStatCount = andStats.filters.length + andStats.twinGroups.length;
+  for (const mdFilters of andStats.multiDomainGroups) {
+    statGroups.push({ type: "count", value: { min: 1 }, filters: mdFilters });
+  }
+  const andStatCount = andStats.filters.length + andStats.twinGroups.length + andStats.multiDomainGroups.length;
   if (andStatCount > 0) summary.push(`${andStatCount} stat(s)`);
 
-  const anyStats = normalizeStatList(params.any_stats, statCtx);
+  const anyMin = params.min_any_match ?? 1;
+  const anyStats = normalizeStatList(params.any_stats, statCtx, false, false, {
+    any_mod_source: anyMin <= 1 ? params.any_mod_source : false,
+    include_fractured: anyMin <= 1 ? params.include_fractured : false,
+    allowAutoFlagExpand: anyMin <= 1,
+  });
   clampStatGroupFilters(anyStats);
   allResolved.push(...anyStats.resolved);
   allUnresolved.push(...anyStats.unresolved);
   if (anyStats.filters.length) {
     statGroups.push({
       type: "count",
-      value: { min: params.min_any_match ?? 1 },
-      filters: deduplicateCountFracturedOverlaps(anyStats.filters),
+      value: { min: anyMin },
+      filters: anyStats.hasMultiDomainExpansion
+        ? anyStats.filters
+        : deduplicateCountFracturedOverlaps(anyStats.filters),
     });
-    summary.push(`any ${params.min_any_match ?? 1}/${anyStats.filters.length} stat(s)`);
+    summary.push(`any ${anyMin}/${anyStats.filters.length} stat(s)`);
   }
   if (params.min_charm_slots != null && Number.isFinite(params.min_charm_slots) && !isBeltScope(statCtx)) {
     statGroups.push({
@@ -3084,6 +3442,47 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
       ],
     });
     summary.push(`${params.min_charm_slots}+ Charm Slots`);
+  }
+
+  if (Array.isArray(params.stat_groups)) {
+    for (const rawGroup of params.stat_groups) {
+      if (!rawGroup || typeof rawGroup !== "object") continue;
+      const gType = rawGroup.type ?? "and";
+      const isAnd = gType === "and";
+      const isWeight = gType === "weight" || gType === "weight2";
+      const gNorm = normalizeStatList(rawGroup.filters, statCtx, isWeight, isAnd, {
+        any_mod_source: params.any_mod_source,
+        include_fractured: params.include_fractured,
+        allowAutoFlagExpand: isAnd || gType === "not",
+      });
+      clampStatGroupFilters(gNorm);
+      allResolved.push(...gNorm.resolved);
+      allUnresolved.push(...gNorm.unresolved);
+      const valMin = parseFiniteNum(rawGroup.min ?? rawGroup.value?.min);
+      const valMax = parseFiniteNum(rawGroup.max ?? rawGroup.value?.max);
+      const gVal: Record<string, number> = {};
+      if (valMin !== undefined) gVal.min = valMin;
+      if (valMax !== undefined) gVal.max = valMax;
+      if (gType === "count" && gVal.min === undefined) gVal.min = 1;
+      if (gNorm.filters.length > 0) {
+        const groupObj: Record<string, unknown> = {
+          type: gType,
+          ...(Object.keys(gVal).length > 0 ? { value: gVal } : {}),
+          filters: gNorm.filters,
+        };
+        if (isWeight && !hasWeightGroup) {
+          statGroups.unshift(groupObj);
+        } else {
+          statGroups.push(groupObj);
+        }
+      }
+      for (const twinFilters of gNorm.twinGroups) {
+        statGroups.push({ type: "count", value: { min: 1 }, filters: deduplicateCountFracturedOverlaps(twinFilters) });
+      }
+      for (const mdFilters of gNorm.multiDomainGroups) {
+        statGroups.push({ type: "count", value: { min: 1 }, filters: mdFilters });
+      }
+    }
   }
 
   if (params.timeless_seeds) {
@@ -3120,7 +3519,11 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     );
   }
 
-  const excludeStats = normalizeStatList(params.exclude_stats, statCtx);
+  const excludeStats = normalizeStatList(params.exclude_stats, statCtx, false, false, {
+    any_mod_source: params.any_mod_source,
+    include_fractured: params.include_fractured,
+    allowAutoFlagExpand: false,
+  });
   allResolved.push(...excludeStats.resolved);
   allUnresolved.push(...excludeStats.unresolved);
   const notFilters: Array<Record<string, unknown>> = [...excludeStats.filters];

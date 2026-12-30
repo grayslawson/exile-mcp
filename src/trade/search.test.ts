@@ -3622,4 +3622,85 @@ describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
     expect(res.items[1]!.runeMods).toEqual(["20% increased Physical Damage"]);
     expect("grantedSkills" in res.items[1]!).toBe(false);
   });
+
+  it("sends multi-domain count(min: 1) OR-groups offline without hitting /data/stats and softens bounds consistently", async () => {
+    const sentBodies: Array<{ query: { stats: Array<{ type: string; value?: { min?: number }; filters: Array<{ id: string; value?: { min?: number } }> }> } }> = [];
+    const calledUrls: string[] = [];
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      calledUrls.push(url);
+      if (url.includes("/api/trade2/search/")) {
+        sentBodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ id: "MD1", total: 0, result: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    };
+
+    // 1. Flag mod auto-expands across explicit + fractured with zero /data/stats fetch
+    await searchTrade2(
+      { category: "weapon.onesword", stats: ["Your Sand Disks are Vampiric"] },
+      { fetchImpl: mockFetch, noCache: true, bypassCache: true, zeroResultRecovery: false },
+    );
+    expect(calledUrls.some((u) => u.includes("/data/stats"))).toBe(false);
+    expect(sentBodies[0]?.query.stats).toEqual([
+      {
+        type: "count",
+        value: { min: 1 },
+        filters: [
+          { id: "explicit.stat_2092597503" },
+          { id: "fractured.stat_2092597503" },
+        ],
+      },
+    ]);
+
+    // 2. Numeric mod with any_mod_source: true expands across explicit/fractured/crafted/desecrated
+    await searchTrade2(
+      {
+        category: "armour.boots",
+        any_mod_source: true,
+        stats: [{ text: "#% increased Skill Effect Duration", min: 30 }],
+      },
+      { fetchImpl: mockFetch, noCache: true, bypassCache: true, zeroResultRecovery: false },
+    );
+    expect(calledUrls.some((u) => u.includes("/data/stats"))).toBe(false);
+    expect(sentBodies[1]?.query.stats).toEqual([
+      {
+        type: "count",
+        value: { min: 1 },
+        filters: [
+          { id: "explicit.stat_3377888098", value: { min: 30 } },
+          { id: "fractured.stat_3377888098", value: { min: 30 } },
+          { id: "crafted.stat_3377888098", value: { min: 30 } },
+          { id: "desecrated.stat_3377888098", value: { min: 30 } },
+        ],
+      },
+    ]);
+
+    // Soft relaxation keeps all 4 domains aligned at floor(30 * 0.8) = 24
+    const softened = relaxTrade2QueryStatRangesSoft(sentBodies[1] as unknown as Record<string, unknown>) as {
+      query: { stats: Array<{ type: string; value?: { min?: number }; filters: Array<{ id: string; value?: { min?: number } }> }> };
+    };
+    expect(softened.query.stats).toEqual([
+      {
+        type: "count",
+        value: { min: 1 },
+        filters: [
+          { id: "explicit.stat_3377888098", value: { min: 24 } },
+          { id: "fractured.stat_3377888098", value: { min: 24 } },
+          { id: "crafted.stat_3377888098", value: { min: 24 } },
+          { id: "desecrated.stat_3377888098", value: { min: 24 } },
+        ],
+      },
+    ]);
+
+    // 3. Explicit domain prefix stays pinned in live POST body
+    await searchTrade2(
+      { any_mod_source: true, stats: ["fractured.stat_2092597503"] },
+      { fetchImpl: mockFetch, noCache: true, bypassCache: true, zeroResultRecovery: false },
+    );
+    expect(sentBodies[2]?.query.stats).toEqual([
+      { type: "and", filters: [{ id: "fractured.stat_2092597503" }] },
+    ]);
+  });
 });

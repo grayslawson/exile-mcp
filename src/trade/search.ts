@@ -3180,6 +3180,12 @@ function dropUnresolvedStatFilters(params: Trade2LiveSearchParams, unresolved: S
   if (params.any_stats !== undefined) next.any_stats = strip(params.any_stats) as Trade2LiveSearchParams["any_stats"];
   if (params.weighted_stats !== undefined) next.weighted_stats = strip(params.weighted_stats) as Trade2LiveSearchParams["weighted_stats"];
   if (params.exclude_stats !== undefined) next.exclude_stats = strip(params.exclude_stats) as Trade2LiveSearchParams["exclude_stats"];
+  if (Array.isArray(params.stat_groups)) {
+    next.stat_groups = params.stat_groups.map((g) => ({
+      ...g,
+      filters: strip(g.filters) as typeof g.filters,
+    }));
+  }
   return next;
 }
 
