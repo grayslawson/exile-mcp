@@ -3,8 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { NoEngineError, runWhatIf } from "../character/whatif.js";
+import { resolveRepoPath } from "../paths.js";
 import { adviseMidCraft, type ClassifiedModEntry, type MidCraftResultWithClassifiedMods } from "../crafting/midcraft.js";
 import { MAX_ITEM_TEXT_BYTES, parsePoe2Item, type ParsedPoe2ItemWithCatalyst } from "../crafting/parser.js";
 import { resolveBundledModPool } from "../data/pools.js";
@@ -376,7 +376,7 @@ function extractToken(req: IncomingMessage, urlObj: URL): string | null {
 function resolveHtmlPath(explicitPath?: string): string {
   if (explicitPath?.trim()) return explicitPath.trim();
   const candidates = [
-    fileURLToPath(new URL("../../apps/overlay/index.html", import.meta.url)),
+    resolveRepoPath("apps", "overlay", "index.html"),
     resolve(process.cwd(), "apps/overlay/index.html"),
   ];
 
@@ -389,7 +389,7 @@ function resolveHtmlPath(explicitPath?: string): string {
 function resolveTabletGridHtmlPath(explicitPath?: string): string {
   if (explicitPath?.trim()) return explicitPath.trim();
   const candidates = [
-    fileURLToPath(new URL("../../apps/overlay/tablet-grid.html", import.meta.url)),
+    resolveRepoPath("apps", "overlay", "tablet-grid.html"),
     resolve(process.cwd(), "apps/overlay/tablet-grid.html"),
   ];
 

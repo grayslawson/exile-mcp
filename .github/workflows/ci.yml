@@ -39,6 +39,7 @@ jobs:
       - run: npm run version:check
       - run: npm run audit:catalog
       - run: npm run i18n:check
+      - run: node scripts/build-web-tools.mjs --check
       - run: npm run lint
       - run: npm run build
       - run: npm run build:mcpb

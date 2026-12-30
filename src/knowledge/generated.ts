@@ -17,22 +17,31 @@ const pct = (r: number[]): string =>
   `fire ${r[0]}%, cold ${r[1]}%, lightning ${r[2]}%, chaos ${r[3]}%`;
 
 /**
- * Builds search entries from the generated pack. Hand-written entries take precedence: a generated entity
- * whose name is already a topic/keyword/alias of a hand-written entry is skipped, and boss areas link to the
- * hand-written entry that covers their boss. Output order and ids are deterministic.
+ * Builds search entries from the generated pack. Hand-written entries take precedence only when a
+ * hand-written entry has an exact normalized `topic` match, an exact `id` match, or explicitly lists
+ * the generated id in `replacesIds` — never merely because a hand-written entry mentions the name in
+ * `keywords` or `aliases`. Output order and ids are deterministic.
  */
+type HandEntry = MechanicEntry & { replacesIds?: readonly string[] };
+
 export function buildGeneratedEntries(
   pack: EntitiesPack10,
-  hand: readonly MechanicEntry[] = POE2_MECHANICS_1_0,
+  hand: readonly HandEntry[] = POE2_MECHANICS_1_0,
 ): MechanicEntry[] {
-  const handNames = new Map<string, string>();
+  const handTopics = new Map<string, string>();
+  const handIds = new Set<string>();
+  const handReplacesIds = new Set<string>();
   for (const e of hand) {
-    for (const name of [e.topic, ...e.keywords, ...(e.aliases ?? [])]) {
-      const k = normName(name);
-      if (k && !handNames.has(k)) handNames.set(k, e.id);
-    }
+    handIds.add(e.id);
+    for (const rid of e.replacesIds ?? []) handReplacesIds.add(rid);
+    const k = normName(e.topic);
+    if (k && !handTopics.has(k)) handTopics.set(k, e.id);
   }
-  const handFor = (name: string): string | undefined => handNames.get(normName(name));
+  const handFor = (name: string): string | undefined => handTopics.get(normName(name));
+  const isSuppressed = (prefix: string, slugSource: string, name: string): boolean => {
+    const candidateId = `${prefix}-${slug(slugSource)}`;
+    return handIds.has(candidateId) || handReplacesIds.has(candidateId) || handTopics.has(normName(name));
+  };
 
   const repoeSrc = `${pack.source.repoe.url}/tree/${pack.source.repoe.commit}/data`;
   const pobSrc = `${pack.source.pob.name} ${pack.source.pob.version}`;
@@ -51,8 +60,9 @@ export function buildGeneratedEntries(
   const baseIdByName = new Map<string, string>();
   const baseEntries: MechanicEntry[] = [];
   for (const b of pack.bases) {
-    if (handFor(b.n)) continue;
-    const id = uid("base", baseIdByName.has(b.n) ? `${b.n} ${b.c}` : b.n);
+    const slugSource = baseIdByName.has(b.n) ? `${b.n} ${b.c}` : b.n;
+    if (isSuppressed("base", slugSource, b.n)) continue;
+    const id = uid("base", slugSource);
     if (!baseIdByName.has(b.n)) baseIdByName.set(b.n, id);
     const rules: string[] = [`Item class: ${b.c}; drop level ${b.l}.`];
     if (b.r) rules.push(`Requires ${b.r.map((v, i) => (v ? `${v} ${["Str", "Dex", "Int"][i]}` : "")).filter(Boolean).join(", ")}.`);
@@ -75,7 +85,7 @@ export function buildGeneratedEntries(
   const uniquesByBase = new Map<string, string[]>();
   const uniqueEntries: MechanicEntry[] = [];
   for (const u of pack.uniques) {
-    if (handFor(u.n)) continue;
+    if (isSuppressed("unique", u.n, u.n)) continue;
     const id = uid("unique", u.n);
     const rules = u.m.map((m, i) => (i < u.i ? `Implicit: ${m}` : m));
     const baseId = u.b ? baseIdByName.get(u.b) : undefined;
@@ -109,8 +119,9 @@ export function buildGeneratedEntries(
   const gemEntries: MechanicEntry[] = [];
   const seenGemTopics = new Set<string>();
   for (const g of pack.gems) {
-    if (handFor(g.n)) continue;
-    const id = uid("gem", seenGemTopics.has(g.n) ? `${g.n} ${g.t}` : g.n);
+    const slugSource = seenGemTopics.has(g.n) ? `${g.n} ${g.t}` : g.n;
+    if (isSuppressed("gem", slugSource, g.n)) continue;
+    const id = uid("gem", slugSource);
     seenGemTopics.add(g.n);
     const attr = ["Strength", "Dexterity", "Intelligence"].map((a, i) => (g.r[i] ? `${a} ${g.r[i]}` : "")).filter(Boolean);
     const kind = g.t === "support" ? "support gem" : g.t === "spirit" ? "meta/spirit gem" : "skill gem";
@@ -161,7 +172,7 @@ export function buildGeneratedEntries(
   const keyItemByName = new Map<string, EntitiesPack10["keyItems"][number]>();
   for (const k of pack.keyItems) {
     if (!keyItemByName.has(k.n)) keyItemByName.set(k.n, k);
-    if (handFor(k.n)) continue;
+    if (isSuppressed("key", k.n, k.n)) continue;
     const id = uid("key", k.n);
     if (k.ar) {
       let list = keysByArea.get(k.ar);
@@ -184,13 +195,15 @@ export function buildGeneratedEntries(
     });
   }
   for (const a of pack.areas) {
+    const slugSource = `${a.n} ${a.id}`;
+    const candidateId = `area-${slug(slugSource)}`;
     const cover = a.b.map(handFor).find(Boolean) ?? handFor(a.n);
-    if (cover && a.pin) {
+    if (handIds.has(candidateId) || handReplacesIds.has(candidateId) || (cover && a.pin)) {
       // keep the hand-written boss entry authoritative; only attach key links to it implicitly via aliases
-      areaIdOf.set(a.id, cover);
+      areaIdOf.set(a.id, cover ?? candidateId);
       continue;
     }
-    const id = uid("area", `${a.n} ${a.id}`);
+    const id = uid("area", slugSource);
     areaIdOf.set(a.id, id);
     const life = pack.levelStats[String(a.lv)]?.life;
     const rules = [
@@ -234,7 +247,7 @@ export function buildGeneratedEntries(
   const monsterEntries: MechanicEntry[] = [];
   for (const m of pack.monsters) {
     const key = `${normName(m.n)}|${m.r.join(",")}|${m.lf ?? ""}`;
-    if (seenMonster.has(key) || handFor(m.n)) continue;
+    if (seenMonster.has(key) || isSuppressed("monster", m.n, m.n)) continue;
     seenMonster.add(key);
     monsterEntries.push({
       id: uid("monster", m.n),
@@ -255,7 +268,7 @@ export function buildGeneratedEntries(
 
   const essenceEntries: MechanicEntry[] = [];
   for (const es of ESSENCE_CATALOG_1_0) {
-    if (handFor(es.name)) continue;
+    if (isSuppressed("essence", es.name, es.name)) continue;
     const id = uid("essence", es.name);
     const mechanismSummary =
       es.mechanism === "magic_to_rare"

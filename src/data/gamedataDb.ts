@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
+import { resolveDataPath } from "../paths.js";
 
 export interface GamedataDbOptions {
   dbPath?: string;
@@ -60,7 +60,7 @@ export function resolveGamedataDbPath(dbPath?: string): string | null {
 
   const candidates = [
     getUserCacheGamedataDbPath(),
-    fileURLToPath(new URL("../../data/gamedata.sqlite", import.meta.url)),
+    resolveDataPath("gamedata.sqlite"),
     resolve(process.cwd(), "data", "gamedata.sqlite"),
   ];
   for (const candidate of candidates) {

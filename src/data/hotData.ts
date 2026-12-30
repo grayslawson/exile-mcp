@@ -8,8 +8,8 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { resolveDataPath } from "../paths.js";
 import {
   makeTempPath,
   renameSyncWithRetry,
@@ -118,7 +118,7 @@ export function getHotDataDir(overrideDir?: string): string {
 
 function defaultBundledDataDir(): string {
   const candidates = [
-    fileURLToPath(new URL("../../data", import.meta.url)),
+    resolveDataPath(),
     resolve(process.cwd(), "data"),
   ];
   for (const candidate of candidates) {

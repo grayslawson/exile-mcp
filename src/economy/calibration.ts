@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { writeFileAtomicSync } from "../fs/atomicWrite.js";
+import { resolveDataPath } from "../paths.js";
 import {
   pricingCalibrationBucketKey,
   pricingIlvlBand,
@@ -190,7 +190,7 @@ function spearmanCorrelation(xs: readonly number[], ys: readonly number[]): numb
 function resolveFixturesFile(dataPath?: string): string {
   const candidates = [
     dataPath?.trim(),
-    fileURLToPath(new URL("../../data/pricing-fixtures-1.0.json", import.meta.url)),
+    resolveDataPath("pricing-fixtures-1.0.json"),
     resolve(process.cwd(), "data/pricing-fixtures-1.0.json"),
     resolve(process.cwd(), "packages/exile-mcp/data/pricing-fixtures-1.0.json"),
   ].filter((p): p is string => Boolean(p));

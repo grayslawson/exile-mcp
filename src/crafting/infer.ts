@@ -2,7 +2,7 @@ import { ESSENCE_CATALOG_1_0, normalizeEssenceItemClass } from "../data/essences
 import type { AffixSide, ModPoolSpec, ModTierSpec, ParsedPoe2Item } from "../types.js";
 import { computeCraftOdds } from "./odds.js";
 import { matchModLineToTier, matchesModTemplate } from "./parser.js";
-import { resolveBoneForItemClass } from "./sourceAttribution.js";
+import { DOMAIN_TAG_RE, resolveBoneForItemClass, ROLL_ANNOTATION_RE } from "./sourceAttribution.js";
 
 export interface InferCraftOptions {
   /** Override item level (defaults to `after.ilvl || before.ilvl`). */
@@ -59,9 +59,6 @@ export interface InferCraftResult {
   warnings: string[];
 }
 
-const ROLL_ANNOTATION_RE = /\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)/g;
-const DOMAIN_TAG_RE =
-  /\s*\((?:fractured|desecrated|implicit|crafted|enchant|rune|bonded|corrupted|unscalable|augmented|local)\)/gi;
 const NUM_TOKEN_RE = /[+-]?\d+(?:\.\d+)?/g;
 
 function cleanLine(line: string): string {

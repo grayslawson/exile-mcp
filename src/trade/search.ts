@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
+import { resolveDataPath } from "../paths.js";
 import { isCloudflareBlock } from "../net/cloudflare.js";
 import {
   lruGet,
@@ -2802,7 +2802,7 @@ function findLiveCatalogNonGearMatch(
     index = new Map();
     const candidates = [
       ...(dataPath ? [join(dataPath, "live-catalog-1.0.json")] : []),
-      fileURLToPath(new URL("../../data/live-catalog-1.0.json", import.meta.url)),
+      resolveDataPath("live-catalog-1.0.json"),
       resolve(process.cwd(), "data", "live-catalog-1.0.json"),
       resolve(process.cwd(), "packages/exile-mcp/data", "live-catalog-1.0.json"),
     ];

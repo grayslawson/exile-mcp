@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { resolveDataPath } from "../paths.js";
 import { getUserDataDir } from "./pools.js";
 
 /** Compact generated entity tables (`data/entities-1.0.json.gz`, built by `npm run extract:entities`). */
@@ -49,7 +49,7 @@ export function loadEntitiesPack10(dataPath?: string): EntitiesPack10 {
       explicit,
       envPath,
       existsSync(user) ? user : undefined,
-      fileURLToPath(new URL("../../data/entities-1.0.json.gz", import.meta.url)),
+      resolveDataPath("entities-1.0.json.gz"),
       resolve(process.cwd(), "data/entities-1.0.json.gz"),
     ].filter((p): p is string => Boolean(p));
     path = candidates.find((p) => existsSync(p));

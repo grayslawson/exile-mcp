@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { resolveDataPath } from "../paths.js";
 import { getUserDataDir } from "../data/pools.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import { list, pctChange as pct, runOp } from "./engine.js";
@@ -737,7 +737,7 @@ function resolveTreeFile(dataPath?: string): string {
     dataPath?.trim(),
     process.env.EXILE_MCP_TREE_PATH?.trim(),
     existsSync(userPack) ? userPack : undefined,
-    fileURLToPath(new URL("../../data/tree-1.0.json.gz", import.meta.url)),
+    resolveDataPath("tree-1.0.json.gz"),
     resolve(process.cwd(), "data/tree-1.0.json.gz"),
     resolve(process.cwd(), "packages/exile-mcp/data/tree-1.0.json.gz"),
   ].filter((p): p is string => Boolean(p));

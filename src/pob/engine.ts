@@ -11,8 +11,8 @@ import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:chil
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { escapeQuotedGtInXmlTags } from "./parser.js";
+import { resolveDataPath } from "../paths.js";
 import { withCampaignQuestRewards } from "./quests.js";
 import { readResponseJsonWithCap, readResponseTextWithCap } from "../net/httpLimits.js";
 
@@ -20,7 +20,9 @@ const OP_TIMEOUT_MS = 120_000;
 const DEFAULT_IDLE_TIMEOUT_MS = 5 * 60_000;
 const MAX_STDOUT_BUFFER_BYTES = 32 * 1024 * 1024; // 32 MiB
 const MAX_HTTP_ENGINE_RESPONSE_BYTES = 20 * 1024 * 1024; // 20 MiB
-const ENGINE_DIR = fileURLToPath(new URL("../../data/pob-engine", import.meta.url));
+function engineDir(): string {
+  return resolveDataPath("pob-engine");
+}
 
 /**
  * Strips sensitive session/cookie env vars (such as `EXILE_MCP_POESESSID`) before spawning LuaJIT
@@ -257,7 +259,7 @@ function posixHome(env: Env, useSystemDefaults: boolean): string {
 
 /** Auto-detect PoB2 source: bundled data/pob-engine (if full PoB2 tree), ~/.exile-mcp/pob2, then standard Windows install dirs. */
 export function findPobSrc(env: Env = process.env): string | null {
-  const candidates: string[] = [ENGINE_DIR];
+  const candidates: string[] = [engineDir()];
   if (env.EXILE_MCP_NO_SYSTEM_PROBE !== "1") {
     const useSystemDefaults = env === process.env;
     const { home, appData, localAppData, programFiles } = winPaths(env, useSystemDefaults);
@@ -752,13 +754,14 @@ function startLocal(cfg: Extract<EngineConfig, { mode: "local" }>, envOverride?:
   // PoB's Lua libraries and lua-utf8: <checkout>/runtime, or the install folder itself.
   const runtime = existsSync(join(dirname(cfg.src), "runtime", "lua")) ? join(dirname(cfg.src), "runtime") : cfg.src;
   const baseEnv = envOverride ?? process.env;
+  const currentEngineDir = engineDir();
   const env: NodeJS.ProcessEnv = {
     ...buildSafeEngineEnv(baseEnv),
-    ENGINE_DIR,
+    ENGINE_DIR: currentEngineDir,
     LUA_PATH: `${[join(runtime, "lua", "?.lua"), join(runtime, "lua", "?", "init.lua"), "./?.lua"].join(";")};;`,
     LUA_CPATH: buildEngineLuaCpath(runtime, process.platform, baseEnv.LUA_CPATH),
   };
-  const engineLua = join(ENGINE_DIR, "engine.lua");
+  const engineLua = join(currentEngineDir, "engine.lua");
   const stdio: ["pipe", "pipe", "pipe"] = ["pipe", "pipe", "pipe"];
   // Windows wrapper hosts (.cmd/.bat) cannot be spawned directly; run them through cmd.exe.
   const isWinScript = process.platform === "win32" && /\.(?:cmd|bat)$/i.test(cfg.luajit);

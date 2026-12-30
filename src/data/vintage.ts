@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolveDataPath } from "../paths.js";
 
 export interface PatchManifestSources {
   pob2Repo?: string;
@@ -55,7 +55,9 @@ export interface DataVintage {
   neverSinkFilterReference: string;
 }
 
-const BUNDLED_DATA_DIR = fileURLToPath(new URL("../../data/", import.meta.url));
+function bundledDataDir(): string {
+  return resolveDataPath();
+}
 
 function candidateDataDirs(dataPath?: string): string[] {
   const explicit = dataPath?.trim() || process.env.EXILE_MCP_DATA_PATH?.trim();
@@ -63,7 +65,7 @@ function candidateDataDirs(dataPath?: string): string[] {
   const dirs = [
     explicit,
     existsSync(join(userDir, "live-catalog-1.0.json")) ? userDir : undefined,
-    BUNDLED_DATA_DIR,
+    bundledDataDir(),
     resolve(process.cwd(), "data"),
     resolve(process.cwd(), "packages/exile-mcp/data"),
   ].filter((d): d is string => Boolean(d));
@@ -80,7 +82,7 @@ function resolveDataDir(dataPath?: string): string {
       return dir;
     }
   }
-  return BUNDLED_DATA_DIR;
+  return bundledDataDir();
 }
 
 function readJsonRecord(filePath: string): Record<string, unknown> | null {
@@ -141,7 +143,7 @@ export function loadPatchManifest(dataPath?: string): PatchManifest {
     const explicit = readPatchManifest(dataPath.trim());
     if (explicit) return explicit;
   }
-  return readPatchManifest(BUNDLED_DATA_DIR) ?? FALLBACK_MANIFEST;
+  return readPatchManifest(bundledDataDir()) ?? FALLBACK_MANIFEST;
 }
 
 const BUNDLED_MANIFEST = loadPatchManifest();

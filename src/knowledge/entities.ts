@@ -1,5 +1,6 @@
 import { loadEntitiesPack10, type EntitiesPack10 } from "../data/entities.js";
 import { ESSENCE_CATALOG_1_0 } from "../data/essences-1.0.js";
+import { translateQueryToEnglish } from "../data/i18n.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import {
   inspectModPool,
@@ -152,8 +153,14 @@ function clampLimit(rawLimit: number | undefined): number {
   return Math.max(1, Math.min(MAX_LIMIT, Math.floor(rawLimit)));
 }
 
+const LOCALIZED_SCRIPT_RE =
+  /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Cyrillic}]/u;
+
 function tokenize(query: string): string[] {
-  return query.toLowerCase().split(/\s+/).filter(Boolean);
+  const effective = LOCALIZED_SCRIPT_RE.test(query)
+    ? translateQueryToEnglish(query).translated
+    : query;
+  return effective.toLowerCase().split(/\s+/).filter(Boolean);
 }
 
 function matchesAll(haystack: string, tokens: string[]): boolean {

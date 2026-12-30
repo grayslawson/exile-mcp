@@ -372,12 +372,15 @@ function formatFracturedApplied(
   }));
 }
 
+/** Maximum number of active targets solved via exact SSP MDP before falling back to heuristic planning. */
+export const MAX_SSP_MDP_TARGETS = 6;
+
 /**
  * Stochastic Shortest-Path (SSP) MDP & Monte Carlo crafting planner.
- * For 1..4 resolvable targets, solves exact Bellman value iteration over `(hitMask, junkP, junkS)`
+ * For 1..6 (`MAX_SSP_MDP_TARGETS`) resolvable targets, solves exact Bellman value iteration over `(hitMask, junkP, junkS)`
  * including Exalt / Greater / Perfect / Side-Targeted Omens / Greater Exaltation / Whittling / Annul / Restart,
  * and simulates `sims` complete finished items following the optimal policy for exact per-finished-item quantiles.
- * Falls back cleanly to the Annul-recovery sequential heuristic planner when >4 targets remain.
+ * Falls back cleanly to the Annul-recovery sequential heuristic planner when >6 targets remain.
  */
 export const MAX_CRAFT_PLAN_SIMS = 10_000;
 
@@ -715,7 +718,7 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
       });
       continue;
     }
-    if (chosenDesTier && activeTargets.length <= 6) {
+    if (chosenDesTier && activeTargets.length <= MAX_SSP_MDP_TARGETS) {
       if (desecrateOnlyIndices.length >= 1) {
         unreachableTargets.push({
           target,
@@ -1396,7 +1399,7 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
     simCount?: number;
     seedOffset?: number;
   }): CraftPlanResultExtended | null => {
-    if (activeTargets.length < 2 || activeTargets.length > 6) return null;
+    if (activeTargets.length < 2 || activeTargets.length > MAX_SSP_MDP_TARGETS) return null;
     let candidateIndices =
       desecrateOnlyIndices.length === 1
         ? [desecrateOnlyIndices[0]!]
@@ -1669,7 +1672,7 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
         ? null
         : existingHybrid && existingHybrid.reachable !== false && existingHybrid.steps.length > 0
           ? existingHybrid
-          : activeTargets.length >= 2 && activeTargets.length <= 6
+          : activeTargets.length >= 2 && activeTargets.length <= MAX_SSP_MDP_TARGETS
             ? solveHybridBasePlusDesecrate({ preferEchoes: true, simCount: altSims, seedOffset: 202 })
             : null;
     // The reported optimal route must never be costlier than an alternative we report alongside it,
@@ -1704,7 +1707,7 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
     let budgetCandidate: CraftPlanResultExtended | null = null;
     if (primary.solver === "ssp_mdp" && !primaryUsesNonBudgetStep && desecrateOnlyIndices.length === 0) {
       budgetCandidate = primary;
-    } else if (activeTargets.length <= 6 && desecrateOnlyIndices.length === 0) {
+    } else if (activeTargets.length <= MAX_SSP_MDP_TARGETS && desecrateOnlyIndices.length === 0) {
       const budgetSsp = solveCraftSspMdp({
         pool: input.pool,
         ilvl: input.ilvl,
@@ -1735,7 +1738,7 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
       if (budgetSsp) {
         budgetCandidate = buildSspPlanParts(budgetSsp, altSims, 101, undefined, true);
       }
-    } else if (activeTargets.length >= 2 && activeTargets.length <= 6 && desecrateOnlyIndices.length === 1) {
+    } else if (activeTargets.length >= 2 && activeTargets.length <= MAX_SSP_MDP_TARGETS && desecrateOnlyIndices.length === 1) {
       budgetCandidate = solveHybridBasePlusDesecrate({ budgetOnly: true, simCount: altSims, seedOffset: 101 });
     }
 
@@ -1910,7 +1913,7 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
   };
 
   const ssp =
-    desecrateOnlyIndices.length <= 1 && activeTargets.length <= 6
+    desecrateOnlyIndices.length <= 1 && activeTargets.length <= MAX_SSP_MDP_TARGETS
       ? solveCraftSspMdp({
           pool: input.pool,
           ilvl: input.ilvl,
@@ -1941,7 +1944,7 @@ function computeCraftPlanCore(input: CraftPlanExtendedInput): CraftPlanResultExt
 
   // Evaluate SSP MDP + Desecrate finisher hybrid when Desecrated-only target or as fallback
   const hybridDesecratePlan =
-    desecrateOnlyIndices.length === 1 || (!ssp && activeTargets.length >= 2 && activeTargets.length <= 6)
+    desecrateOnlyIndices.length === 1 || (!ssp && activeTargets.length >= 2 && activeTargets.length <= MAX_SSP_MDP_TARGETS)
       ? solveHybridBasePlusDesecrate({ simCount: sims, seedOffset: 0 })
       : null;
 
