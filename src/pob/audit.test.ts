@@ -194,7 +194,7 @@ describe("poe2_pob_audit 1.0 campaign checklist & enemyIsBoss calibration warnin
           <Input name="questAct 3Jiquani's MachinariumBlackjaw" boolean="false"/>
           <Input name="questInterlude 2QimahSeven Pillars" string="+5% to all Elemental Resistances"/>
         </ConfigSet>
-      </Tree>
+      </Config>
       <Tree activeSpec="1">
         <Spec treeVersion="1_0" classId="3" ascendClassId="1" nodes="50459,34617">
           <WeaponSet1 nodes=""/>
@@ -1502,5 +1502,34 @@ Grants Skill: Level 18 Blood Pool</Item>`),
       ),
     );
     expect(aliveAudit.bottlenecks.some((b) => /Dead Satiated/i.test(b.issue))).toBe(false);
+  });
+
+  it("ignores decoy <Item>/<Slot> tags inside <Notes> and comments when detecting dropped items", async () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="90">
+        <PlayerStat stat="CombinedDPS" value="500000"/>
+        <PlayerStat stat="Life" value="3000"/>
+      </Build>
+      <Notes>
+        <Items activeItemSet="1">
+          <Item id="99">Fake</Item>
+          <ItemSet id="1"><Slot name="Helmet" itemId="99"/></ItemSet>
+        </Items>
+      </Notes>
+      <Items activeItemSet="1">
+        <!-- <Slot name="Boots" itemId="77"/> -->
+        <Item id="1">Rarity: RARE
+Real Helm
+Kamasan Tiara
+Implicits: 0
++80 to maximum Life</Item>
+        <ItemSet id="1" title="Endgame > Maps">
+          <Slot name="Helmet" itemId="1"/>
+          <Slot name="Gloves" itemId="42"/>
+        </ItemSet>
+      </Items>
+    </PathOfBuilding2>`;
+    const audit = await auditPobBuildWithEngine(xml, { env: { POB_ENGINE_URL: "", EXILE_MCP_POB_SRC: "" } });
+    expect(audit.not_counted?.dropped_items).toEqual([{ slot: "Gloves", item_id: 42 }]);
   });
 });

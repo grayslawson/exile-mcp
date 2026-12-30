@@ -3,7 +3,7 @@ import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
 import { buildTrade2SearchUrl, DEFAULT_POE2_LEAGUE, registerTrade2AllocateStats } from "../trade/url.js";
 import { list, pctChange, runOp } from "./engine.js";
-import { decodePobCodeToXml, parsePobBuild, type ParsedPobBuild } from "./parser.js";
+import { decodePobCodeToXml, decodeXmlEntities, parsePobBuild, type ParsedPobBuild } from "./parser.js";
 import { analyzePobTree } from "./tree.js";
 
 export interface AnointPlanParams {
@@ -118,17 +118,8 @@ function hasRavenTouchedMod(item: { runes?: string[]; implicits?: string[]; expl
   );
 }
 
-function decodeXmlEntitiesSimple(text: string): string {
-  return text
-    .replace(/&apos;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
-}
-
 function injectAnointIntoItemRaw(raw: string, notableName: string): string {
-  const cleaned = decodeXmlEntitiesSimple(raw.replace(/<ModRange\b[^>]*\/?>/gi, "")).trim();
+  const cleaned = decodeXmlEntities(raw.replace(/<ModRange\b[^>]*\/?>/gi, "")).trim();
   const lines = cleaned.split(/\r?\n/);
   const existingAllocIdx = lines.findIndex((l) => /^Allocates\s+/i.test(stripModTags(l)));
   if (existingAllocIdx >= 0) {

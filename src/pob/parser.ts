@@ -1,5 +1,8 @@
 import { deflateSync, inflateSync } from "node:zlib";
+import { isElementNode, parse as txmlParse, stringify as txmlStringify, type TNode } from "txml/txml";
 import { applyCampaignQuestRewards } from "./quests.js";
+
+export type PobXmlNode = TNode;
 
 export interface PobSkillGroup {
   label: string;
@@ -358,6 +361,91 @@ export function xmlAttr(tag: string, name: string): string | null {
   return m ? decodeXmlEntities(m[1] ?? m[2] ?? "") : null;
 }
 
+/**
+ * Preprocesses PoB2 XML (`escapeQuotedGtInXmlTags` then `stripXmlCommentsAndNotes`)
+ * and parses it into a `txml` element AST with strict XML self-closing semantics
+ * (`selfClosingTags: []` so PoB2 `<Input>` tags are not treated as HTML void elements).
+ */
+export function parsePobXml(codeOrXml: string): PobXmlNode[] {
+  const preprocessed = stripXmlCommentsAndNotes(escapeQuotedGtInXmlTags(decodePobCodeToXml(codeOrXml)));
+  if (!preprocessed.trim()) return [];
+  return txmlParse(preprocessed, {
+    selfClosingTags: [],
+    decodeEntities: true,
+    skipXmlDeclaration: true,
+    keepWhitespace: true,
+  }).filter(isElementNode);
+}
+
+/** Returns direct element children of a node (or root node list), optionally filtered by case-insensitive tag name. */
+export function getXmlChildren(parent: PobXmlNode | ReadonlyArray<PobXmlNode>, tagName?: string): PobXmlNode[] {
+  const list = Array.isArray(parent) ? parent : (parent as PobXmlNode).children.filter(isElementNode);
+  if (!tagName) return list;
+  const target = tagName.toLowerCase();
+  return list.filter((child) => child.tagName.toLowerCase() === target);
+}
+
+/** Walks all element nodes in document order (depth-first). */
+function forEachXmlElement(root: PobXmlNode | ReadonlyArray<PobXmlNode>, visit: (node: PobXmlNode) => void): void {
+  const stack: PobXmlNode[] = Array.isArray(root) ? [...root].reverse() : [root as PobXmlNode];
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    visit(cur);
+    for (let i = cur.children.length - 1; i >= 0; i--) {
+      const child = cur.children[i];
+      if (child !== undefined && isElementNode(child)) {
+        stack.push(child);
+      }
+    }
+  }
+}
+
+/** Finds the first element (depth-first) matching a case-insensitive tag name. */
+export function findXmlElement(root: PobXmlNode | ReadonlyArray<PobXmlNode>, tagName: string): PobXmlNode | undefined {
+  const target = tagName.toLowerCase();
+  const stack: PobXmlNode[] = Array.isArray(root) ? [...root].reverse() : [root as PobXmlNode];
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    if (cur.tagName.toLowerCase() === target) return cur;
+    for (let i = cur.children.length - 1; i >= 0; i--) {
+      const child = cur.children[i];
+      if (child !== undefined && isElementNode(child)) {
+        stack.push(child);
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Finds all elements (depth-first, document order) matching a case-insensitive tag name. */
+export function findAllXmlElements(root: PobXmlNode | ReadonlyArray<PobXmlNode>, tagName: string): PobXmlNode[] {
+  const target = tagName.toLowerCase();
+  const out: PobXmlNode[] = [];
+  forEachXmlElement(root, (node) => {
+    if (node.tagName.toLowerCase() === target) out.push(node);
+  });
+  return out;
+}
+
+/** Reads an attribute value (case-insensitive, already entity-decoded by `txml`) from a parsed element node. */
+export function getXmlAttr(node: PobXmlNode | undefined, name: string): string | null {
+  if (!node) return null;
+  if (Object.prototype.hasOwnProperty.call(node.attributes, name)) {
+    const exact = node.attributes[name];
+    return exact ?? null;
+  }
+  const target = name.toLowerCase();
+  for (const [k, v] of Object.entries(node.attributes)) {
+    if (k.toLowerCase() === target) return v ?? null;
+  }
+  return null;
+}
+
+/** Serializes an element's children back to raw XML text (preserving nested tags such as `<ModRange/>` and XML entities). */
+export function getXmlInnerRaw(node: PobXmlNode): string {
+  return txmlStringify(node.children, { keepWhitespace: true, encodeEntities: true }).trim();
+}
+
 /** Returns the first finite stat value for any of `keys` (including 0 or negative resistances). */
 export function pickStat(s: Record<string, number>, ...keys: string[]): number {
   for (const k of keys) {
@@ -607,16 +695,17 @@ function parseRawPobItem(rawXmlText: string, fallbackName: string): ParsedRawIte
   };
 }
 
-function parseConfigEntries(source: string, tagName: "Input" | "Placeholder"): Record<string, string | boolean | number> {
+function parseConfigEntries(
+  scope: PobXmlNode | ReadonlyArray<PobXmlNode>,
+  tagName: "Input" | "Placeholder",
+): Record<string, string | boolean | number> {
   const out: Record<string, string | boolean | number> = {};
-  const re = new RegExp(`<${tagName}\\b([^>]*)\\/?>`, "gi");
-  for (const m of source.matchAll(re)) {
-    const attrs = m[1] ?? "";
-    const k = xmlAttr(attrs, "name");
+  for (const el of findAllXmlElements(scope, tagName)) {
+    const k = getXmlAttr(el, "name");
     if (!k) continue;
-    const boolVal = xmlAttr(attrs, "boolean");
-    const numVal = xmlAttr(attrs, "number");
-    const strVal = xmlAttr(attrs, "string");
+    const boolVal = getXmlAttr(el, "boolean");
+    const numVal = getXmlAttr(el, "number");
+    const strVal = getXmlAttr(el, "string");
     if (boolVal !== null) out[k] = boolVal === "true";
     else if (numVal !== null) out[k] = Number(numVal);
     else if (strVal !== null) out[k] = strVal;
@@ -624,29 +713,29 @@ function parseConfigEntries(source: string, tagName: "Input" | "Placeholder"): R
   return out;
 }
 
-function parseSkillWeaponSets(attrs: string): { weaponSets?: Array<1 | 2 | 3>; staleSetFlagOverlap?: boolean } {
+function parseSkillWeaponSets(skillEl: PobXmlNode): { weaponSets?: Array<1 | 2 | 3>; staleSetFlagOverlap?: boolean } {
   const sets = new Set<1 | 2 | 3>();
-  const wsAttr = xmlAttr(attrs, "weaponSet");
+  const wsAttr = getXmlAttr(skillEl, "weaponSet");
   if (wsAttr) {
     for (const part of wsAttr.split(/[,\s]+/)) {
       const n = Number(part.trim());
       if (n === 1 || n === 2 || n === 3) sets.add(n);
     }
   }
-  const explicitSet1True = xmlAttr(attrs, "set1") === "true";
-  const explicitSet2True = xmlAttr(attrs, "set2") === "true";
-  const explicitWeaponSet1True = xmlAttr(attrs, "weaponSet1") === "true";
-  const explicitWeaponSet2True = xmlAttr(attrs, "weaponSet2") === "true";
+  const explicitSet1True = getXmlAttr(skillEl, "set1") === "true";
+  const explicitSet2True = getXmlAttr(skillEl, "set2") === "true";
+  const explicitWeaponSet1True = getXmlAttr(skillEl, "weaponSet1") === "true";
+  const explicitWeaponSet2True = getXmlAttr(skillEl, "weaponSet2") === "true";
   const staleSetFlagOverlap =
     (explicitSet1True && explicitSet2True) ||
     (explicitWeaponSet1True && explicitWeaponSet2True);
   for (const n of [1, 2, 3] as const) {
     if (
-      xmlAttr(attrs, `set${n}`) === "true" ||
-      xmlAttr(attrs, `weaponSet${n}`) === "true" ||
-      xmlAttr(attrs, `useWeaponSet${n}`) === "true" ||
-      xmlAttr(attrs, `enableSet${n}`) === "true" ||
-      xmlAttr(attrs, `enableGlobal${n}`) === "true"
+      getXmlAttr(skillEl, `set${n}`) === "true" ||
+      getXmlAttr(skillEl, `weaponSet${n}`) === "true" ||
+      getXmlAttr(skillEl, `useWeaponSet${n}`) === "true" ||
+      getXmlAttr(skillEl, `enableSet${n}`) === "true" ||
+      getXmlAttr(skillEl, `enableGlobal${n}`) === "true"
     ) {
       sets.add(n);
     }
@@ -655,11 +744,11 @@ function parseSkillWeaponSets(attrs: string): { weaponSets?: Array<1 | 2 | 3>; s
   if (sets.size === 0) {
     const falseFlags = ([1, 2, 3] as const).filter(
       (n) =>
-        xmlAttr(attrs, `set${n}`) === "false" ||
-        xmlAttr(attrs, `weaponSet${n}`) === "false" ||
-        xmlAttr(attrs, `useWeaponSet${n}`) === "false" ||
-        xmlAttr(attrs, `enableSet${n}`) === "false" ||
-        xmlAttr(attrs, `enableGlobal${n}`) === "false",
+        getXmlAttr(skillEl, `set${n}`) === "false" ||
+        getXmlAttr(skillEl, `weaponSet${n}`) === "false" ||
+        getXmlAttr(skillEl, `useWeaponSet${n}`) === "false" ||
+        getXmlAttr(skillEl, `enableSet${n}`) === "false" ||
+        getXmlAttr(skillEl, `enableGlobal${n}`) === "false",
     );
     if (falseFlags.length > 0 && falseFlags.length < 3) {
       for (const n of [1, 2, 3] as const) {
@@ -678,39 +767,37 @@ function parseSkillWeaponSets(attrs: string): { weaponSets?: Array<1 | 2 | 3>; s
  * Parses a Path of Building 2 export code (base64+zlib) or raw XML into a structured build object.
  */
 export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: boolean } = {}): ParsedPobBuild {
-  const xml = stripXmlCommentsAndNotes(escapeQuotedGtInXmlTags(decodePobCodeToXml(codeOrXml)));
-  const buildTag = xml.match(/<Build\b[^>]*>/i)?.[0] ?? "";
-  const className = xmlAttr(buildTag, "className") ?? "Unknown";
-  const ascendancy = xmlAttr(buildTag, "ascendClassName") ?? "None";
-  const level = Number(xmlAttr(buildTag, "level") ?? 1) || 1;
+  const ast = parsePobXml(codeOrXml);
+  const buildEl = findXmlElement(ast, "Build");
+  const className = getXmlAttr(buildEl, "className") ?? "Unknown";
+  const ascendancy = getXmlAttr(buildEl, "ascendClassName") ?? "None";
+  const level = Number(getXmlAttr(buildEl, "level") ?? 1) || 1;
 
   const stats: Record<string, number> = {};
-  for (const m of xml.matchAll(/<(?:PlayerStat|MinionStat)\b([^>]*)\/?>/gi)) {
-    const attrs = m[1] ?? "";
-    const key = xmlAttr(attrs, "stat");
-    const rawVal = xmlAttr(attrs, "value");
-    if (!key || rawVal === null) continue;
+  forEachXmlElement(ast, (el) => {
+    const tag = el.tagName.toLowerCase();
+    if (tag !== "playerstat" && tag !== "minionstat") return;
+    const key = getXmlAttr(el, "stat");
+    const rawVal = getXmlAttr(el, "value");
+    if (!key || rawVal === null) return;
     const val = Number(rawVal);
-    if (!Number.isFinite(val)) continue;
+    if (!Number.isFinite(val)) return;
     // Prefer non-zero stat values if both PlayerStat and MinionStat emit the same key
     if (stats[key] === undefined || (stats[key] === 0 && val !== 0)) {
       stats[key] = val;
     }
-  }
+  });
 
-  // Respect activeConfigSet when <ConfigSet> elements exist; otherwise fall back to <Config> body or full XML.
-  const configBlock = xml.match(/<Config\b([^>]*)>([\s\S]*?)<\/Config>/i);
-  const activeConfigSet = configBlock ? xmlAttr(configBlock[1] ?? "", "activeConfigSet") : null;
-  const configSets = configBlock
-    ? [...configBlock[2]!.matchAll(/<ConfigSet\b([^>]*)>([\s\S]*?)<\/ConfigSet>/gi)]
-    : [];
-  const configSource = configSets.length
-    ? (configSets.find((m) => activeConfigSet && xmlAttr(m[1] ?? "", "id") === activeConfigSet)?.[2] ??
-        configSets[0]![2]!)
-    : (configBlock?.[2] ?? xml);
+  // Respect activeConfigSet when <ConfigSet> elements exist; otherwise fall back to <Config> body or full AST.
+  const configEl = findXmlElement(ast, "Config");
+  const activeConfigSet = getXmlAttr(configEl, "activeConfigSet");
+  const configSets = configEl ? getXmlChildren(configEl, "ConfigSet") : [];
+  const configScope: PobXmlNode | ReadonlyArray<PobXmlNode> = configSets.length
+    ? (configSets.find((cs) => activeConfigSet && getXmlAttr(cs, "id") === activeConfigSet) ?? configSets[0]!)
+    : (configEl ?? ast);
 
-  const config = parseConfigEntries(configSource, "Input");
-  const configPlaceholders = parseConfigEntries(configSource, "Placeholder");
+  const config = parseConfigEntries(configScope, "Input");
+  const configPlaceholders = parseConfigEntries(configScope, "Placeholder");
   const configNumbers: Record<string, number> = {};
   const questConfig: Record<string, string | boolean | number> = {};
   for (const [k, v] of Object.entries(config)) {
@@ -730,30 +817,28 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
     .filter((line) => line.length > 0 && !line.startsWith("#") && !line.startsWith("//") && !/^-+$/.test(line));
 
   // PoB's Build mainSocketGroup is a 1-based index over every <Skill> in the active SkillSet.
-  const mainSocketGroup = Number(xmlAttr(buildTag, "mainSocketGroup") ?? 0) || 0;
-  const skillsBlock = xml.match(/<Skills\b([^>]*)>([\s\S]*?)<\/Skills>/i);
-  const activeSkillSet = skillsBlock ? xmlAttr(skillsBlock[1] ?? "", "activeSkillSet") : null;
-  const skillSets = skillsBlock ? [...skillsBlock[2]!.matchAll(/<SkillSet\b([^>]*)>([\s\S]*?)<\/SkillSet>/gi)] : [];
-  const skillSource = skillSets.length
-    ? (skillSets.find((m) => activeSkillSet && xmlAttr(m[1] ?? "", "id") === activeSkillSet)?.[2] ?? skillSets[0]![2]!)
-    : xml;
+  const mainSocketGroup = Number(getXmlAttr(buildEl, "mainSocketGroup") ?? 0) || 0;
+  const skillsEl = findXmlElement(ast, "Skills");
+  const activeSkillSet = getXmlAttr(skillsEl, "activeSkillSet");
+  const skillSets = skillsEl ? getXmlChildren(skillsEl, "SkillSet") : [];
+  const skillScope: PobXmlNode | ReadonlyArray<PobXmlNode> = skillSets.length
+    ? (skillSets.find((ss) => activeSkillSet && getXmlAttr(ss, "id") === activeSkillSet) ?? skillSets[0]!)
+    : (skillsEl ?? ast);
 
   const skillGroups: PobSkillGroup[] = [];
   const removedSkillGroups: PobRemovedSkillGroup[] = [];
   let mainSkill: string | null = null;
   let mainSkillGroup: number | null = null;
   let socketIndex = 0;
-  for (const sm of skillSource.matchAll(/<Skill\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Skill>)/gi)) {
+  for (const skillEl of findAllXmlElements(skillScope, "Skill")) {
     socketIndex++;
-    const attrs = sm[1] ?? "";
-    if (xmlAttr(attrs, "removed") === "true") {
-      const removedLabel = xmlAttr(attrs, "label") ?? "";
-      const removedSlot = xmlAttr(attrs, "slot") ?? undefined;
-      const removedSource = xmlAttr(attrs, "source") ?? undefined;
+    if (getXmlAttr(skillEl, "removed") === "true") {
+      const removedLabel = getXmlAttr(skillEl, "label") ?? "";
+      const removedSlot = getXmlAttr(skillEl, "slot") ?? undefined;
+      const removedSource = getXmlAttr(skillEl, "source") ?? undefined;
       const removedGems: string[] = [];
-      for (const gm of (sm[2] ?? "").matchAll(/<Gem\b([^>]*)\/?>/gi)) {
-        const ga = gm[1] ?? "";
-        const name = xmlAttr(ga, "nameSpec") ?? xmlAttr(ga, "skillId") ?? "";
+      for (const gemEl of findAllXmlElements(skillEl, "Gem")) {
+        const name = getXmlAttr(gemEl, "nameSpec") ?? getXmlAttr(gemEl, "skillId") ?? "";
         if (name) removedGems.push(name);
       }
       removedSkillGroups.push({
@@ -764,24 +849,25 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
       });
       continue;
     }
-    const body = sm[2] ?? "";
-    const enabled = xmlAttr(attrs, "enabled") !== "false";
-    const label = xmlAttr(attrs, "label") ?? "";
-    const slot = xmlAttr(attrs, "slot") ?? undefined;
-    const source = xmlAttr(attrs, "source") ?? undefined;
-    const { weaponSets, staleSetFlagOverlap } = parseSkillWeaponSets(attrs);
-    const mainActiveSkillIdx = Math.max(0, Number(xmlAttr(attrs, "mainActiveSkill") ?? 0) || 0);
+    const enabled = getXmlAttr(skillEl, "enabled") !== "false";
+    const label = getXmlAttr(skillEl, "label") ?? "";
+    const slot = getXmlAttr(skillEl, "slot") ?? undefined;
+    const source = getXmlAttr(skillEl, "source") ?? undefined;
+    const { weaponSets, staleSetFlagOverlap } = parseSkillWeaponSets(skillEl);
+    const mainActiveSkillIdx = Math.max(0, Number(getXmlAttr(skillEl, "mainActiveSkill") ?? 0) || 0);
     const gems: PobSkillGroup["gems"] = [];
-    for (const gm of body.matchAll(/<Gem\b([^>]*)\/?>/gi)) {
-      const ga = gm[1] ?? "";
-      const name = xmlAttr(ga, "nameSpec") ?? xmlAttr(ga, "skillId") ?? "";
+    for (const gemEl of findAllXmlElements(skillEl, "Gem")) {
+      const name = getXmlAttr(gemEl, "nameSpec") ?? getXmlAttr(gemEl, "skillId") ?? "";
       if (!name) continue;
-      const isSupport = /Support/i.test(xmlAttr(ga, "gemId") ?? "") || /Support/i.test(xmlAttr(ga, "skillId") ?? "") || /Support$/i.test(name);
+      const isSupport =
+        /Support/i.test(getXmlAttr(gemEl, "gemId") ?? "") ||
+        /Support/i.test(getXmlAttr(gemEl, "skillId") ?? "") ||
+        /Support$/i.test(name);
       gems.push({
         name,
-        level: Number(xmlAttr(ga, "level") ?? 20) || 20,
-        quality: Number(xmlAttr(ga, "quality") ?? 0) || 0,
-        enabled: xmlAttr(ga, "enabled") !== "false",
+        level: Number(getXmlAttr(gemEl, "level") ?? 20) || 20,
+        quality: Number(getXmlAttr(gemEl, "quality") ?? 0) || 0,
+        enabled: getXmlAttr(gemEl, "enabled") !== "false",
         isSupport,
       });
     }
@@ -815,37 +901,35 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
   }
 
   // Parse items + slot assignments (respecting activeItemSet when present)
-  const itemsBlockMatch = xml.match(/<Items\b([^>]*)>([\s\S]*?)<\/Items>/i);
-  const itemsAttrs = itemsBlockMatch?.[1] ?? "";
-  const activeItemSet = itemsBlockMatch ? xmlAttr(itemsAttrs, "activeItemSet") : null;
-  const itemsSection = itemsBlockMatch?.[2] ?? xml;
+  const itemsEl = findXmlElement(ast, "Items");
+  const activeItemSet = getXmlAttr(itemsEl, "activeItemSet");
+  const itemsScope: PobXmlNode | ReadonlyArray<PobXmlNode> = itemsEl ?? ast;
   const itemById = new Map<string, string>();
-  for (const im of itemsSection.matchAll(/<Item\b([^>]*)>([\s\S]*?)<\/Item>/gi)) {
-    const id = xmlAttr(im[1] ?? "", "id");
+  for (const itemEl of findAllXmlElements(itemsScope, "Item")) {
+    const id = getXmlAttr(itemEl, "id");
     if (id) {
-      itemById.set(id, im[2]!.trim());
+      itemById.set(id, getXmlInnerRaw(itemEl));
     }
   }
-  const itemSets = [...itemsSection.matchAll(/<ItemSet\b([^>]*)>([\s\S]*?)<\/ItemSet>/gi)];
+  const itemSets = getXmlChildren(itemsScope, "ItemSet");
   const chosenItemSet = itemSets.length
-    ? (itemSets.find((m) => activeItemSet && xmlAttr(m[1] ?? "", "id") === activeItemSet) ?? itemSets[0]!)
-    : null;
-  const slotSource = chosenItemSet ? chosenItemSet[2]! : itemsSection;
+    ? (itemSets.find((s) => activeItemSet && getXmlAttr(s, "id") === activeItemSet) ?? itemSets[0]!)
+    : undefined;
+  const slotScope: PobXmlNode | ReadonlyArray<PobXmlNode> = chosenItemSet ?? itemsScope;
   const rawWeaponSet = Number(
-    xmlAttr(chosenItemSet?.[1] ?? "", "weaponSet") ?? xmlAttr(itemsAttrs, "weaponSet") ?? "",
+    getXmlAttr(chosenItemSet, "weaponSet") ?? getXmlAttr(itemsEl, "weaponSet") ?? "",
   );
   const useSecondWeaponSet =
     rawWeaponSet === 2 ||
-    xmlAttr(chosenItemSet?.[1] ?? "", "useSecondWeaponSet") === "true" ||
-    xmlAttr(itemsAttrs, "useSecondWeaponSet") === "true";
+    getXmlAttr(chosenItemSet, "useSecondWeaponSet") === "true" ||
+    getXmlAttr(itemsEl, "useSecondWeaponSet") === "true";
   const activeWeaponSet: 1 | 2 | 3 =
     rawWeaponSet === 3 ? 3 : rawWeaponSet === 2 || useSecondWeaponSet ? 2 : 1;
 
   const rawSlots: Array<{ slot: string; itemId: string | null }> = [];
-  for (const sl of slotSource.matchAll(/<Slot\b([^>]*)\/?>/gi)) {
-    const attrs = sl[1] ?? "";
-    const slot = xmlAttr(attrs, "name");
-    const itemId = xmlAttr(attrs, "itemId");
+  for (const slotEl of findAllXmlElements(slotScope, "Slot")) {
+    const slot = getXmlAttr(slotEl, "name");
+    const itemId = getXmlAttr(slotEl, "itemId");
     if (!slot) continue;
     rawSlots.push({ slot, itemId });
   }
@@ -899,33 +983,31 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
   // Parse passive tree + socketed tree jewels (respecting 1-indexed activeSpec on <Tree activeSpec="...">)
   const passiveNodeIds: number[] = [];
   const jewels: PobJewelSlot[] = [];
-  const treeMatch = xml.match(/<Tree\b([^>]*)>([\s\S]*?)<\/Tree>/i);
-  const activeSpecIdx = Math.max(1, Number(treeMatch ? (xmlAttr(treeMatch[1] ?? "", "activeSpec") ?? 1) : 1) || 1);
-  const treeSection = treeMatch?.[2] ?? xml;
-  const specs = [...treeSection.matchAll(/<Spec\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Spec>)/gi)];
+  const treeEl = findXmlElement(ast, "Tree");
+  const activeSpecIdx = Math.max(1, Number(getXmlAttr(treeEl, "activeSpec") ?? 1) || 1);
+  const treeScope: PobXmlNode | ReadonlyArray<PobXmlNode> = treeEl ?? ast;
+  const specs = findAllXmlElements(treeScope, "Spec");
   const chosenSpec = specs[activeSpecIdx - 1] ?? specs[0];
-  const chosenSpecAttrs = chosenSpec?.[1] ?? "";
-  const treeVersion = xmlAttr(chosenSpecAttrs, "treeVersion") ?? undefined;
-  const rawSpecClassId = xmlAttr(chosenSpecAttrs, "classId") ?? xmlAttr(chosenSpecAttrs, "classInternalId");
+  const treeVersion = getXmlAttr(chosenSpec, "treeVersion") ?? undefined;
+  const rawSpecClassId = getXmlAttr(chosenSpec, "classId") ?? getXmlAttr(chosenSpec, "classInternalId");
   const specClassId = rawSpecClassId !== null && Number.isFinite(Number(rawSpecClassId)) ? Number(rawSpecClassId) : undefined;
-  const rawSpecAscendClassId = xmlAttr(chosenSpecAttrs, "ascendClassId");
+  const rawSpecAscendClassId = getXmlAttr(chosenSpec, "ascendClassId");
   const specAscendClassId =
     rawSpecAscendClassId !== null && Number.isFinite(Number(rawSpecAscendClassId))
       ? Number(rawSpecAscendClassId)
       : undefined;
-  const nodesAttr = chosenSpec ? xmlAttr(chosenSpecAttrs, "nodes") : null;
+  const nodesAttr = getXmlAttr(chosenSpec, "nodes");
   if (nodesAttr) {
     for (const part of nodesAttr.split(",")) {
       const n = Number(part);
       if (Number.isFinite(n) && n > 0) passiveNodeIds.push(n);
     }
   }
-  const specBody = chosenSpec?.[2] ?? "";
   const variantOverrides: Record<number, number> = {};
   const weaponSet1NodeIds: number[] = [];
   const weaponSet2NodeIds: number[] = [];
   const weaponSet3NodeIds: number[] = [];
-  if (specBody) {
+  if (chosenSpec) {
     const parseNodeIdList = (rawNodes: string | null): number[] => {
       if (!rawNodes) return [];
       const ids: number[] = [];
@@ -935,50 +1017,52 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
       }
       return ids;
     };
-    for (const ws1 of specBody.matchAll(/<WeaponSet1\b([^>]*)\/?>/gi)) {
-      weaponSet1NodeIds.push(...parseNodeIdList(xmlAttr(ws1[1] ?? "", "nodes")));
+    for (const ws1 of findAllXmlElements(chosenSpec, "WeaponSet1")) {
+      weaponSet1NodeIds.push(...parseNodeIdList(getXmlAttr(ws1, "nodes")));
     }
-    for (const ws2 of specBody.matchAll(/<WeaponSet2\b([^>]*)\/?>/gi)) {
-      weaponSet2NodeIds.push(...parseNodeIdList(xmlAttr(ws2[1] ?? "", "nodes")));
+    for (const ws2 of findAllXmlElements(chosenSpec, "WeaponSet2")) {
+      weaponSet2NodeIds.push(...parseNodeIdList(getXmlAttr(ws2, "nodes")));
     }
-    for (const ws3 of specBody.matchAll(/<WeaponSet3\b([^>]*)\/?>/gi)) {
-      weaponSet3NodeIds.push(...parseNodeIdList(xmlAttr(ws3[1] ?? "", "nodes")));
+    for (const ws3 of findAllXmlElements(chosenSpec, "WeaponSet3")) {
+      weaponSet3NodeIds.push(...parseNodeIdList(getXmlAttr(ws3, "nodes")));
     }
 
-    const overridesBlock = specBody.match(/<Overrides\b[^>]*>([\s\S]*?)<\/Overrides>/i)?.[1] ?? "";
-    for (const vo of overridesBlock.matchAll(/<VariantOverride\b([^>]*)\/?>/gi)) {
-      const va = vo[1] ?? "";
-      const nodeId = Number(xmlAttr(va, "nodeId") ?? 0);
-      const effectId = Number(xmlAttr(va, "effectId") ?? 0);
-      if (Number.isFinite(nodeId) && nodeId > 0 && Number.isFinite(effectId) && effectId > 0) {
-        variantOverrides[nodeId] = effectId;
+    const overridesEl = findXmlElement(chosenSpec, "Overrides");
+    if (overridesEl) {
+      for (const vo of findAllXmlElements(overridesEl, "VariantOverride")) {
+        const nodeId = Number(getXmlAttr(vo, "nodeId") ?? 0);
+        const effectId = Number(getXmlAttr(vo, "effectId") ?? 0);
+        if (Number.isFinite(nodeId) && nodeId > 0 && Number.isFinite(effectId) && effectId > 0) {
+          variantOverrides[nodeId] = effectId;
+        }
       }
     }
 
-    const socketsBlock = specBody.match(/<Sockets\b[^>]*>([\s\S]*?)<\/Sockets>/i)?.[1] ?? "";
-    const socketByNodeId = new Map<number, PobJewelSlot>();
-    for (const sk of socketsBlock.matchAll(/<Socket\b([^>]*)\/?>/gi)) {
-      const sa = sk[1] ?? "";
-      const itemId = xmlAttr(sa, "itemId");
-      const nodeId = Number(xmlAttr(sa, "nodeId") ?? 0);
-      if (!itemId || itemId === "0" || !Number.isFinite(nodeId) || nodeId <= 0) continue;
-      const raw = itemById.get(itemId);
-      if (!raw) continue;
-      const parsed = parseRawPobItem(raw, `Jewel #${itemId}`);
-      socketByNodeId.set(nodeId, {
-        nodeId,
-        itemId,
-        name: parsed.name,
-        base: parsed.base,
-        rarity: parsed.rarity,
-        ilvl: parsed.ilvl,
-        corrupted: parsed.corrupted,
-        implicits: parsed.implicits,
-        explicits: parsed.explicits,
-        raw,
-      });
+    const socketsEl = findXmlElement(chosenSpec, "Sockets");
+    if (socketsEl) {
+      const socketByNodeId = new Map<number, PobJewelSlot>();
+      for (const sk of findAllXmlElements(socketsEl, "Socket")) {
+        const itemId = getXmlAttr(sk, "itemId");
+        const nodeId = Number(getXmlAttr(sk, "nodeId") ?? 0);
+        if (!itemId || itemId === "0" || !Number.isFinite(nodeId) || nodeId <= 0) continue;
+        const raw = itemById.get(itemId);
+        if (!raw) continue;
+        const parsed = parseRawPobItem(raw, `Jewel #${itemId}`);
+        socketByNodeId.set(nodeId, {
+          nodeId,
+          itemId,
+          name: parsed.name,
+          base: parsed.base,
+          rarity: parsed.rarity,
+          ilvl: parsed.ilvl,
+          corrupted: parsed.corrupted,
+          implicits: parsed.implicits,
+          explicits: parsed.explicits,
+          raw,
+        });
+      }
+      jewels.push(...socketByNodeId.values());
     }
-    jewels.push(...socketByNodeId.values());
   }
 
   return {

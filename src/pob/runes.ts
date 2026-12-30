@@ -1,3 +1,4 @@
+import { solve as solveMip, type Model } from "yalps";
 import { loadRunesPack10, type RuneSlotEntry10 } from "../data/gamedata.js";
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
 import { fetchPoe2ScoutPrices, type FetcherOptions } from "../meta/fetchers.js";
@@ -359,41 +360,65 @@ export interface GapSolverResult {
   all_capped: boolean;
 }
 
-/**
- * Greedy Rune & Soul Core socket Tetris solver: caps Elemental/Chaos resistances and attribute deficits
- * with the minimum number of PoE2 armour sockets.
- */
-export function solveResistAndAttrGaps(input: GapSolverInput): GapSolverResult {
-  const targetEle = input.targetEle ?? 75;
-  const targetChaos = input.targetChaos ?? 75;
-  const socketsAvailable = Math.max(0, input.availableSockets ?? 8);
+const GAP_SOLVER_RUNES = [
+  { key: "cita", rune: "Soul Core of Citaqualotl (+6% all ele)", reason: "Closes more total elemental deficit in 1 socket", fire: 6, cold: 6, lightning: 6, chaos: 0, str: 0, dex: 0, int: 0 },
+  { key: "desert", rune: "Desert Rune (+14% Fire Res)", reason: "Caps Fire Resistance", fire: 14, cold: 0, lightning: 0, chaos: 0, str: 0, dex: 0, int: 0 },
+  { key: "glacial", rune: "Glacial Rune (+14% Cold Res)", reason: "Caps Cold Resistance", fire: 0, cold: 14, lightning: 0, chaos: 0, str: 0, dex: 0, int: 0 },
+  { key: "storm", rune: "Storm Rune (+14% Lightning Res)", reason: "Caps Lightning Resistance", fire: 0, cold: 0, lightning: 14, chaos: 0, str: 0, dex: 0, int: 0 },
+  { key: "tacati", rune: "Soul Core of Tacati (+13% Chaos Res)", reason: "Closes Chaos Resistance gap", fire: 0, cold: 0, lightning: 0, chaos: 13, str: 0, dex: 0, int: 0 },
+  { key: "robust", rune: "Robust Rune (+15 Str)", reason: "Fixes Strength requirement", fire: 0, cold: 0, lightning: 0, chaos: 0, str: 15, dex: 0, int: 0 },
+  { key: "adept", rune: "Adept Rune (+15 Dex)", reason: "Fixes Dexterity requirement", fire: 0, cold: 0, lightning: 0, chaos: 0, str: 0, dex: 15, int: 0 },
+  { key: "resolve", rune: "Resolve Rune (+15 Int)", reason: "Fixes Intelligence requirement", fire: 0, cold: 0, lightning: 0, chaos: 0, str: 0, dex: 0, int: 15 },
+] as const;
 
-  const rem = {
-    fire: Math.max(0, targetEle - input.fireRes),
-    cold: Math.max(0, targetEle - input.coldRes),
-    lightning: Math.max(0, targetEle - input.lightningRes),
-    chaos: Math.max(0, targetChaos - input.chaosRes),
-    str: Math.max(0, input.strDeficit ?? 0),
-    dex: Math.max(0, input.dexDeficit ?? 0),
-    int: Math.max(0, input.intDeficit ?? 0),
-  };
-  const initial_deficits = { ...rem };
-  const counts = new Map<string, { count: number; reason: string }>();
+type GapRuneKey = (typeof GAP_SOLVER_RUNES)[number]["key"];
+type GapDeficits = GapSolverResult["initial_deficits"];
+
+const MIP_OPTIONS = { timeout: 25, maxIterations: 4096 } as const;
+const ELE_GAP_VARS = {
+  desert: { sockets: 1, fire: 14, citaCost: 0 },
+  glacial: { sockets: 1, cold: 14, citaCost: 0 },
+  storm: { sockets: 1, lightning: 14, citaCost: 0 },
+  cita: { sockets: 1, fire: 6, cold: 6, lightning: 6, citaCost: 1 },
+  rem_fire: { fire: 1, loss: 1 },
+  rem_cold: { cold: 1, loss: 1 },
+  rem_lightning: { lightning: 1, loss: 1 },
+} as const;
+const ELE_INT_VARS = new Set<string>(["desert", "glacial", "storm", "cita"]);
+
+const FULL_GAP_VARS: Record<GapRuneKey, Record<string, number>> = {
+  cita: { sockets: 1, citaCost: 1, fire: 6, cold: 6, lightning: 6 },
+  desert: { sockets: 1, citaCost: 0, fire: 14 },
+  glacial: { sockets: 1, citaCost: 0, cold: 14 },
+  storm: { sockets: 1, citaCost: 0, lightning: 14 },
+  tacati: { sockets: 1, citaCost: 0, chaos: 13 },
+  robust: { sockets: 1, citaCost: 0, str: 15 },
+  adept: { sockets: 1, citaCost: 0, dex: 15 },
+  resolve: { sockets: 1, citaCost: 0, int: 15 },
+};
+
+function extractGapRuneCounts(vars: ReadonlyArray<[string, number]>): Map<GapRuneKey, number> {
+  const counts = new Map<GapRuneKey, number>();
+  for (const [key, rawVal] of vars) {
+    if (!(key in FULL_GAP_VARS)) continue;
+    const count = Math.round(rawVal);
+    if (count > 0) counts.set(key as GapRuneKey, count);
+  }
+  return counts;
+}
+
+function solveGapDeficitsGreedy(initial: GapDeficits, socketsAvailable: number): Map<GapRuneKey, number> {
+  const rem = { ...initial };
+  const counts = new Map<GapRuneKey, number>();
+  const add = (key: GapRuneKey) => counts.set(key, (counts.get(key) ?? 0) + 1);
   let used = 0;
-
-  const add = (rune: string, reason: string) => {
-    used++;
-    const cur = counts.get(rune) ?? { count: 0, reason };
-    cur.count++;
-    counts.set(rune, cur);
-  };
 
   while (used < socketsAvailable) {
     const allEleGain = Math.min(rem.fire, 6) + Math.min(rem.cold, 6) + Math.min(rem.lightning, 6);
     const singleEleOptions = [
-      { key: "fire" as const, gain: Math.min(rem.fire, 14), rune: "Desert Rune (+14% Fire Res)", reason: "Caps Fire Resistance" },
-      { key: "cold" as const, gain: Math.min(rem.cold, 14), rune: "Glacial Rune (+14% Cold Res)", reason: "Caps Cold Resistance" },
-      { key: "lightning" as const, gain: Math.min(rem.lightning, 14), rune: "Storm Rune (+14% Lightning Res)", reason: "Caps Lightning Resistance" },
+      { key: "fire" as const, runeKey: "desert" as const, gain: Math.min(rem.fire, 14) },
+      { key: "cold" as const, runeKey: "glacial" as const, gain: Math.min(rem.cold, 14) },
+      { key: "lightning" as const, runeKey: "storm" as const, gain: Math.min(rem.lightning, 14) },
     ].sort((a, b) => b.gain - a.gain);
     const bestSingle = singleEleOptions[0]!;
 
@@ -402,28 +427,191 @@ export function solveResistAndAttrGaps(input: GapSolverInput): GapSolverResult {
         rem.fire = Math.max(0, rem.fire - 6);
         rem.cold = Math.max(0, rem.cold - 6);
         rem.lightning = Math.max(0, rem.lightning - 6);
-        add("Soul Core of Citaqualotl (+6% all ele)", "Closes more total elemental deficit in 1 socket");
+        add("cita");
       } else {
         rem[bestSingle.key] = Math.max(0, rem[bestSingle.key] - 14);
-        add(bestSingle.rune, bestSingle.reason);
+        add(bestSingle.runeKey);
       }
+      used++;
       continue;
     }
-    if (rem.chaos > 0) { rem.chaos = Math.max(0, rem.chaos - 13); add("Soul Core of Tacati (+13% Chaos Res)", "Closes Chaos Resistance gap"); continue; }
-    if (rem.str > 0) { rem.str = Math.max(0, rem.str - 15); add("Robust Rune (+15 Str)", "Fixes Strength requirement"); continue; }
-    if (rem.dex > 0) { rem.dex = Math.max(0, rem.dex - 15); add("Adept Rune (+15 Dex)", "Fixes Dexterity requirement"); continue; }
-    if (rem.int > 0) { rem.int = Math.max(0, rem.int - 15); add("Resolve Rune (+15 Int)", "Fixes Intelligence requirement"); continue; }
+    if (rem.chaos > 0) { rem.chaos = Math.max(0, rem.chaos - 13); add("tacati"); used++; continue; }
+    if (rem.str > 0) { rem.str = Math.max(0, rem.str - 15); add("robust"); used++; continue; }
+    if (rem.dex > 0) { rem.dex = Math.max(0, rem.dex - 15); add("adept"); used++; continue; }
+    if (rem.int > 0) { rem.int = Math.max(0, rem.int - 15); add("resolve"); used++; continue; }
     break;
   }
+  return counts;
+}
 
-  const all_capped = Object.values(rem).every((v) => v === 0);
+function solveGapDeficitsMip(initial: GapDeficits, socketsAvailable: number): Map<GapRuneKey, number> | null {
+  // Phase 1: exact minimum sockets to cap all elemental, chaos, and attribute deficits.
+  const capModel: Model<GapRuneKey, string> = {
+    direction: "minimize",
+    objective: "sockets",
+    constraints: {
+      ...(initial.fire > 0 ? { fire: { min: initial.fire } } : {}),
+      ...(initial.cold > 0 ? { cold: { min: initial.cold } } : {}),
+      ...(initial.lightning > 0 ? { lightning: { min: initial.lightning } } : {}),
+      ...(initial.chaos > 0 ? { chaos: { min: initial.chaos } } : {}),
+      ...(initial.str > 0 ? { str: { min: initial.str } } : {}),
+      ...(initial.dex > 0 ? { dex: { min: initial.dex } } : {}),
+      ...(initial.int > 0 ? { int: { min: initial.int } } : {}),
+      sockets: { max: socketsAvailable },
+    },
+    variables: FULL_GAP_VARS,
+    integers: true,
+  };
+  const capSol = solveMip(capModel, MIP_OPTIONS);
+  if (capSol.status === "optimal") {
+    const optSockets = Math.round(capSol.result);
+    // Deterministic tie-break: at the exact minimum socket count, prefer single-ele runes over Citaqualotl.
+    const tieSol = solveMip(
+      {
+        ...capModel,
+        objective: "citaCost",
+        constraints: { ...capModel.constraints, sockets: { equal: optSockets } },
+      },
+      MIP_OPTIONS,
+    );
+    return extractGapRuneCounts(tieSol.status === "optimal" ? tieSol.variables : capSol.variables);
+  }
+  if (capSol.status !== "infeasible") {
+    return null;
+  }
+
+  // Phase 2 (insufficient sockets to cap everything): minimize remaining elemental deficit first,
+  // then minimize sockets spent on elemental (leaving maximum budget for chaos/str/dex/int),
+  // then minimize expensive Soul Core of Citaqualotl count.
+  const counts = new Map<GapRuneKey, number>();
+  let remainingSockets = socketsAvailable;
+  if (remainingSockets > 0 && (initial.fire > 0 || initial.cold > 0 || initial.lightning > 0)) {
+    const eleBaseConstraints = {
+      fire: { min: initial.fire },
+      cold: { min: initial.cold },
+      lightning: { min: initial.lightning },
+      sockets: { max: remainingSockets },
+    };
+    const eleLossSol = solveMip(
+      {
+        direction: "minimize",
+        objective: "loss",
+        constraints: eleBaseConstraints,
+        variables: ELE_GAP_VARS,
+        integers: ELE_INT_VARS,
+      },
+      MIP_OPTIONS,
+    );
+    if (eleLossSol.status !== "optimal") return null;
+
+    const minLoss = Math.max(0, eleLossSol.result);
+    const eleSockSol = solveMip(
+      {
+        direction: "minimize",
+        objective: "sockets",
+        constraints: { ...eleBaseConstraints, loss: { max: minLoss + 1e-6 } },
+        variables: ELE_GAP_VARS,
+        integers: ELE_INT_VARS,
+      },
+      MIP_OPTIONS,
+    );
+    let chosenVars = eleSockSol.status === "optimal" ? eleSockSol.variables : eleLossSol.variables;
+    if (eleSockSol.status === "optimal") {
+      const minEleSockets = Math.round(eleSockSol.result);
+      const eleTieSol = solveMip(
+        {
+          direction: "minimize",
+          objective: "citaCost",
+          constraints: { ...eleBaseConstraints, loss: { max: minLoss + 1e-6 }, sockets: { equal: minEleSockets } },
+          variables: ELE_GAP_VARS,
+          integers: ELE_INT_VARS,
+        },
+        MIP_OPTIONS,
+      );
+      if (eleTieSol.status === "optimal") chosenVars = eleTieSol.variables;
+    }
+
+    for (const [k, v] of extractGapRuneCounts(chosenVars)) {
+      counts.set(k, v);
+      remainingSockets -= v;
+    }
+  }
+
+  // Allocate leftover sockets to decoupled single-stat deficits in PoE2 priority order.
+  const tail: ReadonlyArray<{ key: GapRuneKey; deficit: number; gain: number }> = [
+    { key: "tacati", deficit: initial.chaos, gain: 13 },
+    { key: "robust", deficit: initial.str, gain: 15 },
+    { key: "adept", deficit: initial.dex, gain: 15 },
+    { key: "resolve", deficit: initial.int, gain: 15 },
+  ];
+  for (const t of tail) {
+    if (remainingSockets <= 0) break;
+    if (t.deficit <= 0) continue;
+    const take = Math.min(remainingSockets, Math.ceil(t.deficit / t.gain));
+    if (take > 0) {
+      counts.set(t.key, take);
+      remainingSockets -= take;
+    }
+  }
+  return counts;
+}
+
+/**
+ * Exact integer MIP Rune & Soul Core socket solver (via `yalps`): caps Elemental/Chaos resistances
+ * and attribute deficits using the minimum number of PoE2 armour sockets, breaking ties in favor of
+ * single-element runes over Soul Core of Citaqualotl. When `availableSockets` cannot cap everything,
+ * minimizes total remaining elemental deficit (then sockets used) before spending remaining sockets on
+ * chaos and attribute deficits. Falls back to bounded greedy if the solver ever returns non-optimal.
+ */
+export function solveResistAndAttrGaps(input: GapSolverInput): GapSolverResult {
+  const targetEle = input.targetEle ?? 75;
+  const targetChaos = input.targetChaos ?? 75;
+  const socketsAvailable = Math.max(0, Math.floor(input.availableSockets ?? 8));
+
+  const initial_deficits: GapDeficits = {
+    fire: Math.max(0, targetEle - input.fireRes),
+    cold: Math.max(0, targetEle - input.coldRes),
+    lightning: Math.max(0, targetEle - input.lightningRes),
+    chaos: Math.max(0, targetChaos - input.chaosRes),
+    str: Math.max(0, input.strDeficit ?? 0),
+    dex: Math.max(0, input.dexDeficit ?? 0),
+    int: Math.max(0, input.intDeficit ?? 0),
+  };
+
+  const hasDeficit = Object.values(initial_deficits).some((v) => v > 0);
+  const counts =
+    socketsAvailable === 0 || !hasDeficit
+      ? new Map<GapRuneKey, number>()
+      : (solveGapDeficitsMip(initial_deficits, socketsAvailable) ??
+        solveGapDeficitsGreedy(initial_deficits, socketsAvailable));
+
+  const rem: GapDeficits = { ...initial_deficits };
+  const recommended_sockets: GapSolverResult["recommended_sockets"] = [];
+  let used = 0;
+  for (const def of GAP_SOLVER_RUNES) {
+    const count = counts.get(def.key) ?? 0;
+    if (count <= 0) continue;
+    used += count;
+    rem.fire = Math.max(0, rem.fire - def.fire * count);
+    rem.cold = Math.max(0, rem.cold - def.cold * count);
+    rem.lightning = Math.max(0, rem.lightning - def.lightning * count);
+    rem.chaos = Math.max(0, rem.chaos - def.chaos * count);
+    rem.str = Math.max(0, rem.str - def.str * count);
+    rem.dex = Math.max(0, rem.dex - def.dex * count);
+    rem.int = Math.max(0, rem.int - def.int * count);
+    recommended_sockets.push({ rune: def.rune, count, reason: def.reason });
+  }
+  for (const k of Object.keys(rem) as Array<keyof GapDeficits>) {
+    if (rem[k] < 1e-9) rem[k] = 0;
+  }
+
   return {
     initial_deficits,
-    recommended_sockets: [...counts.entries()].map(([rune, v]) => ({ rune, count: v.count, reason: v.reason })),
+    recommended_sockets,
     sockets_used: used,
     sockets_available: socketsAvailable,
     remaining_deficits: rem,
-    all_capped,
+    all_capped: Object.values(rem).every((v) => v === 0),
   };
 }
 
