@@ -1161,3 +1161,335 @@ describe("Peer diff: weapon-set passive consensus, peer overview & shell filteri
     expect(all).not.toMatch(/\bthe Divine\b|\bagainst the Divine\b|\bDivines\b/);
   });
 });
+
+describe("Peer diff: top_mods, top_runes & expanded mod themes", () => {
+  it("normalizes PoB2 mod tags/ranges, skips metadata headers, suppresses tag-prefixed Bonded mods, and computes median_value & your_has_mod", () => {
+    const myBuild = makeParsedBuild({
+      items: [
+        {
+          slot: "Boots",
+          name: "My Boots",
+          base: "Steel Greaves",
+          rarity: "rare",
+          raw: "",
+          implicits: [],
+          explicits: ["30% increased Movement Speed", "+85 to maximum Life"],
+          isSwap: false,
+        },
+        {
+          slot: "Gloves",
+          name: "My Gloves",
+          base: "Iron Gauntlets",
+          rarity: "rare",
+          raw: "",
+          implicits: [],
+          explicits: ["+1 to Level of all Melee Skills", "12% increased Attack Speed"],
+          isSwap: false,
+        },
+      ],
+    });
+
+    const makePeer = (opts: {
+      bootsArmourElem: string;
+      bootsMs: string;
+      bootsDuration?: string;
+      bootsExtra?: string[];
+      glovesMelee: string;
+      glovesFlatPhys: string;
+      glovesFlatFire: string;
+      glovesAs: string;
+      glovesRunes?: string[];
+      bootsRunes?: string[];
+    }): ParsedPobBuild => ({
+      ...makePeerSandblastBuild({ ...BASE_PEER_OPTS }),
+      items: [
+        {
+          slot: "Boots",
+          name: "Peer Boots",
+          base: "Steel Greaves",
+          rarity: "rare",
+          raw: "",
+          runes: opts.bootsRunes,
+          implicits: ["{tags:speed}{range:0.5}Cannot be Chilled"],
+          explicits: [
+            "Rarity: RARE",
+            "Unique ID: abc123",
+            "Item Level: 82",
+            "Quality: +20%",
+            "Sockets: S S",
+            "Requires Level 75, 110 Str",
+            "Armour: 420",
+            "Evasion: 0",
+            "Energy Shield: 0",
+            "Physical Damage: 10-20",
+            "Elemental Damage: 30-40",
+            "Critical Hit Chance: 5.00%",
+            "Attacks per Second: 1.20",
+            "Variant: 1",
+            "Selected Variant: 1",
+            "Has Alt Variant: true",
+            "Corrupted",
+            "Mirrored",
+            opts.bootsArmourElem,
+            opts.bootsMs,
+            ...(opts.bootsDuration ? [opts.bootsDuration] : []),
+            ...(opts.bootsExtra ?? []),
+            "{range:0.5}Bonded: +40% increased Movement Speed",
+          ],
+          isSwap: false,
+        },
+        {
+          slot: "Gloves",
+          name: "Peer Gloves",
+          base: "Plate Gauntlets",
+          rarity: "rare",
+          raw: "",
+          runes: opts.glovesRunes,
+          fracturedMods: [opts.glovesMelee],
+          desecratedMods: [opts.glovesFlatPhys],
+          craftedMods: [opts.glovesAs],
+          explicits: [opts.glovesFlatFire, opts.glovesMelee], // duplicate on same item -> deduped per peer
+          isSwap: false,
+        },
+      ],
+    });
+
+    const peers = [
+      {
+        label: "P1",
+        build: makePeer({
+          bootsArmourElem: "{desecrated}30% of Armour also applies to Elemental Damage",
+          bootsMs: "{range:0.5}35% increased Movement Speed",
+          bootsDuration: "{crafted}15% increased Skill Effect Duration",
+          glovesMelee: "{fractured}+2 to Level of all Melee Skills",
+          glovesFlatPhys: "Adds 10 to 20 Physical Damage to Attacks",
+          glovesFlatFire: "Adds 12 to 24 Fire Damage to Attacks",
+          glovesAs: "16% increased Attack Speed",
+          bootsRunes: ["Sirrius", "Sirrius"],
+          glovesRunes: ["Ulaman's Gaze", "Alacrity"],
+        }),
+      },
+      {
+        label: "P2",
+        build: makePeer({
+          bootsArmourElem: "{tags:defences,armour}40% of Armour also applies to Elemental Damage",
+          bootsMs: "30% increased Movement Speed",
+          bootsDuration: "20% increased Skill Effect Duration",
+          glovesMelee: "+2 to Level of all Melee Skills",
+          glovesFlatPhys: "Adds (14-18) to (26-30) Physical Damage to Attacks",
+          glovesFlatFire: "Adds 16 to 28 Fire Damage to Attacks",
+          glovesAs: "14% increased Attack Speed",
+          bootsRunes: ["Sirrius", "Renown"],
+          glovesRunes: ["Ulaman's Gaze", "Alacrity"],
+        }),
+      },
+      {
+        label: "P3",
+        build: makePeer({
+          bootsArmourElem: "{rune}50% of Armour also applies to Elemental Damage",
+          bootsMs: "{variant:1,2}(30-40)% increased Movement Speed",
+          bootsDuration: "25% increased Skill Effect Duration",
+          glovesMelee: "+3 to Level of all Melee Skills",
+          glovesFlatPhys: "Adds 18 to 30 Physical Damage to Attacks",
+          glovesFlatFire: "Adds 20 to 32 Fire Damage to Attacks",
+          glovesAs: "20% increased Attack Speed",
+          bootsRunes: ["Renown"],
+          glovesRunes: ["Alacrity"],
+        }),
+      },
+    ];
+
+    const res = diffParsedBuildAgainstPeers(myBuild, peers);
+
+    // No Bonded: mod leaks (even with leading {range:0.5} tag)
+    expect(JSON.stringify(res)).not.toMatch(/Bonded:/i);
+    expect(res.my_build_summary.bonded_mods_suppressed).toBe(true);
+
+    // Boots consensus
+    const boots = res.gear_consensus.find((g) => g.slot === "Boots")!;
+    expect(boots.top_mods).toBeDefined();
+    const bootsMods = new Map(boots.top_mods!.map((m) => [m.template, m]));
+    expect(bootsMods.get("#% of Armour also applies to Elemental Damage")).toEqual({
+      template: "#% of Armour also applies to Elemental Damage",
+      peer_count: 3,
+      peer_total: 3,
+      peer_share_pct: 100,
+      median_value: 40,
+      your_has_mod: false,
+    });
+    expect(bootsMods.get("#% increased Movement Speed")).toEqual({
+      template: "#% increased Movement Speed",
+      peer_count: 3,
+      peer_total: 3,
+      peer_share_pct: 100,
+      median_value: 35,
+      your_has_mod: true,
+    });
+    expect(bootsMods.get("#% increased Skill Effect Duration")).toEqual({
+      template: "#% increased Skill Effect Duration",
+      peer_count: 3,
+      peer_total: 3,
+      peer_share_pct: 100,
+      median_value: 20,
+      your_has_mod: false,
+    });
+    expect(bootsMods.get("Cannot be Chilled")).toEqual({
+      template: "Cannot be Chilled",
+      peer_count: 3,
+      peer_total: 3,
+      peer_share_pct: 100,
+      your_has_mod: false,
+    });
+
+    // No metadata header ever leaks into top_mods
+    for (const m of boots.top_mods!) {
+      expect(m.template).not.toMatch(
+        /^(?:Rarity:|Unique ID:|Item Level:|Quality:|Sockets:|Requires|Armour:|Evasion:|Energy Shield:|Physical Damage:|Elemental Damage:|Critical Hit Chance:|Attacks per Second:|Variant:|Selected |Has Alt Variant|Corrupted$|Mirrored$)/i,
+      );
+      expect(m.template).not.toMatch(/[{}]/);
+    }
+
+    // Boots top_runes deduped per peer (P1 had 2x Sirrius -> counts as 1 peer)
+    expect(boots.top_runes).toEqual([
+      { rune: "Renown", peer_count: 2, peer_total: 3, peer_share_pct: 66.7 },
+      { rune: "Sirrius", peer_count: 2, peer_total: 3, peer_share_pct: 66.7 },
+    ]);
+
+    // Boots themes include Chill / Freeze Immunity and Movement Speed
+    const bootsThemes = new Map(boots.dominant_mod_themes.map((t) => [t.theme, t]));
+    expect(bootsThemes.get("Chill / Freeze Immunity")).toMatchObject({
+      peer_share_pct: 100,
+      your_has_theme: false,
+    });
+    expect(bootsThemes.get("Movement Speed")).toMatchObject({
+      peer_share_pct: 100,
+      your_has_theme: true,
+    });
+
+    // Gloves consensus: +Melee, flat phys (midpoint of 10-20=15, (14-18)-(26-30)=22, 18-30=24 -> median 22), flat fire, attack speed
+    const gloves = res.gear_consensus.find((g) => g.slot === "Gloves")!;
+    const glovesMods = new Map(gloves.top_mods!.map((m) => [m.template, m]));
+    expect(glovesMods.get("+# to Level of all Melee Skills")).toEqual({
+      template: "+# to Level of all Melee Skills",
+      peer_count: 3,
+      peer_total: 3,
+      peer_share_pct: 100,
+      median_value: 2,
+      your_has_mod: true,
+    });
+    expect(glovesMods.get("Adds # to # Physical Damage to Attacks")).toEqual({
+      template: "Adds # to # Physical Damage to Attacks",
+      peer_count: 3,
+      peer_total: 3,
+      peer_share_pct: 100,
+      median_value: 22,
+      your_has_mod: false,
+    });
+    expect(glovesMods.get("Adds # to # Fire Damage to Attacks")).toEqual({
+      template: "Adds # to # Fire Damage to Attacks",
+      peer_count: 3,
+      peer_total: 3,
+      peer_share_pct: 100,
+      median_value: 22,
+      your_has_mod: false,
+    });
+    expect(glovesMods.get("#% increased Attack Speed")).toEqual({
+      template: "#% increased Attack Speed",
+      peer_count: 3,
+      peer_total: 3,
+      peer_share_pct: 100,
+      median_value: 16,
+      your_has_mod: true,
+    });
+
+    // Gloves top_runes
+    expect(gloves.top_runes).toEqual([
+      { rune: "Alacrity", peer_count: 3, peer_total: 3, peer_share_pct: 100 },
+      { rune: "Ulaman's Gaze", peer_count: 2, peer_total: 3, peer_share_pct: 66.7 },
+    ]);
+
+    // Gloves expanded themes
+    const glovesThemes = new Map(gloves.dominant_mod_themes.map((t) => [t.theme, t]));
+    expect(glovesThemes.get("Flat Added Physical Damage to Attacks")).toMatchObject({
+      peer_share_pct: 100,
+      your_has_theme: false,
+    });
+    expect(glovesThemes.get("Flat Added Elemental Damage to Attacks")).toMatchObject({
+      peer_share_pct: 100,
+      your_has_theme: false,
+    });
+    expect(glovesThemes.get("Attack Speed")).toMatchObject({
+      peer_share_pct: 100,
+      your_has_theme: true,
+    });
+
+    // Empty slot omits top_mods and top_runes
+    const belt = res.gear_consensus.find((g) => g.slot === "Belt")!;
+    expect(belt.top_mods).toBeUndefined();
+    expect(belt.top_runes).toBeUndefined();
+  });
+
+  it("caps top_mods at 12 and top_runes at 6 per slot sorted by peer_count desc then alphabetically", () => {
+    const myBuild = makeParsedBuild({ items: [] });
+    const peerItems = (extraMods: string[], runes: string[]): ParsedPobBuild["items"] => [
+      {
+        slot: "Body Armour",
+        name: "Loaded Plate",
+        base: "Ornate Plate",
+        rarity: "rare",
+        raw: "",
+        runes,
+        implicits: [],
+        explicits: extraMods,
+        isSwap: false,
+      },
+    ];
+    const names = [
+      "Alpha",
+      "Beta",
+      "Gamma",
+      "Delta",
+      "Epsilon",
+      "Zeta",
+      "Eta",
+      "Theta",
+      "Iota",
+      "Kappa",
+      "Lambda",
+      "Mu",
+      "Nu",
+      "Xi",
+      "Omicron",
+    ];
+    const modsA = names.map((n) => `+10 to ${n}`);
+    const runesA = ["Rune H", "Rune G", "Rune F", "Rune E", "Rune D", "Rune C", "Rune B", "Rune A"];
+    const res = diffParsedBuildAgainstPeers(myBuild, [
+      { label: "P1", build: { ...makePeerSandblastBuild({ ...BASE_PEER_OPTS }), items: peerItems(modsA, runesA) } },
+      {
+        label: "P2",
+        build: {
+          ...makePeerSandblastBuild({ ...BASE_PEER_OPTS }),
+          items: peerItems(["+20 to Zeta", "+30 to Alpha"], ["Rune G", "Rune B"]),
+        },
+      },
+    ]);
+
+    const body = res.gear_consensus.find((g) => g.slot === "Body Armour")!;
+    expect(body.top_mods).toHaveLength(12);
+    expect(body.top_mods!.slice(0, 4).map((m) => [m.template, m.peer_count, m.median_value])).toEqual([
+      ["+# to Alpha", 2, 20],
+      ["+# to Zeta", 2, 15],
+      ["+# to Beta", 1, 10],
+      ["+# to Delta", 1, 10],
+    ]);
+    expect(body.top_runes).toHaveLength(6);
+    expect(body.top_runes!.map((r) => [r.rune, r.peer_count])).toEqual([
+      ["Rune B", 2],
+      ["Rune G", 2],
+      ["Rune A", 1],
+      ["Rune C", 1],
+      ["Rune D", 1],
+      ["Rune E", 1],
+    ]);
+  });
+});
