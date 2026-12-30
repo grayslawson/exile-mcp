@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nuke Zone Expedition Field Manual (100% More Effectiveness) — PoE 2 1.0.1</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0.1) Nuke Zone Expedition field manual adapted from Fubgun: 100% more Effectiveness multiplier, Cleansed Nexus synergy, Faction Castle fast travel, Jado Partial Translations vs Doryani, ROI calculator, and verified 0-FP regexes." />
+  <link rel="canonical" href="https://exilemcp.com/farming/nuke-zone-expedition/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="Nuke Zone Expedition Field Manual (100% More Effectiveness) — PoE 2 1.0.1" />
+  <meta property="og:description" content="Fubgun's #1 Nuke Zone strat in PoE 2 1.0.1: 100% more Monster Effectiveness, Cleansed Nexus stacking, 3-tablet Expedition setup, Jado vs Doryani, interactive ×2 ROI calculator, and verified regexes." />
+  <meta property="og:url" content="https://exilemcp.com/farming/nuke-zone-expedition/" />
+  <meta property="og:image" content="https://exilemcp.com/og-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Nuke Zone Expedition Field Manual (100% More Effectiveness) — PoE 2 1.0.1" />
+  <meta name="twitter:description" content="PoE 2 1.0.1 Nuke Zone Expedition guide with ×2 Effectiveness & ROI calculator, Castle fast-travel checklist, and verified 0-FP regexes." />
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "Nuke Zone Expedition Field Manual (100% More Effectiveness) — PoE 2 1.0.1",
+    "description": "Path of Exile 2 (1.0.1) Nuke Zone Expedition field manual adapted from Fubgun's breakdown: permanent 100% more Monster Effectiveness zone, Cleansed Corrupted Nexus synergy, Faction Castle fast travel, 3-tablet Expedition setup, Jado Partial Translations vs Doryani, interactive ROI calculator, and verified 0-FP stash regexes.",
+    "url": "https://exilemcp.com/farming/nuke-zone-expedition/",
+    "image": "https://exilemcp.com/og-card.png",
+    "dateModified": "2026-12-30",
+    "author": { "@type": "Organization", "name": "exile-mcp" },
+    "publisher": { "@type": "Organization", "name": "exile-mcp", "url": "https://exilemcp.com/" }
+  }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --abyss-ink: #0a1016;
+      --pelagic-deep: #0e1620;
+      --slate-hull: #131e29;
+      --slate-raised: #182736;
+      --fjord-edge: #243647;
+      --fjord-bright: #344f68;
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.14);
+      --teal: #4cc2b3;
+      --teal-bright: #8ce5d9;
+      --teal-dim: rgba(76, 194, 179, 0.13);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --ember: #e87259;
+      --ember-dim: rgba(232, 114, 89, 0.14);
+      --amethyst: #a98bff;
+      --amethyst-dim: rgba(169, 139, 255, 0.14);
+      --parchment: #efe8da;
+      --muted: #93a4b5;
+      --dim: #687b8d;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 1240px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--abyss-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      color-scheme: dark;
+    }
+    body {
+      margin: 0;
+      padding-bottom: 4rem;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 85% 45% at 15% -8%, rgba(214, 173, 96, 0.12), transparent 62%),
+        radial-gradient(ellipse 70% 45% at 88% 12%, rgba(76, 194, 179, 0.09), transparent 60%),
+        var(--abyss-ink);
+    }
+    a { color: var(--gold-bright); text-decoration: none; transition: color 0.15s ease; }
+    a:hover { color: #ffe7b3; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--gold-bright);
+      outline-offset: 2px;
+    }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* Sub-topbar */
+    .topbar {
+      position: sticky;
+      top: 40px;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(10, 16, 22, 0.88);
+      border-bottom: 1px solid var(--fjord-edge);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.68rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+    }
+    .brand-mark { width: 22px; height: 22px; flex: none; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-links::-webkit-scrollbar { display: none; }
+    .nav-links a {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 0.3rem 0.6rem;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .nav-links a:hover { color: var(--parchment); background: rgba(214, 173, 96, 0.1); }
+
+    /* Layout */
+    .wrap { max-width: var(--max-w); margin: 0 auto; padding: 0 1.25rem; }
+    .hero { padding: 3.1rem 0 2rem; border-bottom: 1px solid var(--fjord-edge); }
+    .eyebrow-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; align-items: center; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.26rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-hull);
+      color: var(--parchment);
+      letter-spacing: 0.02em;
+    }
+    .badge-gold { border-color: rgba(214, 173, 96, 0.45); background: var(--gold-dim); color: var(--gold-bright); }
+    .badge-teal { border-color: rgba(76, 194, 179, 0.45); background: var(--teal-dim); color: var(--teal-bright); }
+    .badge-jade { border-color: rgba(88, 214, 163, 0.4); background: var(--jade-dim); color: #95ecc8; }
+    .badge-ember { border-color: rgba(232, 114, 89, 0.45); background: var(--ember-dim); color: #ffb3a1; }
+    .badge-amethyst { border-color: rgba(169, 139, 255, 0.45); background: var(--amethyst-dim); color: #d3c2ff; }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 4.1vw, 3.1rem);
+      line-height: 1.12;
+      margin: 0 0 0.85rem;
+      letter-spacing: 0.02em;
+      color: #f7f1e4;
+    }
+    .hero-lead {
+      font-size: 1.05rem;
+      color: var(--muted);
+      max-width: 78ch;
+      margin: 0 0 1.4rem;
+    }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-bottom: 1.8rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.58rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-raised);
+      color: var(--parchment);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: var(--gold); color: #fff0c9; }
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.28), rgba(214, 173, 96, 0.14));
+      border-color: rgba(214, 173, 96, 0.65);
+      color: var(--gold-bright);
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, rgba(214, 173, 96, 0.4), rgba(214, 173, 96, 0.2)); }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.85rem;
+    }
+    .kpi {
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+    }
+    .kpi .k-label { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi .k-val { font-family: var(--font-display); font-size: 1.4rem; font-weight: 700; color: var(--gold-bright); margin: 0.25rem 0 0.2rem; }
+    .kpi .k-sub { font-size: 0.78rem; color: var(--dim); }
+
+    section.sec { padding: 2.5rem 0; border-bottom: 1px solid rgba(36, 54, 71, 0.75); }
+    .sec-head { margin-bottom: 1.35rem; }
+    .sec-kicker { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--teal-bright); margin-bottom: 0.35rem; }
+    h2 { font-family: var(--font-display); font-size: clamp(1.4rem, 2.5vw, 1.95rem); margin: 0 0 0.45rem; color: #f6efe2; }
+    .sec-sub { color: var(--muted); max-width: 78ch; margin: 0; font-size: 0.96rem; }
+    h3 { font-family: var(--font-display); font-size: 1.08rem; margin: 0 0 0.55rem; color: var(--gold-bright); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+    .panel {
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1.2rem 1.3rem;
+    }
+    .panel ul { margin: 0.4rem 0 0; padding-left: 1.15rem; }
+    .panel li { margin-bottom: 0.42rem; font-size: 0.92rem; color: #dfe7ef; }
+    .panel p { margin: 0.35rem 0; font-size: 0.92rem; color: #d6e0ea; }
+
+    .callout {
+      border-radius: var(--radius);
+      padding: 1rem 1.2rem;
+      border: 1px solid var(--fjord-bright);
+      background: var(--pelagic-deep);
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+    .callout-warn {
+      border-color: rgba(232, 114, 89, 0.5);
+      background: linear-gradient(180deg, rgba(232, 114, 89, 0.09), rgba(14, 22, 32, 0.95));
+    }
+    .callout-teal {
+      border-color: rgba(76, 194, 179, 0.45);
+      background: linear-gradient(180deg, rgba(76, 194, 179, 0.08), rgba(14, 22, 32, 0.95));
+    }
+    .callout-gold {
+      border-color: rgba(214, 173, 96, 0.45);
+      background: linear-gradient(180deg, rgba(214, 173, 96, 0.09), rgba(14, 22, 32, 0.95));
+    }
+    .callout strong { color: #f8f1e4; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--fjord-edge); border-radius: var(--radius); background: var(--slate-hull); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min-width: 640px; }
+    th, td { text-align: left; padding: 0.7rem 0.9rem; border-bottom: 1px solid rgba(36, 54, 71, 0.75); vertical-align: top; }
+    th { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: rgba(14, 22, 32, 0.85); }
+    tr:last-child td { border-bottom: none; }
+
+    .tier {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 0.14rem 0.45rem;
+      border-radius: 4px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .tier-s { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.45); }
+    .tier-a { background: var(--teal-dim); color: var(--teal-bright); border: 1px solid rgba(76, 194, 179, 0.4); }
+    .tier-b { background: var(--slate-raised); color: var(--muted); border: 1px solid var(--fjord-bright); }
+    .tier-x { background: var(--ember-dim); color: #ffb3a1; border: 1px solid rgba(232, 114, 89, 0.45); }
+
+    /* Interactive Calculator */
+    .calc-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.1rem; }
+    @media (max-width: 860px) { .calc-grid { grid-template-columns: 1fr; } }
+    .slider-row { margin-bottom: 0.85rem; }
+    .slider-head { display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 0.28rem; gap: 0.5rem; }
+    .slider-head span.val { font-family: var(--font-mono); color: var(--gold-bright); font-weight: 600; white-space: nowrap; }
+    input[type="range"] { width: 100%; accent-color: var(--gold); cursor: pointer; }
+    select, input[type="number"] {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-bright);
+      color: var(--parchment);
+      border-radius: 6px;
+      padding: 0.42rem 0.65rem;
+      font-family: var(--font-body);
+      font-size: 0.86rem;
+      max-width: 100%;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-size: 0.85rem;
+      color: #dfe7ef;
+      margin: 0.6rem 0;
+      cursor: pointer;
+    }
+    .toggle-row input { accent-color: var(--teal); width: 16px; height: 16px; cursor: pointer; }
+    .stat-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.65rem; margin: 0.8rem 0; }
+    @media (max-width: 480px) { .stat-tiles { grid-template-columns: 1fr; } }
+    .stat-tile {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.72rem 0.85rem;
+    }
+    .stat-tile .st-k { font-family: var(--font-mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .stat-tile .st-v { font-family: var(--font-mono); font-size: 1.25rem; font-weight: 700; color: var(--gold-bright); margin-top: 0.15rem; }
+    .stat-tile .st-s { font-size: 0.75rem; color: var(--dim); }
+    .bar-track { height: 10px; border-radius: 999px; background: var(--pelagic-deep); border: 1px solid var(--fjord-edge); overflow: hidden; margin-top: 0.25rem; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease, background 0.2s ease; }
+
+    /* Step Flow */
+    .order-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; margin-top: 1rem; }
+    .order-card {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.9rem 1rem;
+    }
+    .order-num { font-family: var(--font-mono); font-size: 0.7rem; color: var(--teal-bright); text-transform: uppercase; letter-spacing: 0.06em; }
+    .order-card strong { display: block; margin: 0.2rem 0 0.3rem; font-size: 0.95rem; color: #f6efe2; }
+    .order-card p { margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+    /* Biome chip strip */
+    .biome-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-top: 0.8rem; }
+    .biome-chip {
+      background: var(--pelagic-deep);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius-sm);
+      padding: 0.6rem 0.75rem;
+      font-size: 0.82rem;
+    }
+    .biome-chip .b-name { color: var(--muted); font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .biome-chip .b-opt { color: var(--gold-bright); font-weight: 700; font-family: var(--font-mono); margin-top: 0.15rem; }
+
+    /* Regex & Links */
+    .regex-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: #080d12;
+      border: 1px solid var(--fjord-bright);
+      border-radius: var(--radius-sm);
+      padding: 0.6rem 0.85rem;
+      margin-top: 0.45rem;
+      overflow-x: auto;
+    }
+    .regex-str { font-family: var(--font-mono); font-size: 0.82rem; color: var(--gold-bright); white-space: nowrap; }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.3rem 0.65rem;
+      border-radius: 6px;
+      border: 1px solid var(--fjord-bright);
+      background: var(--slate-raised);
+      color: var(--parchment);
+      cursor: pointer;
+      white-space: nowrap;
+      flex: none;
+    }
+    .copy-btn:hover { border-color: var(--gold); color: var(--gold-bright); }
+    .copy-btn.copied { border-color: var(--jade); color: #95ecc8; background: var(--jade-dim); }
+
+    /* Checklist */
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      padding: 0.65rem 0.8rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--fjord-edge);
+      background: var(--pelagic-deep);
+      margin-bottom: 0.5rem;
+      cursor: pointer;
+    }
+    .check-item input { margin-top: 0.22rem; accent-color: var(--jade); width: 16px; height: 16px; cursor: pointer; flex: none; }
+    .check-item.done { border-color: rgba(88, 214, 163, 0.35); background: rgba(88, 214, 163, 0.06); }
+    .check-item.done span { text-decoration: line-through; color: var(--dim); }
+
+    .cross-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.85rem; }
+    .cross-card {
+      display: block;
+      background: var(--slate-hull);
+      border: 1px solid var(--fjord-edge);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .cross-card:hover { border-color: var(--gold); transform: translateY(-1px); }
+    .cross-card .tag { font-family: var(--font-mono); font-size: 0.68rem; color: var(--teal-bright); text-transform: uppercase; letter-spacing: 0.06em; }
+    .cross-card strong { display: block; color: #f6efe2; margin: 0.25rem 0; font-size: 0.95rem; }
+    .cross-card span { font-size: 0.82rem; color: var(--muted); }
+    footer { padding-top: 2rem; font-size: 0.82rem; color: var(--dim); }
+  </style>
+  <style id="exile-global-topbar-style">
+    html { scroll-padding-top: 104px; }
+    #exile-global-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 40px;
+      width: 100%;
+      background: rgba(7, 7, 11, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+    }
+    #exile-global-topbar .egb-inner {
+      max-width: 1240px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    #exile-global-topbar .egb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #f3ecdd;
+      text-decoration: none;
+      font-family: "Cinzel", Georgia, serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      flex: none;
+    }
+    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
+    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
+    #exile-global-topbar .egb-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+    }
+    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
+    #exile-global-topbar .egb-nav a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.24rem 0.58rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: #a7a2b8;
+      text-decoration: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
+    <div class="egb-inner">
+      <a class="egb-brand" href="/">
+        <img src="/mark.svg" width="18" height="18" alt="exile-mcp" />
+        <span>EXILE-MCP</span>
+      </a>
+      <nav class="egb-nav" aria-label="Site sections">
+        <a href="/docs/">Docs</a>
+        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/check/">Check</a>
+        <a href="/bench/">Bench</a>
+        <a href="/blog/">Blog</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+          <polygon points="14,2 26,14 14,26 2,14" fill="none" stroke="#d6ad60" stroke-width="2" />
+          <polygon points="14,7 21,14 14,21 7,14" fill="rgba(214,173,96,0.25)" stroke="#4cc2b3" stroke-width="1.4" />
+          <circle cx="14" cy="14" r="2.2" fill="#f2cf84" />
+        </svg>
+        <span>Nuke Zone Expedition</span>
+      </div>
+      <nav class="nav-links" aria-label="Guide sections">
+        <a href="#mechanics">Zone Mechanics</a>
+        <a href="#calculator">×2 ROI Calc</a>
+        <a href="#tablets">Tablets</a>
+        <a href="#atlas">Atlas &amp; Jado</a>
+        <a href="#waystone">Waystones</a>
+        <a href="#tools">Regex &amp; Checklist</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="eyebrow-row">
+        <span class="badge badge-gold">Patch 1.0.1 · Conquerors of Wraeclast</span>
+        <span class="badge badge-teal">Fubgun's #1 Nuke Zone Pick</span>
+        <span class="badge badge-amethyst">Source: Fubgun (2026-12-30)</span>
+        <span class="badge badge-ember">[Community estimate]</span>
+      </div>
+      <h1>Nuke Zone Expedition Field Manual<br />100% More Effectiveness Multiplier</h1>
+      <p class="hero-lead">
+        Fubgun’s <strong>#1 pick</strong> for extracting maximum value per finite Nuke Zone map in Patch 1.0.1.
+        Every map in the Nuke Zone carries a permanent <strong><code>Monsters have 100% more Effectiveness</code></strong> Area Modifier — doubling all base <code>increased Effectiveness</code> from your Waystones, Tablets, and Atlas. Pair it with <strong>Cleansed Nexus</strong> packs, <strong>3× Surpassing Verisium Remnant</strong> Expedition Precursor Tablets, and <strong>Jado’s <code>Partial Translations</code></strong>.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://www.youtube.com/watch?v=uDnH7tmRPMw" target="_blank" rel="noopener noreferrer">Watch Fubgun Video (9:33) →</a>
+        <a class="btn" href="/farming/nuke-zone-abyss/">Compare: Nuke Zone Abyss (Strat #2)</a>
+        <a class="btn" href="/farming/city-expedition/">Compare: City Expedition</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="k-label">Creator-Reported Yield</div>
+          <div class="k-val">~7–8 raw div/map</div>
+          <div class="k-sub">[Community estimate] Plus Fracturing Orbs &amp; bulk loot</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Core Zone Multiplier</div>
+          <div class="k-val">100% MORE Eff</div>
+          <div class="k-sub">1% Eff = +2% Toughness, +1% XP, +1% Item Qty</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">3-Tablet Entry Cost</div>
+          <div class="k-val">~12–15 div</div>
+          <div class="k-sub">[Community estimate] For 3× 10-use tablets (~1.2–1.5 div/map)</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Character Item Rarity</div>
+          <div class="k-val">100% – 150%</div>
+          <div class="k-sub">At least 100% IIR; push 150% if build stays safe</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 01. Shared Nuke Zone Mechanics -->
+    <section class="sec" id="mechanics">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 01 · Shared Nuke Zone Mechanics</div>
+        <h2>How to Reach the Nuke Zone &amp; Why It Prints Currency</h2>
+        <p class="sec-sub">
+          The Nuke Zone is a permanent, finite cluster of <strong>100+ maps</strong> automatically revealed on every player’s Atlas in Patch 1.0.1.
+          It never expires during the league — take your time gearing up before burning maps here.
+        </p>
+      </div>
+
+      <div class="order-steps">
+        <div class="order-card">
+          <div class="order-num">Step 1 · Scroll NW</div>
+          <strong>Ziggurat Refuge → Arbiter → Top-Left</strong>
+          <p>Open your Atlas starting from the Ziggurat Refuge, locate the <strong>Arbiter of Ash</strong>, and scroll northwest (top-left). The 100+ map Nuke Zone is auto-revealed.</p>
+        </div>
+        <div class="order-card">
+          <div class="order-num">Step 2 · Castle Hop</div>
+          <strong>Teleport to Adjacent Faction Castle</strong>
+          <p>Click your revealed <strong>Faction Castles</strong> to spot one beside the Nuke Zone. Teleport to a castle-adjacent map (e.g., <code>Garukhan Hold</code>).</p>
+        </div>
+        <div class="order-card">
+          <div class="order-num">Step 3 · Break In</div>
+          <strong>Clear 1 Connecting Map &amp; Enter</strong>
+          <p>Run the single bridge map connecting your castle node into the Nuke Zone perimeter. Mostly <strong>3-tablet</strong> zones — watch for rare <strong>City overlaps</strong> (4 tablets).</p>
+        </div>
+        <div class="order-card">
+          <div class="order-num">Step 4 · Cleanse</div>
+          <strong>Clear a Corrupted Nexus Inside</strong>
+          <p>Clearing a <strong>Corrupted Nexus</strong> inside the Nuke Zone turns nearby maps <strong>Cleansed</strong> while <strong>KEEPING</strong> <code>100% more Effectiveness</code> — adding <strong>+21 Cleansed packs</strong>, <strong>+1 Monster Level</strong>, and <strong>Fracturing Orbs</strong>.</p>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:1.1rem;">
+        <div class="panel">
+          <h3>The 100% MORE Effectiveness Math</h3>
+          <ul>
+            <li><strong>Permanent Area Modifier:</strong> <code>Monsters have 100% more Effectiveness</code> on every map in the zone.</li>
+            <li><strong>What 1% Effectiveness grants:</strong> <strong>+2% more Toughness</strong>, <strong>+1% more XP</strong>, and <strong>+1% more Quantity of Items Dropped</strong>.</li>
+            <li><strong>Why MORE is huge:</strong> Every point of base <code>increased Monster Effectiveness</code> on your Waystone, Tablets, and Atlas is <strong>doubled</strong>. A <code>+41%</code> Waystone becomes <strong><code>+82%</code> effective</strong> inside the zone!</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Permanent, Finite &amp; Brutal</h3>
+          <ul>
+            <li><strong>Why Expedition is #1 here:</strong> Because each Nuke Zone only holds ~<strong>100+ finite maps</strong>, maximizing per-map value matters more than blazing through cheap maps.</li>
+            <li><strong>Don’t rush in undergeared:</strong> The zone does not expire. 8-mod Corrupted maps stacked with <code>100% more Effectiveness</code> will brick squishy characters — farm gear first.</li>
+            <li><strong>City overlap bonus:</strong> Most nodes are 3-tablet maps; if part of your Nuke Zone overlaps a City, you can slot a 4th tablet (factor in the 1.0 City 4-tablet 25% less tablet-effect rule).</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout callout-warn" data-freshness-allow>
+        <strong>1.0.1 Compliance Check:</strong> This strategy runs on the streamlined <strong>75-pt Core Atlas</strong> (Acts 1–6 only; no legacy Early Access Interludes) with live 1.0.1 Expedition Precursor Tablets. Removed items such as <em>Omen of Chaotic Rarity</em>, <em>Omen of Chaotic Quantity</em>, <em>Omen of Chaotic Monsters</em>, <em>Omen of Chaotic Effectiveness</em>, <em>Orb of Alteration</em>, <em>Orb of Scouring</em>, and the <em>Crafting Bench</em> do not exist in 1.0.1.
+      </div>
+    </section>
+
+    <!-- 02. Interactive ×2 Effectiveness & Tablet ROI Calculator -->
+    <section class="sec" id="calculator">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 02 · Interactive Scaling &amp; Break-Even Tool</div>
+        <h2>Nuke Zone Effectiveness ×2 &amp; Tablet ROI Calculator</h2>
+        <p class="sec-sub">
+          Model how the league-wide <strong><code>100% more Effectiveness</code></strong> multiplier doubles your Waystone, Tablet, and Atlas stacking — plus check monster toughness danger and per-map tablet break-even.
+        </p>
+      </div>
+
+      <div class="calc-grid">
+        <div class="panel">
+          <h3>Configure Map, Tablets &amp; Master</h3>
+
+          <div style="margin-bottom:0.9rem;">
+            <label for="masterSelect" style="display:block;font-size:0.82rem;color:var(--muted);margin-bottom:0.3rem;">Atlas Master Setup</label>
+            <select id="masterSelect" onchange="updateCalc()" style="width:100%;">
+              <option value="jado_avg">Jado — Partial Translations (Avg +20% tablet effect)</option>
+              <option value="jado_low">Jado — Partial Translations (Low roll +1% tablet effect)</option>
+              <option value="jado_high">Jado — Partial Translations (High roll +40% tablet effect)</option>
+              <option value="doryani">Doryani — 8-Mod Corrupted (+3% Eff per Explicit Mod)</option>
+            </select>
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head"><span>Waystone Increased Effectiveness (%)</span><span class="val" id="vWsEff">41%</span></div>
+            <input type="range" id="wsEff" min="0" max="75" value="41" oninput="updateCalc()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>3× Tablets Combined Effectiveness (%)</span><span class="val" id="vTabEff">33%</span></div>
+            <input type="range" id="tabEff" min="0" max="45" value="33" oninput="updateCalc()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>Core Atlas + Biome Masteries Eff (%)</span><span class="val" id="vAtlasEff">35%</span></div>
+            <input type="range" id="atlasEff" min="0" max="60" value="35" oninput="updateCalc()" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>Runic Modifiers Activated (Expedition)</span><span class="val" id="vRunic">6</span></div>
+            <input type="range" id="runicMods" min="0" max="10" value="6" oninput="updateCalc()" />
+          </div>
+
+          <label class="toggle-row">
+            <input type="checkbox" id="cleansedToggle" checked onchange="updateCalc()" />
+            <span>Cleansed Nuke Zone active (<strong>+21 packs</strong>, <strong>+1 Monster Level</strong>, Fracturing Orbs)</span>
+          </label>
+
+          <hr style="border:none;border-top:1px solid var(--fjord-edge);margin:0.85rem 0;" />
+
+          <div class="grid-2" style="gap:0.75rem;">
+            <div>
+              <label for="tabCost" style="display:block;font-size:0.78rem;color:var(--muted);margin-bottom:0.25rem;">3-Tablet Total Cost (div, 10 uses) <span class="badge badge-ember" style="padding:0.08rem 0.35rem;font-size:0.62rem;">Est.</span></label>
+              <input type="number" id="tabCost" min="1" max="150" step="0.5" value="13.5" oninput="updateCalc()" style="width:100%;" />
+            </div>
+            <div>
+              <label for="wsCost" style="display:block;font-size:0.78rem;color:var(--muted);margin-bottom:0.25rem;">Waystone Cost per Map (div)</label>
+              <input type="number" id="wsCost" min="0" max="10" step="0.05" value="0.2" oninput="updateCalc()" style="width:100%;" />
+            </div>
+          </div>
+          <div class="slider-row" style="margin-top:0.8rem;margin-bottom:0;">
+            <div class="slider-head"><span>Expected Raw Yield per Map (div) [Community est.]</span><span class="val" id="vYield">7.5 div</span></div>
+            <input type="range" id="estYield" min="1" max="15" step="0.5" value="7.5" oninput="updateCalc()" />
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Live Multiplier &amp; Break-Even Output</h3>
+          <p style="font-size:0.8rem;color:var(--dim);margin-top:0;">
+            Heuristic model using stated 1.0.1 modifiers: <code>(Base Increased Eff) × 2</code> from the Nuke Zone <code>100% more Effectiveness</code> mod. Creator yields are <code>[Community estimate]</code>, not live telemetry.
+          </p>
+
+          <div class="stat-tiles">
+            <div class="stat-tile">
+              <div class="st-k">Base Increased Eff</div>
+              <div class="st-v" id="outBaseEff">0%</div>
+              <div class="st-s" id="outEffBreakdown">—</div>
+            </div>
+            <div class="stat-tile" style="border-color:rgba(214,173,96,0.45);">
+              <div class="st-k">Effective Monster Eff (×2)</div>
+              <div class="st-v" id="outTotalEff" style="color:var(--teal-bright);">0%</div>
+              <div class="st-s">After 100% MORE multiplier</div>
+            </div>
+            <div class="stat-tile">
+              <div class="st-k">Monster Toughness</div>
+              <div class="st-v" id="outTough" style="color:#ffb3a1;">0%</div>
+              <div class="st-s">+2% more Toughness per 1% Eff</div>
+            </div>
+            <div class="stat-tile">
+              <div class="st-k">Item Qty &amp; XP (Eff)</div>
+              <div class="st-v" id="outQtyXp" style="color:#95ecc8;">0%</div>
+              <div class="st-s" id="outRunicQty">+48% Qty from Runic Mods</div>
+            </div>
+          </div>
+
+          <div style="margin:0.8rem 0;">
+            <div class="slider-head"><span>Toughness Danger Meter</span><span class="val" id="dangerLabel">—</span></div>
+            <div class="bar-track"><div class="bar-fill" id="dangerBar" style="width:50%;background:var(--gold);"></div></div>
+          </div>
+
+          <div class="callout callout-gold" id="roiBox" style="margin-top:0.9rem;"></div>
+          <div class="callout callout-teal" id="toughnessBox" style="margin-top:0.65rem;margin-bottom:0;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03. 3-Tablet Setup -->
+    <section class="sec" id="tablets">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 03 · Expedition Precursor Tablets</div>
+        <h2>Value 3-Tablet Setup vs. High-Budget Chase 3rd Tablet</h2>
+        <p class="sec-sub">
+          Fubgun’s practical budget advice: <strong>do not overpay for 4-mod tablets</strong>. Three clean 10-use tablets (~12–15 div total <span class="badge badge-ember" style="margin-left:0.2rem;">[Community estimate]</span>) carry the majority of the juice.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.4rem;">
+            <h3 style="margin:0;">Value / Standard 3× Setup</h3>
+            <span class="tier tier-s">~4 div EACH [Est.]</span>
+          </div>
+          <p>Best div-per-cost ratio for clearing your full 100+ map Nuke Zone (~<strong>12–15 div total</strong> for 10 maps):</p>
+          <ul>
+            <li><strong>Prefix:</strong> <code>Monsters have (10-12)% increased Effectiveness</code> (doubled to <code>20–24%</code> effective in Nuke Zone!).</li>
+            <li><strong>Suffix (pick 1):</strong> <code>Expeditions have +(20-40)% Surpassing chance to contain an additional Verisium Remnant</code> <em>OR</em> <code>Verisium Remnants have +(25-50)% chance to add an additional Runic Modifier in Map</code>.</li>
+            <li><strong>Bonus if cheap:</strong> <code>Pack Size</code>, <code>Monster Rarity</code>, or <code>Rarity of Items found in Map</code> — never pay a huge premium for a 4th perfect line.</li>
+          </ul>
+        </div>
+
+        <div class="panel" style="border-color:rgba(214,173,96,0.45);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.4rem;">
+            <h3 style="margin:0;">High-Budget 3rd Chase Tablet</h3>
+            <span class="tier tier-a">~13–21 div [Est.]</span>
+          </div>
+          <p>Upgrade your 3rd slot only once your build melts Cleansed Nuke Zone rares without deaths:</p>
+          <ul>
+            <li><strong>Suffix 1:</strong> <code>Expeditions have +(30-40)% Surpassing chance to contain an additional Verisium Remnant</code>.</li>
+            <li><strong>Suffix 2:</strong> <code>Verisium Remnants have +(40-50)% chance to add an additional Runic Modifier in Map</code>.</li>
+            <li><strong>Prefix bonus:</strong> <code>Pack Size in Map</code> (or <code>Monsters have (10-12)% increased Effectiveness</code>).</li>
+            <li><em>Always verify live prices on Trade2 before buying chase tablets.</em></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="table-wrap" style="margin-top:1rem;">
+        <table>
+          <thead>
+            <tr>
+              <th>Tablet Slot / Line</th>
+              <th>Priority</th>
+              <th>Target Modifier Wording</th>
+              <th>Nuke Zone Role</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Prefix</td>
+              <td><span class="tier tier-s">#1 CORE</span></td>
+              <td><code>Monsters have (10-12)% increased Effectiveness</code></td>
+              <td>Doubled to <code>20–24%</code> effective by the permanent <code>100% more Effectiveness</code> mod.</td>
+            </tr>
+            <tr>
+              <td>Suffix A</td>
+              <td><span class="tier tier-s">#1 SUFFIX</span></td>
+              <td><code>Expeditions have +(20-40)% Surpassing chance to contain an additional Verisium Remnant</code></td>
+              <td>More Verisium Remnants per finite map = more waves multiplied by <code>Calculated Investment</code>.</td>
+            </tr>
+            <tr>
+              <td>Suffix B</td>
+              <td><span class="tier tier-a">#2 SUFFIX</span></td>
+              <td><code>Verisium Remnants have +(25-50)% chance to add an additional Runic Modifier in Map</code></td>
+              <td>Each extra Runic Modifier grants <code>+8%</code> Item Quantity under <code>Calculated Investment: Quantity</code>.</td>
+            </tr>
+            <tr>
+              <td>Bonus Prefix</td>
+              <td><span class="tier tier-b">VALUE</span></td>
+              <td><code>#% increased Pack Size in Map</code> / <code>Monster Rarity</code></td>
+              <td>Strong add-on if priced close to 2-mod baseline; skip inflated 4-mod taxes.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 04. Atlas Tree, Expedition Tree & Master -->
+    <section class="sec" id="atlas">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 04 · Atlas Trees &amp; Master Choice</div>
+        <h2>75-pt Core Atlas, Expedition Tree &amp; Jado vs. Doryani</h2>
+        <p class="sec-sub">
+          Stack every source of Monster Effectiveness and Rare density so the Nuke Zone’s permanent <code>100% more Effectiveness</code> multiplier works on the highest possible base.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Core Atlas Tree (75 Points)</h3>
+          <ul>
+            <li><strong><code>The Journey Ahead: Effectiveness</code> (Option 2):</strong> <code>25% increased Effectiveness of Monsters in your Maps</code> — doubled to <strong>+50%</strong> inside the Nuke Zone!</li>
+            <li><strong><code>Nemesis Rising: Additional Rare Monster</code> (Option 3):</strong> <code>Rare Monster Packs in your Maps have a 75% increased chance to have an Additional Rare Monster</code>. (Option 1: <code>25% increased Effectiveness of Rare Monsters</code> is also viable.)</li>
+            <li><strong>Biome Masteries (Effectiveness / Rarity):</strong> Stack <code>Desert Mastery: Effectiveness</code> (Option 3: <code>10% increased Effectiveness of Monsters</code>) plus Forest/Grass/Mountain/Water/Swamp choices.</li>
+          </ul>
+          <div style="font-family:var(--font-mono);font-size:0.74rem;color:var(--teal-bright);margin-top:0.8rem;">Fubgun's 6-Biome Mastery Pattern: <strong>3, 3, 3, 3, 1, 3</strong></div>
+          <div class="biome-strip">
+            <div class="biome-chip"><div class="b-name">Desert Mastery</div><div class="b-opt">Opt 3 (+10% Eff)</div></div>
+            <div class="biome-chip"><div class="b-name">Slot 2</div><div class="b-opt">Opt 3</div></div>
+            <div class="biome-chip"><div class="b-name">Slot 3</div><div class="b-opt">Opt 3</div></div>
+            <div class="biome-chip"><div class="b-name">Slot 4</div><div class="b-opt">Opt 3</div></div>
+            <div class="biome-chip"><div class="b-name">Slot 5</div><div class="b-opt">Opt 1</div></div>
+            <div class="biome-chip"><div class="b-name">Slot 6</div><div class="b-opt">Opt 3</div></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Expedition Atlas Tree</h3>
+          <ul>
+            <li><strong><code>Calculated Investment: Quantity</code> (Option 3):</strong> <code>8% increased Quantity of Items dropped by Monsters per Runic Modifier</code>. Massive multiplier when stacking Runic Modifiers on tablets!</li>
+            <li><strong><code>Expanding Territory: Remnants</code> (Option 1):</strong> <code>50% chance for an additional Verisium Remnant Encounter</code>.</li>
+            <li><strong>Top Branch (Option 1):</strong> Chance to add an additional <strong>Runic Modifier</strong> — feeds directly into <code>Calculated Investment: Quantity</code>.</li>
+          </ul>
+          <div class="callout callout-teal" style="margin-top:0.9rem;margin-bottom:0;">
+            <strong>Why Expedition Wins Finite Maps:</strong> Each Verisium Remnant compounds Runic Modifiers × doubled Effectiveness × Cleansed packs, pushing creator-reported returns to <strong>~7–8 raw div/map</strong> <code>[Community estimate]</code> — roughly double the Abyss strat per finite map.
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:1rem;">
+        <div class="panel" style="border-color:rgba(214,173,96,0.45);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.4rem;">
+            <h3 style="margin:0;">Primary: Jado (<code>Jado's Spycraft</code>)</h3>
+            <span class="tier tier-s">FUBGUN'S #1 PICK</span>
+          </div>
+          <p>Jado amplifies your Expedition Tablet Effectiveness, Surpassing Verisium Remnant chance, and Runic Modifier chance directly:</p>
+          <ul>
+            <li><strong><code>Unexpected Missions</code></strong> → path into spycraft scaling.</li>
+            <li><strong><code>Partial Translations</code>:</strong> <code>0–40%</code> increased effect of Explicit Modifiers on Tablets (avg ~<code>+20%</code>).</li>
+            <li><strong><code>Keen Appraisal</code>:</strong> <code>50%</code> increased Exceptional Items found.</li>
+            <li><strong><code>Ancient Activations</code>:</strong> <code>5%</code> Boss chance to add an Ancient Modifier to a nearby Map.</li>
+            <li><strong><code>Corrupted Waystones</code>:</strong> <code>+1</code> Random Modifier + random Vaal area on Boss Maps.</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.4rem;">
+            <h3 style="margin:0;">Alternative: Doryani</h3>
+            <span class="tier tier-a">8-MOD CORRUPTED</span>
+          </div>
+          <p><strong><code>Doryani's Science</code> / <code>Evolutionary Pressure</code></strong> shines if you already have a stash of brutal 8-mod Corrupted Waystones:</p>
+          <ul>
+            <li>Scales <code>3%</code> Monster Effectiveness, <code>10%</code> Monster Mod chance, and <code>12%</code> Item Rarity per Explicit Modifier.</li>
+            <li>Better choice on <a href="/farming/nuke-zone-abyss/">Nuke Zone Abyss</a> because Jado’s <code>Partial Translations</code> does <em>not</em> scale <code>+1 additional Random Modifier</code> on Abyss tablets.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05. Waystones & Gear -->
+    <section class="sec" id="waystone">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 05 · Waystone &amp; Character Targets</div>
+        <h2>Waystone Rolling &amp; Item Rarity Breakpoint</h2>
+      </div>
+      <div class="grid-3">
+        <div class="panel">
+          <h3>Waystone Effectiveness</h3>
+          <p>Roll <strong>40%+ Monster Effectiveness</strong> plus high Item/Monster Rarity. Inside the Nuke Zone, a <code>41%</code> Effectiveness Waystone becomes <strong><code>82%</code> effective</strong> before tablets or Atlas!</p>
+        </div>
+        <div class="panel">
+          <h3>6-Mod vs. 8-Mod Corrupted</h3>
+          <p><strong>6-mod Corrupted</strong> Waystones work great with <strong>Jado</strong> and keep death risk reasonable. Switch to <strong>8-mod Corrupted</strong> Waystones only when running <strong>Doryani</strong> on a tanky endgame build.</p>
+        </div>
+        <div class="panel">
+          <h3>Character Item Rarity</h3>
+          <p>Aim for <strong>at least 100% character Item Rarity</strong>, pushing up to <strong>150%</strong> if your build survives Cleansed Nuke Zone rares comfortably. Don’t sacrifice core defenses past your break point.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06. Regexes, Trade2 & Pre-Flight Checklist -->
+    <section class="sec" id="tools">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 06 · Ready-to-Use Filters &amp; Checklist</div>
+        <h2>Verified Copy-Click Regexes, Trade2 Links &amp; Pre-Flight Checklist</h2>
+        <p class="sec-sub">
+          All regexes stay well under PoE 2’s <code>250</code>-character client limit, exclude zero removed EA items, and use verified 1.0.1 modifier wording.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Waystone &amp; Expedition Tablet Stash Regexes</h3>
+
+          <div style="margin-top:0.7rem;">
+            <strong style="font-size:0.86rem;">Waystone: 40%+ Monster Effectiveness (0 FP)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Highlights Waystones rolling 40%+ increased Monster Effectiveness (0 FP vs. Pack Size / Rarity).</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-ws-eff">"([4-9]\d|1\d\d)% increased effectiveness"</code>
+              <button class="copy-btn" onclick="copyText('rx-ws-eff', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.85rem;">
+            <strong style="font-size:0.86rem;">Waystone: Hazard Exclusion (15/50 chars · 0 FP)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Excludes Temporal Chains, Enfeeble, and 40% less Recovery Rate.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-ws-safe">"!emp|eble|f l"</code>
+              <button class="copy-btn" onclick="copyText('rx-ws-safe', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.85rem;">
+            <strong style="font-size:0.86rem;">Expedition Tablet: Nuke Zone Core (Effectiveness + Remnant/Runic)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches Effectiveness prefix AND either Surpassing Verisium Remnant or additional Runic Modifier.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-tab-val">"increased effectiveness" "additional verisium remnant|additional runic modifier"</code>
+              <button class="copy-btn" onclick="copyText('rx-tab-val', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.85rem;">
+            <strong style="font-size:0.86rem;">Expedition Tablet: Double-Suffix Chase Combo (AND)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches 3rd-slot chase tablets with both Verisium Remnant + Runic Modifier.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-tab-chase">"additional verisium remnant" "additional runic modifier"</code>
+              <button class="copy-btn" onclick="copyText('rx-tab-chase', this)">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Live Trade2 Search Links (Conquerors of Wraeclast)</h3>
+          <p style="font-size:0.84rem;color:var(--muted);">Pre-filtered Trade2 searches using verified 1.0.1 stat IDs. Adjust min roll thresholds to match current league prices.</p>
+          <div style="display:flex;flex-direction:column;gap:0.65rem;margin-top:0.85rem;">
+            <a class="btn btn-primary" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_2065500219%22%2C%22value%22%3A%7B%22min%22%3A40%7D%7D%5D%7D%5D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22map.waystone%22%7D%7D%7D%2C%22map_filters%22%3A%7B%22filters%22%3A%7B%22map_tier%22%3A%7B%22min%22%3A15%7D%7D%7D%2C%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D">
+              Waystones: T15+ · 40%+ Monster Effectiveness →
+            </a>
+            <a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22explicit.stat_2065500219%22%2C%22value%22%3A%7B%22min%22%3A10%7D%7D%2C%7B%22id%22%3A%22explicit.stat_3871299443%22%2C%22value%22%3A%7B%22min%22%3A25%7D%7D%5D%7D%5D%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D">
+              Expedition Tablet: 10%+ Effectiveness + 25%+ Runic Modifier →
+            </a>
+            <a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22type%22%3A%22Expedition%20Tablet%22%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%5D%7D%5D%2C%22filters%22%3A%7B%22trade_filters%22%3A%7B%22filters%22%3A%7B%22indexed%22%3A%7B%22option%22%3A%222weeks%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D">
+              Expedition Tablet Base Search (Add Surpassing Verisium Filter) →
+            </a>
+          </div>
+          <p style="font-size:0.78rem;color:var(--dim);margin-top:0.75rem;">
+            Want custom multi-mod tablet pricing &amp; synergy regexes? Open the <a href="/crafting/precursor-tablets/">Precursor Tablet Manual</a> or <a href="/regex/">Waystone Regex Studio</a>.
+          </p>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:1.1rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.65rem;">
+          <h3 style="margin:0;">Castle Fast-Travel &amp; Cleansed Nexus Pre-Flight Checklist</h3>
+          <button class="copy-btn" onclick="resetChecklist()">Reset</button>
+        </div>
+        <div id="checklistBox"></div>
+      </div>
+    </section>
+
+    <section class="sec" style="border-bottom:none;">
+      <div class="sec-kicker">Related Manuals &amp; Tools</div>
+      <div class="cross-grid">
+        <a class="cross-card" href="/farming/nuke-zone-abyss/">
+          <div class="tag">Companion Manual</div>
+          <strong>Nuke Zone Abyss (Strat #2)</strong>
+          <span>Doryani 8-mod + Ulaman Agitation + Armaments of Evil max-socket T5 rares.</span>
+        </a>
+        <a class="cross-card" href="/farming/city-expedition/">
+          <div class="tag">Farming Manual</div>
+          <strong>City Expedition (Vaal &amp; Ezomyte)</strong>
+          <span>Grand Mirror Delirium fog, Hilda 3+1, and Gaining Traction remnant ordering.</span>
+        </a>
+        <a class="cross-card" href="/farming/juiced-expedition/">
+          <div class="tag">Farming Manual</div>
+          <strong>Juiced Grand Expedition</strong>
+          <span>Logbooks, Verisium Remnants, Olroth routing, and remnant priority matrix.</span>
+        </a>
+        <a class="cross-card" href="/crafting/precursor-tablets/">
+          <div class="tag">Crafting Manual</div>
+          <strong>Precursor Tablet Manual</strong>
+          <span>2P/2S architecture, synergy pricer, and verified 0-FP tablet stash regexes.</span>
+        </a>
+      </div>
+      <footer>
+        Adapted from <a href="https://www.youtube.com/watch?v=uDnH7tmRPMw" target="_blank" rel="noopener noreferrer">Fubgun’s “Nuke zone farming is Insane, 2 Strats to use - Path of Exile 2” (YouTube, 9:33)</a>.
+        All creator yield and tablet-price numbers are tagged <code>[Community estimate]</code> and are not live telemetry. Patch 1.0.1 · exile-mcp.
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    function updateCalc() {
+      const mode = document.getElementById('masterSelect').value;
+      const wsEff = +document.getElementById('wsEff').value;
+      const tabEff = +document.getElementById('tabEff').value;
+      const atlasEff = +document.getElementById('atlasEff').value;
+      const runicMods = +document.getElementById('runicMods').value;
+      const cleansed = document.getElementById('cleansedToggle').checked;
+      const tabCost = Math.max(0, +document.getElementById('tabCost').value || 0);
+      const wsCost = Math.max(0, +document.getElementById('wsCost').value || 0);
+      const estYield = +document.getElementById('estYield').value;
+
+      document.getElementById('vWsEff').textContent = wsEff + '%';
+      document.getElementById('vTabEff').textContent = tabEff + '%';
+      document.getElementById('vAtlasEff').textContent = atlasEff + '%';
+      document.getElementById('vRunic').textContent = runicMods;
+      document.getElementById('vYield').textContent = estYield.toFixed(1) + ' div';
+
+      let tabMult = 1.0;
+      let doryaniEff = 0;
+      let masterTag = '';
+      if (mode === 'jado_avg') { tabMult = 1.20; masterTag = 'Jado ×1.20 tabs'; }
+      else if (mode === 'jado_low') { tabMult = 1.01; masterTag = 'Jado ×1.01 tabs'; }
+      else if (mode === 'jado_high') { tabMult = 1.40; masterTag = 'Jado ×1.40 tabs'; }
+      else { doryaniEff = 24; masterTag = 'Doryani +24% (8 mods)'; }
+
+      const scaledTab = tabEff * tabMult;
+      const baseEff = wsEff + scaledTab + atlasEff + doryaniEff;
+      const totalEff = baseEff * 2; // Permanent Nuke Zone: Monsters have 100% more Effectiveness
+      const toughness = totalEff * 2; // +2% more Toughness per 1% Effectiveness
+      const qtyXp = totalEff; // +1% more XP & Item Qty per 1% Effectiveness
+      const runicQty = runicMods * 8; // Calculated Investment: Quantity (8% per Runic Modifier)
+
+      document.getElementById('outBaseEff').textContent = Math.round(baseEff) + '%';
+      document.getElementById('outEffBreakdown').textContent = `${wsEff} WS + ${scaledTab.toFixed(1)} Tab + ${atlasEff} Atlas (${masterTag})`;
+      document.getElementById('outTotalEff').textContent = Math.round(totalEff) + '%';
+      document.getElementById('outTough').textContent = '+' + Math.round(toughness) + '%';
+      document.getElementById('outQtyXp').textContent = '+' + Math.round(qtyXp) + '%';
+      document.getElementById('outRunicQty').textContent = `+${runicQty}% Qty from ${runicMods} Runic Mods`;
+
+      const dangerBar = document.getElementById('dangerBar');
+      const dangerLabel = document.getElementById('dangerLabel');
+      const toughBox = document.getElementById('toughnessBox');
+      const pct = Math.min(100, (toughness / 700) * 100);
+      dangerBar.style.width = pct + '%';
+
+      const cleansedNote = cleansed ? ' Cleansed adds +21 packs, +1 Monster Level & Fracturing Orb drops.' : ' Un-cleansed: clear a Corrupted Nexus inside the zone for extra packs & +1 level.';
+      if (toughness >= 500) {
+        dangerBar.style.background = 'var(--ember)';
+        dangerLabel.textContent = 'EXTREME (+' + Math.round(toughness) + '% HP)';
+        toughBox.innerHTML = '<strong>Extreme Toughness Warning:</strong> Multi-mod rares and Expedition remnants will feel like Pinnacle sponges.' + cleansedNote;
+      } else if (toughness >= 360) {
+        dangerBar.style.background = 'var(--gold)';
+        dangerLabel.textContent = 'HIGH (+' + Math.round(toughness) + '% HP)';
+        toughBox.innerHTML = '<strong>Endgame Gear Check:</strong> Great scaling if your build handles burst and stays safe at 100–150% IIR.' + cleansedNote;
+      } else {
+        dangerBar.style.background = 'var(--jade)';
+        dangerLabel.textContent = 'MANAGEABLE (+' + Math.round(toughness) + '% HP)';
+        toughBox.innerHTML = '<strong>Safe Zone:</strong> Good starting point for testing your build before pushing 40%+ Waystones &amp; Doryani 8-mod.' + cleansedNote;
+      }
+
+      const perMapCost = (tabCost / 10) + wsCost;
+      const netPerMap = estYield - perMapCost;
+      const netPerSet = netPerMap * 10;
+      const roiBox = document.getElementById('roiBox');
+      const color = netPerMap >= 0 ? '#95ecc8' : '#ffb3a1';
+      roiBox.innerHTML = `
+        <strong>Per-Map Break-Even:</strong> ${perMapCost.toFixed(2)} div/map (${(tabCost / 10).toFixed(2)} tablet + ${wsCost.toFixed(2)} waystone) ·
+        <strong>Net Est.:</strong> <span style="color:${color};font-family:var(--font-mono);font-weight:700;">${netPerMap >= 0 ? '+' : ''}${netPerMap.toFixed(2)} div/map</span>
+        (${netPerSet >= 0 ? '+' : ''}${netPerSet.toFixed(1)} div per 10-use tablet set) <span style="color:var(--dim);font-size:0.78rem;">[Community estimate]</span>
+      `;
+    }
+
+    function copyText(id, btn) {
+      const txt = document.getElementById(id).textContent;
+      navigator.clipboard?.writeText(txt).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      });
+      const prev = btn.textContent;
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = prev; btn.classList.remove('copied'); }, 1500);
+    }
+
+    const CHECKLIST_KEY = 'exile_nuke_zone_exp_checks_v1';
+    const CHECKLIST_ITEMS = [
+      'Scroll northwest (top-left) from Arbiter of Ash (starting at Ziggurat Refuge) to spot the auto-revealed 100+ map Nuke Zone',
+      'Click revealed Faction Castles to find one adjacent to the Nuke Zone (e.g., Garukhan Hold), teleport, and clear 1 bridge map',
+      'Locate and clear a Corrupted Nexus inside the Nuke Zone to turn surrounding maps Cleansed (+21 packs, +1 level, Fracturing Orbs)',
+      'Confirm build survives 100% more Effectiveness while wearing 100%–150% character Item Rarity',
+      'Core Atlas (75 pts): The Journey Ahead: Effectiveness (Opt 2), Nemesis Rising: Additional Rare Monster (Opt 3), Biome pattern 3, 3, 3, 3, 1, 3',
+      'Expedition Tree: Calculated Investment: Quantity (Opt 3), Expanding Territory: Remnants (Opt 1), Top Branch Opt 1 (+Runic Mod)',
+      'Assign Jado (Partial Translations, Keen Appraisal, Ancient Activations, Corrupted Waystones) — or Doryani if running 8-mod Corrupted Waystones',
+      'Socket 3× Expedition Precursor Tablets (10–12% Eff + Surpassing Verisium Remnant or Runic Mod; chase double-suffix 3rd slot optional)',
+      'Roll 40%+ Monster Effectiveness + high Item/Monster Rarity Waystones (6-mod Corrupted for Jado, 8-mod for Doryani)'
+    ];
+
+    function renderChecklist() {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}'); } catch {}
+      document.getElementById('checklistBox').innerHTML = CHECKLIST_ITEMS.map((txt, i) => {
+        const done = !!saved[i];
+        return `<label class="check-item ${done ? 'done' : ''}"><input type="checkbox" ${done ? 'checked' : ''} onchange="toggleCheck(${i}, this.checked)" /><span>${txt}</span></label>`;
+      }).join('');
+    }
+    function toggleCheck(i, val) {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}'); } catch {}
+      saved[i] = val;
+      try { localStorage.setItem(CHECKLIST_KEY, JSON.stringify(saved)); } catch {}
+      renderChecklist();
+    }
+    function resetChecklist() {
+      try { localStorage.removeItem(CHECKLIST_KEY); } catch {}
+      renderChecklist();
+    }
+
+    updateCalc();
+    renderChecklist();
+  </script>
+</body>
+</html>
