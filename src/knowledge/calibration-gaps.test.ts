@@ -8,6 +8,8 @@ const UPDATED_AND_NEW_IDS = [
   "alloys-fluxes-quality-breach-1-0",
   "tactician-a-solid-plan-spirit-1-0-1",
   "pale-sovereign-vs-heavy-frost-res-ignore-1-0-1",
+  "corrupted-item-rune-socketing-1-0",
+  "runeforging-runic-ward-1-0",
 ] as const;
 
 describe("Trust calibration knowledge & anti-hallucination fixes (#9, #10, #11)", () => {
@@ -99,6 +101,32 @@ describe("Trust calibration knowledge & anti-hallucination fixes (#9, #10, #11)"
       const ex = explainMechanic(query);
       expect(ex.matched?.id).toBe("pale-sovereign-vs-heavy-frost-res-ignore-1-0-1");
       expect(ex.matched?.patch).toBe("1.0.1");
+    });
+  });
+
+  describe("Corrupted item rune socketing & Runeforging / Runic Ward (1.0)", () => {
+    it("explains corrupted item rune/idol/soul core socketing and socket-bound locks", () => {
+      const ex = explainMechanic("corrupted item rune socketing");
+      expect(ex.matched?.id).toBe("corrupted-item-rune-socketing-1-0");
+      const raw = JSON.stringify(ex);
+      expect(raw).toMatch(/non-socket-bound[\s\S]{0,120}(overwrite|replace)/i);
+      expect(raw).toMatch(/Uhtred's Sidereus/);
+      expect(raw).toMatch(/Serle's Triumph/);
+      expect(raw).toMatch(/Astrid's Creativity/);
+      expect(raw).toMatch(/Atziri's Soul Cores/);
+      expect(raw).toMatch(/Artificer's Orb/);
+    });
+
+    it("explains Runeforging, Runic Ward, corruption lock, and PoB2 EHP inclusion", () => {
+      const ex = explainMechanic("Runeforging Runic Ward PoB2 EHP corrupted");
+      expect(ex.matched?.id).toBe("runeforging-runic-ward-1-0");
+      const raw = JSON.stringify(ex);
+      expect(raw).toMatch(/Runic Ward/);
+      expect(raw).toMatch(/ilvl 55/i);
+      expect(raw).toMatch(/Corrupted items CANNOT be Runeforged/i);
+      expect(raw).toMatch(/PoB2.*EHP/i);
+      expect(raw).toMatch(/Uhtred's Sidereus/);
+      expect(raw).toMatch(/Thrud's Might/);
     });
   });
 });

@@ -1,5 +1,11 @@
+import { CATALYST_SPECS, type CatalystSpec } from "../crafting/odds.js";
 import { loadEntitiesPack10, type EntitiesPack10 } from "../data/entities.js";
 import { ESSENCE_CATALOG_1_0 } from "../data/essences-1.0.js";
+import {
+  loadRunesPack10,
+  type RuneSlotEntry10,
+  type RunesPack10,
+} from "../data/gamedata.js";
 import { translateQueryToEnglish } from "../data/i18n.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import {
@@ -10,7 +16,7 @@ import { POE2_GUARDRAIL_MECHANICS_1_0 } from "./guardrails.js";
 import { KnowledgeQueryError } from "./search.js";
 import { validateSupportGemTier } from "./supportTiers.js";
 
-export type EntityKind = "base" | "unique" | "gem" | "mod";
+export type EntityKind = "base" | "unique" | "gem" | "mod" | "rune" | "catalyst";
 
 export type EntityKindQuery = EntityKind | "all";
 
@@ -51,6 +57,18 @@ const ENTITY_KIND_ALIASES: Record<string, EntityKindQuery> = {
   affixes: "mod",
   stat: "mod",
   stats: "mod",
+  rune: "rune",
+  runes: "rune",
+  augment: "rune",
+  augments: "rune",
+  idol: "rune",
+  idols: "rune",
+  soul_core: "rune",
+  soul_cores: "rune",
+  talisman: "rune",
+  talismans: "rune",
+  catalyst: "catalyst",
+  catalysts: "catalyst",
   all: "all",
   any: "all",
 };
@@ -75,7 +93,13 @@ export type EntityInfluenceFilter =
   | "desecrated"
   | "kurgal"
   | "amanamu"
-  | "ulaman";
+  | "ulaman"
+  | "chronomancy"
+  | "soul"
+  | "berserking"
+  | "marksman"
+  | "decay"
+  | "destruction";
 
 export interface EntityLookupInput {
   kind?: EntityKindQuery;
@@ -131,10 +155,37 @@ export interface ModLookup {
   weight: number;
   influence: string;
   lineage: string | null;
+  required_rune?: string;
   text: string;
 }
 
-export type EntityLookup = BaseLookup | UniqueLookup | GemLookup | ModLookup;
+export interface RuneLookup {
+  kind: "rune";
+  name: string;
+  type: string;
+  slots: string[];
+  statsBySlot: Record<string, string[]>;
+  limit?: number;
+  isSocketBound?: boolean;
+  levelReq?: number;
+}
+
+export interface CatalystLookup {
+  kind: "catalyst";
+  id: string;
+  name: string;
+  modifierLabel: string;
+  tags: string[];
+  aliases: string[];
+}
+
+export type EntityLookup =
+  | BaseLookup
+  | UniqueLookup
+  | GemLookup
+  | ModLookup
+  | RuneLookup
+  | CatalystLookup;
 
 export interface EntityLookupOutput {
   kind: EntityKindQuery;
@@ -156,6 +207,12 @@ function clampLimit(rawLimit: number | undefined): number {
 const LOCALIZED_SCRIPT_RE =
   /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Cyrillic}]/u;
 
+const APOSTROPHE_RE = /['’`]/g;
+
+const REAL_CATALYST_SPECS: readonly CatalystSpec[] = CATALYST_SPECS.filter(
+  (spec) => spec.isRealCatalyst,
+);
+
 function tokenize(query: string): string[] {
   const effective = LOCALIZED_SCRIPT_RE.test(query)
     ? translateQueryToEnglish(query).translated
@@ -164,7 +221,12 @@ function tokenize(query: string): string[] {
 }
 
 function matchesAll(haystack: string, tokens: string[]): boolean {
-  return tokens.every((token) => haystack.includes(token));
+  const normalizedHaystack = haystack.replace(APOSTROPHE_RE, "");
+  return tokens.every((token) => {
+    if (haystack.includes(token)) return true;
+    const stripped = token.replace(APOSTROPHE_RE, "");
+    return stripped.length > 0 && normalizedHaystack.includes(stripped);
+  });
 }
 
 function mapBase(b: EntitiesPack10["bases"][number]): BaseLookup {
@@ -209,7 +271,7 @@ function mapGem(g: EntitiesPack10["gems"][number]): GemLookup {
 }
 
 function mapMod(m: InspectedModTier): ModLookup {
-  return {
+  const out: ModLookup = {
     kind: "mod",
     id: m.id,
     group: m.group,
@@ -221,15 +283,86 @@ function mapMod(m: InspectedModTier): ModLookup {
     lineage: m.lineage,
     text: m.text,
   };
+  if (m.required_rune) out.required_rune = m.required_rune;
+  return out;
+}
+
+function humanizeRuneType(type: string): string {
+  return type.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+
+function mapRune(name: string, slotMap: Record<string, RuneSlotEntry10>): RuneLookup {
+  const slots = Object.keys(slotMap);
+  const statsBySlot: Record<string, string[]> = {};
+  let type = "Rune";
+  let limit: number | undefined;
+  let isSocketBound = false;
+  let levelReq: number | undefined;
+
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i]!;
+    const entry = slotMap[slot]!;
+    if (i === 0 && entry.type) type = entry.type;
+    statsBySlot[slot] = entry.stats;
+    if (limit === undefined && entry.limit !== undefined) limit = entry.limit;
+    if (entry.isSocketBound) isSocketBound = true;
+    if (entry.levelReq !== undefined) {
+      levelReq = levelReq === undefined ? entry.levelReq : Math.max(levelReq, entry.levelReq);
+    }
+  }
+
+  const out: RuneLookup = { kind: "rune", name, type, slots, statsBySlot };
+  if (limit !== undefined) out.limit = limit;
+  if (isSocketBound) out.isSocketBound = true;
+  if (levelReq !== undefined) out.levelReq = levelReq;
+  return out;
+}
+
+function buildRuneHaystack(name: string, slotMap: Record<string, RuneSlotEntry10>): string {
+  const parts: string[] = [name];
+  for (const [slot, entry] of Object.entries(slotMap)) {
+    parts.push(slot, entry.type, humanizeRuneType(entry.type), ...entry.stats);
+    if (entry.isSocketBound) parts.push("socket-bound", "socket bound");
+  }
+  return parts.join(" ").toLowerCase();
+}
+
+function mapCatalyst(spec: CatalystSpec): CatalystLookup {
+  return {
+    kind: "catalyst",
+    id: spec.id,
+    name: spec.name,
+    modifierLabel: spec.modifierLabel,
+    tags: [...spec.tags],
+    aliases: [...spec.aliases],
+  };
+}
+
+function buildCatalystHaystack(spec: CatalystSpec): string {
+  return [
+    spec.name,
+    spec.modifierLabel,
+    spec.id.replace(/_/g, " "),
+    "breach catalyst",
+    ...spec.tags.map((t) => t.replace(/_/g, " ")),
+    ...spec.aliases.map((a) => a.replace(/_/g, " ")),
+  ]
+    .join(" ")
+    .toLowerCase();
 }
 
 const ENTITIES_PROVENANCE =
   "Bundled PoE2 1.0 static data pack (data/entities-1.0.json.gz).";
+const RUNES_PROVENANCE =
+  "Bundled PoE2 1.0 runes pack (data/runes-1.0.json).";
+const CATALYSTS_PROVENANCE =
+  "Bundled PoE2 1.0 Breach Catalyst catalog (src/crafting/odds.ts).";
 const MOD_POOLS_PROVENANCE =
   "Bundled PoE2 1.0 mod-pool pack (data/mod-pools-1.0.json.gz). Mod weights are community estimates; verify exact spawn rates against in-game crafting outcomes.";
 
 function buildEntityMissHint(
   pack: EntitiesPack10,
+  runesPack: RunesPack10,
   requestedKind: EntityKindQuery,
   tokens: string[],
   ilvl: number | undefined,
@@ -259,6 +392,22 @@ function buildEntityMissHint(
         .filter((g) => matchesAll(`${g.n} ${g.t} ${g.g.join(" ")}`.toLowerCase(), tokens))
         .map((g) => g.n);
       if (gems.length > 0) otherKinds.push({ kind: "gem", samples: gems.slice(0, 3) });
+    }
+    if (requestedKind !== "rune") {
+      const runes = Object.entries(runesPack.runes)
+        .filter(([name, slotMap]) => {
+          if (!matchesAll(buildRuneHaystack(name, slotMap), tokens)) return false;
+          if (ilvl === undefined) return true;
+          return Object.values(slotMap).some((entry) => (entry.levelReq ?? 0) <= ilvl);
+        })
+        .map(([name]) => name);
+      if (runes.length > 0) otherKinds.push({ kind: "rune", samples: runes.slice(0, 3) });
+    }
+    if (requestedKind !== "catalyst") {
+      const catalysts = REAL_CATALYST_SPECS.filter((spec) =>
+        matchesAll(buildCatalystHaystack(spec), tokens),
+      ).map((spec) => spec.name);
+      if (catalysts.length > 0) otherKinds.push({ kind: "catalyst", samples: catalysts.slice(0, 3) });
     }
     for (const alt of otherKinds) {
       hints.push(`Did you mean kind "${alt.kind}" (e.g. ${alt.samples.join(", ")})?`);
@@ -294,17 +443,17 @@ function buildEntityMissHint(
 
 /**
  * Deterministically looks up a bundled PoE2 1.0 static entity: item base,
- * unique, skill gem, or mod tier. Query matches are case-insensitive token AND
- * matches against the entity name and its main classifying text. Returns exact
- * packed fields and throws `KnowledgeQueryError` instead of guessing when
- * nothing matches.
+ * unique, skill gem, rune/soul core/idol, Breach Catalyst, or mod tier. Query
+ * matches are case-insensitive token AND matches against the entity name and
+ * its main classifying text. Returns exact packed fields and throws
+ * `KnowledgeQueryError` instead of guessing when nothing matches.
  */
 export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
   const { query, ilvl, side, influence, limit, base_type } = input;
   const kind = normalizeEntityKind(input.kind);
   if (!kind) {
     throw new KnowledgeQueryError(
-      `poe2_entity: unknown kind "${String(input.kind)}". Must be one of base, unique, gem, mod, or all (aliases like bases, uniques, gems, mods, item, skill, support, affix, modifier, stat are also accepted).`,
+      `poe2_entity: unknown kind "${String(input.kind)}". Must be one of base, unique, gem, mod, rune, catalyst, or all (aliases like bases, uniques, gems, mods, runes, augment, idol, soul_core, talisman, catalyst, item, skill, support, affix, modifier, stat are also accepted).`,
     );
   }
   const tokens = tokenize(query);
@@ -338,7 +487,11 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
   }
 
   const pack = loadEntitiesPack10();
+  const runesPack = loadRunesPack10();
   let matches: EntityLookup[] = [];
+  let includedEntities = false;
+  let includedRunes = false;
+  let includedCatalysts = false;
   let includedMods = false;
 
   if (kind === "base" || kind === "all") {
@@ -346,6 +499,7 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
       const haystack = `${b.n} ${b.c}`.toLowerCase();
       if (!matchesAll(haystack, tokens)) continue;
       if (ilvl !== undefined && b.l > ilvl) continue;
+      includedEntities = true;
       matches.push(mapBase(b));
     }
   }
@@ -355,6 +509,7 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
         .toLowerCase();
       if (!matchesAll(haystack, tokens)) continue;
       if (ilvl !== undefined && u.l !== undefined && u.l > ilvl) continue;
+      includedEntities = true;
       matches.push(mapUnique(u));
     }
   }
@@ -362,7 +517,28 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
     for (const g of pack.gems) {
       const haystack = `${g.n} ${g.t} ${g.g.join(" ")}`.toLowerCase();
       if (!matchesAll(haystack, tokens)) continue;
+      includedEntities = true;
       matches.push(mapGem(g));
+    }
+  }
+  if (kind === "rune" || kind === "all") {
+    for (const [name, slotMap] of Object.entries(runesPack.runes)) {
+      const haystack = buildRuneHaystack(name, slotMap);
+      if (!matchesAll(haystack, tokens)) continue;
+      if (ilvl !== undefined) {
+        const minReq = Math.min(...Object.values(slotMap).map((entry) => entry.levelReq ?? 0));
+        if (minReq > ilvl) continue;
+      }
+      includedRunes = true;
+      matches.push(mapRune(name, slotMap));
+    }
+  }
+  if (kind === "catalyst" || kind === "all") {
+    for (const spec of REAL_CATALYST_SPECS) {
+      const haystack = buildCatalystHaystack(spec);
+      if (!matchesAll(haystack, tokens)) continue;
+      includedCatalysts = true;
+      matches.push(mapCatalyst(spec));
     }
   }
   if (kind === "all" && base_type) {
@@ -380,7 +556,7 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
         matches.push(...modResult.mods.map(mapMod));
       }
     } catch {
-      // Ignore mod-pool errors during cross-kind search so base/unique/gem matches still return.
+      // Ignore mod-pool errors during cross-kind search so other entity matches still return.
     }
   }
 
@@ -389,26 +565,29 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
   );
   const results = matches.slice(0, maxResults);
   if (results.length === 0) {
-    const hint = buildEntityMissHint(pack, kind, tokens, ilvl);
+    const hint = buildEntityMissHint(pack, runesPack, kind, tokens, ilvl);
     if (kind === "all") {
       throw new KnowledgeQueryError(
         base_type
-          ? `poe2_entity: no base, unique, gem, or mod matched query "${query}".${hint}`
-          : `poe2_entity: no base, unique, or gem matched query "${query}". (Pass base_type to also search mod tiers.)${hint}`,
+          ? `poe2_entity: no base, unique, gem, rune, catalyst, or mod matched query "${query}".${hint}`
+          : `poe2_entity: no base, unique, gem, rune, or catalyst matched query "${query}". (Pass base_type to also search mod tiers.)${hint}`,
       );
     }
     throw new KnowledgeQueryError(
       `poe2_entity: no ${kind} matched query "${query}".${hint}`,
     );
   }
+  const provenanceParts: string[] = [];
+  if (includedEntities) provenanceParts.push(ENTITIES_PROVENANCE);
+  if (includedRunes) provenanceParts.push(RUNES_PROVENANCE);
+  if (includedCatalysts) provenanceParts.push(CATALYSTS_PROVENANCE);
+  if (includedMods) provenanceParts.push(MOD_POOLS_PROVENANCE);
   return {
     kind,
     query,
     count: results.length,
     total: matches.length,
     results,
-    provenance: includedMods
-      ? `${ENTITIES_PROVENANCE} ${MOD_POOLS_PROVENANCE}`
-      : ENTITIES_PROVENANCE,
+    provenance: provenanceParts.join(" "),
   };
 }
