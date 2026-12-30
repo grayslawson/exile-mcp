@@ -1801,4 +1801,54 @@ Implicits: 1
       ),
     ).toBe(true);
   });
+
+  it("reports dead_passives, radius_jewel_passives, and a passive bottleneck in poe2_pob_audit", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" nodes="50986,59779,42350,61438,28510,45969,25374,53589,48670,51299,35265,31903,37258,28304,21762,28175,48026,10835,53367,20785,4661,12821,16168,54232,44659,36629,16725,27373,53405,17468,22616,51052,22558,55933,32194,50558,12462,64299">
+          <WeaponSet2 nodes="50558,12462,64299"/>
+          <Sockets>
+            <Socket nodeId="20785" itemId="1"/>
+          </Sockets>
+        </Spec>
+      </Tree>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: UNIQUE
+Against the Darkness
+Time-Lost Diamond
+Radius: Medium
+Implicits: 0
+Small Passive Skills in Radius also grant +4% to Cold Resistance
+Small Passive Skills in Radius also grant +4% to Lightning Resistance</Item>
+      </Items>
+      <Skills>
+        <Skill enabled="true"><Gem nameSpec="Sandblast" level="20" quality="20" enabled="true"/></Skill>
+        <Skill enabled="true"><Gem nameSpec="Berserk" level="20" quality="0" enabled="true"/></Skill>
+        <Skill enabled="true"><Gem nameSpec="Scavenged Plating" level="20" quality="0" enabled="true"/></Skill>
+      </Skills>
+      <PlayerStat stat="CombinedDPS" value="500000"/>
+      <PlayerStat stat="TotalEHP" value="30000"/>
+      <PlayerStat stat="Life" value="2800"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const audit = auditPobBuild(parsePobBuild(xml));
+    expect(audit.tree_summary.dead_passive_count).toBe(3);
+    expect(audit.tree_summary.dead_passives?.map((p) => p.node_id)).toEqual([64299, 12462, 50558]);
+    expect(audit.tree_summary.radius_jewel_passives?.some((p) => p.node_id === 4661 && p.socket_id === 20785)).toBe(true);
+    expect(audit.tree_summary.dead_passives?.some((p) => p.node_id === 4661)).toBe(false);
+    expect(
+      audit.bottlenecks.some(
+        (b) =>
+          b.category === "passive" &&
+          /3 dead passive\(s\)/i.test(b.issue) &&
+          /Bolstering Presence \(#64299\)/i.test(b.issue),
+      ),
+    ).toBe(true);
+    expect(checkPoe2Copy(audit.bottlenecks.map((b) => `${b.issue} ${b.fix} ${b.impact}`).join("\n")).issues).toEqual([]);
+  });
 });

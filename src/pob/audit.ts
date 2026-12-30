@@ -49,6 +49,11 @@ import {
 import { computeBuildItemRarity, type BuildItemRarityResult } from "./rarity.js";
 import { extractEquippedMechanicFacts, type MechanicFactCard } from "./mechanicFacts.js";
 import { analyzePobTree, decodeVariantOverrides, lookupTreeNode } from "./tree.js";
+import {
+  analyzeDeadPassives,
+  type DeadPassiveEntry,
+  type RadiusJewelPassiveEntry,
+} from "./deadPassives.js";
 
 export interface PobAuditGearEntry {
   slot: string;
@@ -190,6 +195,9 @@ export interface PobAuditResult {
     }>;
     empty_jewel_sockets: number;
     unknown_node_count: number;
+    dead_passives?: DeadPassiveEntry[];
+    dead_passive_count?: number;
+    radius_jewel_passives?: RadiusJewelPassiveEntry[];
     variant_overrides?: Array<{
       node_id: number;
       node_name: string;
@@ -236,7 +244,7 @@ export interface PobAuditResult {
     }>;
     configured_choices: Array<{ quest: string; act: string; choice: string }>;
   };
-  bottlenecks: Array<{ rank: number; category: "defence" | "offence" | "sustain" | "utility"; issue: string; fix: string; impact: string }>;
+  bottlenecks: Array<{ rank: number; category: "defence" | "offence" | "sustain" | "utility" | "passive"; issue: string; fix: string; impact: string }>;
   total_bottlenecks_found: number;
   omitted_count: number;
   verdict: string;
@@ -2234,9 +2242,16 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
 
   let landmarkMap = new Map<number, string[]>();
   let radiusHints: RadiusJewelAuditHint[] = [];
+  let deadPassivesResult: ReturnType<typeof analyzeDeadPassives> = {
+    dead_passives: [],
+    dead_passive_count: 0,
+    radius_jewel_passives: [],
+    connector_node_ids: [],
+  };
   try {
     landmarkMap = getJewelSocketLandmarkMap(tree.jewel_sockets.map((s) => s.node_id));
     radiusHints = auditRadiusJewelPlacements(build, tree);
+    deadPassivesResult = analyzeDeadPassives(build);
   } catch {
     // Bundled tree pack unavailable; skip landmark and radius geometry analysis safely.
   }
@@ -2304,6 +2319,17 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     }),
     empty_jewel_sockets: tree.empty_jewel_sockets,
     unknown_node_count: tree.unknown_node_ids.length,
+    ...(deadPassivesResult.dead_passives.length > 0
+      ? {
+          dead_passives: deadPassivesResult.dead_passives.slice(0, 12),
+          dead_passive_count: deadPassivesResult.dead_passive_count,
+        }
+      : {}),
+    ...(deadPassivesResult.radius_jewel_passives.length > 0
+      ? {
+          radius_jewel_passives: deadPassivesResult.radius_jewel_passives.slice(0, 8),
+        }
+      : {}),
     ...(variant_overrides && variant_overrides.length > 0 ? { variant_overrides } : {}),
     ...(tree.jewel_sockets.length > 0
       ? {
@@ -2316,7 +2342,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
   // Bottleneck detection
   const bottlenecks: PobAuditResult["bottlenecks"] = [];
   const pushBottleneck = (
-    category: "defence" | "offence" | "sustain" | "utility",
+    category: "defence" | "offence" | "sustain" | "utility" | "passive",
     issue: string,
     fix: string,
     impact: string,
@@ -3081,6 +3107,23 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     } else if (hint.resolution_mode === "hint_only") {
       notable_interactions.push(hint.message);
     }
+  }
+
+  // 9c-ter. Dead passives allocated with no matching skill, weapon, or jewel radius benefit
+  if (deadPassivesResult.dead_passives.length > 0) {
+    const shown = deadPassivesResult.dead_passives
+      .slice(0, 5)
+      .map((p) => `${p.name} (#${p.node_id})`)
+      .join(", ");
+    const extra = deadPassivesResult.dead_passive_count > 5
+      ? `, +${deadPassivesResult.dead_passive_count - 5} more`
+      : "";
+    pushBottleneck(
+      "passive",
+      `${deadPassivesResult.dead_passive_count} dead passive(s) allocated with no matching skill/weapon: ${shown}${extra}`,
+      "Refund these unused passives for gold and reallocate into active scaling or defense nodes.",
+      `Reclaims ${deadPassivesResult.dead_passive_count} wasted passive point(s) outside all active jewel radii and not required for pathing.`,
+    );
   }
 
   // 9d. Incomplete Ascendancy points on endgame characters
