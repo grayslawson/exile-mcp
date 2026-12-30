@@ -1,7 +1,9 @@
-import { gzipSync } from "node:zlib";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { loadBasesPack10 } from "../data/gamedata.js";
 import { lookupBase } from "./defence.js";
-import { POE2_TRADE2_OPTION_STATS } from "./trade2-stat-options.js";
 
 /**
  * Deterministic, zero-API-call PoE2 Trade2 search & bulk exchange URL builder.
@@ -687,1505 +689,351 @@ export interface Trade2StatDictionaryEntry {
   negatedAliases?: readonly string[];
 }
 
+interface Trade2StatVariantOverride {
+  id: string;
+  localId?: string;
+  localScope?: "weapon" | "armour" | "shield" | "sceptre";
+  beltImplicitId?: string;
+  sanctumId?: string;
+  jewelId?: string;
+  text?: string;
+  negatedAliases?: readonly string[];
+}
+
 /**
- * Verified official PoE2 Trade2 stat IDs sourced directly from
- * `https://www.pathofexile.com/api/trade2/data/stats`.
+ * Minimal hand-curated disambiguation overrides layered on top of the generated
+ * `data/trade2-stats-1.0.json.gz` catalog (produced by `scripts/sync-trade2-stats.mjs`).
+ * Keeps ONLY local/global/jewel/belt/sanctum variant pairs, opposite-sign aliases,
+ * and a few legacy shorthand labels that differ from official Trade2 wording.
  */
-export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = [
-  // --- Pseudo totals ---
-  {
-    id: "pseudo.pseudo_total_elemental_resistance",
-    text: "+#% total Elemental Resistance",
-    aliases: ["total elemental resistance", "total elemental resistances", "total ele res", "ele res total"],
-  },
-  {
-    id: "pseudo.pseudo_total_resistance",
-    text: "+#% total Resistance",
-    aliases: ["total resistance", "total resistances", "total res"],
-  },
-  {
-    id: "pseudo.pseudo_total_fire_resistance",
-    text: "+#% total to Fire Resistance",
-    aliases: ["total fire resistance", "total fire res"],
-  },
-  {
-    id: "pseudo.pseudo_total_cold_resistance",
-    text: "+#% total to Cold Resistance",
-    aliases: ["total cold resistance", "total cold res"],
-  },
-  {
-    id: "pseudo.pseudo_total_lightning_resistance",
-    text: "+#% total to Lightning Resistance",
-    aliases: ["total lightning resistance", "total lightning res"],
-  },
-  {
-    id: "pseudo.pseudo_total_chaos_resistance",
-    text: "+#% total to Chaos Resistance",
-    aliases: ["total chaos resistance", "total chaos res"],
-  },
-  {
-    id: "pseudo.pseudo_total_all_elemental_resistances",
-    text: "+#% total to all Elemental Resistances",
-    aliases: ["total all elemental resistances", "total all res"],
-  },
-  {
-    id: "pseudo.pseudo_total_life",
-    text: "+# total maximum Life",
-    aliases: ["total maximum life", "total life"],
-  },
-  {
-    id: "pseudo.pseudo_total_mana",
-    text: "+# total maximum Mana",
-    aliases: ["total maximum mana", "total mana"],
-  },
-  {
-    id: "pseudo.pseudo_total_energy_shield",
-    text: "+# total maximum Energy Shield",
-    aliases: ["total maximum energy shield", "total energy shield", "total es"],
-  },
-  {
-    id: "pseudo.pseudo_increased_energy_shield",
-    text: "#% total increased maximum Energy Shield",
-    aliases: ["total increased maximum energy shield", "total increased es"],
-  },
-  {
-    id: "pseudo.pseudo_total_strength",
-    text: "+# total to Strength",
-    aliases: ["total strength"],
-  },
-  {
-    id: "pseudo.pseudo_total_dexterity",
-    text: "+# total to Dexterity",
-    aliases: ["total dexterity"],
-  },
-  {
-    id: "pseudo.pseudo_total_intelligence",
-    text: "+# total to Intelligence",
-    aliases: ["total intelligence"],
-  },
-  {
-    id: "pseudo.pseudo_total_all_attributes",
-    text: "+# total to all Attributes",
-    aliases: ["total all attributes"],
-  },
-  {
-    id: "pseudo.pseudo_total_attributes",
-    text: "+# total to Attributes",
-    aliases: ["total attributes"],
-  },
-  {
-    id: "pseudo.pseudo_number_of_empty_prefix_mods",
-    text: "# Empty Prefix Modifiers",
-    aliases: [
-      "empty prefix",
-      "empty prefixes",
-      "open prefix",
-      "open prefixes",
-      "empty prefix modifier",
-      "empty prefix modifiers",
-      "open prefix slot",
-      "open prefix slots",
-      "empty prefix slot",
-      "empty prefix slots",
-    ],
-  },
-  {
-    id: "pseudo.pseudo_number_of_empty_suffix_mods",
-    text: "# Empty Suffix Modifiers",
-    aliases: [
-      "empty suffix",
-      "empty suffixes",
-      "open suffix",
-      "open suffixes",
-      "empty suffix modifier",
-      "empty suffix modifiers",
-      "open suffix slot",
-      "open suffix slots",
-      "empty suffix slot",
-      "empty suffix slots",
-    ],
-  },
-  {
-    id: "pseudo.pseudo_number_of_empty_affix_mods",
-    text: "# Empty Modifiers",
-    aliases: [
-      "empty modifier",
-      "empty modifiers",
-      "open affix",
-      "open affixes",
-      "open affix slot",
-      "open affix slots",
-      "empty affix",
-      "empty affixes",
-      "empty affix slot",
-      "empty affix slots",
-    ],
-  },
-  {
-    id: "pseudo.pseudo_number_of_prefix_mods",
-    text: "# Prefix Modifiers",
-    aliases: ["prefix mods", "prefix modifiers", "number of prefix modifiers"],
-  },
-  {
-    id: "pseudo.pseudo_number_of_suffix_mods",
-    text: "# Suffix Modifiers",
-    aliases: ["suffix mods", "suffix modifiers", "number of suffix modifiers"],
-  },
-  {
-    id: "pseudo.pseudo_number_of_affix_mods",
-    text: "# Modifiers",
-    aliases: ["affix mods", "affix modifiers", "number of modifiers"],
-  },
-  {
-    id: "pseudo.pseudo_number_of_fractured_mods",
-    text: "# Fractured Modifiers",
-    aliases: ["fractured mods", "fractured modifiers", "number of fractured modifiers"],
-  },
-  {
-    id: "pseudo.pseudo_number_of_desecrated_mods",
-    text: "# Desecrated Modifiers",
-    aliases: ["desecrated mods", "desecrated modifiers", "number of desecrated modifiers"],
-  },
-  {
-    id: "pseudo.pseudo_number_of_desecrated_prefix_mods",
-    text: "# Desecrated Prefix Modifiers",
-    aliases: ["desecrated prefix mods", "desecrated prefix modifiers"],
-  },
-  {
-    id: "pseudo.pseudo_number_of_desecrated_suffix_mods",
-    text: "# Desecrated Suffix Modifiers",
-    aliases: ["desecrated suffix mods", "desecrated suffix modifiers"],
-  },
-  {
-    id: "pseudo.pseudo_number_of_unrevealed_mods",
-    text: "# Unrevealed Modifiers",
-    aliases: ["unrevealed mods", "unrevealed modifiers", "number of unrevealed modifiers"],
-  },
-  {
-    id: "pseudo.pseudo_number_of_unrevealed_prefix_mods",
-    text: "# Unrevealed Prefix Modifiers",
-    aliases: ["unrevealed prefix mods", "unrevealed prefix modifiers"],
-  },
-  {
-    id: "pseudo.pseudo_number_of_unrevealed_suffix_mods",
-    text: "# Unrevealed Suffix Modifiers",
-    aliases: ["unrevealed suffix mods", "unrevealed suffix modifiers"],
-  },
-  {
-    id: "pseudo.pseudo_number_of_crafted_mods",
-    text: "# Crafted Modifiers",
-    aliases: ["crafted mods", "crafted modifiers", "number of crafted modifiers"],
-  },
-  {
-    id: "pseudo.pseudo_count_resistances",
-    text: "# Resistances",
-    aliases: ["count resistances", "number of resistances"],
-  },
-  {
-    id: "pseudo.pseudo_count_elemental_resistances",
-    text: "# Elemental Resistances",
-    aliases: ["count elemental resistances", "number of elemental resistances"],
-  },
-  {
-    id: "pseudo.pseudo_increased_movement_speed",
-    text: "#% total increased Movement Speed",
-    aliases: ["total increased movement speed", "total movement speed"],
-  },
-
-  // --- Flat Damage to Attacks (Rings, Gloves, Amulets, Quivers) ---
-  {
-    id: "explicit.stat_3032590688",
-    text: "Adds # to # Physical Damage to Attacks",
-    aliases: ["flat physical damage to attacks", "flat phys to attacks", "added physical damage to attacks"],
-  },
-  {
-    id: "explicit.stat_1573130764",
-    text: "Adds # to # Fire damage to Attacks",
-    aliases: ["flat fire damage to attacks", "added fire damage to attacks"],
-  },
-  {
-    id: "explicit.stat_4067062424",
-    text: "Adds # to # Cold damage to Attacks",
-    aliases: ["flat cold damage to attacks", "added cold damage to attacks"],
-  },
-  {
-    id: "explicit.stat_1754445556",
-    text: "Adds # to # Lightning damage to Attacks",
-    aliases: ["flat lightning damage to attacks", "added lightning damage to attacks"],
-  },
-  {
-    id: "explicit.stat_674553446",
-    text: "Adds # to # Chaos Damage to Attacks",
-    aliases: ["flat chaos damage to attacks", "added chaos damage to attacks"],
-  },
-
-  // --- Flat Weapon Damage ---
-  {
-    id: "explicit.stat_1940865751",
-    text: "Adds # to # Physical Damage",
-    aliases: ["flat physical damage", "added physical damage"],
-  },
-  {
-    id: "explicit.stat_709508406",
-    text: "Adds # to # Fire Damage",
-    aliases: ["flat fire damage", "added fire damage"],
-  },
-  {
-    id: "explicit.stat_1037193709",
-    text: "Adds # to # Cold Damage",
-    aliases: ["flat cold damage", "added cold damage"],
-  },
-  {
-    id: "explicit.stat_3336890334",
-    text: "Adds # to # Lightning Damage",
-    aliases: ["flat lightning damage", "added lightning damage"],
-  },
-  {
-    id: "explicit.stat_2223678961",
-    text: "Adds # to # Chaos damage",
-    aliases: ["flat chaos damage", "added chaos damage"],
-  },
-
-  // --- Increased & Gain Extra Damage ---
-  {
-    id: "explicit.stat_1310194496",
-    localId: "explicit.stat_1509134228",
-    localScope: "weapon",
-    text: "#% increased Physical Damage",
-    aliases: ["increased physical damage", "physical damage"],
-  },
-  {
-    id: "explicit.stat_1310194496",
-    text: "#% increased Global Physical Damage",
-    aliases: ["increased global physical damage", "global physical damage"],
-  },
-  {
-    id: "explicit.stat_387439868",
-    text: "#% increased Elemental Damage with Attacks",
-    aliases: ["elemental damage with attacks", "increased elemental damage with attack skills", "wed"],
-  },
-  {
-    id: "explicit.stat_2886964002",
-    text: "#% more Spell Damage",
-    aliases: ["more spell damage"],
-  },
-  {
-    id: "explicit.stat_1727490735",
-    text: "#% more Spell Fire Damage",
-    aliases: ["more spell fire damage"],
-  },
-  {
-    id: "explicit.stat_1545988421",
-    text: "#% more Spell Cold Damage",
-    aliases: ["more spell cold damage"],
-  },
-  {
-    id: "explicit.stat_3353271318",
-    text: "#% more Spell Physical Damage",
-    aliases: ["more spell physical damage"],
-  },
-  {
-    id: "explicit.stat_2974417149",
-    text: "#% increased Spell Damage",
-    aliases: ["increased spell damage", "spell damage"],
-  },
-  {
-    id: "explicit.stat_3962278098",
-    text: "#% increased Fire Damage",
-    aliases: ["increased fire damage", "fire damage"],
-  },
-  {
-    id: "explicit.stat_3291658075",
-    text: "#% increased Cold Damage",
-    aliases: ["increased cold damage", "cold damage"],
-  },
-  {
-    id: "explicit.stat_2231156303",
-    text: "#% increased Lightning Damage",
-    aliases: ["increased lightning damage", "lightning damage"],
-  },
-  {
-    id: "explicit.stat_736967255",
-    text: "#% increased Chaos Damage",
-    aliases: ["increased chaos damage", "chaos damage"],
-  },
-  {
-    id: "explicit.stat_3141070085",
-    text: "#% increased Elemental Damage",
-    aliases: ["increased elemental damage", "elemental damage"],
-  },
-  {
-    id: "explicit.stat_1839076647",
-    text: "#% increased Projectile Damage",
-    aliases: ["increased projectile damage", "projectile damage"],
-  },
-  {
-    id: "explicit.stat_1002362373",
-    text: "#% increased Melee Damage",
-    aliases: ["increased melee damage", "melee damage"],
-  },
-  {
-    id: "explicit.stat_2843214518",
-    text: "#% increased Attack Damage",
-    aliases: ["increased attack damage", "attack damage"],
-  },
-  {
-    id: "explicit.stat_4188894176",
-    text: "#% increased Damage with Bows",
-    aliases: ["damage with bows"],
-  },
-  {
-    id: "explicit.stat_1241625305",
-    text: "#% increased Damage with Bow Skills",
-    aliases: ["damage with bow skills"],
-  },
-  {
-    id: "explicit.stat_427684353",
-    text: "#% increased Damage with Crossbows",
-    aliases: ["damage with crossbows"],
-  },
-  {
-    id: "explicit.stat_2696027455",
-    text: "#% increased Damage with Spears",
-    aliases: ["damage with spears"],
-  },
-  {
-    id: "explicit.stat_1181419800",
-    text: "#% increased Damage with Maces",
-    aliases: ["damage with maces"],
-  },
-  {
-    id: "explicit.stat_3015669065",
-    text: "Gain #% of Damage as Extra Fire Damage",
-    aliases: ["extra fire damage", "gain damage as extra fire"],
-  },
-  {
-    id: "explicit.stat_2505884597",
-    text: "Gain #% of Damage as Extra Cold Damage",
-    aliases: ["extra cold damage", "gain damage as extra cold"],
-  },
-  {
-    id: "explicit.stat_3278136794",
-    text: "Gain #% of Damage as Extra Lightning Damage",
-    aliases: ["extra lightning damage", "gain damage as extra lightning"],
-  },
-  {
-    id: "explicit.stat_3398787959",
-    text: "Gain #% of Damage as Extra Chaos Damage",
-    aliases: ["extra chaos damage", "gain damage as extra chaos"],
-  },
-  {
-    id: "explicit.stat_4019237939",
-    text: "Gain #% of Damage as Extra Physical Damage",
-    aliases: ["extra physical damage", "gain damage as extra physical"],
-  },
-
-  // --- Speed & Critical ---
-  {
-    id: "explicit.stat_681332047",
-    localId: "explicit.stat_210067635",
-    localScope: "weapon",
-    text: "#% increased Attack Speed",
-    aliases: ["increased attack speed", "attack speed"],
-  },
-  {
-    id: "explicit.stat_3759735052",
-    text: "#% increased Attack Speed with Bows",
-    aliases: ["attack speed with bows", "increased attack speed with bows"],
-  },
-  {
-    id: "explicit.stat_1135928777",
-    text: "#% increased Attack Speed with Crossbows",
-    aliases: ["attack speed with crossbows", "increased attack speed with crossbows"],
-  },
-  {
-    id: "explicit.stat_1165163804",
-    text: "#% increased Attack Speed with Spears",
-    aliases: ["attack speed with spears", "increased attack speed with spears"],
-  },
-  {
-    id: "explicit.stat_3283482523",
-    text: "#% increased Attack Speed with Quarterstaves",
-    aliases: ["attack speed with quarterstaves", "increased attack speed with quarterstaves"],
-  },
-  {
-    id: "explicit.stat_970213192",
-    text: "#% increased Skill Speed",
-    aliases: ["skill speed", "increased skill speed"],
-  },
-  {
-    id: "explicit.stat_1207554355",
-    text: "#% increased Arrow Speed",
-    aliases: ["arrow speed", "increased arrow speed"],
-  },
-  {
-    id: "explicit.stat_3192728503",
-    text: "#% increased Crossbow Reload speed",
-    aliases: ["crossbow reload speed", "reload speed", "increased reload speed"],
-  },
-  {
-    id: "explicit.stat_2891184298",
-    text: "#% increased Cast Speed",
-    aliases: ["increased cast speed", "cast speed"],
-  },
-  {
-    id: "explicit.stat_2250533757",
-    sanctumId: "sanctum.stat_1416455556",
-    text: "#% increased Movement Speed",
-    aliases: [
-      "increased movement speed",
-      "movement speed",
-      "move speed",
-      "players have #% increased movement speed",
-      "players have increased movement speed",
-    ],
-  },
-  {
-    id: "explicit.stat_587431675",
-    localId: "explicit.stat_2375316951",
-    localScope: "weapon",
-    text: "#% increased Critical Hit Chance",
-    aliases: [
-      "increased critical hit chance",
-      "critical hit chance",
-      "crit chance",
-      "increased critical strike chance",
-      "local critical hit chance",
-      "local crit chance",
-      "local increased critical hit chance",
-      "weapon critical hit chance",
-      "weapon crit chance",
-      "global critical hit chance",
-      "global crit chance",
-    ],
-  },
-  {
-    id: "explicit.stat_737908626",
-    text: "#% increased Critical Hit Chance for Spells",
-    aliases: ["spell crit chance", "critical hit chance for spells", "increased critical strike chance for spells"],
-  },
-  {
-    id: "explicit.stat_2194114101",
-    text: "#% increased Critical Hit Chance for Attacks",
-    aliases: ["attack crit chance", "critical hit chance for attacks"],
-  },
-  {
-    id: "explicit.stat_518292764",
-    text: "#% to Critical Hit Chance",
-    aliases: [
-      "flat critical hit chance",
-      "base critical hit chance",
-      "+#% to critical hit chance",
-      "legacy weapon critical hit chance",
-      "legacy crit chance",
-    ],
-  },
-  {
-    id: "explicit.stat_3556824919",
-    text: "#% increased Critical Damage Bonus",
-    aliases: ["critical damage bonus", "crit damage", "crit damage bonus", "critical strike multiplier", "crit multi"],
-  },
-  {
-    id: "explicit.stat_274716455",
-    text: "#% increased Critical Spell Damage Bonus",
-    aliases: ["spell crit damage", "critical spell damage bonus"],
-  },
-  {
-    id: "explicit.stat_3714003708",
-    text: "#% increased Critical Damage Bonus for Attack Damage",
-    aliases: ["attack crit damage", "critical damage bonus for attacks"],
-  },
-  {
-    id: "explicit.stat_2694482655",
-    text: "#% to Critical Damage Bonus",
-    aliases: ["+#% to critical damage bonus"],
-  },
-
-  // --- Life / Mana / Energy Shield / Spirit ---
-  {
-    id: "explicit.stat_3299347043",
-    text: "# to maximum Life",
-    aliases: ["maximum life", "max life", "life", "flat life"],
-  },
-  {
-    id: "explicit.stat_983749596",
-    text: "#% increased maximum Life",
-    aliases: ["increased maximum life", "percent life", "% maximum life"],
-  },
-  {
-    id: "explicit.stat_1050105434",
-    text: "# to maximum Mana",
-    aliases: ["maximum mana", "max mana", "mana"],
-  },
-  {
-    id: "explicit.stat_2748665614",
-    text: "#% increased maximum Mana",
-    aliases: ["increased maximum mana", "% maximum mana"],
-  },
-  {
-    id: "explicit.stat_3489782002",
-    localId: "explicit.stat_4052037485",
-    localScope: "armour",
-    text: "# to maximum Energy Shield",
-    aliases: ["maximum energy shield", "max energy shield", "flat energy shield", "flat es"],
-  },
-  {
-    id: "explicit.stat_2482852589",
-    localId: "explicit.stat_4015621042",
-    localScope: "armour",
-    text: "#% increased Energy Shield",
-    aliases: ["increased energy shield", "energy shield"],
-  },
-  {
-    id: "explicit.stat_2482852589",
-    text: "#% increased maximum Energy Shield",
-    aliases: ["increased maximum energy shield", "% maximum energy shield"],
-  },
-  {
-    id: "explicit.stat_3981240776",
-    text: "# to Spirit",
-    aliases: ["spirit", "flat spirit", "maximum spirit"],
-  },
-  {
-    id: "explicit.stat_1416406066",
-    localId: "explicit.stat_3984865854",
-    localScope: "sceptre",
-    text: "#% increased Spirit",
-    aliases: ["increased spirit"],
-  },
-
-  // --- Defences & Block ---
-  {
-    id: "explicit.stat_809229260",
-    localId: "explicit.stat_3484657501",
-    localScope: "armour",
-    text: "# to Armour",
-    aliases: ["flat armour", "flat armor", "# to armor"],
-  },
-  {
-    id: "explicit.stat_2866361420",
-    localId: "explicit.stat_1062208444",
-    localScope: "armour",
-    text: "#% increased Armour",
-    aliases: ["increased armour", "increased armor", "#% increased armor", "armour", "armor"],
-  },
-  {
-    id: "explicit.stat_2144192055",
-    localId: "explicit.stat_53045048",
-    localScope: "armour",
-    text: "# to Evasion Rating",
-    aliases: ["flat evasion", "flat evasion rating", "# to evasion"],
-  },
-  {
-    id: "explicit.stat_2106365538",
-    localId: "explicit.stat_124859000",
-    localScope: "armour",
-    text: "#% increased Evasion Rating",
-    aliases: ["increased evasion rating", "increased evasion", "#% increased evasion", "evasion"],
-  },
-  {
-    id: "explicit.stat_2451402625",
-    text: "#% increased Armour and Evasion",
-    aliases: ["increased armour and evasion", "armour and evasion"],
-  },
-  {
-    id: "explicit.stat_3321629045",
-    text: "#% increased Armour and Energy Shield",
-    aliases: ["increased armour and energy shield", "armour and energy shield"],
-  },
-  {
-    id: "explicit.stat_1999113824",
-    text: "#% increased Evasion and Energy Shield",
-    aliases: ["increased evasion and energy shield", "evasion and energy shield"],
-  },
-  {
-    id: "explicit.stat_3523867985",
-    text: "#% increased Armour, Evasion and Energy Shield",
-    aliases: ["increased armour evasion and energy shield"],
-  },
-  {
-    id: "explicit.stat_4147897060",
-    localId: "explicit.stat_2481353198",
-    localScope: "shield",
-    text: "#% increased Block chance",
-    aliases: ["increased block chance", "block chance", "#% increased chance to block"],
-  },
-  {
-    id: "explicit.stat_1702195217",
-    text: "#% to Block chance",
-    aliases: ["flat block chance", "+#% to block chance", "+#% chance to block"],
-  },
-  {
-    id: "explicit.stat_480796730",
-    text: "#% to maximum Block chance",
-    aliases: ["maximum block chance", "max block chance"],
-  },
-  {
-    id: "explicit.stat_3040571529",
-    text: "#% increased Deflection Rating",
-    aliases: ["#% increased deflection", "increased deflection", "deflection", "deflection rating"],
-  },
-  {
-    id: "explicit.stat_3033371881",
-    text: "Gain Deflection Rating equal to #% of Evasion Rating",
-    aliases: ["deflection % of evasion", "deflection rating equal to % of evasion", "deflection equal to evasion"],
-  },
-  {
-    id: "explicit.stat_3174700878",
-    text: "#% increased Energy Shield from Equipped Focus",
-    aliases: ["energy shield from equipped focus", "es from equipped focus"],
-  },
-  {
-    id: "explicit.stat_53386210",
-    text: "#% increased Spirit Reservation Efficiency of Skills",
-    aliases: ["spirit reservation efficiency", "reservation efficiency of skills"],
-  },
-  {
-    id: "explicit.stat_474294393",
-    text: "#% reduced Mana Cost of Skills",
-    aliases: ["reduced mana cost", "mana cost of skills"],
-  },
-  {
-    id: "explicit.stat_1444556985",
-    text: "#% of Damage taken Recouped as Life",
-    aliases: ["life recoup", "damage taken recouped as life"],
-  },
-  {
-    id: "explicit.stat_472520716",
-    text: "#% of Damage taken Recouped as Mana",
-    aliases: ["mana recoup", "damage taken recouped as mana"],
-  },
-  {
-    id: "explicit.stat_680068163",
-    text: "#% increased Stun Threshold",
-    aliases: ["increased stun threshold", "stun threshold"],
-  },
-  {
-    id: "explicit.stat_2339757871",
-    text: "#% increased Energy Shield Recharge Rate",
-    aliases: ["energy shield recharge rate", "es recharge rate"],
-  },
-  {
-    id: "explicit.stat_1782086450",
-    text: "#% faster start of Energy Shield Recharge",
-    aliases: ["faster start of energy shield recharge", "faster es recharge"],
-  },
-
-  // --- Resistances ---
-  {
-    id: "explicit.stat_3372524247",
-    text: "#% to Fire Resistance",
-    aliases: ["fire resistance", "fire res"],
-  },
-  {
-    id: "explicit.stat_4220027924",
-    text: "#% to Cold Resistance",
-    aliases: ["cold resistance", "cold res"],
-  },
-  {
-    id: "explicit.stat_1671376347",
-    text: "#% to Lightning Resistance",
-    aliases: ["lightning resistance", "lightning res", "light res"],
-  },
-  {
-    id: "explicit.stat_2923486259",
-    text: "#% to Chaos Resistance",
-    aliases: ["chaos resistance", "chaos res"],
-  },
-  {
-    id: "explicit.stat_1471804875",
-    text: "#% more Spell Damage while wielding a Melee Weapon",
-    aliases: ["more spell damage while wielding a melee weapon", "spell damage while wielding a melee weapon (more)"],
-  },
-  {
-    id: "explicit.stat_3191479793",
-    text: "Offering Skills have #% increased Buff effect",
-    aliases: [
-      "Offering Skills have #% increased Buff Effect",
-      "offering skills have increased buff effect",
-      "offering buff effect",
-    ],
-  },
-  {
-    id: "explicit.stat_4097212302",
-    text: "# to maximum number of Elemental Infusions",
-    aliases: ["+# to maximum number of Elemental Infusions", "maximum number of elemental infusions"],
-  },
-  {
-    id: "explicit.stat_2901986750",
-    text: "#% to all Elemental Resistances",
-    aliases: [
-      "+#% to all Elemental Resistances",
-      "+# to all Elemental Resistances",
-      "to all elemental resistances",
-      "to all elemental resistance",
-      "all elemental resistances",
-      "all elemental resistance",
-      "all res",
-      "all ele res",
-    ],
-  },
-  // --- Against the Darkness small-passive resistance mods ---
-  {
-    id: "explicit.stat_3994876825",
-    text: "Small Passive Skills in Radius also grant #% to Lightning Resistance",
-    aliases: ["small passives lightning resistance", "small passives lightning res"],
-  },
-  {
-    id: "explicit.stat_2884937919",
-    text: "Small Passive Skills in Radius also grant #% to Cold Resistance",
-    aliases: ["small passives cold resistance", "small passives cold res"],
-  },
-  {
-    id: "explicit.stat_2264240911",
-    text: "Small Passive Skills in Radius also grant #% to Chaos Resistance",
-    aliases: ["small passives chaos resistance", "small passives chaos res"],
-  },
-  // --- Corrupted Jewel Enchant resistance mods ---
-  {
-    id: "enchant.stat_1671376347",
-    text: "#% to Lightning Resistance (enchant)",
-    aliases: [
-      "enchant lightning resistance",
-      "enchant lightning res",
-      "corrupted lightning resistance",
-      "corrupted lightning res",
-    ],
-  },
-  {
-    id: "enchant.stat_2923486259",
-    text: "#% to Chaos Resistance (enchant)",
-    aliases: [
-      "enchant chaos resistance",
-      "enchant chaos res",
-      "corrupted chaos resistance",
-      "corrupted chaos res",
-    ],
-  },
-  {
-    id: "enchant.stat_4220027924",
-    text: "#% to Cold Resistance (enchant)",
-    aliases: [
-      "enchant cold resistance",
-      "enchant cold res",
-      "corrupted cold resistance",
-      "corrupted cold res",
-    ],
-  },
-  {
-    id: "enchant.stat_3372524247",
-    text: "#% to Fire Resistance (enchant)",
-    aliases: [
-      "enchant fire resistance",
-      "enchant fire res",
-      "corrupted fire resistance",
-      "corrupted fire res",
-    ],
-  },
-  {
-    id: "explicit.stat_4095671657",
-    text: "#% to Maximum Fire Resistance",
-    aliases: ["maximum fire resistance", "max fire res"],
-  },
-  {
-    id: "explicit.stat_3676141501",
-    text: "#% to Maximum Cold Resistance",
-    aliases: ["maximum cold resistance", "max cold res"],
-  },
-  {
-    id: "explicit.stat_1011760251",
-    text: "#% to Maximum Lightning Resistance",
-    aliases: ["maximum lightning resistance", "max lightning res"],
-  },
-  {
-    id: "explicit.stat_1301765461",
-    text: "#% to Maximum Chaos Resistance",
-    aliases: ["maximum chaos resistance", "max chaos res"],
-  },
-  {
-    id: "explicit.stat_1978899297",
-    text: "#% to all Maximum Elemental Resistances",
-    aliases: ["all maximum elemental resistances", "max all res"],
-  },
-
-  // --- Attributes ---
-  {
-    id: "explicit.stat_4080418644",
-    text: "# to Strength",
-    aliases: ["strength", "str"],
-  },
-  {
-    id: "explicit.stat_3261801346",
-    text: "# to Dexterity",
-    aliases: ["dexterity", "dex"],
-  },
-  {
-    id: "explicit.stat_328541901",
-    text: "# to Intelligence",
-    aliases: ["intelligence", "int"],
-  },
-  {
-    id: "explicit.stat_1379411836",
-    text: "# to all Attributes",
-    aliases: ["all attributes"],
-  },
-
-  // --- Skill Levels ---
-  {
-    id: "explicit.stat_1202301673",
-    text: "# to Level of all Projectile Skills",
-    aliases: ["level of all projectile skills", "projectile skills", "projectile skill levels"],
-  },
-  {
-    id: "explicit.stat_9187492",
-    text: "# to Level of all Melee Skills",
-    aliases: ["level of all melee skills", "to level of all melee skills", "melee skills", "melee skill levels"],
-  },
-  {
-    id: "explicit.stat_2162097452",
-    text: "# to Level of all Minion Skills",
-    aliases: ["level of all minion skills", "minion skills", "minion skill levels"],
-  },
-  {
-    id: "explicit.stat_124131830",
-    text: "# to Level of all Spell Skills",
-    aliases: ["level of all spell skills", "spell skills", "spell skill levels"],
-  },
-  {
-    id: "explicit.stat_3035140377",
-    text: "# to Level of all Attack Skills",
-    aliases: ["level of all attack skills", "to level of all attack skills", "attack skills", "attack skill levels"],
-  },
-  {
-    id: "explicit.stat_4283407333",
-    text: "# to Level of all Skills",
-    aliases: ["level of all skills", "all skills"],
-  },
-  {
-    id: "explicit.stat_599749213",
-    text: "# to Level of all Fire Skills",
-    aliases: ["level of all fire skills", "fire skills"],
-  },
-  {
-    id: "explicit.stat_1078455967",
-    text: "# to Level of all Cold Skills",
-    aliases: ["level of all cold skills", "cold skills"],
-  },
-  {
-    id: "explicit.stat_1147690586",
-    text: "# to Level of all Lightning Skills",
-    aliases: ["level of all lightning skills", "lightning skills"],
-  },
-  {
-    id: "explicit.stat_67169579",
-    text: "# to Level of all Chaos Skills",
-    aliases: ["level of all chaos skills", "chaos skills"],
-  },
-  {
-    id: "explicit.stat_2901213448",
-    text: "# to Level of all Elemental Skills",
-    aliases: ["level of all elemental skills", "elemental skills"],
-  },
-  {
-    id: "explicit.stat_591105508",
-    text: "# to Level of all Fire Spell Skills",
-    aliases: ["level of all fire spell skills", "fire spell skills"],
-  },
-  {
-    id: "explicit.stat_2254480358",
-    text: "# to Level of all Cold Spell Skills",
-    aliases: ["level of all cold spell skills", "cold spell skills"],
-  },
-  {
-    id: "explicit.stat_1545858329",
-    text: "# to Level of all Lightning Spell Skills",
-    aliases: ["level of all lightning spell skills", "lightning spell skills"],
-  },
-  {
-    id: "explicit.stat_4226189338",
-    text: "# to Level of all Chaos Spell Skills",
-    aliases: ["level of all chaos spell skills", "chaos spell skills"],
-  },
-  {
-    id: "explicit.stat_1600707273",
-    text: "# to Level of all Physical Spell Skills",
-    aliases: ["level of all physical spell skills", "physical spell skills"],
-  },
-  {
-    id: "explicit.stat_805298720",
-    text: "# to Level of all Curse Skills",
-    aliases: ["level of all curse skills", "curse skills"],
-  },
-  {
-    id: "explicit.stat_1992191903",
-    text: "# to Level of all Mark Skills",
-    aliases: ["level of all mark skills", "mark skills"],
-  },
-  {
-    id: "explicit.stat_239953100",
-    text: "# to Level of all Trap Skills",
-    aliases: ["level of all trap skills", "trap skills", "trap skill levels"],
-  },
-  {
-    id: "explicit.stat_2941585404",
-    text: "#% increased Trap Damage",
-    aliases: ["increased trap damage", "trap damage"],
-  },
-  {
-    id: "explicit.stat_4001105802",
-    text: "Skills which Throw Traps have +# Cooldown Use",
-    aliases: ["trap cooldown use", "trap cooldown"],
-  },
-  {
-    id: "explicit.stat_493812998",
-    text: "# to Level of all Skills with an Intelligence requirement",
-    aliases: ["level of intelligence skills", "int requirement skills"],
-  },
-  {
-    id: "explicit.stat_2339012908",
-    text: "# to Level of all Skills with a Strength requirement",
-    aliases: ["level of strength skills", "str requirement skills"],
-  },
-  {
-    id: "explicit.stat_146924886",
-    text: "# to Level of all Skills with a Dexterity requirement",
-    aliases: ["level of dexterity skills", "dex requirement skills"],
-  },
-
-  // --- Ailments & Bleeding ---
-  {
-    id: "explicit.stat_538241406",
-    text: "Damaging Ailments deal damage #% faster",
-    aliases: ["damaging ailments deal damage faster", "ailments deal damage faster", "ailments deal damage #% faster"],
-  },
-  {
-    id: "explicit.stat_3166958180",
-    text: "#% increased Magnitude of Bleeding you inflict",
-    aliases: ["#% increased magnitude of bleeding", "increased magnitude of bleeding", "magnitude of bleeding", "bleed magnitude", "bleeding magnitude"],
-  },
-  {
-    id: "explicit.stat_1381474422",
-    text: "#% increased Magnitude of Damaging Ailments you inflict",
-    aliases: ["#% increased magnitude of damaging ailments", "magnitude of damaging ailments"],
-  },
-  {
-    id: "explicit.stat_1303248024",
-    text: "#% increased Magnitude of Ailments you inflict",
-    aliases: ["#% increased magnitude of ailments", "magnitude of ailments"],
-  },
-  {
-    id: "explicit.stat_2487305362",
-    text: "#% increased Magnitude of Poison you inflict",
-    aliases: ["#% increased magnitude of poison", "magnitude of poison", "poison magnitude"],
-  },
-  {
-    id: "explicit.stat_2527686725",
-    text: "#% increased Magnitude of Shock you inflict",
-    aliases: ["#% increased magnitude of shock", "magnitude of shock", "shock magnitude"],
-  },
-  {
-    id: "explicit.stat_242637938",
-    text: "#% increased chance to inflict Bleeding",
-    aliases: ["chance to inflict bleeding", "bleed chance"],
-  },
-  {
-    id: "explicit.stat_2174054121",
-    text: "#% chance to inflict Bleeding on Hit",
-    aliases: ["bleeding on hit", "chance to bleed on hit"],
-  },
-  {
-    id: "explicit.stat_1459321413",
-    text: "#% increased Bleeding Duration",
-    aliases: ["bleeding duration", "bleed duration"],
-  },
-  {
-    id: "explicit.stat_1009412152",
-    text: "#% chance to Aggravate Bleeding on Hit",
-    aliases: ["aggravate bleeding on hit", "chance to aggravate bleeding"],
-  },
-  {
-    id: "explicit.stat_293638271",
-    text: "#% increased chance to Shock",
-    aliases: ["chance to shock", "shock chance"],
-  },
-  {
-    id: "explicit.stat_795138349",
-    text: "#% chance to Poison on Hit",
-    aliases: ["poison on hit", "chance to poison on hit"],
-  },
-  {
-    id: "explicit.stat_3481083201",
-    text: "#% increased chance to Poison",
-    aliases: ["chance to poison", "poison chance"],
-  },
-
-  // --- Leech / Regeneration / Recovery / Utility ---
-  {
-    id: "explicit.stat_2557965901",
-    text: "Leech #% of Physical Attack Damage as Life",
-    aliases: ["#% of physical attack damage leeched as life", "physical attack life leech", "life leech"],
-  },
-  {
-    id: "explicit.stat_707457662",
-    text: "Leech #% of Physical Attack Damage as Mana",
-    aliases: ["#% of physical attack damage leeched as mana", "physical attack mana leech", "mana leech"],
-  },
-  {
-    id: "explicit.stat_55876295",
-    text: "Leeches #% of Physical Damage as Life",
-    aliases: ["#% of physical damage leeched as life"],
-  },
-  {
-    id: "explicit.stat_669069897",
-    text: "Leeches #% of Physical Damage as Mana",
-    aliases: ["#% of physical damage leeched as mana"],
-  },
-  {
-    id: "explicit.stat_782941180",
-    text: "#% of Spell Damage Leeched as Life",
-    aliases: ["spell life leech"],
-  },
-  {
-    id: "explicit.stat_3325883026",
-    text: "# Life Regeneration per second",
-    aliases: ["regenerate # life per second", "life regeneration per second", "life regen", "flat life regen"],
-  },
-  {
-    id: "explicit.stat_44972811",
-    text: "#% increased Life Regeneration rate",
-    aliases: ["life regeneration rate", "increased life regen"],
-  },
-  {
-    id: "explicit.stat_836936635",
-    text: "Regenerate #% of maximum Life per second",
-    aliases: ["percent life regeneration", "% life regen"],
-  },
-  {
-    id: "explicit.stat_789117908",
-    text: "#% increased Mana Regeneration Rate",
-    aliases: ["mana regeneration rate", "mana regen", "increased mana regen"],
-  },
-  {
-    id: "explicit.stat_3917489142",
-    text: "#% increased Rarity of Items found",
-    aliases: ["increased rarity of items found", "item rarity", "rarity", "iir"],
-  },
-  {
-    id: "explicit.stat_803737631",
-    localId: "explicit.stat_691932474",
-    localScope: "weapon",
-    text: "# to Accuracy Rating",
-    aliases: ["accuracy rating", "accuracy"],
-  },
-  {
-    id: "explicit.stat_624954515",
-    text: "#% increased Accuracy Rating",
-    aliases: ["increased accuracy rating", "increased accuracy"],
-  },
-  {
-    id: "explicit.stat_1004011302",
-    text: "#% increased Cooldown Recovery Rate",
-    aliases: ["cooldown recovery rate", "cdr"],
-  },
-  {
-    id: "explicit.stat_3377888098",
-    text: "#% increased Skill Effect Duration",
-    aliases: ["skill effect duration"],
-  },
-  {
-    id: "explicit.stat_280731498",
-    text: "#% increased Area of Effect",
-    aliases: ["area of effect", "aoe"],
-  },
-  {
-    id: "explicit.stat_3759663284",
-    text: "#% increased Projectile Speed",
-    aliases: ["projectile speed"],
-  },
-  {
-    // Trade2 text omits the "+" that in-game Ctrl+C text shows (e.g. "+29%"); foldStatText strips it.
-    id: "explicit.stat_2463230181",
-    text: "Bow Attacks have #% Surpassing chance to fire an additional Projectile",
-    aliases: [
-      "bow attacks have # surpassing chance to fire an additional projectile",
-      "surpassing chance to fire an additional projectile",
-      "surpassing chance additional projectile",
-    ],
-  },
-  {
-    id: "explicit.stat_3885405204",
-    text: "Bow Attacks fire # additional Arrows",
-    aliases: ["additional arrow", "additional arrows", "bow attacks fire an additional arrow"],
-  },
-  {
-    id: "explicit.stat_2023107756",
-    text: "Recover #% of maximum Life on Kill",
-    aliases: ["life on kill", "% life on kill"],
-  },
-  {
-    id: "explicit.stat_1030153674",
-    jewelId: "explicit.stat_1604736568",
-    text: "Recover #% of maximum Mana on Kill",
-    aliases: ["mana on kill", "% mana on kill"],
-  },
-  {
-    id: "explicit.stat_1604736568",
-    text: "Recover #% of maximum Mana on Kill (Jewel)",
-    aliases: ["mana on kill (jewel)", "recover #% of maximum mana on kill (jewel)"],
-  },
-  {
-    id: "explicit.stat_3695891184",
-    text: "Gain # Life per enemy killed",
-    aliases: ["flat life on kill", "life per enemy killed"],
-  },
-  {
-    id: "explicit.stat_1368271171",
-    text: "Gain # Mana per enemy killed",
-    aliases: ["flat mana on kill", "mana per enemy killed"],
-  },
-  {
-    id: "explicit.stat_2797971005",
-    text: "Gain # Life per Enemy Hit with Attacks",
-    aliases: ["life on hit", "life per enemy hit"],
-  },
-  {
-    id: "explicit.stat_820939409",
-    text: "Gain # Mana per Enemy Hit with Attacks",
-    aliases: ["mana on hit", "mana per enemy hit"],
-  },
-  {
-    id: "explicit.stat_2582079000",
-    beltImplicitId: "implicit.stat_1416292992",
-    text: "Has # Charm Slot",
-    aliases: [
-      "has # charm slot",
-      "has # charm slots",
-      "# charm slot",
-      "# charm slots",
-      "charm slot",
-      "charm slots",
-      "+# charm slot",
-      "+# charm slots",
-    ],
-  },
-  {
-    id: "explicit.stat_554899692",
-    text: "# Charm Slot (Global)",
-    aliases: ["charm slot global", "+# charm slot global", "global charm slot"],
-  },
-  {
-    id: "explicit.stat_2039822488",
-    text: "#% to Maximum Quality",
-    aliases: ["+#% to maximum quality", "maximum quality", "max quality"],
-  },
-  {
-    id: "explicit.stat_731781020",
-    text: "Flasks gain # charges per Second",
-    aliases: ["flask charges per second", "flasks gain charges per second", "flask charges/sec"],
-  },
-  {
-    id: "explicit.stat_1102738251",
-    text: "Life Flasks gain # charges per Second",
-    aliases: ["life flask charges per second"],
-  },
-  {
-    id: "explicit.stat_2200293569",
-    text: "Mana Flasks gain # charges per Second",
-    aliases: ["mana flask charges per second"],
-  },
-  {
-    id: "explicit.stat_1836676211",
-    text: "#% increased Flask Charges gained",
-    aliases: ["flask charges gained", "increased flask charges gained"],
-  },
-  {
-    id: "explicit.stat_2653955271",
-    text: "Damage Penetrates #% Fire Resistance",
-    aliases: ["fire resistance penetration", "fire penetration", "penetrates fire resistance"],
-  },
-  {
-    id: "explicit.stat_3417711605",
-    text: "Damage Penetrates #% Cold Resistance",
-    aliases: ["cold resistance penetration", "cold penetration", "penetrates cold resistance"],
-  },
-  {
-    id: "explicit.stat_818778753",
-    text: "Damage Penetrates #% Lightning Resistance",
-    aliases: ["lightning resistance penetration", "lightning penetration", "penetrates lightning resistance"],
-  },
-  {
-    id: "explicit.stat_2101383955",
-    text: "Damage Penetrates #% Elemental Resistances",
-    aliases: ["elemental resistance penetration", "elemental penetration", "penetrates elemental resistances"],
-  },
-  {
-    id: "explicit.stat_644456512",
-    text: "#% reduced Flask Charges used",
-    aliases: ["reduced flask charges used", "flask charges used"],
-  },
-  {
-    id: "explicit.stat_3791899485",
-    text: "#% increased Ignite Magnitude",
-    aliases: ["ignite magnitude", "magnitude of ignite"],
-  },
-  {
-    id: "explicit.stat_2954116742|55193",
-    text: "Allocates Subterfuge Mask",
-    aliases: ["subterfuge mask", "allocates subterfuge mask"],
-  },
-  {
-    id: "explicit.stat_239367161",
-    text: "#% increased Stun Buildup",
-    aliases: ["stun buildup"],
-  },
-  {
-    id: "explicit.stat_791928121",
-    text: "Causes #% increased Stun Buildup",
-    aliases: ["causes increased stun buildup"],
-  },
-  {
-    id: "explicit.stat_1876670776",
-    text: "Sand Disks have #% increased Area of Effect",
-    aliases: [
-      "sand disks area of effect",
-      "sand disk area of effect",
-      "sand disks increased area of effect",
-    ],
-  },
-  {
-    id: "explicit.stat_473429811",
-    text: "#% increased Freeze Buildup",
-    aliases: ["freeze buildup"],
-  },
-  // --- Conquerors 1.0 Runes & Prefix/Suffix Slot Modifiers ---
-  {
-    id: "rune.stat_1963398329",
-    text: "Can have # additional Crafted Modifier",
-    aliases: ["astrid's creativity", "can have 1 additional crafted modifier", "additional crafted modifier"],
-  },
-  {
-    id: "rune.stat_718638445",
-    text: "# Suffix Modifier allowed",
-    aliases: ["serle's triumph", "rune +1 suffix modifier allowed"],
-  },
-  {
-    id: "fractured.stat_718638445",
-    text: "# Suffix Modifier allowed",
-    aliases: ["fractured suffix modifier allowed", "fractured +1 suffix modifier allowed"],
-  },
-  {
-    id: "fractured.stat_3182714256",
-    text: "# Prefix Modifier allowed",
-    aliases: ["fractured prefix modifier allowed", "fractured +1 prefix modifier allowed"],
-  },
-
-  // --- Minion & Presence ---
-  {
-    id: "explicit.stat_1589917703",
-    text: "Minions deal #% increased Damage",
-    aliases: ["minion damage", "minions deal increased damage"],
-  },
-  {
-    id: "explicit.stat_770672621",
-    text: "Minions have #% increased maximum Life",
-    aliases: ["minion life", "minions have increased maximum life"],
-  },
-  {
-    id: "explicit.stat_3091578504",
-    text: "Minions have #% increased Attack and Cast Speed",
-    aliases: ["minion attack and cast speed", "minion speed"],
-  },
-  {
-    id: "explicit.stat_1423639565",
-    text: "Minions have #% to all Elemental Resistances",
-    aliases: ["minion resistances", "minion elemental resistances"],
-  },
-  {
-    id: "explicit.stat_1798257884",
-    text: "Allies in your Presence deal #% increased Damage",
-    aliases: ["allies in your presence deal increased damage"],
-  },
-  {
-    id: "explicit.stat_1998951374",
-    text: "Allies in your Presence have #% increased Attack Speed",
-    aliases: ["allies in your presence have increased attack speed"],
-  },
-  {
-    id: "explicit.stat_289128254",
-    text: "Allies in your Presence have #% increased Cast Speed",
-    aliases: ["allies in your presence have increased cast speed"],
-  },
-  {
-    id: "explicit.stat_2968503605",
-    text: "#% increased Flammability Magnitude",
-    aliases: ["flammability magnitude", "increased flammability magnitude"],
-  },
-  {
-    id: "explicit.stat_1389754388",
-    text: "#% increased Charm Effect Duration",
-    aliases: ["charm effect duration", "increased charm effect duration"],
-  },
-  {
-    id: "explicit.stat_2112395885",
-    text: "#% increased amount of Life Leeched",
-    aliases: ["increased amount of life leeched", "life leeched amount"],
-  },
-  {
-    id: "explicit.stat_2222186378",
-    text: "#% increased Mana Recovery from Flasks",
-    aliases: ["mana recovery from flasks", "increased mana recovery from flasks"],
-  },
-  {
-    id: "explicit.stat_3067892458",
-    text: "Triggered Spells deal #% increased Spell Damage",
-    aliases: ["triggered spell damage", "triggered spells deal increased spell damage"],
-  },
-  {
-    id: "explicit.stat_21071013",
-    text: "Herald Skills deal #% increased Damage",
-    aliases: ["herald damage", "herald skills deal increased damage"],
-  },
-  {
-    id: "explicit.stat_2590797182",
-    text: "#% increased Movement Speed Penalty from using Skills while moving",
-    aliases: [
-      "#% reduced movement speed penalty from using skills while moving",
-      "reduced movement speed penalty from using skills while moving",
-      "movement speed penalty from using skills while moving",
-      "increased movement speed penalty",
-      "reduced movement speed penalty",
-    ],
-  },
-  {
-    id: "explicit.stat_1967051901",
-    text: "Loads an additional bolt",
-    aliases: ["loads # additional bolts", "loads additional bolt", "loads additional bolts"],
-  },
-  {
-    id: "explicit.stat_2250681686",
-    text: "Grenade Skills have +# Cooldown Use",
-    aliases: ["grenade skills have +# cooldown uses", "grenade skills have cooldown use"],
-  },
-  {
-    id: "explicit.stat_915769802",
-    text: "# to Stun Threshold",
-    aliases: ["+# to Stun Threshold", "flat stun threshold"],
-  },
-  {
-    id: "explicit.stat_3362812763",
-    text: "#% of Armour also applies to Elemental Damage",
-    aliases: ["+#% of Armour also applies to Elemental Damage", "armour applies to elemental damage"],
-  },
-  {
-    id: "explicit.stat_1058934731",
-    text: "Temporary Minion Skills have # to Limit of Minions summoned",
-    aliases: ["Temporary Minion Skills have +# to Limit of Minions summoned", "temporary minion limit"],
-  },
-
-  // --- Waystone Hazards & Endgame Tablets (PoE2 1.0) ---
-  {
-    id: "explicit.stat_1629357380",
-    text: "Players are periodically Cursed with Temporal Chains",
-    aliases: ["temporal chains", "temp chains"],
-  },
-  {
-    id: "explicit.stat_2029171424",
-    text: "Players are periodically Cursed with Enfeeble",
-    aliases: ["enfeeble"],
-  },
-  {
-    id: "explicit.stat_1994551050",
-    text: "Monsters have #% increased Ailment Threshold",
-    aliases: ["monster ailment threshold", "ailment threshold"],
-  },
-  {
-    id: "explicit.stat_2722831300",
-    text: "Abysses in Map have #% increased chance to lead to an Abyssal Depths",
-    aliases: ["abyssal depths", "increased abyssal depths"],
-  },
-  {
-    id: "explicit.stat_1276056105",
-    text: "#% increased Gold found in Map (Gold Piles)",
-    aliases: [
-      "#% increased Gold found in Map",
-      "#% increased Gold found in this Area (Gold Piles)",
-      "gold found in map",
-      "increased gold found in map",
-    ],
-  },
-  {
-    id: "explicit.stat_3675300253",
-    text: "Strikes deal Splash Damage",
-    aliases: ["strikes deal splash", "splash damage"],
-  },
-  {
-    id: "explicit.stat_2081918629",
-    text: "#% increased effect of Socketed Augment Items",
-    aliases: ["increased effect of socketed augment items", "effect of socketed augment items"],
-  },
-  {
-    id: "explicit.stat_2044810874",
-    text: "This item gains bonuses from Socketed Items as though it was a Shield",
-  },
-  {
-    id: "explicit.stat_1458343515",
-    text: "This item gains bonuses from Socketed Items as though it was a Helmet",
-  },
-  {
-    id: "explicit.stat_1087787187",
-    text: "This item gains bonuses from Socketed Items as though it was a Body Armour",
-  },
-  {
-    id: "explicit.stat_1856590738",
-    text: "This item gains bonuses from Socketed Items as though it was Gloves",
-  },
-  {
-    id: "explicit.stat_2733960806",
-    text: "This item gains bonuses from Socketed Items as though it was Boots",
-  },
-  {
-    id: "explicit.stat_2709367754",
-    text: "Gain # Rage on Melee Hit",
-    aliases: ["rage on melee hit", "gain rage on melee hit"],
-  },
-  {
-    id: "explicit.stat_1594812856",
-    text: "#% increased Damage with Warcries",
-    aliases: ["increased damage with warcries", "damage with warcries", "warcry damage"],
-  },
-  {
-    id: "explicit.stat_3003542304",
-    text: "Projectiles have #% chance for an additional Projectile when Forking",
-    aliases: ["chance for an additional projectile when forking", "additional projectile when forking"],
-  },
-  {
-    id: "explicit.stat_2267564181",
-    text: "Require # additional enemies to be Surrounded",
-    aliases: ["require additional enemies to be surrounded"],
-    negatedAliases: ["require # fewer enemies to be surrounded", "fewer enemies to be surrounded"],
-  },
-
-  // --- Tablet & Map Stats (verified against /api/trade2/data/stats) ---
-  {
-    id: "explicit.stat_3793155082",
-    text: "Map has #% increased number of Rare Monsters",
-    aliases: ["increased number of rare monsters", "number of rare monsters"],
-  },
-  {
-    id: "explicit.stat_3836551197",
-    text: "#% increased Stack size of Simulacrum Splinters found in Map",
-    aliases: [
-      "#% increased Stack size of Simulacrum Splinters found in Area",
-      "increased stack size of simulacrum splinters",
-      "simulacrum splinter stack size",
-    ],
-  },
-  {
-    id: "pseudo.pseudo_number_of_uses_remaining",
-    text: "# uses remaining (Tablets)",
-    aliases: ["uses remaining", "remaining uses", "number of uses remaining", "tablet uses remaining"],
-  },
+const TRADE2_STAT_VARIANT_OVERRIDES: readonly Trade2StatVariantOverride[] = [
+  { id: "pseudo.pseudo_count_resistances", text: "# Resistances" },
+  { id: "pseudo.pseudo_count_elemental_resistances", text: "# Elemental Resistances" },
+  { id: "pseudo.pseudo_increased_movement_speed", text: "#% total increased Movement Speed" },
+  { id: "explicit.stat_1310194496", localId: "explicit.stat_1509134228", localScope: "weapon", text: "#% increased Physical Damage" },
+  { id: "explicit.stat_681332047", localId: "explicit.stat_210067635", localScope: "weapon" },
+  { id: "explicit.stat_2250533757", sanctumId: "sanctum.stat_1416455556" },
+  { id: "explicit.stat_587431675", localId: "explicit.stat_2375316951", localScope: "weapon" },
+  { id: "explicit.stat_3489782002", localId: "explicit.stat_4052037485", localScope: "armour" },
+  { id: "explicit.stat_2482852589", localId: "explicit.stat_4015621042", localScope: "armour", text: "#% increased Energy Shield" },
+  { id: "explicit.stat_1416406066", localId: "explicit.stat_3984865854", localScope: "sceptre" },
+  { id: "explicit.stat_809229260", localId: "explicit.stat_3484657501", localScope: "armour" },
+  { id: "explicit.stat_2866361420", localId: "explicit.stat_1062208444", localScope: "armour" },
+  { id: "explicit.stat_2144192055", localId: "explicit.stat_53045048", localScope: "armour" },
+  { id: "explicit.stat_2106365538", localId: "explicit.stat_124859000", localScope: "armour" },
+  { id: "explicit.stat_4147897060", localId: "explicit.stat_2481353198", localScope: "shield" },
+  { id: "enchant.stat_1671376347", text: "#% to Lightning Resistance (enchant)" },
+  { id: "enchant.stat_2923486259", text: "#% to Chaos Resistance (enchant)" },
+  { id: "enchant.stat_4220027924", text: "#% to Cold Resistance (enchant)" },
+  { id: "enchant.stat_3372524247", text: "#% to Fire Resistance (enchant)" },
+  { id: "explicit.stat_2174054121", text: "#% chance to inflict Bleeding on Hit" },
+  { id: "explicit.stat_803737631", localId: "explicit.stat_691932474", localScope: "weapon" },
+  { id: "explicit.stat_1030153674", jewelId: "explicit.stat_1604736568" },
+  { id: "explicit.stat_2582079000", beltImplicitId: "implicit.stat_1416292992" },
+  { id: "explicit.stat_2722831300", text: "Abysses in Map have #% increased chance to lead to an Abyssal Depths" },
+  { id: "explicit.stat_2267564181", negatedAliases: ["require # fewer enemies to be surrounded","fewer enemies to be surrounded"] },
 ];
+
+/**
+ * Player-slang aliases mapped to canonical Trade2 stat IDs.
+ * Official stat IDs and exact labels across all 10 domains are loaded lazily from
+ * `data/trade2-stats-1.0.json.gz`; tuple element 3 marks global-only aliases when
+ * a stat ID also has a local/global variant override above.
+ */
+const TRADE2_STAT_ALIASES: ReadonlyArray<readonly [id: string, aliases: readonly string[], globalOnly?: true]> = [
+  ["pseudo.pseudo_total_elemental_resistance", ["total elemental resistance","total elemental resistances","total ele res","ele res total"]],
+  ["pseudo.pseudo_total_resistance", ["total resistance","total resistances","total res"]],
+  ["pseudo.pseudo_total_fire_resistance", ["total fire resistance","total fire res"]],
+  ["pseudo.pseudo_total_cold_resistance", ["total cold resistance","total cold res"]],
+  ["pseudo.pseudo_total_lightning_resistance", ["total lightning resistance","total lightning res"]],
+  ["pseudo.pseudo_total_chaos_resistance", ["total chaos resistance","total chaos res"]],
+  ["pseudo.pseudo_total_all_elemental_resistances", ["total all elemental resistances","total all res"]],
+  ["pseudo.pseudo_total_life", ["total maximum life","total life"]],
+  ["pseudo.pseudo_total_mana", ["total maximum mana","total mana"]],
+  ["pseudo.pseudo_total_energy_shield", ["total maximum energy shield","total energy shield","total es"]],
+  ["pseudo.pseudo_increased_energy_shield", ["total increased maximum energy shield","total increased es"]],
+  ["pseudo.pseudo_total_strength", ["total strength"]],
+  ["pseudo.pseudo_total_dexterity", ["total dexterity"]],
+  ["pseudo.pseudo_total_intelligence", ["total intelligence"]],
+  ["pseudo.pseudo_total_all_attributes", ["total all attributes"]],
+  ["pseudo.pseudo_total_attributes", ["total attributes"]],
+  ["pseudo.pseudo_number_of_empty_prefix_mods", ["empty prefix","empty prefixes","open prefix","open prefixes","empty prefix modifier","empty prefix modifiers","open prefix slot","open prefix slots","empty prefix slot","empty prefix slots"]],
+  ["pseudo.pseudo_number_of_empty_suffix_mods", ["empty suffix","empty suffixes","open suffix","open suffixes","empty suffix modifier","empty suffix modifiers","open suffix slot","open suffix slots","empty suffix slot","empty suffix slots"]],
+  ["pseudo.pseudo_number_of_empty_affix_mods", ["empty modifier","empty modifiers","open affix","open affixes","open affix slot","open affix slots","empty affix","empty affixes","empty affix slot","empty affix slots"]],
+  ["pseudo.pseudo_number_of_prefix_mods", ["prefix mods","prefix modifiers","number of prefix modifiers"]],
+  ["pseudo.pseudo_number_of_suffix_mods", ["suffix mods","suffix modifiers","number of suffix modifiers"]],
+  ["pseudo.pseudo_number_of_affix_mods", ["affix mods","affix modifiers","number of modifiers"]],
+  ["pseudo.pseudo_number_of_fractured_mods", ["fractured mods","fractured modifiers","number of fractured modifiers"]],
+  ["pseudo.pseudo_number_of_desecrated_mods", ["desecrated mods","desecrated modifiers","number of desecrated modifiers"]],
+  ["pseudo.pseudo_number_of_desecrated_prefix_mods", ["desecrated prefix mods","desecrated prefix modifiers"]],
+  ["pseudo.pseudo_number_of_desecrated_suffix_mods", ["desecrated suffix mods","desecrated suffix modifiers"]],
+  ["pseudo.pseudo_number_of_unrevealed_mods", ["unrevealed mods","unrevealed modifiers","number of unrevealed modifiers"]],
+  ["pseudo.pseudo_number_of_unrevealed_prefix_mods", ["unrevealed prefix mods","unrevealed prefix modifiers"]],
+  ["pseudo.pseudo_number_of_unrevealed_suffix_mods", ["unrevealed suffix mods","unrevealed suffix modifiers"]],
+  ["pseudo.pseudo_number_of_crafted_mods", ["crafted mods","crafted modifiers","number of crafted modifiers"]],
+  ["pseudo.pseudo_count_resistances", ["count resistances","number of resistances"], true],
+  ["pseudo.pseudo_count_elemental_resistances", ["count elemental resistances","number of elemental resistances"], true],
+  ["pseudo.pseudo_increased_movement_speed", ["total increased movement speed","total movement speed"], true],
+  ["explicit.stat_3032590688", ["flat physical damage to attacks","flat phys to attacks","added physical damage to attacks"]],
+  ["explicit.stat_1573130764", ["flat fire damage to attacks","added fire damage to attacks"]],
+  ["explicit.stat_4067062424", ["flat cold damage to attacks","added cold damage to attacks"]],
+  ["explicit.stat_1754445556", ["flat lightning damage to attacks","added lightning damage to attacks"]],
+  ["explicit.stat_674553446", ["flat chaos damage to attacks","added chaos damage to attacks"]],
+  ["explicit.stat_1940865751", ["flat physical damage","added physical damage"]],
+  ["explicit.stat_709508406", ["flat fire damage","added fire damage"]],
+  ["explicit.stat_1037193709", ["flat cold damage","added cold damage"]],
+  ["explicit.stat_3336890334", ["flat lightning damage","added lightning damage"]],
+  ["explicit.stat_2223678961", ["flat chaos damage","added chaos damage"]],
+  ["explicit.stat_1310194496", ["increased physical damage","physical damage"]],
+  ["explicit.stat_1310194496", ["increased global physical damage","global physical damage"], true],
+  ["explicit.stat_387439868", ["elemental damage with attacks","increased elemental damage with attack skills","wed"]],
+  ["explicit.stat_2886964002", ["more spell damage"]],
+  ["explicit.stat_1727490735", ["more spell fire damage"]],
+  ["explicit.stat_1545988421", ["more spell cold damage"]],
+  ["explicit.stat_3353271318", ["more spell physical damage"]],
+  ["explicit.stat_2974417149", ["increased spell damage","spell damage"]],
+  ["explicit.stat_3962278098", ["increased fire damage","fire damage"]],
+  ["explicit.stat_3291658075", ["increased cold damage","cold damage"]],
+  ["explicit.stat_2231156303", ["increased lightning damage","lightning damage"]],
+  ["explicit.stat_736967255", ["increased chaos damage","chaos damage"]],
+  ["explicit.stat_3141070085", ["increased elemental damage","elemental damage"]],
+  ["explicit.stat_1839076647", ["increased projectile damage","projectile damage"]],
+  ["explicit.stat_1002362373", ["increased melee damage","melee damage"]],
+  ["explicit.stat_2843214518", ["increased attack damage","attack damage"]],
+  ["explicit.stat_4188894176", ["damage with bows"]],
+  ["explicit.stat_1241625305", ["damage with bow skills"]],
+  ["explicit.stat_427684353", ["damage with crossbows"]],
+  ["explicit.stat_2696027455", ["damage with spears"]],
+  ["explicit.stat_1181419800", ["damage with maces"]],
+  ["explicit.stat_3015669065", ["extra fire damage","gain damage as extra fire"]],
+  ["explicit.stat_2505884597", ["extra cold damage","gain damage as extra cold"]],
+  ["explicit.stat_3278136794", ["extra lightning damage","gain damage as extra lightning"]],
+  ["explicit.stat_3398787959", ["extra chaos damage","gain damage as extra chaos"]],
+  ["explicit.stat_4019237939", ["extra physical damage","gain damage as extra physical"]],
+  ["explicit.stat_681332047", ["increased attack speed","attack speed"]],
+  ["explicit.stat_3759735052", ["attack speed with bows","increased attack speed with bows"]],
+  ["explicit.stat_1135928777", ["attack speed with crossbows","increased attack speed with crossbows"]],
+  ["explicit.stat_1165163804", ["attack speed with spears","increased attack speed with spears"]],
+  ["explicit.stat_3283482523", ["attack speed with quarterstaves","increased attack speed with quarterstaves"]],
+  ["explicit.stat_970213192", ["skill speed","increased skill speed"]],
+  ["explicit.stat_1207554355", ["arrow speed","increased arrow speed"]],
+  ["explicit.stat_3192728503", ["crossbow reload speed","reload speed","increased reload speed"]],
+  ["explicit.stat_2891184298", ["increased cast speed","cast speed"]],
+  ["explicit.stat_2250533757", ["increased movement speed","movement speed","move speed","players have #% increased movement speed","players have increased movement speed"]],
+  ["explicit.stat_587431675", ["increased critical hit chance","critical hit chance","crit chance","increased critical strike chance","local critical hit chance","local crit chance","local increased critical hit chance","weapon critical hit chance","weapon crit chance","global critical hit chance","global crit chance"]],
+  ["explicit.stat_737908626", ["spell crit chance","critical hit chance for spells","increased critical strike chance for spells"]],
+  ["explicit.stat_2194114101", ["attack crit chance","critical hit chance for attacks"]],
+  ["explicit.stat_518292764", ["flat critical hit chance","base critical hit chance","legacy weapon critical hit chance","legacy crit chance"]],
+  ["explicit.stat_3556824919", ["critical damage bonus","crit damage","crit damage bonus","critical strike multiplier","crit multi"]],
+  ["explicit.stat_274716455", ["spell crit damage","critical spell damage bonus"]],
+  ["explicit.stat_3714003708", ["attack crit damage","critical damage bonus for attacks"]],
+  ["explicit.stat_3299347043", ["maximum life","max life","life","flat life"]],
+  ["explicit.stat_983749596", ["increased maximum life","percent life","% maximum life"]],
+  ["explicit.stat_1050105434", ["maximum mana","max mana","mana"]],
+  ["explicit.stat_2748665614", ["increased maximum mana","% maximum mana"]],
+  ["explicit.stat_3489782002", ["maximum energy shield","max energy shield","flat energy shield","flat es"]],
+  ["explicit.stat_2482852589", ["increased energy shield","energy shield"]],
+  ["explicit.stat_2482852589", ["increased maximum energy shield","% maximum energy shield"], true],
+  ["explicit.stat_3981240776", ["spirit","flat spirit","maximum spirit"]],
+  ["explicit.stat_1416406066", ["increased spirit"]],
+  ["explicit.stat_809229260", ["flat armour","flat armor","# to armor"]],
+  ["explicit.stat_2866361420", ["increased armour","increased armor","#% increased armor","armour","armor"]],
+  ["explicit.stat_2144192055", ["flat evasion","flat evasion rating","# to evasion"]],
+  ["explicit.stat_2106365538", ["increased evasion rating","increased evasion","#% increased evasion","evasion"]],
+  ["explicit.stat_2451402625", ["increased armour and evasion","armour and evasion"]],
+  ["explicit.stat_3321629045", ["increased armour and energy shield","armour and energy shield"]],
+  ["explicit.stat_1999113824", ["increased evasion and energy shield","evasion and energy shield"]],
+  ["explicit.stat_3523867985", ["increased armour evasion and energy shield"]],
+  ["explicit.stat_4147897060", ["increased block chance","block chance","#% increased chance to block"]],
+  ["explicit.stat_1702195217", ["flat block chance","+#% chance to block"]],
+  ["explicit.stat_480796730", ["maximum block chance","max block chance"]],
+  ["explicit.stat_3040571529", ["#% increased deflection","increased deflection","deflection","deflection rating"]],
+  ["explicit.stat_3033371881", ["deflection % of evasion","deflection rating equal to % of evasion","deflection equal to evasion"]],
+  ["explicit.stat_3174700878", ["energy shield from equipped focus","es from equipped focus"]],
+  ["explicit.stat_53386210", ["spirit reservation efficiency","reservation efficiency of skills"]],
+  ["explicit.stat_474294393", ["reduced mana cost","mana cost of skills"]],
+  ["explicit.stat_1444556985", ["life recoup","damage taken recouped as life"]],
+  ["explicit.stat_472520716", ["mana recoup","damage taken recouped as mana"]],
+  ["explicit.stat_680068163", ["increased stun threshold","stun threshold"]],
+  ["explicit.stat_2339757871", ["energy shield recharge rate","es recharge rate"]],
+  ["explicit.stat_1782086450", ["faster start of energy shield recharge","faster es recharge"]],
+  ["explicit.stat_3372524247", ["fire resistance","fire res"]],
+  ["explicit.stat_4220027924", ["cold resistance","cold res"]],
+  ["explicit.stat_1671376347", ["lightning resistance","lightning res","light res"]],
+  ["explicit.stat_2923486259", ["chaos resistance","chaos res"]],
+  ["explicit.stat_1471804875", ["more spell damage while wielding a melee weapon","spell damage while wielding a melee weapon (more)"]],
+  ["explicit.stat_3191479793", ["offering skills have increased buff effect","offering buff effect"]],
+  ["explicit.stat_4097212302", ["maximum number of elemental infusions"]],
+  ["explicit.stat_2901986750", ["+# to all Elemental Resistances","to all elemental resistances","to all elemental resistance","all elemental resistances","all elemental resistance","all res","all ele res"]],
+  ["explicit.stat_3994876825", ["small passives lightning resistance","small passives lightning res"]],
+  ["explicit.stat_2884937919", ["small passives cold resistance","small passives cold res"]],
+  ["explicit.stat_2264240911", ["small passives chaos resistance","small passives chaos res"]],
+  ["enchant.stat_1671376347", ["enchant lightning resistance","enchant lightning res","corrupted lightning resistance","corrupted lightning res"], true],
+  ["enchant.stat_2923486259", ["enchant chaos resistance","enchant chaos res","corrupted chaos resistance","corrupted chaos res"], true],
+  ["enchant.stat_4220027924", ["enchant cold resistance","enchant cold res","corrupted cold resistance","corrupted cold res"], true],
+  ["enchant.stat_3372524247", ["enchant fire resistance","enchant fire res","corrupted fire resistance","corrupted fire res"], true],
+  ["explicit.stat_4095671657", ["maximum fire resistance","max fire res"]],
+  ["explicit.stat_3676141501", ["maximum cold resistance","max cold res"]],
+  ["explicit.stat_1011760251", ["maximum lightning resistance","max lightning res"]],
+  ["explicit.stat_1301765461", ["maximum chaos resistance","max chaos res"]],
+  ["explicit.stat_1978899297", ["all maximum elemental resistances","max all res"]],
+  ["explicit.stat_4080418644", ["strength","str"]],
+  ["explicit.stat_3261801346", ["dexterity","dex"]],
+  ["explicit.stat_328541901", ["intelligence","int"]],
+  ["explicit.stat_1379411836", ["all attributes"]],
+  ["explicit.stat_1202301673", ["level of all projectile skills","projectile skills","projectile skill levels"]],
+  ["explicit.stat_9187492", ["level of all melee skills","to level of all melee skills","melee skills","melee skill levels"]],
+  ["explicit.stat_2162097452", ["level of all minion skills","minion skills","minion skill levels"]],
+  ["explicit.stat_124131830", ["level of all spell skills","spell skills","spell skill levels"]],
+  ["explicit.stat_3035140377", ["level of all attack skills","to level of all attack skills","attack skills","attack skill levels"]],
+  ["explicit.stat_4283407333", ["level of all skills","all skills"]],
+  ["explicit.stat_599749213", ["level of all fire skills","fire skills"]],
+  ["explicit.stat_1078455967", ["level of all cold skills","cold skills"]],
+  ["explicit.stat_1147690586", ["level of all lightning skills","lightning skills"]],
+  ["explicit.stat_67169579", ["level of all chaos skills","chaos skills"]],
+  ["explicit.stat_2901213448", ["level of all elemental skills","elemental skills"]],
+  ["explicit.stat_591105508", ["level of all fire spell skills","fire spell skills"]],
+  ["explicit.stat_2254480358", ["level of all cold spell skills","cold spell skills"]],
+  ["explicit.stat_1545858329", ["level of all lightning spell skills","lightning spell skills"]],
+  ["explicit.stat_4226189338", ["level of all chaos spell skills","chaos spell skills"]],
+  ["explicit.stat_1600707273", ["level of all physical spell skills","physical spell skills"]],
+  ["explicit.stat_805298720", ["level of all curse skills","curse skills"]],
+  ["explicit.stat_1992191903", ["level of all mark skills","mark skills"]],
+  ["explicit.stat_239953100", ["level of all trap skills","trap skills","trap skill levels"]],
+  ["explicit.stat_2941585404", ["increased trap damage","trap damage"]],
+  ["explicit.stat_4001105802", ["trap cooldown use","trap cooldown"]],
+  ["explicit.stat_493812998", ["level of intelligence skills","int requirement skills"]],
+  ["explicit.stat_2339012908", ["level of strength skills","str requirement skills"]],
+  ["explicit.stat_146924886", ["level of dexterity skills","dex requirement skills"]],
+  ["explicit.stat_538241406", ["damaging ailments deal damage faster","ailments deal damage faster","ailments deal damage #% faster"]],
+  ["explicit.stat_3166958180", ["#% increased magnitude of bleeding","increased magnitude of bleeding","magnitude of bleeding","bleed magnitude","bleeding magnitude"]],
+  ["explicit.stat_1381474422", ["#% increased magnitude of damaging ailments","magnitude of damaging ailments"]],
+  ["explicit.stat_1303248024", ["#% increased magnitude of ailments","magnitude of ailments"]],
+  ["explicit.stat_2487305362", ["#% increased magnitude of poison","magnitude of poison","poison magnitude"]],
+  ["explicit.stat_2527686725", ["#% increased magnitude of shock","magnitude of shock","shock magnitude"]],
+  ["explicit.stat_242637938", ["chance to inflict bleeding","bleed chance"]],
+  ["explicit.stat_2174054121", ["bleeding on hit","chance to bleed on hit"], true],
+  ["explicit.stat_1459321413", ["bleeding duration","bleed duration"]],
+  ["explicit.stat_1009412152", ["aggravate bleeding on hit","chance to aggravate bleeding"]],
+  ["explicit.stat_293638271", ["chance to shock","shock chance"]],
+  ["explicit.stat_795138349", ["poison on hit","chance to poison on hit"]],
+  ["explicit.stat_3481083201", ["chance to poison","poison chance"]],
+  ["explicit.stat_2557965901", ["#% of physical attack damage leeched as life","physical attack life leech","life leech"]],
+  ["explicit.stat_707457662", ["#% of physical attack damage leeched as mana","physical attack mana leech","mana leech"]],
+  ["explicit.stat_55876295", ["#% of physical damage leeched as life"]],
+  ["explicit.stat_669069897", ["#% of physical damage leeched as mana"]],
+  ["explicit.stat_782941180", ["spell life leech"]],
+  ["explicit.stat_3325883026", ["regenerate # life per second","life regeneration per second","life regen","flat life regen"]],
+  ["explicit.stat_44972811", ["life regeneration rate","increased life regen"]],
+  ["explicit.stat_836936635", ["percent life regeneration","% life regen"]],
+  ["explicit.stat_789117908", ["mana regeneration rate","mana regen","increased mana regen"]],
+  ["explicit.stat_3917489142", ["increased rarity of items found","item rarity","rarity","iir"]],
+  ["explicit.stat_803737631", ["accuracy rating","accuracy"]],
+  ["explicit.stat_624954515", ["increased accuracy rating","increased accuracy"]],
+  ["explicit.stat_1004011302", ["cooldown recovery rate","cdr"]],
+  ["explicit.stat_3377888098", ["skill effect duration"]],
+  ["explicit.stat_280731498", ["area of effect","aoe"]],
+  ["explicit.stat_3759663284", ["projectile speed"]],
+  ["explicit.stat_2463230181", ["bow attacks have # surpassing chance to fire an additional projectile","surpassing chance to fire an additional projectile","surpassing chance additional projectile"]],
+  ["explicit.stat_3885405204", ["additional arrow","additional arrows","bow attacks fire an additional arrow"]],
+  ["explicit.stat_2023107756", ["life on kill","% life on kill"]],
+  ["explicit.stat_1030153674", ["mana on kill","% mana on kill"]],
+  ["explicit.stat_1604736568", ["mana on kill (jewel)"]],
+  ["explicit.stat_3695891184", ["flat life on kill","life per enemy killed"]],
+  ["explicit.stat_1368271171", ["flat mana on kill","mana per enemy killed"]],
+  ["explicit.stat_2797971005", ["life on hit","life per enemy hit"]],
+  ["explicit.stat_820939409", ["mana on hit","mana per enemy hit"]],
+  ["explicit.stat_2582079000", ["has # charm slot","has # charm slots","# charm slot","# charm slots","charm slot","charm slots"]],
+  ["explicit.stat_554899692", ["charm slot global","+# charm slot global","global charm slot"]],
+  ["explicit.stat_2039822488", ["maximum quality","max quality"]],
+  ["explicit.stat_731781020", ["flask charges per second","flasks gain charges per second","flask charges/sec"]],
+  ["explicit.stat_1102738251", ["life flask charges per second"]],
+  ["explicit.stat_2200293569", ["mana flask charges per second"]],
+  ["explicit.stat_1836676211", ["flask charges gained","increased flask charges gained"]],
+  ["explicit.stat_2653955271", ["fire resistance penetration","fire penetration","penetrates fire resistance"]],
+  ["explicit.stat_3417711605", ["cold resistance penetration","cold penetration","penetrates cold resistance"]],
+  ["explicit.stat_818778753", ["lightning resistance penetration","lightning penetration","penetrates lightning resistance"]],
+  ["explicit.stat_2101383955", ["elemental resistance penetration","elemental penetration","penetrates elemental resistances"]],
+  ["explicit.stat_644456512", ["reduced flask charges used","flask charges used"]],
+  ["explicit.stat_3791899485", ["ignite magnitude","magnitude of ignite"]],
+  ["explicit.stat_2954116742|55193", ["subterfuge mask","allocates subterfuge mask"]],
+  ["explicit.stat_239367161", ["stun buildup"]],
+  ["explicit.stat_791928121", ["causes increased stun buildup"]],
+  ["explicit.stat_1876670776", ["sand disks area of effect","sand disk area of effect","sand disks increased area of effect"]],
+  ["explicit.stat_473429811", ["freeze buildup"]],
+  ["rune.stat_1963398329", ["astrid's creativity","additional crafted modifier"]],
+  ["rune.stat_718638445", ["serle's triumph","rune +1 suffix modifier allowed"]],
+  ["fractured.stat_718638445", ["fractured suffix modifier allowed","fractured +1 suffix modifier allowed"]],
+  ["fractured.stat_3182714256", ["fractured prefix modifier allowed","fractured +1 prefix modifier allowed"]],
+  ["explicit.stat_1589917703", ["minion damage","minions deal increased damage"]],
+  ["explicit.stat_770672621", ["minion life","minions have increased maximum life"]],
+  ["explicit.stat_3091578504", ["minion attack and cast speed","minion speed"]],
+  ["explicit.stat_1423639565", ["minion resistances","minion elemental resistances"]],
+  ["explicit.stat_1798257884", ["allies in your presence deal increased damage"]],
+  ["explicit.stat_1998951374", ["allies in your presence have increased attack speed"]],
+  ["explicit.stat_289128254", ["allies in your presence have increased cast speed"]],
+  ["explicit.stat_2968503605", ["flammability magnitude","increased flammability magnitude"]],
+  ["explicit.stat_1389754388", ["charm effect duration","increased charm effect duration"]],
+  ["explicit.stat_2112395885", ["increased amount of life leeched","life leeched amount"]],
+  ["explicit.stat_2222186378", ["mana recovery from flasks","increased mana recovery from flasks"]],
+  ["explicit.stat_3067892458", ["triggered spell damage","triggered spells deal increased spell damage"]],
+  ["explicit.stat_21071013", ["herald damage","herald skills deal increased damage"]],
+  ["explicit.stat_2590797182", ["#% reduced movement speed penalty from using skills while moving","reduced movement speed penalty from using skills while moving","movement speed penalty from using skills while moving","increased movement speed penalty","reduced movement speed penalty"]],
+  ["explicit.stat_1967051901", ["loads # additional bolts","loads additional bolt","loads additional bolts"]],
+  ["explicit.stat_2250681686", ["grenade skills have +# cooldown uses","grenade skills have cooldown use"]],
+  ["explicit.stat_915769802", ["flat stun threshold"]],
+  ["explicit.stat_3362812763", ["armour applies to elemental damage"]],
+  ["explicit.stat_1058934731", ["temporary minion limit"]],
+  ["explicit.stat_1629357380", ["temporal chains","temp chains"]],
+  ["explicit.stat_2029171424", ["enfeeble"]],
+  ["explicit.stat_1994551050", ["monster ailment threshold","ailment threshold"]],
+  ["explicit.stat_2722831300", ["abyssal depths","increased abyssal depths"]],
+  ["explicit.stat_1276056105", ["#% increased Gold found in Map","gold found in map","increased gold found in map"]],
+  ["explicit.stat_3675300253", ["strikes deal splash","splash damage"]],
+  ["explicit.stat_2081918629", ["increased effect of socketed augment items","effect of socketed augment items"]],
+  ["explicit.stat_2709367754", ["rage on melee hit","gain rage on melee hit"]],
+  ["explicit.stat_1594812856", ["increased damage with warcries","damage with warcries","warcry damage"]],
+  ["explicit.stat_3003542304", ["chance for an additional projectile when forking","additional projectile when forking"]],
+  ["explicit.stat_2267564181", ["require additional enemies to be surrounded"]],
+  ["explicit.stat_3793155082", ["increased number of rare monsters","number of rare monsters"]],
+  ["explicit.stat_3836551197", ["increased stack size of simulacrum splinters","simulacrum splinter stack size"]],
+  ["pseudo.pseudo_number_of_uses_remaining", ["uses remaining","remaining uses","number of uses remaining","tablet uses remaining"]],
+];
+
+/** Backwards-compatible view of the curated override/alias entries. */
+export const POE2_TRADE2_STAT_ENTRIES: readonly Trade2StatDictionaryEntry[] = (() => {
+  const byId = new Map<string, Trade2StatDictionaryEntry>();
+  const out: Trade2StatDictionaryEntry[] = [];
+  for (const ov of TRADE2_STAT_VARIANT_OVERRIDES) {
+    const entry: Trade2StatDictionaryEntry = {
+      id: ov.id,
+      ...(ov.localId ? { localId: ov.localId } : {}),
+      ...(ov.localScope ? { localScope: ov.localScope } : {}),
+      ...(ov.beltImplicitId ? { beltImplicitId: ov.beltImplicitId } : {}),
+      ...(ov.sanctumId ? { sanctumId: ov.sanctumId } : {}),
+      ...(ov.jewelId ? { jewelId: ov.jewelId } : {}),
+      text: ov.text ?? ov.id,
+      ...(ov.negatedAliases ? { negatedAliases: ov.negatedAliases } : {}),
+    };
+    byId.set(ov.id, entry);
+    out.push(entry);
+  }
+  for (const [id, aliases, globalOnly] of TRADE2_STAT_ALIASES) {
+    if (globalOnly) {
+      out.push({ id, text: id, aliases });
+      continue;
+    }
+    const existing = byId.get(id);
+    if (existing) {
+      existing.aliases = [...(existing.aliases ?? []), ...aliases];
+    } else {
+      const entry: Trade2StatDictionaryEntry = { id, text: id, aliases };
+      byId.set(id, entry);
+      out.push(entry);
+    }
+  }
+  return out;
+})();
 
 const TRADE2_STAT_ID_RE =
   /^(?:explicit|implicit|pseudo|fractured|crafted|enchant|rune|desecrated|sanctum|skill)\.[a-z0-9_|]+$/i;
@@ -2224,46 +1072,151 @@ function tokenizeStat(folded: string): string[] {
     .filter((t) => t.length > 0 && !STOP_TOKENS.has(t));
 }
 
+interface GeneratedTrade2StatsPack {
+  version: string;
+  source?: string;
+  patch?: string;
+  statCount?: number;
+  optionCount?: number;
+  allocateCount?: number;
+  groups: Array<{ id: string; label: string; entries: Array<[id: string, text: string]> }>;
+  allocates?: Array<[hash: string, notableName: string]>;
+}
+
+interface GeneratedTrade2StatEntry {
+  id: string;
+  text: string;
+  domain: string;
+}
+
+const MAX_TRADE2_STATS_JSON_BYTES = 16 * 1024 * 1024;
 const EXACT_STAT_MAP = new Map<string, Trade2StatDictionaryEntry>();
 const ALIAS_STAT_MAP = new Map<string, Trade2StatDictionaryEntry>();
 const NEGATED_ALIAS_STAT_MAP = new Map<string, Trade2StatDictionaryEntry>();
 const STAT_TOKENS: Array<{ entry: Trade2StatDictionaryEntry; folded: string; tokens: Set<string> }> = [];
-
-for (const entry of POE2_TRADE2_STAT_ENTRIES) {
-  const foldedText = foldStatText(entry.text);
-  if (!EXACT_STAT_MAP.has(foldedText)) {
-    EXACT_STAT_MAP.set(foldedText, entry);
-  }
-  STAT_TOKENS.push({ entry, folded: foldedText, tokens: new Set(tokenizeStat(foldedText)) });
-  for (const alias of entry.aliases ?? []) {
-    const foldedAlias = foldStatText(alias);
-    if (!ALIAS_STAT_MAP.has(foldedAlias)) {
-      ALIAS_STAT_MAP.set(foldedAlias, entry);
-    }
-  }
-  for (const alias of entry.negatedAliases ?? []) {
-    const foldedAlias = foldStatText(alias);
-    if (!NEGATED_ALIAS_STAT_MAP.has(foldedAlias)) {
-      NEGATED_ALIAS_STAT_MAP.set(foldedAlias, entry);
-    }
-  }
-}
-// Option-style stats ("+# to Level of all Ice Shot Skills") are exact-match only: they stay out of the
-// fuzzy token search so unrelated mods cannot be matched to them. Static entries above take precedence.
-for (const [id, text] of POE2_TRADE2_OPTION_STATS) {
-  const folded = foldStatText(text);
-  if (!EXACT_STAT_MAP.has(folded)) EXACT_STAT_MAP.set(folded, { id, text });
-}
-// Verified option-style ids (`explicit.stat_448592698|61`) come straight from Trade2's own stats dump;
-// remember the exact pairs (and their base ids) so raw option IDs resolve without a live stats fetch.
+const GENERATED_STATS_BY_ID = new Map<string, GeneratedTrade2StatEntry[]>();
+const GENERATED_STATS_BY_FOLDED = new Map<string, GeneratedTrade2StatEntry[]>();
 const OPTION_STAT_TEXT_BY_ID = new Map<string, string>();
 const OPTION_STAT_TEXT_BY_BASE = new Map<string, string>();
 const OPTION_STAT_BASE_IDS = new Set<string>();
-for (const [id, text] of POE2_TRADE2_OPTION_STATS) {
-  if (!OPTION_STAT_TEXT_BY_ID.has(id)) OPTION_STAT_TEXT_BY_ID.set(id, text);
-  const base = id.split("|")[0]!;
-  OPTION_STAT_BASE_IDS.add(base);
-  if (!OPTION_STAT_TEXT_BY_BASE.has(base)) OPTION_STAT_TEXT_BY_BASE.set(base, text);
+const GENERATED_ALLOCATES_BY_NAME = new Map<string, { notableName: string; hash: string }>();
+const GENERATED_ALLOCATES_BY_HASH = new Map<string, string>();
+let generatedStatsLoaded = false;
+let generatedStatsCount = 0;
+
+function loadGeneratedTrade2StatsPack(): GeneratedTrade2StatsPack {
+  const candidates = [
+    process.env.EXILE_MCP_TRADE2_STATS_PATH?.trim(),
+    fileURLToPath(new URL("../../data/trade2-stats-1.0.json.gz", import.meta.url)),
+    resolve(process.cwd(), "data/trade2-stats-1.0.json.gz"),
+  ].filter((p): p is string => Boolean(p));
+  const filePath = candidates.find((p) => existsSync(p));
+  if (!filePath) {
+    throw new Error(
+      `Generated Trade2 stats pack not found. Checked: ${candidates.join(", ")}. Run "node scripts/sync-trade2-stats.mjs".`,
+    );
+  }
+  const raw = gunzipSync(readFileSync(filePath), { maxOutputLength: MAX_TRADE2_STATS_JSON_BYTES }).toString("utf8");
+  return JSON.parse(raw) as GeneratedTrade2StatsPack;
+}
+
+function ensureTrade2StatsLoaded(): void {
+  if (generatedStatsLoaded) return;
+  generatedStatsLoaded = true;
+  const pack = loadGeneratedTrade2StatsPack();
+  for (const group of pack.groups ?? []) {
+    const groupDomain = (group.id ?? "").toLowerCase();
+    for (const [id, text] of group.entries ?? []) {
+      if (!id || !text) continue;
+      const dotIdx = id.indexOf(".");
+      const domain = dotIdx > 0 ? id.slice(0, dotIdx).toLowerCase() : groupDomain || "explicit";
+      const item: GeneratedTrade2StatEntry = { id, text, domain };
+      generatedStatsCount += 1;
+
+      let byIdBucket = GENERATED_STATS_BY_ID.get(id);
+      if (!byIdBucket) {
+        byIdBucket = [];
+        GENERATED_STATS_BY_ID.set(id, byIdBucket);
+      }
+      byIdBucket.push(item);
+
+      const folded = foldStatText(text);
+      if (folded) {
+        let byFoldedBucket = GENERATED_STATS_BY_FOLDED.get(folded);
+        if (!byFoldedBucket) {
+          byFoldedBucket = [];
+          GENERATED_STATS_BY_FOLDED.set(folded, byFoldedBucket);
+        }
+        if (!byFoldedBucket.some((x) => x.id === id)) byFoldedBucket.push(item);
+      }
+
+      if (id.includes("|")) {
+        if (!OPTION_STAT_TEXT_BY_ID.has(id)) OPTION_STAT_TEXT_BY_ID.set(id, text);
+        const base = id.split("|")[0]!;
+        OPTION_STAT_BASE_IDS.add(base);
+        if (!OPTION_STAT_TEXT_BY_BASE.has(base)) OPTION_STAT_TEXT_BY_BASE.set(base, text);
+      }
+    }
+  }
+  for (const [hash, notableName] of pack.allocates ?? []) {
+    if (!hash || !notableName) continue;
+    const lower = notableName.toLowerCase();
+    if (!GENERATED_ALLOCATES_BY_NAME.has(lower)) {
+      GENERATED_ALLOCATES_BY_NAME.set(lower, { notableName, hash });
+    }
+    if (!GENERATED_ALLOCATES_BY_HASH.has(hash)) {
+      GENERATED_ALLOCATES_BY_HASH.set(hash, notableName);
+    }
+  }
+
+  // Hydrate curated override/alias entries with official Trade2 wording when not overridden.
+  const localVariantIds = new Set(
+    TRADE2_STAT_VARIANT_OVERRIDES.filter((ov) => ov.localId).map((ov) => ov.id),
+  );
+  for (const entry of POE2_TRADE2_STAT_ENTRIES) {
+    const hydratedText =
+      entry.text !== entry.id
+        ? entry.text
+        : (GENERATED_STATS_BY_ID.get(entry.id)?.[0]?.text ??
+          (entry.id.includes(".stat_2954116742|")
+            ? `Allocates ${GENERATED_ALLOCATES_BY_HASH.get(entry.id.split("|")[1]!) ?? entry.id}`
+            : entry.id));
+    entry.text = hydratedText;
+    const isGlobalDup = !entry.localId && localVariantIds.has(entry.id);
+    const foldedText = foldStatText(hydratedText);
+    if (foldedText && !isGlobalDup && !EXACT_STAT_MAP.has(foldedText)) {
+      EXACT_STAT_MAP.set(foldedText, entry);
+    }
+    if (foldedText && !isGlobalDup) {
+      STAT_TOKENS.push({ entry, folded: foldedText, tokens: new Set(tokenizeStat(foldedText)) });
+    }
+    for (const alias of entry.aliases ?? []) {
+      const foldedAlias = foldStatText(alias);
+      if (foldedAlias && !ALIAS_STAT_MAP.has(foldedAlias)) {
+        ALIAS_STAT_MAP.set(foldedAlias, entry);
+      }
+    }
+    for (const alias of entry.negatedAliases ?? []) {
+      const foldedAlias = foldStatText(alias);
+      if (foldedAlias && !NEGATED_ALIAS_STAT_MAP.has(foldedAlias)) {
+        NEGATED_ALIAS_STAT_MAP.set(foldedAlias, entry);
+      }
+    }
+  }
+}
+
+/** Returns summary counts for the lazily loaded generated Trade2 stats artifact. */
+export function getGeneratedTrade2StatsSummary(): {
+  statCount: number;
+  optionCount: number;
+  allocateCount: number;
+} {
+  ensureTrade2StatsLoaded();
+  return {
+    statCount: generatedStatsCount,
+    optionCount: OPTION_STAT_TEXT_BY_ID.size,
+    allocateCount: GENERATED_ALLOCATES_BY_HASH.size,
+  };
 }
 
 export type Trade2StatDomainOverride = "fractured" | "desecrated" | "implicit" | "enchant";
@@ -2856,6 +1809,7 @@ function resolveTrade2StatIdInner(
 ): StatResolutionResult | null {
   const { cleaned: trimmed, domain: tagDomain } = stripStatDomainTag(raw.trim());
   if (!trimmed) return null;
+  ensureTrade2StatsLoaded();
   const domain = ctx?.domain ?? tagDomain;
 
   if (TRADE2_STAT_ID_RE.test(trimmed)) {
@@ -2870,15 +1824,23 @@ function resolveTrade2StatIdInner(
         e.localId === rewrittenId ||
         e.beltImplicitId === rewrittenId ||
         e.sanctumId === rewrittenId ||
+        e.jewelId === rewrittenId ||
         e.id === trimmed ||
         e.localId === trimmed ||
         e.beltImplicitId === trimmed ||
         e.sanctumId === trimmed ||
+        e.jewelId === trimmed ||
         e.id === domainCanonical(rewrittenId) ||
         e.localId === domainCanonical(rewrittenId) ||
         e.id === domainCanonical(trimmed) ||
         e.localId === domainCanonical(trimmed),
     );
+    const genKnown = known
+      ? undefined
+      : (GENERATED_STATS_BY_ID.get(rewrittenId)?.[0] ??
+        GENERATED_STATS_BY_ID.get(trimmed)?.[0] ??
+        GENERATED_STATS_BY_ID.get(domainCanonical(rewrittenId))?.[0] ??
+        GENERATED_STATS_BY_ID.get(domainCanonical(trimmed))?.[0]);
     const baseOf = (id: string) => id.split("|")[0]!;
     // Generated option-style stats (`<domain>.stat_<base>|<option>`) from Trade2's own stats dump count
     // as verified: exact option pairs and their base ids.
@@ -2887,24 +1849,34 @@ function resolveTrade2StatIdInner(
       OPTION_STAT_TEXT_BY_ID.get(rewrittenId) ??
       (OPTION_STAT_BASE_IDS.has(baseOf(trimmed)) ? OPTION_STAT_TEXT_BY_BASE.get(baseOf(trimmed)) : undefined) ??
       (OPTION_STAT_BASE_IDS.has(baseOf(rewrittenId)) ? OPTION_STAT_TEXT_BY_BASE.get(baseOf(rewrittenId)) : undefined);
-    const dynKnown = known || optionText !== undefined
+    const dynKnown = known || genKnown || optionText !== undefined
       ? undefined
       : (DYNAMIC_STATS_BY_ID.get(rewrittenId) ??
         DYNAMIC_STATS_BY_ID.get(trimmed) ??
         DYNAMIC_STATS_BY_ID.get(domainCanonical(rewrittenId)) ??
         DYNAMIC_STATS_BY_ID.get(domainCanonical(trimmed)));
-    // Fail closed: an unknown raw ID must be present in the live `/data/stats` registry (or the static
-    // verified dictionary above) before it is used in a query. Otherwise GGG silently ignores the
-    // unknown ID and the search is loosened. The one documented exception is the Allocates notable
-    // stat hash (`stat_2954116742`), which carries an option hash instead of appearing as a plain stat.
-    if (!known && !dynKnown && optionText === undefined && !/\.stat_2954116742(?:\||$)/i.test(trimmed)) return null;
-    return { id: rewrittenId, text: known?.text ?? dynKnown?.text ?? optionText ?? trimmed, matchType: "id" };
+    const isAllocates = /\.stat_2954116742(?:\||$)/i.test(trimmed);
+    const allocHash = isAllocates ? trimmed.split("|")[1] : undefined;
+    const allocText = allocHash ? GENERATED_ALLOCATES_BY_HASH.get(allocHash) : undefined;
+    // Fail closed: an unknown raw ID (including malformed pipe-suffixed values on non-option IDs)
+    // must be present in the generated catalog, live `/data/stats` registry, or curated overrides.
+    if (!known && !genKnown && !dynKnown && optionText === undefined && !isAllocates) return null;
+    return {
+      id: rewrittenId,
+      text:
+        known?.text ??
+        genKnown?.text ??
+        dynKnown?.text ??
+        optionText ??
+        (allocText ? `Allocates ${allocText}` : trimmed),
+      matchType: "id",
+    };
   }
 
   const allocatesMatch = trimmed.match(/^allocates\s+(.+)$/i);
   if (allocatesMatch) {
     const notableQuery = allocatesMatch[1]!.trim().toLowerCase();
-    const hit = DYNAMIC_ALLOCATES_MAP.get(notableQuery);
+    const hit = DYNAMIC_ALLOCATES_MAP.get(notableQuery) ?? GENERATED_ALLOCATES_BY_NAME.get(notableQuery);
     if (hit) {
       const isJewel = (ctx?.category ?? "").toLowerCase().startsWith("jewel");
       const effectiveDomain = domain ?? (isJewel ? "explicit" : "enchant");
@@ -2965,6 +1937,21 @@ function resolveTrade2StatIdInner(
   const dynamicHits = DYNAMIC_STATS_MAP.get(folded);
   if (dynamicHits && dynamicHits.length > 0) {
     const pickedEntries = pickDynamicStatEntries(dynamicHits, domain, ctx);
+    const primary = pickedEntries[0]!;
+    const ids = [
+      ...new Set(pickedEntries.map((p) => (domain && p.domain !== domain ? applyStatDomainOverride(p.id, domain) : p.id))),
+    ];
+    return {
+      id: ids[0]!,
+      ...(ids.length > 1 ? { ids } : {}),
+      text: primary.text,
+      matchType: "exact",
+    };
+  }
+
+  const generatedHits = GENERATED_STATS_BY_FOLDED.get(folded);
+  if (generatedHits && generatedHits.length > 0) {
+    const pickedEntries = pickDynamicStatEntries(generatedHits, domain, ctx);
     const primary = pickedEntries[0]!;
     const ids = [
       ...new Set(pickedEntries.map((p) => (domain && p.domain !== domain ? applyStatDomainOverride(p.id, domain) : p.id))),
@@ -3058,6 +2045,7 @@ export function getTrade2StatCandidates(raw: string, limit = 3): Trade2StatCandi
   const trimmed = raw.trim();
   const { cleaned } = stripStatDomainTag(trimmed);
   if (!cleaned || TRADE2_STAT_ID_RE.test(cleaned)) return [];
+  ensureTrade2StatsLoaded();
   const folded = foldStatText(cleaned);
   const qTokens = tokenizeStat(folded);
   if (qTokens.length === 0) return [];
@@ -3088,6 +2076,12 @@ export function getTrade2StatCandidates(raw: string, limit = 3): Trade2StatCandi
     consider(cand.entry.id, cand.entry.text, cand.tokens);
   }
   for (const [id, entry] of DYNAMIC_STATS_BY_ID) {
+    consider(id, entry.text, new Set(tokenizeStat(foldStatText(entry.text))));
+  }
+  for (const [id, entries] of GENERATED_STATS_BY_ID) {
+    if (id.includes("|")) continue;
+    const entry = entries[0]!;
+    if (entry.domain !== "explicit" && entry.domain !== "pseudo") continue;
     consider(id, entry.text, new Set(tokenizeStat(foldStatText(entry.text))));
   }
 
@@ -4115,7 +3109,7 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
       allResolved.push({
         input: `${spec.statId}=${seed}`,
         id: spec.statId,
-        text: OPTION_STAT_TEXT_BY_ID.get(spec.statId) ?? spec.statId,
+        text: (ensureTrade2StatsLoaded(), OPTION_STAT_TEXT_BY_ID.get(spec.statId) ?? spec.statId),
         matchType: "id",
         min: seed,
         max: seed,

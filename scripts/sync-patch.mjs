@@ -56,6 +56,7 @@ export function parseSyncArgs(argv = []) {
     dryRun: false,
     skipExtract: false,
     skipCatalog: false,
+    skipTradeStats: false,
     briefOut: null,
     pobDir: null,
     beforeDir: null,
@@ -73,6 +74,8 @@ export function parseSyncArgs(argv = []) {
       opts.skipExtract = true;
     } else if (arg === "--skip-catalog") {
       opts.skipCatalog = true;
+    } else if (arg === "--skip-trade-stats") {
+      opts.skipTradeStats = true;
     } else if (arg === "--help" || arg === "-h") {
       opts.help = true;
     } else if (arg === "--patch" || arg.startsWith("--patch=")) {
@@ -567,6 +570,7 @@ function printUsage() {
       "  --dry-run              Snapshot and check upstream releases without modifying files",
       "  --skip-extract         Skip extract:gamedata, extract:tree, extract:entities",
       "  --skip-catalog         Skip audit:catalog:live",
+      "  --skip-trade-stats     Skip sync-trade2-stats.mjs refresh",
       "  --brief-out <path>     Write Markdown Patch Diff Brief to file",
       "  --pob-dir <path>       Forward PoB2 directory to extractor scripts",
       "  --before-dir <path>    Compare final data against baseline snapshots in this directory",
@@ -609,6 +613,7 @@ async function main() {
   if (args.dryRun) {
     steps.push({ name: "extractors", status: "skipped", detail: "dry-run" });
     steps.push({ name: "audit:catalog:live", status: "skipped", detail: "dry-run" });
+    steps.push({ name: "sync-trade2-stats", status: "skipped", detail: "dry-run" });
   } else {
     if (args.skipExtract) {
       steps.push({ name: "extractors", status: "skipped", detail: "--skip-extract" });
@@ -646,6 +651,25 @@ async function main() {
         name: "audit:catalog:live",
         status: ok ? "ok" : "warn",
         ...(ok ? {} : { detail: "live catalog refresh failed; continuing with existing catalog" }),
+      });
+    }
+
+    if (args.skipTradeStats || args.skipCatalog) {
+      steps.push({
+        name: "sync-trade2-stats",
+        status: "skipped",
+        detail: args.skipTradeStats ? "--skip-trade-stats" : "--skip-catalog",
+      });
+    } else {
+      const statsScript = fileURLToPath(new URL("./sync-trade2-stats.mjs", import.meta.url));
+      const statsOut = join(dataDir, "trade2-stats-1.0.json.gz");
+      const statsArgs = [statsScript, "--out", statsOut, ...(args.patch ? ["--patch", args.patch] : [])];
+      const res = spawnSync(process.execPath, statsArgs, { stdio: "inherit" });
+      const ok = res.status === 0;
+      steps.push({
+        name: "sync-trade2-stats",
+        status: ok ? "ok" : "warn",
+        ...(ok ? {} : { detail: "Trade2 /data/stats refresh failed (offline or blocked); keeping existing artifact" }),
       });
     }
   }
