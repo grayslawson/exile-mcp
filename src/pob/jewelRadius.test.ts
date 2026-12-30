@@ -307,6 +307,40 @@ describe("Radius Jewel Detection & Placement Optimizer", () => {
     expect(hints[0]!.message).toContain("near Notable Alpha");
     expect(hints[0]!.message).toContain("coordinates unavailable");
   });
+
+  it("uses GGPK PoE2 1.0 jewel radii (840 / 966 / 1092 / 1260 = base * 0.84)", () => {
+    expect(POE2_1_0_JEWEL_RADIUS_UNITS).toEqual({
+      small: 840,
+      medium: 966,
+      large: 1092,
+      very_large: 1260,
+    });
+  });
+
+  it("computes orbit offsets in group fallback and avoids collapsing orb > 0 nodes onto group center", () => {
+    const orbitPack = {
+      version: "1_0" as const,
+      nodeCount: 3,
+      classes: {},
+      smallNodeIds: [],
+      groups: { "1": [0, 0] as [number, number] },
+      orbitRadii: [0, 1000],
+      skillsPerOrbit: [1, 4],
+      nodes: {
+        "10": { n: "Jewel Socket", k: "jewel" as const, js: 1, g: 1, orb: 0 },
+        "11": { n: "East Notable", k: "notable" as const, g: 1, orb: 1, oidx: 1 }, // angle=pi/2 -> (1000, 0)
+        "12": { n: "Unplaced Orbit Notable", k: "notable" as const, g: 1, orb: 1 }, // missing oidx -> null
+      },
+    };
+    const counts = countAllocatedNodesInRadius(10, POE2_1_0_JEWEL_RADIUS_UNITS.medium, [11, 12], orbitPack);
+    expect(counts.supported).toBe(true);
+    // Node 11 is at distance 1000 > 966 (medium), NOT 0 (group center); node 12 lacks oidx so it is skipped.
+    expect(counts.allocated_notables).toBe(0);
+
+    const largeCounts = countAllocatedNodesInRadius(10, POE2_1_0_JEWEL_RADIUS_UNITS.large, [11, 12], orbitPack);
+    // Node 11 is at distance 1000 <= 1092 (large); node 12 lacks oidx so it is still skipped.
+    expect(largeCounts.notable_node_ids).toEqual([11]);
+  });
 });
 
 describe("auditPobBuild integration (landmarks, radius placement, Raven-Touched)", () => {

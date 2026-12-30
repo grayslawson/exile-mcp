@@ -51,11 +51,6 @@ export const POE2_REMOVED_RUNES: readonly string[] = [
   "Vision Rune",
   "Legacy of Kingsguard Rune",
   "Rune of the Ancients",
-  // Removed from the live 1.0 item pool (absent from data/live-catalog-1.0.json);
-  // stale PoB2 ModRunes.lua data still lists them, so block them explicitly.
-  "Lesser Tempered Rune",
-  "Tempered Rune",
-  "Greater Tempered Rune",
 ];
 
 const POE2_REMOVED_RUNE_NAMES_LOWER = new Set(POE2_REMOVED_RUNES.map((name) => name.toLowerCase()));

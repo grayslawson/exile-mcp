@@ -237,12 +237,14 @@ export interface HistoricJewelSpec {
 
 /**
  * PoE 2 1.0 jewel radius distances in passive tree coordinate units.
- * Post-1.0 applies the documented 30% radius reduction across radius jewels.
+ * Derived directly from PathOfBuilding-PoE2 `src/Modules/Data.lua` (`data.jewelRadii["0_1"]`:
+ * 1000 / 1150 / 1300 / 1500) multiplied by `src/Data/Misc.lua`
+ * `PassiveTreeJewelDistanceMultiplier = 0.84` (840 / 966 / 1092 / 1260).
  */
 export const HISTORIC_JEWEL_RADIUS_UNITS = {
   large_pre_1_0: 1500,
   very_large_pre_1_0: 1800,
-  large: 1050,
+  large: 1092,
   very_large: 1260,
 } as const;
 

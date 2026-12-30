@@ -562,6 +562,55 @@ Item Level: 82
     expect(res.savingsPct).toBe(0);
   });
 
+  it("sums independent per-target EV when multiple target mods are missing instead of only counting the first step", () => {
+    const magicBoots = `Item Class: Boots
+Rarity: Magic
+Swift Sekhema Sandals
+--------
+Item Level: 82
+--------
+35% increased Movement Speed`;
+
+    const oneMissing = compareSemiFinishedVsFinished({
+      finishedListings: [{ id: "fin", label: "Finished", priceEx: 500 }],
+      semiFinishedListings: [{ id: "semi", label: "Magic Boots", priceEx: 10, rawText: magicBoots }],
+      targets: ["35% Movement Speed", "Fire Resistance"],
+      prices: { greaterEssenceEx: 5 },
+    });
+    const twoMissing = compareSemiFinishedVsFinished({
+      finishedListings: [{ id: "fin", label: "Finished", priceEx: 500 }],
+      semiFinishedListings: [{ id: "semi", label: "Magic Boots", priceEx: 10, rawText: magicBoots }],
+      targets: ["35% Movement Speed", "Fire Resistance", "Cold Resistance"],
+      prices: { greaterEssenceEx: 5 },
+    });
+
+    expect(oneMissing.bestSemiFinished?.missingTargets).toHaveLength(1);
+    expect(twoMissing.bestSemiFinished?.missingTargets).toHaveLength(2);
+    expect(twoMissing.bestSemiFinished!.finishEvEx).toBeGreaterThan(oneMissing.bestSemiFinished!.finishEvEx);
+    expect(
+      twoMissing.bestSemiFinished!.caveats.some((c) => /lower bound/i.test(c) && /2 target mods/i.test(c)),
+    ).toBe(true);
+  });
+
+  it("skips a semi-finished listing when a secondary missing target is unreachable", () => {
+    const lowIlvlBoots = `Item Class: Boots
+Rarity: Magic
+Sekhema Sandals
+--------
+Item Level: 10
+--------
++12% to Cold Resistance`;
+
+    const res = compareSemiFinishedVsFinished({
+      finishedListings: [{ id: "fin", label: "Finished", priceEx: 200 }],
+      semiFinishedListings: [{ id: "semi-bad-2nd", label: "Low ilvl", priceEx: 5, rawText: lowIlvlBoots }],
+      targets: ["Fire Resistance", "35% Movement Speed"],
+    });
+
+    expect(res.bestSemiFinished).toBeNull();
+    expect(res.skipped.some((s) => s.id === "semi-bad-2nd")).toBe(true);
+  });
+
   it("reports explicit jointCart statuses and prevents duplicate listing IDs across Ring 1 and Ring 2", () => {
     const build = makeMockBuild({
       FireResist: 75,

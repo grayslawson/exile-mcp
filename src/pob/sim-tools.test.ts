@@ -96,7 +96,7 @@ describe("analyzeBuildPatchImpact", () => {
     expect(bySubject(/Controlled Destruction/i)?.severity).toBe("buff");
   });
 
-  it("flags legacy Vision Rune but never false-flags Perfect Vision Rune", () => {
+  it("flags legacy Vision Rune but never false-flags Perfect Vision Rune or Tempered Runes", () => {
     const legacyBuild = makeSyntheticBuild({
       items: [
         {
@@ -109,7 +109,7 @@ describe("analyzeBuildPatchImpact", () => {
         },
       ],
     });
-    const perfectBuild = makeSyntheticBuild({
+    const liveBuild = makeSyntheticBuild({
       items: [
         {
           slot: "Helmet",
@@ -119,19 +119,6 @@ describe("analyzeBuildPatchImpact", () => {
           raw: "",
           runes: ["Perfect Vision Rune"],
         },
-      ],
-    });
-
-    const legacyRes = analyzeBuildPatchImpact(legacyBuild);
-    expect(legacyRes.findings.some((f) => f.subject === "Vision Rune" && f.severity === "breaking")).toBe(true);
-
-    const perfectRes = analyzeBuildPatchImpact(perfectBuild);
-    expect(perfectRes.findings.some((f) => /vision rune/i.test(f.subject))).toBe(false);
-  });
-
-  it("flags Tempered Runes as removed from the game", () => {
-    const build = makeSyntheticBuild({
-      items: [
         {
           slot: "Weapon 1",
           name: "Old Sword",
@@ -142,12 +129,31 @@ describe("analyzeBuildPatchImpact", () => {
         },
       ],
     });
+
+    const legacyRes = analyzeBuildPatchImpact(legacyBuild);
+    expect(legacyRes.findings.some((f) => f.subject === "Vision Rune" && f.severity === "breaking")).toBe(true);
+
+    const res = analyzeBuildPatchImpact(liveBuild);
+    expect(res.findings.some((f) => /vision rune|tempered rune/i.test(f.subject))).toBe(false);
+  });
+
+  it("still flags actually removed runes (Legacy of Kingsguard Rune, Rune of the Ancients)", () => {
+    const build = makeSyntheticBuild({
+      items: [
+        {
+          slot: "Weapon 1",
+          name: "Old Sword",
+          base: "Longsword",
+          rarity: "rare",
+          raw: "",
+          runes: ["Legacy of Kingsguard Rune", "Rune of the Ancients"],
+        },
+      ],
+    });
     const res = analyzeBuildPatchImpact(build);
-    for (const rune of ["Lesser Tempered Rune", "Tempered Rune", "Greater Tempered Rune"]) {
+    for (const rune of ["Legacy of Kingsguard Rune", "Rune of the Ancients"]) {
       const finding = res.findings.find((f) => f.subject === rune);
       expect(finding?.severity).toBe("breaking");
-      expect(finding?.detail).toMatch(/not in Path of Exile 2 1\.0/i);
-      expect(finding?.action).toMatch(/Iron Rune/);
     }
   });
 

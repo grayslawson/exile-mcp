@@ -195,10 +195,6 @@ function mergeStats(
   return merged;
 }
 
-function isTemperedRune(name: string): boolean {
-  return /^(?:lesser\s+|greater\s+|perfect\s+)?tempered\s+rune$/i.test(name);
-}
-
 function isLegacyVisionRune(name: string): boolean {
   return /^vision\s+rune$/i.test(name);
 }
@@ -440,14 +436,14 @@ export function verifyPobBuildInvariants(
           message: `Legacy "${rune}" in ${item.slot} (${item.name}) was removed in PoE2 1.0 (Perfect/Greater/Lesser Vision Runes are separate tiers).`,
           fix: `Replace legacy "${rune}" in ${item.slot} with a valid PoE2 1.0.1 rune or soul core.`,
         });
-      } else if (isTemperedRune(rune) || isRemovedRune(rune)) {
+      } else if (isRemovedRune(rune)) {
         violations.push({
           id: "removed_legacy_rune",
           category: "legality",
           severity: "error",
           subject: rune,
           message: `Legacy rune "${rune}" in ${item.slot} (${item.name}) is not in Path of Exile 2 1.0.`,
-          fix: `Remove "${rune}" from ${item.slot} and socket a valid PoE2 1.0.1 rune (e.g. Iron Rune for physical weapons).`,
+          fix: `Remove "${rune}" from ${item.slot} and socket a valid PoE2 1.0.1 rune.`,
         });
       }
 

@@ -519,6 +519,13 @@ describe("rankSupportGemsWithEngine engine-required warning and setup_hint", () 
     const engineBow = await rankSupportGemsWithEngine(RANGER_XML, { skill_name: "Ice Shot", top: 10 });
     expect(engineBow.recommendations.map((r) => r.name)).toContain("Hyrri's Draw");
   });
+
+  it("uses verified PoE2 1.0.1 tags for Sin's Lament and omits the Lighting Penetration typo", () => {
+    const sins = POE2_SUPPORT_CATALOG.find((s) => s.name === "Sin's Lament");
+    expect(sins?.tags).toEqual(["support", "lineage", "projectile", "cold"]);
+    expect(POE2_REMOVED_SUPPORTS_1_0).not.toContain("Lighting Penetration");
+    expect(POE2_REMOVED_SUPPORTS_1_0).toContain("Lightning Penetration");
+  });
 });
 
 describe("Real-world trust hardening: dps_source, cost deltas, Sin's Lament tags, and legality", () => {

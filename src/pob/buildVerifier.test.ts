@@ -175,7 +175,7 @@ describe("verifyPobBuildInvariants", () => {
     expect(r2.violations.find((v) => v.id === "attr_dex_short")?.deficit).toBe(35);
   });
 
-  it("flags removed 1.0 supports, duplicate Lineage supports, and legacy runes (without false-flagging Perfect Vision Rune)", () => {
+  it("flags removed 1.0 supports, duplicate Lineage supports, and removed runes (including Vision Rune, without false-flagging Perfect Vision Rune or Tempered Runes)", () => {
     const build = makeCleanBuild({
       items: [
         {
@@ -184,7 +184,7 @@ describe("verifyPobBuildInvariants", () => {
           base: "Kamasan Tiara",
           rarity: "rare",
           raw: "",
-          runes: ["Vision Rune", "Perfect Vision Rune"],
+          runes: ["Vision Rune", "Perfect Vision Rune", "Legacy of Kingsguard Rune"],
         },
         {
           slot: "Weapon 1",
@@ -192,7 +192,7 @@ describe("verifyPobBuildInvariants", () => {
           base: "Gemini Bow",
           rarity: "rare",
           raw: "",
-          runes: ["Greater Tempered Rune"],
+          runes: ["Greater Tempered Rune", "Rune of the Ancients"],
         },
       ],
       skillGroups: [
@@ -226,8 +226,10 @@ describe("verifyPobBuildInvariants", () => {
     expect(subjects).toContain("Catharsis");
     expect(subjects).toContain("Cold Penetration");
     expect(subjects).toContain("Rakiata's Flow");
+    expect(subjects).toContain("Legacy of Kingsguard Rune");
+    expect(subjects).toContain("Rune of the Ancients");
     expect(subjects).toContain("Vision Rune");
-    expect(subjects).toContain("Greater Tempered Rune");
+    expect(subjects).not.toContain("Greater Tempered Rune");
     expect(subjects).not.toContain("Perfect Vision Rune");
     expect(report.violations.find((v) => v.id === "duplicate_lineage_support")?.deficit).toBe(1);
     expect(report.violations.find((v) => v.subject === "Cold Penetration")?.fix).toMatch(/Elemental Penetration/i);

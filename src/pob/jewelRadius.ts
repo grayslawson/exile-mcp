@@ -5,14 +5,15 @@ import { resolveTreePack, type BundledTreeNode, type BundledTreePack, type PobTr
 
 /**
  * PoE2 1.0 jewel radius distances in passive tree coordinate units.
- * PoE2 1.0.0 reduced radius jewel areas by 30% across the board
- * (matching `HISTORIC_JEWEL_RADIUS_UNITS` in `historicJewels.ts`).
+ * Derived directly from PathOfBuilding-PoE2 `src/Modules/Data.lua` (`data.jewelRadii["0_1"]`:
+ * 1000 / 1150 / 1300 / 1500) multiplied by `src/Data/Misc.lua`
+ * `PassiveTreeJewelDistanceMultiplier = 0.84`.
  */
 export const POE2_1_0_JEWEL_RADIUS_UNITS = {
-  small: 560, // 800 * 0.7
-  medium: 840, // 1200 * 0.7 (e.g. Against the Darkness, Time-Lost jewels)
-  large: HISTORIC_JEWEL_RADIUS_UNITS.large, // 1050 (1500 * 0.7)
-  very_large: HISTORIC_JEWEL_RADIUS_UNITS.very_large, // 1260 (1800 * 0.7)
+  small: 840, // 1000 * 0.84
+  medium: 966, // 1150 * 0.84 (e.g. Against the Darkness, Time-Lost jewels)
+  large: HISTORIC_JEWEL_RADIUS_UNITS.large, // 1092 (1300 * 0.84)
+  very_large: HISTORIC_JEWEL_RADIUS_UNITS.very_large, // 1260 (1500 * 0.84)
 } as const;
 
 export type JewelRadiusKey = keyof typeof POE2_1_0_JEWEL_RADIUS_UNITS;
@@ -23,10 +24,15 @@ type TreeNodeWithPosition = BundledTreeNode & {
   y?: number;
   g?: number;
   orb?: number;
+  oidx?: number;
+  orbitIndex?: number;
 };
 
 type TreePackWithGeometry = BundledTreePack & {
   groups?: Record<string, [number, number]>;
+  orbitRadii?: number[];
+  skillsPerOrbit?: number[];
+  orbitAnglesByOrbit?: number[][];
 };
 
 export interface DetectedRadiusJewel {
@@ -104,9 +110,34 @@ function getNodeCoords(node: TreeNodeWithPosition | undefined, pack: TreePackWit
   }
   if (typeof node.g === "number" && pack.groups) {
     const grp = pack.groups[String(node.g)];
-    if (Array.isArray(grp) && grp.length >= 2 && Number.isFinite(grp[0]) && Number.isFinite(grp[1])) {
+    if (!Array.isArray(grp) || grp.length < 2 || !Number.isFinite(grp[0]) || !Number.isFinite(grp[1])) {
+      return null;
+    }
+    const orbit = node.orb ?? 0;
+    if (orbit === 0) {
       return { x: grp[0], y: grp[1] };
     }
+    const orbitIndex = node.oidx ?? node.orbitIndex;
+    const radius = pack.orbitRadii?.[orbit];
+    if (typeof orbitIndex !== "number" || !Number.isFinite(orbitIndex) || typeof radius !== "number" || !Number.isFinite(radius)) {
+      // Avoid collapsing non-zero orbit nodes onto the raw group center.
+      return null;
+    }
+    const anglesRow = pack.orbitAnglesByOrbit?.[orbit];
+    let angle: number;
+    if (anglesRow && typeof anglesRow[orbitIndex] === "number" && Number.isFinite(anglesRow[orbitIndex])) {
+      angle = anglesRow[orbitIndex];
+    } else {
+      const perOrbit = pack.skillsPerOrbit?.[orbit];
+      if (typeof perOrbit !== "number" || !Number.isFinite(perOrbit) || perOrbit <= 0) {
+        return null;
+      }
+      angle = (2 * Math.PI * orbitIndex) / perOrbit;
+    }
+    return {
+      x: Math.round(grp[0] + Math.sin(angle) * radius),
+      y: Math.round(grp[1] - Math.cos(angle) * radius),
+    };
   }
   return null;
 }

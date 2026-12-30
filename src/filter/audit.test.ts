@@ -720,7 +720,7 @@ Show
     expect(withFallback.grammar_diagnostics.filter((d) => d.code === "optional_sound_without_fallback")).toHaveLength(0);
   });
 
-  it("flags HasExplicitMod spacing pitfalls and exact removed 1.0 Vision/Tempered runes (not Greater Vision Rune)", () => {
+  it("flags HasExplicitMod spacing pitfalls and removed 1.0 Vision Rune (not Greater Vision Rune or Tempered Rune)", () => {
     const res = auditLootFilter({
       filter_text: `
 Show
@@ -739,7 +739,7 @@ Show
 
     const removed = res.grammar_diagnostics.filter((d) => d.code === "removed_basetype_1_0");
     expect(removed.map((d) => d.message).join(" ")).toContain("Vision Rune");
-    expect(removed.map((d) => d.message).join(" ")).toContain("Tempered Rune");
+    expect(removed.map((d) => d.message).join(" ")).not.toContain("Tempered Rune");
     expect(removed.map((d) => d.message).join(" ")).toContain("Legacy of Kingsguard Rune");
     expect(removed.some((d) => d.message.includes("Greater Vision Rune"))).toBe(false);
   });

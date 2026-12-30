@@ -317,14 +317,48 @@ export function compareSemiFinishedVsFinished(
       continue;
     }
 
+    let finishEvEx =
+      advice.missing_targets.length === 0 ? 0 : Math.max(0, advice.expected_remaining_exalted);
+
     if (advice.missing_targets.length > 1) {
+      let unreachableTarget: { target: string; reason: string } | null = null;
+      for (const extraTarget of advice.missing_targets.slice(1)) {
+        try {
+          const extraAdvice = adviseMidCraft({
+            item_text: semi.rawText,
+            pool,
+            targets: [...advice.matched_targets, extraTarget],
+            prices: effectivePrices,
+          });
+          if (extraAdvice.missing_targets.length > 0 && extraAdvice.next_step_hit_prob <= 0) {
+            unreachableTarget = { target: extraTarget, reason: extraAdvice.recommended_action };
+            break;
+          }
+          if (extraAdvice.missing_targets.length > 0) {
+            finishEvEx += Math.max(0, extraAdvice.expected_remaining_exalted);
+          }
+        } catch (err) {
+          unreachableTarget = {
+            target: extraTarget,
+            reason: `Mid-craft evaluation failed for "${extraTarget}": ${err instanceof Error ? err.message : String(err)}`,
+          };
+          break;
+        }
+      }
+      if (unreachableTarget) {
+        skipped.push({
+          id: semi.id,
+          label: semi.label,
+          reason: unreachableTarget.reason,
+        });
+        continue;
+      }
       itemCaveats.push(
-        `Item is missing ${advice.missing_targets.length} target mods (${advice.missing_targets.join(", ")}); EV estimates the next step ("${advice.missing_targets[0]}"), and additional crafts are needed afterward.`,
+        `Item is missing ${advice.missing_targets.length} target mods (${advice.missing_targets.join(", ")}); finishing EV sums independent per-target step estimates as a lower bound and does not model joint slot-fill or brick interactions.`,
       );
     }
 
-    const finishEvEx =
-      advice.missing_targets.length === 0 ? 0 : round(Math.max(0, advice.expected_remaining_exalted), 2);
+    finishEvEx = round(finishEvEx, 2);
     const totalExpectedEx = round(priceEx + finishEvEx, 2);
 
     semiEntries.push({
