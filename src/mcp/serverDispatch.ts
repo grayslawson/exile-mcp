@@ -908,13 +908,184 @@ function compactBaselineWhatIf(
     engine,
   };
 }
-function compactBatchResultValue(val: unknown): unknown {
+function canonicalJson(val: unknown): string {
+  if (val === null || typeof val !== "object") return JSON.stringify(val);
+  if (Array.isArray(val)) return `[${val.map(canonicalJson).join(",")}]`;
+  const rec = val as Record<string, unknown>;
+  const keys = Object.keys(rec).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(rec[k])}`).join(",")}}`;
+}
+
+function isUnchangedDiffLeaf(
+  val: unknown,
+): val is { before: number | null; after: number | null; delta: number | null; pct: number | null } {
+  if (!val || typeof val !== "object" || Array.isArray(val)) return false;
+  const rec = val as Record<string, unknown>;
+  const keys = Object.keys(rec);
+  if (keys.length !== 4) return false;
+  if (!("before" in rec && "after" in rec && "delta" in rec && "pct" in rec)) return false;
+  const { before, after, delta, pct } = rec;
+  if (typeof after === "number" && typeof before === "number") {
+    return before === after && delta === 0 && (pct === 0 || pct === null);
+  }
+  return before === null && after === null && delta === null && pct === null;
+}
+
+function collapseDiffMap(mapVal: unknown): unknown {
+  if (!mapVal || typeof mapVal !== "object" || Array.isArray(mapVal)) return mapVal;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(mapVal as Record<string, unknown>)) {
+    out[k] = isUnchangedDiffLeaf(v) ? v.after : v;
+  }
+  return out;
+}
+
+const COMPACT_DROP_EMPTY_ARRAY_KEYS = [
+  "per_skill",
+  "changes_applied",
+  "invariant_regressions",
+  "warnings",
+] as const;
+
+function compactWhatIfValue(copy: Record<string, unknown>): void {
+  for (const section of ["defence", "resistances", "max_hit_taken"] as const) {
+    if (section in copy) {
+      copy[section] = collapseDiffMap(copy[section]);
+    }
+  }
+  if (copy.attributes && typeof copy.attributes === "object" && !Array.isArray(copy.attributes)) {
+    const attrs: Record<string, unknown> = {};
+    for (const [k, rawAttr] of Object.entries(copy.attributes as Record<string, unknown>)) {
+      if (rawAttr && typeof rawAttr === "object" && !Array.isArray(rawAttr)) {
+        const aRec = { ...(rawAttr as Record<string, unknown>) };
+        if (isUnchangedDiffLeaf(aRec.have)) aRec.have = aRec.have.after;
+        if (isUnchangedDiffLeaf(aRec.required)) aRec.required = aRec.required.after;
+        attrs[k] = aRec;
+      } else {
+        attrs[k] = rawAttr;
+      }
+    }
+    copy.attributes = attrs;
+  }
+  if (copy.dps && typeof copy.dps === "object" && !Array.isArray(copy.dps)) {
+    const dps: Record<string, unknown> = { ...(copy.dps as Record<string, unknown>) };
+    if (Array.isArray(dps.per_skill) && dps.per_skill.length === 0) {
+      delete dps.per_skill;
+    }
+    for (const metric of ["speed", "crit_chance", "crit_multiplier", "full_dps"] as const) {
+      if (metric in dps && isUnchangedDiffLeaf(dps[metric])) {
+        dps[metric] = dps[metric].after;
+      }
+    }
+    copy.dps = dps;
+  }
+  if (copy.build_health && typeof copy.build_health === "object" && !Array.isArray(copy.build_health)) {
+    const bh: Record<string, unknown> = { ...(copy.build_health as Record<string, unknown>) };
+    for (const k of ["violations", "unbacked_config_flags", "suggested_fixes"] as const) {
+      if (Array.isArray(bh[k]) && (bh[k] as unknown[]).length === 0) {
+        delete bh[k];
+      }
+    }
+    copy.build_health = bh;
+  }
+}
+
+function compactBatchResultValue(val: unknown, toolName?: string): unknown {
   if (!val || typeof val !== "object" || Array.isArray(val)) return val;
   const copy = { ...(val as Record<string, unknown>) };
   delete copy.ui_card;
   delete copy.next_tools;
   delete copy.elicitation_hint;
+  delete copy.feedback_hint;
+  delete copy.pool_provenance;
+  for (const k of COMPACT_DROP_EMPTY_ARRAY_KEYS) {
+    if (Array.isArray(copy[k]) && (copy[k] as unknown[]).length === 0) {
+      delete copy[k];
+    }
+  }
+  if (
+    copy.active_constraints &&
+    typeof copy.active_constraints === "object" &&
+    !Array.isArray(copy.active_constraints) &&
+    Object.keys(copy.active_constraints as Record<string, unknown>).length === 0
+  ) {
+    delete copy.active_constraints;
+  }
+  const looksLikeWhatIf =
+    toolName === "poe2_whatif" ||
+    ("dps" in copy && "defence" in copy && "resistances" in copy && "max_hit_taken" in copy);
+  if (looksLikeWhatIf) {
+    compactWhatIfValue(copy);
+  }
   return copy;
+}
+
+function hoistRepeatedBatchField(
+  results: Array<{ tool: string; ok: boolean; result?: unknown; error?: string }>,
+  field: "provenance" | "active_constraints",
+  opts: {
+    hoistSingleIfUniform?: boolean;
+    matchOverride?: { verifiedByRulesEngine: boolean; confidence: ProvenanceConfidence };
+  } = {},
+): Record<string, unknown> | undefined {
+  const counts = new Map<string, { value: Record<string, unknown>; indices: number[] }>();
+  for (let i = 0; i < results.length; i++) {
+    const entry = results[i];
+    if (!entry || !entry.ok || !entry.result || typeof entry.result !== "object" || Array.isArray(entry.result)) {
+      continue;
+    }
+    const rec = entry.result as Record<string, unknown>;
+    const v = rec[field];
+    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+    const key = canonicalJson(v);
+    const bucket = counts.get(key);
+    if (bucket) {
+      bucket.indices.push(i);
+    } else {
+      counts.set(key, { value: v as Record<string, unknown>, indices: [i] });
+    }
+  }
+  if (counts.size === 0) return undefined;
+  let best: { value: Record<string, unknown>; indices: number[] } | undefined;
+  for (const bucket of counts.values()) {
+    if (
+      opts.matchOverride &&
+      (bucket.value.verifiedByRulesEngine !== opts.matchOverride.verifiedByRulesEngine ||
+        bucket.value.confidence !== opts.matchOverride.confidence)
+    ) {
+      continue;
+    }
+    if (!best || bucket.indices.length > best.indices.length) {
+      best = bucket;
+    }
+  }
+  if (!best) return undefined;
+  const minCount = opts.hoistSingleIfUniform && counts.size === 1 ? 1 : 2;
+  if (best.indices.length < minCount) return undefined;
+  for (const i of best.indices) {
+    const rec = results[i]!.result as Record<string, unknown>;
+    delete rec[field];
+  }
+  return best.value;
+}
+
+function computePreHoistBatchProvenance(
+  results: Array<{ tool: string; ok: boolean; result?: unknown; error?: string }>,
+): { verifiedByRulesEngine: boolean; confidence: ProvenanceConfidence } {
+  const allVerified =
+    results.length > 0 &&
+    results.every((entry) => {
+      if (!entry || !entry.ok || !entry.result || typeof entry.result !== "object" || Array.isArray(entry.result)) {
+        return false;
+      }
+      const prov = (entry.result as Record<string, unknown>).provenance;
+      if (!prov || typeof prov !== "object" || Array.isArray(prov)) return false;
+      return (prov as Record<string, unknown>).verifiedByRulesEngine === true;
+    });
+  return {
+    verifiedByRulesEngine: allVerified,
+    confidence: allVerified ? "authoritative" : "unverified",
+  };
 }
 
 function filterPriceItems(
@@ -1198,9 +1369,12 @@ function stampProvenance(
   toolName?: string,
   checkOpts: RulesEngineCheckOptions = {},
   extraProvenance?: Record<string, unknown>,
+  verifiedOverride?: { verifiedByRulesEngine: boolean; confidence: ProvenanceConfidence },
 ): Record<string, unknown> {
-  const verifiedByRulesEngine = isRulesEngineVerified(data, toolName, checkOpts);
-  const confidence = computeProvenanceConfidence(data, toolName, verifiedByRulesEngine, checkOpts);
+  const verifiedByRulesEngine =
+    verifiedOverride?.verifiedByRulesEngine ?? isRulesEngineVerified(data, toolName, checkOpts);
+  const confidence =
+    verifiedOverride?.confidence ?? computeProvenanceConfidence(data, toolName, verifiedByRulesEngine, checkOpts);
   const provenance = {
     engine: "exile-mcp",
     version: EXILE_MCP_VERSION,
@@ -1890,11 +2064,19 @@ function textResult(
     elicitationCaps?: ClientElicitationCapabilities;
     clientSupportsUi?: boolean;
     extraProvenance?: Record<string, unknown>;
+    verifiedOverride?: { verifiedByRulesEngine: boolean; confidence: ProvenanceConfidence };
   },
 ) {
   const verbose = isVerboseMode(metaOpts?.args);
   const includeWiki = metaOpts?.args?.include_wiki === true;
-  const stamped = stampProvenance(data, patch, metaOpts?.toolName, { includeWiki }, metaOpts?.extraProvenance);
+  const stamped = stampProvenance(
+    data,
+    patch,
+    metaOpts?.toolName,
+    { includeWiki },
+    metaOpts?.extraProvenance,
+    metaOpts?.verifiedOverride,
+  );
   const ui = metaOpts?.toolName ? buildToolUiMeta(metaOpts.toolName, stamped) : null;
   const elicitation =
     metaOpts?.toolName && metaOpts.args
@@ -2622,12 +2804,26 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           resObj.structuredContent = compacted;
           const sc = compacted;
           const includeWiki = args.include_wiki === true;
-          const verifiedByRulesEngine = isRulesEngineVerified(sc, name, { includeWiki });
-          const confidence = computeProvenanceConfidence(sc, name, verifiedByRulesEngine, { includeWiki });
+          const isCompactedBatch =
+            name === "poe2_module" &&
+            args.action === "batch" &&
+            args.compact === true &&
+            Array.isArray(sc.results) &&
+            sc.provenance &&
+            typeof sc.provenance === "object" &&
+            !Array.isArray(sc.provenance);
           const existingProv =
             sc.provenance && typeof sc.provenance === "object" && !Array.isArray(sc.provenance)
               ? (sc.provenance as Record<string, unknown>)
               : { engine: "exile-mcp", version: EXILE_MCP_VERSION, patch, data_vintage: formatDataVintage() };
+          const verifiedByRulesEngine =
+            isCompactedBatch && typeof existingProv.verifiedByRulesEngine === "boolean"
+              ? existingProv.verifiedByRulesEngine
+              : isRulesEngineVerified(sc, name, { includeWiki });
+          const confidence =
+            isCompactedBatch && typeof existingProv.confidence === "string"
+              ? (existingProv.confidence as ProvenanceConfidence)
+              : computeProvenanceConfidence(sc, name, verifiedByRulesEngine, { includeWiki });
           sc.provenance = { ...existingProv, verifiedByRulesEngine, confidence };
           const first = resObj.content?.[0];
           if (first && typeof first.text === "string" && first.text.startsWith("{")) {
@@ -5584,6 +5780,24 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 return { jsonrpc: "2.0", id, error: dispatched.error };
               }
               attachUnknownArgWarnings(dispatched.result as ToolResultLike | undefined, targetTool, unknownArgs);
+              if (args.compact === true) {
+                const resObj = dispatched.result as (ToolResultLike & { isError?: boolean }) | undefined;
+                if (
+                  resObj &&
+                  !resObj.isError &&
+                  resObj.structuredContent &&
+                  typeof resObj.structuredContent === "object" &&
+                  !Array.isArray(resObj.structuredContent)
+                ) {
+                  const compacted = compactBatchResultValue(resObj.structuredContent, targetTool) as Record<string, unknown>;
+                  resObj.structuredContent = compacted;
+                  const first = resObj.content?.[0];
+                  if (first && typeof first.text === "string" && first.text.startsWith("{")) {
+                    const emitUiInText = Boolean(effectiveClientSupportsUi || targetArgs.include_ui_card === true);
+                    first.text = JSON.stringify(emitUiInText ? compacted : stripUiCardFromRecord(compacted));
+                  }
+                }
+              }
               return { jsonrpc: "2.0", id, result: dispatched.result };
             }
             if (action === "batch") {
@@ -5626,7 +5840,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                   if (r?.isError) return { tool: c.tool, ok: false, error: JSON.stringify(r.structuredContent ?? r) };
                   attachUnknownArgWarnings(r as ToolResultLike | undefined, c.tool, c.unknownArgs);
                   const rawVal = r?.structuredContent ?? r;
-                  return { tool: c.tool, ok: true, result: compact ? compactBatchResultValue(rawVal) : rawVal };
+                  return { tool: c.tool, ok: true, result: compact ? compactBatchResultValue(rawVal, c.tool) : rawVal };
                 } catch (e) {
                   return { tool: c.tool, ok: false, error: e instanceof Error ? e.message : String(e) };
                 }
@@ -5652,6 +5866,24 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 }
               })();
               await Promise.all([offlineTask, liveTradeTask]);
+              if (compact) {
+                const preHoistProv = computePreHoistBatchProvenance(results);
+                const hoistedProvenance = hoistRepeatedBatchField(results, "provenance", {
+                  hoistSingleIfUniform: true,
+                  matchOverride: preHoistProv,
+                });
+                const hoistedConstraints = hoistRepeatedBatchField(results, "active_constraints");
+                const batchPayload: Record<string, unknown> = {
+                  results,
+                  ...(hoistedProvenance ? { provenance: hoistedProvenance } : {}),
+                  ...(hoistedConstraints ? { active_constraints: hoistedConstraints } : {}),
+                };
+                return {
+                  jsonrpc: "2.0",
+                  id,
+                  result: textResult(batchPayload, patch, { toolName: name, verifiedOverride: preHoistProv }),
+                };
+              }
               return { jsonrpc: "2.0", id, result: textResult({ results }, patch, { toolName: name }) };
             }
             throw new Error(`Unknown action "${action}". Use "list", "search", "describe", "call", or "batch".`);

@@ -459,3 +459,324 @@ describe("poe2_meta_snapshot smart default action (Wave 3 #5b)", () => {
     expect(badSc.error).toBe("invalid_arguments");
   });
 });
+
+describe("poe2_module compact batch and call compaction (Gap #3)", () => {
+  const unchanged = (v: number) => ({ before: v, after: v, delta: 0, pct: 0 });
+  const sharedProvenance = {
+    engine: "exile-mcp",
+    version: "1.99.0",
+    patch: "1.0.1",
+    verifiedByRulesEngine: true,
+    confidence: "authoritative",
+    data_vintage: "PoE2 1.0.1 · gamedb 2026-12-30 · tree 0.27 · bundled",
+  };
+  const sharedConstraints = {
+    min_life: 2400,
+    min_ele_overcap_pct: 30,
+    locked_slots: ["Weapon 1", "Body Armour"],
+  };
+
+  function makeWhatIfPayload(idx: number, opts: { withWarning?: boolean; withRegression?: boolean; dpsDelta?: number; lifeDelta?: number } = {}) {
+    const dpsDelta = opts.dpsDelta ?? idx * 12500;
+    const lifeDelta = opts.lifeDelta ?? 0;
+    return {
+      character: { className: "Mercenary", ascendancy: "Witchhunter", level: 94, mainSkill: "Eviscerate", source: "pob-code" },
+      bonded_active: false,
+      changes_applied: [],
+      dps: {
+        main_skill: {
+          skill: "Eviscerate",
+          before: 100000,
+          after: 100000 + dpsDelta,
+          delta: dpsDelta,
+          pct: dpsDelta === 0 ? 0 : Math.round((dpsDelta / 100000) * 10000) / 100,
+        },
+        full_dps: unchanged(100000),
+        per_skill: [],
+        speed: unchanged(2.4),
+        crit_chance: unchanged(42.5),
+        crit_multiplier: unchanged(310),
+      },
+      defence: {
+        Life: lifeDelta === 0 ? unchanged(2600) : { before: 2600, after: 2600 + lifeDelta, delta: lifeDelta, pct: Math.round((lifeDelta / 2600) * 10000) / 100 },
+        EnergyShield: unchanged(450),
+        Mana: unchanged(900),
+        Spirit: unchanged(120),
+        SpiritUnreserved: unchanged(20),
+        Armour: unchanged(12500),
+        Evasion: unchanged(4200),
+        EvadeChance: unchanged(35),
+        BlockChance: unchanged(48),
+        TotalEHP: unchanged(48500),
+      },
+      resistances: {
+        fire: unchanged(75),
+        cold: unchanged(75),
+        lightning: unchanged(75),
+        chaos: unchanged(42),
+      },
+      attributes: {
+        str: { have: unchanged(165), required: unchanged(140), met_after: true },
+        dex: { have: unchanged(182), required: unchanged(155), met_after: true },
+        int: { have: unchanged(98), required: unchanged(88), met_after: true },
+      },
+      max_hit_taken: {
+        physical: unchanged(18500),
+        fire: unchanged(42000),
+        cold: unchanged(42000),
+        lightning: unchanged(42000),
+        chaos: unchanged(16200),
+      },
+      build_health: {
+        passed: !opts.withRegression,
+        violation_count: opts.withRegression ? 1 : 0,
+        warning_count: opts.withWarning ? 1 : 0,
+        violations: [],
+        unbacked_config_flags: [],
+        suggested_fixes: [],
+      },
+      invariants_passed: !opts.withRegression,
+      invariant_regressions: opts.withRegression
+        ? [{ id: "breaks_res_cap", severity: "error", category: "resistances", message: "Cold res drops to 68%", fix: "Add Cold Res" }]
+        : [],
+      multi_ws_summary: [
+        {
+          skill: "Eviscerate",
+          weapon_set: 1,
+          dps: 100000 + dpsDelta,
+          ehp: 48500,
+          armour: 12500,
+          worst_exposed_res_pct: 75,
+          net_life_sustain_per_sec: 120,
+          net_mana_sustain_per_sec: 40,
+          self_drain_alert: false,
+          self_drain_active: false,
+          exposure_alert: false,
+          exposure_under_cap: false,
+        },
+      ],
+      warnings: opts.withWarning ? ["Socket-bound rune on Helmet locks 1 socket."] : [],
+      pool_provenance: "bundled:data/mod-pools-1.0.json",
+      active_constraints: sharedConstraints,
+      provenance: sharedProvenance,
+      next_tools: [{ tool: "poe2_trade_upgrade", reason: "Check live listings" }],
+      elicitation_hint: { supported: false, message: "Provide league" },
+      feedback_hint: "Report issues via poe2_submit_feedback.",
+      ui_card: { kind: "whatif", title: `Candidate ${idx}` },
+      engine: "luajit",
+    };
+  }
+
+  it("hoists repeated provenance and active_constraints, strips boilerplate/empty arrays, collapses unchanged diffs, and shrinks a 5-call poe2_whatif batch by >= 50%", async () => {
+    const dispatch = makeDispatch(async (req) => {
+      const params = req.params as { name: string; arguments: Record<string, unknown> };
+      const idx = Number(String(params.arguments.code_or_xml ?? "0").replace("build-", ""));
+      const payload = makeWhatIfPayload(idx, {
+        withWarning: idx === 1,
+        withRegression: idx === 2,
+        lifeDelta: idx === 2 ? -180 : 0,
+      });
+      return {
+        jsonrpc: "2.0",
+        id: req.id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(payload) }],
+          structuredContent: payload,
+        },
+      };
+    });
+
+    const calls = [0, 1, 2, 3, 4].map((idx) => ({ tool: "poe2_whatif", args: { code_or_xml: `build-${idx}` } }));
+    const fullRes = await dispatch.handleToolsCall("wf-full", callReq("poe2_module", { action: "batch", calls }), { action: "batch", calls }, false, {});
+    const compactRes = await dispatch.handleToolsCall(
+      "wf-compact",
+      callReq("poe2_module", { action: "batch", compact: true, calls }),
+      { action: "batch", compact: true, calls },
+      false,
+      {},
+    );
+
+    const fullJson = JSON.stringify(getStructured(fullRes));
+    const compactSc = getStructured(compactRes);
+    const compactJson = JSON.stringify(compactSc);
+    const reductionPct = ((fullJson.length - compactJson.length) / fullJson.length) * 100;
+
+    expect(reductionPct).toBeGreaterThanOrEqual(50);
+
+    // Top-level hoisted provenance and active_constraints preserved accurately
+    expect(compactSc.provenance).toMatchObject({
+      engine: "exile-mcp",
+      verifiedByRulesEngine: true,
+      confidence: "authoritative",
+    });
+    expect(compactSc.active_constraints).toEqual(sharedConstraints);
+
+    const compactResults = compactSc.results as Array<{ tool: string; ok: boolean; result: Record<string, unknown> }>;
+    expect(compactResults).toHaveLength(5);
+
+    for (let i = 0; i < compactResults.length; i++) {
+      const r = compactResults[i]!.result;
+      expect(r.provenance).toBeUndefined();
+      expect(r.active_constraints).toBeUndefined();
+      expect(r.pool_provenance).toBeUndefined();
+      expect(r.ui_card).toBeUndefined();
+      expect(r.next_tools).toBeUndefined();
+      expect(r.elicitation_hint).toBeUndefined();
+      expect(r.feedback_hint).toBeUndefined();
+      expect(r.changes_applied).toBeUndefined();
+      expect(r.bonded_active).toBe(false);
+      expect(Array.isArray(r.multi_ws_summary)).toBe(true);
+
+      const dps = r.dps as Record<string, unknown>;
+      expect(dps.per_skill).toBeUndefined();
+      expect(dps.speed).toBe(2.4);
+      expect(dps.crit_chance).toBe(42.5);
+      expect(dps.crit_multiplier).toBe(310);
+      expect(dps.full_dps).toBe(100000);
+      expect(dps.main_skill).toMatchObject({ skill: "Eviscerate", before: 100000, after: 100000 + i * 12500 });
+
+      const resists = r.resistances as Record<string, unknown>;
+      expect(resists).toEqual({ fire: 75, cold: 75, lightning: 75, chaos: 42 });
+      const maxHits = r.max_hit_taken as Record<string, unknown>;
+      expect(maxHits).toEqual({ physical: 18500, fire: 42000, cold: 42000, lightning: 42000, chaos: 16200 });
+      const attrs = r.attributes as Record<string, Record<string, unknown>>;
+      expect(attrs.str).toEqual({ have: 165, required: 140, met_after: true });
+
+      const bh = r.build_health as Record<string, unknown>;
+      expect(bh.violations).toBeUndefined();
+      expect(bh.unbacked_config_flags).toBeUndefined();
+      expect(bh.suggested_fixes).toBeUndefined();
+    }
+
+    // Empty arrays dropped, non-empty warnings & regressions & non-zero deltas preserved
+    expect(compactResults[0]!.result.warnings).toBeUndefined();
+    expect(compactResults[0]!.result.invariant_regressions).toBeUndefined();
+    expect((compactResults[0]!.result.defence as Record<string, unknown>).Life).toBe(2600);
+
+    expect(compactResults[1]!.result.warnings).toEqual(["Socket-bound rune on Helmet locks 1 socket."]);
+    expect(compactResults[2]!.result.invariants_passed).toBe(false);
+    expect(compactResults[2]!.result.invariant_regressions).toHaveLength(1);
+    expect((compactResults[2]!.result.defence as Record<string, unknown>).Life).toEqual({
+      before: 2600,
+      after: 2420,
+      delta: -180,
+      pct: -6.92,
+    });
+  });
+
+  it("preserves full uncompressed entries when compact is false or omitted", async () => {
+    const dispatch = makeDispatch(async (req) => {
+      const payload = makeWhatIfPayload(1);
+      return {
+        jsonrpc: "2.0",
+        id: req.id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(payload) }],
+          structuredContent: payload,
+        },
+      };
+    });
+
+    const calls = [
+      { tool: "poe2_whatif", args: { code_or_xml: "build-1" } },
+      { tool: "poe2_whatif", args: { code_or_xml: "build-2" } },
+    ];
+    for (const extra of [{}, { compact: false }] as const) {
+      const res = await dispatch.handleToolsCall("wf-raw", callReq("poe2_module", { action: "batch", calls, ...extra }), { action: "batch", calls, ...extra }, false, {});
+      const sc = getStructured(res);
+      expect(sc.active_constraints).toBeUndefined();
+      const first = (sc.results as Array<{ result: Record<string, unknown> }>)[0]!.result;
+      expect(first.provenance).toEqual(sharedProvenance);
+      expect(first.active_constraints).toEqual(sharedConstraints);
+      expect(first.pool_provenance).toBe("bundled:data/mod-pools-1.0.json");
+      expect(first.changes_applied).toEqual([]);
+      expect(first.warnings).toEqual([]);
+      expect(first.invariant_regressions).toEqual([]);
+      expect((first.dps as Record<string, unknown>).per_skill).toEqual([]);
+      expect((first.dps as Record<string, unknown>).speed).toEqual(unchanged(2.4));
+      expect((first.defence as Record<string, unknown>).Life).toEqual(unchanged(2600));
+    }
+  });
+
+  it("keeps distinct per-entry provenance intact when batch mixes verified and heuristic results", async () => {
+    const heuristicProv = {
+      engine: "exile-mcp",
+      version: "1.99.0",
+      patch: "1.0.1",
+      verifiedByRulesEngine: false,
+      confidence: "heuristic",
+      data_vintage: "PoE2 1.0.1 · bundled",
+    };
+    const dispatch = makeDispatch(async (req) => {
+      const params = req.params as { name: string };
+      const payload =
+        params.name === "poe2_whatif"
+          ? makeWhatIfPayload(0)
+          : { estimate: 12, provenance: heuristicProv, warnings: [], next_tools: [] };
+      return {
+        jsonrpc: "2.0",
+        id: req.id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(payload) }],
+          structuredContent: payload,
+        },
+      };
+    });
+
+    const args = {
+      action: "batch",
+      compact: true,
+      calls: [
+        { tool: "poe2_whatif", args: {} },
+        { tool: "poe2_whatif", args: {} },
+        { tool: "poe2_price_item", args: {} },
+      ],
+    };
+    const res = await dispatch.handleToolsCall("wf-mix", callReq("poe2_module", args), args, false, {});
+    const sc = getStructured(res);
+    const items = sc.results as Array<{ tool: string; result: Record<string, unknown> }>;
+
+    expect(sc.provenance).toMatchObject({ verifiedByRulesEngine: false, confidence: "unverified" });
+    // Verified entries keep their own provenance because the batch envelope cannot claim authoritative=true
+    expect(items[0]!.result.provenance).toEqual(sharedProvenance);
+    expect(items[1]!.result.provenance).toEqual(sharedProvenance);
+    expect(items[2]!.result.provenance).toEqual(heuristicProv);
+    expect(items[2]!.result.warnings).toBeUndefined();
+    expect(items[2]!.result.next_tools).toBeUndefined();
+  });
+
+  it("supports compact: true on poe2_module(action=call) while keeping provenance", async () => {
+    const dispatch = makeDispatch(async (req) => {
+      const payload = makeWhatIfPayload(1, { lifeDelta: 120 });
+      return {
+        jsonrpc: "2.0",
+        id: req.id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(payload) }],
+          structuredContent: payload,
+        },
+      };
+    });
+
+    const args = { action: "call", tool: "poe2_whatif", compact: true, args: {} };
+    const res = await dispatch.handleToolsCall("wf-call-compact", callReq("poe2_module", args), args, false, {});
+    const sc = getStructured(res);
+
+    expect(sc.provenance).toEqual(sharedProvenance);
+    expect(sc.pool_provenance).toBeUndefined();
+    expect(sc.changes_applied).toBeUndefined();
+    expect(sc.warnings).toBeUndefined();
+    expect(sc.next_tools).toBeUndefined();
+    expect((sc.dps as Record<string, unknown>).speed).toBe(2.4);
+    expect((sc.defence as Record<string, unknown>).Life).toEqual({
+      before: 2600,
+      after: 2720,
+      delta: 120,
+      pct: 4.62,
+    });
+    expect((sc.defence as Record<string, unknown>).Armour).toBe(12500);
+    // Ensure content[0].text is kept in sync with compacted structuredContent
+    const text = (res.result as { content: Array<{ text: string }> }).content[0]!.text;
+    expect(JSON.parse(text)).toEqual(sc);
+  });
+});
