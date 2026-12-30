@@ -11,6 +11,15 @@ RUN --mount=type=cache,target=/root/.npm \
 COPY src ./src
 RUN npm run build
 
+# Install production runtime dependencies only (pure JS, zero native addons) so the
+# final image stays slim, avoids QEMU arm64 emulation, and picks up future deps.
+FROM --platform=$BUILDPLATFORM node:26-alpine AS prod-deps
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --omit=dev --ignore-scripts --prefer-offline --no-audit --no-fund
+
 FROM node:26-alpine
 WORKDIR /app
 
@@ -19,6 +28,7 @@ ENV NODE_ENV=production \
     EXILE_MCP_PORT=8091 \
     EXILE_MCP_NO_UPDATE_CHECK=1
 
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY data ./data
 COPY skills ./skills

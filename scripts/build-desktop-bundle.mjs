@@ -185,7 +185,7 @@ function createSeaEntrySource() {
     "if (!cliPath) {",
     "  console.error(",
     "    '[exile-mcp] Could not find dist/mcp/cli.js next to ' + process.execPath +",
-    "    '\\nKeep exile-mcp executable in the same folder as dist/, data/, and apps/overlay/.'",
+    "    '\\nKeep exile-mcp executable in the same folder as dist/, data/, node_modules/, and apps/overlay/.'",
     "  );",
     "  process.exit(1);",
     "}",
@@ -323,7 +323,7 @@ function buildSeaArtifact(outDir, dryRun) {
       `  ${copyCmd}`,
       `  npx postject "${exePath}" NODE_SEA_BLOB "${blobPath}" --sentinel-fuse ${SEA_SENTINEL_FUSE}${macFlag}`,
       process.platform === "darwin" ? `  codesign --sign - "${exePath}"` : "",
-      "Place the resulting executable beside the extracted dist/, data/, and apps/overlay/ folders.",
+      "Place the resulting executable beside the extracted dist/, data/, node_modules/, and apps/overlay/ folders.",
     ]
       .filter(Boolean)
       .join("\n"),
