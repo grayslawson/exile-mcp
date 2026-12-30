@@ -320,8 +320,14 @@ function parseCoeDataset(raw) {
 
     const allTiers = [...buckets.values()].flat();
     if (allTiers.length === 0) continue;
-    const baseTiers = allTiers.filter((t) => t.influence !== "Desecrated");
+    const baseTiers = allTiers.filter((t) => t.influence === "Base");
     const desecratedTiers = allTiers.filter((t) => t.influence === "Desecrated");
+    const influenceTiers = {};
+    for (const t of allTiers) {
+      if (t.influence === "Base" || t.influence === "Desecrated") continue;
+      if (!influenceTiers[t.influence]) influenceTiers[t.influence] = [];
+      influenceTiers[t.influence].push(t);
+    }
     const isJewel = /jewel/i.test(itemClass);
     const maxP = isJewel ? 2 : 3;
     const maxS = isJewel ? 2 : 3;
@@ -331,6 +337,7 @@ function parseCoeDataset(raw) {
       maxSuffixes: maxS,
       baseTiers,
       desecratedTiers,
+      influenceTiers,
       allTiers,
       tiersById: new Map(allTiers.map((t) => [t.id, t])),
     };
@@ -368,14 +375,21 @@ export function createOraclePool(options = {}) {
     const classes = {};
     for (const [clsName, cls] of Object.entries(json.classes ?? {})) {
       const allTiers = (cls.tiers ?? []).map((t) => normalizeTier(t));
-      const baseTiers = allTiers.filter((t) => t.influence !== "Desecrated");
+      const baseTiers = allTiers.filter((t) => t.influence === "Base");
       const desecratedTiers = allTiers.filter((t) => t.influence === "Desecrated");
+      const influenceTiers = {};
+      for (const t of allTiers) {
+        if (t.influence === "Base" || t.influence === "Desecrated") continue;
+        if (!influenceTiers[t.influence]) influenceTiers[t.influence] = [];
+        influenceTiers[t.influence].push(t);
+      }
       classes[clsName] = {
         itemClass: cls.itemClass ?? clsName,
         maxPrefixes: Number(cls.maxPrefixes ?? 3),
         maxSuffixes: Number(cls.maxSuffixes ?? 3),
         baseTiers,
         desecratedTiers,
+        influenceTiers,
         allTiers,
         tiersById: new Map(allTiers.map((t) => [t.id, t])),
       };
