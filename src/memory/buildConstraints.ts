@@ -1,0 +1,552 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
+export const BUILD_CONSTRAINTS_SCHEMA_VERSION = 1 as const;
+export const BUILD_CONSTRAINTS_FILENAME = "build-constraints.json";
+export const DEFAULT_CONSTRAINTS_CHARACTER = "default";
+export const MAX_BUILD_CONSTRAINTS_FILE_BYTES = 64 * 1024; // 64 KiB hard cap
+
+const MAX_LIST_ITEMS = 30;
+const MAX_LIST_ITEM_CHARS = 120;
+const MAX_NOTES_ITEMS = 10;
+const MAX_NOTE_CHARS = 200;
+const MAX_CHARACTER_NAME_CHARS = 64;
+
+const ES_BANNED_BASE_KEYS = new Set([
+  "es",
+  "armour_es",
+  "evasion_es",
+  "energy_shield",
+  "armour_evasion_es",
+]);
+
+const NON_ARMOUR_CATEGORY_PREFIXES = [
+  "weapon",
+  "accessory",
+  "jewel",
+  "currency",
+  "map",
+  "flask",
+  "charm",
+  "gem",
+  "tablet",
+  "sanctum",
+  "card",
+  "logbook",
+];
+
+const WINDOWS_RENAME_RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+const RENAME_RETRY_DELAYS_MS = [20, 50, 100] as const;
+
+export interface BuildConstraints {
+  locked_gems?: string[];
+  locked_slots?: string[];
+  min_rarity_pct?: number;
+  banned_base_types?: string[];
+  min_armour?: number;
+  min_life?: number;
+  min_ele_overcap_pct?: number;
+  never_divine?: string[];
+  notes?: string[];
+}
+
+export interface StoredBuildConstraints extends BuildConstraints {
+  updated_at?: string;
+}
+
+export interface BuildConstraintsStore {
+  schemaVersion: 1;
+  characters: Record<string, StoredBuildConstraints>;
+}
+
+export interface BuildConstraintsOptions {
+  /** Override path to memory.json; build-constraints.json is stored in the same directory. */
+  memoryPath?: string;
+  /** Optional clock provider for deterministic tests. */
+  nowImpl?: () => Date;
+}
+
+export interface SaveBuildConstraintsResult {
+  character: string;
+  constraints: BuildConstraints;
+  path: string;
+}
+
+export interface ClearBuildConstraintsResult {
+  character: string;
+  cleared: boolean;
+  path: string;
+}
+
+export interface ApplyConstraintsToTradeResult<T extends Record<string, unknown>> {
+  params: T;
+  applied_constraints: string[];
+}
+
+function scrubSecrets(raw: string, maxLen?: number): string {
+  const scrubbed = raw
+    .replace(/\bPOESESSID\s*[:=]\s*["']?[^\s"'`;,&]+["']?/gi, "[redacted-poesessid]")
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, "[redacted-token]")
+    .replace(
+      /\b(?:token|api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|cookie)\s*[:=]\s*["']?[^\s"'`;,&]{6,}["']?/gi,
+      "[redacted-token]",
+    )
+    .replace(/\b[a-f0-9]{32,}\b/gi, "[redacted-hex-token]");
+
+  return typeof maxLen === "number" && maxLen > 0 ? scrubbed.slice(0, maxLen) : scrubbed;
+}
+
+function stripBom(raw: string): string {
+  return raw.replace(/^\uFEFF/, "");
+}
+
+function resolveMemoryFilePath(memoryPathOverride?: string): string {
+  const explicit = memoryPathOverride?.trim();
+  if (explicit) return explicit;
+  const envPath = process.env.EXILE_MCP_MEMORY_PATH?.trim();
+  if (envPath) return envPath;
+  return join(homedir(), ".exile-mcp", "memory.json");
+}
+
+/**
+ * Resolves the local JSON path for build constraints inside the same directory
+ * that `poe2_memory` uses for `memory.json`.
+ */
+export function getBuildConstraintsPath(memoryPathOverride?: string): string {
+  return join(dirname(resolveMemoryFilePath(memoryPathOverride)), BUILD_CONSTRAINTS_FILENAME);
+}
+
+function sanitizeCharacterKey(raw?: string): string {
+  if (!raw || typeof raw !== "string") return "";
+  return scrubSecrets(raw.trim(), MAX_CHARACTER_NAME_CHARS).trim();
+}
+
+function readActiveCharacterFromMemory(opts: BuildConstraintsOptions = {}): string {
+  const memoryFile = resolveMemoryFilePath(opts.memoryPath);
+  if (!existsSync(memoryFile)) return DEFAULT_CONSTRAINTS_CHARACTER;
+  try {
+    const stat = statSync(memoryFile);
+    if (stat.size > 256 * 1024) return DEFAULT_CONSTRAINTS_CHARACTER;
+    const parsed = JSON.parse(stripBom(readFileSync(memoryFile, "utf8"))) as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const rec = parsed as Record<string, unknown>;
+      const active = sanitizeCharacterKey(typeof rec.active_character === "string" ? rec.active_character : undefined);
+      if (active) return active;
+    }
+  } catch {
+    // Fall back to default character key.
+  }
+  return DEFAULT_CONSTRAINTS_CHARACTER;
+}
+
+function resolveCharacterKey(characterOrDefault?: string, opts: BuildConstraintsOptions = {}): string {
+  const explicit = sanitizeCharacterKey(characterOrDefault);
+  if (explicit) return explicit;
+  return readActiveCharacterFromMemory(opts);
+}
+
+function findCharacterKey(
+  characters: Record<string, StoredBuildConstraints>,
+  target: string,
+): string | undefined {
+  if (Object.prototype.hasOwnProperty.call(characters, target)) return target;
+  const lower = target.toLowerCase();
+  for (const key of Object.keys(characters)) {
+    if (key.toLowerCase() === lower) return key;
+  }
+  return undefined;
+}
+
+function validateStringList(
+  value: unknown,
+  fieldName: string,
+  maxItems: number,
+  maxChars: number,
+): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) {
+    throw new Error(`Invalid ${fieldName}: expected an array of strings`);
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") {
+      throw new Error(`Invalid ${fieldName}: all entries must be strings`);
+    }
+    const cleaned = scrubSecrets(item.trim(), maxChars).trim();
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+    if (out.length >= maxItems) break;
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function validateNonNegativeNumber(value: unknown, fieldName: string): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    throw new Error(`Invalid ${fieldName}: expected a non-negative finite number`);
+  }
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Validates and sanitizes a `BuildConstraints` object.
+ * Strips empty strings, deduplicates list entries case-insensitively,
+ * scrubs secrets, and rejects invalid types or negative/non-finite numbers.
+ */
+export function validateBuildConstraints(raw: unknown): BuildConstraints {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("Invalid build constraints: expected a JSON object");
+  }
+  const obj = raw as Record<string, unknown>;
+  const out: BuildConstraints = {};
+
+  const locked_gems = validateStringList(obj.locked_gems, "locked_gems", MAX_LIST_ITEMS, MAX_LIST_ITEM_CHARS);
+  if (locked_gems) out.locked_gems = locked_gems;
+
+  const locked_slots = validateStringList(obj.locked_slots, "locked_slots", MAX_LIST_ITEMS, MAX_LIST_ITEM_CHARS);
+  if (locked_slots) out.locked_slots = locked_slots;
+
+  const min_rarity_pct = validateNonNegativeNumber(obj.min_rarity_pct, "min_rarity_pct");
+  if (min_rarity_pct !== undefined) out.min_rarity_pct = min_rarity_pct;
+
+  const banned_base_types = validateStringList(
+    obj.banned_base_types,
+    "banned_base_types",
+    MAX_LIST_ITEMS,
+    MAX_LIST_ITEM_CHARS,
+  );
+  if (banned_base_types) out.banned_base_types = banned_base_types;
+
+  const min_armour = validateNonNegativeNumber(obj.min_armour, "min_armour");
+  if (min_armour !== undefined) out.min_armour = min_armour;
+
+  const min_life = validateNonNegativeNumber(obj.min_life, "min_life");
+  if (min_life !== undefined) out.min_life = min_life;
+
+  const min_ele_overcap_pct = validateNonNegativeNumber(obj.min_ele_overcap_pct, "min_ele_overcap_pct");
+  if (min_ele_overcap_pct !== undefined) out.min_ele_overcap_pct = min_ele_overcap_pct;
+
+  const never_divine = validateStringList(obj.never_divine, "never_divine", MAX_LIST_ITEMS, MAX_LIST_ITEM_CHARS);
+  if (never_divine) out.never_divine = never_divine;
+
+  const notes = validateStringList(obj.notes, "notes", MAX_NOTES_ITEMS, MAX_NOTE_CHARS);
+  if (notes) out.notes = notes;
+
+  return out;
+}
+
+function stripUpdatedAt(stored: StoredBuildConstraints): BuildConstraints {
+  const { updated_at: _unused, ...rest } = stored;
+  return rest;
+}
+
+export function hasActiveBuildConstraints(
+  constraints: BuildConstraints | null | undefined,
+): constraints is BuildConstraints {
+  if (!constraints || typeof constraints !== "object") return false;
+  return Object.keys(constraints).length > 0;
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function renameSyncWithRetry(fromPath: string, toPath: string): void {
+  let attempt = 0;
+  for (;;) {
+    try {
+      renameSync(fromPath, toPath);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | null)?.code;
+      if (!code || !WINDOWS_RENAME_RETRY_CODES.has(code) || attempt >= RENAME_RETRY_DELAYS_MS.length) {
+        throw err;
+      }
+      sleepSync(RENAME_RETRY_DELAYS_MS[attempt]!);
+      attempt++;
+    }
+  }
+}
+
+function safeUnlink(filePath: string): void {
+  try {
+    unlinkSync(filePath);
+  } catch {
+    // Best-effort temp file cleanup.
+  }
+}
+
+function createEmptyStore(): BuildConstraintsStore {
+  return {
+    schemaVersion: BUILD_CONSTRAINTS_SCHEMA_VERSION,
+    characters: {},
+  };
+}
+
+function loadStore(opts: BuildConstraintsOptions = {}): BuildConstraintsStore {
+  const file = getBuildConstraintsPath(opts.memoryPath);
+  if (!existsSync(file)) return createEmptyStore();
+  try {
+    const stat = statSync(file);
+    if (stat.size > MAX_BUILD_CONSTRAINTS_FILE_BYTES) {
+      return createEmptyStore();
+    }
+    const parsed = JSON.parse(stripBom(readFileSync(file, "utf8"))) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return createEmptyStore();
+    }
+    const obj = parsed as Record<string, unknown>;
+    if (obj.schemaVersion !== BUILD_CONSTRAINTS_SCHEMA_VERSION) {
+      return createEmptyStore();
+    }
+    if (!obj.characters || typeof obj.characters !== "object" || Array.isArray(obj.characters)) {
+      return createEmptyStore();
+    }
+    const characters: Record<string, StoredBuildConstraints> = {};
+    for (const [rawKey, rawEntry] of Object.entries(obj.characters as Record<string, unknown>)) {
+      const cleanKey = sanitizeCharacterKey(rawKey);
+      if (!cleanKey) continue;
+      try {
+        const validated = validateBuildConstraints(rawEntry);
+        if (!hasActiveBuildConstraints(validated)) continue;
+        const rec = rawEntry as Record<string, unknown>;
+        const updated_at =
+          typeof rec.updated_at === "string" && rec.updated_at.trim()
+            ? scrubSecrets(rec.updated_at.trim(), 64).trim()
+            : undefined;
+        characters[cleanKey] = {
+          ...validated,
+          ...(updated_at ? { updated_at } : {}),
+        };
+      } catch {
+        // Skip corrupt per-character entries rather than failing the whole store.
+      }
+    }
+    return {
+      schemaVersion: BUILD_CONSTRAINTS_SCHEMA_VERSION,
+      characters,
+    };
+  } catch {
+    return createEmptyStore();
+  }
+}
+
+function writeStoreAtomic(store: BuildConstraintsStore, opts: BuildConstraintsOptions = {}): string {
+  const file = getBuildConstraintsPath(opts.memoryPath);
+  const serialized = `${JSON.stringify(store, null, 2)}\n`;
+  if (Buffer.byteLength(serialized, "utf8") > MAX_BUILD_CONSTRAINTS_FILE_BYTES) {
+    throw new Error(`Build constraints exceed ${MAX_BUILD_CONSTRAINTS_FILE_BYTES} byte limit`);
+  }
+  mkdirSync(dirname(file), { recursive: true });
+  const tmpPath = `${file}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
+  try {
+    writeFileSync(tmpPath, serialized, "utf8");
+    renameSyncWithRetry(tmpPath, file);
+  } catch (err) {
+    safeUnlink(tmpPath);
+    throw err;
+  }
+  return file;
+}
+
+/**
+ * Loads active `BuildConstraints` for `characterOrDefault` (or the active character in `memory.json`).
+ * Returns `null` when no constraints are stored for that character.
+ */
+export function loadBuildConstraints(
+  characterOrDefault?: string,
+  opts: BuildConstraintsOptions = {},
+): BuildConstraints | null {
+  const store = loadStore(opts);
+  const target = resolveCharacterKey(characterOrDefault, opts);
+  const matched = findCharacterKey(store.characters, target);
+  if (!matched) return null;
+  const entry = stripUpdatedAt(store.characters[matched]!);
+  return hasActiveBuildConstraints(entry) ? entry : null;
+}
+
+/**
+ * Validates and atomically persists `BuildConstraints` for `characterOrDefault`
+ * (or the active character in `memory.json`).
+ * Passing an empty object clears the character's stored constraints entry.
+ */
+export function saveBuildConstraints(
+  constraints: BuildConstraints,
+  characterOrDefault?: string,
+  opts: BuildConstraintsOptions = {},
+): SaveBuildConstraintsResult {
+  const validated = validateBuildConstraints(constraints);
+  const store = loadStore(opts);
+  const target = resolveCharacterKey(characterOrDefault, opts);
+  const existingKey = findCharacterKey(store.characters, target);
+  const character = existingKey ?? target;
+
+  if (!hasActiveBuildConstraints(validated)) {
+    if (existingKey) {
+      delete store.characters[existingKey];
+    }
+  } else {
+    const updated_at = (opts.nowImpl ? opts.nowImpl() : new Date()).toISOString();
+    store.characters[character] = {
+      ...validated,
+      updated_at,
+    };
+  }
+
+  const path = writeStoreAtomic(store, opts);
+  return {
+    character,
+    constraints: validated,
+    path,
+  };
+}
+
+/**
+ * Removes saved `BuildConstraints` for `characterOrDefault`
+ * (or the active character in `memory.json`).
+ */
+export function clearBuildConstraints(
+  characterOrDefault?: string,
+  opts: BuildConstraintsOptions = {},
+): ClearBuildConstraintsResult {
+  const store = loadStore(opts);
+  const target = resolveCharacterKey(characterOrDefault, opts);
+  const existingKey = findCharacterKey(store.characters, target);
+  let cleared = false;
+  if (existingKey) {
+    delete store.characters[existingKey];
+    cleared = true;
+    writeStoreAtomic(store, opts);
+  }
+  return {
+    character: existingKey ?? target,
+    cleared,
+    path: getBuildConstraintsPath(opts.memoryPath),
+  };
+}
+
+/**
+ * Merges two `BuildConstraints` objects, deduplicating list entries and letting `patch`
+ * override scalar thresholds.
+ */
+export function mergeBuildConstraints(
+  base: BuildConstraints | null | undefined,
+  patch: BuildConstraints,
+): BuildConstraints {
+  const validPatch = validateBuildConstraints(patch);
+  if (!base) return validPatch;
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, val] of Object.entries(validPatch)) {
+    if (val !== undefined) {
+      merged[key] = val;
+    }
+  }
+  return validateBuildConstraints(merged);
+}
+
+function normalizeBaseTypeKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s/-]+/g, "_")
+    .replace(/_+/g, "_");
+}
+
+function findBannedEsEntries(bannedBaseTypes?: string[]): string[] {
+  if (!bannedBaseTypes || bannedBaseTypes.length === 0) return [];
+  const matched: string[] = [];
+  for (const entry of bannedBaseTypes) {
+    if (ES_BANNED_BASE_KEYS.has(normalizeBaseTypeKey(entry))) {
+      matched.push(entry);
+    }
+  }
+  return matched;
+}
+
+function hasExplicitMaxEs(params: Record<string, unknown>): boolean {
+  if (params.max_es !== undefined && params.max_es !== null) return true;
+  const filters = params.filters;
+  if (filters && typeof filters === "object" && !Array.isArray(filters)) {
+    const eq = (filters as Record<string, unknown>).equipment_filters;
+    if (eq && typeof eq === "object" && !Array.isArray(eq)) {
+      const inner = (eq as Record<string, unknown>).filters;
+      if (inner && typeof inner === "object" && !Array.isArray(inner)) {
+        const es = (inner as Record<string, unknown>).es;
+        if (es && typeof es === "object" && !Array.isArray(es)) {
+          const max = (es as Record<string, unknown>).max;
+          if (max !== undefined && max !== null) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function hasPositiveMinEs(params: Record<string, unknown>): boolean {
+  if (typeof params.min_es === "number" && Number.isFinite(params.min_es) && params.min_es > 0) {
+    return true;
+  }
+  const filters = params.filters;
+  if (filters && typeof filters === "object" && !Array.isArray(filters)) {
+    const eq = (filters as Record<string, unknown>).equipment_filters;
+    if (eq && typeof eq === "object" && !Array.isArray(eq)) {
+      const inner = (eq as Record<string, unknown>).filters;
+      if (inner && typeof inner === "object" && !Array.isArray(inner)) {
+        const es = (inner as Record<string, unknown>).es;
+        if (es && typeof es === "object" && !Array.isArray(es)) {
+          const min = (es as Record<string, unknown>).min;
+          if (typeof min === "number" && Number.isFinite(min) && min > 0) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function isNonArmourCategory(category: unknown): boolean {
+  if (typeof category !== "string") return false;
+  const lower = category.trim().toLowerCase();
+  if (!lower) return false;
+  return NON_ARMOUR_CATEGORY_PREFIXES.some((prefix) => lower === prefix || lower.startsWith(`${prefix}.`));
+}
+
+/**
+ * Automatically enforces active `BuildConstraints` on Trade2 search/URL params without
+ * mutating the caller's object.
+ *
+ * - Injects `max_es: 0` when `"es"`, `"armour_es"`, or `"evasion_es"` (or normalized
+ *   equivalents) is in `banned_base_types`, unless the caller explicitly set `max_es`,
+ *   set a positive `min_es`, or targeted a non-armour category.
+ */
+export function applyConstraintsToTradeParams<T extends Record<string, unknown>>(
+  params: T,
+  constraints: BuildConstraints | null | undefined,
+): ApplyConstraintsToTradeResult<T> {
+  if (!hasActiveBuildConstraints(constraints)) {
+    return { params: { ...params }, applied_constraints: [] };
+  }
+
+  const next: Record<string, unknown> = { ...params };
+  const applied_constraints: string[] = [];
+
+  const bannedEs = findBannedEsEntries(constraints.banned_base_types);
+  if (
+    bannedEs.length > 0 &&
+    !hasExplicitMaxEs(next) &&
+    !hasPositiveMinEs(next) &&
+    !isNonArmourCategory(next.category)
+  ) {
+    next.max_es = 0;
+    applied_constraints.push(`max_es=0 (banned_base_types: ${bannedEs.join(", ")})`);
+  }
+
+  return {
+    params: next as T,
+    applied_constraints,
+  };
+}

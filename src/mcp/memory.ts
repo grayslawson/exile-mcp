@@ -2,6 +2,15 @@ import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import {
+  clearBuildConstraints,
+  getBuildConstraintsPath,
+  loadBuildConstraints,
+  mergeBuildConstraints,
+  saveBuildConstraints,
+  validateBuildConstraints,
+  type BuildConstraints,
+} from "../memory/buildConstraints.js";
 
 export const MEMORY_SCHEMA_VERSION = 2 as const;
 export const DEFAULT_CHARACTER_KEY = "default";
@@ -188,7 +197,10 @@ export type PlayerMemoryAction =
   | "record_craft"
   | "record_upgrade"
   | "export"
-  | "import";
+  | "import"
+  | "set_constraints"
+  | "get_constraints"
+  | "clear_constraints";
 
 export type PlayerMemoryClearScope = "all" | "profile" | "notes";
 
@@ -219,7 +231,7 @@ export interface PlayerMemoryInput extends PlayerMemoryProfilePatch {
   spent_div?: number;
   add_spent_div?: number;
   bailout_div?: number | null;
-  notes?: string;
+  notes?: string | string[];
   /** Upgrade ledger fields (`record_upgrade`). */
   slot?: string;
   item_summary?: string;
@@ -229,6 +241,17 @@ export interface PlayerMemoryInput extends PlayerMemoryProfilePatch {
   /** Export/import options. */
   strip_paths?: boolean;
   snapshot?: PlayerMemoryExportSnapshot | Record<string, unknown> | string;
+  /** Build constraint fields (`set_constraints`). */
+  constraints?: BuildConstraints | Record<string, unknown>;
+  merge?: boolean;
+  locked_gems?: string[];
+  locked_slots?: string[];
+  min_rarity_pct?: number;
+  banned_base_types?: string[];
+  min_armour?: number;
+  min_life?: number;
+  min_ele_overcap_pct?: number;
+  never_divine?: string[];
 }
 
 export interface PlayerMemoryGetResult {
@@ -244,6 +267,32 @@ export interface PlayerMemoryGetResult {
   total_upgrades: number;
   archived_notes_count: number;
   archived_crafts_count: number;
+  build_constraints?: BuildConstraints;
+  path: string;
+}
+
+export interface PlayerMemorySetConstraintsResult {
+  action: "set_constraints";
+  character: string;
+  active_character: string;
+  constraints: BuildConstraints;
+  path: string;
+}
+
+export interface PlayerMemoryGetConstraintsResult {
+  action: "get_constraints";
+  character: string;
+  active_character: string;
+  has_constraints: boolean;
+  constraints: BuildConstraints;
+  path: string;
+}
+
+export interface PlayerMemoryClearConstraintsResult {
+  action: "clear_constraints";
+  character: string;
+  active_character: string;
+  cleared: boolean;
   path: string;
 }
 
@@ -362,7 +411,10 @@ export type PlayerMemoryResult =
   | PlayerMemoryRecordCraftResult
   | PlayerMemoryRecordUpgradeResult
   | PlayerMemoryExportResult
-  | PlayerMemoryImportResult;
+  | PlayerMemoryImportResult
+  | PlayerMemorySetConstraintsResult
+  | PlayerMemoryGetConstraintsResult
+  | PlayerMemoryClearConstraintsResult;
 
 /**
  * Resolves the local JSON path for player memory.
@@ -1007,7 +1059,10 @@ function truncateLine(text: string, maxLen: number): string {
  * Renders a compact (~150-250 token) plain-text summary of player memory
  * suitable for the `exile-mcp://memory/context` MCP resource.
  */
-export function renderPlayerMemoryContext(store: PlayerMemoryStore): string {
+export function renderPlayerMemoryContext(
+  store: PlayerMemoryStore,
+  constraints?: BuildConstraints | null,
+): string {
   const p = store.profile;
   const activeCrafts = store.crafts
     .filter((c) => c.status === "active")
@@ -1077,6 +1132,21 @@ export function renderPlayerMemoryContext(store: PlayerMemoryStore): string {
     lines.push("Notes:");
     for (const n of activeNotes.slice(0, MAX_CONTEXT_NOTES)) {
       lines.push(`- [${n.category}] ${truncateLine(n.text, 110)}`);
+    }
+  }
+
+  if (constraints && Object.keys(constraints).length > 0) {
+    const parts: string[] = [];
+    if (constraints.locked_gems?.length) parts.push(`locked_gems=${constraints.locked_gems.join(",")}`);
+    if (constraints.locked_slots?.length) parts.push(`locked_slots=${constraints.locked_slots.join(",")}`);
+    if (constraints.min_rarity_pct !== undefined) parts.push(`min_rarity=${constraints.min_rarity_pct}%`);
+    if (constraints.banned_base_types?.length) parts.push(`ban_bases=${constraints.banned_base_types.join(",")}`);
+    if (constraints.min_armour !== undefined) parts.push(`min_armour=${constraints.min_armour}`);
+    if (constraints.min_life !== undefined) parts.push(`min_life=${constraints.min_life}`);
+    if (constraints.min_ele_overcap_pct !== undefined) parts.push(`min_overcap=${constraints.min_ele_overcap_pct}%`);
+    if (constraints.never_divine?.length) parts.push(`never_divine=${constraints.never_divine.join(",")}`);
+    if (parts.length > 0) {
+      lines.push(`Constraints: ${truncateLine(parts.join("; "), 240)}`);
     }
   }
 
@@ -1354,6 +1424,8 @@ export function handlePlayerMemory(
       }
 
       const profile = resolvedChar ? (store.characters[resolvedChar] ?? {}) : store.profile;
+      const constraintsChar = resolvedChar ?? store.active_character;
+      const buildConstraints = loadBuildConstraints(constraintsChar, opts);
 
       return {
         action: "get",
@@ -1368,6 +1440,7 @@ export function handlePlayerMemory(
         total_upgrades: store.upgrades.length,
         archived_notes_count,
         archived_crafts_count,
+        ...(buildConstraints ? { build_constraints: buildConstraints } : {}),
         path: file,
       };
     }
@@ -2093,9 +2166,92 @@ export function handlePlayerMemory(
       };
     }
 
+    case "set_constraints": {
+      const store = loadPlayerMemory(opts);
+      const requestedChar =
+        typeof input.character === "string" && input.character.trim()
+          ? sanitizeCharacterName(input.character)
+          : "";
+      const targetChar = requestedChar
+        ? (findCharacterKey(store.characters, requestedChar) ?? requestedChar)
+        : store.active_character;
+
+      let rawConstraints: Record<string, unknown>;
+      if (input.constraints && typeof input.constraints === "object" && !Array.isArray(input.constraints)) {
+        rawConstraints = input.constraints as Record<string, unknown>;
+      } else {
+        rawConstraints = {};
+        if (input.locked_gems !== undefined) rawConstraints.locked_gems = input.locked_gems;
+        if (input.locked_slots !== undefined) rawConstraints.locked_slots = input.locked_slots;
+        if (input.min_rarity_pct !== undefined) rawConstraints.min_rarity_pct = input.min_rarity_pct;
+        if (input.banned_base_types !== undefined) rawConstraints.banned_base_types = input.banned_base_types;
+        if (input.min_armour !== undefined) rawConstraints.min_armour = input.min_armour;
+        if (input.min_life !== undefined) rawConstraints.min_life = input.min_life;
+        if (input.min_ele_overcap_pct !== undefined) rawConstraints.min_ele_overcap_pct = input.min_ele_overcap_pct;
+        if (input.never_divine !== undefined) rawConstraints.never_divine = input.never_divine;
+        if (input.notes !== undefined) rawConstraints.notes = input.notes;
+      }
+
+      const validated = validateBuildConstraints(rawConstraints);
+      const toSave =
+        input.merge === true
+          ? mergeBuildConstraints(loadBuildConstraints(targetChar, opts), validated)
+          : validated;
+      const saved = saveBuildConstraints(toSave, targetChar, opts);
+
+      return {
+        action: "set_constraints",
+        character: saved.character,
+        active_character: store.active_character,
+        constraints: saved.constraints,
+        path: saved.path,
+      };
+    }
+
+    case "get_constraints": {
+      const store = loadPlayerMemory(opts);
+      const requestedChar =
+        typeof input.character === "string" && input.character.trim()
+          ? sanitizeCharacterName(input.character)
+          : "";
+      const targetChar = requestedChar
+        ? (findCharacterKey(store.characters, requestedChar) ?? requestedChar)
+        : store.active_character;
+      const loaded = loadBuildConstraints(targetChar, opts);
+
+      return {
+        action: "get_constraints",
+        character: targetChar,
+        active_character: store.active_character,
+        has_constraints: Boolean(loaded),
+        constraints: loaded ?? {},
+        path: getBuildConstraintsPath(opts.memoryPath),
+      };
+    }
+
+    case "clear_constraints": {
+      const store = loadPlayerMemory(opts);
+      const requestedChar =
+        typeof input.character === "string" && input.character.trim()
+          ? sanitizeCharacterName(input.character)
+          : "";
+      const targetChar = requestedChar
+        ? (findCharacterKey(store.characters, requestedChar) ?? requestedChar)
+        : store.active_character;
+      const res = clearBuildConstraints(targetChar, opts);
+
+      return {
+        action: "clear_constraints",
+        character: res.character,
+        active_character: store.active_character,
+        cleared: res.cleared,
+        path: res.path,
+      };
+    }
+
     default:
       throw new Error(
-        `Invalid memory action "${String((input as { action?: unknown }).action)}" (expected "get" | "set_profile" | "remember" | "forget" | "clear" | "switch_character" | "list_characters" | "record_craft" | "record_upgrade" | "export" | "import")`,
+        `Invalid memory action "${String((input as { action?: unknown }).action)}" (expected "get" | "set_profile" | "remember" | "forget" | "clear" | "switch_character" | "list_characters" | "record_craft" | "record_upgrade" | "export" | "import" | "set_constraints" | "get_constraints" | "clear_constraints")`,
       );
   }
 }

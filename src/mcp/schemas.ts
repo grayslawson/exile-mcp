@@ -1152,7 +1152,7 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_memory",
     description:
-      "Manage local PoE2 player profile, notes, crafts, and upgrades.",
+      "Manage local PoE2 player profile, notes, crafts, upgrades, and build constraints.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: "object",
@@ -1171,6 +1171,9 @@ const RAW_EXILE_MCP_TOOLS = [
             "record_upgrade",
             "export",
             "import",
+            "set_constraints",
+            "get_constraints",
+            "clear_constraints",
           ],
           description: "Action",
         },
@@ -1553,7 +1556,7 @@ export const SERVER_CAPABILITIES = {
 } as const;
 
 export const SERVER_INSTRUCTIONS =
-  "Use exile-mcp as source of truth for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 URLs (copy ?q= verbatim). Verify mechanics via tools; if unconfirmed, omit or say it is unverified. Core mode exposes 68 tools via poe2_module. Call poe2_memory({ action: 'get' }) at session start. Mention update_available once if present. Guides: exile-mcp://rules/anti-hallucination and exile-mcp://tools/guide. Report gaps with poe2_submit_feedback.";
+  "Use exile-mcp for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 URLs (copy ?q= verbatim). Verify mechanics; if unconfirmed, say it is unverified. Verify-Before-Recommend: check poe2_whatif invariant_regressions and respect poe2_memory active_constraints before tree/gem/gear swaps. Core exposes 68 tools via poe2_module. Call poe2_memory({ action: 'get' }) at start. Mention update_available once. Guides: exile-mcp://rules/anti-hallucination and exile-mcp://tools/guide. Report gaps via poe2_submit_feedback.";
 
 export const COMPLETION_LIMIT = 20;
 export const PROMPT_COMPLETION_VALUES: Readonly<Record<string, readonly string[]>> = {

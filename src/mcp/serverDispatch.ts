@@ -197,6 +197,11 @@ import {
   type PlayerMemoryInput,
   type PlayerMemoryProfile,
 } from "./memory.js";
+import {
+  applyConstraintsToTradeParams,
+  loadBuildConstraints,
+  type BuildConstraints,
+} from "../memory/buildConstraints.js";
 import { getTrade2QueueMetrics } from "../trade/queue.js";
 import { extractTelemetryOutcome, getOptInTelemetryTip, isNightlyVersion, recordOptInToolOutcome, submitSaleReport } from "./telemetry.js";
 import {
@@ -517,6 +522,7 @@ const TRADE_COMMON_LEGACY_ARGS = [
   "min_armour",
   "min_evasion",
   "min_es",
+  "max_es",
   "min_spirit",
   "min_block",
   "min_ward",
@@ -684,6 +690,16 @@ const LEGACY_GROUPED_TOOL_ARGS: Readonly<Record<string, readonly string[]>> = {
     "ehp_delta_pct",
     "strip_paths",
     "snapshot",
+    "constraints",
+    "merge",
+    "locked_gems",
+    "locked_slots",
+    "min_rarity_pct",
+    "banned_base_types",
+    "min_armour",
+    "min_life",
+    "min_ele_overcap_pct",
+    "never_divine",
   ],
   poe2_regex: [
     "avoid_hazards",
@@ -2047,6 +2063,45 @@ function getAutoHydratedProfile(): PlayerMemoryProfile | undefined {
   return loadPlayerMemory().profile;
 }
 
+function getAutoLoadedBuildConstraints(): BuildConstraints | null {
+  if (process.env.VITEST && !process.env.EXILE_MCP_MEMORY_PATH?.trim()) {
+    return null;
+  }
+  return loadBuildConstraints();
+}
+
+const CONSTRAINTS_PAYLOAD_SAFE_BYTES = 47_500;
+
+function attachConstraintsSafe(
+  payload: Record<string, unknown>,
+  activeConstraints: BuildConstraints | null,
+  appliedConstraints: string[] = [],
+): Record<string, unknown> {
+  if (!activeConstraints && appliedConstraints.length === 0) return payload;
+  const candidate: Record<string, unknown> = {
+    ...payload,
+    ...(activeConstraints ? { active_constraints: activeConstraints } : {}),
+    ...(appliedConstraints.length > 0 ? { applied_constraints: appliedConstraints } : {}),
+  };
+  try {
+    if (JSON.stringify(candidate).length < CONSTRAINTS_PAYLOAD_SAFE_BYTES) {
+      return candidate;
+    }
+    if (appliedConstraints.length > 0) {
+      const compactCandidate: Record<string, unknown> = {
+        ...payload,
+        applied_constraints: appliedConstraints,
+      };
+      if (JSON.stringify(compactCandidate).length < CONSTRAINTS_PAYLOAD_SAFE_BYTES) {
+        return compactCandidate;
+      }
+    }
+  } catch {
+    // Never break tool output if serialization fails.
+  }
+  return payload;
+}
+
 export function mergeToolGroupedArgs(name: string, args: Record<string, unknown>): Record<string, unknown> {
   let merged = args;
   const groupKeys = TOOL_GROUP_KEYS[name];
@@ -2167,7 +2222,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           break;
         case "exile-mcp://memory/context":
           mimeType = "text/plain";
-          text = renderPlayerMemoryContext(loadPlayerMemory());
+          text = renderPlayerMemoryContext(loadPlayerMemory(), loadBuildConstraints());
           break;
         case "exile-mcp://overlay/tablet-tab": {
           const snapshot = readTabletTabSnapshot();
@@ -3246,6 +3301,8 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               const computed = await computeCharacter(input);
               out = compactBaselineWhatIf(computed.character, computed.engine, { skillDps });
             }
+            const activeConstraints = getAutoLoadedBuildConstraints();
+            out = attachConstraintsSafe(out, activeConstraints);
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_pob_tree": {
@@ -3846,6 +3903,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           }
           case "poe2_trade_url": {
             const effectiveLeague = resolveEffectiveDefaultLeague(args.league);
+            const activeConstraints = getAutoLoadedBuildConstraints();
             if (args.timeless_seeds && typeof args.timeless_seeds === "object" && !Array.isArray(args.timeless_seeds)) {
               const ts = args.timeless_seeds as Partial<TimelessSeedBatchParams>;
               if (
@@ -3867,21 +3925,40 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 return {
                   jsonrpc: "2.0",
                   id,
-                  result: textResult(chunked, patch),
+                  result: textResult(
+                    attachConstraintsSafe(chunked as unknown as Record<string, unknown>, activeConstraints),
+                    patch,
+                  ),
                 };
               }
             }
+            const mergedTradeArgs = mergeTradeMapFiltersArg(args);
+            const { params: constrainedTradeArgs, applied_constraints } = applyConstraintsToTradeParams(
+              mergedTradeArgs,
+              activeConstraints,
+            );
+            const urlOut = buildTrade2SearchUrl(constrainedTradeArgs, effectiveLeague);
             return {
               jsonrpc: "2.0",
               id,
               result: textResult(
-                buildTrade2SearchUrl(mergeTradeMapFiltersArg(args), effectiveLeague),
+                attachConstraintsSafe(
+                  urlOut as unknown as Record<string, unknown>,
+                  activeConstraints,
+                  applied_constraints,
+                ),
                 patch,
               ),
             };
           }
           case "poe2_trade_search": {
-            const searchArgs = mergeTradeMapFiltersArg(args) as Trade2LiveSearchParams;
+            const activeConstraints = getAutoLoadedBuildConstraints();
+            const mergedSearchArgs = mergeTradeMapFiltersArg(args);
+            const { params: constrainedSearchArgs, applied_constraints } = applyConstraintsToTradeParams(
+              mergedSearchArgs,
+              activeConstraints,
+            );
+            const searchArgs = constrainedSearchArgs as Trade2LiveSearchParams;
             const out = await searchTrade2(
               // Zero-result recovery ladder is on by default for this tool; callers opt out with false.
               { ...searchArgs, zero_result_recovery: searchArgs.zero_result_recovery !== false },
@@ -3891,7 +3968,18 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 userAgent: EXILE_MCP_USER_AGENT,
               },
             );
-            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(
+                attachConstraintsSafe(
+                  out as unknown as Record<string, unknown>,
+                  activeConstraints,
+                  applied_constraints,
+                ),
+                patch,
+              ),
+            };
           }
           case "poe2_trade_bases": {
             const out = await findCraftingBases(

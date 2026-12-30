@@ -2194,6 +2194,9 @@ describe("poe2_whatif export_code & save_as MCP security and telemetry invariant
       "record_upgrade",
       "export",
       "import",
+      "set_constraints",
+      "get_constraints",
+      "clear_constraints",
     ]);
 
     const handle = createExileMcpMcpHandler({ allowLocalFiles: true });
