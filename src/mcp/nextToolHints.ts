@@ -181,6 +181,24 @@ export const NEXT_TOOL_HINT_RULES: Readonly<Record<string, NextToolHintRule>> = 
       { tool: "poe2_pob_audit", hint: "audit an existing PoB2 tree instead" },
     ],
   },
+  poe2_pob_peer_diff: {
+    isEmpty: (p) => isEmptyArray(p, "peers_analyzed"),
+    emptyHints: [
+      { tool: "poe2_pob_tree_build", hint: "build a fresh Steiner passive tree from consensus targets" },
+      { tool: "poe2_whatif", hint: "verify DPS and EHP after applying swaps" },
+      { tool: "poe2_trade_search", hint: "shop exact missing gear slot mods" },
+    ],
+    resultHints: () => [
+      { tool: "poe2_pob_tree_build", hint: "build a fresh Steiner passive tree from consensus_core_targets" },
+      { tool: "poe2_whatif", hint: "verify the full updated build in headless PoB2" },
+      { tool: "poe2_trade_search", hint: "shop exact slot gaps on Trade2" },
+    ],
+    errorHints: [
+      { tool: "poe2_pob_compare", hint: "diff two PoB2 builds side by side" },
+      { tool: "poe2_pob_tree_build", hint: "build a fresh passive tree from target nodes" },
+      { tool: "poe2_trade_search", hint: "search Trade2 for upgrade slots" },
+    ],
+  },
   poe2_anoint_plan: {
     isEmpty: (p) => isEmptyArray(p, "recommendations"),
     emptyHints: [

@@ -76,6 +76,10 @@ import {
   syncNinjaBuildsFromRelease,
   type NinjaSearchPreset,
 } from "../meta/ninjaIndex.js";
+import {
+  fetchYoutubeGuidePobLinks,
+  NINJA_BROWSER_EXPORT_HINT,
+} from "../meta/guidePobExtractor.js";
 import { metaSnapshotAsync, type MetaSnapshotParams } from "../meta/snapshot.js";
 import { formatDataAge, LastGoodStore } from "../meta/sourcing.js";
 import { recommendJewels, type JewelRecommendParams } from "../pob/jewels.js";
@@ -123,6 +127,7 @@ import { extractBuildDps, parsePobBuild, pickPositiveStat, pickStat, type Parsed
 import { explainBuildCalc } from "../pob/explainCalc.js";
 import { simulateMapClear } from "../pob/mapClear.js";
 import { analyzeBuildPatchImpact } from "../pob/patchImpact.js";
+import { diffBuildAgainstPeers, type PeerBuildInputEntry } from "../pob/peerDiff.js";
 import {
   planBudgetTiers,
   planBuildRoadmap,
@@ -3992,6 +3997,113 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               jsonrpc: "2.0",
               id,
               result: textResult(builtTree, patch),
+            };
+          }
+          case "poe2_pob_peer_diff": {
+            const myBuildInput = typeof args.code_or_xml === "string" ? args.code_or_xml.trim() : "";
+            if (!myBuildInput) {
+              throw new Error("poe2_pob_peer_diff requires code_or_xml for your PoB2 build.");
+            }
+            const peerEntries: PeerBuildInputEntry[] = [];
+            const seenPeerUrls = new Set<string>();
+            if (Array.isArray(args.peers)) {
+              for (const rawPeer of args.peers) {
+                if (typeof rawPeer === "string") {
+                  const trimmed = rawPeer.trim();
+                  if (!trimmed) continue;
+                  peerEntries.push(trimmed);
+                  if (/^https?:\/\//i.test(trimmed)) seenPeerUrls.add(trimmed.toLowerCase());
+                } else if (rawPeer && typeof rawPeer === "object" && "code_or_xml" in rawPeer) {
+                  const obj = rawPeer as { label?: unknown; code_or_xml?: unknown };
+                  const code = typeof obj.code_or_xml === "string" ? obj.code_or_xml.trim() : "";
+                  if (!code) continue;
+                  const label = typeof obj.label === "string" && obj.label.trim() ? obj.label.trim() : undefined;
+                  peerEntries.push(label ? { label, code_or_xml: code } : { code_or_xml: code });
+                  if (/^https?:\/\//i.test(code)) seenPeerUrls.add(code.toLowerCase());
+                }
+              }
+            }
+            const youtubeUrls = Array.isArray(args.youtube_urls)
+              ? args.youtube_urls
+                  .filter((u): u is string => typeof u === "string")
+                  .map((u) => u.trim())
+                  .filter(Boolean)
+              : [];
+            let extractedGuideLinks:
+              | {
+                  pob_links: Awaited<ReturnType<typeof fetchYoutubeGuidePobLinks>>["pob_links"];
+                  guide_links: Awaited<ReturnType<typeof fetchYoutubeGuidePobLinks>>["guide_links"];
+                  ninja_character_links: Awaited<ReturnType<typeof fetchYoutubeGuidePobLinks>>["ninja_character_links"];
+                  failed_urls: Awaited<ReturnType<typeof fetchYoutubeGuidePobLinks>>["failed_urls"];
+                }
+              | undefined;
+            if (youtubeUrls.length > 0) {
+              const extracted = await fetchYoutubeGuidePobLinks(youtubeUrls);
+              extractedGuideLinks = {
+                pob_links: extracted.pob_links,
+                guide_links: extracted.guide_links,
+                ninja_character_links: extracted.ninja_character_links,
+                failed_urls: extracted.failed_urls,
+              };
+              for (const link of extracted.pob_links) {
+                if (!link.direct_fetchable) continue;
+                const urlKey = link.url.toLowerCase();
+                if (seenPeerUrls.has(urlKey)) continue;
+                seenPeerUrls.add(urlKey);
+                const label = link.label?.trim() || link.source_video_title?.trim() || link.provider;
+                peerEntries.push({ label, code_or_xml: link.url });
+              }
+            }
+            if (peerEntries.length === 0) {
+              if (extractedGuideLinks) {
+                const hasNinja = extractedGuideLinks.ninja_character_links.length > 0;
+                return {
+                  jsonrpc: "2.0",
+                  id,
+                  result: textResult(
+                    {
+                      status: "no_direct_peers",
+                      peers_analyzed: [],
+                      failed_peers: [],
+                      extracted_guide_links: extractedGuideLinks,
+                      browser_export_hint: hasNinja
+                        ? NINJA_BROWSER_EXPORT_HINT
+                        : 'No direct-fetchable PoB links found. Pass peer PoB2 codes/XML/pobb.in URLs in "peers" or export Cloudflare-gated poe.ninja characters in the shared browser.',
+                      message: hasNinja
+                        ? `Found ${extractedGuideLinks.ninja_character_links.length} Cloudflare-gated poe.ninja character link(s) and 0 direct-fetchable PoB links. Open them in the shared browser, click "Export to PoB", and pass the exported codes in "peers".`
+                        : 'No direct-fetchable PoB links were found in the supplied youtube_urls. Pass peer PoB2 codes/XML/pobb.in URLs in "peers".',
+                    },
+                    patch,
+                  ),
+                };
+              }
+              throw new Error(
+                "poe2_pob_peer_diff requires at least 1 peer in peers or at least 1 YouTube URL/ID in youtube_urls.",
+              );
+            }
+            const peerDiff = await diffBuildAgainstPeers({
+              my_build: myBuildInput,
+              peers: peerEntries,
+              consensus_threshold_pct:
+                typeof args.consensus_threshold_pct === "number" ? args.consensus_threshold_pct : undefined,
+              main_skill:
+                typeof args.main_skill === "string" && args.main_skill.trim() ? args.main_skill.trim() : undefined,
+              allowLocalFiles,
+              dataPath: opts.dataPath,
+            });
+            const out = extractedGuideLinks
+              ? {
+                  ...peerDiff,
+                  extracted_guide_links: extractedGuideLinks,
+                  ...(extractedGuideLinks.ninja_character_links.length > 0
+                    ? { browser_export_hint: NINJA_BROWSER_EXPORT_HINT }
+                    : {}),
+                }
+              : peerDiff;
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult(out, patch),
             };
           }
           case "poe2_anoint_plan": {

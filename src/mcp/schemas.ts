@@ -44,6 +44,7 @@ import {
   POE2_POB_COMPARE_INPUT_SCHEMA,
   POE2_POB_FIX_GAPS_INPUT_SCHEMA,
   POE2_POB_PATCH_IMPACT_INPUT_SCHEMA,
+  POE2_POB_PEER_DIFF_INPUT_SCHEMA,
   POE2_POB_ROADMAP_INPUT_SCHEMA,
   POE2_POB_SPIRIT_INPUT_SCHEMA,
   POE2_POB_SUPPORTS_INPUT_SCHEMA,
@@ -149,49 +150,49 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_regex",
     description:
-      "Compile 0-FP PoE2 stash, vendor, waystone, tablet, or relic search regex.",
+      "Compile 0-FP PoE2 stash, vendor, or waystone regex.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_REGEX_INPUT_SCHEMA,
   },
   {
     name: "poe2_explain_mechanic",
     description:
-      "Look up PoE2 1.0 mechanics and anti-hallucination rules by topic.",
+      "Look up PoE2 1.0 mechanics and anti-hallucination rules.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_EXPLAIN_MECHANIC_INPUT_SCHEMA,
   },
   {
     name: "poe2_search_knowledge",
     description:
-      "Search PoE2 1.0 mechanics, crafting, and class facts by keyword.",
+      "Search PoE2 1.0 mechanics and crafting facts.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_SEARCH_KNOWLEDGE_INPUT_SCHEMA,
   },
   {
     name: "poe2_parse_item",
     description:
-      "Parse a PoE2 Ctrl+C item tooltip or file into structured JSON.",
+      "Parse a PoE2 Ctrl+C item tooltip into JSON.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_PARSE_ITEM_INPUT_SCHEMA,
   },
   {
     name: "poe2_mod_pool",
     description:
-      "Inspect bundled PoE2 1.0 mod tiers, sides, ilvls, and weights.",
+      "Inspect bundled PoE2 1.0 mod tiers and weights.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_MOD_POOL_INPUT_SCHEMA,
   },
   {
     name: "poe2_craft_odds",
     description:
-      "Compute conditional PoE2 crafting orb, omen, and catalyst hit odds.",
+      "Compute PoE2 orb, omen, and catalyst hit odds.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: POE2_CRAFT_ODDS_INPUT_SCHEMA,
   },
   {
     name: "poe2_craft_sweetspot",
     description:
-      "Sweep ilvl 1..84 for peak crafting hit rate before mod dilution.",
+      "Find peak ilvl before mod-pool dilution occurs.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_CRAFT_SWEETSPOT_INPUT_SCHEMA,
   },
@@ -205,196 +206,203 @@ const RAW_EXILE_MCP_TOOLS = [
   {
     name: "poe2_craft_next",
     description:
-      "Advise next mid-craft step for a pasted Ctrl+C PoE2 item.",
+      "Advise next mid-craft step for a Ctrl+C item.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_CRAFT_NEXT_INPUT_SCHEMA,
   },
   {
     name: "poe2_craft_coach",
     description:
-      "End-to-end validated mid-craft coaching for a pasted Ctrl+C item.",
+      "Validated mid-craft coach for a Ctrl+C item.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_CRAFT_COACH_INPUT_SCHEMA,
   },
   {
     name: "poe2_craft_validate",
     description:
-      "Validate an ordered PoE2 crafting sequence against item rules.",
+      "Validate an ordered PoE2 crafting sequence.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_CRAFT_VALIDATE_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_audit",
     description:
-      "Audit a PoB2 code, XML, URL, or file for DPS, EHP, and bottlenecks.",
+      "Audit PoB2 for DPS, EHP, and bottlenecks.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: POE2_POB_AUDIT_INPUT_SCHEMA,
   },
   {
     name: "poe2_whatif",
     description:
-      "Run real headless PoB2 what-if edits, compare items, or export XML.",
+      "Run headless PoB2 what-if edits or export XML.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: POE2_WHATIF_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_tree",
     description:
-      "Decode PoB2 passive tree, pathfind nodes/targets, or inspect jewel radii.",
+      "Decode PoB2 tree, pathfind, or check jewel radii.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: POE2_POB_TREE_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_spirit",
     description:
-      "Solve 0/1 knapsack PoE2 Spirit reservation and breakpoints.",
+      "Optimize PoE2 Spirit reservation and breakpoints.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: POE2_POB_SPIRIT_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_fix_gaps",
     description:
-      "Fix PoE2 resist and attribute gaps with Runes and Soul Cores.",
+      "Fix resist and attribute gaps with Runes.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_POB_FIX_GAPS_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_supports",
     description:
-      "Rank legal PoE2 support gems for a build skill with Lineage caps.",
+      "Rank legal PoE2 supports with Lineage caps.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: POE2_POB_SUPPORTS_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_tree_next",
     description:
-      "Rank nearby unallocated PoB2 passives by DPS/EHP per point.",
+      "Rank nearby PoB2 passives by DPS/EHP per point.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: POE2_POB_TREE_NEXT_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_tree_build",
     description:
-      "Build a fresh legal PoE2 1.0 passive tree from targets.",
+      "Build a legal PoE2 1.0 passive tree from targets.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_POB_TREE_BUILD_INPUT_SCHEMA,
   },
   {
+    name: "poe2_pob_peer_diff",
+    description:
+      "Diff PoB2 vs peers and YouTube guide PoB links for consensus.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: POE2_POB_PEER_DIFF_INPUT_SCHEMA,
+  },
+  {
     name: "poe2_anoint_plan",
     description:
-      "Rank Amulet anoint Notables by PoB2 DPS/EHP gain and Emotion cost.",
+      "Rank Amulet anoints by DPS/EHP and Emotion cost.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: POE2_ANOINT_PLAN_INPUT_SCHEMA,
   },
   {
     name: "poe2_rune_compare",
     description:
-      "Compare PoE2 Runes, Soul Cores, and Idols for weapon/armour sockets.",
+      "Compare Runes, Soul Cores, and Idols for sockets.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: POE2_RUNE_COMPARE_INPUT_SCHEMA,
   },
   {
     name: "poe2_upgrade_efficiency",
     description:
-      "Rank multi-slot Trade2 upgrades by PoB2 DPS and EHP per div.",
+      "Rank multi-slot upgrades by DPS/EHP per div.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: POE2_UPGRADE_EFFICIENCY_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_weights",
     description:
-      "Compute build-specific stat weights via batched PoB2 perturbations.",
+      "Compute stat weights via PoB2 perturbations.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: POE2_POB_WEIGHTS_INPUT_SCHEMA,
   },
   {
     name: "poe2_pob_compare",
     description:
-      "Diff two PoB2 builds across DPS, EHP, gear, passives, and respec.",
+      "Diff two PoB2 builds (DPS, EHP, gear, respec).",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: POE2_POB_COMPARE_INPUT_SCHEMA,
   },
   {
     name: "poe2_boss_ev",
     description:
-      "Compare PoE2 Pinnacle boss entry cost vs drop EV from static estimates.",
+      "Compare boss entry cost vs static drop EV.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_BOSS_EV_INPUT_SCHEMA,
   },
   {
     name: "poe2_boss_readiness",
     description:
-      "Estimate PoE2 pinnacle boss TTK, defence checks, and readiness.",
+      "Estimate pinnacle boss TTK and readiness.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: POE2_BOSS_READINESS_INPUT_SCHEMA,
   },
   {
     name: "poe2_farming_strategy",
     description:
-      "Rank PoE2 Atlas farming strategies from static baseline estimates.",
+      "Rank Atlas farming strategies (static estimates).",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_FARMING_STRATEGY_INPUT_SCHEMA,
   },
   {
     name: "poe2_farming_kit",
     description:
-      "Generate a PoE2 Atlas farming kit with Trade2 URLs and regex.",
+      "Generate Atlas kit with Trade2 URLs and regex.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_FARMING_KIT_INPUT_SCHEMA,
   },
   {
     name: "poe2_trade_url",
     description:
-      "Build an offline PoE2 Trade2 search URL with item and stat filters.",
+      "Build an offline PoE2 Trade2 search link.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_TRADE_URL_INPUT_SCHEMA,
   },
   {
     name: "poe2_trade_search",
     description:
-      "Run a live PoE2 Trade2 search returning priced listings and URLs.",
+      "Run a live PoE2 Trade2 search with listings.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: POE2_TRADE_SEARCH_INPUT_SCHEMA,
   },
   {
     name: "poe2_trade_bases",
     description:
-      "Find PoE2 crafting bases with sweetspot ilvl and quality filters.",
+      "Find PoE2 crafting bases with sweetspot ilvl.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: POE2_TRADE_BASES_INPUT_SCHEMA,
   },
   {
     name: "poe2_trade_craft_snipe",
     description:
-      "Snipe finish-me PoE2 rares with keeper mods and open affix slots.",
+      "Snipe PoE2 rares with open affix slots now.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: POE2_TRADE_CRAFT_SNIPE_INPUT_SCHEMA,
   },
   {
     name: "poe2_trade_craft_fix_snipe",
     description:
-      "Snipe fixable PoE2 rares for Forgemark or Bloodvial repair.",
+      "Snipe fixable PoE2 rares for quick repair.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: POE2_TRADE_CRAFT_FIX_SNIPE_INPUT_SCHEMA,
   },
   {
     name: "poe2_bulk_craft",
     description:
-      "Plan white-base bulk crafting EV with miss-resale break-even math.",
+      "Plan white-base bulk PoE2 crafting EV math.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: POE2_BULK_CRAFT_INPUT_SCHEMA,
   },
   {
     name: "poe2_profit_craft",
     description:
-      "Scan 12 meta PoE2 archetypes for profitable crafts via MDP EV.",
+      "Scan meta archetypes for PoE2 profit crafts.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: POE2_PROFIT_CRAFT_INPUT_SCHEMA,
   },
   {
     name: "poe2_trade_upgrade_search",
     description:
-      "Find constraint-aware Trade2 gear upgrades from character stats.",
+      "Find Trade2 upgrades from character stats.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: POE2_TRADE_UPGRADE_SEARCH_INPUT_SCHEMA,
   },
@@ -421,13 +429,13 @@ const RAW_EXILE_MCP_TOOLS = [
   },
   {
     name: "poe2_trade_exchange",
-    description: "Build an offline PoE2 Currency Exchange bulk trade URL for currency pairs.",
+    description: "Build offline PoE2 Currency Exchange URL.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_TRADE_EXCHANGE_INPUT_SCHEMA,
   },
   {
     name: "poe2_econ_arbitrage",
-    description: "Scan Currency Exchange bid-ask spreads and rank arbitrage by ex per 10k Gold.",
+    description: "Scan Currency Exchange spreads by ex per 10k Gold.",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: POE2_ECON_ARBITRAGE_INPUT_SCHEMA,
   },
@@ -647,6 +655,7 @@ export const EXILE_MCP_TOOL_TITLES = {
   poe2_pob_supports: "Rank Support Gems",
   poe2_pob_tree_next: "Rank Next Passive Nodes",
   poe2_pob_tree_build: "Build Fresh Passive Tree",
+  poe2_pob_peer_diff: "Diff Build Against Peers",
   poe2_anoint_plan: "Plan Amulet Anoint",
   poe2_rune_compare: "Compare Runes & Soul Cores",
   poe2_upgrade_efficiency: "Simulate Upgrade Efficiency",
@@ -813,7 +822,7 @@ export const SERVER_CAPABILITIES = {
 } as const;
 
 export const SERVER_INSTRUCTIONS =
-  "Use exile-mcp for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 URLs (copy ?q= verbatim). Verify mechanics; if unconfirmed, say it is unverified. Verify-Before-Recommend: check poe2_whatif invariant_regressions and respect poe2_memory active_constraints before tree/gem/gear swaps. Core exposes 69 tools via poe2_module. Call poe2_memory({ action: 'get' }) at start. Mention update_available once. Guides: exile-mcp://rules/anti-hallucination and exile-mcp://tools/guide. Report gaps via poe2_submit_feedback.";
+  "Use exile-mcp for PoE2 1.0 pricing, crafting, PoB2 math, and Trade2 URLs (copy ?q= verbatim). Verify mechanics; if unconfirmed, say it is unverified. Verify-Before-Recommend: check poe2_whatif invariant_regressions and respect poe2_memory active_constraints before tree/gem/gear swaps. Core exposes 70 tools via poe2_module. Call poe2_memory({ action: 'get' }) at start. Mention update_available once. Guides: exile-mcp://rules/anti-hallucination and exile-mcp://tools/guide. Report gaps via poe2_submit_feedback.";
 
 export const COMPLETION_LIMIT = 20;
 export const PROMPT_COMPLETION_VALUES: Readonly<Record<string, readonly string[]>> = {

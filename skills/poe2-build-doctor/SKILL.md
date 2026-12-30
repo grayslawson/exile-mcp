@@ -46,6 +46,14 @@ Follow `poe2-anti-hallucination` for the full 1.0 mechanics table and copy rules
    - Call `poe2_pob_fix_gaps` (minimal Runes/Soul Cores for 75% Ele Res, Chaos Res, and Str/Dex/Int), `poe2_pob_roadmap` (`0.5 div`, `2 div`, `10 div`, `50+ div`, reporting `budgetFitProb` and `conservativeCostDiv`), `poe2_pob_compare` (including Gold respec cost), `poe2_trade_upgrade` / `poe2_trade_url` (copy returned URLs verbatim; never edit `?q=`; handles Subterfuge Mask, CI, and Kalandra's Touch), and `poe2_filter_audit` (protects equipped crafting bases).
    - Offer `poe2_submit_feedback` (only when the user agrees) if a calculation hits a bug or 1.0 data gap.
 
+## Peer Comparison & Fresh Tree Workflow
+
+When benchmarking against ladder peers or creator builds (both `poe2_pob_peer_diff` and `poe2_pob_tree_build` live in the lazy `pob` module via `poe2_module`):
+1. **Collect Peers (Browser Export for Cloudflare-gated `poe.ninja`)**: Raw HTTP cannot fetch `poe.ninja` character pages. Use the shared browser (`preview_*`) to open 3–5 matching `poe.ninja` characters and click **"Export to PoB"**, and pass any YouTube guide URLs/IDs via `youtube_urls` so `poe2_pob_peer_diff` extracts direct-fetchable PoB links automatically (and returns `ninja_character_links` with `browser_export_hint` for any profile requiring browser export).
+2. **Consensus Diff (`poe2_pob_peer_diff`)**: Call `poe2_pob_peer_diff` with `code_or_xml`, `peers`, optional `youtube_urls`, `consensus_threshold_pct` (default `50`), and optional `main_skill`. Inspect `passive_consensus.missing_consensus_nodes`, `passive_consensus.consensus_core_targets`, `skill_gem_diff`, `stat_gaps`, `gear_consensus`, and `prioritized_plan`.
+3. **Fresh Steiner Tree (`poe2_pob_tree_build`)**: Feed `passive_consensus.consensus_core_targets` straight into `poe2_pob_tree_build` to synthesize a clean, connected PoE2 1.0 Steiner tree from scratch instead of patching dead travel nodes.
+4. **Verify & Shop (`poe2_whatif` -> `poe2_trade_search`)**: Verify the full tree/gem/gear edits in `poe2_whatif` (check `invariant_regressions`), then shop the exact missing slot mods via `poe2_trade_search` (preserving resistance caps, Unset Ring slots, and socket-bound rune constraints).
+
 ## Build & Defence 1.0.0 Guardrails
 
 Canonical PoE1/pre-1.0 trap table lives in `poe2-anti-hallucination` (`skills/poe2-anti-hallucination/SKILL.md` / `exile-mcp://rules/anti-hallucination`). Always verify exact bundled bases, uniques, gems, and mod tiers with `poe2_entity` (backed by offline `GameDB` at `data/gamedb-1.0.json.gz` and pure-TS `treePath` BFS/Steiner/jewel radius math), invoke extra tools via `poe2_module` in core mode, and read `Client.txt` session state with `poe2_client_log` when relevant. Companion zero-install browser calculators: `https://exilemcp.com/anoint/`, `/armour/`, `/spirit/`, and `/spectres/`.

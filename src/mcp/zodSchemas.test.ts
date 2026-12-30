@@ -51,6 +51,7 @@ import {
   POE2_POB_COMPARE_INPUT_SCHEMA,
   POE2_POB_FIX_GAPS_INPUT_SCHEMA,
   POE2_POB_PATCH_IMPACT_INPUT_SCHEMA,
+  POE2_POB_PEER_DIFF_INPUT_SCHEMA,
   POE2_POB_ROADMAP_INPUT_SCHEMA,
   POE2_POB_SPIRIT_INPUT_SCHEMA,
   POE2_POB_SUPPORTS_INPUT_SCHEMA,
@@ -199,7 +200,7 @@ describe("zodToMcpInputSchema", () => {
     expect(BuildConstraintsZodSchema).toBe(SourceBuildConstraintsZodSchema);
   });
 
-  it("registers all 69 EXILE_MCP_TOOLS + poe2_module in TOOL_ZOD_SCHEMAS and wires pre-computed schemas into EXILE_MCP_TOOLS", () => {
+  it("registers all 70 EXILE_MCP_TOOLS + poe2_module in TOOL_ZOD_SCHEMAS and wires pre-computed schemas into EXILE_MCP_TOOLS", () => {
     const expectedEntries = [
       ["exile-mcp_status", EXILE_MCP_STATUS_INPUT_SCHEMA],
       ["poe2_anoint_plan", POE2_ANOINT_PLAN_INPUT_SCHEMA],
@@ -242,6 +243,7 @@ describe("zodToMcpInputSchema", () => {
       ["poe2_pob_compare", POE2_POB_COMPARE_INPUT_SCHEMA],
       ["poe2_pob_fix_gaps", POE2_POB_FIX_GAPS_INPUT_SCHEMA],
       ["poe2_pob_patch_impact", POE2_POB_PATCH_IMPACT_INPUT_SCHEMA],
+      ["poe2_pob_peer_diff", POE2_POB_PEER_DIFF_INPUT_SCHEMA],
       ["poe2_pob_roadmap", POE2_POB_ROADMAP_INPUT_SCHEMA],
       ["poe2_pob_spirit", POE2_POB_SPIRIT_INPUT_SCHEMA],
       ["poe2_pob_supports", POE2_POB_SUPPORTS_INPUT_SCHEMA],
@@ -274,10 +276,10 @@ describe("zodToMcpInputSchema", () => {
 
     const allRegistered = [...expectedEntries.map(([name]) => name), "poe2_module"].sort();
     expect([...TOOL_ZOD_SCHEMAS.keys()].sort()).toEqual(allRegistered);
-    expect(TOOL_ZOD_SCHEMAS.size).toBe(70);
+    expect(TOOL_ZOD_SCHEMAS.size).toBe(71);
 
     const byName = new Map(EXILE_MCP_TOOLS.map((t) => [t.name, t]));
-    expect(EXILE_MCP_TOOLS).toHaveLength(69);
+    expect(EXILE_MCP_TOOLS).toHaveLength(70);
     for (const [toolName, schema] of expectedEntries) {
       expect(byName.get(toolName)?.inputSchema, `${toolName} inputSchema mismatch`).toBe(schema);
       expect(schema, `${toolName} must not leak $schema`).not.toHaveProperty("$schema");
@@ -755,6 +757,133 @@ describe("handleToolsCall Zod runtime validation", () => {
       expect(tbSc.structuredContent?.connectivity_verified).toBe(true);
       expect(tbSc.structuredContent?.start_node_id).toBe(50986);
       expect(tbSc.structuredContent?.global_nodes).toEqual(expect.arrayContaining([32349, 28492, 19442]));
+
+      // 9. poe2_pob_peer_diff is reachable via poe2_module (pob lazy module), validated by Zod,
+      // and handles Cloudflare-gated poe.ninja YouTube guide links without crashing.
+      const badPeerDiff = await handle({
+        jsonrpc: "2.0",
+        id: "val-10",
+        method: "tools/call",
+        params: {
+          name: "poe2_module",
+          arguments: { action: "call", tool: "poe2_pob_peer_diff", args: { peers: [] } },
+        },
+      });
+      expect((badPeerDiff?.result as { structuredContent?: { error?: string } }).structuredContent?.error).toBe(
+        "invalid_arguments",
+      );
+
+      const badPeerThreshold = await handle({
+        jsonrpc: "2.0",
+        id: "val-11",
+        method: "tools/call",
+        params: {
+          name: "poe2_module",
+          arguments: {
+            action: "call",
+            tool: "poe2_pob_peer_diff",
+            args: { code_or_xml: "<PathOfBuilding2/>", consensus_threshold_pct: 150 },
+          },
+        },
+      });
+      expect((badPeerThreshold?.result as { structuredContent?: { error?: string } }).structuredContent?.error).toBe(
+        "invalid_arguments",
+      );
+
+      const minimalXmlA = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="92" className="Ranger" ascendClassName="Deadeye">
+    <PlayerStat stat="Life" value="2500"/>
+    <PlayerStat stat="CombinedDPS" value="100000"/>
+  </Build>
+  <Tree activeSpec="1"><Spec nodes="32349,28492"/></Tree>
+  <Skills><Skill mainActiveSkill="1" enabled="true" label="Ice Shot"><Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/></Skill></Skills>
+  <Items/>
+</PathOfBuilding2>`;
+      const minimalXmlB = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="94" className="Ranger" ascendClassName="Deadeye">
+    <PlayerStat stat="Life" value="3100"/>
+    <PlayerStat stat="CombinedDPS" value="150000"/>
+  </Build>
+  <Tree activeSpec="1"><Spec nodes="32349,28492,19442"/></Tree>
+  <Skills><Skill mainActiveSkill="1" enabled="true" label="Ice Shot"><Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/></Skill></Skills>
+  <Items/>
+</PathOfBuilding2>`;
+
+      const okPeerDiff = await handle({
+        jsonrpc: "2.0",
+        id: "ok-6",
+        method: "tools/call",
+        params: {
+          name: "poe2_module",
+          arguments: {
+            action: "call",
+            tool: "poe2_pob_peer_diff",
+            args: {
+              code_or_xml: minimalXmlA,
+              peers: [{ label: "Ladder Peer", code_or_xml: minimalXmlB }],
+              consensus_threshold_pct: 50,
+            },
+          },
+        },
+      });
+      const pdSc = okPeerDiff?.result as {
+        isError?: boolean;
+        structuredContent?: {
+          peers_analyzed?: Array<{ label: string }>;
+          passive_consensus?: { consensus_core_targets?: Array<{ node_id: number }> };
+        };
+      };
+      expect(pdSc.isError).toBeUndefined();
+      expect(pdSc.structuredContent?.peers_analyzed?.map((p) => p.label)).toEqual(["Ladder Peer"]);
+      expect(pdSc.structuredContent?.passive_consensus?.consensus_core_targets?.length).toBeGreaterThan(0);
+
+      const origFetch = globalThis.fetch;
+      globalThis.fetch = (async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes("youtube.com/watch")) {
+          return new Response(
+            `<html><head><title>Ice Shot Guide - YouTube</title></head><body><script>var ytInitialPlayerResponse = {"videoDetails":{"title":"Ice Shot Guide","author":"Tester","shortDescription":"Profile: https://poe.ninja/poe2/profile/acc-123/character/IceShotHero"}};</script></body></html>`,
+            { status: 200, headers: { "content-type": "text/html" } },
+          );
+        }
+        return new Response("Not Found", { status: 404 });
+      }) as typeof fetch;
+      try {
+        const ninjaOnly = await handle({
+          jsonrpc: "2.0",
+          id: "ok-7",
+          method: "tools/call",
+          params: {
+            name: "poe2_module",
+            arguments: {
+              action: "call",
+              tool: "poe2_pob_peer_diff",
+              args: {
+                code_or_xml: minimalXmlA,
+                youtube_urls: ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"],
+              },
+            },
+          },
+        });
+        const njSc = ninjaOnly?.result as {
+          isError?: boolean;
+          structuredContent?: {
+            status?: string;
+            browser_export_hint?: string;
+            extracted_guide_links?: { ninja_character_links?: Array<{ url: string; browser_export_hint: string }> };
+          };
+        };
+        expect(njSc.isError).toBeUndefined();
+        expect(njSc.structuredContent?.status).toBe("no_direct_peers");
+        expect(njSc.structuredContent?.browser_export_hint).toContain("Export to PoB");
+        expect(njSc.structuredContent?.extracted_guide_links?.ninja_character_links?.[0]?.url).toContain(
+          "poe.ninja/poe2/profile/acc-123/character/IceShotHero",
+        );
+      } finally {
+        globalThis.fetch = origFetch;
+      }
     } finally {
       if (prevMemPath === undefined) delete process.env.EXILE_MCP_MEMORY_PATH;
       else process.env.EXILE_MCP_MEMORY_PATH = prevMemPath;

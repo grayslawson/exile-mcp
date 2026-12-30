@@ -158,9 +158,9 @@ function validatePobAliasKeys(data: Record<string, unknown>, ctx: z.RefinementCt
 
 export const Poe2PobAuditArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().optional().describe("PoB2"),
     code_or_url: z.string().optional().describe("code_or_xml alias"),
-    include_slot_impact: z.boolean().optional().describe("Include if_removed slot deltas"),
+    include_slot_impact: z.boolean().optional().describe("If-removed deltas"),
   })
   .superRefine((data, ctx) => validatePobAliasKeys(data as Record<string, unknown>, ctx));
 
@@ -200,7 +200,7 @@ export const Poe2TradeSearchArgsSchema = z.looseObject({
     .describe("AND stat filters"),
   any_mod_source: z.boolean().optional().describe("OR mod sources"),
   include_fractured: z.boolean().optional().describe("OR fractured"),
-  map_filters: z.looseObject({}).optional().describe("Map/gem/misc filters"),
+  map_filters: z.looseObject({}).optional().describe("Map/misc"),
   filters: z.looseObject({}).optional().describe("Filters"),
 });
 
@@ -212,7 +212,7 @@ export const Poe2SearchKnowledgeArgsSchema = z.looseObject({
   query: z.string().describe("Query"),
   category: z.string().optional().describe("Category"),
   limit: z.number().int().optional().describe("Limit"),
-  include_wiki: z.boolean().optional().describe("Fetch wiki summary"),
+  include_wiki: z.boolean().optional().describe("Wiki"),
 });
 
 export const Poe2ModPoolArgsSchema = z.looseObject({
@@ -223,7 +223,7 @@ export const Poe2ModPoolArgsSchema = z.looseObject({
   influence: z
     .enum(["all", "base", "desecrated", "kurgal", "amanamu", "ulaman"])
     .optional()
-    .describe("Influence/lineage"),
+    .describe("Influence"),
   query: z.string().optional().describe("Query"),
   limit: z.number().int().optional().describe("Limit"),
 });
@@ -240,7 +240,7 @@ export const Poe2CraftOddsArgsSchema = z.looseObject({
 export const Poe2CraftSweetspotArgsSchema = z.looseObject({
   base: z.string().describe("Base/class"),
   targets: z.array(z.string()).describe("Target mods"),
-  lever: z.string().optional().describe("Crafting orb/lever"),
+  lever: z.string().optional().describe("Orb/lever"),
   omen: z.string().optional().describe("Omen name(s)"),
 });
 
@@ -276,7 +276,7 @@ export const Poe2CraftCoachArgsSchema = z.looseObject({
 
 export const Poe2WhatIfArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().describe("PoB2"),
     changes: z
       .array(
         z.looseObject({
@@ -288,11 +288,11 @@ export const Poe2WhatIfArgsSchema = z
               error: "weapon_set must be 0 (global), 1 (Weapon Set 1), or 2 (Weapon Set 2)",
             })
             .optional()
-            .describe("Weapon set (0/1/2)"),
+            .describe("WS 0/1/2"),
         }),
       )
       .optional()
-      .describe("Edits (equip_item, allocate w/ weapon_set, gem, config)"),
+      .describe("Edits w/ weapon_set"),
     compare: z
       .array(z.looseObject({}).describe("Candidate"))
       .optional()
@@ -302,7 +302,7 @@ export const Poe2WhatIfArgsSchema = z
         error: "active_weapon_set must be 1 (Weapon Set 1) or 2 (Weapon Set 2)",
       })
       .optional()
-      .describe("Active weapon set"),
+      .describe("Active WS"),
     main_skill: z
       .union([z.string(), z.number().int()])
       .optional()
@@ -313,17 +313,17 @@ export const Poe2WhatIfArgsSchema = z
 
 export const Poe2PobTreeArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
-    from: z.string().optional().describe("BFS start node/class"),
-    to: z.string().optional().describe("BFS/branch target node"),
+    code_or_xml: z.string().optional().describe("PoB2"),
+    from: z.string().optional().describe("BFS start"),
+    to: z.string().optional().describe("BFS target"),
     targets: z
       .array(z.string().describe("Target node"))
       .optional()
       .describe("Steiner targets"),
-    socket: z.string().optional().describe("Jewel socket ID/name/all"),
-    radius: z.string().optional().describe("Jewel radius tier/units"),
-    branch_to: z.string().optional().describe("Branch target from build"),
-    compare_specs: z.boolean().optional().describe("Diff multi-spec progression"),
+    socket: z.string().optional().describe("Socket ID/name/all"),
+    radius: z.string().optional().describe("Radius tier"),
+    branch_to: z.string().optional().describe("Branch target"),
+    compare_specs: z.boolean().optional().describe("Diff multi-spec"),
     render_svg: z.boolean().optional().describe("Return SVG"),
     svg_mode: z.enum(["cluster", "overview"]).optional().describe("SVG view"),
     svg_out_path: z.string().optional().describe("SVG path"),
@@ -332,9 +332,9 @@ export const Poe2PobTreeArgsSchema = z
 
 export const Poe2PobSpiritArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().optional().describe("PoB2"),
     max_spirit: z.number().int().optional().describe("Spirit override"),
-    assume_quest_rewards: z.boolean().optional().describe("Assume quest rewards"),
+    assume_quest_rewards: z.boolean().optional().describe("Quest rewards"),
     reserved_spirit: z.number().int().optional().describe("Reserved spirit"),
     archetype: z
       .enum(["minion", "caster", "attack", "bleed", "es", "balanced"])
@@ -357,10 +357,10 @@ export const Poe2PobFixGapsArgsSchema = z.looseObject({
 
 export const Poe2PobTreeNextArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().optional().describe("PoB2"),
     max_distance: z.number().int().min(1).max(10).optional().describe("Max distance"),
     focus: z.enum(["balanced", "dps", "ehp", "jewel"]).optional().describe("Focus"),
-    mode: z.enum(["allocate", "respec", "both"]).optional().describe("Allocate or respec mode"),
+    mode: z.enum(["allocate", "respec", "both"]).optional().describe("Alloc/respec"),
     metric: z
       .enum([
         "dps",
@@ -378,7 +378,7 @@ export const Poe2PobTreeNextArgsSchema = z
         "move_speed",
       ])
       .optional()
-      .describe("Target ranking metric"),
+      .describe("Rank metric"),
     limit: z.number().int().min(1).max(40).optional().describe("Limit"),
     render_svg: z.boolean().optional().describe("Return SVG"),
     svg_mode: z.enum(["cluster", "overview"]).optional().describe("SVG view"),
@@ -411,9 +411,35 @@ export const Poe2PobTreeBuildArgsSchema = z.looseObject({
   search_stat: z.string().optional().describe("Stat regex"),
 });
 
+export const Poe2PobPeerDiffArgsSchema = z.looseObject({
+  code_or_xml: z.string().describe("Your PoB2"),
+  peers: z
+    .array(
+      z
+        .union([
+          z.string().describe("Peer PoB2"),
+          z
+            .looseObject({
+              label: z.string().optional().describe("Label"),
+              code_or_xml: z.string().describe("Peer PoB2"),
+            })
+            .describe("Peer entry"),
+        ])
+        .describe("Peer"),
+    )
+    .optional()
+    .describe("Peers"),
+  youtube_urls: z
+    .array(z.string().describe("YouTube URL"))
+    .optional()
+    .describe("Guide URLs"),
+  consensus_threshold_pct: z.number().finite().min(1).max(100).optional().describe("Threshold%"),
+  main_skill: z.string().optional().describe("Main skill"),
+});
+
 export const Poe2AnointPlanArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().optional().describe("PoB2"),
     notable: z.string().optional().describe("Notable name"),
     league: z.string().optional().describe("League"),
     focus: z.enum(["balanced", "dps", "ehp"]).optional().describe("Focus"),
@@ -430,7 +456,7 @@ export const Poe2AnointPlanArgsSchema = z
 
 export const Poe2JewelRecommendArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().optional().describe("PoB2"),
     ascendancy: z.string().optional().describe("Ascendancy"),
     skill: z.string().optional().describe("Main skill"),
     damage_focus: z.string().optional().describe("Damage focus"),
@@ -450,7 +476,7 @@ export const Poe2JewelRecommendArgsSchema = z
 
 export const Poe2TradeUpgradeArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().optional().describe("PoB2"),
     slot: z.string().describe("Slot"),
     budget_div: z.number().finite().optional().describe("Budget (div)"),
     max_price: z.string().optional().describe("Max price"),
@@ -462,7 +488,7 @@ export const Poe2TradeUpgradeArgsSchema = z
 
 export const Poe2PobRoadmapArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().optional().describe("PoB2"),
     budget_div: z.number().finite().optional().describe("Budget (div)"),
     goal: z.enum(["balanced", "bossing", "mapping", "mf_rarity"]).optional().describe("Goal"),
     objective_weights: z.looseObject({}).optional().describe("Goal weights"),
@@ -477,7 +503,7 @@ export const Poe2PriceItemArgsSchema = z.looseObject({
   divine_in_exalted: z.number().finite().optional().describe("Ex per div"),
   chaos_per_divine: z.number().finite().optional().describe("Chaos per div"),
   live_comps: z.boolean().optional().describe("Use live comps"),
-  allow_heuristic_guess: z.boolean().optional().describe("Allow heuristic guess (default false)"),
+  allow_heuristic_guess: z.boolean().optional().describe("Heuristic (default false)"),
   meta_context: z.looseObject({}).optional().describe("Meta context"),
 });
 
@@ -540,7 +566,7 @@ export const Poe2ParseItemArgsSchema = z.looseObject({
   text: z.string().describe("Input text"),
   render_svg: z.boolean().optional().describe("Return SVG"),
   svg_out_path: z.string().optional().describe("SVG output path"),
-  include_sources: z.boolean().optional().describe("Attach mod sources"),
+  include_sources: z.boolean().optional().describe("Mod sources"),
 });
 
 export const Poe2CraftValidateArgsSchema = z.looseObject({
@@ -564,7 +590,7 @@ export const Poe2CraftValidateArgsSchema = z.looseObject({
 
 export const Poe2PobSupportsArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().describe("PoB2"),
     skill_name: z.string().optional().describe("Skill name"),
     top: z.number().int().optional().describe("Top count"),
   })
@@ -572,7 +598,7 @@ export const Poe2PobSupportsArgsSchema = z
 
 export const Poe2RuneCompareArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().optional().describe("PoB2"),
     slot: z.string().optional().describe("Slot"),
     league: z.string().optional().describe("League"),
     execute: z.boolean().optional().describe("Live"),
@@ -582,7 +608,7 @@ export const Poe2RuneCompareArgsSchema = z
 
 export const Poe2UpgradeEfficiencyArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().describe("PoB2"),
     slots: z.array(z.string()).optional().describe("Slots"),
     budget_div: z.number().finite().optional().describe("Budget (div)"),
     league: z.string().optional().describe("League"),
@@ -596,7 +622,7 @@ export const Poe2UpgradeEfficiencyArgsSchema = z
 
 export const Poe2PobWeightsArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().optional().describe("PoB2"),
   })
   .superRefine((data, ctx) =>
     validateStringAliasKeys(data as Record<string, unknown>, [...POB_ALIAS_KEYS, "build_file"], ctx),
@@ -606,9 +632,9 @@ export const Poe2PobCompareArgsSchema = z
   .looseObject({
     code_a: z.string().describe("Baseline PoB2"),
     code_b: z.string().describe("Comparison PoB2"),
-    rank_swaps: z.boolean().optional().describe("Rank single-slot swaps"),
-    goal: z.enum(["dps", "ehp", "life", "balanced"]).optional().describe("Swap ranking goal"),
-    max_swaps: z.number().int().optional().describe("Max swaps to evaluate"),
+    rank_swaps: z.boolean().optional().describe("Rank swaps"),
+    goal: z.enum(["dps", "ehp", "life", "balanced"]).optional().describe("Swap goal"),
+    max_swaps: z.number().int().optional().describe("Max swaps"),
   })
   .superRefine((data, ctx) =>
     validateStringAliasKeys(data as Record<string, unknown>, POB_COMPARE_ALIAS_KEYS, ctx),
@@ -620,8 +646,8 @@ export const Poe2BossReadinessArgsSchema = z
   .looseObject({
     boss: z.string().describe("Boss name"),
     character: z.looseObject({}).optional().describe("Character"),
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
-    assume_quest_rewards: z.boolean().optional().describe("Assume quest rewards"),
+    code_or_xml: z.string().optional().describe("PoB2"),
+    assume_quest_rewards: z.boolean().optional().describe("Quest rewards"),
     record_outcome: z.looseObject({}).optional().describe("Log boss outcome"),
   })
   .superRefine((data, ctx) =>
@@ -639,10 +665,10 @@ export const Poe2FarmingKitArgsSchema = z.looseObject({
   strategy: z.string().describe("Strategy preset"),
   league: z.string().optional().describe("League"),
   avoid_hazards: z.array(z.string()).optional().describe("Avoid hazards"),
-  min_waystone_tier: z.number().int().optional().describe("Min Waystone tier"),
+  min_waystone_tier: z.number().int().optional().describe("Min tier"),
   min_monster_rarity: z.number().finite().optional().describe("Min mob rarity%"),
   min_modifiers: z.number().int().optional().describe("Min mods"),
-  corrupted_waystones: z.boolean().optional().describe("Corrupted Waystones"),
+  corrupted_waystones: z.boolean().optional().describe("Corrupted"),
 });
 
 export const Poe2TradeUrlArgsSchema = z.looseObject({
@@ -675,8 +701,8 @@ export const Poe2TradeUrlArgsSchema = z.looseObject({
       }).describe("Stat group"),
     )
     .optional()
-    .describe("Explicit Trade2 stat groups"),
-  map_filters: z.looseObject({}).optional().describe("Map/gem/misc filters"),
+    .describe("Trade2 stats"),
+  map_filters: z.looseObject({}).optional().describe("Map/misc"),
   filters: z.looseObject({}).optional().describe("Filters"),
   timeless_seeds: z.looseObject({}).optional().describe("Timeless seeds"),
 });
@@ -730,8 +756,8 @@ export const Poe2BulkCraftArgsSchema = z.looseObject({
 
 export const Poe2ProfitCraftArgsSchema = z.looseObject({
   league: z.string().optional().describe("League"),
-  archetypes: z.array(z.string()).optional().describe("Archetype ID filter"),
-  max_bankroll_div: z.number().finite().optional().describe("Max bankroll (div)"),
+  archetypes: z.array(z.string()).optional().describe("Archetype"),
+  max_bankroll_div: z.number().finite().optional().describe("Bankroll div"),
   ex_per_div: z.number().finite().optional().describe("Ex per div"),
   execute: z.boolean().optional().describe("Live"),
   resale_overrides: z.looseObject({}).optional().describe("Resale overrides"),
@@ -748,7 +774,7 @@ export const Poe2TradeUpgradeSearchArgsSchema = z.looseObject({
   character: z.looseObject({}).optional().describe("Character"),
   current_item: z.union([z.string(), z.looseObject({})]).optional().describe("Equipped item"),
   base_type: z.string().optional().describe("Base type"),
-  preferences: z.looseObject({}).optional().describe("Filter opts (min_rarity, min_move_speed, dry_run)"),
+  preferences: z.looseObject({}).optional().describe("min_rarity, min_move_speed"),
   filters: z.looseObject({}).optional().describe("Filters"),
 });
 
@@ -785,7 +811,7 @@ export const Poe2MetaLiveArgsSchema = z.looseObject({
   skill: z.string().optional().describe("Main skill"),
   min_level: z.number().int().optional().describe("Min level"),
   max_level: z.number().int().optional().describe("Max char level"),
-  include_top_builds: z.boolean().optional().describe("Include top builds"),
+  include_top_builds: z.boolean().optional().describe("Top builds"),
 });
 
 export const Poe2HypeScanArgsSchema = z.looseObject({
@@ -804,7 +830,7 @@ export const Poe2CreatorPulseArgsSchema = z.looseObject({
   days: z.number().int().optional().describe("Lookback days"),
   max_creators: z.number().int().optional().describe("Max creators"),
   limit: z.number().int().optional().describe("Limit"),
-  include_all_patches: z.boolean().optional().describe("Include old patches"),
+  include_all_patches: z.boolean().optional().describe("Old patches"),
 });
 
 export const Poe2BuildGuidesArgsSchema = z.looseObject({
@@ -820,7 +846,7 @@ export const Poe2BuildGuidesArgsSchema = z.looseObject({
 export const Poe2CreatorsManageArgsSchema = z.looseObject({
   action: z.enum(["list", "add", "remove", "discover"]).describe("Action"),
   name: z.string().optional().describe("Name"),
-  youtube: z.string().optional().describe("YouTube handle/URL"),
+  youtube: z.string().optional().describe("Handle/URL"),
   channel_id: z.string().optional().describe("Channel ID (UC...)"),
   feed_url: z.string().optional().describe("RSS feed URL"),
   focus: z.string().optional().describe("Ranking focus"),
@@ -854,9 +880,9 @@ export const Poe2ImportBuildFileArgsSchema = z.looseObject({
 
 export const Poe2FilterAuditArgsSchema = z
   .looseObject({
-    filter_text: z.string().optional().describe(".filter text or path"),
-    strictness: z.enum(["mapping", "juiced", "uber_juiced"]).optional().describe("Filter strictness"),
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
+    filter_text: z.string().optional().describe(".filter"),
+    strictness: z.enum(["mapping", "juiced", "uber_juiced"]).optional().describe("Strictness"),
+    code_or_xml: z.string().optional().describe("PoB2"),
     league: z.string().optional().describe("League"),
     simulate_items: z.array(z.string()).optional().describe("Items to test"),
   })
@@ -865,19 +891,19 @@ export const Poe2FilterAuditArgsSchema = z
   );
 
 export const Poe2FilterPatchArgsSchema = z.looseObject({
-  filter_text: z.string().describe(".filter text/path"),
-  unhide_basetypes: z.array(z.string()).optional().describe("BaseTypes to unhide"),
+  filter_text: z.string().describe(".filter"),
+  unhide_basetypes: z.array(z.string()).optional().describe("Unhide"),
   options: z.looseObject({}).optional().describe("Options"),
 });
 
 export const Poe2PriceBatchArgsSchema = z.looseObject({
-  items: z.array(z.string()).describe("Ctrl+C item texts"),
+  items: z.array(z.string()).describe("Items"),
   league: z.string().optional().describe("League"),
   live_comps: z.boolean().optional().describe("Use live comps"),
-  allow_heuristic_guess: z.boolean().optional().describe("Allow heuristic guess (default false)"),
-  highlight_min_div: z.number().finite().optional().describe("Highlight min div"),
+  allow_heuristic_guess: z.boolean().optional().describe("Heuristic (default false)"),
+  highlight_min_div: z.number().finite().optional().describe("Min div"),
   max_items: z.number().finite().optional().describe("Max items"),
-  max_wait_ms: z.number().int().min(1000).max(25000).optional().describe("Rate-limit wait ms"),
+  max_wait_ms: z.number().int().min(1000).max(25000).optional().describe("Wait ms"),
 });
 
 export const Poe2SubmitFeedbackArgsSchema = z.looseObject({
@@ -900,17 +926,17 @@ export const Poe2NinjaBuildsArgsSchema = z.looseObject({
 
 export const Poe2PobPatchImpactArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
-    build: z.looseObject({}).optional().describe("Parsed PoB2 build"),
+    code_or_xml: z.string().optional().describe("PoB2"),
+    build: z.looseObject({}).optional().describe("PoB2"),
     patch: z.string().optional().describe("Patch label"),
   })
   .superRefine((data, ctx) => validatePobAliasKeys(data as Record<string, unknown>, ctx));
 
 export const Poe2MapClearArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
-    build: z.looseObject({}).optional().describe("Parsed PoB2 build"),
-    waystone_text: z.string().optional().describe("Waystone text/path"),
+    code_or_xml: z.string().optional().describe("PoB2"),
+    build: z.looseObject({}).optional().describe("PoB2"),
+    waystone_text: z.string().optional().describe("Waystone"),
     tier: z.number().int().optional().describe("Waystone tier"),
     mods: z.array(z.string()).optional().describe("Extra mods"),
     tablet_count: z.number().int().optional().describe("Tablet count"),
@@ -920,16 +946,16 @@ export const Poe2MapClearArgsSchema = z
 
 export const Poe2ExplainCalcArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
-    build: z.looseObject({}).optional().describe("Parsed PoB2 build"),
+    code_or_xml: z.string().optional().describe("PoB2"),
+    build: z.looseObject({}).optional().describe("PoB2"),
     stat: z.string().describe("Stat name"),
   })
   .superRefine((data, ctx) => validatePobAliasKeys(data as Record<string, unknown>, ctx));
 
 export const Poe2TradeJointCartArgsSchema = z
   .looseObject({
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
-    candidates_by_slot: z.looseObject({}).describe("Candidates by slot"),
+    code_or_xml: z.string().optional().describe("PoB2"),
+    candidates_by_slot: z.looseObject({}).describe("Slot cands"),
     budget_div: z.number().finite().describe("Budget (div)"),
     goal: z.enum(["balanced", "dps", "ehp", "mf_rarity"]).optional().describe("Goal"),
     options: z.looseObject({}).optional().describe("Options"),
@@ -939,10 +965,10 @@ export const Poe2TradeJointCartArgsSchema = z
 export const Poe2TradeSemiFinishedArgsSchema = z.looseObject({
   finished_listings: z
     .array(z.looseObject({}).describe("Listing"))
-    .describe("Finished listings"),
+    .describe("Finished"),
   semi_finished_listings: z
     .array(z.looseObject({}).describe("Listing"))
-    .describe("Semi-finished items"),
+    .describe("Semi-fin"),
   targets: z.array(z.string()).describe("Target mods"),
   options: z.looseObject({}).optional().describe("Options"),
 });
@@ -957,19 +983,19 @@ export const Poe2FilterGenerateArgsSchema = z
       .enum(["obsidian_gold", "arcane_violet", "crimson_iron", "clean_minimal", "colorblind_safe"])
       .optional()
       .describe("Theme"),
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().optional().describe("PoB2"),
     options: z.looseObject({}).optional().describe("Options"),
   })
   .superRefine((data, ctx) => validatePobAliasKeys(data as Record<string, unknown>, ctx));
 
 export const Poe2FilterRestyleArgsSchema = z
   .looseObject({
-    filter_text: z.string().describe(".filter text/path"),
+    filter_text: z.string().describe(".filter"),
     theme: z
       .enum(["obsidian_gold", "arcane_violet", "crimson_iron", "clean_minimal", "colorblind_safe"])
       .optional()
       .describe("Theme"),
-    code_or_xml: z.string().optional().describe("PoB2 code/XML/URL/path"),
+    code_or_xml: z.string().optional().describe("PoB2"),
     options: z.looseObject({}).optional().describe("Options"),
   })
   .superRefine((data, ctx) => validatePobAliasKeys(data as Record<string, unknown>, ctx));
@@ -1039,7 +1065,7 @@ export const Poe2ModuleArgsSchema = z.looseObject({
 });
 
 /**
- * Registry mapping all 69 EXILE_MCP_TOOLS + poe2_module to their runtime Zod v4 schemas.
+ * Registry mapping all 70 EXILE_MCP_TOOLS + poe2_module to their runtime Zod v4 schemas.
  */
 export const TOOL_ZOD_SCHEMAS: ReadonlyMap<string, z.ZodType> = new Map<string, z.ZodType>([
   ["exile-mcp_status", ExileMcpStatusArgsSchema],
@@ -1084,6 +1110,7 @@ export const TOOL_ZOD_SCHEMAS: ReadonlyMap<string, z.ZodType> = new Map<string, 
   ["poe2_pob_compare", Poe2PobCompareArgsSchema],
   ["poe2_pob_fix_gaps", Poe2PobFixGapsArgsSchema],
   ["poe2_pob_patch_impact", Poe2PobPatchImpactArgsSchema],
+  ["poe2_pob_peer_diff", Poe2PobPeerDiffArgsSchema],
   ["poe2_pob_roadmap", Poe2PobRoadmapArgsSchema],
   ["poe2_pob_spirit", Poe2PobSpiritArgsSchema],
   ["poe2_pob_supports", Poe2PobSupportsArgsSchema],
@@ -1157,6 +1184,7 @@ export const POE2_POB_AUDIT_INPUT_SCHEMA = zodToMcpInputSchema(Poe2PobAuditArgsS
 export const POE2_POB_COMPARE_INPUT_SCHEMA = zodToMcpInputSchema(Poe2PobCompareArgsSchema);
 export const POE2_POB_FIX_GAPS_INPUT_SCHEMA = zodToMcpInputSchema(Poe2PobFixGapsArgsSchema);
 export const POE2_POB_PATCH_IMPACT_INPUT_SCHEMA = zodToMcpInputSchema(Poe2PobPatchImpactArgsSchema);
+export const POE2_POB_PEER_DIFF_INPUT_SCHEMA = zodToMcpInputSchema(Poe2PobPeerDiffArgsSchema);
 export const POE2_POB_ROADMAP_INPUT_SCHEMA = zodToMcpInputSchema(Poe2PobRoadmapArgsSchema);
 export const POE2_POB_SPIRIT_INPUT_SCHEMA = zodToMcpInputSchema(Poe2PobSpiritArgsSchema);
 export const POE2_POB_SUPPORTS_INPUT_SCHEMA = zodToMcpInputSchema(Poe2PobSupportsArgsSchema);
