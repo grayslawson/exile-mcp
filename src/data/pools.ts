@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { lruGet, lruSet } from "../net/httpLimits.js";
+import { resolveDataPath } from "../paths.js";
 import type { ModPoolSpec } from "../types.js";
 
 export interface BundledModPoolPack {
@@ -27,7 +27,9 @@ const resolveMemoCache = new Map<string, ModPoolSpec | null>();
 const MAX_RESOLVE_MEMO_ENTRIES = 512;
 let resolvedDefaultPackPath: string | null = null;
 
-const BUNDLED_PACK_PATH = fileURLToPath(new URL("../../data/mod-pools-1.0.json.gz", import.meta.url));
+function bundledPackPath(): string {
+  return resolveDataPath("mod-pools-1.0.json.gz");
+}
 
 /** Returns the user-level ExileMcp data directory (`~/.exile-mcp/data`) used by `exile-mcp update-data`. */
 export function getUserDataDir(): string {
@@ -53,7 +55,7 @@ function resolveDataFile(dataPath?: string): string {
     explicit,
     envPath,
     existsSync(userPack) ? userPack : undefined,
-    BUNDLED_PACK_PATH,
+    bundledPackPath(),
     resolve(process.cwd(), "data/mod-pools-1.0.json.gz"),
     resolve(process.cwd(), "packages/exile-mcp/data/mod-pools-1.0.json.gz"),
   ].filter((p): p is string => Boolean(p));
@@ -83,7 +85,7 @@ function loadPack(dataPath?: string): IndexedPack {
   let raw = readPack(filePath);
   // A pre-1.0 pack left behind by an old `update-data` must not shadow the bundled 1.0 data.
   if (filePath === join(getUserDataDir(), "mod-pools-1.0.json.gz") && !raw.sourceVersion?.startsWith("1.")) {
-    raw = readPack(BUNDLED_PACK_PATH);
+    raw = readPack(bundledPackPath());
   }
   const classKeys = Object.keys(raw.classes ?? {}).sort();
   const classByLower = new Map<string, string>();

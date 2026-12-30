@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { matchModLineToTier, MAX_ITEM_TEXT_BYTES } from "../crafting/parser.js";
+import { resolveDataPath } from "../paths.js";
 import { loadRunesPack10 } from "../data/gamedata.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
@@ -1662,7 +1662,7 @@ function loadLiveCatalogCommodities(dataPath?: string): Map<string, NamedCommodi
   const map = new Map<string, NamedCommodityMatch>();
   const candidates = [
     ...(dataPath ? [join(dataPath, "live-catalog-1.0.json")] : []),
-    fileURLToPath(new URL("../../data/live-catalog-1.0.json", import.meta.url)),
+    resolveDataPath("live-catalog-1.0.json"),
     resolve(process.cwd(), "data", "live-catalog-1.0.json"),
     resolve(process.cwd(), "packages/exile-mcp/data", "live-catalog-1.0.json"),
   ];

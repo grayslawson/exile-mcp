@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { extname, join, resolve } from "node:path";
+import { getRepoRoot } from "../paths.js";
 import { engineStatus, pobSetupCommand } from "../pob/engine.js";
 import { formatUserAgent } from "../net/userAgent.js";
 import { getDefaultPobBuildsDirs, listLocalPobBuilds } from "../pob/localDiscovery.js";
@@ -40,25 +40,6 @@ export interface RunDoctorOptions {
   nodeVersion?: string;
   fetchImpl?: typeof fetch;
   nowMs?: number;
-}
-
-function findPackageRoot(): string {
-  let cur = dirname(fileURLToPath(import.meta.url));
-  for (let i = 0; i < 6; i += 1) {
-    const pkgPath = join(cur, "package.json");
-    if (existsSync(pkgPath)) {
-      try {
-        const parsed = JSON.parse(readFileSync(pkgPath, "utf8")) as { name?: string };
-        if (parsed.name === "exile-mcp") return cur;
-      } catch {
-        // continue walking up
-      }
-    }
-    const parent = dirname(cur);
-    if (parent === cur) break;
-    cur = parent;
-  }
-  return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 }
 
 function readPackageVersion(rootDir: string): string {
@@ -518,7 +499,7 @@ async function checkPoe2Scout(version: string, fetchImpl: typeof fetch): Promise
  * and optional poe2scout reachability diagnostics.
  */
 export async function runDoctor(opts: RunDoctorOptions = {}): Promise<DoctorReport> {
-  const rootDir = opts.rootDir ? resolve(opts.rootDir) : findPackageRoot();
+  const rootDir = opts.rootDir ? resolve(opts.rootDir) : getRepoRoot();
   const dataDir = opts.dataDir ? resolve(opts.dataDir) : join(rootDir, "data");
   const env = opts.env ?? process.env;
   const platform = opts.platform ?? process.platform;

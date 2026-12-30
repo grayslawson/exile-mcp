@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolveDataPath } from "../paths.js";
 import { assessBossReadiness } from "../boss/readiness.js";
 import { runCraftValidate } from "../crafting/guard.js";
 import { computeCraftPlan } from "../crafting/mdp.js";
@@ -52,7 +52,7 @@ export interface RealEvalResult {
 export function loadRealQuestionPack(dataPath?: string): RealQuestionPack {
   const candidates = [
     dataPath?.trim(),
-    fileURLToPath(new URL("../../data/real-questions-1.0.json", import.meta.url)),
+    resolveDataPath("real-questions-1.0.json"),
     resolve(process.cwd(), "data/real-questions-1.0.json"),
   ].filter((p): p is string => Boolean(p));
   const file = candidates.find((p) => existsSync(p));

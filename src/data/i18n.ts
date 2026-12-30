@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolveDataPath } from "../paths.js";
 
 export type SupportedLocale = "en" | "zh-CN" | "zh-TW" | "ko" | "ja" | "ru";
 export type NonEnglishLocale = Exclude<SupportedLocale, "en">;
@@ -172,7 +172,7 @@ function resolveAliasTablePath(dataPath?: string): string {
   const candidates = [
     explicit,
     envPath,
-    fileURLToPath(new URL("../../data/i18n-aliases-1.0.json", import.meta.url)),
+    resolveDataPath("i18n-aliases-1.0.json"),
     resolve(process.cwd(), "data/i18n-aliases-1.0.json"),
   ].filter((p): p is string => Boolean(p));
 

@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
 import { writeFileAtomicSync } from "../fs/atomicWrite.js";
+import { resolveDataPath } from "../paths.js";
 import { getUserDataDir } from "./pools.js";
 
 export type IndexedFarmingSource =
@@ -127,10 +127,8 @@ export function normalizeFarmingBudget(raw?: string): FarmingBudget | undefined 
 }
 
 function defaultBundledDataDir(): string {
-  const here = dirname(fileURLToPath(import.meta.url));
   const candidates = [
-    resolve(here, "../../data"),
-    resolve(here, "../../../data"),
+    resolveDataPath(),
     resolve(process.cwd(), "data"),
     resolve(process.cwd(), "packages/exile-mcp/data"),
   ];

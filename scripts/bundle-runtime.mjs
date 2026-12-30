@@ -3,10 +3,11 @@
  * Bundles compiled `dist/mcp/cli.js` and `dist/mcp/server.js` into standalone,
  * tree-shaken single-file ESM runtime bundles under `dist-bundle/`.
  *
- * Keeps all `node:*` built-in modules external, preserves relative `data/`,
- * `apps/overlay/`, `skills/`, and `package.json` lookup semantics via
- * `import.meta.url` path rewriting (depth 2 -> depth 1), and fails loudly if
- * any non-`node:` bare import or unrewritten depth-2 asset URL remains.
+ * Keeps all `node:*` built-in modules external, relies on `src/paths.ts` for
+ * depth-independent `data/`, `apps/overlay/`, `skills/`, and `package.json`
+ * lookups (with a scoped fallback guard solely for two excluded legacy modules),
+ * and fails loudly if any non-`node:` bare import or unrewritten depth-2 asset
+ * URL remains.
  *
  * Usage:
  *   node scripts/bundle-runtime.mjs
@@ -66,8 +67,19 @@ function parseArgs(argv) {
 }
 
 /**
- * Rewrites depth-2 relative asset URLs from `dist/<subpkg>/*.js` so they
- * resolve identically from a depth-1 bundle under `dist-bundle/*.js`.
+ * Modules temporarily excluded from the `src/paths.ts` migration because they
+ * are owned by concurrent PRs. Remove this set and the fallback plugin once
+ * `src/crafting/validate.ts` and `src/meta/creators.ts` use `resolveDataPath()`.
+ */
+export const LEGACY_DEPTH2_ASSET_FILES = new Set([
+  "crafting/validate.js",
+  "meta/creators.js",
+]);
+
+/**
+ * Fallback guard for excluded legacy depth-2 modules that still use
+ * `new URL("../../<asset>", import.meta.url)`. All migrated modules resolve
+ * paths via `src/paths.ts` without any string rewriting.
  */
 export function rewriteRelativeAssetPaths(source, { sourceDepth = 2, targetDepth = 1 } = {}) {
   if (sourceDepth === targetDepth) return source;
@@ -76,34 +88,10 @@ export function rewriteRelativeAssetPaths(source, { sourceDepth = 2, targetDepth
   const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const fromRe = escapeRe(fromPrefix);
 
-  let out = source;
-
-  // 1. `new URL("../../<asset>", import.meta.url)` (quotes or template literal)
-  out = out.replace(
+  return source.replace(
     new RegExp(`(new\\s+URL\\s*\\(\\s*["'\`])${fromRe}(?!\\.\\.\\/)(?=[^"'\`]*["'\`]\\s*,\\s*import\\.meta\\.url)`, "g"),
     `$1${toPrefix}`,
   );
-
-  // 2. `resolve(here, "../../data")` and `resolve(here, "../../../data")`
-  //    (used by src/data/builds.ts and src/data/farmingStrategies.ts)
-  out = out.replace(
-    new RegExp(`(resolve\\s*\\(\\s*here\\s*,\\s*["'\`])${fromRe}(data\\b)`, "g"),
-    `$1${toPrefix}$2`,
-  );
-  if (sourceDepth === 2 && targetDepth === 1) {
-    out = out.replace(/(resolve\s*\(\s*here\s*,\s*["'`])\.\.\/\.\.\/\.\.\/(data\b)/g, "$1../../$2");
-  }
-
-  // 3. `resolve(dirname(fileURLToPath(import.meta.url)), "..", "..")`
-  //    (fallback package root in src/mcp/doctor.ts)
-  const fromJoinArgs = Array.from({ length: sourceDepth }, () => '"\\.\\."').join("\\s*,\\s*");
-  const toJoinArgs = Array.from({ length: targetDepth }, () => '".."').join(", ");
-  out = out.replace(
-    new RegExp(`(resolve\\s*\\(\\s*dirname\\s*\\(\\s*fileURLToPath\\s*\\(\\s*import\\.meta\\.url\\s*\\)\\s*\\)\\s*,\\s*)${fromJoinArgs}(\\s*\\))`, "g"),
-    `$1${toJoinArgs}$2`,
-  );
-
-  return out;
 }
 
 /**
@@ -148,6 +136,9 @@ function createAssetRewritePlugin(distDir, targetDepth = 1) {
           return null;
         }
         const relToDist = relative(distDir, args.path).replace(/\\/g, "/");
+        if (!LEGACY_DEPTH2_ASSET_FILES.has(relToDist)) {
+          return null;
+        }
         const parts = relToDist.split("/");
         // `dist/<subpkg>/<file>.js` is depth 2 below repo root; `dist/<file>.js` is depth 1.
         const sourceDepth = parts.length;
