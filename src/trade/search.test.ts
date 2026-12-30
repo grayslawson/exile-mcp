@@ -2,6 +2,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { KeyringOptions } from "./keyring.js";
+
+const mockLoadPoesessid = vi.fn<(opts?: KeyringOptions) => string | null>(() => null);
+
+vi.mock("./keyring.js", () => ({
+  loadPoesessid: (opts?: KeyringOptions) => mockLoadPoesessid(opts),
+}));
 import { createExileMcpMcpHandler, EXILE_MCP_VERSION } from "../mcp/server.js";
 import { checkPoe2Copy } from "../knowledge/glossary.js";
 import {
@@ -2874,6 +2881,166 @@ describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
     }
   });
 
+  it("uses the authoritative socket-bound rune registry across armour and weapons plus literal Socket-bound runeMods", () => {
+    // 1. Boots with Uhtred's Sidereus (1 socket -> 1 locked, 0 free)
+    const bootsUhtred = normalizeTrade2Item({
+      id: "boots-uhtred",
+      listing: { price: { amount: 5, currency: "divine" } },
+      item: {
+        name: "Gale Steps",
+        baseType: "Velour Boots",
+        sockets: [{ group: 0 }],
+        socketedItems: [{ typeLine: "Uhtred's Sidereus", explicitMods: ["Can roll Chronomancy modifiers"] }],
+        runeMods: ["Can roll Chronomancy modifiers"],
+      },
+    });
+    expect(bootsUhtred.lockedSockets).toBe(1);
+    expect(bootsUhtred.freeSockets).toBe(0);
+    expect(bootsUhtred.lockedRuneNames).toEqual(["Uhtred's Sidereus"]);
+
+    // 2. Gloves with Atziri's Soul Core of Alacrity (2 sockets -> 1 locked, 1 free)
+    const glovesAtziri = normalizeTrade2Item({
+      id: "gloves-atziri",
+      listing: { price: { amount: 12, currency: "divine" } },
+      item: {
+        name: "Viper Grip",
+        baseType: "Sirenscale Gloves",
+        sockets: [{ group: 0 }, { group: 0 }],
+        socketedItems: [
+          {
+            typeLine: "Atziri's Soul Core of Alacrity",
+            explicitMods: [
+              "1% increased Skill Speed for each Corrupted Item Equipped",
+              "Corrupting will always result in change",
+            ],
+          },
+          { typeLine: "Iron Rune" },
+        ],
+        runeMods: [
+          "1% increased Skill Speed for each Corrupted Item Equipped",
+          "Corrupting will always result in change",
+        ],
+      },
+    });
+    expect(glovesAtziri.lockedSockets).toBe(1);
+    expect(glovesAtziri.freeSockets).toBe(1);
+    expect(glovesAtziri.lockedRuneNames).toEqual(["Atziri's Soul Core of Alacrity"]);
+
+    // 3. Mod-only detection (no socketedItems) for Kolr's Hunt, Cadigan's Epiphany, Uhtred, Atziri, Legacy
+    const modOnlyCases: Array<{ baseType: string; sockets: number; runeMods: string[]; expectedName: string }> = [
+      { baseType: "Velour Boots", sockets: 1, runeMods: ["Can roll Chronomancy modifiers"], expectedName: "Uhtred's Sidereus" },
+      { baseType: "Sirenscale Gloves", sockets: 2, runeMods: ["Can roll Marksman modifiers"], expectedName: "Kolr's Hunt" },
+      { baseType: "Sirenscale Gloves", sockets: 2, runeMods: ["Can roll Decay modifiers"], expectedName: "Katla's Gloom" },
+      { baseType: "Ancestral Tiara", sockets: 2, runeMods: ["Can roll Berserking modifiers"], expectedName: "Vorana's Carnage" },
+      { baseType: "Vile Robe", sockets: 2, runeMods: ["Can roll Soul modifiers"], expectedName: "Medved's Tending" },
+      { baseType: "Warmonger Bow", sockets: 2, runeMods: ["Can roll Destruction modifiers"], expectedName: "Thrud's Might" },
+      { baseType: "Sirenscale Gloves", sockets: 1, runeMods: ["Destroys all Augment Sockets on the item to create a Jewel Socket"], expectedName: "Cadigan's Epiphany" },
+      { baseType: "Sirenscale Gloves", sockets: 2, runeMods: ["1% increased Skill Speed for each Corrupted Item Equipped"], expectedName: "Atziri's Soul Core of Alacrity" },
+      { baseType: "Ancestral Tiara", sockets: 2, runeMods: ["1% increased Spirit for each Corrupted Item Equipped"], expectedName: "Atziri's Soul Core of Devotion" },
+      { baseType: "Vile Robe", sockets: 2, runeMods: ["1% increased Maximum Life for each Corrupted Item Equipped"], expectedName: "Atziri's Soul Core of Vitality" },
+      { baseType: "Velour Boots", sockets: 2, runeMods: ["+2% to Chaos Resistance for each Corrupted Item Equipped"], expectedName: "Atziri's Soul Core of Inoculation" },
+      { baseType: "Warmonger Bow", sockets: 2, runeMods: ["Transforms all Cold and Lightning modifiers on the item into equivalent Fire modifiers"], expectedName: "Passion of Aldur" },
+      { baseType: "Warmonger Bow", sockets: 2, runeMods: ["When socketed, transforms all Fire and Lightning modifiers to equivalent Cold modifiers"], expectedName: "Breath of Aldur" },
+      { baseType: "Warmonger Bow", sockets: 2, runeMods: ["Transforms all Fire and Cold modifiers on the item into equivalent Lightning modifiers"], expectedName: "Ire of Aldur" },
+      { baseType: "Warmonger Bow", sockets: 2, runeMods: ["Transforms all Fire, Cold and Lightning modifiers on the item into equivalent Chaos modifiers"], expectedName: "Betrayal of Aldur" },
+      { baseType: "Ancestral Tiara", sockets: 2, runeMods: ["+50 to all Attributes"], expectedName: "Legacy of Greymake" },
+      { baseType: "Brigand Mace", sockets: 2, runeMods: ["Maximum Quality is 40%"], expectedName: "Legacy of Serle's Grit" },
+    ];
+    for (const c of modOnlyCases) {
+      const normalized = normalizeTrade2Item({
+        id: `mod-only-${c.expectedName}`,
+        listing: { price: { amount: 1, currency: "divine" } },
+        item: {
+          name: "Test Item",
+          baseType: c.baseType,
+          sockets: Array.from({ length: c.sockets }, () => ({ group: 0 })),
+          runeMods: c.runeMods,
+        },
+      });
+      expect(normalized.lockedSockets, c.expectedName).toBe(1);
+      expect(normalized.freeSockets, c.expectedName).toBe(c.sockets - 1);
+      expect(normalized.lockedRuneNames, c.expectedName).toEqual([c.expectedName]);
+    }
+
+    // 4. Name-only detection across armour & weapons (including Aldur & Legacy variants)
+    for (const runeName of [
+      "Kolr's Hunt",
+      "Vorana's Carnage",
+      "Thrud's Might",
+      "Medved's Tending",
+      "Katla's Gloom",
+      "Serle's Triumph",
+      "Astrid's Creativity",
+      "Cadigan's Epiphany",
+      "Passion of Aldur",
+      "Breath of Aldur",
+      "Ire of Aldur",
+      "Betrayal of Aldur",
+      "Legacy of Greymake",
+      "Legacy of Eyes of the Runefather",
+    ]) {
+      const normalized = normalizeTrade2Item({
+        id: `name-only-${runeName}`,
+        listing: { price: { amount: 1, currency: "divine" } },
+        item: {
+          name: "Named Rune Item",
+          baseType: "Sirenscale Gloves",
+          sockets: [{ group: 0 }, { group: 0 }],
+          socketedItems: [{ typeLine: runeName }],
+        },
+      });
+      expect(normalized.lockedSockets, runeName).toBe(1);
+      expect(normalized.freeSockets, runeName).toBe(1);
+      expect(normalized.lockedRuneNames, runeName).toEqual([runeName]);
+    }
+
+    // 5. Literal "Socket-bound" in runeMods marks 1 socket locked with first socketed rune name or fallback label
+    const literalWithName = normalizeTrade2Item({
+      id: "literal-bound-named",
+      listing: { price: { amount: 3, currency: "divine" } },
+      item: {
+        name: "Bound Gloves",
+        baseType: "Sirenscale Gloves",
+        sockets: [{ group: 0 }, { group: 0 }],
+        socketedItems: [{ typeLine: "Unlisted Bound Augment" }],
+        runeMods: ["Socket-bound"],
+      },
+    });
+    expect(literalWithName.lockedSockets).toBe(1);
+    expect(literalWithName.freeSockets).toBe(1);
+    expect(literalWithName.lockedRuneNames).toEqual(["Unlisted Bound Augment"]);
+
+    const literalAnonymous = normalizeTrade2Item({
+      id: "literal-bound-anon",
+      listing: { price: { amount: 3, currency: "divine" } },
+      item: {
+        name: "Bound Boots",
+        baseType: "Velour Boots",
+        sockets: [{ group: 0 }],
+        runeMods: ["Socket-bound"],
+      },
+    });
+    expect(literalAnonymous.lockedSockets).toBe(1);
+    expect(literalAnonymous.freeSockets).toBe(0);
+    expect(literalAnonymous.lockedRuneNames).toEqual(["Socket-bound rune"]);
+
+    // 6. Does NOT double-count when both named bound rune and literal "Socket-bound" are present
+    const literalNoDouble = normalizeTrade2Item({
+      id: "literal-bound-no-double",
+      listing: { price: { amount: 3, currency: "divine" } },
+      item: {
+        name: "Uhtred Boots",
+        baseType: "Velour Boots",
+        sockets: [{ group: 0 }, { group: 0 }],
+        socketedItems: [{ typeLine: "Uhtred's Sidereus" }],
+        runeMods: ["Can roll Chronomancy modifiers", "Socket-bound"],
+      },
+    });
+    expect(literalNoDouble.lockedSockets).toBe(1);
+    expect(literalNoDouble.freeSockets).toBe(1);
+    expect(literalNoDouble.lockedRuneNames).toEqual(["Uhtred's Sidereus"]);
+  });
+
   it("relaxTrade2QueryStatRanges preserves small integer floors (< 10) while relaxing integers >= 10 and floats", () => {
     const payload = {
       query: {
@@ -3908,6 +4075,154 @@ describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
       expect(res.warnings.some((w) => /rejected\/expired/i.test(w))).toBe(false);
     } finally {
       if (prevSess !== undefined) process.env.EXILE_MCP_POESESSID = prevSess;
+    }
+  });
+
+  it("retries HTTP 401 in-request with a fresh OS keyring POESESSID before falling back to anonymous", async () => {
+    const expiredEnvToken = "expired_env_cookie_1234567890";
+    const freshKeyringToken = "fresh_keyring_cookie_0987654321";
+    const prevSess = process.env.EXILE_MCP_POESESSID;
+    process.env.EXILE_MCP_POESESSID = expiredEnvToken;
+    mockLoadPoesessid.mockReset();
+    mockLoadPoesessid.mockReturnValue(freshKeyringToken);
+    invalidateTrade2SessionCache();
+
+    const sentCookies: Array<string | null> = [];
+    const sentBodies: Array<{ query?: { stats?: Array<{ type?: string }> } }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const headers = new Headers(init?.headers);
+      if (url.includes("/api/trade2/search/")) {
+        const cookie = headers.get("cookie");
+        sentCookies.push(cookie);
+        sentBodies.push(JSON.parse(String(init?.body ?? "{}")));
+        if (cookie === `POESESSID=${expiredEnvToken}`) {
+          return new Response(JSON.stringify({ error: { code: 8, message: "Unauthorized" } }), { status: 401 });
+        }
+        return new Response(JSON.stringify({ id: "KEYRING_RETRY_OK", total: 1, result: ["item1"] }), { status: 200 });
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        sentCookies.push(headers.get("cookie"));
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                id: "item1",
+                listing: { price: { amount: 4, currency: "divine" }, account: { name: "Seller#9" } },
+                item: { name: "Krangled Treads", baseType: "Velour Boots", ilvl: 82 },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    try {
+      const res = await searchTrade2(
+        {
+          category: "armour.boots",
+          weighted_stats: [
+            { text: "#% increased Movement Speed", weight: 2 },
+            { text: "#% increased Skill Effect Duration", weight: 1 },
+          ],
+        },
+        { fetchImpl: mockFetch, noCache: true, bypassCache: true, sleepImpl: async () => {}, zeroResultRecovery: false },
+      );
+
+      // Attempt 1 uses expired env cookie; attempt 2 switches to fresh keyring cookie and keeps full weighted query; /fetch also uses keyring cookie
+      expect(sentCookies).toEqual([
+        `POESESSID=${expiredEnvToken}`,
+        `POESESSID=${freshKeyringToken}`,
+        `POESESSID=${freshKeyringToken}`,
+      ]);
+      expect(sentBodies[1]?.query?.stats?.some((g) => g.type === "weight")).toBe(true);
+      expect(isTrade2SessionMarkedInvalid(`POESESSID=${expiredEnvToken}`)).toBe(true);
+      expect(isTrade2SessionMarkedInvalid(`POESESSID=${freshKeyringToken}`)).toBe(false);
+      expect(getTrade2SessionCookie()).toBe(`POESESSID=${freshKeyringToken}`);
+      expect(res.total).toBe(1);
+      expect(res.trade_url).toContain("KEYRING_RETRY_OK");
+      expect(res.warnings.some((w) => /retried using fallback OS keyring session/i.test(w))).toBe(true);
+      expect(JSON.stringify(res)).not.toContain(expiredEnvToken);
+      expect(JSON.stringify(res)).not.toContain(freshKeyringToken);
+    } finally {
+      mockLoadPoesessid.mockReset();
+      mockLoadPoesessid.mockReturnValue(null);
+      if (prevSess !== undefined) process.env.EXILE_MCP_POESESSID = prevSess;
+      else delete process.env.EXILE_MCP_POESESSID;
+      invalidateTrade2SessionCache();
+    }
+  });
+
+  it("marks both env and fallback keyring cookies invalid when both return 401/403 and falls back anonymously", async () => {
+    const expiredEnvToken = "expired_env_both_1234567890";
+    const expiredKeyringToken = "expired_ring_both_0987654321";
+    const prevSess = process.env.EXILE_MCP_POESESSID;
+    process.env.EXILE_MCP_POESESSID = expiredEnvToken;
+    mockLoadPoesessid.mockReset();
+    mockLoadPoesessid.mockReturnValue(expiredKeyringToken);
+    invalidateTrade2SessionCache();
+
+    const sentCookies: Array<string | null> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const headers = new Headers(init?.headers);
+      if (url.includes("/api/trade2/search/")) {
+        const cookie = headers.get("cookie");
+        sentCookies.push(cookie);
+        if (cookie === `POESESSID=${expiredEnvToken}`) {
+          return new Response(JSON.stringify({ error: { code: 8, message: "Unauthorized" } }), { status: 401 });
+        }
+        if (cookie === `POESESSID=${expiredKeyringToken}`) {
+          return new Response(JSON.stringify({ error: { code: 8, message: "Forbidden" } }), { status: 403 });
+        }
+        return new Response(JSON.stringify({ id: "ANON_FALLBACK_OK", total: 1, result: ["anon1"] }), { status: 200 });
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        sentCookies.push(headers.get("cookie"));
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                id: "anon1",
+                listing: { price: { amount: 2, currency: "divine" }, account: { name: "Anon#1" } },
+                item: { name: "Fallback Boots", baseType: "Velour Boots", ilvl: 80 },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    try {
+      const res = await searchTrade2(
+        { category: "armour.boots", limit: 1 },
+        { fetchImpl: mockFetch, noCache: true, bypassCache: true, sleepImpl: async () => {}, zeroResultRecovery: false },
+      );
+
+      expect(sentCookies).toEqual([
+        `POESESSID=${expiredEnvToken}`,
+        `POESESSID=${expiredKeyringToken}`,
+        null,
+        null,
+      ]);
+      expect(isTrade2SessionMarkedInvalid(`POESESSID=${expiredEnvToken}`)).toBe(true);
+      expect(isTrade2SessionMarkedInvalid(`POESESSID=${expiredKeyringToken}`)).toBe(true);
+      expect(getTrade2SessionCookie()).toBeNull();
+      expect(res.total).toBe(1);
+      expect(res.trade_url).toContain("ANON_FALLBACK_OK");
+      expect(res.warnings.some((w) => /fallback OS keyring POESESSID session.*searched anonymously/i.test(w))).toBe(true);
+      expect(JSON.stringify(res)).not.toContain(expiredEnvToken);
+      expect(JSON.stringify(res)).not.toContain(expiredKeyringToken);
+    } finally {
+      mockLoadPoesessid.mockReset();
+      mockLoadPoesessid.mockReturnValue(null);
+      if (prevSess !== undefined) process.env.EXILE_MCP_POESESSID = prevSess;
+      else delete process.env.EXILE_MCP_POESESSID;
+      invalidateTrade2SessionCache();
     }
   });
 });
