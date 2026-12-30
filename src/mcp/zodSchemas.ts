@@ -198,6 +198,8 @@ export const Poe2TradeSearchArgsSchema = z.looseObject({
     .array(z.looseObject({}).describe("Stat filter"))
     .optional()
     .describe("AND stat filters"),
+  any_mod_source: z.boolean().optional().describe("OR mod sources"),
+  include_fractured: z.boolean().optional().describe("OR fractured"),
   map_filters: z.looseObject({}).optional().describe("Map/gem/misc filters"),
   filters: z.looseObject({}).optional().describe("Extra Trade2 filters"),
 });
@@ -661,6 +663,25 @@ export const Poe2TradeUrlArgsSchema = z.looseObject({
     .array(z.looseObject({}).describe("Stat filter"))
     .optional()
     .describe("AND stat filters"),
+  any_mod_source: z.boolean().optional().describe("OR mod sources"),
+  include_fractured: z.boolean().optional().describe("OR fractured"),
+  stat_groups: z
+    .array(
+      z.looseObject({
+        type: z.string().optional().describe("Group type (and, count, not, weight, weight2)"),
+        filters: z
+          .array(
+            z.union([
+              z.string().describe("Stat text or ID"),
+              z.looseObject({}).describe("Stat filter"),
+            ]).describe("Stat filter"),
+          )
+          .optional()
+          .describe("Stat filters"),
+      }).describe("Stat group"),
+    )
+    .optional()
+    .describe("Explicit Trade2 stat groups"),
   map_filters: z.looseObject({}).optional().describe("Map/gem/misc filters"),
   filters: z.looseObject({}).optional().describe("Extra Trade2 filters"),
   timeless_seeds: z
