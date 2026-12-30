@@ -215,7 +215,7 @@ describe("calibration regression #1: high-tier craftable rare heuristic refusal"
     const sc = (res?.result as { structuredContent: Record<string, unknown> }).structuredContent;
     expect(sc.pricingMethod).toBe("live_comps");
     expect(sc.priceStatus).toBe("live_verified");
-    expect(sc.pricing_confidence).toBeUndefined();
+    expect(sc.pricing_confidence).toBe("high");
     expect(typeof sc.estimatedMinDiv).toBe("number");
     expect(typeof sc.estimatedMaxDiv).toBe("number");
     const mid = ((sc.estimatedMinDiv as number) + (sc.estimatedMaxDiv as number)) / 2;

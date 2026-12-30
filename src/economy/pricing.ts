@@ -955,7 +955,7 @@ const CHASE_CRAFTABLE_BASE_RE = /\b(?:prismatic|breach|amethyst|ruby|sapphire|to
  * finishing upside that zero-comp affix-tier scoring severely underprices without live comps.
  */
 export function assessHighTierCraftableHeuristicRefusal(
-  estimate: Pick<ZeroCompPriceEstimate, "item" | "modBreakdown">,
+  estimate: Pick<ZeroCompPriceEstimate, "item" | "modBreakdown" | "estimatedMaxDiv">,
 ): HighTierCraftableRefusal {
   const { item, modBreakdown } = estimate;
   const openAffixes = Math.max(0, 6 - modBreakdown.length);
@@ -993,8 +993,10 @@ export function assessHighTierCraftableHeuristicRefusal(
     !item.sanctified;
 
   const isChaseBase = CHASE_CRAFTABLE_BASE_RE.test(item.baseType ?? "");
+  const isSuspiciousLowballQuote = estimate.estimatedMaxDiv < 2;
   const refused =
     isCraftableRare &&
+    isSuspiciousLowballQuote &&
     openAffixes >= 1 &&
     highTierModCount >= 3 &&
     dominantSynergyCount >= 3 &&

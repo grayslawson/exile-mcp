@@ -179,6 +179,8 @@ interface PriceItemPayload {
   tradeSearchUrl: string;
   caveat: string;
   legacyWarnings?: string[];
+  pricing_confidence?: string;
+  refused_reason?: string;
 }
 
 interface PricingFixture {
@@ -933,7 +935,10 @@ Corrupted`;
       });
       expect(pricedBreach.resolvedPool).toBe("Rings");
       expect(pricedBreach.item.corrupted).toBe(false);
-      expect(pricedBreach.estimatedMaxEx).toBeGreaterThan(20);
+      // 3x T1 Breach Ring with 3 open affixes refuses a lowball <2 div heuristic quote without live comps.
+      expect(pricedBreach.estimatedMaxEx).toBeNull();
+      expect(pricedBreach.pricing_confidence).toBe("refused_insufficient_comps");
+      expect(pricedBreach.refused_reason).toMatch(/multi-T1\/T2|Breach Ring/i);
 
       // Corrupted Vitalic Ring
       const vitalicRing = itemsById.get("rakurimosa-grim-band-vitalic-ring")!.text;
@@ -1011,7 +1016,8 @@ Item Level: 82
         allow_heuristic_guess: true,
       });
       expect(["Targes", "Shields (STR/DEX)"]).toContain(pricedTarge.resolvedPool);
-      expect(pricedTarge.estimatedMaxEx).toBeGreaterThan(10);
+      expect(pricedTarge.estimatedMaxEx).toBeNull();
+      expect(pricedTarge.pricing_confidence).toBe("refused_insufficient_comps");
       expect(pricedTarge.legacyWarnings).toBeUndefined();
       assertGlossaryClean(pricedTarge, "price_item:targe", new Set(["item", "raw", "tradeSearchUrl"]));
 
@@ -1035,7 +1041,8 @@ Item Level: 82
         allow_heuristic_guess: true,
       });
       expect(["Tower Shields", "Shields (STR)"]).toContain(pricedTowerShield.resolvedPool);
-      expect(pricedTowerShield.estimatedMaxEx).toBeGreaterThan(10);
+      expect(pricedTowerShield.estimatedMaxEx).toBeNull();
+      expect(pricedTowerShield.pricing_confidence).toBe("refused_insufficient_comps");
       expect(pricedTowerShield.legacyWarnings).toBeUndefined();
       assertGlossaryClean(pricedTowerShield, "price_item:tower_shield", new Set(["item", "raw", "tradeSearchUrl"]));
 
@@ -1060,7 +1067,8 @@ Item Level: 82
         allow_heuristic_guess: true,
       });
       expect(["Crest Shields", "Shields (STR/INT)"]).toContain(pricedCrestShield.resolvedPool);
-      expect(pricedCrestShield.estimatedMaxEx).toBeGreaterThan(10);
+      expect(pricedCrestShield.estimatedMaxEx).toBeNull();
+      expect(pricedCrestShield.pricing_confidence).toBe("refused_insufficient_comps");
       expect(pricedCrestShield.legacyWarnings).toBeUndefined();
       assertGlossaryClean(pricedCrestShield, "price_item:crest_shield", new Set(["item", "raw", "tradeSearchUrl"]));
 

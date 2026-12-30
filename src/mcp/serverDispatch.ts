@@ -4616,9 +4616,14 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             if (
               out.pricingMethod === "heuristic_fallback" &&
               out.priceSource === "heuristic" &&
-              out.fractured_floor_div == null
+              out.fractured_floor_div == null &&
+              typeof out.estimatedMaxDiv === "number"
             ) {
-              const refusal = assessHighTierCraftableHeuristicRefusal(out);
+              const refusal = assessHighTierCraftableHeuristicRefusal({
+                item: out.item,
+                modBreakdown: out.modBreakdown,
+                estimatedMaxDiv: out.estimatedMaxDiv,
+              });
               if (refusal.refused) {
                 pricePayload = {
                   ...out,
