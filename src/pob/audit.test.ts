@@ -1085,12 +1085,64 @@ Implicits: 0
     </PathOfBuilding2>`;
 
     const nonShaman = auditPobBuild(parsePobBuild(mkXml("Duelist", "Master at Arms")));
+    expect(nonShaman.gear_summary.bonded_active).toBe(false);
+    expect(nonShaman.gear_summary.equipped[0]?.key_mods.some((m) => /Bonded:/i.test(m))).toBe(false);
     expect(nonShaman.gear_summary.notable_interactions.some((n) => /INACTIVE Bonded:.*CanUseBonded = false/i.test(n))).toBe(true);
     expect(nonShaman.inflation_flags.some((f) => f.flag === "inactive_bonded_rune")).toBe(true);
 
     const shaman = auditPobBuild(parsePobBuild(mkXml("Druid", "Shaman")));
+    expect(shaman.gear_summary.bonded_active).toBe(true);
+    expect(shaman.gear_summary.equipped[0]?.key_mods.some((m) => /Bonded: 20% increased Armour Break/i.test(m))).toBe(true);
     expect(shaman.gear_summary.notable_interactions.some((n) => /INACTIVE Bonded:/i.test(n))).toBe(false);
     expect(shaman.inflation_flags.some((f) => f.flag === "inactive_bonded_rune")).toBe(false);
+  });
+
+  it("surfaces socket_bound_runes and replaceable_sockets on Glyph League boots from mod text alone", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="94" mainSocketGroup="1"/>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Glyph League
+Warlord Greaves
+Sockets: S S
+Implicits: 1
+{enchant}{rune}Can roll Chronomancy modifiers
+30% increased Movement Speed
++85 to maximum Life</Item>
+        <Item id="2">Rarity: RARE
+Plain Ring
+Iron Ring
+Implicits: 1
+Adds 1 to 4 Physical Damage to Attacks
++70 to maximum Life</Item>
+        <ItemSet id="1">
+          <Slot name="Boots" itemId="1"/>
+          <Slot name="Ring 1" itemId="2"/>
+        </ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="400000"/>
+      <PlayerStat stat="TotalEHP" value="25000"/>
+      <PlayerStat stat="Life" value="3000"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const audit = auditPobBuild(parsePobBuild(xml));
+    const boots = audit.gear_summary.equipped.find((g) => g.name === "Glyph League");
+    expect(boots?.socket_bound_runes).toEqual(["Uhtred's Sidereus"]);
+    expect(boots?.replaceable_sockets).toBe(1);
+    expect(
+      audit.gear_summary.notable_interactions.some(
+        (n) => /SOCKET-BOUND/i.test(n) && /Uhtred's Sidereus/i.test(n) && /1 replaceable socket/i.test(n),
+      ),
+    ).toBe(true);
+
+    // Items with 0 socket-bound runes omit both fields to stay compact
+    const ring = audit.gear_summary.equipped.find((g) => g.name === "Plain Ring");
+    expect(ring?.socket_bound_runes).toBeUndefined();
+    expect(ring?.replaceable_sockets).toBeUndefined();
   });
 
   it("notes Sand of the Dunes lacks Melee tag/quality and phrases SpiritUnreserved < 0 and set1/set2 overlap as verify in-game", () => {

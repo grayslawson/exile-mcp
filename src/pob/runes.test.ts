@@ -6,13 +6,18 @@ import { resolveEngine } from "./engine.js";
 import {
   canSocketLimitedRune,
   compareRunes,
+  detectSocketBoundRunesOnItem,
+  isBondedActiveForBuild,
+  isBondedModLine,
   isRemovedRune,
   isSocketBoundRune,
   matchSocketBoundRune,
+  matchSocketBoundRuneMod,
   POE2_REMOVED_RUNES,
   POE2_RUNES_AND_CORES,
   SOCKET_BOUND_RUNES,
   solveResistAndAttrGaps,
+  WISDOM_OF_THE_MAJI_NODE_ID,
 } from "./runes.js";
 import { auditPobBuild } from "./audit.js";
 import { parsePobBuild } from "./parser.js";
@@ -526,5 +531,176 @@ All Mage's Legacies have 42% increased effect per duplicate Mage's Legacy you ha
     }
     expect(matchSocketBoundRune("Rune: Raven Touched Shard")).toBe("Raven-Touched Shard");
     expect(matchSocketBoundRune("Astrids Creativity (2 crafted mods)")).toBe("Astrid's Creativity");
+  });
+
+  it("derives complete socket-bound rune registry from gamedb/runes-1.0 including Uhtred's Sidereus and Legacy/Aldur runes", () => {
+    expect(SOCKET_BOUND_RUNES.size).toBeGreaterThanOrEqual(80);
+    for (const name of [
+      "Uhtred's Sidereus",
+      "Katla's Gloom",
+      "Kolr's Hunt",
+      "Medved's Tending",
+      "Thrud's Might",
+      "Vorana's Carnage",
+      "Aldur's Legacy",
+      "Betrayal of Aldur",
+      "Breath of Aldur",
+      "Ire of Aldur",
+      "Passion of Aldur",
+      "Cadigan's Epiphany",
+      "Legacy of Bristleboar",
+      "Legacy of Lifesprig",
+      "Atziri's Soul Core of Devotion",
+    ]) {
+      expect(SOCKET_BOUND_RUNES.has(name), name).toBe(true);
+      expect(matchSocketBoundRune(name), name).toBe(name);
+      expect(isSocketBoundRune(name), name).toBe(true);
+    }
+    expect(isSocketBoundRune("Perfect Iron Rune")).toBe(false);
+    expect(isSocketBoundRune("Desert Rune")).toBe(false);
+  });
+
+  it("maps socket-bound mod lines back to canonical rune names without generic false positives", () => {
+    // Unambiguous rune-only mods match even without {rune}/(rune) tags
+    expect(matchSocketBoundRuneMod("Can roll Chronomancy modifiers")).toBe("Uhtred's Sidereus");
+    expect(matchSocketBoundRuneMod("{enchant}{rune}Can roll Chronomancy modifiers")).toBe("Uhtred's Sidereus");
+    expect(matchSocketBoundRuneMod("Can roll Chronomancy modifiers (rune)")).toBe("Uhtred's Sidereus");
+    expect(matchSocketBoundRuneMod("Can roll Decay modifiers")).toBe("Katla's Gloom");
+    expect(matchSocketBoundRuneMod("Can roll Marksman modifiers")).toBe("Kolr's Hunt");
+    expect(matchSocketBoundRuneMod("Can roll Destruction modifiers")).toBe("Thrud's Might");
+    expect(matchSocketBoundRuneMod("Can roll Berserking modifiers")).toBe("Vorana's Carnage");
+    expect(matchSocketBoundRuneMod("Can roll Soul modifiers")).toBe("Medved's Tending");
+    expect(matchSocketBoundRuneMod("Can have 1 additional Crafted Modifier")).toBe("Astrid's Creativity");
+    expect(matchSocketBoundRuneMod("+1 Suffix Modifier allowed")).toBe("Serle's Triumph");
+    expect(matchSocketBoundRuneMod("Destroys all Augment Sockets on the item to create a Jewel Socket")).toBe("Cadigan's Epiphany");
+    expect(matchSocketBoundRuneMod("Raven-Touched")).toBe("Raven-Touched Shard");
+
+    // Generic Legacy mod texts must NOT false-positive without a rune tag
+    expect(matchSocketBoundRuneMod("Adds 10 to 17 Physical Damage")).toBeNull();
+    expect(matchSocketBoundRuneMod("+5% Chance to Block")).toBeNull();
+    expect(matchSocketBoundRuneMod("Legacy of Silver")).toBeNull();
+
+    // When tagged with {rune} or (rune), Legacy rune mods DO resolve
+    expect(matchSocketBoundRuneMod("{enchant}{rune}Adds 10 to 17 Physical Damage")).toBe("Legacy of The Blood Thorn");
+    expect(matchSocketBoundRuneMod("Gain 5 Rage when Hit by an Enemy (rune)")).toBe("Legacy of Bristleboar");
+  });
+
+  it("detects Glyph League boots Uhtred's Sidereus lock from mod text alone and blocks overwriting in compareRunes", async () => {
+    const detection = detectSocketBoundRunesOnItem({
+      sockets: 2,
+      implicits: ["Can roll Chronomancy modifiers"],
+      explicits: ["30% increased Movement Speed", "+85 to maximum Life"],
+    });
+    expect(detection).toEqual({
+      locked_runes: ["Uhtred's Sidereus"],
+      locked_socket_count: 1,
+      replaceable_sockets: 1,
+    });
+
+    // Deduplicates when both Rune: line and mod text are present
+    const dedup = detectSocketBoundRunesOnItem({
+      runes: ["Rune: Uhtred's Sidereus"],
+      sockets: 2,
+      implicits: ["Can roll Chronomancy modifiers"],
+      raw: "Sockets: S S\nRune: Uhtred's Sidereus\n{enchant}{rune}Can roll Chronomancy modifiers",
+    });
+    expect(dedup).toEqual({
+      locked_runes: ["Uhtred's Sidereus"],
+      locked_socket_count: 1,
+      replaceable_sockets: 1,
+    });
+
+    // compareRunes skips multi-socket combo replacement and warns even when Rune: line is omitted
+    const glyphBootsXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="94"/>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Glyph League
+Warlord Greaves
+Sockets: S S
+Implicits: 1
+{enchant}{rune}Can roll Chronomancy modifiers
+30% increased Movement Speed
++85 to maximum Life</Item>
+        <ItemSet id="1"><Slot name="Boots" itemId="1"/></ItemSet>
+      </Items>
+    </PathOfBuilding2>`;
+
+    vi.spyOn(engine, "resolveEngine").mockReturnValue({ mode: "local", luajit: "luajit", src: "." });
+    const runOpSpy = vi.spyOn(engine, "runOp").mockResolvedValue({
+      base: { dps: 100_000, ehp: 25_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+      empty_base: { dps: 100_000, ehp: 25_000, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+      socket_count: 2,
+      has_bound_rune: false, // Even if PoB engine misses Uhtred's Sidereus!
+      item_locked: false,
+      runes: [
+        {
+          name: "Desert Rune",
+          stats: { dps: 102_000, ehp: 25_500, fire: 75, cold: 75, lightning: 75, chaos: 75, spirit: 100 },
+        },
+      ],
+    });
+
+    const cmp = await compareRunes({ code_or_xml: glyphBootsXml, slot: "boots", execute: false, limit: 10 });
+    expect(runOpSpy).toHaveBeenCalledTimes(1); // combo overwrite pass skipped!
+    expect(cmp.best_damage_set).toBeUndefined();
+    expect(cmp.warnings.some((w) => /Uhtred's Sidereus/i.test(w) && /1 replaceable socket/i.test(w))).toBe(true);
+  });
+
+  it("gates Bonded: lines by ascendancy/Wisdom of the Maji in isBondedActiveForBuild and compareRunes", async () => {
+    expect(isBondedModLine("{enchant}{rune}Bonded: 20% increased Armour Break")).toBe(true);
+    expect(isBondedModLine("Bonded: +15% to Fire Resistance")).toBe(true);
+    expect(isBondedModLine("20% increased Armour Break")).toBe(false);
+
+    expect(isBondedActiveForBuild({ ascendancy: "Master at Arms", passiveNodeIds: [], items: [], customMods: [] })).toBe(false);
+    expect(isBondedActiveForBuild({ ascendancy: "Deadeye", passiveNodeIds: [], items: [], customMods: [] })).toBe(false);
+    expect(isBondedActiveForBuild({ ascendancy: "Shaman", passiveNodeIds: [], items: [], customMods: [] })).toBe(true);
+    expect(isBondedActiveForBuild({ ascendancy: "Master at Arms", passiveNodeIds: [WISDOM_OF_THE_MAJI_NODE_ID], items: [], customMods: [] })).toBe(true);
+    // Fox Idol item-local line must NOT enable global Bonded
+    expect(
+      isBondedActiveForBuild({
+        ascendancy: "Master at Arms",
+        passiveNodeIds: [],
+        items: [
+          {
+            slot: "Body Armour",
+            name: "Test Chest",
+            base: "Vaal Regalia",
+            rarity: "rare",
+            raw: "",
+            implicits: ["Other Idols socketed in this item gain the benefits of their Bonded modifiers"],
+            explicits: [],
+          },
+        ],
+        customMods: [],
+      }),
+    ).toBe(false);
+
+    const nonShamanXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="94"/>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Test Bow
+Gemini Bow
+Physical Dmg: 200-300
+Implicits: 1
+{enchant}{rune}Bonded: Gain 30% of Damage as Extra Fire Damage
+100% increased Physical Damage</Item>
+        <ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet>
+      </Items>
+    </PathOfBuilding2>`;
+
+    const cmpNonShaman = await compareRunes({ code_or_xml: nonShamanXml, slot: "bow", execute: false, limit: 10 });
+    expect(cmpNonShaman.bonded_active).toBe(false);
+    // Inactive Bonded: extra fire line must NOT inflate existing_extra_ele_pct
+    expect(cmpNonShaman.model_assumptions.existing_extra_ele_pct).toBe(0);
+
+    const shamanXml = nonShamanXml.replace(
+      'className="Duelist" ascendClassName="Master at Arms"',
+      'className="Druid" ascendClassName="Shaman"',
+    );
+    const cmpShaman = await compareRunes({ code_or_xml: shamanXml, slot: "bow", execute: false, limit: 10 });
+    expect(cmpShaman.bonded_active).toBe(true);
+    expect(cmpShaman.model_assumptions.existing_extra_ele_pct).toBe(30);
   });
 });

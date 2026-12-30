@@ -24,7 +24,6 @@ import {
 } from "./parser.js";
 import { isBurstOrNonAsScalingSkill } from "./jewels.js";
 import {
-  canUseBondedRunes,
   classifyDamageCadence,
   computeSlotConstraints,
   detectBuildInteractions,
@@ -41,7 +40,12 @@ import {
   getJewelSocketLandmarkMap,
   type RadiusJewelAuditHint,
 } from "./jewelRadius.js";
-import { isRemovedRune, isSocketBoundRune } from "./runes.js";
+import {
+  detectSocketBoundRunesOnItem,
+  isBondedActiveForBuild,
+  isBondedModLine,
+  isRemovedRune,
+} from "./runes.js";
 import { computeBuildItemRarity, type BuildItemRarityResult } from "./rarity.js";
 import { extractEquippedMechanicFacts, type MechanicFactCard } from "./mechanicFacts.js";
 import { analyzePobTree, decodeVariantOverrides, lookupTreeNode } from "./tree.js";
@@ -56,6 +60,7 @@ export interface PobAuditGearEntry {
   is_swap: boolean;
   runes?: string[];
   socket_bound_runes?: string[];
+  replaceable_sockets?: number;
   key_mods: string[];
 }
 
@@ -161,6 +166,7 @@ export interface PobAuditResult {
   };
   gear_summary: {
     active_weapon_set: 1 | 2 | 3;
+    bonded_active: boolean;
     equipped: PobAuditGearEntry[];
     empty_main_slots: string[];
     weapon_swap_items: Array<{ slot: string; name: string; base: string; rarity: string }>;
@@ -631,7 +637,7 @@ function keyModPriority(mod: string, isExplicit: boolean): number {
   return isExplicit ? 50 : 40;
 }
 
-function summarizeItemKeyMods(item: PobItemSlot): string[] {
+function summarizeItemKeyMods(item: PobItemSlot, allowBonded = true): string[] {
   const entries = [
     ...(item.implicits ?? []).map((mod, idx) => ({ mod: compactKeyModLine(mod), isExplicit: false, idx })),
     ...(item.explicits ?? []).map((mod, idx) => ({
@@ -639,7 +645,7 @@ function summarizeItemKeyMods(item: PobItemSlot): string[] {
       isExplicit: true,
       idx: (item.implicits?.length ?? 0) + idx,
     })),
-  ].filter((e) => e.mod.length > 0);
+  ].filter((e) => e.mod.length > 0 && (allowBonded || !isBondedModLine(e.mod)));
   if (entries.length <= MAX_KEY_MODS) return entries.map((e) => e.mod);
   return entries
     .map((e) => ({ ...e, score: keyModPriority(e.mod, e.isExplicit) }))
@@ -1960,8 +1966,10 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     return Boolean(item.isSwap || /\b(?:Swap|Set 3)$/i.test(item.slot));
   };
 
+  // Bonded: rune modifiers are strictly Shaman-only (or Wisdom of the Maji / explicit enabler)
+  const bonded_active = isBondedActiveForBuild(build);
   const equipped: PobAuditGearEntry[] = build.items.map((item) => {
-    const socketBoundRunes = (item.runes ?? []).filter((r) => isSocketBoundRune(r));
+    const boundInfo = detectSocketBoundRunesOnItem(item);
     return {
       slot: item.slot,
       name: item.name,
@@ -1971,8 +1979,13 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
       ...(item.corrupted ? { corrupted: true } : {}),
       is_swap: isSwapItem(item),
       ...(item.runes && item.runes.length > 0 ? { runes: item.runes } : {}),
-      ...(socketBoundRunes.length > 0 ? { socket_bound_runes: socketBoundRunes } : {}),
-      key_mods: summarizeItemKeyMods(item),
+      ...(boundInfo.locked_socket_count > 0
+        ? {
+            socket_bound_runes: boundInfo.locked_runes,
+            replaceable_sockets: boundInfo.replaceable_sockets,
+          }
+        : {}),
+      key_mods: summarizeItemKeyMods(item, bonded_active),
     };
   });
 
@@ -2097,8 +2110,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
   }
 
   // Bonded: rune modifiers are strictly Shaman-only (CanUseBonded = false on all other ascendancies)
-  const allowBonded = canUseBondedRunes(build);
-  if (!allowBonded) {
+  if (!bonded_active) {
     const bondedSlots: string[] = [];
     const activeBondedSlots: string[] = [];
     for (const item of build.items) {
@@ -2124,13 +2136,15 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     }
   }
 
-  // Socket-bound runes (e.g. Astrid's Creativity, Serle's Triumph, Legacy of ...) permanently lock their socket and can NEVER be replaced
+  // Socket-bound runes (e.g. Uhtred's Sidereus, Astrid's Creativity, Serle's Triumph, Legacy of ...) permanently lock their socket and can NEVER be replaced
   const socketBoundSlots: string[] = [];
   for (const item of build.items) {
-    const bound = (item.runes ?? []).filter((r) => isSocketBoundRune(r));
-    if (bound.length === 0) continue;
+    const boundInfo = detectSocketBoundRunesOnItem(item);
+    if (boundInfo.locked_socket_count === 0) continue;
     const swapTag = isSwapItem(item) ? " (swap)" : "";
-    socketBoundSlots.push(`${item.slot}${swapTag} (${item.name}: ${bound.join(", ")})`);
+    socketBoundSlots.push(
+      `${item.slot}${swapTag} (${item.name}: ${boundInfo.locked_runes.join(", ")}; ${boundInfo.replaceable_sockets} replaceable socket(s))`,
+    );
   }
   if (socketBoundSlots.length > 0) {
     notable_interactions.push(
@@ -3359,6 +3373,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     config_summary,
     gear_summary: {
       active_weapon_set,
+      bonded_active,
       equipped,
       empty_main_slots: actionableEmptySlots,
       weapon_swap_items,
