@@ -12,6 +12,12 @@ import {
   CASTLE_WAYSTONE_TIER_SCALING_1_0,
   STRONGHOLD_SUPPLIES_PRIORITY_1_0,
 } from "../data/conquerors-1.0.js";
+import {
+  FARMING_HUB_URL,
+  matchFarmingWebsiteGuides,
+  toWebsiteGuideCompact,
+  type WebsiteGuideCompact,
+} from "../mcp/websiteGuides.js";
 
 export type FarmingKitPresetId =
   | "abyss_low"
@@ -65,6 +71,7 @@ export interface FarmingKitResult {
   waystone_regex: string;
   checklist: string[];
   conquerors: FarmingKitConquerorsBlock;
+  website_guide?: WebsiteGuideCompact;
 }
 
 interface FarmingKitPresetSpec {
@@ -445,6 +452,8 @@ export function generateFarmingKit(input: GenerateFarmingKitInput): FarmingKitRe
     corruptedWaystones,
   );
 
+  const matchedGuide = matchFarmingWebsiteGuides([spec.id, spec.title], 1)[0];
+
   return {
     preset: spec.id,
     title: spec.title,
@@ -469,5 +478,6 @@ export function generateFarmingKit(input: GenerateFarmingKitInput): FarmingKitRe
         (step) => `${step.order}. ${step.action} — ${step.detail}`,
       ),
     },
+    ...(matchedGuide ? { website_guide: toWebsiteGuideCompact(matchedGuide, FARMING_HUB_URL) } : {}),
   };
 }

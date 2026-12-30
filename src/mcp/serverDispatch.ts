@@ -240,6 +240,17 @@ import {
 } from "./profile.js";
 import { computeNextToolHints, formatNextToolHints, type NextToolHint } from "./nextToolHints.js";
 import { TOOL_GUIDE_RESOURCE_URI, buildToolGuideResource } from "./toolNotes.js";
+import {
+  BUILDS_HUB_URL,
+  CRAFTING_HUB_URL,
+  FARMING_HUB_URL,
+  matchBuildWebsiteGuides,
+  matchCraftingWebsiteGuides,
+  matchFarmingWebsiteGuides,
+  toWebsiteGuideCompact,
+  type WebsiteGuideRef,
+  type WebsiteGuidesBlock,
+} from "./websiteGuides.js";
 
 import { DEFAULT_GAME_PATCH, formatDataVintage, getDataVintage } from "../data/vintage.js";
 import { EXILE_MCP_USER_AGENT } from "../net/userAgent.js";
@@ -1645,6 +1656,85 @@ function sampleGemScaling(rawScaling: unknown): unknown {
   return pickKeys(sc);
 }
 
+function enrichFarmingStrategyWithWebsiteGuides<
+  T extends { strategies: Array<{ id: string; name: string; mechanics: string[]; exilemcp_guide_url?: string }> },
+>(ranked: T): T & { website_guides: WebsiteGuidesBlock } {
+  const seen = new Set<string>();
+  const topGuides: WebsiteGuideRef[] = [];
+  const strategies = ranked.strategies.map((s) => {
+    const match = matchFarmingWebsiteGuides([s.id, s.name, ...s.mechanics], 1)[0];
+    if (match && !seen.has(match.slug) && topGuides.length < 4) {
+      seen.add(match.slug);
+      topGuides.push(match);
+    }
+    return match ? { ...s, exilemcp_guide_url: match.url } : s;
+  });
+  const guides =
+    topGuides.length > 0
+      ? topGuides
+      : matchFarmingWebsiteGuides(["breach", "expedition", "abyss"], 3);
+  return {
+    ...ranked,
+    strategies,
+    website_guides: { hub: FARMING_HUB_URL, guides },
+  };
+}
+
+function enrichBuildGuidesWithWebsiteGuides<
+  T extends {
+    indexedBuilds: Array<{ ascendancy: string | null; className: string | null; mainSkill: string | null; title: string }>;
+    guides: Array<{ ascendancies: string[]; skills: string[]; title: string }>;
+  },
+>(out: T, query: { query?: string; ascendancy?: string }): T & { website_guides: WebsiteGuidesBlock } {
+  const seen = new Set<string>();
+  const topGuides: WebsiteGuideRef[] = [];
+  const pushUnique = (ref: WebsiteGuideRef | undefined) => {
+    if (ref && !seen.has(ref.slug) && topGuides.length < 4) {
+      seen.add(ref.slug);
+      topGuides.push(ref);
+    }
+  };
+  for (const ref of matchBuildWebsiteGuides({ ascendancy: query.ascendancy, query: query.query }, 3)) {
+    pushUnique(ref);
+  }
+  const indexedBuilds = out.indexedBuilds.map((b) => {
+    const match = matchBuildWebsiteGuides(
+      {
+        ascendancy: b.ascendancy ?? undefined,
+        className: b.className ?? undefined,
+        skill: b.mainSkill ?? undefined,
+        query: b.title,
+      },
+      1,
+    )[0];
+    pushUnique(match);
+    return match ? { ...b, exilemcp_guide_url: match.url } : b;
+  });
+  const guides = out.guides.map((g) => {
+    const match = matchBuildWebsiteGuides(
+      {
+        ascendancy: g.ascendancies.join(" ") || undefined,
+        skill: g.skills.join(" ") || undefined,
+        query: g.title,
+      },
+      1,
+    )[0];
+    pushUnique(match);
+    return match ? { ...g, exilemcp_guide_url: match.url } : g;
+  });
+  return {
+    ...out,
+    indexedBuilds,
+    guides,
+    website_guides: { hub: BUILDS_HUB_URL, guides: topGuides },
+  };
+}
+
+function buildCraftingWebsiteGuide(baseOrClass: string, targets?: readonly string[]) {
+  const match = matchCraftingWebsiteGuides(baseOrClass, targets, 1)[0]!;
+  return toWebsiteGuideCompact(match, CRAFTING_HUB_URL);
+}
+
 function compactToolPayload(toolName: string, data: unknown): unknown {
   if (!data || typeof data !== "object" || Array.isArray(data)) return data;
   const rec = data as Record<string, unknown>;
@@ -1865,6 +1955,7 @@ function compactToolPayload(toolName: string, data: unknown): unknown {
             "mechanics",
             "summary",
             "entryCost",
+            "exilemcp_guide_url",
           ] as const) {
             if (item[k] !== undefined) slim[k] = item[k];
           }
@@ -3552,6 +3643,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               result: textResult(
                 {
                   ...guarded,
+                  website_guide: buildCraftingWebsiteGuide(baseName, targets),
                   strategic_flow:
                     "PoE 2 1.0 endgame flow: fracture key prefix/suffix (4+ fracturable mods, before Desecrating; Desecrated mods cannot be fractured) -> omen-guided Exalt/Chaos (Sinistral = prefix, Dextral = suffix) -> deterministic Perfect Essence/Alloy swap -> Desecrate last -> Divine within tier.",
                 },
@@ -3583,26 +3675,34 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               needPool(String(args.base ?? parsed.baseType ?? parsed.itemClass ?? ""));
             const targets = args.targets as string[];
             const keep = Array.isArray(args.keep) ? args.keep.map(String) : undefined;
+            const nextBaseForGuide =
+              (typeof args.base === "string" && args.base.trim()) ||
+              parsed.baseType ||
+              parsed.itemClass ||
+              "";
             return {
               jsonrpc: "2.0",
               id,
               result: textResult(
-                guardMidCraft(
-                  itemText,
-                  pool,
-                  keep,
-                  adviseMidCraft({
-                    item_text: itemText,
+                {
+                  ...guardMidCraft(
+                    itemText,
                     pool,
-                    targets,
                     keep,
-                    catalyst: typeof args.catalyst === "string" ? args.catalyst : undefined,
-                    quality: typeof args.quality === "number" ? args.quality : undefined,
-                    buy_exalted: resolveBuyExaltedArg(args),
-                    ssf: Boolean(args.ssf),
-                    prices: effectivePrices,
-                  }),
-                ),
+                    adviseMidCraft({
+                      item_text: itemText,
+                      pool,
+                      targets,
+                      keep,
+                      catalyst: typeof args.catalyst === "string" ? args.catalyst : undefined,
+                      quality: typeof args.quality === "number" ? args.quality : undefined,
+                      buy_exalted: resolveBuyExaltedArg(args),
+                      ssf: Boolean(args.ssf),
+                      prices: effectivePrices,
+                    }),
+                  ),
+                  website_guide: buildCraftingWebsiteGuide(nextBaseForGuide, targets),
+                },
                 patch,
                 {
                   toolName: "poe2_craft_next",
@@ -3670,10 +3770,19 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 allowLocalFiles,
               );
             }
+            const coachWebsiteGuide = buildCraftingWebsiteGuide(
+              coachResult.item?.baseType || coachResult.item?.itemClass || "",
+              targets,
+            );
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(svgFields ? { ...coachResult, ...svgFields } : coachResult, patch),
+              result: textResult(
+                svgFields
+                  ? { ...coachResult, ...svgFields, website_guide: coachWebsiteGuide }
+                  : { ...coachResult, website_guide: coachWebsiteGuide },
+                patch,
+              ),
             };
           }
           case "poe2_craft_validate":
@@ -4559,10 +4668,12 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             };
           }
           case "poe2_farming_strategy": {
-            const ranked = rankFarmingStrategies({
-              stage: args.stage as string | undefined,
-              budget: args.budget as string | undefined,
-            });
+            const ranked = enrichFarmingStrategyWithWebsiteGuides(
+              rankFarmingStrategies({
+                stage: args.stage as string | undefined,
+                budget: args.budget as string | undefined,
+              }),
+            );
             const hasLiveRequest =
               args.build_profile !== undefined ||
               args.live_rates !== undefined ||
@@ -4806,7 +4917,18 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 },
               },
             );
-            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+            const firstOpp =
+              Array.isArray(args.archetypes) && args.archetypes.length === 1
+                ? out.opportunities[0]
+                : undefined;
+            const profitGuide = firstOpp
+              ? buildCraftingWebsiteGuide(`${firstOpp.item_class} ${firstOpp.base_type}`, firstOpp.targets)
+              : buildCraftingWebsiteGuide("profit-crafting-scan");
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: textResult({ ...out, website_guide: profitGuide }, patch),
+            };
           }
           case "poe2_trade_upgrade_search": {
             const {
@@ -5455,16 +5577,21 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_build_guides": {
-            const out = await fetchBuildGuides({
-              query: args.query as string | undefined,
-              ascendancy: args.ascendancy as string | undefined,
-              creators: args.creators as string[] | undefined,
-              days: args.days as number | undefined,
-              requirePob: Boolean(args.require_pob),
-              offline: Boolean(args.offline),
-              limit: args.limit as number | undefined,
-              dataPath: opts.dataPath,
-            });
+            const queryArg = args.query as string | undefined;
+            const ascendancyArg = args.ascendancy as string | undefined;
+            const out = enrichBuildGuidesWithWebsiteGuides(
+              await fetchBuildGuides({
+                query: queryArg,
+                ascendancy: ascendancyArg,
+                creators: args.creators as string[] | undefined,
+                days: args.days as number | undefined,
+                requirePob: Boolean(args.require_pob),
+                offline: Boolean(args.offline),
+                limit: args.limit as number | undefined,
+                dataPath: opts.dataPath,
+              }),
+              { query: queryArg, ascendancy: ascendancyArg },
+            );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_creators_manage": {
