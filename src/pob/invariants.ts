@@ -989,18 +989,28 @@ export function diffBuildInvariants(
   // d) Hard floor & constraint regressions
   const hasExplicitRarityFloor = constraints?.min_rarity_pct !== undefined;
   const rarityFloor = constraints?.min_rarity_pct ?? (before.rarity_pct >= 100 ? 100 : 0);
-  if (
-    rarityFloor > 0 &&
-    after.rarity_pct < rarityFloor &&
-    (hasExplicitRarityFloor || before.rarity_pct >= rarityFloor)
-  ) {
-    regressions.push({
-      id: "rarity_floor_breach",
-      severity: "error",
-      category: "rarity",
-      message: `Item Rarity dropped to ${after.rarity_pct}% (was ${before.rarity_pct}%, floor ${rarityFloor}%).`,
-      fix: `Restore at least +${round2(rarityFloor - after.rarity_pct)}% increased Rarity of Items found on gear or Rabbit Idols.`,
-    });
+  if (rarityFloor > 0 && after.rarity_pct < rarityFloor) {
+    if (after.rarity_pct < before.rarity_pct) {
+      regressions.push({
+        id: "rarity_floor_breach",
+        severity: "error",
+        category: "rarity",
+        message: `Item Rarity dropped to ${after.rarity_pct}% (was ${before.rarity_pct}%, floor ${rarityFloor}%).`,
+        fix: `Restore at least +${round2(rarityFloor - after.rarity_pct)}% increased Rarity of Items found on gear or Rabbit Idols.`,
+      });
+    } else if (hasExplicitRarityFloor) {
+      const statePhrase =
+        after.rarity_pct > before.rarity_pct
+          ? `improved from ${before.rarity_pct}% to ${after.rarity_pct}% but remains below floor ${rarityFloor}%`
+          : `is ${after.rarity_pct}% (unchanged from ${before.rarity_pct}%, below floor ${rarityFloor}%)`;
+      regressions.push({
+        id: "pre_existing_constraint_violation",
+        severity: "warning",
+        category: "rarity",
+        message: `Pre-existing constraint violation: Item Rarity ${statePhrase} — not a new regression.`,
+        fix: `Add at least +${round2(rarityFloor - after.rarity_pct)}% increased Rarity of Items found on gear or Rabbit Idols to satisfy min_rarity_pct.`,
+      });
+    }
   }
 
   const hasExplicitOvercapFloor = constraints?.min_ele_overcap_pct !== undefined;

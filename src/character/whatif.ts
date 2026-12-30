@@ -102,8 +102,14 @@ export interface MultiWsSkillSummary {
   worst_exposed_res_pct: number | null;
   net_life_sustain_per_sec: number | null;
   net_mana_sustain_per_sec: number | null;
+  /** True when this change *newly introduced or worsened* a Life/Mana self-drain deficit (delta regression). */
   self_drain_alert: boolean;
+  /** True when the resulting build actively drains Life (<-25/s with active Life cost) or Mana (<-5/s with active Mana cost), even if pre-existing. */
+  self_drain_active: boolean;
+  /** True when this change *newly dropped* uncapped elemental res further below maxRes + 30% Exposure (delta regression). */
   exposure_alert: boolean;
+  /** True when post-Exposure elemental res is currently below its max elemental res cap (e.g. <75%), even if pre-existing. */
+  exposure_under_cap: boolean;
   alerts?: string[];
   error?: string;
 }
@@ -198,12 +204,19 @@ function summarizeMultiWsPair(
 ): MultiWsSkillSummary {
   const alerts: string[] = [];
 
-  // Exposure regression check (PoE2 1.0 -30% Exposure vs maxRes + 30%).
+  // Exposure regression check (delta) + absolute post-Exposure under-cap check (PoE2 1.0 -30% Exposure vs maxRes).
   let exposure_alert = false;
+  let exposure_under_cap = false;
+  const underCapDetails: string[] = [];
   for (const el of ["Fire", "Cold", "Lightning"] as const) {
     const b = eleExposedRes(beforeRaw, el);
     const a = eleExposedRes(afterRaw, el);
-    if (!b || !a) continue;
+    if (!a) continue;
+    if (a.exposed < a.maxRes) {
+      exposure_under_cap = true;
+      underCapDetails.push(`${el} ${a.exposed}% < ${a.maxRes}% cap`);
+    }
+    if (!b) continue;
     const threshold = round(a.maxRes + POE2_EXPOSURE_PENALTY_PCT);
     if (a.uncapped < threshold && a.exposed < b.exposed) {
       exposure_alert = true;
@@ -212,14 +225,25 @@ function summarizeMultiWsPair(
       );
     }
   }
+  if (!exposure_alert && exposure_under_cap) {
+    alerts.push(
+      `Pre-existing Exposure vulnerability: post-Exposure ${underCapDetails.join(", ")}`,
+    );
+  }
 
-  // Net Life & Mana sustain regression check.
+  // Net Life & Mana sustain regression check (delta) + absolute active self-drain check.
   const bLife = sustainMetrics(beforeRaw, "Life");
   const aLife = sustainMetrics(afterRaw, "Life");
   const bMana = sustainMetrics(beforeRaw, "Mana");
   const aMana = sustainMetrics(afterRaw, "Mana");
 
+  const activeLifeDrain = aLife.cost > 0 && aLife.net !== null && aLife.net < -25;
+  const activeManaDrain = aMana.cost > 0 && aMana.net !== null && aMana.net < -5;
+  const self_drain_active = activeLifeDrain || activeManaDrain;
+
   let self_drain_alert = false;
+  let lifeDrainRegressed = false;
+  let manaDrainRegressed = false;
   if (
     aLife.cost > 0 &&
     (bLife.hasRecovery || aLife.hasRecovery) &&
@@ -229,6 +253,7 @@ function summarizeMultiWsPair(
     (bLife.net >= 0 || aLife.net < bLife.net - Math.max(10, Math.abs(bLife.net) * 0.1))
   ) {
     self_drain_alert = true;
+    lifeDrainRegressed = true;
     alerts.push(
       `Life self-drain ${aLife.net}/s (cost ${aLife.cost}/s vs rec ${aLife.recovery}/s; was ${bLife.net >= 0 ? "+" : ""}${bLife.net}/s)`,
     );
@@ -242,8 +267,19 @@ function summarizeMultiWsPair(
     (bMana.net >= 0 || aMana.net < bMana.net - Math.max(5, Math.abs(bMana.net) * 0.1))
   ) {
     self_drain_alert = true;
+    manaDrainRegressed = true;
     alerts.push(
       `Mana self-drain ${aMana.net}/s (cost ${aMana.cost}/s vs rec ${aMana.recovery}/s; was ${bMana.net >= 0 ? "+" : ""}${bMana.net}/s)`,
+    );
+  }
+  if (!lifeDrainRegressed && activeLifeDrain) {
+    alerts.push(
+      `Active Life self-drain ${aLife.net}/s (cost ${aLife.cost}/s vs rec ${aLife.recovery}/s; pre-existing)`,
+    );
+  }
+  if (!manaDrainRegressed && activeManaDrain) {
+    alerts.push(
+      `Active Mana self-drain ${aMana.net}/s (cost ${aMana.cost}/s vs rec ${aMana.recovery}/s; pre-existing)`,
     );
   }
 
@@ -261,7 +297,9 @@ function summarizeMultiWsPair(
     net_life_sustain_per_sec: aLife.net,
     net_mana_sustain_per_sec: aMana.net,
     self_drain_alert,
+    self_drain_active,
     exposure_alert,
+    exposure_under_cap,
     ...(alerts.length ? { alerts } : {}),
   };
 }
@@ -897,7 +935,9 @@ export async function runWhatIf(input: string, changes: WhatIfChange[], opts: Ru
           net_life_sustain_per_sec: null,
           net_mana_sustain_per_sec: null,
           self_drain_alert: false,
+          self_drain_active: false,
           exposure_alert: false,
+          exposure_under_cap: false,
           error: msg.slice(0, 200),
         });
       }

@@ -439,7 +439,9 @@ describe("runWhatIf multi-weapon-set / multi-skill simulation gate", () => {
       net_life_sustain_per_sec: 500,
       net_mana_sustain_per_sec: 40,
       self_drain_alert: false,
+      self_drain_active: false,
       exposure_alert: false,
+      exposure_under_cap: false,
     });
     expect(ws2).toMatchObject({
       skill: "Eviscerate",
@@ -451,7 +453,9 @@ describe("runWhatIf multi-weapon-set / multi-skill simulation gate", () => {
       net_life_sustain_per_sec: -650,
       net_mana_sustain_per_sec: 40,
       self_drain_alert: true,
+      self_drain_active: true,
       exposure_alert: true,
+      exposure_under_cap: true,
     });
     expect(res.invariants_passed).toBe(false);
     expect(res.invariant_regressions.some((r) => r.id === "breaks_self_sustain" && /WS2.*Eviscerate/i.test(r.message))).toBe(true);
@@ -532,5 +536,110 @@ describe("runWhatIf multi-weapon-set / multi-skill simulation gate", () => {
     expect(ws1.dps).toBe(500_000);
     expect(ws2.error).toMatch(/weapon mismatch on set 2/i);
     expect(ws2.dps).toBeNull();
+    expect(ws2.self_drain_active).toBe(false);
+    expect(ws2.exposure_under_cap).toBe(false);
+  });
+
+  it("flags self_drain_active and exposure_under_cap on pre-existing deadly WS2 even when delta alerts are false", async () => {
+    server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        const parsed = JSON.parse(body) as { args?: { activeWeaponSet?: number; mainSkill?: string | number } };
+        const reqArgs = parsed.args ?? {};
+        res.setHeader("content-type", "application/json");
+        const isWs2 = reqArgs.activeWeaponSet === 2 || reqArgs.mainSkill === "Eviscerate";
+        if (!isWs2) {
+          // WS1 has mild non-alerting deficits (-20 life/s, -4 mana/s) and raised max res (80%) still under cap post-Exposure (78%)
+          const ws1Snap = {
+            stats: {
+              CombinedDPS: 900_000,
+              TotalEHP: 42_000,
+              Armour: 26_000,
+              FireResist: 80,
+              FireResistMax: 80,
+              FireResistOverCap: 28,
+              ColdResist: 75,
+              ColdResistOverCap: 30,
+              LightningResist: 75,
+              LightningResistOverCap: 30,
+              LifePerSecondCost: 520,
+              LifeLeechGainRate: 500,
+              LifeRegenRecovery: 0,
+              ManaPerSecondCost: 104,
+              ManaRegenRecovery: 100,
+            },
+            skills: [],
+          };
+          res.end(
+            JSON.stringify({
+              ok: true,
+              result: { before: ws1Snap, after: ws1Snap, active_weapon_set: 1, main_skill: "Sandblast", main_socket_group: 1, warnings: [] },
+            }),
+          );
+          return;
+        }
+        // Baseline WS2 matches live bug: worst_exposed_res_pct=49, net_life_sustain_per_sec=-2853.41, unchanged before/after
+        const ws2Snap = {
+          stats: {
+            CombinedDPS: 1_400_000,
+            TotalEHP: 36_000,
+            Armour: 22_000,
+            FireResist: 75,
+            FireResistOverCap: 4,
+            ColdResist: 75,
+            ColdResistOverCap: 30,
+            LightningResist: 75,
+            LightningResistOverCap: 30,
+            LifePerSecondCost: 3_500,
+            LifeLeechGainRate: 646.59,
+            LifeRegenRecovery: 0,
+            ManaPerSecondCost: 60,
+            ManaRegenRecovery: 54,
+          },
+          skills: [],
+        };
+        res.end(
+          JSON.stringify({
+            ok: true,
+            result: { before: ws2Snap, after: ws2Snap, active_weapon_set: 2, main_skill: "Eviscerate", main_socket_group: 2, warnings: [] },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, resolve));
+    const env = { POB_ENGINE_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+
+    const res = await runWhatIf(encodeXmlToPobCode(twoSetXml), [], { env });
+    expect(res.multi_ws_summary).toHaveLength(2);
+
+    const ws1 = res.multi_ws_summary!.find((m) => m.skill === "Sandblast")!;
+    expect(ws1).toMatchObject({
+      skill: "Sandblast",
+      weapon_set: 1,
+      worst_exposed_res_pct: 75,
+      net_life_sustain_per_sec: -20,
+      net_mana_sustain_per_sec: -4,
+      self_drain_alert: false,
+      self_drain_active: false,
+      exposure_alert: false,
+      exposure_under_cap: true,
+    });
+
+    const ws2 = res.multi_ws_summary!.find((m) => m.skill === "Eviscerate")!;
+    expect(ws2).toMatchObject({
+      skill: "Eviscerate",
+      weapon_set: 2,
+      worst_exposed_res_pct: 49,
+      net_life_sustain_per_sec: -2853.41,
+      net_mana_sustain_per_sec: -6,
+      self_drain_alert: false,
+      self_drain_active: true,
+      exposure_alert: false,
+      exposure_under_cap: true,
+    });
+    expect(ws2.alerts?.some((a) => /pre-existing/i.test(a) && /49%/.test(a))).toBe(true);
+    expect(ws2.alerts?.some((a) => /pre-existing/i.test(a) && /-2853\.41\/s/.test(a))).toBe(true);
+    expect(ws2.alerts?.some((a) => /pre-existing/i.test(a) && /-6\/s/.test(a))).toBe(true);
   });
 });

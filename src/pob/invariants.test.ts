@@ -277,6 +277,58 @@ describe("pob build invariants & regression engine", () => {
       expect(regs.some((r) => r.id === "rarity_floor_breach" && r.severity === "error")).toBe(true);
     });
 
+    it("emits pre_existing_constraint_violation warning instead of false rarity_floor_breach when rarity is unchanged or improved below min_rarity_pct", () => {
+      const zeroRarity = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <Items activeItemSet="1">
+          <Item id="1">Rarity: RARE\nPlain Ring\nIron Ring\nImplicits: 0\n+60 to maximum Life</Item>
+          <ItemSet id="1"><Slot name="Ring 1" itemId="1"/></ItemSet>
+        </Items>
+      </PathOfBuilding2>`;
+
+      // No-op check at 0% with min_rarity_pct: 100 must NOT claim "dropped to 0% (was 0%)"
+      const noopRegs = diffXml(zeroRarity, zeroRarity, { constraints: { min_rarity_pct: 100 } });
+      expect(noopRegs.some((r) => r.id === "rarity_floor_breach")).toBe(false);
+      expect(noopRegs.some((r) => /dropped to/i.test(r.message))).toBe(false);
+      const preExisting = noopRegs.find((r) => r.id === "pre_existing_constraint_violation");
+      expect(preExisting).toBeDefined();
+      expect(preExisting!.severity).toBe("warning");
+      expect(preExisting!.category).toBe("rarity");
+      expect(preExisting!.message).toMatch(/0%.*unchanged.*100%/i);
+
+      // Improving 40% -> 65% while still below 100% floor is also not a new regression
+      const before40 = zeroRarity.replace("+60 to maximum Life", "40% increased Rarity of Items found");
+      const after65 = zeroRarity.replace("+60 to maximum Life", "65% increased Rarity of Items found");
+      const improvedRegs = diffXml(before40, after65, { constraints: { min_rarity_pct: 100 } });
+      expect(improvedRegs.some((r) => r.id === "rarity_floor_breach")).toBe(false);
+      expect(improvedRegs.some((r) => r.id === "pre_existing_constraint_violation" && r.severity === "warning" && /improved from 40% to 65%/i.test(r.message))).toBe(true);
+
+      // Actual drop 65% -> 40% below explicit floor MUST still fire rarity_floor_breach error
+      const dropRegs = diffXml(after65, before40, { constraints: { min_rarity_pct: 100 } });
+      expect(dropRegs.some((r) => r.id === "rarity_floor_breach" && r.severity === "error" && /dropped to 40% \(was 65%, floor 100%\)/.test(r.message))).toBe(true);
+    });
+
+    it("reads rarity_pct cleanly in extractBuildInvariants with Kalandra's Touch and Rabbit Idol", () => {
+      const xml = `<PathOfBuilding2>
+        <Build className="Ranger" ascendClassName="Deadeye" level="92"/>
+        <Items activeItemSet="1">
+          <Item id="1">Rarity: RARE\nMF Ring\nGold Ring\nImplicits: 1\n14% increased Rarity of Items found\n30% increased Rarity of Items found</Item>
+          <Item id="2">Rarity: UNIQUE\nKalandra's Touch\nRing\nImplicits: 0\nReflects your other Ring</Item>
+          <Item id="3">Rarity: RARE\nMF Chest\nAstral Plate\nRune: Rabbit Idol\nImplicits: 0\n+90 to maximum Life</Item>
+          <ItemSet id="1">
+            <Slot name="Ring 1" itemId="1"/>
+            <Slot name="Ring 2" itemId="2"/>
+            <Slot name="Body Armour" itemId="3"/>
+          </ItemSet>
+        </Items>
+      </PathOfBuilding2>`;
+
+      // 44 (Ring 1) + 44 (Kalandra mirrored Ring 2) + 12 (Rabbit Idol in Body Armour) = 100%
+      const snap = makeBuild(xml);
+      expect(snap.rarity_pct).toBe(100);
+      expect(diffBuildInvariants(snap, snap, { min_rarity_pct: 100 })).toEqual([]);
+    });
+
     it("flags exposure_overcap_regression below default 15% and respects explicit min_ele_overcap_pct", () => {
       const before = `<PathOfBuilding2>
         <Build className="Duelist" ascendClassName="Master at Arms" level="90"/>
@@ -737,6 +789,12 @@ describe("pob build invariants & regression engine", () => {
       const good = await runWhatIf(pobCode, [], { env, constraints: { min_life: 3000 } });
       expect(good.invariants_passed).toBe(true);
       expect(good.invariant_regressions).toEqual([]);
+
+      // No-op check on a 0% rarity build with min_rarity_pct: 100 must pass invariants with a pre-existing warning
+      const noopRarity = await runWhatIf(pobCode, [], { env, constraints: { min_rarity_pct: 100 } });
+      expect(noopRarity.invariants_passed).toBe(true);
+      expect(noopRarity.invariant_regressions.some((r) => r.id === "rarity_floor_breach")).toBe(false);
+      expect(noopRarity.invariant_regressions.some((r) => r.id === "pre_existing_constraint_violation" && r.severity === "warning")).toBe(true);
     });
   });
 });
