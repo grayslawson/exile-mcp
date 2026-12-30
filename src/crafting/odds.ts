@@ -2,6 +2,17 @@ import type { AffixSide, CraftOddsResult, ModPoolSpec, ModTierSpec } from "../ty
 import { BLOODFORGED_POOL_NOTE, RUNEFORGED_INTERACTION_1_0, findBloodvialByName, findForgemarkByName } from "../data/conquerors-1.0.js";
 import { findEssenceByName, findMatchingEssences, normalizeEssenceItemClass } from "../data/essences-1.0.js";
 import {
+  RUNE_INFLUENCE_NAMES,
+  activatePoolInfluences,
+  findAldurTransformForTarget,
+  getAldurEquivalentTargetQueries,
+  getRuneForInfluence,
+  inferRequiredRuneInfluencesForTargets,
+  isRuneInfluence,
+  type RuneInfluenceName,
+  type RuneInfluenceSpec,
+} from "./craftingRunes.js";
+import {
   escapeRe,
   getQueryTokens,
   getTierMaxRollForTokens,
@@ -523,11 +534,32 @@ export interface ComputeOddsInput {
   maxSuffixes?: number;
   minTier?: number; // e.g. 1 means T1 only; 2 means T1 or T2
   provenance?: string;
+  /** Optional Runeforged rune influences (e.g. ["Chronomancy"]) to activate on top of Base tiers. */
+  activeInfluences?: readonly string[];
+  /** Snake-case alias accepted from MCP callers. */
+  active_influences?: readonly string[];
   /** Internal solver optimization: skip constructing PoE2 1.0 warning strings when caller ignores `.warnings`. */
   skipWarnings?: boolean;
 }
 
 export type CraftOddsInput = ComputeOddsInput;
+
+export interface RequiredRuneInfluenceInfo {
+  runeName: string;
+  influence: RuneInfluenceName;
+  socketBound: true;
+  limit: 1;
+}
+
+export interface AldurTransformHint {
+  runeName: string;
+  targetElement: string;
+  equivalentTargets: string[];
+  directHitProbability: number;
+  combinedHitProbability: number;
+  multiplier: number;
+  note: string;
+}
 
 export type CraftOddsWeightSource = WeightSource | "incomplete_base_pool";
 
@@ -544,6 +576,17 @@ export interface CraftOddsResultWithDetails extends CraftOddsResult {
   hitProbabilityRange?: OddsRange;
   expectedAttemptsRange?: AttemptsRange | null;
   weightSource?: CraftOddsWeightSource;
+  activeInfluences?: RuneInfluenceName[];
+  requiredRuneInfluences?: RequiredRuneInfluenceInfo[];
+  withRuneOdds?: {
+    runeName: string;
+    influence: RuneInfluenceName;
+    hitProbability: number;
+    expectedAttempts: number | null;
+    targetWeight: number;
+    totalPoolWeight: number;
+  };
+  aldurTransformHint?: AldurTransformHint;
 }
 
 function attachOddsRange(
@@ -1279,7 +1322,31 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     }, "deterministic");
   }
 
-  const hasBloodforgedTiers = input.pool.tiers.some((t) => t.influence?.toLowerCase() === "bloodforged");
+  const explicitInfluencesRaw =
+    input.activeInfluences !== undefined ? input.activeInfluences : input.active_influences;
+  const hasExplicitInfluences = explicitInfluencesRaw !== undefined;
+  const activeInfluenceNames: RuneInfluenceName[] = [];
+  if (hasExplicitInfluences) {
+    const seenInf = new Set<string>();
+    for (const raw of explicitInfluencesRaw) {
+      const lc = raw.trim().toLowerCase();
+      const canonical = RUNE_INFLUENCE_NAMES.find((n) => n.toLowerCase() === lc);
+      if (canonical && !seenInf.has(canonical)) {
+        seenInf.add(canonical);
+        activeInfluenceNames.push(canonical);
+      }
+    }
+  }
+  const hasRuneInfluenceTiers = input.pool.tiers.some((t) => isRuneInfluence(t.influence));
+  const effectivePool: ModPoolSpec =
+    hasExplicitInfluences && hasRuneInfluenceTiers
+      ? activatePoolInfluences(input.pool, activeInfluenceNames)
+      : input.pool;
+  const activeRuneSpecs: RuneInfluenceSpec[] = activeInfluenceNames
+    .map((n) => getRuneForInfluence(n))
+    .filter((s): s is RuneInfluenceSpec => s !== null);
+
+  const hasBloodforgedTiers = effectivePool.tiers.some((t) => t.influence?.toLowerCase() === "bloodforged");
   if (isBloodvialLever && !hasBloodforgedTiers) {
     if (!input.skipWarnings) {
       for (const w of collectPoe2100CraftWarnings({
@@ -1352,7 +1419,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       "deterministic",
     );
   }
-  const preWeightEligible = input.pool.tiers.filter((t) =>
+  const preWeightEligible = effectivePool.tiers.filter((t) =>
     allowedSides.has(t.side) &&
     (isBloodvialLever
       ? t.influence?.toLowerCase() === "bloodforged"
@@ -1410,7 +1477,7 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     const norm = normalizeTargetQuery(rest);
     if (norm.minNumericValue != null && !norm.isSkillLevel) {
       const tokens = getQueryTokens(norm.query);
-      const poolTextMatches = input.pool.tiers.filter(
+      const poolTextMatches = effectivePool.tiers.filter(
         (t) =>
           (!t.influence || t.influence === wantInfluence) &&
           !isFamilyBlocked(t) &&
@@ -1664,6 +1731,108 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
     );
   }
 
+  // Option B: When activeInfluences is omitted and the target only exists in a Runeforged influence pool,
+  // keep hitProbability truthful (0 without the rune socketed), surface requiredRuneInfluences + warning,
+  // and attach exact withRuneOdds previewing Base + <Influence> odds once the socket-bound rune is applied.
+  let requiredRuneInfluences: RequiredRuneInfluenceInfo[] | undefined;
+  let withRuneOdds: CraftOddsResultWithDetails["withRuneOdds"];
+  if (
+    !hasExplicitInfluences &&
+    hasRuneInfluenceTiers &&
+    !isDesecrate &&
+    !isBloodvialLever &&
+    !input.skipWarnings &&
+    matched.length === 0
+  ) {
+    const reqAnalysis = inferRequiredRuneInfluencesForTargets(input.pool, [input.target], input.ilvl);
+    if (reqAnalysis.requiredRunes.length > 0) {
+      requiredRuneInfluences = reqAnalysis.requiredRunes.map((r) => ({
+        runeName: r.runeName,
+        influence: r.influence,
+        socketBound: r.socketBound,
+        limit: r.limit,
+      }));
+      const primaryRune = reqAnalysis.requiredRunes[0]!;
+      const previewPool = activatePoolInfluences(input.pool, [primaryRune.influence]);
+      const preview = computeCraftOdds({
+        ...input,
+        pool: previewPool,
+        activeInfluences: [primaryRune.influence],
+        skipWarnings: true,
+      });
+      if (preview.hitProbability > 0) {
+        withRuneOdds = {
+          runeName: primaryRune.runeName,
+          influence: primaryRune.influence,
+          hitProbability: preview.hitProbability,
+          expectedAttempts: preview.expectedAttempts,
+          targetWeight: preview.targetWeight,
+          totalPoolWeight: preview.totalPoolWeight,
+        };
+      }
+      const pctText = preview.hitProbability > 0 ? ` (${(preview.hitProbability * 100).toFixed(2)}% hit odds once socketed)` : "";
+      warnings.push(
+        `Requires ${primaryRune.runeName} (Socket-bound, Limited to: 1 — unlocks ${primaryRune.influence} modifiers; consumes 1 augment socket) before this modifier can roll${pctText}. Pass activeInfluences: ["${primaryRune.influence}"] to calculate Base + ${primaryRune.influence} odds directly.`,
+      );
+      for (const c of reqAnalysis.conflicts) {
+        warnings.push(c);
+      }
+    } else if (reqAnalysis.unmatchedTargets.length > 0 && reqAnalysis.notes.length > 0) {
+      for (const n of reqAnalysis.notes) {
+        warnings.push(n);
+      }
+    }
+  } else if (hasExplicitInfluences && activeRuneSpecs.length > 0 && !input.skipWarnings) {
+    const runeList = activeRuneSpecs.map((r) => `${r.runeName} (${r.influence})`).join(", ");
+    warnings.push(`Runeforged influence pool active: ${runeList} (Base + ${activeInfluenceNames.join(" + ")} weights).`);
+  }
+
+  // Surface Aldur element-transform hint on Weapon/Caster bases when equivalent off-element tiers boost hit odds.
+  let aldurTransformHint: AldurTransformHint | undefined;
+  if (!input.skipWarnings && !isDesecrate && !isBloodvialLever && hitProb > 0 && hitProb < 1 && totalPoolWeight > 0) {
+    const aldur = findAldurTransformForTarget(effectivePool.itemClass, input.target);
+    if (aldur) {
+      const eqQueries = getAldurEquivalentTargetQueries(input.target, aldur);
+      if (eqQueries.length > 0) {
+        const seenTierWeights = new Map<string, number>();
+        for (const t of matched) {
+          seenTierWeights.set(t.id, tierWeight(t));
+        }
+        for (const eq of eqQueries) {
+          const eqRes = computeCraftOdds({
+            ...input,
+            pool: effectivePool,
+            target: eq,
+            activeInfluences: hasExplicitInfluences ? activeInfluenceNames : undefined,
+            skipWarnings: true,
+          });
+          for (const t of eqRes.matchedTiers) {
+            if (!seenTierWeights.has(t.id)) {
+              seenTierWeights.set(t.id, t.weight);
+            }
+          }
+        }
+        let combinedWeight = 0;
+        for (const w of seenTierWeights.values()) combinedWeight += w;
+        const combinedProb = Math.min(1, combinedWeight / totalPoolWeight);
+        if (combinedProb > hitProb * 1.05) {
+          const multiplier = Math.round((combinedProb / hitProb) * 100) / 100;
+          const note = `Aldur element-transform (${aldur.runeName}, socket-bound): roll any of "${input.target}" / ${eqQueries.map((q) => `"${q}"`).join(" / ")} for ${(combinedProb * 100).toFixed(2)}% hit odds (${multiplier}x vs ${(hitProb * 100).toFixed(2)}% direct), then socket ${aldur.runeName} to convert to ${aldur.targetElement}. Trade-off: permanently socket-bound and transforms ALL matching elemental modifiers on the item.`;
+          aldurTransformHint = {
+            runeName: aldur.runeName,
+            targetElement: aldur.targetElement,
+            equivalentTargets: eqQueries,
+            directHitProbability: hitProb,
+            combinedHitProbability: combinedProb,
+            multiplier,
+            note,
+          };
+          warnings.push(note);
+        }
+      }
+    }
+  }
+
   return attachOddsRange(
     {
       base: input.pool.itemClass,
@@ -1677,6 +1846,10 @@ export function computeCraftOdds(input: ComputeOddsInput): CraftOddsResultWithDe
       ...(partialWeights ? { partialWeights: true } : {}),
       ...(incompletePool ? { incompletePool: true } : {}),
       ...(isBloodvialLever ? { exclusivePool: "bloodforged" } : {}),
+      ...(activeInfluenceNames.length > 0 ? { activeInfluences: activeInfluenceNames } : {}),
+      ...(requiredRuneInfluences ? { requiredRuneInfluences } : {}),
+      ...(withRuneOdds ? { withRuneOdds } : {}),
+      ...(aldurTransformHint ? { aldurTransformHint } : {}),
       ...(warnings.length > 0 ? { warnings } : {}),
       hitProbability: hitProb,
       expectedAttempts: hitProb > 0 ? Math.round((1 / hitProb) * 100) / 100 : null,
@@ -1714,6 +1887,8 @@ export function findBestCatalystForTarget(input: {
   openPrefixes?: number;
   openSuffixes?: number;
   minTier?: number;
+  activeInfluences?: readonly string[];
+  active_influences?: readonly string[];
   skipWarnings?: boolean;
 }): {
   catalyst: CatalystSpec;
@@ -1737,6 +1912,8 @@ export function findBestCatalystForTarget(input: {
     openPrefixes: input.openPrefixes,
     openSuffixes: input.openSuffixes,
     minTier: input.minTier,
+    activeInfluences: input.activeInfluences,
+    active_influences: input.active_influences,
     skipWarnings: input.skipWarnings,
   });
   if (base.hitProbability <= 0 || base.matchedTiers.length === 0) return null;
@@ -1777,6 +1954,8 @@ export function findBestCatalystForTarget(input: {
       openPrefixes: input.openPrefixes,
       openSuffixes: input.openSuffixes,
       minTier: input.minTier,
+      activeInfluences: input.activeInfluences,
+      active_influences: input.active_influences,
       skipWarnings: input.skipWarnings,
     });
     if (res.hitProbability > base.hitProbability * 1.02 && (!best || res.hitProbability > best.boostedProb)) {
