@@ -1,23 +1,46 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { RE2JS } from "re2js";
+import {
+  decodePobCodeToXml,
+  findAllXmlElements,
+  findXmlElement,
+  getXmlAttr,
+  parsePobXml,
+} from "./parser.js";
 import {
   DEFAULT_WS_REGULAR_BUDGET,
   MANIFOLD_MASTER_BONUS_WS_POINTS,
+  MANIFOLD_MASTER_NODE_ID,
   resolveTreePack,
   type BundledTreeNode,
   type BundledTreePack,
 } from "./tree.js";
 
+const MAX_BASE_XML_BYTES = 10 * 1024 * 1024;
+
+export type TreeBuilderWsScope = "ws1" | "ws2" | "ws3";
+export type TreeBuilderScope = "global" | TreeBuilderWsScope;
+
 export interface FreshPassiveTreeInput {
-  class_name: string;
+  /** Class name (e.g. "Duelist"). Optional when `base_code_or_xml` provides it. */
+  class_name?: string;
+  /** Ascendancy name (e.g. "Master at Arms"). Optional when `base_code_or_xml` provides it. */
   ascendancy?: string;
+  /** Character level (1–100) used for exact PoE2 1.0 passive point cap calculation. Inferred from `base_code_or_xml` when omitted. */
+  level?: number;
   targets: Array<string | number>;
   weapon_set_1_targets?: Array<string | number>;
   weapon_set_2_targets?: Array<string | number>;
+  weapon_set_3_targets?: Array<string | number>;
   max_global_points?: number;
   max_weapon_set_points?: number;
   exclude_nodes?: Array<string | number>;
   preferred_attribute?: "str" | "dex" | "int";
   search_stat?: string;
+  /** Optional raw PoB2 XML, PoB2 export code, or local `.xml` path (when `allowLocalFiles` is true) to splice the active `<Spec>` into. */
+  base_code_or_xml?: string;
+  /** Allow reading `base_code_or_xml` from the local filesystem. Defaults to `false`. */
+  allowLocalFiles?: boolean;
   dataPath?: string;
 }
 
@@ -26,9 +49,28 @@ export interface ResolvedTargetEntry {
   node_id: number;
   name: string;
   kind: BundledTreeNode["k"] | "class_start";
-  scope: "global" | "ws1" | "ws2";
+  scope: TreeBuilderScope;
   points_added: number;
-  promoted_from?: "ws1" | "ws2";
+  promoted_from?: TreeBuilderWsScope;
+}
+
+export interface PointBudgetBreakdown {
+  level?: number;
+  /** Default 24, or 30 for Master at Arms / Manifold Master (#50042). */
+  max_weapon_set_points: number;
+  /** Regular passive points spent in the Global tree (excludes class start, quest, ascendancy, and free nodes). */
+  global_regular_points: number;
+  ws1_points: number;
+  ws2_points: number;
+  ws3_points: number;
+  /** `global_regular_points + Math.max(ws1_points, ws2_points, ws3_points)` (weapon sets reuse the same regular point pool). */
+  total_regular_points_used: number;
+  /** PoE2 1.0 formula: `(level - 1) + 24` (assumes all 24 campaign/endgame passive skill book quest points). */
+  regular_points_cap?: number;
+  /** `regular_points_cap - total_regular_points_used` (negative means over cap). */
+  points_remaining?: number;
+  /** True when all WS budgets are respected, WS3 has Manifold Master / Master at Arms, and total points fit within `regular_points_cap` (when known). */
+  legal: boolean;
 }
 
 export interface NearbyStatMatch {
@@ -52,7 +94,12 @@ export interface FreshPassiveTreeResult {
   ws1_point_count: number;
   weapon_set_2_nodes: number[];
   ws2_point_count: number;
+  weapon_set_3_nodes: number[];
+  ws3_point_count: number;
   max_weapon_set_points: number;
+  point_budget: PointBudgetBreakdown;
+  preserved_ascendancy_nodes?: number[];
+  preserved_quest_nodes?: number[];
   resolved_targets: ResolvedTargetEntry[];
   unresolved_targets: string[];
   dropped_targets: string[];
@@ -61,6 +108,8 @@ export interface FreshPassiveTreeResult {
   stat_matches?: NearbyStatMatch[];
   connectivity_verified: boolean;
   pob_spec_xml: string;
+  /** Full PoB2 XML with the active `<Spec>` replaced when `base_code_or_xml` is provided. */
+  patched_xml?: string;
 }
 
 /**
@@ -824,6 +873,409 @@ function findNearbyStatMatches(
   return matches.slice(0, limit);
 }
 
+function isWeaponMasteryNode(node: BundledTreeNode | undefined): boolean {
+  return Boolean(node && /^Weapon Mastery:/i.test(node.n));
+}
+
+function isLocalPathLike(raw: string): boolean {
+  const s = raw.trim();
+  if (!s || s.includes("\n") || s.length > 512) return false;
+  if (s.startsWith("<") || s.startsWith("{") || s.startsWith("[")) return false;
+  if (/^https?:\/\//i.test(s)) return false;
+  const candidate = s.startsWith("@") ? s.slice(1).trim() : s;
+  return (
+    s.startsWith("@") ||
+    /^[a-zA-Z]:[\\/]/.test(candidate) ||
+    /^\\\\/.test(candidate) ||
+    /^\.{0,2}[\\/]/.test(candidate) ||
+    /\.(?:xml|pob|txt)$/i.test(candidate)
+  );
+}
+
+function loadBaseXmlString(rawInput: string, allowLocalFiles: boolean): string {
+  const s = rawInput.trim();
+  if (!s) {
+    throw new Error("base_code_or_xml cannot be empty.");
+  }
+  if (s.startsWith("<")) return s;
+
+  const candidate = s.startsWith("@") ? s.slice(1).trim() : s;
+  const looksLikePath = isLocalPathLike(s);
+  const existsOnDisk = !looksLikePath && allowLocalFiles && s.length <= 512 && !s.includes("\n") && existsSync(candidate);
+
+  if (looksLikePath || (!allowLocalFiles && s.length <= 512 && !s.includes("\n") && existsSync(candidate))) {
+    if (!allowLocalFiles) {
+      throw new Error(
+        "Local file access is disabled (allowLocalFiles is false). Pass raw PoB2 XML or a PoB2 export code instead.",
+      );
+    }
+    if (!existsSync(candidate)) {
+      throw new Error(`base_code_or_xml file not found: "${candidate}".`);
+    }
+    const stat = statSync(candidate);
+    if (!stat.isFile()) {
+      throw new Error(`base_code_or_xml path is not a file: "${candidate}".`);
+    }
+    if (stat.size > MAX_BASE_XML_BYTES) {
+      throw new Error(`base_code_or_xml file exceeds ${MAX_BASE_XML_BYTES} bytes limit.`);
+    }
+    const content = readFileSync(candidate, "utf8");
+    return decodePobCodeToXml(content);
+  }
+
+  if (existsOnDisk) {
+    const stat = statSync(candidate);
+    if (stat.isFile()) {
+      if (stat.size > MAX_BASE_XML_BYTES) {
+        throw new Error(`base_code_or_xml file exceeds ${MAX_BASE_XML_BYTES} bytes limit.`);
+      }
+      return decodePobCodeToXml(readFileSync(candidate, "utf8"));
+    }
+  }
+
+  return decodePobCodeToXml(s);
+}
+
+interface XmlElementSpan {
+  tagName: string;
+  start: number;
+  end: number;
+  openTag: string;
+  openEnd: number;
+  closeStart: number;
+  selfClosing: boolean;
+}
+
+function findTagClose(xml: string, start: number): number {
+  let quote: string | null = null;
+  for (let i = start; i < xml.length; i++) {
+    const ch = xml[i]!;
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === ">") {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function readAttrFromOpenTag(openTag: string, attrName: string): string | null {
+  const re = new RegExp(`\\b${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i");
+  const m = re.exec(openTag);
+  if (!m) return null;
+  return m[1] ?? m[2] ?? null;
+}
+
+function scanElementsByName(xml: string, targetTagLower: string): XmlElementSpan[] {
+  const results: XmlElementSpan[] = [];
+  const len = xml.length;
+  let i = 0;
+
+  while (i < len) {
+    const lt = xml.indexOf("<", i);
+    if (lt === -1) break;
+
+    if (xml.startsWith("<!--", lt)) {
+      const end = xml.indexOf("-->", lt + 4);
+      i = end === -1 ? len : end + 3;
+      continue;
+    }
+    if (xml.startsWith("<![CDATA[", lt)) {
+      const end = xml.indexOf("]]>", lt + 9);
+      i = end === -1 ? len : end + 3;
+      continue;
+    }
+    if (xml.startsWith("<?", lt) || xml.startsWith("<!", lt)) {
+      const end = findTagClose(xml, lt + 2);
+      i = end === -1 ? len : end + 1;
+      continue;
+    }
+    if (xml[lt + 1] === "/") {
+      const end = findTagClose(xml, lt + 2);
+      i = end === -1 ? len : end + 1;
+      continue;
+    }
+
+    const nameMatch = /^<([A-Za-z_][\w:.-]*)/.exec(xml.slice(lt, lt + 64));
+    if (!nameMatch) {
+      i = lt + 1;
+      continue;
+    }
+    const tagName = nameMatch[1]!;
+    const tagLower = tagName.toLowerCase();
+    const gt = findTagClose(xml, lt + 1 + tagName.length);
+    if (gt === -1) break;
+
+    // Skip <Notes>...</Notes> content verbatim so example XML inside notes is ignored.
+    const openTag = xml.slice(lt, gt + 1);
+    const selfClosing = /\/\s*>$/.test(openTag);
+    if (tagLower === "notes" && !selfClosing) {
+      const notesEnd = xml.toLowerCase().indexOf("</notes>", gt + 1);
+      i = notesEnd === -1 ? len : notesEnd + "</notes>".length;
+      continue;
+    }
+
+    if (tagLower !== targetTagLower) {
+      i = gt + 1;
+      continue;
+    }
+
+    if (selfClosing) {
+      results.push({
+        tagName,
+        start: lt,
+        end: gt + 1,
+        openTag,
+        openEnd: gt + 1,
+        closeStart: gt + 1,
+        selfClosing: true,
+      });
+      i = gt + 1;
+      continue;
+    }
+
+    // Track nesting depth for paired elements of the same tagName.
+    let depth = 1;
+    let cursor = gt + 1;
+    let closeStart = -1;
+    let closeEnd = -1;
+    while (cursor < len && depth > 0) {
+      const nlt = xml.indexOf("<", cursor);
+      if (nlt === -1) break;
+      if (xml.startsWith("<!--", nlt)) {
+        const end = xml.indexOf("-->", nlt + 4);
+        cursor = end === -1 ? len : end + 3;
+        continue;
+      }
+      if (xml.startsWith("<![CDATA[", nlt)) {
+        const end = xml.indexOf("]]>", nlt + 9);
+        cursor = end === -1 ? len : end + 3;
+        continue;
+      }
+      const closeRe = /^<\/([A-Za-z_][\w:.-]*)\s*>/;
+      const openRe = /^<([A-Za-z_][\w:.-]*)/;
+      const cMatch = closeRe.exec(xml.slice(nlt, nlt + 64));
+      if (cMatch) {
+        const end = findTagClose(xml, nlt + 2);
+        if (end === -1) break;
+        if (cMatch[1]!.toLowerCase() === tagLower) {
+          depth--;
+          if (depth === 0) {
+            closeStart = nlt;
+            closeEnd = end + 1;
+            break;
+          }
+        }
+        cursor = end + 1;
+        continue;
+      }
+      const oMatch = openRe.exec(xml.slice(nlt, nlt + 64));
+      if (oMatch) {
+        const end = findTagClose(xml, nlt + 1 + oMatch[1]!.length);
+        if (end === -1) break;
+        const innerOpen = xml.slice(nlt, end + 1);
+        if (oMatch[1]!.toLowerCase() === tagLower && !/\/\s*>$/.test(innerOpen)) {
+          depth++;
+        }
+        cursor = end + 1;
+        continue;
+      }
+      cursor = nlt + 1;
+    }
+
+    if (closeEnd === -1) {
+      results.push({
+        tagName,
+        start: lt,
+        end: gt + 1,
+        openTag,
+        openEnd: gt + 1,
+        closeStart: gt + 1,
+        selfClosing: true,
+      });
+      i = gt + 1;
+    } else {
+      results.push({
+        tagName,
+        start: lt,
+        end: closeEnd,
+        openTag,
+        openEnd: gt + 1,
+        closeStart,
+        selfClosing: false,
+      });
+      i = closeEnd;
+    }
+  }
+
+  return results;
+}
+
+function findActiveSpecSpan(xml: string): { treeSpan: XmlElementSpan; specSpan: XmlElementSpan | null } | null {
+  const treeSpans = scanElementsByName(xml, "tree");
+  const treeSpan = treeSpans[0];
+  if (!treeSpan || treeSpan.selfClosing) return null;
+  const activeSpecRaw = readAttrFromOpenTag(treeSpan.openTag, "activeSpec");
+  const activeSpecIdx = Math.max(1, Number(activeSpecRaw ?? 1) || 1);
+  const treeInner = xml.slice(treeSpan.openEnd, treeSpan.closeStart);
+  const specSpans = scanElementsByName(treeInner, "spec");
+  const chosen = specSpans[activeSpecIdx - 1] ?? specSpans[0] ?? null;
+  if (!chosen) return { treeSpan, specSpan: null };
+  return {
+    treeSpan,
+    specSpan: {
+      ...chosen,
+      start: treeSpan.openEnd + chosen.start,
+      end: treeSpan.openEnd + chosen.end,
+      openEnd: treeSpan.openEnd + chosen.openEnd,
+      closeStart: treeSpan.openEnd + chosen.closeStart,
+    },
+  };
+}
+
+function parseNodeIdCsv(raw: string | null): number[] {
+  if (!raw) return [];
+  const out: number[] = [];
+  for (const part of raw.split(",")) {
+    const n = Number(part.trim());
+    if (Number.isInteger(n) && n > 0) out.push(n);
+  }
+  return out;
+}
+
+function indentXmlBlock(block: string, spaces: number): string {
+  const pad = " ".repeat(spaces);
+  return block
+    .split(/\r?\n/)
+    .map((line) => (line.trim().length > 0 ? `${pad}${line.trimStart()}` : ""))
+    .filter(Boolean)
+    .join("\n");
+}
+
+function extractPreservedOverridesXml(specInnerXml: string): string | null {
+  const overrideSpans = scanElementsByName(specInnerXml, "overrides");
+  if (overrideSpans.length > 0) {
+    const sp = overrideSpans[0]!;
+    return specInnerXml.slice(sp.start, sp.end).trim();
+  }
+  const voSpans = scanElementsByName(specInnerXml, "variantoverride");
+  if (voSpans.length > 0) {
+    const lines = voSpans.map((sp) => `  ${specInnerXml.slice(sp.start, sp.end).trim()}`);
+    return `<Overrides>\n${lines.join("\n")}\n</Overrides>`;
+  }
+  return null;
+}
+
+function extractPreservedSockets(specInnerXml: string): {
+  rawSocketsXml: string | null;
+  socketEntries: Array<{ nodeId: number; itemId: string }>;
+} {
+  const socketBlockSpans = scanElementsByName(specInnerXml, "sockets");
+  if (socketBlockSpans.length === 0) return { rawSocketsXml: null, socketEntries: [] };
+  const sp = socketBlockSpans[0]!;
+  const rawSocketsXml = specInnerXml.slice(sp.start, sp.end).trim();
+  const socketEntries: Array<{ nodeId: number; itemId: string }> = [];
+  const inner = sp.selfClosing ? "" : specInnerXml.slice(sp.openEnd, sp.closeStart);
+  for (const sk of scanElementsByName(inner, "socket")) {
+    const nodeId = Number(readAttrFromOpenTag(sk.openTag, "nodeId") ?? 0);
+    const itemId = (readAttrFromOpenTag(sk.openTag, "itemId") ?? "").trim();
+    if (Number.isInteger(nodeId) && nodeId > 0 && itemId && itemId !== "0") {
+      socketEntries.push({ nodeId, itemId });
+    }
+  }
+  return { rawSocketsXml, socketEntries };
+}
+
+function escapeXmlAttr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+interface ParsedBaseSpecContext {
+  baseXml: string;
+  className?: string;
+  ascendancy?: string;
+  level?: number;
+  title?: string;
+  secondaryAscendClassId?: string;
+  activeSpecSpan: { treeSpan: XmlElementSpan; specSpan: XmlElementSpan | null } | null;
+  baseSpecNodeIds: number[];
+  baseWsMasteryByNodeId: Map<number, 1 | 2 | 3>;
+  overridesXml: string | null;
+  socketsXml: string | null;
+  socketEntries: Array<{ nodeId: number; itemId: string }>;
+}
+
+function parseBaseSpecContext(rawInput: string, allowLocalFiles: boolean): ParsedBaseSpecContext {
+  const baseXml = loadBaseXmlString(rawInput, allowLocalFiles);
+  const ast = parsePobXml(baseXml);
+  const buildEl = findXmlElement(ast, "Build");
+  const rawClass = getXmlAttr(buildEl, "className")?.trim();
+  const rawAsc = getXmlAttr(buildEl, "ascendClassName")?.trim();
+  const rawLevel = Number(getXmlAttr(buildEl, "level") ?? NaN);
+  const className = rawClass && rawClass.toLowerCase() !== "none" ? rawClass : undefined;
+  const ascendancy = rawAsc && rawAsc.toLowerCase() !== "none" ? rawAsc : undefined;
+  const level = Number.isFinite(rawLevel) && rawLevel >= 1 ? Math.trunc(rawLevel) : undefined;
+
+  const treeEl = findXmlElement(ast, "Tree");
+  const activeSpecIdx = Math.max(1, Number(getXmlAttr(treeEl, "activeSpec") ?? 1) || 1);
+  const specs = findAllXmlElements(treeEl ?? ast, "Spec");
+  const chosenSpec = specs[activeSpecIdx - 1] ?? specs[0];
+
+  const baseSpecNodeIds = parseNodeIdCsv(getXmlAttr(chosenSpec, "nodes"));
+  const baseWsMasteryByNodeId = new Map<number, 1 | 2 | 3>();
+  if (chosenSpec) {
+    for (const [setNum, tag] of [
+      [1, "WeaponSet1"],
+      [2, "WeaponSet2"],
+      [3, "WeaponSet3"],
+    ] as const) {
+      for (const wsEl of findAllXmlElements(chosenSpec, tag)) {
+        for (const id of parseNodeIdCsv(getXmlAttr(wsEl, "nodes"))) {
+          if (!baseWsMasteryByNodeId.has(id)) baseWsMasteryByNodeId.set(id, setNum);
+        }
+      }
+    }
+  }
+
+  const activeSpecSpan = findActiveSpecSpan(baseXml);
+  const specInner =
+    activeSpecSpan?.specSpan && !activeSpecSpan.specSpan.selfClosing
+      ? baseXml.slice(activeSpecSpan.specSpan.openEnd, activeSpecSpan.specSpan.closeStart)
+      : "";
+  const title = activeSpecSpan?.specSpan
+    ? readAttrFromOpenTag(activeSpecSpan.specSpan.openTag, "title") ?? undefined
+    : undefined;
+  const secondaryAscendClassId = activeSpecSpan?.specSpan
+    ? readAttrFromOpenTag(activeSpecSpan.specSpan.openTag, "secondaryAscendClassId") ?? undefined
+    : undefined;
+
+  const overridesXml = specInner ? extractPreservedOverridesXml(specInner) : null;
+  const { rawSocketsXml: socketsXml, socketEntries } = specInner
+    ? extractPreservedSockets(specInner)
+    : { rawSocketsXml: null, socketEntries: [] };
+
+  return {
+    baseXml,
+    className,
+    ascendancy,
+    level,
+    title,
+    secondaryAscendClassId,
+    activeSpecSpan,
+    baseSpecNodeIds,
+    baseWsMasteryByNodeId,
+    overridesXml,
+    socketsXml,
+    socketEntries,
+  };
+}
+
 /**
  * Builds a deterministic, 100% legal PoE2 1.0 passive tree from scratch using a
  * multi-source BFS Steiner-tree approximation over `data/tree-1.0.json.gz`.
@@ -832,8 +1284,12 @@ function findNearbyStatMatches(
  * - Excludes Ascendancy, Mastery, quest-reward, and other-class start nodes from traversal.
  * - Never routes through unrequested Keystones or caller-excluded nodes.
  * - Automatically promotes Keystones and Jewel Sockets from Weapon Set target lists to Global.
- * - Keeps Weapon Set 1 and Weapon Set 2 strictly disjoint and free of Keystones/Jewel Sockets.
- * - Verifies connectivity of Global, Global+WS1, and Global+WS2 from the class start node.
+ * - Keeps Weapon Set 1, Weapon Set 2, and Weapon Set 3 strictly disjoint and free of Keystones/Jewel Sockets.
+ * - Computes exact PoE2 1.0 `point_budget` math (`regular_points_cap = (level - 1) + 24`,
+ *   `total_regular_points_used = global_regular_points + Math.max(ws1_points, ws2_points, ws3_points)`).
+ * - When `base_code_or_xml` is provided, preserves Ascendancy nodes, quest/tradition nodes,
+ *   `<Overrides>`/`<VariantOverride>`, and `<Sockets>` jewels and splices the active `<Spec>` into `patched_xml`.
+ * - Verifies connectivity of Global, Global+WS1, Global+WS2, and Global+WS3 from the class start node.
  */
 export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiveTreeResult {
   const { raw: pack } = resolveTreePack({ dataPath: input.dataPath });
@@ -842,15 +1298,92 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
   const unresolved_targets: string[] = [];
   const dropped_targets: string[] = [];
 
-  const classInfo = resolveClassStart(input.class_name, input.ascendancy, cache, warnings);
+  const allowLocalFiles = input.allowLocalFiles ?? false;
+  const baseCtx = input.base_code_or_xml?.trim()
+    ? parseBaseSpecContext(input.base_code_or_xml, allowLocalFiles)
+    : null;
+
+  const effectiveClassName = input.class_name?.trim() || baseCtx?.className || "";
+  if (!effectiveClassName) {
+    throw new Error("class_name is required when base_code_or_xml is not provided or has no className.");
+  }
+  const effectiveAscendancy = input.ascendancy?.trim() || baseCtx?.ascendancy || undefined;
+
+  let effectiveLevel: number | undefined;
+  if (typeof input.level === "number" && Number.isFinite(input.level)) {
+    if (input.level >= 1) {
+      effectiveLevel = Math.min(100, Math.trunc(input.level));
+    } else {
+      warnings.push(`Ignoring invalid level (${input.level}); expected 1-100.`);
+    }
+  } else if (baseCtx?.level !== undefined) {
+    effectiveLevel = Math.min(100, Math.max(1, baseCtx.level));
+  }
+
+  const classInfo = resolveClassStart(effectiveClassName, effectiveAscendancy, cache, warnings);
   const startNodeId = classInfo.startNodeId;
   const startIdx = cache.nodeIdToIdx.get(startNodeId);
   if (startIdx === undefined) {
     throw new Error(`Class start node #${startNodeId} for "${classInfo.className}" is missing from tree graph.`);
   }
 
+  // Preserve Ascendancy and quest/tradition nodes from base_code_or_xml.
+  const preservedAscSet = new Set<number>();
+  const preservedQuestSet = new Set<number>();
+  const preservedWsMastery: Record<1 | 2 | 3, number[]> = { 1: [], 2: [], 3: [] };
+  const seenPreservedMastery = new Set<number>();
+
+  if (baseCtx) {
+    const resolvedAscLower = classInfo.ascendancy?.toLowerCase();
+    const switchedAscendancy = Boolean(
+      input.ascendancy?.trim() &&
+        baseCtx.ascendancy &&
+        input.ascendancy.trim().toLowerCase() !== baseCtx.ascendancy.toLowerCase(),
+    );
+    for (const id of baseCtx.baseSpecNodeIds) {
+      const node = pack.nodes[String(id)];
+      if (!node) continue;
+      if (node.q === 1) {
+        preservedQuestSet.add(id);
+        continue;
+      }
+      if (node.k === "ascendancy" || node.a || node.as === 1) {
+        if (
+          switchedAscendancy &&
+          node.a &&
+          resolvedAscLower &&
+          node.a.trim().toLowerCase() !== resolvedAscLower
+        ) {
+          warnings.push(
+            `Skipped base Ascendancy node "${node.n}" (#${id}, ${node.a}) because ascendancy changed to ${classInfo.ascendancy}.`,
+          );
+          continue;
+        }
+        preservedAscSet.add(id);
+        if (isWeaponMasteryNode(node) && !seenPreservedMastery.has(id)) {
+          const origSet = baseCtx.baseWsMasteryByNodeId.get(id);
+          if (origSet) {
+            seenPreservedMastery.add(id);
+            preservedWsMastery[origSet].push(id);
+          }
+        }
+      }
+    }
+  }
+
+  const preservedAscendancyNodes = [...preservedAscSet].sort((a, b) => a - b);
+  const preservedQuestNodes = [...preservedQuestSet].sort((a, b) => a - b);
+  const hasManifoldMasterNode = preservedAscSet.has(MANIFOLD_MASTER_NODE_ID);
   const isMasterAtArms = (classInfo.ascendancy ?? "").toLowerCase() === "master at arms";
-  const defaultWsBudget = isMasterAtArms
+  const hasManifoldMasterAccess = hasManifoldMasterNode || isMasterAtArms;
+
+  if (baseCtx && isMasterAtArms && preservedAscendancyNodes.length > 0 && !hasManifoldMasterNode) {
+    warnings.push(
+      `Base XML is Master at Arms with ${preservedAscendancyNodes.length} Ascendancy node(s), but Manifold Master (#${MANIFOLD_MASTER_NODE_ID}) is not allocated.`,
+    );
+  }
+
+  const defaultWsBudget = hasManifoldMasterAccess
     ? DEFAULT_WS_REGULAR_BUDGET + MANIFOLD_MASTER_BONUS_WS_POINTS
     : DEFAULT_WS_REGULAR_BUDGET;
   const maxWeaponSetPoints =
@@ -885,16 +1418,18 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
     if (idx !== startIdx) otherStartMask[idx] = 1;
   }
 
-  // Resolve targets for global, ws1, ws2 and promote illegal WS Keystones / Jewel Sockets to global.
+  // Resolve targets for global, ws1, ws2, ws3 and promote illegal WS Keystones / Jewel Sockets to global.
   const globalTargets: ResolvedRef[] = [];
   const ws1Targets: ResolvedRef[] = [];
   const ws2Targets: ResolvedRef[] = [];
-  const promotedFrom = new Map<number, "ws1" | "ws2">();
+  const ws3Targets: ResolvedRef[] = [];
+  const promotedFrom = new Map<number, TreeBuilderWsScope>();
   const seenGlobal = new Set<number>();
   const seenWs1 = new Set<number>();
   const seenWs2 = new Set<number>();
+  const seenWs3 = new Set<number>();
 
-  const pushGlobal = (ref: ResolvedRef, fromWs?: "ws1" | "ws2") => {
+  const pushGlobal = (ref: ResolvedRef, fromWs?: TreeBuilderWsScope) => {
     if (ref.idx === startIdx) return;
     if (excludedMask[ref.idx] === 1) {
       warnings.push(`Target "${ref.name}" (#${ref.id}) is listed in exclude_nodes; skipping it.`);
@@ -917,10 +1452,18 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
     pushGlobal(resolved);
   }
 
-  const handleWsTargets = (rawList: Array<string | number> | undefined, wsScope: "ws1" | "ws2") => {
-    const dest = wsScope === "ws1" ? ws1Targets : ws2Targets;
-    const seen = wsScope === "ws1" ? seenWs1 : seenWs2;
-    const otherSeen = wsScope === "ws1" ? null : seenWs1;
+  const handleWsTargets = (rawList: Array<string | number> | undefined, wsScope: TreeBuilderWsScope) => {
+    const dest = wsScope === "ws1" ? ws1Targets : wsScope === "ws2" ? ws2Targets : ws3Targets;
+    const seen = wsScope === "ws1" ? seenWs1 : wsScope === "ws2" ? seenWs2 : seenWs3;
+    const priorSets: Array<{ scope: TreeBuilderWsScope; seen: Set<number> }> =
+      wsScope === "ws1"
+        ? []
+        : wsScope === "ws2"
+          ? [{ scope: "ws1", seen: seenWs1 }]
+          : [
+              { scope: "ws1", seen: seenWs1 },
+              { scope: "ws2", seen: seenWs2 },
+            ];
 
     for (const raw of rawList ?? []) {
       const { resolved, reason } = resolveNodeRef(raw, pack, cache, startNodeId, { allowWarning: true, warnings });
@@ -949,9 +1492,10 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
         );
         continue;
       }
-      if (otherSeen && otherSeen.has(resolved.idx)) {
+      const priorMatch = priorSets.find((p) => p.seen.has(resolved.idx));
+      if (priorMatch) {
         warnings.push(
-          `Target "${resolved.name}" (#${resolved.id}) appears in both ws1 and ws2; keeping it in ws1 to preserve disjointness.`,
+          `Target "${resolved.name}" (#${resolved.id}) appears in both ${priorMatch.scope} and ${wsScope}; keeping it in ${priorMatch.scope} to preserve disjointness.`,
         );
         continue;
       }
@@ -963,6 +1507,7 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
 
   handleWsTargets(input.weapon_set_1_targets, "ws1");
   handleWsTargets(input.weapon_set_2_targets, "ws2");
+  handleWsTargets(input.weapon_set_3_targets, "ws3");
 
   // Build global blocked mask: excluded nodes + other class starts + unrequested keystones.
   const globalBlockedMask = new Uint8Array(cache.denseCount);
@@ -1010,7 +1555,6 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
   const global_nodes = maskToSortedNodeIds(cache, globalMask, startIdx);
   const global_point_count = global_nodes.length;
 
-  // Note: protect global tree nodes (already allocated) plus start when pruning WS sets.
   // Build WS1 blocked mask: excluded + other starts + ALL keystones + ALL jewel sockets.
   const ws1BlockedMask = new Uint8Array(cache.denseCount);
   for (let i = 0; i < cache.denseCount; i++) {
@@ -1024,7 +1568,7 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
     }
   }
 
-  const buildWeaponSet = (targets: ResolvedRef[], scope: "ws1" | "ws2", blockedMask: Uint8Array): BuildScopeResult => {
+  const buildWeaponSet = (targets: ResolvedRef[], scope: TreeBuilderWsScope, blockedMask: Uint8Array): BuildScopeResult => {
     const filteredTargets = targets.filter((t) => globalMask[t.idx] !== 1);
     const alreadyInGlobal = targets.filter((t) => globalMask[t.idx] === 1);
 
@@ -1044,7 +1588,7 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
     }
     for (const u of res.unreachable) {
       warnings.push(
-        `${scope.toUpperCase()} target "${u.name}" (#${u.id}) is unreachable without crossing Keystones, Jewel Sockets, excluded nodes, or the other weapon set.`,
+        `${scope.toUpperCase()} target "${u.name}" (#${u.id}) is unreachable without crossing Keystones, Jewel Sockets, excluded nodes, or another weapon set.`,
       );
       dropped_targets.push(u.input);
     }
@@ -1067,6 +1611,57 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
   const weapon_set_2_nodes = maskToSortedNodeIds(cache, ws2Mask);
   const ws2_point_count = weapon_set_2_nodes.length;
 
+  // WS3 cannot traverse or reuse WS1-only or WS2-only nodes.
+  const ws3BlockedMask = new Uint8Array(ws2BlockedMask);
+  for (let i = 0; i < cache.denseCount; i++) {
+    if (ws2Mask[i] === 1) ws3BlockedMask[i] = 1;
+  }
+
+  const ws3Build = buildWeaponSet(ws3Targets, "ws3", ws3BlockedMask);
+  const ws3Mask = ws3Build.allocatedMask;
+  const weapon_set_3_nodes = maskToSortedNodeIds(cache, ws3Mask);
+  const ws3_point_count = weapon_set_3_nodes.length;
+
+  if (ws3_point_count > 0 && !hasManifoldMasterAccess) {
+    warnings.push(
+      `Weapon Set 3 allocates ${ws3_point_count} node(s), which requires Manifold Master (#${MANIFOLD_MASTER_NODE_ID}, Master at Arms ascendancy).`,
+    );
+  }
+
+  // Exact PoE2 1.0 passive point budget breakdown.
+  // Formula: regular_points_cap = (level - 1) + 24 (24 campaign/endgame passive skill book quest points);
+  // weapon sets share the same regular pool so total_regular_points_used = global + max(ws1, ws2, ws3).
+  const total_regular_points_used = global_point_count + Math.max(ws1_point_count, ws2_point_count, ws3_point_count);
+  const regular_points_cap =
+    effectiveLevel !== undefined ? Math.max(0, effectiveLevel - 1) + DEFAULT_WS_REGULAR_BUDGET : undefined;
+  const points_remaining =
+    regular_points_cap !== undefined ? regular_points_cap - total_regular_points_used : undefined;
+  const budgetLegal =
+    ws1_point_count <= maxWeaponSetPoints &&
+    ws2_point_count <= maxWeaponSetPoints &&
+    ws3_point_count <= maxWeaponSetPoints &&
+    (ws3_point_count === 0 || hasManifoldMasterAccess) &&
+    (regular_points_cap === undefined || total_regular_points_used <= regular_points_cap);
+
+  if (points_remaining !== undefined && points_remaining < 0) {
+    warnings.push(
+      `Tree exceeds level ${effectiveLevel} passive point cap by ${-points_remaining} point(s) (${total_regular_points_used}/${regular_points_cap}; formula: (level - 1) + ${DEFAULT_WS_REGULAR_BUDGET}).`,
+    );
+  }
+
+  const point_budget: PointBudgetBreakdown = {
+    ...(effectiveLevel !== undefined ? { level: effectiveLevel } : {}),
+    max_weapon_set_points: maxWeaponSetPoints,
+    global_regular_points: global_point_count,
+    ws1_points: ws1_point_count,
+    ws2_points: ws2_point_count,
+    ws3_points: ws3_point_count,
+    total_regular_points_used,
+    ...(regular_points_cap !== undefined ? { regular_points_cap } : {}),
+    ...(points_remaining !== undefined ? { points_remaining } : {}),
+    legal: budgetLegal,
+  };
+
   // Collect resolved_targets summary
   const resolved_targets: ResolvedTargetEntry[] = [];
   for (const item of globalBuild.connected) {
@@ -1081,43 +1676,43 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
       ...(promoted ? { promoted_from: promoted } : {}),
     });
   }
-  for (const item of ws1Build.connected) {
-    resolved_targets.push({
-      input: item.ref.input,
-      node_id: item.ref.id,
-      name: item.ref.name,
-      kind: item.ref.kind,
-      scope: "ws1",
-      points_added: item.pointsAdded,
-    });
-  }
-  for (const item of ws2Build.connected) {
-    resolved_targets.push({
-      input: item.ref.input,
-      node_id: item.ref.id,
-      name: item.ref.name,
-      kind: item.ref.kind,
-      scope: "ws2",
-      points_added: item.pointsAdded,
-    });
+  for (const [scope, build] of [
+    ["ws1", ws1Build],
+    ["ws2", ws2Build],
+    ["ws3", ws3Build],
+  ] as const) {
+    for (const item of build.connected) {
+      resolved_targets.push({
+        input: item.ref.input,
+        node_id: item.ref.id,
+        name: item.ref.name,
+        kind: item.ref.kind,
+        scope,
+        points_added: item.pointsAdded,
+      });
+    }
   }
 
-  // Verify connectivity of Global, Global + WS1, and Global + WS2 from class start node.
+  // Verify connectivity of Global, Global + WS1, Global + WS2, and Global + WS3 from class start node.
   const globalPlusWs1 = new Uint8Array(cache.denseCount);
   const globalPlusWs2 = new Uint8Array(cache.denseCount);
+  const globalPlusWs3 = new Uint8Array(cache.denseCount);
   for (let i = 0; i < cache.denseCount; i++) {
-    globalPlusWs1[i] = globalMask[i] === 1 || ws1Mask[i] === 1 ? 1 : 0;
-    globalPlusWs2[i] = globalMask[i] === 1 || ws2Mask[i] === 1 ? 1 : 0;
+    const inGlobal = globalMask[i] === 1;
+    globalPlusWs1[i] = inGlobal || ws1Mask[i] === 1 ? 1 : 0;
+    globalPlusWs2[i] = inGlobal || ws2Mask[i] === 1 ? 1 : 0;
+    globalPlusWs3[i] = inGlobal || ws3Mask[i] === 1 ? 1 : 0;
   }
 
   const globalOk = verifyConnectivityFromStart(cache, startIdx, globalMask, globalMask);
   const ws1Ok = verifyConnectivityFromStart(cache, startIdx, globalPlusWs1, ws1Mask);
   const ws2Ok = verifyConnectivityFromStart(cache, startIdx, globalPlusWs2, ws2Mask);
-  const connectivity_verified = globalOk && ws1Ok && ws2Ok;
+  const ws3Ok = verifyConnectivityFromStart(cache, startIdx, globalPlusWs3, ws3Mask);
+  const connectivity_verified = globalOk && ws1Ok && ws2Ok && ws3Ok;
 
   if (!connectivity_verified) {
     warnings.push(
-      `Connectivity verification failed (global=${globalOk}, ws1=${ws1Ok}, ws2=${ws2Ok}).`,
+      `Connectivity verification failed (global=${globalOk}, ws1=${ws1Ok}, ws2=${ws2Ok}, ws3=${ws3Ok}).`,
     );
   }
 
@@ -1126,7 +1721,7 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
   for (let i = 0; i < cache.denseCount; i++) {
     if (
       cache.isAttrTravel[i] === 1 &&
-      (globalMask[i] === 1 || ws1Mask[i] === 1 || ws2Mask[i] === 1)
+      (globalMask[i] === 1 || ws1Mask[i] === 1 || ws2Mask[i] === 1 || ws3Mask[i] === 1)
     ) {
       attribute_travel_nodes.push(cache.idxToNodeId[i]!);
     }
@@ -1146,29 +1741,93 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
   }
 
   // Build PoB2-compatible <Spec> XML snippet.
-  // In PoB2 XML, <Spec nodes="..."> lists ALL allocated node IDs (including class start + WS1 + WS2),
-  // while <WeaponSet1> and <WeaponSet2> list the nodes exclusive to each weapon set.
+  // In PoB2 XML, <Spec nodes="..."> lists ALL allocated node IDs (class start + global + WS1/WS2/WS3 + preserved Ascendancy/quest nodes),
+  // while <WeaponSet1>, <WeaponSet2>, and <WeaponSet3> list the nodes exclusive to each weapon set.
   const allSpecNodes = Array.from(
-    new Set([startNodeId, ...global_nodes, ...weapon_set_1_nodes, ...weapon_set_2_nodes]),
+    new Set([
+      startNodeId,
+      ...global_nodes,
+      ...weapon_set_1_nodes,
+      ...weapon_set_2_nodes,
+      ...weapon_set_3_nodes,
+      ...preservedAscendancyNodes,
+      ...preservedQuestNodes,
+    ]),
   ).sort((a, b) => a - b);
 
-  const wsChildren: string[] = [];
-  if (weapon_set_1_nodes.length > 0) {
-    wsChildren.push(`  <WeaponSet1 nodes="${weapon_set_1_nodes.join(",")}"/>`);
-  } else {
-    wsChildren.push(`  <WeaponSet1 nodes=""/>`);
+  // Warn if any previously socketed jewel from base_code_or_xml points to a socket no longer allocated.
+  if (baseCtx && baseCtx.socketEntries.length > 0) {
+    const allocatedSet = new Set(allSpecNodes);
+    const occupiedSockets = new Set(baseCtx.socketEntries.map((s) => s.nodeId));
+    const emptyNewSockets = global_nodes.filter((id) => {
+      const n = pack.nodes[String(id)];
+      return (n?.k === "jewel" || n?.js === 1) && !occupiedSockets.has(id);
+    });
+    for (const sk of baseCtx.socketEntries) {
+      if (allocatedSet.has(sk.nodeId)) continue;
+      const hint =
+        emptyNewSockets.length > 0
+          ? ` Empty allocated jewel socket(s) available: ${emptyNewSockets.slice(0, 5).map((id) => `#${id}`).join(", ")}.`
+          : "";
+      warnings.push(
+        `Previously socketed jewel (itemId="${sk.itemId}") at Jewel Socket #${sk.nodeId} is no longer allocated in the new tree; preserved <Socket> entry for manual remapping.${hint}`,
+      );
+    }
   }
-  if (weapon_set_2_nodes.length > 0) {
-    wsChildren.push(`  <WeaponSet2 nodes="${weapon_set_2_nodes.join(",")}"/>`);
-  } else {
-    wsChildren.push(`  <WeaponSet2 nodes=""/>`);
+
+  const ws1XmlNodes = Array.from(new Set([...weapon_set_1_nodes, ...preservedWsMastery[1]])).sort((a, b) => a - b);
+  const ws2XmlNodes = Array.from(new Set([...weapon_set_2_nodes, ...preservedWsMastery[2]])).sort((a, b) => a - b);
+  const ws3XmlNodes = Array.from(new Set([...weapon_set_3_nodes, ...preservedWsMastery[3]])).sort((a, b) => a - b);
+
+  const specAttrs = [
+    `treeVersion="1_0"`,
+    `classId="${classInfo.integerId}"`,
+    `ascendClassId="${classInfo.ascendClassId}"`,
+    ...(baseCtx?.secondaryAscendClassId
+      ? [`secondaryAscendClassId="${escapeXmlAttr(baseCtx.secondaryAscendClassId)}"`]
+      : []),
+    ...(baseCtx?.title ? [`title="${escapeXmlAttr(baseCtx.title)}"`] : []),
+    `nodes="${allSpecNodes.join(",")}"`,
+  ];
+
+  const specChildren: string[] = [
+    `  <WeaponSet1 nodes="${ws1XmlNodes.join(",")}"/>`,
+    `  <WeaponSet2 nodes="${ws2XmlNodes.join(",")}"/>`,
+  ];
+  if (ws3XmlNodes.length > 0) {
+    specChildren.push(`  <WeaponSet3 nodes="${ws3XmlNodes.join(",")}"/>`);
+  }
+  if (baseCtx?.overridesXml) {
+    specChildren.push(indentXmlBlock(baseCtx.overridesXml, 2));
+  }
+  if (baseCtx?.socketsXml) {
+    specChildren.push(indentXmlBlock(baseCtx.socketsXml, 2));
   }
 
   const pob_spec_xml = [
-    `<Spec treeVersion="1_0" classId="${classInfo.integerId}" ascendClassId="${classInfo.ascendClassId}" nodes="${allSpecNodes.join(",")}">`,
-    ...wsChildren,
+    `<Spec ${specAttrs.join(" ")}>`,
+    ...specChildren,
     `</Spec>`,
   ].join("\n");
+
+  // Splice active <Spec> into base_code_or_xml while keeping <Build>, <Items>, <Skills>, <Config> untouched.
+  let patched_xml: string | undefined;
+  if (baseCtx) {
+    const spanInfo = baseCtx.activeSpecSpan;
+    if (spanInfo?.specSpan) {
+      patched_xml =
+        baseCtx.baseXml.slice(0, spanInfo.specSpan.start) +
+        pob_spec_xml +
+        baseCtx.baseXml.slice(spanInfo.specSpan.end);
+    } else if (spanInfo?.treeSpan && !spanInfo.treeSpan.selfClosing) {
+      patched_xml =
+        baseCtx.baseXml.slice(0, spanInfo.treeSpan.closeStart) +
+        `${pob_spec_xml}\n` +
+        baseCtx.baseXml.slice(spanInfo.treeSpan.closeStart);
+    } else {
+      warnings.push("Could not locate <Tree>/<Spec> in base_code_or_xml; patched_xml was not emitted.");
+    }
+  }
 
   return {
     class_name: classInfo.className,
@@ -1182,7 +1841,12 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
     ws1_point_count,
     weapon_set_2_nodes,
     ws2_point_count,
+    weapon_set_3_nodes,
+    ws3_point_count,
     max_weapon_set_points: maxWeaponSetPoints,
+    point_budget,
+    ...(baseCtx ? { preserved_ascendancy_nodes: preservedAscendancyNodes } : {}),
+    ...(baseCtx ? { preserved_quest_nodes: preservedQuestNodes } : {}),
     resolved_targets,
     unresolved_targets,
     dropped_targets,
@@ -1191,5 +1855,6 @@ export function buildFreshPassiveTree(input: FreshPassiveTreeInput): FreshPassiv
     ...(stat_matches ? { stat_matches } : {}),
     connectivity_verified,
     pob_spec_xml,
+    ...(patched_xml !== undefined ? { patched_xml } : {}),
   };
 }
