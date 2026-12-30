@@ -951,7 +951,23 @@ export function adviseMidCraft(input: AdviseMidCraftInput): MidCraftResultWithCl
     );
   }
 
-  const runeAnalysis = inferRequiredRuneInfluencesForTargets(rawPool, missing_targets, item.ilvl);
+  // Only treat a missing target as requiring a Runeforged influence rune if it has NO eligible
+  // Base, Desecrated, or Bloodforged tier in rawPool (otherwise e.g. Amanamu Desecrated
+  // "#% increased Elemental Damage" on Wands gets shadowed by Destruction's "...Modifier magnitudes").
+  const nonRunePoolTargets = missing_targets.filter((mt) => {
+    const hasNonRuneTier = rawPool.tiers.some(
+      (t) =>
+        (!t.influence ||
+          t.influence === "Base" ||
+          t.influence === "Desecrated" ||
+          t.influence.toLowerCase() === "bloodforged") &&
+        t.weight > 0 &&
+        t.ilvl <= item.ilvl &&
+        matchesTargetMod(t, mt),
+    );
+    return !hasNonRuneTier;
+  });
+  const runeAnalysis = inferRequiredRuneInfluencesForTargets(rawPool, nonRunePoolTargets, item.ilvl);
   const activeInfLower = new Set<string>(activeInfluences.map((inf) => inf.toLowerCase()));
   const missingInfluences = runeAnalysis.requiredInfluences.filter((inf) => !activeInfLower.has(inf.toLowerCase()));
   const missingInfluenceRunes = missingInfluences
