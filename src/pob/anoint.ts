@@ -11,6 +11,7 @@ export interface AnointPlanParams {
   build?: ParsedPobBuild;
   league?: string;
   focus?: "balanced" | "dps" | "ehp";
+  target_slot?: "auto" | "Amulet" | "Helmet";
   budget_ex?: number;
   ex_per_div?: number;
   emotion_prices_override?: Record<string, number>;
@@ -129,6 +130,11 @@ function decodeXmlEntitiesSimple(text: string): string {
 function injectAnointIntoItemRaw(raw: string, notableName: string): string {
   const cleaned = decodeXmlEntitiesSimple(raw.replace(/<ModRange\b[^>]*\/?>/gi, "")).trim();
   const lines = cleaned.split(/\r?\n/);
+  const existingAllocIdx = lines.findIndex((l) => /^Allocates\s+/i.test(stripModTags(l)));
+  if (existingAllocIdx >= 0) {
+    lines[existingAllocIdx] = `{enchant}Allocates ${notableName}`;
+    return lines.join("\n");
+  }
   const impIdx = lines.findIndex((l) => /^Implicits:\s*\d+/i.test(l.trim()));
   if (impIdx >= 0) {
     const match = lines[impIdx]!.match(/Implicits:\s*(\d+)/i);
@@ -254,13 +260,33 @@ export async function planAmuletAnoint(
   }
 
   const manaFlaskUnavailable = build ? hasCradleOfBlood || !hasManaFlask : false;
-  const isHelmetSecondAnoint = Boolean(ravenTouchedHelmet && !helmetAnoint && currentAnoint);
+  const requestedSlot = params.target_slot ?? "auto";
+  const isHelmetSecondAnoint =
+    requestedSlot === "Helmet"
+      ? Boolean(helmetItem)
+      : requestedSlot === "Amulet"
+        ? false
+        : Boolean(ravenTouchedHelmet && !helmetAnoint && currentAnoint);
   const targetSlot: "Amulet" | "Helmet" = isHelmetSecondAnoint ? "Helmet" : "Amulet";
   const anointMode: "amulet" | "helmet_second_anoint" = isHelmetSecondAnoint ? "helmet_second_anoint" : "amulet";
 
-  if (isHelmetSecondAnoint) {
+  if (requestedSlot === "Helmet" && !helmetItem) {
+    warnings.push("target_slot was set to Helmet, but no equipped Helmet was found in the build; falling back to Amulet.");
+  } else if (requestedSlot === "Helmet" && !ravenTouchedHelmet) {
+    warnings.push(
+      "target_slot is Helmet, but the equipped Helmet does not currently have a Raven-Touched Shard socketed (required in PoE2 1.0 to anoint a Helmet).",
+    );
+  } else if (isHelmetSecondAnoint && helmetAnoint) {
+    warnings.push(
+      `Evaluating replacement anoints for your Raven-Touched Helmet (replacing "${helmetAnoint}" while preserving Amulet anoint${currentAnoint ? ` "${currentAnoint}"` : ""}).`,
+    );
+  } else if (isHelmetSecondAnoint) {
     warnings.push(
       `Raven-Touched Helmet detected with no Helmet anoint yet while Amulet has "${currentAnoint}". Evaluating candidates as an additive 2nd Helmet anoint (preserving "${currentAnoint}" and excluding it from recommendations).`,
+    );
+  } else if (ravenTouchedHelmet && helmetAnoint && currentAnoint && requestedSlot === "auto") {
+    warnings.push(
+      `Raven-Touched Helmet already allocates "${helmetAnoint}" alongside Amulet "${currentAnoint}". Evaluating Amulet swaps by default; pass target_slot: "Helmet" to evaluate replacing the Helmet's "${helmetAnoint}" anoint instead.`,
     );
   } else if (ravenTouchedHelmet && !helmetAnoint && !currentAnoint) {
     warnings.push(

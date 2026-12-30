@@ -177,6 +177,7 @@ import {
   type TimelessSeedBatchParams,
 } from "../trade/url.js";
 import type { ModPoolSpec, ParsedPoe2Item } from "../types.js";
+import { detectRadiusJewel } from "../pob/jewelRadius.js";
 import {
   renderItemTooltipSvg,
   renderPassiveTreeClusterSvg,
@@ -184,6 +185,7 @@ import {
   type ItemRarity as SvgItemRarity,
   type ItemTooltipMod,
   type ItemTooltipOptions,
+  type PassiveTreeJewelSocketOption,
 } from "../visuals/renderSvg.js";
 import {
   buildElicitationHint,
@@ -1915,6 +1917,101 @@ function maybeWriteSvgFile(svg: string, outPathRaw: unknown, allowLocalFiles: bo
   }
 }
 
+function collectAllocatedNodeIdsFromBuild(parsed: ParsedPobBuild | null): number[] {
+  if (!parsed) return [];
+  return Array.from(
+    new Set([
+      ...parsed.passiveNodeIds,
+      ...(parsed.weaponSet1NodeIds ?? []),
+      ...(parsed.weaponSet2NodeIds ?? []),
+      ...(parsed.weaponSet3NodeIds ?? []),
+    ]),
+  );
+}
+
+function buildJewelSocketSvgOptions(
+  parsed: ParsedPobBuild | null,
+  focusSocketIds?: number[],
+  explicitRadii?: Map<number, number>,
+): PassiveTreeJewelSocketOption[] {
+  const byId = new Map<number, PassiveTreeJewelSocketOption>();
+  if (parsed?.jewels) {
+    for (const j of parsed.jewels) {
+      if (!Number.isInteger(j.nodeId) || j.nodeId <= 0) continue;
+      const radiusInfo = detectRadiusJewel(j);
+      byId.set(j.nodeId, {
+        id: j.nodeId,
+        label: j.name || j.base || `Socket #${j.nodeId}`,
+        ...(radiusInfo ? { radius: radiusInfo.radius_units } : {}),
+      });
+    }
+  }
+  if (focusSocketIds && focusSocketIds.length > 0) {
+    const focused: PassiveTreeJewelSocketOption[] = [];
+    for (const id of focusSocketIds) {
+      if (!Number.isInteger(id) || id <= 0) continue;
+      const existing = byId.get(id);
+      const overrideRadius = explicitRadii?.get(id);
+      focused.push({
+        id,
+        label: existing?.label ?? `Socket #${id}`,
+        ...(overrideRadius !== undefined
+          ? { radius: overrideRadius }
+          : existing?.radius !== undefined
+            ? { radius: existing.radius }
+            : {}),
+      });
+    }
+    return focused;
+  }
+  if (explicitRadii) {
+    for (const [id, radius] of explicitRadii.entries()) {
+      const existing = byId.get(id);
+      byId.set(id, {
+        id,
+        label: existing?.label ?? `Socket #${id}`,
+        radius,
+      });
+    }
+  }
+  return Array.from(byId.values());
+}
+
+function renderPassiveTreeSvgFields(params: {
+  title: string;
+  subtitle?: string;
+  className?: string;
+  ascendancy?: string;
+  allocatedIds: number[];
+  highlightPathIds?: number[];
+  jewelSockets?: PassiveTreeJewelSocketOption[];
+  svgMode?: unknown;
+  outPathRaw?: unknown;
+  allowLocalFiles: boolean;
+  dataPath?: string;
+}): SvgOutputFields {
+  const svgRaw =
+    params.svgMode === "overview"
+      ? renderPassiveTreeOverviewSvg({
+          title: params.title,
+          subtitle: params.subtitle,
+          className: params.className,
+          ascendancy: params.ascendancy,
+          allocatedIds: params.allocatedIds,
+          highlightPathIds: params.highlightPathIds,
+          dataPath: params.dataPath,
+        })
+      : renderPassiveTreeClusterSvg({
+          title: params.title,
+          subtitle: params.subtitle,
+          allocatedIds: params.allocatedIds,
+          highlightPathIds: params.highlightPathIds,
+          jewelSockets: params.jewelSockets,
+          dataPath: params.dataPath,
+        });
+  return maybeWriteSvgFile(svgRaw, params.outPathRaw, params.allowLocalFiles);
+}
+
 function buildItemTooltipSvgOptionsFromParsed(
   parsed: ParsedPoe2Item,
   coachMeta?: {
@@ -3359,14 +3456,47 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 ? args.radius
                 : undefined;
 
+            const wantsSvg = args.render_svg === true || (typeof args.svg_out_path === "string" && args.svg_out_path.trim().length > 0);
+
             if (socketArg !== "") {
               const radiusRes = inspectJewelSocketRadius({ socket: socketArg, radius: radiusArg });
+              let svgFields: SvgOutputFields | undefined;
+              if (wantsSvg) {
+                const parsedForSvg = rawCode ? parsePobBuild(await resolvePobInput(rawCode)) : null;
+                const targetSockets =
+                  radiusRes.socket.name === "all"
+                    ? (radiusRes.sockets ?? []).map((s) => s.socket.id)
+                    : [radiusRes.socket.id];
+                const radiiMap = new Map<number, number>(
+                  targetSockets.map((sid) => [sid, radiusRes.radius_units]),
+                );
+                const jewelSockets = buildJewelSocketSvgOptions(parsedForSvg, targetSockets, radiiMap);
+                const allocatedIds = parsedForSvg
+                  ? collectAllocatedNodeIdsFromBuild(parsedForSvg)
+                  : targetSockets;
+                svgFields = renderPassiveTreeSvgFields({
+                  title:
+                    radiusRes.socket.name === "all"
+                      ? `Jewel Sockets (${radiusRes.radius})`
+                      : `Jewel Socket #${radiusRes.socket.id} (${radiusRes.radius})`,
+                  subtitle: `${radiusRes.counts.notables} notables · ${radiusRes.counts.small} small passives in ${radiusRes.radius_units}u radius`,
+                  className: parsedForSvg?.className || undefined,
+                  ascendancy: parsedForSvg?.ascendancy || undefined,
+                  allocatedIds,
+                  jewelSockets,
+                  svgMode: args.svg_mode,
+                  outPathRaw: args.svg_out_path,
+                  allowLocalFiles,
+                  dataPath: opts.dataPath,
+                });
+              }
               return {
                 jsonrpc: "2.0",
                 id,
                 result: textResult(
                   {
                     ...radiusRes,
+                    ...(svgFields ?? {}),
                     summary:
                       radiusRes.socket.name === "all"
                         ? `Inspected ${radiusRes.sockets?.length ?? 0} jewel sockets (${radiusRes.radius}, ${radiusRes.radius_units} units): ${radiusRes.counts.keystones} keystones, ${radiusRes.counts.notables} notables, ${radiusRes.counts.small} small nodes in radius.`
@@ -3379,12 +3509,13 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
 
             if (targetsArg.length > 0) {
               let allocated: number[] | undefined;
+              let parsedForSteiner: ParsedPobBuild | null = null;
               let effectiveFrom = fromArg;
               if (rawCode) {
-                const parsed = parsePobBuild(await resolvePobInput(rawCode));
-                allocated = parsed.passiveNodeIds;
+                parsedForSteiner = parsePobBuild(await resolvePobInput(rawCode));
+                allocated = parsedForSteiner.passiveNodeIds;
                 if (!effectiveFrom) {
-                  effectiveFrom = parsed.className || (allocated[0] ? String(allocated[0]) : "");
+                  effectiveFrom = parsedForSteiner.className || (allocated[0] ? String(allocated[0]) : "");
                 }
               }
               if (!effectiveFrom) {
@@ -3397,12 +3528,29 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 targets: targetsArg,
                 allocated,
               });
+              const steinerPathIds = steinerRes.path.map((n) => n.id);
+              const svgFields = wantsSvg
+                ? renderPassiveTreeSvgFields({
+                    title: `Path to ${steinerRes.targets.map((t) => t.name).join(", ")}`,
+                    subtitle: `${steinerRes.point_count} added points (${steinerRes.total_nodes} total nodes)`,
+                    className: parsedForSteiner?.className || undefined,
+                    ascendancy: parsedForSteiner?.ascendancy || undefined,
+                    allocatedIds: parsedForSteiner ? collectAllocatedNodeIdsFromBuild(parsedForSteiner) : steinerPathIds,
+                    highlightPathIds: steinerPathIds,
+                    jewelSockets: buildJewelSocketSvgOptions(parsedForSteiner),
+                    svgMode: args.svg_mode,
+                    outPathRaw: args.svg_out_path,
+                    allowLocalFiles,
+                    dataPath: opts.dataPath,
+                  })
+                : undefined;
               return {
                 jsonrpc: "2.0",
                 id,
                 result: textResult(
                   {
                     ...steinerRes,
+                    ...(svgFields ?? {}),
                     summary: `Multi-target path from ${steinerRes.from.name} to ${steinerRes.targets.map((t) => t.name).join(", ")}: ${steinerRes.point_count} added passive points (${steinerRes.total_nodes} total nodes).`,
                   },
                   patch,
@@ -3417,12 +3565,30 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 allocated: parsed.passiveNodeIds,
                 to: target,
               });
+              const svgFields = wantsSvg
+                ? renderPassiveTreeSvgFields({
+                    title: `Branch to ${branchRes.to.name}`,
+                    subtitle: branchRes.already_allocated
+                      ? "Already allocated"
+                      : `${branchRes.added_points} passive points from ${branchRes.branch_from.name}`,
+                    className: parsed.className || undefined,
+                    ascendancy: parsed.ascendancy || undefined,
+                    allocatedIds: collectAllocatedNodeIdsFromBuild(parsed),
+                    highlightPathIds: branchRes.path.map((n) => n.id),
+                    jewelSockets: buildJewelSocketSvgOptions(parsed),
+                    svgMode: args.svg_mode,
+                    outPathRaw: args.svg_out_path,
+                    allowLocalFiles,
+                    dataPath: opts.dataPath,
+                  })
+                : undefined;
               return {
                 jsonrpc: "2.0",
                 id,
                 result: textResult(
                   {
                     ...branchRes,
+                    ...(svgFields ?? {}),
                     summary: branchRes.already_allocated
                       ? `${branchRes.to.name} (${branchRes.to.id}) is already allocated in this build.`
                       : `Branch from ${branchRes.branch_from.name} (${branchRes.branch_from.id}) to ${branchRes.to.name} (${branchRes.to.id}): ${branchRes.added_points} passive points.`,
@@ -3434,12 +3600,26 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
 
             if (!rawCode && fromArg && toArg) {
               const pathRes = findShortestPassivePath({ from: fromArg, to: toArg });
+              const shortPathIds = pathRes.path.map((n) => n.id);
+              const svgFields = wantsSvg
+                ? renderPassiveTreeSvgFields({
+                    title: `Path: ${pathRes.from.name} → ${pathRes.to.name}`,
+                    subtitle: `${pathRes.point_count} passive points (${pathRes.hop_count} hops)`,
+                    allocatedIds: shortPathIds,
+                    highlightPathIds: shortPathIds,
+                    svgMode: args.svg_mode,
+                    outPathRaw: args.svg_out_path,
+                    allowLocalFiles,
+                    dataPath: opts.dataPath,
+                  })
+                : undefined;
               return {
                 jsonrpc: "2.0",
                 id,
                 result: textResult(
                   {
                     ...pathRes,
+                    ...(svgFields ?? {}),
                     hops: pathRes.hop_count,
                     summary: `Shortest path from ${pathRes.from.name} to ${pathRes.to.name}: ${pathRes.point_count} passive points (${pathRes.hop_count} hops).`,
                   },
@@ -3453,13 +3633,32 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               );
             }
             const resolved = await resolvePobInput(rawCode);
-            const analysis = analyzePobTree(parsePobBuild(resolved));
+            const parsedTreeBuild = parsePobBuild(resolved);
+            const analysis = analyzePobTree(parsedTreeBuild);
             const specComparison = args.compare_specs === true ? compareTreeSpecs(resolved, { dataPath: opts.dataPath }) : undefined;
+            const svgFields = wantsSvg
+              ? renderPassiveTreeSvgFields({
+                  title: `${parsedTreeBuild.ascendancy || parsedTreeBuild.className || "Build"} Passive Tree`,
+                  subtitle: `${analysis.regular_points_spent} passives · ${analysis.jewel_sockets.length} jewel sockets`,
+                  className: parsedTreeBuild.className || undefined,
+                  ascendancy: parsedTreeBuild.ascendancy || undefined,
+                  allocatedIds: collectAllocatedNodeIdsFromBuild(parsedTreeBuild),
+                  jewelSockets: buildJewelSocketSvgOptions(parsedTreeBuild),
+                  svgMode: args.svg_mode ?? "overview",
+                  outPathRaw: args.svg_out_path,
+                  allowLocalFiles,
+                  dataPath: opts.dataPath,
+                })
+              : undefined;
             return {
               jsonrpc: "2.0",
               id,
               result: textResult(
-                specComparison ? { ...analysis, spec_comparison: specComparison } : analysis,
+                {
+                  ...analysis,
+                  ...(specComparison ? { spec_comparison: specComparison } : {}),
+                  ...(svgFields ?? {}),
+                },
                 patch,
               ),
             };
@@ -4167,7 +4366,41 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               code_or_xml: rawInput,
               league: typeof args.league === "string" ? args.league : defaultLeague,
             });
-            return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+            const wantsSvg = args.render_svg === true || (typeof args.svg_out_path === "string" && args.svg_out_path.trim().length > 0);
+            let svgFields: SvgOutputFields | undefined;
+            if (wantsSvg && rawInput) {
+              const parsedBuild = parsePobBuild(rawInput);
+              const focusIds =
+                typeof args.target_node_id === "number" && Number.isInteger(args.target_node_id) && args.target_node_id > 0
+                  ? [args.target_node_id]
+                  : undefined;
+              const jewelSockets = buildJewelSocketSvgOptions(parsedBuild, focusIds);
+              const buildLabel = parsedBuild.ascendancy || parsedBuild.className || "Build";
+              svgFields = renderPassiveTreeSvgFields({
+                title: focusIds
+                  ? `${buildLabel} — Jewel Socket #${focusIds[0]}`
+                  : `${buildLabel} — Jewel Sockets`,
+                subtitle: jewelSockets.length > 0
+                  ? jewelSockets.map((js) => js.label || `#${js.id}`).slice(0, 4).join(" · ")
+                  : "Passive tree jewel sockets",
+                className: parsedBuild.className || undefined,
+                ascendancy: parsedBuild.ascendancy || undefined,
+                allocatedIds: collectAllocatedNodeIdsFromBuild(parsedBuild),
+                jewelSockets,
+                svgMode: args.svg_mode ?? (focusIds ? "cluster" : "overview"),
+                outPathRaw: args.svg_out_path,
+                allowLocalFiles,
+                dataPath: opts.dataPath,
+              });
+            }
+            const visualHint =
+              !wantsSvg && rawInput
+                ? {
+                    visual_hint:
+                      "Pass render_svg: true (and svg_out_path) to render a passive tree diagram showing exact jewel socket positions and radius rings.",
+                  }
+                : {};
+            return { jsonrpc: "2.0", id, result: textResult({ ...out, ...visualHint, ...(svgFields ?? {}) }, patch) };
           }
           case "poe2_trade_upgrade": {
             const rawInput = String(args.code_or_xml ?? args.code_or_url ?? args.pob_code ?? args.pob_file ?? "");

@@ -179,6 +179,15 @@ export interface PobAuditResult {
     }>;
     empty_jewel_sockets: number;
     unknown_node_count: number;
+    visual_hint?: string;
+  };
+  sustain_summary?: {
+    life_cost_per_sec?: number;
+    life_leech_rate?: number;
+    life_regen_rate?: number;
+    mana_cost_per_sec?: number;
+    mana_regen_rate?: number;
+    mana_leech_rate?: number;
   };
   inflation_flags: Array<{ flag: string; severity: "high" | "medium"; reason: string; dps_discount_pct: number | null }>;
   sheet_dps_unreliable?: boolean;
@@ -2236,6 +2245,12 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     }),
     empty_jewel_sockets: tree.empty_jewel_sockets,
     unknown_node_count: tree.unknown_node_ids.length,
+    ...(tree.jewel_sockets.length > 0
+      ? {
+          visual_hint:
+            "Pass render_svg: true (and svg_out_path) to poe2_jewel_recommend or poe2_pob_tree to render a passive tree diagram highlighting jewel sockets and radius rings.",
+        }
+      : {}),
   };
 
   // Bottleneck detection
@@ -3140,6 +3155,21 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
   const item_rarity = computeBuildItemRarity(build);
   const mechanic_facts = extractEquippedMechanicFacts(build, tree);
 
+  const manaCostPerSecSummary = pickStat(s, "ManaPerSecondCost");
+  const manaRegenSummary = Math.max(0, pickStat(s, "ManaRegenRecovery"));
+  const manaLeechSummary = Math.max(0, pickStat(s, "ManaLeechGainRate"));
+  const sustain_summary: PobAuditResult["sustain_summary"] =
+    lifeCostPerSec > 0 || lifeLeechRate > 0 || lifeRegenRate > 0 || manaCostPerSecSummary > 0 || manaRegenSummary > 0 || manaLeechSummary > 0
+      ? {
+          ...(lifeCostPerSec > 0 ? { life_cost_per_sec: Math.round(lifeCostPerSec * 10) / 10 } : {}),
+          ...(lifeLeechRate > 0 ? { life_leech_rate: Math.round(lifeLeechRate * 10) / 10 } : {}),
+          ...(lifeRegenRate > 0 ? { life_regen_rate: Math.round(lifeRegenRate * 10) / 10 } : {}),
+          ...(manaCostPerSecSummary > 0 ? { mana_cost_per_sec: Math.round(manaCostPerSecSummary * 10) / 10 } : {}),
+          ...(manaRegenSummary > 0 ? { mana_regen_rate: Math.round(manaRegenSummary * 10) / 10 } : {}),
+          ...(manaLeechSummary > 0 ? { mana_leech_rate: Math.round(manaLeechSummary * 10) / 10 } : {}),
+        }
+      : undefined;
+
   return {
     build: {
       className: build.className,
@@ -3216,6 +3246,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     skill_slot_summary,
     jewel_summary,
     tree_summary,
+    ...(sustain_summary ? { sustain_summary } : {}),
     inflation_flags,
     ...(sheet_dps_unreliable ? { sheet_dps_unreliable: true } : {}),
     ...(unmodeled_combo_factors.length > 0 ? { unmodeled_combo_factors } : {}),

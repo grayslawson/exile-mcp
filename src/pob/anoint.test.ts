@@ -325,5 +325,34 @@ describe("Cradle of Blood / missing Mana Flask filtering and Raven-Touched Helme
     expect(res.build?.helmet_anoint).toBe("Fortified Flask");
     expect(res.recommendations.map((r) => r.name)).not.toContain("Honed Blade");
     expect(res.recommendations.map((r) => r.name)).not.toContain("Fortified Flask");
+    expect(res.warnings.join(" ")).toMatch(/target_slot: "Helmet"/i);
+  });
+
+  it("supports explicit target_slot: 'Helmet' to evaluate replacing an existing Raven-Touched Helmet anoint", async () => {
+    const xml = makeBuildXml({
+      amuletAnoint: "Honed Blade",
+      helmetRavenTouched: true,
+      helmetAnoint: "Fortified Flask",
+      flask1: "Rarity: MAGIC\nUltimate Mana Flask\nImplicits: 0",
+    });
+    const res = await planAmuletAnoint(
+      {
+        code_or_xml: xml,
+        target_slot: "Helmet",
+        execute: false,
+        emotion_prices_override: cheapFortifiedPrices,
+        budget_ex: 1,
+        limit: 25,
+      },
+      NO_POB_ENV,
+    );
+    expect(res.anoint_mode).toBe("helmet_second_anoint");
+    expect(res.target_slot).toBe("Helmet");
+    expect(res.recommendations.map((r) => r.name)).not.toContain("Honed Blade");
+    expect(res.recommendations.map((r) => r.name)).not.toContain("Fortified Flask");
+    expect(res.warnings.join(" ")).toMatch(/replacing "Fortified Flask"/i);
+    if (res.recommendations.length > 0) {
+      expect(res.recommendations[0]!.trade_url).toContain("armour.helmet");
+    }
   });
 });

@@ -2543,6 +2543,45 @@ describe("poe2_whatif export_code & save_as MCP security and telemetry invariant
     expect(typeof overviewSc.svg).toBe("string");
     expect(String(overviewSc.svg)).toContain("<svg");
     expect(String(overviewSc.svg)).toContain("WITCH / SORCERESS");
+
+    // poe2_pob_tree socket radius SVG rendering
+    const treeSocketRes = await handle({
+      jsonrpc: "2.0",
+      id: "svg-tree-socket",
+      method: "tools/call",
+      params: { name: "poe2_pob_tree", arguments: { socket: "20785", radius: "large", render_svg: true } },
+    });
+    const treeSocketSc = (treeSocketRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(typeof treeSocketSc.svg).toBe("string");
+    expect(String(treeSocketSc.svg)).toContain("<svg");
+    expect(String(treeSocketSc.svg)).toContain("</svg>");
+
+    // poe2_jewel_recommend renders passive tree SVG with jewel socket highlight and exposes visual_hint when omitted
+    const jewelHintRes = await handle({
+      jsonrpc: "2.0",
+      id: "jewel-visual-hint",
+      method: "tools/call",
+      params: { name: "poe2_jewel_recommend", arguments: { code_or_xml: minimalPobXml, execute: false, live_prices: false } },
+    });
+    const jewelHintSc = (jewelHintRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(typeof jewelHintSc.visual_hint).toBe("string");
+    expect(String(jewelHintSc.visual_hint)).toContain("render_svg: true");
+    expect(jewelHintSc.svg).toBeUndefined();
+
+    const jewelSvgRes = await handle({
+      jsonrpc: "2.0",
+      id: "svg-jewel-recommend",
+      method: "tools/call",
+      params: {
+        name: "poe2_jewel_recommend",
+        arguments: { code_or_xml: minimalPobXml, target_node_id: 20785, render_svg: true, execute: false, live_prices: false },
+      },
+    });
+    const jewelSvgSc = (jewelSvgRes?.result as { structuredContent: Record<string, unknown> }).structuredContent;
+    expect(typeof jewelSvgSc.svg).toBe("string");
+    expect(String(jewelSvgSc.svg)).toContain("<svg");
+    expect(String(jewelSvgSc.svg)).toContain("</svg>");
+    expect(jewelSvgSc.visual_hint).toBeUndefined();
   });
 
   it("wires include_sources on poe2_parse_item", async () => {
