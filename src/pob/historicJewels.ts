@@ -38,8 +38,9 @@ function iniFunc2(x: number): number {
 }
 
 /**
- * Pure-TypeScript TinyMT32 PRNG (Saito & Matsumoto reference spec)
- * defaulted to PoE 2 Historic Jewel parameters.
+ * Pure-TypeScript TinyMT32 PRNG using GGG's PoE 2 variant of `nextState`
+ * (left-shift applied to `s3`, right-shift applied to `(s0 & mask) ^ s1 ^ s2`)
+ * and PoE 2 Historic Jewel parameters (`MAT1`/`MAT2`/`TMAT`).
  */
 export class TinyMT32 {
   private readonly status: Uint32Array;
@@ -129,18 +130,16 @@ export class TinyMT32 {
 
   private nextState(): void {
     const st = this.status;
-    let y = st[3]! >>> 0;
-    let x = ((st[0]! & TINYMT32_MASK) ^ st[1]! ^ st[2]!) >>> 0;
-    x = (x ^ (x << TINYMT32_SH0)) >>> 0;
-    y = (y ^ ((y >>> TINYMT32_SH0) ^ x)) >>> 0;
+    // GGG's PoE 2 TinyMT32 variant swaps the roles of x and y relative to the
+    // Saito & Matsumoto reference spec: left-shift s3, right-shift the xor of s0..s2.
+    const a = (st[3]! ^ (st[3]! << TINYMT32_SH0)) >>> 0;
+    let b = ((st[0]! & TINYMT32_MASK) ^ st[1]! ^ st[2]!) >>> 0;
+    b = (b ^ (b >>> TINYMT32_SH0) ^ a) >>> 0;
+    const odd = (b & 1) !== 0;
     st[0] = st[1]!;
-    st[1] = st[2]!;
-    st[2] = (x ^ (y << TINYMT32_SH1)) >>> 0;
-    st[3] = y;
-    if ((y & 1) !== 0) {
-      st[1] = (st[1]! ^ this.mat1) >>> 0;
-      st[2] = (st[2]! ^ this.mat2) >>> 0;
-    }
+    st[1] = (st[2]! ^ (odd ? this.mat1 : 0)) >>> 0;
+    st[2] = (a ^ (b << TINYMT32_SH1) ^ (odd ? this.mat2 : 0)) >>> 0;
+    st[3] = b;
   }
 
   private temper(): number {
@@ -267,9 +266,9 @@ export const HISTORIC_JEWELS: Readonly<Record<HistoricJewelId, HistoricJewelSpec
         name: "Vorana",
         option_id: 21,
         trade2_stat_id: "explicit.stat_3418580811|21",
-        keystone: "Circular Teachings",
+        keystone: "Black Scythe Training",
         keystone_verified: true,
-        keystone_description: "Gain no inherent bonus from Dexterity\n1% increased Armour per 2 Dexterity",
+        keystone_description: "Gain no inherent bonus from Strength\n1% increased Energy Shield per 2 Strength",
         line_template: "Remembrancing # songworthy deeds by the line of Vorana",
       },
       medved: {
@@ -277,9 +276,9 @@ export const HISTORIC_JEWELS: Readonly<Record<HistoricJewelId, HistoricJewelSpec
         name: "Medved",
         option_id: 22,
         trade2_stat_id: "explicit.stat_3418580811|22",
-        keystone: "Knightly Tenets",
+        keystone: "Circular Teachings",
         keystone_verified: true,
-        keystone_description: "Gain no inherent bonus from Intelligence\n1% increased Evasion Rating per 2 Intelligence",
+        keystone_description: "Gain no inherent bonus from Dexterity\n1% increased Armour per 2 Dexterity",
         line_template: "Remembrancing # songworthy deeds by the line of Medved",
       },
       olroth: {
@@ -287,9 +286,9 @@ export const HISTORIC_JEWELS: Readonly<Record<HistoricJewelId, HistoricJewelSpec
         name: "Olroth",
         option_id: 23,
         trade2_stat_id: "explicit.stat_3418580811|23",
-        keystone: "Black Scythe Training",
+        keystone: "Knightly Tenets",
         keystone_verified: true,
-        keystone_description: "Gain no inherent bonus from Strength\n1% increased Energy Shield per 2 Strength",
+        keystone_description: "Gain no inherent bonus from Intelligence\n1% increased Evasion Rating per 2 Intelligence",
         line_template: "Remembrancing # songworthy deeds by the line of Olroth",
       },
     },
@@ -315,10 +314,10 @@ export const HISTORIC_JEWELS: Readonly<Record<HistoricJewelId, HistoricJewelSpec
         name: "Amanamu",
         option_id: 24,
         trade2_stat_id: "explicit.stat_3418580811|24",
-        keystone: null,
-        keystone_verified: false,
-        keystone_note:
-          "Exact Abyssal tribute keystone name for Amanamu is not present in bundled data/gamedb-1.0.json.gz or data/tree-1.0.json.gz; verify in-game.",
+        keystone: "Sacrifice of Flesh",
+        keystone_verified: true,
+        keystone_description:
+          "When taking damage from Hits, 20% of Life Loss is prevented, then 150% of Life Loss prevented this way is Lost over 4 seconds",
         line_template: "Glorifying the defilement of # souls in tribute to Amanamu",
       },
       kulemak: {
@@ -326,10 +325,10 @@ export const HISTORIC_JEWELS: Readonly<Record<HistoricJewelId, HistoricJewelSpec
         name: "Kulemak",
         option_id: 25,
         trade2_stat_id: "explicit.stat_3418580811|25",
-        keystone: null,
-        keystone_verified: false,
-        keystone_note:
-          "Exact Abyssal tribute keystone name for Kulemak is not present in bundled data/gamedb-1.0.json.gz or data/tree-1.0.json.gz; verify in-game.",
+        keystone: "Sacrifice of Loyalty",
+        keystone_verified: true,
+        keystone_description:
+          "You deal 1% more Damage per 2 total Power of your Undead Minions\nUndead Minions have 25% less maximum Life",
         line_template: "Glorifying the defilement of # souls in tribute to Kulemak",
       },
       kurgal: {
@@ -337,10 +336,10 @@ export const HISTORIC_JEWELS: Readonly<Record<HistoricJewelId, HistoricJewelSpec
         name: "Kurgal",
         option_id: 26,
         trade2_stat_id: "explicit.stat_3418580811|26",
-        keystone: null,
-        keystone_verified: false,
-        keystone_note:
-          "Exact Abyssal tribute keystone name for Kurgal is not present in bundled data/gamedb-1.0.json.gz or data/tree-1.0.json.gz; verify in-game.",
+        keystone: "Sacrifice of Mind",
+        keystone_verified: true,
+        keystone_description:
+          "Mana Recovery from Regeneration Overflows maximum Mana\n50% less Mana Regeneration Rate",
         line_template: "Glorifying the defilement of # souls in tribute to Kurgal",
       },
       tecrod: {
@@ -348,10 +347,10 @@ export const HISTORIC_JEWELS: Readonly<Record<HistoricJewelId, HistoricJewelSpec
         name: "Tecrod",
         option_id: 27,
         trade2_stat_id: "explicit.stat_3418580811|27",
-        keystone: null,
-        keystone_verified: false,
-        keystone_note:
-          "Exact Abyssal tribute keystone name for Tecrod is not present in bundled data/gamedb-1.0.json.gz or data/tree-1.0.json.gz; verify in-game.",
+        keystone: "Sacrifice of Blood",
+        keystone_verified: true,
+        keystone_description:
+          "Regenerate 1 Life per second per 16 Life spent in the past 4 seconds\n20% more Life Cost of Skills",
         line_template: "Glorifying the defilement of # souls in tribute to Tecrod",
       },
       ulaman: {
@@ -359,10 +358,10 @@ export const HISTORIC_JEWELS: Readonly<Record<HistoricJewelId, HistoricJewelSpec
         name: "Ulaman",
         option_id: 28,
         trade2_stat_id: "explicit.stat_3418580811|28",
-        keystone: null,
-        keystone_verified: false,
-        keystone_note:
-          "Exact Abyssal tribute keystone name for Ulaman is not present in bundled data/gamedb-1.0.json.gz or data/tree-1.0.json.gz; verify in-game.",
+        keystone: "Sacrifice of Sight",
+        keystone_verified: true,
+        keystone_description:
+          "Projectiles do one of the following at random:\nFork an additional time\nChain an additional time\nChain from Terrain an additional time\nCannot collide with targets",
         line_template: "Glorifying the defilement of # souls in tribute to Ulaman",
       },
     },

@@ -36,19 +36,50 @@ afterEach(() => {
 });
 
 describe("exile-mcp upgrade & hot data updates", () => {
-  it("compares semver strings accurately including prereleases", () => {
+  it("compares semver strings accurately including prereleases, build metadata, v-prefixes, and invalid inputs", () => {
     expect(compareSemver("0.2.0", "0.2.1")).toBe(-1);
     expect(compareSemver("0.2.0", "v0.2.0")).toBe(0);
+    expect(compareSemver("V0.2.0", " 0.2.0 ")).toBe(0);
     expect(compareSemver("1.0.0", "0.9.9")).toBe(1);
     expect(compareSemver("0.2.0", "1.0.0-rc.1")).toBe(-1);
     expect(compareSemver("0.4.0-alpha.1", "0.4.0-alpha.2")).toBe(-1);
+    expect(compareSemver("0.4.0-alpha.2", "0.4.0-alpha.10")).toBe(-1);
     expect(compareSemver("0.4.0-alpha.2", "0.4.0")).toBe(-1);
+
+    // Channel prerelease ordering (SemVer 2.0.0 ASCII precedence: alpha < beta < nightly < rc < release)
+    expect(compareSemver("1.1.0-alpha.4", "1.1.0-nightly.1")).toBe(-1);
+    expect(compareSemver("1.1.0-nightly.1", "1.1.0")).toBe(-1);
+    expect(compareSemver("1.1.0-alpha.4", "1.1.0-beta.1")).toBe(-1);
+    expect(compareSemver("1.1.0-beta.1", "1.1.0-nightly.1")).toBe(-1);
+    expect(compareSemver("1.1.0-nightly.1", "1.1.0-rc.1")).toBe(-1);
+    expect(compareSemver("1.1.0-rc.1", "1.1.0")).toBe(-1);
+    expect(compareSemver("1.1.0-nightly.20261228", "1.1.0-nightly.20261229")).toBe(-1);
+
+    // Build metadata is ignored for precedence
+    expect(compareSemver("1.0.0+build.1", "1.0.0+build.2")).toBe(0);
+    expect(compareSemver("1.0.0+build.1", "1.0.0")).toBe(0);
+    expect(compareSemver("v1.0.0-alpha.1+build.2", "1.0.0-alpha.1+build.1")).toBe(0);
+    expect(compareSemver("1.0.0-alpha.1+build.99", "1.0.0-alpha.2+build.1")).toBe(-1);
+
+    // Invalid versions never throw and sort below valid versions (so corrupt "latest" never triggers an upgrade)
+    expect(compareSemver("not-a-version", "1.0.0")).toBe(-1);
+    expect(compareSemver("1.0.0", "not-a-version")).toBe(1);
+    expect(compareSemver("garbage", "also-garbage")).toBe(0);
+    expect(compareSemver("vv1.0.0", "1.0.0")).toBe(-1);
   });
 
   it("reads EXILE_MCP_LATEST offline and builds a one-line upgrade notice without any network call", () => {
     expect(EXILE_MCP_LATEST_ENV).toBe("EXILE_MCP_LATEST");
     expect(normalizeVersionTag("v0.2.0-alpha.12")).toBe("0.2.0-alpha.12");
+    expect(normalizeVersionTag("V0.2.0-nightly.20261228")).toBe("0.2.0-nightly.20261228");
     expect(normalizeVersionTag(" 1.0.0 ")).toBe("1.0.0");
+    expect(normalizeVersionTag("v1.0.0+build.123")).toBe("1.0.0");
+    expect(normalizeVersionTag("v1.1.0-alpha.4+sha.abc")).toBe("1.1.0-alpha.4");
+    expect(normalizeVersionTag("vv1.0.0")).toBeNull();
+    expect(normalizeVersionTag("01.2.3")).toBeNull();
+    expect(normalizeVersionTag("1.0.0-alpha..1")).toBeNull();
+    expect(normalizeVersionTag("1.0.0-")).toBeNull();
+    expect(normalizeVersionTag("1.2")).toBeNull();
     expect(normalizeVersionTag("../../etc/passwd")).toBeNull();
     expect(normalizeVersionTag("latest")).toBeNull();
     expect(normalizeVersionTag(undefined)).toBeNull();

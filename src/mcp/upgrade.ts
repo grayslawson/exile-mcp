@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { compare as semverCompare, parse as semverParse, type SemVer } from "semver";
 import { writeFileAtomicSync } from "../fs/atomicWrite.js";
 import { clearBundledBuildsCache } from "../data/builds.js";
 import { diffModPoolPacks, validateModPoolPack, type ModPoolDiffSummary, type ModPoolValidationResult } from "../data/poolDiff.js";
@@ -125,48 +126,26 @@ export function parseSha256Sums(content: string, filename = "mod-pools-1.0.json.
   return null;
 }
 
+function parseVersion(raw: string): SemVer | null {
+  const clean = raw.trim().replace(/^v(?=\d)/i, "");
+  if (!clean) return null;
+  return semverParse(clean);
+}
+
 /**
- * Compares two semver strings (`major.minor.patch[-prerelease]`, ignoring leading `v`).
- * Prereleases sort below their final release (`0.4.0-alpha.1 < 0.4.0-alpha.2 < 0.4.0`).
+ * Compares two semver strings (`major.minor.patch[-prerelease][+build]`, ignoring leading `v`).
+ * Prereleases sort below their final release (`1.1.0-alpha.4 < 1.1.0-nightly.1 < 1.1.0`),
+ * build metadata is ignored per SemVer 2.0.0, and invalid strings sort below valid versions
+ * without throwing.
  * Returns `-1` if `a < b`, `0` if equal, `1` if `a > b`.
  */
 export function compareSemver(a: string, b: string): -1 | 0 | 1 {
-  const splitVer = (v: string) => {
-    const clean = v.trim().replace(/^v/i, "");
-    const dash = clean.indexOf("-");
-    const coreStr = dash >= 0 ? clean.slice(0, dash) : clean;
-    const preStr = dash >= 0 ? clean.slice(dash + 1) : "";
-    const core = coreStr.split(".").map((n) => Number.parseInt(n, 10) || 0);
-    const pre = preStr ? preStr.split(".") : [];
-    return { core, pre };
-  };
-  const pa = splitVer(a);
-  const pb = splitVer(b);
-  for (let i = 0; i < 3; i++) {
-    const da = pa.core[i] ?? 0;
-    const db = pb.core[i] ?? 0;
-    if (da < db) return -1;
-    if (da > db) return 1;
-  }
-  if (pa.pre.length === 0 && pb.pre.length === 0) return 0;
-  if (pa.pre.length === 0) return 1;
-  if (pb.pre.length === 0) return -1;
-  const maxLen = Math.max(pa.pre.length, pb.pre.length);
-  for (let i = 0; i < maxLen; i++) {
-    const xa = pa.pre[i];
-    const xb = pb.pre[i];
-    if (xa === undefined) return -1;
-    if (xb === undefined) return 1;
-    const na = /^\d+$/.test(xa) ? Number(xa) : null;
-    const nb = /^\d+$/.test(xb) ? Number(xb) : null;
-    if (na !== null && nb !== null) {
-      if (na < nb) return -1;
-      if (na > nb) return 1;
-    } else if (xa !== xb) {
-      return xa < xb ? -1 : 1;
-    }
-  }
-  return 0;
+  const pa = parseVersion(a);
+  const pb = parseVersion(b);
+  if (!pa && !pb) return 0;
+  if (!pa) return -1;
+  if (!pb) return 1;
+  return semverCompare(pa, pb);
 }
 
 function isSafeDownloadUrl(rawUrl: string): boolean {
@@ -239,12 +218,10 @@ export interface UpdateAvailableNotice {
   message: string;
 }
 
-/** Normalizes a version tag (`v0.2.0-alpha.12` → `0.2.0-alpha.12`); returns null if it is not semver-shaped. */
+/** Normalizes a version tag (`v0.2.0-alpha.12` → `0.2.0-alpha.12`); returns null if it is not valid semver. */
 export function normalizeVersionTag(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const clean = raw.trim().replace(/^v/i, "");
-  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?$/.test(clean)) return null;
-  return clean;
+  return parseVersion(raw)?.version ?? null;
 }
 
 /**

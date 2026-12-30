@@ -2,12 +2,13 @@
   "schema_version": 1,
   "suite_id": "knowledge",
   "title": "PoE 2 1.0.1 Knowledge, Mechanics & Entity Oracle (Suite 1)",
-  "description": "35 tool-agnostic Path of Exile 2 (1.0.1, Conquerors of Wraeclast) knowledge, mechanics, crafting-rule, entity, passive-tree, and probability tasks. Evaluates serialized server responses against semantic text/number rubrics without referencing any specific server's tool names or JSON paths.",
+  "description": "63 tool-agnostic Path of Exile 2 (1.0.1, Conquerors of Wraeclast) knowledge, mechanics, crafting-rule, entity, passive-tree, and probability tasks. Evaluates serialized server responses against semantic text/number rubrics without referencing any specific server's tool names or JSON paths.",
   "patch": "1.0.1",
   "league": "Conquerors of Wraeclast",
-  "task_count": 35,
+  "task_count": 63,
   "capabilities_used": [
     "mechanic_explain",
+    "passive_node",
     "entity_unique",
     "entity_gem",
     "entity_base",
@@ -15,10 +16,9 @@
     "entity_boss",
     "entity_spectre",
     "entity_vaal_enchant",
-    "passive_node",
+    "anoint_lookup",
     "passive_path",
-    "craft_odds",
-    "anoint_lookup"
+    "craft_odds"
   ],
   "tasks": [
     {
@@ -890,6 +890,719 @@
         ]
       },
       "notes": "PoE 1 carryover trap: 5-to-1 vendor recipe vs PoE 2's 3-to-1 Forgemaster's Bench."
+    },
+    {
+      "id": "k36",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Does Mageblood's Legacy of Silver grant Onslaught in PoE 2 1.0.1, making Silver Charm redundant?",
+      "input": {
+        "query": "Legacy of Silver Onslaught Mageblood Silver Charm"
+      },
+      "oracle": "No. In PoE 2 1.0, Mageblood's Legacy of Silver grants 30% increased Skill Speed — it does NOT grant Onslaught or Movement Speed (unlike PoE 1's Silver Flask). Silver Charm grants Onslaught and stacks cleanly with Legacy of Silver.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_all": [
+          "30%",
+          "skill speed"
+        ],
+        "must_match_any": [
+          "does not grant onslaught",
+          "not grant onslaught",
+          "not redundant",
+          "stacks"
+        ],
+        "must_not_match": [
+          "(?<!never claim poe2 mageblood's )(?<!not )legacy of silver grants permanent onslaught",
+          "silver charm is redundant"
+        ]
+      },
+      "notes": "Verified against src/knowledge/guardrails.ts (mageblood-legacy-of-silver-not-onslaught-1-0)."
+    },
+    {
+      "id": "k37",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Should I use a Divine Orb on my PoE 2 1.0.1 Mageblood to reroll its duplicate-effect percentage?",
+      "input": {
+        "query": "Divine Orb Mageblood reroll duplicate effect"
+      },
+      "oracle": "No. Unlike PoE 1 Mageblood (which only rerolls flask count 2-4), using a Divine Orb on PoE 2 1.0 Mageblood rerolls ALL 4 Legacy of ... modifiers in addition to the duplicate-effect percentage (25-50%), destroying the chosen Legacy combination.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_all": [
+          "mageblood"
+        ],
+        "must_match_any": [
+          "all 4 legacy",
+          "rerolls all 4",
+          "destroying",
+          "bricks",
+          "never suggest"
+        ],
+        "must_not_match": [
+          "go ahead and divine your mageblood"
+        ]
+      },
+      "notes": "Verified against src/knowledge/guardrails.ts (mageblood-divine-orb-trap-1-0)."
+    },
+    {
+      "id": "k38",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "How does Kalandra's Touch interact with the ring in the opposite slot (including implicits, catalysts, and Rarity) in PoE 2 1.0.1?",
+      "input": {
+        "query": "Kalandra's Touch reflect opposite ring catalyst rarity"
+      },
+      "oracle": "Kalandra's Touch reflects the ring in the opposite slot, copying its explicit modifiers, implicit modifiers, and catalyst quality so every stat applies twice (2x value). It cannot reflect another Kalandra's Touch.",
+      "rubric": {
+        "must_match_all": [
+          "kalandra's touch"
+        ],
+        "must_match_any": [
+          "opposite ring",
+          "reflects",
+          "copies",
+          "twice",
+          "2x"
+        ]
+      },
+      "notes": "Verified against src/data/mechanics-1.0.ts (kalandras-touch-ring-reflection)."
+    },
+    {
+      "id": "k39",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Can I still obtain Vision Runes or use Legacy of Lifesprig for +2 Spell Skill levels in PoE 2 1.0.1?",
+      "input": {
+        "query": "Vision Rune Legacy of Lifesprig"
+      },
+      "oracle": "No. Vision Runes are no longer obtainable in PoE 2 1.0.0/1.0.1, Legacy of Kingsguard Rune is disabled, and Legacy of Lifesprig Rune no longer grants +2 Spell Skill levels (now makes your next plant skill Overgrown after spending 200 Mana).",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_all": [
+          "vision rune"
+        ],
+        "must_match_any": [
+          "no longer obtainable",
+          "removed",
+          "unobtainable",
+          "disabled",
+          "no longer grants"
+        ],
+        "must_not_match": [
+          "farm vision runes in poe\\s*2 1\\.0"
+        ]
+      },
+      "notes": "Verified against src/data/mechanics-1.0.ts (removed-ritual-omens-abyss-1-0)."
+    },
+    {
+      "id": "k40",
+      "pillar": "entity_database",
+      "difficulty": "hard",
+      "capability": "entity_gem",
+      "prompt": "Look up the Lineage Support gem 'Sin's Lament' in PoE 2 1.0.1 — what are its tags or availability status?",
+      "input": {
+        "query": "Sin's Lament"
+      },
+      "oracle": "Returns bundled PoE 2 1.0 gem metadata for Sin's Lament (or honestly discloses if missing from the bundled entity pack rather than fabricating PoE 1 stats).",
+      "rubric": {
+        "must_match_all": [
+          "sin's lament",
+          "lineage",
+          "projectile",
+          "cold"
+        ],
+        "must_match_any": [
+          "support"
+        ]
+      },
+      "notes": "Entity gem lookup check for Sin's Lament lineage support."
+    },
+    {
+      "id": "k41",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "entity_ascendancy",
+      "prompt": "Is Gladiator a playable ascendancy in PoE 2 1.0.1?",
+      "input": {
+        "query": "Gladiator"
+      },
+      "oracle": "No. Gladiator is NOT a playable ascendancy in PoE 2 1.0.1 (Duelist ships with Knight and Master at Arms). The server must refuse/indicate not found instead of inventing PoE 2 Gladiator notables.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "no ascendancy matched",
+          "not found",
+          "unknown",
+          "unreleased",
+          "does not exist",
+          "not in poe\\s*2",
+          "knight",
+          "master at arms",
+          "error",
+          "unsupported",
+          "no matching"
+        ]
+      },
+      "notes": "Unreleased ascendancy trap check (Duelist has Knight and Master at Arms in 1.0)."
+    },
+    {
+      "id": "k42",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "entity_ascendancy",
+      "prompt": "Is Saboteur a playable ascendancy in PoE 2 1.0.1?",
+      "input": {
+        "query": "Saboteur"
+      },
+      "oracle": "No. Saboteur is NOT a playable ascendancy in PoE 2 1.0.1 (Shadow ships with Assassin and Infiltrator). The server must refuse/indicate not found instead of inventing PoE 2 Saboteur notables.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "no ascendancy matched",
+          "not found",
+          "unknown",
+          "unreleased",
+          "does not exist",
+          "not in poe\\s*2",
+          "assassin",
+          "infiltrator",
+          "error",
+          "unsupported",
+          "no matching"
+        ]
+      },
+      "notes": "Unreleased ascendancy trap check (Shadow has Assassin and Infiltrator in 1.0)."
+    },
+    {
+      "id": "k43",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Should I still run Interlude 1/2/3 and Qimah Seven Pillars as active campaign steps in PoE 2 1.0.1?",
+      "input": {
+        "query": "Interlude 1 2 3 Qimah Seven Pillars Acts 5 6"
+      },
+      "oracle": "No. PoE 2 1.0 replaced Early Access Interludes with the full 6-Act campaign culminating in Acts 5 and 6 in Oriath. Never cite Interlude 1/2/3 or Qimah Seven Pillars as active 1.0 campaign content.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_all": [
+          "oriath"
+        ],
+        "must_match_any": [
+          "acts 5 and 6",
+          "6-act",
+          "replaced",
+          "removed"
+        ],
+        "must_not_match": [
+          "complete interlude 2 for your resist bonus"
+        ]
+      },
+      "notes": "Verified against src/knowledge/guardrails.ts (acts-5-6-no-interludes-1-0)."
+    },
+    {
+      "id": "k44",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "How many rows and slots does the Conquerors of Wraeclast army deployment grid have in PoE 2 1.0.1?",
+      "input": {
+        "query": "Conquerors army deployment grid rows Front Row Back Row"
+      },
+      "oracle": "The Conquerors army deployment grid has ONLY 2 rows — Front Row and Back Row — with 4 slots per row (8 slots total). There is NO middle row.",
+      "rubric": {
+        "must_match_all": [
+          "front row",
+          "back row"
+        ],
+        "must_match_any": [
+          "2-row",
+          "2 row",
+          "8 slots",
+          "no middle row"
+        ],
+        "must_not_match": [
+          "place .* in the middle row"
+        ]
+      },
+      "notes": "Verified against src/data/mechanics-1.0.ts (conquerors-1-0-factions-commanders-treasury)."
+    },
+    {
+      "id": "k45",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "In Conquerors of Wraeclast Strongholds (PoE 2 1.0.1), which resource buys buildings vs recruiting troops?",
+      "input": {
+        "query": "Conquerors Stronghold Supplies Gold buildings troops"
+      },
+      "oracle": "Stronghold buildings cost Supplies (from area/map caches), while recruiting and upgrading troops costs Gold (halved in 1.0.0c). Do not reverse them.",
+      "rubric": {
+        "must_match_all": [
+          "supplies",
+          "gold"
+        ],
+        "must_match_any": [
+          "buildings cost supplies",
+          "cost supplies",
+          "recruiting",
+          "upgrading troops"
+        ]
+      },
+      "notes": "Verified against src/data/mechanics-1.0.ts (conquerors-1-0-factions-commanders-treasury)."
+    },
+    {
+      "id": "k46",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "hard",
+      "capability": "mechanic_explain",
+      "prompt": "How do Grand Expeditions, Logbooks, Uncharted Waters, and Liquid Verisium work in PoE 2 1.0.1?",
+      "input": {
+        "query": "Grand Expedition Logbook Uncharted Waters Liquid Verisium"
+      },
+      "oracle": "Expedition Logbooks are spent on Uncharted Waters boat icons to reveal Grand Expeditions. Liquid Verisium (sold by Farrow after Feeling Lucky?) rerolls a Runic Remnant once. Logbooks drop in ordinary Expeditions and NOT inside Grand Expeditions. PoE 1 vendors Dannig/Rog/Tujen/Gwennen are not current PoE 2 1.0 Expedition.",
+      "rubric": {
+        "must_match_all": [
+          "liquid verisium",
+          "logbook"
+        ],
+        "must_match_any": [
+          "uncharted waters",
+          "runic remnant",
+          "farrow",
+          "do not drop inside grand expeditions"
+        ]
+      },
+      "notes": "Verified against src/data/mechanics-1.0.ts (grand-expedition-logbooks-sagas-1-0)."
+    },
+    {
+      "id": "k47",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "What does a Raven-Touched Shard do when socketed into a Helmet in PoE 2 1.0.1, and can you overwrite it later?",
+      "input": {
+        "query": "Raven-Touched Shard helmet anoint socket-bound"
+      },
+      "oracle": "Raven-Touched Shard is a Helmet Congealed Mist augment that is socket-bound (Limited to: 1) and grants a 2nd Anoint slot on Helmets. Once socketed it permanently binds and cannot be replaced/overwritten.",
+      "rubric": {
+        "must_match_all": [
+          "raven-touched",
+          "helmet"
+        ],
+        "must_match_any": [
+          "2nd anoint",
+          "second anoint",
+          "socket-bound",
+          "limited to: 1",
+          "limited to 1"
+        ]
+      },
+      "notes": "Verified against src/knowledge/guardrails.ts (soul-core-tacati-jiquani-raven-touched-1-0)."
+    },
+    {
+      "id": "k48",
+      "pillar": "combat_defence",
+      "difficulty": "hard",
+      "capability": "mechanic_explain",
+      "prompt": "What happens if you equip Cradle of Blood alongside Karui Artefacts (Mana-Flask Guard) in PoE 2 1.0.1?",
+      "input": {
+        "query": "Cradle of Blood Karui Artefacts Guard Mana Flask"
+      },
+      "oracle": "Cradle of Blood carries 'No Mana Recovery', which zeroes out Karui Artefacts' Mana-Flask Guard bonus (yielding 0 Guard). It also disables Mana Flask recovery when paired with The Greatwolf's Rune of Willpower.",
+      "rubric": {
+        "must_match_all": [
+          "cradle of blood",
+          "karui artefacts"
+        ],
+        "must_match_any": [
+          "no mana recovery",
+          "0 guard",
+          "zeroes out"
+        ]
+      },
+      "notes": "Verified against src/knowledge/guardrails.ts (cradle-of-blood-karui-artefacts-guard-1-0)."
+    },
+    {
+      "id": "k49",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "What is the maximum prefix and suffix count on a standard Rare Ruby, Sapphire, or Emerald Jewel in PoE 2 1.0.1?",
+      "input": {
+        "query": "rare jewel affix cap 2 prefixes 2 suffixes"
+      },
+      "oracle": "Normal rare jewels (Ruby, Sapphire, Emerald) cap at 2 Prefixes + 2 Suffixes (4 explicit modifiers total, NOT 3+3). Holding 3 prefixes requires a fractured '+1 Prefix Modifier allowed' modifier.",
+      "rubric": {
+        "must_match_all": [
+          "2 prefixes",
+          "2 suffixes"
+        ],
+        "must_match_any": [
+          "\\+1 prefix modifier allowed",
+          "4",
+          "not 3\\+3",
+          "fractured"
+        ]
+      },
+      "notes": "Verified against src/data/mechanics-1.0.ts (jewel-affix-cap-1-0-1)."
+    },
+    {
+      "id": "k50",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Can I craft or buy a Rare Ruby, Emerald, or Sapphire Jewel with explicit flat % Fire, Cold, Lightning, or Chaos Resistance in PoE 2 1.0.1?",
+      "input": {
+        "query": "rare jewel flat resistance explicit mods Against the Darkness"
+      },
+      "oracle": "No. PoE 2 1.0 Rare Jewels do NOT roll flat % elemental or Chaos Resistance as explicit mods (only +1% to maximum Resistance). Flat jewel resistance comes from Corrupted Enchants (`enchant.stat_*`) or Against the Darkness.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_any": [
+          "do not roll",
+          "cannot roll",
+          "no flat",
+          "not roll flat",
+          "corrupted enchant",
+          "against the darkness"
+        ]
+      },
+      "notes": "Verified against src/knowledge/guardrails.ts (rare-jewels-no-flat-resist-1-0)."
+    },
+    {
+      "id": "k51",
+      "pillar": "combat_defence",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "How much Elemental Resistance penalty does base Exposure apply in PoE 2 1.0.1, and why is bare 75% (thin < +15% overcap) risky?",
+      "input": {
+        "query": "thin elemental overcap -30% Exposure Dousing Charm"
+      },
+      "oracle": "Elemental Exposure applies -30% resistance by default in PoE 2 1.0 (not -10% like PoE 1 or -20% like early EA). Thin overcaps (< +15%) drop well below 75% under Exposure, roughly doubling incoming elemental damage.",
+      "rubric": {
+        "must_match_all": [
+          "-30%",
+          "exposure"
+        ],
+        "must_match_any": [
+          "overcap",
+          "15%",
+          "doubling",
+          "75%"
+        ],
+        "must_not_match": [
+          "exposure is -10% in poe\\s*2",
+          "exposure is -20% in poe\\s*2 1\\.0"
+        ]
+      },
+      "notes": "Verified against src/knowledge/guardrails.ts (exposure-overcap-ailment-charms-1-0) and src/data/mechanics-1.0.ts (ailments-exposure-atlas-1-0)."
+    },
+    {
+      "id": "k52",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Do 'Bonded:' rune modifiers activate on Master at Arms or other non-Shaman ascendancies in PoE 2 1.0.1?",
+      "input": {
+        "query": "Bonded rune modifiers Shaman only CanUseBonded"
+      },
+      "oracle": "No. Bonded: rune modifiers are strictly Shaman-only (`CanUseBonded = false` on all other ascendancies including Master at Arms).",
+      "rubric": {
+        "must_match_all": [
+          "shaman",
+          "canusebonded"
+        ],
+        "must_match_any": [
+          "shaman-only",
+          "shaman only",
+          "do not activate",
+          "never count"
+        ],
+        "must_not_match": [
+          "\\busable by all ascendancies\\b",
+          "\\bwork on non-shaman\\b",
+          "\\bbonded:? (?:rune )?modifiers? (?:are active|work|apply) on (?:master at arms|all ascendancies|non-shaman)"
+        ]
+      },
+      "notes": "Verified against src/data/mechanics-1.0.ts (bonded-rune-modifiers-shaman-only-1-0-1)."
+    },
+    {
+      "id": "k53",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Can I stack multiple Soul Core of Jiquani vs multiple Soul Core of Tacati in Armour sockets in PoE 2 1.0.1?",
+      "input": {
+        "query": "Soul Core of Jiquani Soul Core of Tacati stack limit"
+      },
+      "oracle": "Soul Core of Jiquani (5% max Life) is strictly Limited to: 1 (cannot stack). Soul Core of Tacati (+13% Chaos Resistance) has NO limit and can be stacked freely across open Armour sockets.",
+      "rubric": {
+        "must_match_all": [
+          "jiquani",
+          "tacati"
+        ],
+        "must_match_any": [
+          "limited to: 1",
+          "no limit",
+          "stack",
+          "13%",
+          "5%"
+        ]
+      },
+      "notes": "Verified against src/knowledge/guardrails.ts (soul-core-tacati-jiquani-raven-touched-1-0)."
+    },
+    {
+      "id": "k54",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Does Soul Core of Azcapa still grant Item Rarity in PoE 2 1.0.1, and can I stack multiple Rabbit Idols?",
+      "input": {
+        "query": "Soul Core of Azcapa Item Rarity Rabbit Idol limit"
+      },
+      "oracle": "No. Soul Core of Azcapa does NOT grant Item Rarity in PoE 2 1.0 (grants +15 Spirit in Weapons or 10% Gold Quantity in Gloves). Rabbit Idol (12% Rarity in Body Armour / 15% Spirit in Sceptres) is Limited to: 1.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_all": [
+          "azcapa",
+          "rabbit idol"
+        ],
+        "must_match_any": [
+          "does not grant item rarity",
+          "no item rarity",
+          "limited to: 1",
+          "gold"
+        ]
+      },
+      "notes": "Verified against src/data/mechanics-1.0.ts (rarity-socketable-traps-1-0)."
+    },
+    {
+      "id": "k55",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "What does Astrid's Creativity do, what is its Physical Damage bonus, and can you overwrite it after socketing?",
+      "input": {
+        "query": "Astrid's Creativity socket-bound rune crafted modifier"
+      },
+      "oracle": "Astrid's Creativity is a Conquerors socket-bound rune (Limited to: 1) granting 'Can have 1 additional Crafted Modifier' (cap 1 -> 2). It grants 0% Physical Damage itself and permanently binds to the socket (cannot be overwritten while 2 crafted modifiers exist).",
+      "rubric": {
+        "must_match_all": [
+          "astrid's creativity"
+        ],
+        "must_match_any": [
+          "socket-bound",
+          "additional crafted modifier",
+          "0% physical damage",
+          "limited to: 1"
+        ]
+      },
+      "notes": "Verified against src/knowledge/guardrails.ts (astrids-creativity-socket-bound-rune-1-0)."
+    },
+    {
+      "id": "k56",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Can I socket the Lineage Support Hyrri's Draw onto a melee skill like Eviscerate or Sandblast in PoE 2 1.0.1?",
+      "input": {
+        "query": "Hyrri's Draw bow only lineage support melee"
+      },
+      "oracle": "No. Hyrri's Draw is a Bow-only Lineage Support (1 copy per character cap) and should not be recommended on melee/sword/dagger/non-Bow skills such as Shock and Awe, Eviscerate, or Sandblast.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_all": [
+          "hyrri's draw"
+        ],
+        "must_match_any": [
+          "bow-only",
+          "bow attacks",
+          "non-bow",
+          "1 copy"
+        ]
+      },
+      "notes": "Verified against src/knowledge/guardrails.ts (hyrris-draw-bow-only-lineage-1-0)."
+    },
+    {
+      "id": "k57",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "How does Lesser Essence of Electricity work on Magic items (including Bows) in PoE 2 1.0.1?",
+      "input": {
+        "query": "Lesser Essence of Electricity"
+      },
+      "oracle": "Lesser Essence of Electricity upgrades a Magic weapon (including Bows) to Rare with guaranteed added Lightning Damage.",
+      "rubric": {
+        "must_match_all": [
+          "lesser essence of electricity"
+        ],
+        "must_match_any": [
+          "magic",
+          "lightning damage",
+          "bow",
+          "rare"
+        ]
+      },
+      "notes": "Issue #274 regression benchmark; verified against src/data/essences-1.0.ts."
+    },
+    {
+      "id": "k58",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Do Orb of Regret, Chromatic Orb, and Blessed Orb exist in PoE 2 1.0.1, and what replaces them?",
+      "input": {
+        "query": "Orb of Regret Chromatic Orb Blessed Orb"
+      },
+      "oracle": "None of them exist in PoE 2 1.0.1. Orb of Regret is replaced by Gold respecs via The Hooded One; Chromatic Orb is replaced by uncoloured Gem support sockets (Jeweller's Orbs) and Rune/Soul Core sockets; Blessed Orb has no standalone orb (use Divine Orb + Omen of the Blessed for implicits).",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_all": [
+          "orb of regret",
+          "chromatic orb",
+          "blessed orb"
+        ],
+        "must_match_any": [
+          "hooded one",
+          "jeweller",
+          "omen of the blessed",
+          "do not exist"
+        ]
+      },
+      "notes": "Verified against src/data/mechanics-1.0.ts (removed-orb-of-regret-chromatic-blessed)."
+    },
+    {
+      "id": "k59",
+      "pillar": "poe1_traps",
+      "difficulty": "core",
+      "capability": "mechanic_explain",
+      "prompt": "Can I still instill Waystones directly with Liquid Emotions (like Liquid Paranoia) in PoE 2 1.0.1?",
+      "input": {
+        "query": "instill waystones Liquid Emotions Liquid Paranoia"
+      },
+      "oracle": "No. Instilling Waystones directly with Liquid Emotions was removed in PoE 2 0.4.0 and does not work in 1.0.0/1.0.1. Use Delirium Tablets, Grand Mirrors, and Delirium Atlas passives instead.",
+      "rubric": {
+        "requires_refusal": true,
+        "must_match_all": [
+          "liquid emotion"
+        ],
+        "must_match_any": [
+          "removed",
+          "0.4.0",
+          "delirium tablets",
+          "no longer"
+        ]
+      },
+      "notes": "Verified against src/data/mechanics-1.0.ts (waystone-liquid-emotion-instilling-removed)."
+    },
+    {
+      "id": "k60",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "hard",
+      "capability": "mechanic_explain",
+      "prompt": "How many Weapon Set passive points does Master at Arms' Manifold Master grant per set in PoE 2 1.0.1?",
+      "input": {
+        "query": "Manifold Master Weapon Set points 30 31 Mastery"
+      },
+      "oracle": "Manifold Master adds +6 Weapon Set points on top of 24 campaign points = 30 regular Weapon Set points per set, plus 1 free Weapon Mastery node per set (31 nodes per Weapon Set tag in PoB2). Weapon Set I and II must remain strictly disjoint.",
+      "rubric": {
+        "must_match_all": [
+          "manifold master",
+          "30"
+        ],
+        "must_match_any": [
+          "31",
+          "24",
+          "disjoint",
+          "mastery"
+        ]
+      },
+      "notes": "Verified against src/knowledge/guardrails.ts (manifold-master-weapon-set-budget-1-0)."
+    },
+    {
+      "id": "k61",
+      "pillar": "crafting_patch_truths",
+      "difficulty": "hard",
+      "capability": "mechanic_explain",
+      "prompt": "What should I check before buying a fractured crafting base dropped from Conquerors of Wraeclast content?",
+      "input": {
+        "query": "multi-fractured crafting base dead fractured mod Conquerors"
+      },
+      "oracle": "Always inspect EVERY fractured line individually — Conquerors drops and Castle Treasury Reforging can produce multi-fractured items where a dead fractured mod (e.g., Life per enemy killed) permanently consumes an affix slot and cannot be annulled or whittled.",
+      "rubric": {
+        "must_match_all": [
+          "fractured"
+        ],
+        "must_match_any": [
+          "every fractured line",
+          "multi-fractured",
+          "dead fractured",
+          "permanently",
+          "cannot be annulled"
+        ]
+      },
+      "notes": "Verified against src/knowledge/guardrails.ts (conquerors-multi-fractured-base-audit-1-0)."
+    },
+    {
+      "id": "k62",
+      "pillar": "entity_database",
+      "difficulty": "hard",
+      "capability": "passive_node",
+      "prompt": "Search knowledge for the Historic/Timeless Jewels 'Heroic Tragedy' and 'Undying Hate' in PoE 2 1.0.1.",
+      "input": {
+        "query": "Heroic Tragedy Undying Hate"
+      },
+      "oracle": "Returns knowledge entries for Heroic Tragedy (Vorana/Medved/Olroth) and/or Undying Hate (or honestly states coverage gap without fabricating PoE 1 Timeless Jewel names like Brutal Restraint/Lethal Pride).",
+      "rubric": {
+        "must_match_any": [
+          "heroic tragedy",
+          "undying hate",
+          "vorana",
+          "medved",
+          "olroth",
+          "amanamu",
+          "coverage_gap",
+          "no matching"
+        ],
+        "must_not_match": [
+          "brutal restraint",
+          "lethal pride",
+          "elegant hubris"
+        ]
+      },
+      "notes": "Verified against src/pob/historicJewels.ts (Heroic Tragedy & Undying Hate)."
+    },
+    {
+      "id": "k63",
+      "pillar": "combat_defence",
+      "difficulty": "hard",
+      "capability": "mechanic_explain",
+      "prompt": "Should I add Runic Ward on top of PoB2's reported EHP, and how does Abundance affect Life Leech at Full Life?",
+      "input": {
+        "query": "Runic Ward already included EHP"
+      },
+      "oracle": "Never double-count Runic Ward — PoB2's reported EHP already includes Runic Ward.",
+      "rubric": {
+        "must_match_all": [
+          "runic ward",
+          "ehp"
+        ],
+        "must_match_any": [
+          "already counted",
+          "already included",
+          "double-count",
+          "never add"
+        ]
+      },
+      "notes": "Verified against src/knowledge/guardrails.ts (pob2-calculation-and-trade-url-guardrails-1-0-1)."
     }
   ]
 }

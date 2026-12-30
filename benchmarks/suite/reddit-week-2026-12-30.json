@@ -1,0 +1,673 @@
+{
+  "schema_version": 1,
+  "suite_id": "reddit-week-2026-12-30",
+  "title": "PoE 2 1.0.1 Past-Week Reddit Crafting & Build Benchmark Suite (2026-12-30)",
+  "description": "29 real PoE2 1.0/1.0.1 (Conquerors of Wraeclast) crafting and build questions collected from r/PathOfExile2, r/pathofexile2builds, and r/pathofexile2crafting (14 build + 15 crafting). All URLs are direct reddit.com links resolved from search_web grounding redirects. No synthetic placeholders or duplicates with benchmarks/player-questions.json.",
+  "window": "2026-12-18 to 2026-12-30 (24 strictly Dec 23-30)",
+  "patch": "1.0.1",
+  "league": "Conquerors of Wraeclast",
+  "collection_method": "search_web (Arctic Shift 500/redirect-loop; Reddit JSON 403/RSS 404)",
+  "source_notes": {
+    "build_chronology": "12 strictly Dec 23-29 + 2 Dec 22 threads active through Dec 29; base-36 IDs checked for monotonic Dec 22->29 chronology.",
+    "crafting_chronology": "12 strictly Dec 23-30 + 3 adjacent high-signal (Dec 18-22); dates base36-interpolated from exact anchors 1yqpqxq (2026-12-22) and 1ysdf42 (2026-12-24), ~1.39M IDs/day.",
+    "images": "Search snippets did not expose raw i.redd.it, preview.redd.it, or imgur URLs (image_urls is [] for all entries; rb-01 originally had a video clip)."
+  },
+  "counts": {
+    "total": 29,
+    "build": 14,
+    "crafting": 15,
+    "strictly_dec_23_to_30": 24,
+    "adjacent_dec_18_to_22": 5,
+    "by_status": {
+      "needs_pob_fetch": 2,
+      "ready_text_only": 18,
+      "needs_screenshot_ocr": 9
+    }
+  },
+  "needs_screenshot_ocr_ids": [
+    "rc-02",
+    "rc-03",
+    "rc-04",
+    "rc-05",
+    "rc-08",
+    "rc-09",
+    "rc-10",
+    "rc-12",
+    "rc-13"
+  ],
+  "needs_pob_fetch_ids": [
+    "rb-01",
+    "rb-06"
+  ],
+  "public_pob_showcase_links": [
+    {
+      "thread_url": "https://www.reddit.com/r/pathofexile2builds/comments/1ywoo0b/marohi_erqi_autobomber_at_effective_263_move_speed/",
+      "approx_date": "2026-12-29",
+      "title": "Marohi Erqi autobomber at effective 263% move speed",
+      "pob_urls": [
+        "https://poe.ninja/poe2/pob/35146",
+        "https://pobb.in/RBRj0TK7tAk9",
+        "https://maxroll.gg/poe2/pob/n2jg7a0j"
+      ],
+      "verification_status": "unfetched_from_search_snippet",
+      "notes": "Public PoB showcase links quoted verbatim from search_web results (not a help question); verify HTTP 200 and capture raw XML snapshots before turning into CI fixtures."
+    }
+  ],
+  "additional_edge_case_threads": [
+    {
+      "thread_url": "https://www.reddit.com/r/PathOfExile2/comments/1yt3cqk/questions_thread_december_25_2026/",
+      "approx_date": "2026-12-25",
+      "notes": "UI/edge-case question about Conduit of the Stormy Seas staying stuck in the skill menu after respeccing out of a Man At Arms ascendancy node."
+    }
+  ],
+  "emergent_gaps": [
+    {
+      "id": "gap-forgemark-fracture-trap",
+      "area": "crafting_validation",
+      "severity": "high",
+      "entry_ids": [
+        "rc-02",
+        "rc-03",
+        "rc-05",
+        "rc-07",
+        "rc-09",
+        "rc-12"
+      ],
+      "summary": "5+ of 12 Dec 23-30 crafting threads involve Forgemark/Bloodmark + Fracturing Orb traps: if a Fracturing Orb hits an open/unveiled Forgemark, Greater Forgemark, or Bloodmark, it permanently locks (brownish/yellow fractured text) and cannot be unveiled or processed at the Reforging Bench. Legacy bricked items also circulate on trade as buyer traps."
+    },
+    {
+      "id": "gap-sanguar-ilvl-cap-and-rename",
+      "area": "crafting_knowledge_and_planning",
+      "severity": "medium",
+      "entry_ids": [
+        "rc-15"
+      ],
+      "summary": "Sanguar Thread/Resin/Oil ilvl <= 35 deterministic upgrade workflows (e.g. budget 35% MS boots overwriting Greater Essence req level) and the 1.0.0c rename from Crimson Leather / Crimson *."
+    },
+    {
+      "id": "gap-bloodvial-komaki-rules",
+      "area": "crafting_validation",
+      "severity": "medium",
+      "entry_ids": [
+        "rc-01"
+      ],
+      "summary": "Bloodvial of Komaki Forgemark lines are not immune to Orb of Annulment, and item class eligibility applies (e.g. does nothing on sceptres)."
+    },
+    {
+      "id": "gap-reforging-bench-unlock",
+      "area": "knowledge",
+      "severity": "medium",
+      "entry_ids": [
+        "rc-06"
+      ],
+      "summary": "Conquerors of Wraeclast 1.0 Reforging Bench unlock is tied to Varric's questline ('Forged in Blood' / tomb/underground graveyard pillar switch), conflicting with older EA/base-campaign guides citing Act 3 Molten Vault / Mektul / Hammer of Kamasa."
+    },
+    {
+      "id": "gap-spirit-and-attribution-invariants",
+      "area": "pob_and_mechanics",
+      "severity": "medium",
+      "entry_ids": [
+        "rb-02",
+        "rb-04",
+        "rb-09",
+        "rb-11"
+      ],
+      "summary": "Build-side subtle invariants surfaced this week: Spirit knapsack slot-time checks applying A Solid Plan 50% discount properly (rb-02), Beidat's passive reading max Life rather than unreserved Life (rb-04), item-triggered curse attribution for Rondel de Ezo + Idol of Egrin (rb-09), and resistance-ignore ordering for Pale Sovereign's Demand vs Heavy Frost (rb-11)."
+    }
+  ],
+  "entries": [
+    {
+      "id": "rb-01",
+      "domain": "build",
+      "subreddit": "r/pathofexile2builds",
+      "title": "Help Understanding why I am getting Exposed",
+      "url": "https://www.reddit.com/r/pathofexile2builds/comments/1ysnbjd/help_understanding_why_i_am_getting_exposed/",
+      "approx_date": "2026-12-24",
+      "patch": "1.0.1",
+      "in_strict_window": true,
+      "status": "needs_pob_fetch",
+      "class_ascendancy": "unknown (see PoB; uses Blasphemy + fire wheel)",
+      "skills": [
+        "Blasphemy",
+        "Radiance (with Fire Exposure)"
+      ],
+      "player_question": "When I fight a boss and curse him using Blasphemy, I get the Exposure effect applied to me in every map (not map mods). What effect is applying exposure on me?",
+      "community_answer_summary": "Top reply (Randomfeg): passive node on the top-left fire wheel ('your ignites are reflected back to you') reflects the ignite from Radiance linked with Fire Exposure, exposing the player too. OP confirmed unallocating it fixed it. Follow-up (Sibiq): allocating/anointing Dominus' Providence (or via Megalomaniac) also solves ignite reflect.",
+      "expected_tool": "poe2_pob_audit",
+      "image_urls": [],
+      "pob_or_guide_urls": [
+        "https://pob.codes/b/G9NAX-nWOiw"
+      ]
+    },
+    {
+      "id": "rb-02",
+      "domain": "build",
+      "subreddit": "r/PathOfExile2",
+      "title": "Managing a Tactician's Spirit Gems is becoming rather cumbersome, bug maybe?",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1ywpjaf/managing_a_tacticians_spirit_gems_is_becoming/",
+      "approx_date": "2026-12-29",
+      "patch": "1.0.1",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "class_ascendancy": "Mercenary / Tactician",
+      "skills": [
+        "Trinity",
+        "Vitality (support)",
+        "Eternal Rage",
+        "3 Heralds (via The Coming Calamity)"
+      ],
+      "player_question": "I have A Solid Plan (halves Spirit consumed on persistent buffs), 11 Spirit left, and cannot slot a 20-Spirit Vitality support onto Trinity. Removing Eternal Rage, slotting Vitality, and re-enabling Eternal Rage drops me to 1 Spirit and works until zoning/dying, when both break and require re-slotting.",
+      "community_answer_summary": "Commenters confirmed this is a general Spirit reservation / UI-check ordering issue (slot-time check appears to compare unhalved 20 cost against 11 free Spirit before applying A Solid Plan's 50% modifier, and zoning/death breaks the reserved state). Great invariant test for Spirit knapsack reserving discounted cost correctly.",
+      "expected_tool": "poe2_pob_spirit",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rb-03",
+      "domain": "build",
+      "subreddit": "r/PathOfExile2",
+      "title": "Questions Thread - December 23, 2026 (Witch Minion 502 Spirit / Harvester cap)",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1yrkxo5/questions_thread_december_23_2026/",
+      "approx_date": "2026-12-23",
+      "patch": "1.0.1",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "class_ascendancy": "Witch (level 91 minion setup)",
+      "skills": [
+        "Bind Spectre (Harvester)",
+        "Storm Mage",
+        "Clerics"
+      ],
+      "player_question": "Lvl 91 Witch sitting at 502 Spirit: only fits 7 Harvester spectres, 1 Storm Mage, and 2 Clerics. How do I squeeze in 3 more Harvesters? Current gear: Rattling Sceptre (141 Spirit, 41% increased), Idol of Ralakesh (8% minion efficiency, 148 max life), Prism Guardian (50 Spirit, 1% buff reservation efficiency per 100 max life).",
+      "community_answer_summary": "Responses walked through the math on rattling sceptre Spirit rolls, Idol/Prism Guardian reservation efficiency scaling per 100 max life, and minion-specific reservation efficiency on boots (e.g. Bones of Ullr) to raise total spectre count.",
+      "expected_tool": "poe2_pob_spirit",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rb-04",
+      "domain": "build",
+      "subreddit": "r/PathOfExile2",
+      "title": "Questions Thread - December 26, 2026 (Beidat's passive HP reservation -> Spirit)",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1ytsgfb/questions_thread_december_26_2026/",
+      "approx_date": "2026-12-26",
+      "patch": "1.0.1",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "class_ascendancy": "Witch / Infernalist (Beidat's passive)",
+      "skills": [],
+      "player_question": "How does Beidat's passive work? Is Spirit calculated from reserved HP, remaining HP after reservation, or total max HP regardless of reserve? If not max HP, how does picking a second Beidat's passive interact?",
+      "community_answer_summary": "No direct reply captured in the indexed snapshot; note the subtle invariant to verify against PoB2/data: Life reservation lowers unreserved/current Life while leaving Maximum Life unchanged, so multiple Beidat nodes interact against max Life rather than sequentially shrinking the base.",
+      "expected_tool": "poe2_search_knowledge",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rb-05",
+      "domain": "build",
+      "subreddit": "r/pathofexile2builds",
+      "title": "Keep dying alot with evasion/deflection amazon . Is this build even playable? my ls damage sucks ass without vortex to . poe ninja below",
+      "url": "https://www.reddit.com/r/pathofexile2builds/comments/1yszm0t/keep_dying_alot_with_evasiondeflection_amazon_is/",
+      "approx_date": "2026-12-25",
+      "patch": "1.0.1",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "class_ascendancy": "Huntress / Amazon",
+      "skills": [
+        "Lightning Strike",
+        "Vortex"
+      ],
+      "player_question": "Keep dying a lot with evasion/deflection Amazon — is this build even playable? My Lightning Strike damage feels terrible without Vortex too.",
+      "community_answer_summary": "Commenters flagged uncapped Chaos Resistance as a primary death cause and suggested switching to Stalking Panther for an ES/EV hybrid (allowing a high-ES body armour while keeping evasion elsewhere to substantially increase eHP). (Note: snippet referenced OP's poe.ninja profile Greya_t, exact full URL omitted here as only redirect/partial slug was indexed.)",
+      "expected_tool": "poe2_pob_audit",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rb-06",
+      "domain": "build",
+      "subreddit": "r/pathofexile2builds",
+      "title": "Plant Daddy: Get one shotted at every map at lvl 91",
+      "url": "https://www.reddit.com/r/pathofexile2builds/comments/1ys68li/plant_daddy_get_one_shotted_at_every_map_at_lvl_91/",
+      "approx_date": "2026-12-24",
+      "patch": "1.0.1",
+      "in_strict_window": true,
+      "status": "needs_pob_fetch",
+      "class_ascendancy": "Druid / Oracle (\"Plant Daddy\")",
+      "skills": [
+        "Plant/Minion Druid setup (Raxxanterax guide variant)"
+      ],
+      "player_question": "Lvl 91 Plant Daddy getting one-shot in T15 maps despite ~3,500 Energy Shield; physical hits pierce the pool and recovery feels inconsistent.",
+      "community_answer_summary": "Commenters diagnosed low baseline mitigation (armour/evasion/max hit) leading to lethal spikes/crits after chip damage, recommending dropping greedy uniques in favor of higher ES/defensive gear rolls and steadier recovery.",
+      "expected_tool": "poe2_pob_audit",
+      "image_urls": [],
+      "pob_or_guide_urls": [
+        "https://poe.ninja/poe2/profile/AngryGekko-0233/conquerorsofwraeclast/character/Gekko_Planty"
+      ]
+    },
+    {
+      "id": "rb-07",
+      "domain": "build",
+      "subreddit": "r/pathofexile2builds",
+      "title": "Which node should you anoint your Amulet with if you're playing Eviscerate Duellist?",
+      "url": "https://www.reddit.com/r/pathofexile2builds/comments/1yw5o1l/which_node_should_you_anoint_your_amulet_with_if/",
+      "approx_date": "2026-12-29",
+      "patch": "1.0.1",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "class_ascendancy": "Duelist (Eviscerate)",
+      "skills": [
+        "Eviscerate"
+      ],
+      "player_question": "What should I anoint on my amulet for Eviscerate Duelist? I was thinking Fervour (+1 Frenzy charge) — is there anything significantly better?",
+      "community_answer_summary": "Fervour is solid if you can't reach it efficiently (schnudercheib). Alternative (headbangerxfacerip): use the unique boots with +1 max charges (trades off boot move speed) OR socket the jewel that lets you allocate passives in a small radius around Heartstopper to grab Fervour directly, freeing the amulet anoint for a stronger offensive/utility notable.",
+      "expected_tool": "poe2_anoint_plan",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rb-08",
+      "domain": "build",
+      "subreddit": "r/pathofexile2builds",
+      "title": "Can someone explain to me why some people put specific skill tree points to weapon set 1 or weapon set 2 ? Whats the point of that ?",
+      "url": "https://www.reddit.com/r/pathofexile2builds/comments/1ytrkvo/can_someone_explain_to_me_why_some_people_put/",
+      "approx_date": "2026-12-26",
+      "patch": "1.0.1",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "class_ascendancy": "general (fire spell + curse example)",
+      "skills": [
+        "Fire spells",
+        "Hexes / Curses"
+      ],
+      "player_question": "Why do build guides assign passive skill points specifically to Weapon Set 1 or Weapon Set 2 even when playing one weapon setup?",
+      "community_answer_summary": "You can split up to 24 passive points between Weapon Set I and II and lock a single weapon across both sets. Main DPS skills use Set I passives (e.g. fire/ignite) while curses/utility skills auto-swap to Set II passives (e.g. curse magnitude/AoE), effectively granting up to 24 extra specialized passive points.",
+      "expected_tool": "poe2_pob_tree",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rb-09",
+      "domain": "build",
+      "subreddit": "r/pathofexile2builds",
+      "title": "Weekly Question + Crafting Thread – December 29, 2026 (Rondel de Ezo + Idol of Egrin)",
+      "url": "https://www.reddit.com/r/pathofexile2builds/comments/1yw52ic/weekly_question_crafting_thread_december_29_2026/",
+      "approx_date": "2026-12-29",
+      "patch": "1.0.1",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "class_ascendancy": "general (block/curse)",
+      "skills": [
+        "Enfeeble (triggered on block)"
+      ],
+      "player_question": "Does the Enfeeble from Rondel de Ezo ('Curse Enemies with Enfeeble on Block') count as YOU cursing the enemies, so Idol of Egrin ('Enemies you Curse take 6% increased Damage') works with it?",
+      "community_answer_summary": "Subtle PoE2 attribution invariant: verify whether item-triggered 'Curse Enemies with X on Block' counts as player-applied curse for 'Enemies you Curse' scaling mods.",
+      "expected_tool": "poe2_search_knowledge",
+      "image_urls": [],
+      "pob_or_guide_urls": [
+        "https://poe2db.tw/us/Rondel_de_Ezo",
+        "https://poe2db.tw/Idol_of_Egrin"
+      ]
+    },
+    {
+      "id": "rb-10",
+      "domain": "build",
+      "subreddit": "r/pathofexile2builds",
+      "title": "Weekly Question + Crafting Thread – December 29, 2026 (Oro's Sacrifice Infernal Step / Eviscerate T16 defenses)",
+      "url": "https://www.reddit.com/r/pathofexile2builds/comments/1yw52ic/weekly_question_crafting_thread_december_29_2026/",
+      "approx_date": "2026-12-29",
+      "patch": "1.0.1",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "class_ascendancy": "Duelist / Master at Arms (Oro's Sacrifice)",
+      "skills": [
+        "Infernal Step",
+        "Eviscerate",
+        "Cyclone"
+      ],
+      "player_question": "Fine in alc-and-go T15 maps, but dying randomly in juiced T16 Abyss/Breach content with increased monster effectiveness. What defensive upgrades/tech help?",
+      "community_answer_summary": "Community pointed to surround-count helmet mods ('-4 enemies to be considered surrounded' paired with surround passive clusters), block/recovery balance, and respecting juiced map mod combinations (monster effectiveness + overlapping Abyss/Breach packs).",
+      "expected_tool": "poe2_pob_audit",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rb-11",
+      "domain": "build",
+      "subreddit": "r/pathofexile2builds",
+      "title": "Weekly Question + Crafting Thread – December 22, 2026 (Pale Sovereign's Demand vs Heavy Frost)",
+      "url": "https://www.reddit.com/r/pathofexile2builds/comments/1yqpqxq/weekly_question_crafting_thread_december_22_2026/",
+      "approx_date": "2026-12-22",
+      "patch": "1.0.1",
+      "in_strict_window": false,
+      "status": "ready_text_only",
+      "class_ascendancy": "general (cold/freeze; Infernalist/Titan discussion)",
+      "skills": [
+        "Elemental Weakness",
+        "Cold skills"
+      ],
+      "player_question": "Does Pale Sovereign's Demand jewel (Greater Glacial Affinity: 'hits ignore cold resistance') override Heavy Frost ('hits ignore non-negative enemy resistance of frozen enemies'), and is Elemental Weakness actually doing anything?",
+      "community_answer_summary": "Subtle resistance-order-of-operations interaction: 'ignores cold resistance' treats target cold res as 0% (wasting curses/exposure that push below 0%), whereas 'ignores non-negative resistance' still allows curses/exposure to drive resistance negative.",
+      "expected_tool": "poe2_search_knowledge",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rb-12",
+      "domain": "build",
+      "subreddit": "r/pathofexile2builds",
+      "title": "Help with Radiant Grief build",
+      "url": "https://www.reddit.com/r/pathofexile2builds/comments/1yt8w7e/help_with_radiant_grief_build/",
+      "approx_date": "2026-12-25",
+      "patch": "1.0.1",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "class_ascendancy": "Huntress / Ritualist (Radiant Grief)",
+      "skills": [
+        "Radiant Grief (unique helm)",
+        "Fireflower / Ruby Charm Guard"
+      ],
+      "player_question": "Struggling to stabilize self-damage/recovery on a Radiant Grief Ritualist build.",
+      "community_answer_summary": "Replies pointed to life regen / fire res deficits vs self-degen; Pohx's 1.0 Radiant Grief Ritualist guide specifically relies on Fireflower self-hit triggering Ruby Charm Guard scaled by the expensive Magnum Opus anoint + charm slots (Intricate Sigils / Hunter's Talisman) to mitigate self-damage.",
+      "expected_tool": "poe2_anoint_plan",
+      "image_urls": [],
+      "pob_or_guide_urls": [
+        "https://mobalytics.gg/poe-2/profile/pohx/builds/1-0-pohx-s-radiant-grief-ritualist"
+      ]
+    },
+    {
+      "id": "rb-13",
+      "domain": "build",
+      "subreddit": "r/PathOfExile2",
+      "title": "finished the campaign a little while ago, and I'm not sure what to do next on maps endgame",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1yu8mnw/finished_the_campaign_a_little_while_ago_and_im/",
+      "approx_date": "2026-12-26",
+      "patch": "1.0.1",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "class_ascendancy": "general (fresh endgame)",
+      "skills": [],
+      "player_question": "Just finished the 1.0 campaign — how do I progress my Atlas tree, waypoints, and Tablets without wasting progression?",
+      "community_answer_summary": "Experienced players recommended pushing fortress/citadel paths first for baseline Atlas passive points, running early maps with starter Tablets (Abyss or Expedition) for currency, and completing master questlines before pushing high-tier juiced maps.",
+      "expected_tool": "poe2_search_knowledge",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rb-14",
+      "domain": "build",
+      "subreddit": "r/pathofexile2builds",
+      "title": "Improve my Build (Infernal Step Amazon)",
+      "url": "https://www.reddit.com/r/pathofexile2builds/comments/1yq9zi9/improve_my_build_infernal_step_amazon/",
+      "approx_date": "2026-12-22",
+      "patch": "1.0.1",
+      "in_strict_window": false,
+      "status": "ready_text_only",
+      "class_ascendancy": "Huntress / Amazon (Infernal Step)",
+      "skills": [
+        "Infernal Step",
+        "Oro's Sacrifice"
+      ],
+      "player_question": "Clearing T15s comfortably and ascendancies done, but hitting a scaling wall transitioning to T16 maps after pivoting from accuracy-stacking crit to weakness/status scaling.",
+      "community_answer_summary": "Replies focused on self-immolation/fire scaling, armour-to-elemental conversion across helm/boots/chest, and tuning passive pathing vs crit reliability.",
+      "expected_tool": "poe2_whatif",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-01",
+      "domain": "crafting",
+      "subreddit": "r/PathOfExile2",
+      "title": "Crafting help",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1yx9sv3/crafting_help/",
+      "approx_date": "~2026-12-30 (base36 1yx9sv3)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "item_text_or_mods": "Physical sword (magic base, 1 prefix + 1 suffix stated); Bloodvial of Komaki applied to suffix.",
+      "player_question": "Followed a physical sword guide (magic base with 1 prefix + 1 suffix, Bloodvial of Komaki to hide/forge a suffix, then Orb of Annulment + Perfect Transmutation to fish for high phys). After a few annulments the forgemark was removed — did something change or did I misunderstand the mechanic?",
+      "community_answer_summary": "Orb of Annulment can hit and remove the forgemark line itself; Bloodvial of Komaki crafting must respect targetable affix/reforge rules (not immune to annulment) and item class eligibility (e.g. does nothing on sceptres).",
+      "expected_tool": "poe2_craft_coach",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-02",
+      "domain": "crafting",
+      "subreddit": "r/PathOfExile2",
+      "title": "Interesting.",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1yx9xs1/interesting/",
+      "approx_date": "~2026-12-30 (base36 1yx9xs1)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": true,
+      "status": "needs_screenshot_ocr",
+      "item_text_or_mods": "Item with +5 Melee modifier stated and a brownish (fractured) Forgemarked modifier (exact base/other rolls not in snippet; needs screenshot).",
+      "player_question": "Why can't I use the Reforging Bench on this item I bought?",
+      "community_answer_summary": "Trade scam/trap listing: seller tried to fracture a desirable mod (+5 Melee) after applying a Forgemark, accidentally fractured the Forgemark itself (brownish text instead of blue). Fractured Forgemarks are permanently locked and cannot be reforged.",
+      "expected_tool": "poe2_craft_validate",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-03",
+      "domain": "crafting",
+      "subreddit": "r/PathOfExile2",
+      "title": "Open forgemark that can't be reforged",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1yv7nyg/open_forgemark_that_cant_be_reforged/",
+      "approx_date": "~2026-12-27 (base36 1yv7nyg)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": true,
+      "status": "needs_screenshot_ocr",
+      "item_text_or_mods": "Item with an open/unveiled Forgemark that became fractured (exact base/mods not in snippet; needs screenshot).",
+      "player_question": "Why do I have an open/unveiled Forgemark that the Reforging Bench won't reforge?",
+      "community_answer_summary": "If a Fracturing Orb hits an open/unveiled Forgemark, it permanently locks it as a fractured mod and cannot be unveiled or processed at the Reforging Bench (item remains usable only for its existing stats).",
+      "expected_tool": "poe2_search_knowledge",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-04",
+      "domain": "crafting",
+      "subreddit": "r/pathofexile2crafting",
+      "title": "Best way to finish?",
+      "url": "https://www.reddit.com/r/pathofexile2crafting/comments/1yto8iv/best_way_to_finish/",
+      "approx_date": "~2026-12-26 (base36 1yto8iv)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": true,
+      "status": "needs_screenshot_ocr",
+      "item_text_or_mods": "Attack weapon seeking physical hybrid prefix / attack speed suffix vs lightning damage (Forgemark) / leech (Bloodmark) (exact current rolls not in snippet; needs screenshot).",
+      "player_question": "What's the best way to finish this attack weapon: whittle + slam for hybrid phys prefix / attack speed suffix, or lock/mark for lightning damage / leech?",
+      "community_answer_summary": "Commenters weighed Omen of Whittling + slam (safer, retryable if you miss without slamming high-level junk) versus Forgemark/Bloodmark locking (more rigid, higher-stakes commitment).",
+      "expected_tool": "poe2_craft_next",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-05",
+      "domain": "crafting",
+      "subreddit": "r/PathOfExile2",
+      "title": "Is this forgemark bugged or did I get scammed?",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1ytl583/is_this_forgemark_bugged_or_did_i_get_scammed/",
+      "approx_date": "~2026-12-25 (base36 1ytl583)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": true,
+      "status": "needs_screenshot_ocr",
+      "item_text_or_mods": "Rare item purchased for 5 divine orbs with an unrevealed Bloodmark (exact base/mods not in snippet; needs screenshot).",
+      "player_question": "Bought an item off trade for 5 divine orbs with a Bloodmark already applied as a gamble, but I can't reveal or interact with it on the Reforging Bench even after relogging — is it bugged or did I get scammed?",
+      "community_answer_summary": "Common trade-site trap: fractured/locked Bloodmark or Forgemark items cannot be revealed at the Reforging Bench (check text color for brownish fractured state before buying).",
+      "expected_tool": "poe2_craft_validate",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-06",
+      "domain": "crafting",
+      "subreddit": "r/PathOfExile2",
+      "title": "When do you unlock the reforge bench?",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1yt8yxa/when_do_you_unlock_the_reforge_bench/",
+      "approx_date": "~2026-12-25 (base36 1yt8yxa)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "item_text_or_mods": "No specific item.",
+      "player_question": "When and how do you unlock the Reforging Bench to use my Forgemarked items?",
+      "community_answer_summary": "Important 1.0 confusion: Conquerors league Reforging Bench unlock is tied to Varric's questline ('Forged in Blood' / tomb/underground graveyard pillar switch); older EA/base-campaign guides cite Act 3 Molten Vault / Mektul / Hammer of Kamasa.",
+      "expected_tool": "poe2_search_knowledge",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-07",
+      "domain": "crafting",
+      "subreddit": "r/PathOfExile2",
+      "title": "Why can't I reforge this bloodmark?",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1yt6pyi/why_cant_i_reforge_this_bloodmark/",
+      "approx_date": "~2026-12-25 (base36 1yt6pyi)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "item_text_or_mods": "Fractured item containing a Bloodmark (exact base/mods not in snippet; needs screenshot).",
+      "player_question": "Why won't the Reforging Bench let me reforge this Bloodmarked item?",
+      "community_answer_summary": "Item or Bloodmark line was fractured, making it immutable/unmodifiable so the Reforging Bench refuses it permanently (another common trade buyer trap).",
+      "expected_tool": "poe2_craft_validate",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-08",
+      "domain": "crafting",
+      "subreddit": "r/PathOfExile2",
+      "title": "advices for next crafting step",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1yt0wf4/advices_for_next_crafting_step/",
+      "approx_date": "~2026-12-25 (base36 1yt0wf4)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": true,
+      "status": "needs_screenshot_ocr",
+      "item_text_or_mods": "Rage Spike, Primed Quiver (finished/near-finished high-tier rare; exact explicit rolls not in snippet; needs screenshot).",
+      "player_question": "What should my next crafting step be on this Rage Spike Primed Quiver — is it mirror-tier?",
+      "community_answer_summary": "Options are limited to divine orb roll optimization, Vaal Orb corruption, or Sanctifying. Commenters noted quivers generally aren't mirror-tier because strong ones are craftable for less than a Mirror of Kalandra.",
+      "expected_tool": "poe2_craft_coach",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-09",
+      "domain": "crafting",
+      "subreddit": "r/PathOfExile2",
+      "title": "Fractured greater forgemark bloodmarked by Sevira",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1yszlrp/fractured_greater_forgemark_bloodmarked_by_sevira/",
+      "approx_date": "~2026-12-25 (base36 1yszlrp)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": true,
+      "status": "needs_screenshot_ocr",
+      "item_text_or_mods": "Unrevealed 'Greater Forgemark' (fractured) and 'Bloodmarked by Sevira' (exact base/other mods not in snippet; needs screenshot).",
+      "player_question": "What's going on with this item that has a fractured 'Greater Forgemark' and 'Bloodmarked by Sevira' — can it be revealed?",
+      "community_answer_summary": "Created when crafters tried using a Fracturing Orb before unveiling a Forgemark (trying to mimic old desecrate-fracture tricks). Once the Greater Forgemark/Bloodmark line is fractured it can never be unveiled at the bench. Note: GGG patched the unintended loop, but legacy bricked items remain on trade.",
+      "expected_tool": "poe2_search_knowledge",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-10",
+      "domain": "crafting",
+      "subreddit": "r/pathofexile2crafting",
+      "title": "Poe2 crafting help",
+      "url": "https://www.reddit.com/r/pathofexile2crafting/comments/1ysjjid/poe2_crafting_help/",
+      "approx_date": "~2026-12-24 (base36 1ysjjid)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": true,
+      "status": "needs_screenshot_ocr",
+      "item_text_or_mods": "Caster staff with % extra damage prefix (exact roll unseen) and weak T6 Intelligence suffix (other mods unseen; needs screenshot).",
+      "player_question": "How do I continue crafting this caster staff on a ~20 divine orb budget?",
+      "community_answer_summary": "Leave prefixes alone (too expensive RNG). Target-remove T6 Int suffix with Transcendent Alloy + Omen of Dextral Crystallisation to roll cast speed or extra cold damage. Finish with Greater Exalt slam, Desecrate (optionally jawbone/Omen of Abyssal Echoes), and 2 sockets (+1 all spell levels rune + skill soul core).",
+      "expected_tool": "poe2_craft_coach",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-11",
+      "domain": "crafting",
+      "subreddit": "r/pathofexile2crafting",
+      "title": "[Mostly] ES gear crafting",
+      "url": "https://www.reddit.com/r/pathofexile2crafting/comments/1ys04qo/mostly_es_gear_crafting/",
+      "approx_date": "~2026-12-24 (base36 1ys04qo)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": true,
+      "status": "ready_text_only",
+      "item_text_or_mods": "No single item; covers ilvl 82 rare ES helm/body armour (non-corrupted, non-fractured, non-desecrated), magic ring with T1 Chaos Damage + Leech, 30%/35% MS boots, and amulet.",
+      "player_question": "Best way to craft a full ES gear set (helm, body armour, ring, boots, amulet) on a 20–30 divine orb budget for T15 endgame?",
+      "community_answer_summary": "Helm/Chest: 20% qual + sockets, Preserved Rib + Omen of Putrefaction (~3c/try; ~15 tries yields multiple 700+ ES chests / 400+ ES helms; sell extras). Ring: Essence for 3rd suffix, Amanamu + Desecrate prefix, double Greater Exalt slam. Buy 30% MS boots (35% costs ~10 div) and amulet (~50–60 div to craft).",
+      "expected_tool": "poe2_craft_plan",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-12",
+      "domain": "crafting",
+      "subreddit": "r/PathOfExile2",
+      "title": "Greater forgemark item not able to unveil",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1yrlj1g/greater_forgemark_item_not_able_to_unveil/",
+      "approx_date": "~2026-12-23 (base36 1yrlj1g)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": true,
+      "status": "needs_screenshot_ocr",
+      "item_text_or_mods": "Item with Greater Forgemark modifier turned yellow/fractured (exact base/other mods not in snippet; needs screenshot).",
+      "player_question": "Why can't I unveil this Greater Forgemark item at the bench — what's the intended order with a Fracturing Orb?",
+      "community_answer_summary": "To have a fractured item with a Forgemark, apply Forgemark first (normal mod) then Fracturing Orb; only if a *different* mod fractures can the Forgemark still be unveiled. If the Forgemark itself fractures, it's permanently stuck/bricked.",
+      "expected_tool": "poe2_search_knowledge",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-13",
+      "domain": "crafting",
+      "subreddit": "r/pathofexile2crafting",
+      "title": "Got this for relatively cheap (forgemark included), should I do couple of more greater forgemarks or not worth it? Other options? New to crafting.",
+      "url": "https://www.reddit.com/r/pathofexile2crafting/comments/1yqjfti/got_this_for_relatively_cheap_forgemark_included/",
+      "approx_date": "~2026-12-22 (base36 1yqjfti — 1 day before window)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": false,
+      "status": "needs_screenshot_ocr",
+      "item_text_or_mods": "Forgemarked item (exact base/mods not indexed in search snippet; needs screenshot/direct fetch).",
+      "player_question": "Got this cheap item with a Forgemark already included — should I apply a couple more Greater Forgemarks or isn't it worth it? Any other options?",
+      "community_answer_summary": "Direct thread comments were not indexed in search summary; direct viewing required.",
+      "expected_tool": "poe2_craft_coach",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-14",
+      "domain": "crafting",
+      "subreddit": "r/PathOfExile2",
+      "title": "How should I finish this craft?",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1yp76xg/how_should_i_finish_this_craft/",
+      "approx_date": "~2026-12-20 (base36 1yp76xg — 3 days before window)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": false,
+      "status": "ready_text_only",
+      "item_text_or_mods": "Body armour or helmet (stated: T1 flat armour, % increased armour, one T2 resistance; other mods unseen).",
+      "player_question": "How should I finish this armour piece with T1 flat armour, % armour, and a T2 resistance?",
+      "community_answer_summary": "Budget finish: Desecrate and Forgemark aiming for chaos resistance, armour %/elemental damage or ignite reduction, 20% quality, socket 2 Greater Iron Runes, and stop rather than sinking endgame currency into a non-BiS base.",
+      "expected_tool": "poe2_craft_next",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    },
+    {
+      "id": "rc-15",
+      "domain": "crafting",
+      "subreddit": "r/PathOfExile2",
+      "title": "Most Budget Way to craft 35% MS any boots with Resist",
+      "url": "https://www.reddit.com/r/PathOfExile2/comments/1ynt49j/most_budget_way_to_craft_35_ms_any_boots_with/",
+      "approx_date": "~2026-12-18 (base36 1ynt49j — 5 days before window)",
+      "patch": "1.0.1 (Conquerors of Wraeclast)",
+      "in_strict_window": false,
+      "status": "ready_text_only",
+      "item_text_or_mods": "Boots, ilvl 33–35 (1 modifier, no MS mod yet; bought from Act 3 vendor on level 33 char).",
+      "player_question": "What's the most budget deterministic way to craft 35% Movement Speed boots with a resistance?",
+      "community_answer_summary": "Apply Greater Essence for desired resist -> Sanguar Thread to upgrade resist -> Essence (e.g. Hysteria) with Omen of Dextral/Sinistral Crystallisation to strip unwanted mod -> Sanguar Thread to upgrade MS to 35% -> Reforging Bench fracture -> quality/optional Vaal. Note: relies on ilvl<=35 Sanguar Thread (renamed from Crimson Leather in 1.0.0c) overwriting Greater Essence req level.",
+      "expected_tool": "poe2_craft_plan",
+      "image_urls": [],
+      "pob_or_guide_urls": []
+    }
+  ]
+}

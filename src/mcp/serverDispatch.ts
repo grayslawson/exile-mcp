@@ -3721,8 +3721,8 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               id,
               result: textResult(
                 await rankSupportGemsWithEngine(resolved, {
-                  skill_name: typeof args.skill_name === "string" ? args.skill_name : undefined,
-                  top: typeof args.top === "number" ? args.top : undefined,
+                  skill_name: args.skill_name as string | undefined,
+                  top: args.top as number | undefined,
                 }),
                 patch,
               ),
@@ -3848,7 +3848,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             const out = await compareRunes({
               ...(args as CompareRunesParams),
               code_or_xml: resolvedRune,
-              league: typeof args.league === "string" ? args.league : defaultLeague,
+              league: (args.league as string | undefined) ?? defaultLeague,
               dataPath: opts.dataPath,
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -3856,22 +3856,14 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           case "poe2_upgrade_efficiency": {
             const rawSimInput = String(args.code_or_xml ?? args.code_or_url ?? "");
             const resolvedSim = await resolvePobInput(rawSimInput);
-            const goalRaw = typeof args.goal === "string" ? args.goal : undefined;
-            const goal: UpgradeGoalPreset | undefined =
-              goalRaw === "balanced" || goalRaw === "bossing" || goalRaw === "mapping" || goalRaw === "mf_rarity"
-                ? goalRaw
-                : undefined;
-            const objectiveWeights =
-              args.objective_weights && typeof args.objective_weights === "object" && !Array.isArray(args.objective_weights)
-                ? (args.objective_weights as UpgradeObjectiveWeights)
-                : undefined;
-            const includeCraftComparison =
-              typeof args.include_craft_comparison === "boolean" ? args.include_craft_comparison : undefined;
+            const goal = args.goal as UpgradeGoalPreset | undefined;
+            const objectiveWeights = args.objective_weights as UpgradeObjectiveWeights | undefined;
+            const includeCraftComparison = args.include_craft_comparison as boolean | undefined;
             const out = await simulateUpgradeEfficiency(
               {
                 ...(args as unknown as UpgradeEfficiencyParams),
                 code_or_xml: resolvedSim,
-                league: typeof args.league === "string" ? args.league : defaultLeague,
+                league: (args.league as string | undefined) ?? defaultLeague,
                 dataPath: opts.dataPath,
                 ...(goal !== undefined ? { goal } : {}),
                 ...(objectiveWeights !== undefined ? { objective_weights: objectiveWeights } : {}),
@@ -3886,15 +3878,11 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           }
           case "poe2_pob_weights": {
             const rawPob =
-              typeof args.code_or_xml === "string" && args.code_or_xml.trim()
-                ? args.code_or_xml
-                : typeof args.pob_code === "string" && args.pob_code.trim()
-                  ? args.pob_code
-                  : typeof args.build_file === "string" && args.build_file.trim()
-                    ? args.build_file
-                    : typeof args.code_or_url === "string" && args.code_or_url.trim()
-                      ? args.code_or_url
-                      : "";
+              (args.code_or_xml as string | undefined)?.trim() ||
+              (args.pob_code as string | undefined)?.trim() ||
+              (args.build_file as string | undefined)?.trim() ||
+              (args.code_or_url as string | undefined)?.trim() ||
+              "";
             if (!rawPob) {
               throw new Error("poe2_pob_weights requires code_or_xml (or code_or_url, pob_code, or build_file).");
             }
@@ -3919,11 +3907,8 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               ),
             ]);
             const rankSwaps = args.rank_swaps === true;
-            const goal =
-              args.goal === "dps" || args.goal === "ehp" || args.goal === "life" || args.goal === "balanced"
-                ? (args.goal as PobCompareGoal)
-                : undefined;
-            const maxSwaps = typeof args.max_swaps === "number" ? args.max_swaps : undefined;
+            const goal = args.goal as PobCompareGoal | undefined;
+            const maxSwaps = args.max_swaps as number | undefined;
             const result = rankSwaps
               ? await comparePobBuildsWithEngine(resolvedA, resolvedB, {
                   rank_swaps: true,
@@ -3941,20 +3926,16 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             return { jsonrpc: "2.0", id, result: textResult(computeBossEv(), patch, { toolName: name }) };
           case "poe2_boss_readiness": {
             const rawBossPob =
-              typeof args.code_or_xml === "string" && args.code_or_xml.trim()
-                ? args.code_or_xml
-                : typeof args.pob_code === "string" && args.pob_code.trim()
-                  ? args.pob_code
-                  : typeof args.build_file === "string" && args.build_file.trim()
-                    ? args.build_file
-                    : typeof args.code_or_url === "string" && args.code_or_url.trim()
-                      ? args.code_or_url
-                      : undefined;
+              (args.code_or_xml as string | undefined)?.trim() ||
+              (args.pob_code as string | undefined)?.trim() ||
+              (args.build_file as string | undefined)?.trim() ||
+              (args.code_or_url as string | undefined)?.trim() ||
+              undefined;
             const resolvedBossPob = rawBossPob ? await resolvePobInput(rawBossPob) : undefined;
             const baseCharacter = (args.character ?? {}) as BossCharacter;
             const assumeQuestRewards = args.assume_quest_rewards !== false;
             const bossInput: BossReadinessInput = {
-              boss: String(args.boss ?? ""),
+              boss: args.boss as string,
               character: baseCharacter,
               record_outcome: args.record_outcome as BossReadinessInput["record_outcome"],
             };
@@ -4023,8 +4004,8 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           }
           case "poe2_farming_strategy": {
             const ranked = rankFarmingStrategies({
-              stage: typeof args.stage === "string" ? args.stage : undefined,
-              budget: typeof args.budget === "string" ? args.budget : undefined,
+              stage: args.stage as string | undefined,
+              budget: args.budget as string | undefined,
             });
             const hasLiveRequest =
               args.build_profile !== undefined ||
@@ -4074,10 +4055,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                     ),
                   )
                 : undefined;
-            const budgetDiv =
-              typeof args.budget_div === "number" && Number.isFinite(args.budget_div)
-                ? args.budget_div
-                : undefined;
+            const budgetDiv = args.budget_div as number | undefined;
             const mapsPerHourOverride =
               typeof args.maps_per_hour === "number" && Number.isFinite(args.maps_per_hour) && args.maps_per_hour > 0
                 ? args.maps_per_hour
@@ -4121,20 +4099,20 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           }
           case "poe2_farming_kit": {
             const out = generateFarmingKit({
-              strategy: String(args.strategy ?? ""),
-              league: typeof args.league === "string" ? args.league : defaultLeague,
-              avoid_hazards: Array.isArray(args.avoid_hazards) ? args.avoid_hazards.map(String) : undefined,
-              min_waystone_tier: typeof args.min_waystone_tier === "number" ? args.min_waystone_tier : undefined,
-              min_monster_rarity: typeof args.min_monster_rarity === "number" ? args.min_monster_rarity : undefined,
-              min_modifiers: typeof args.min_modifiers === "number" ? args.min_modifiers : undefined,
-              corrupted_waystones: typeof args.corrupted_waystones === "boolean" ? args.corrupted_waystones : undefined,
+              strategy: args.strategy as string,
+              league: (args.league as string | undefined) ?? defaultLeague,
+              avoid_hazards: args.avoid_hazards as string[] | undefined,
+              min_waystone_tier: args.min_waystone_tier as number | undefined,
+              min_monster_rarity: args.min_monster_rarity as number | undefined,
+              min_modifiers: args.min_modifiers as number | undefined,
+              corrupted_waystones: args.corrupted_waystones as boolean | undefined,
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_trade_url": {
             const effectiveLeague = resolveEffectiveDefaultLeague(args.league);
             const activeConstraints = getAutoLoadedBuildConstraints();
-            if (args.timeless_seeds && typeof args.timeless_seeds === "object" && !Array.isArray(args.timeless_seeds)) {
+            if (args.timeless_seeds) {
               const ts = args.timeless_seeds as Partial<TimelessSeedBatchParams>;
               if (
                 (ts.jewel === "heroic_tragedy" || ts.jewel === "undying_hate") &&
@@ -4147,7 +4125,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                     jewel: ts.jewel,
                     leader: ts.leader,
                     seeds: ts.seeds.map(Number),
-                    league: typeof args.league === "string" ? args.league : ts.league,
+                    league: (args.league as string | undefined) ?? ts.league,
                     chunk_size: typeof ts.chunk_size === "number" ? ts.chunk_size : undefined,
                   },
                   effectiveLeague,
@@ -4245,7 +4223,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             const out = await planBulkCraft(
               {
                 ...(args as unknown as BulkCraftParams),
-                league: typeof args.league === "string" ? args.league : defaultLeague,
+                league: (args.league as string | undefined) ?? defaultLeague,
                 dataPath: opts.dataPath,
               },
               {
@@ -4259,7 +4237,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             const out = await scanProfitCrafts(
               {
                 ...(args as ScanProfitCraftsParams),
-                league: typeof args.league === "string" ? args.league : defaultLeague,
+                league: (args.league as string | undefined) ?? defaultLeague,
                 dataPath: opts.dataPath,
               },
               {
@@ -4430,18 +4408,18 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_trade_exchange": {
-            const want = Array.isArray(args.want) ? args.want.map(String) : [];
-            const have = Array.isArray(args.have) ? args.have.map(String) : [];
+            const want = args.want as string[];
+            const have = args.have as string[];
             return {
               jsonrpc: "2.0",
               id,
               result: textResult(
                 buildTrade2ExchangeUrl(
                   {
-                    league: typeof args.league === "string" ? args.league : undefined,
+                    league: args.league as string | undefined,
                     want,
                     have,
-                    min_stock: typeof args.min_stock === "number" ? args.min_stock : undefined,
+                    min_stock: args.min_stock as number | undefined,
                   },
                   defaultLeague,
                 ),
@@ -4450,15 +4428,15 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             };
           }
           case "poe2_econ_arbitrage": {
-            const quotes = Array.isArray(args.quotes) ? (args.quotes as CurrencyPairQuote[]) : [];
+            const quotes = (args.quotes as CurrencyPairQuote[] | undefined) ?? [];
             return {
               jsonrpc: "2.0",
               id,
               result: textResult(
                 scanCurrencyArbitrage(quotes, {
-                  minSpreadPct: typeof args.min_spread_pct === "number" ? args.min_spread_pct : undefined,
+                  minSpreadPct: args.min_spread_pct as number | undefined,
                   defaultGoldFee: typeof args.default_gold_fee === "number" ? args.default_gold_fee : undefined,
-                  limit: typeof args.limit === "number" ? args.limit : undefined,
+                  limit: args.limit as number | undefined,
                 }),
                 patch,
               ),
@@ -4595,13 +4573,13 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           }
           case "poe2_meta_live": {
             const data = await fetchPoeNinjaMeta({
-              league: typeof args.league === "string" ? args.league : defaultLeague,
+              league: (args.league as string | undefined) ?? defaultLeague,
               mode: parseLeagueMode(args.mode),
-              ascendancy: typeof args.ascendancy === "string" ? args.ascendancy : undefined,
-              skill: typeof args.skill === "string" ? args.skill : undefined,
-              min_level: typeof args.min_level === "number" ? args.min_level : undefined,
-              max_level: typeof args.max_level === "number" ? args.max_level : undefined,
-              include_top_builds: typeof args.include_top_builds === "boolean" ? args.include_top_builds : undefined,
+              ascendancy: args.ascendancy as string | undefined,
+              skill: args.skill as string | undefined,
+              min_level: args.min_level as number | undefined,
+              max_level: args.max_level as number | undefined,
+              include_top_builds: args.include_top_builds as boolean | undefined,
               dataPath: opts.dataPath,
             });
             return { jsonrpc: "2.0", id, result: textResult(data, patch) };
@@ -4703,10 +4681,10 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             };
           }
           case "poe2_hype_scan": {
-            const query = typeof args.query === "string" ? args.query.trim() : undefined;
-            const limit = typeof args.limit === "number" ? args.limit : undefined;
-            const days = typeof args.days === "number" ? args.days : undefined;
-            const transcriptDir = typeof args.transcript_dir === "string" ? args.transcript_dir : undefined;
+            const query = (args.query as string | undefined)?.trim();
+            const limit = args.limit as number | undefined;
+            const days = args.days as number | undefined;
+            const transcriptDir = args.transcript_dir as string | undefined;
             if (transcriptDir && !allowLocalFiles) {
               throw new Error(
                 "Local directory access (`transcript_dir`) is disabled in HTTP mode. Omit `transcript_dir` or start the server with --allow-local-files.",
@@ -4718,7 +4696,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 ? Promise.resolve(null)
                 : fetchRedditPoe2Signals({
                     query,
-                    subreddit: typeof args.subreddit === "string" ? args.subreddit : undefined,
+                    subreddit: args.subreddit as string | undefined,
                     limit,
                     days,
                   }).catch((err) => {
@@ -4774,11 +4752,11 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           }
           case "poe2_creator_pulse": {
             const out = await fetchCreatorPulse({
-              query: typeof args.query === "string" ? args.query : undefined,
-              creators: Array.isArray(args.creators) ? args.creators.map(String) : undefined,
-              days: typeof args.days === "number" ? args.days : undefined,
-              maxCreators: typeof args.max_creators === "number" ? args.max_creators : undefined,
-              limit: typeof args.limit === "number" ? args.limit : undefined,
+              query: args.query as string | undefined,
+              creators: args.creators as string[] | undefined,
+              days: args.days as number | undefined,
+              maxCreators: args.max_creators as number | undefined,
+              limit: args.limit as number | undefined,
               includeAllPatches: Boolean(args.include_all_patches),
               dataPath: opts.dataPath,
             });
@@ -4786,31 +4764,31 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           }
           case "poe2_build_guides": {
             const out = await fetchBuildGuides({
-              query: typeof args.query === "string" ? args.query : undefined,
-              ascendancy: typeof args.ascendancy === "string" ? args.ascendancy : undefined,
-              creators: Array.isArray(args.creators) ? args.creators.map(String) : undefined,
-              days: typeof args.days === "number" ? args.days : undefined,
+              query: args.query as string | undefined,
+              ascendancy: args.ascendancy as string | undefined,
+              creators: args.creators as string[] | undefined,
+              days: args.days as number | undefined,
               requirePob: Boolean(args.require_pob),
               offline: Boolean(args.offline),
-              limit: typeof args.limit === "number" ? args.limit : undefined,
+              limit: args.limit as number | undefined,
               dataPath: opts.dataPath,
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_creators_manage": {
-            const action = String(args.action ?? "list").trim().toLowerCase();
+            const action = args.action as "list" | "add" | "remove" | "discover";
             if (action === "list") {
               return { jsonrpc: "2.0", id, result: textResult(loadCreatorsRegistry({ dataPath: opts.dataPath }), patch) };
             }
             if (action === "add") {
               const out = await addCustomCreator(
                 {
-                  name: typeof args.name === "string" ? args.name : undefined,
-                  youtube: typeof args.youtube === "string" ? args.youtube : undefined,
-                  channel_id: typeof args.channel_id === "string" ? args.channel_id : undefined,
-                  feed_url: typeof args.feed_url === "string" ? args.feed_url : undefined,
-                  focus: typeof args.focus === "string" ? args.focus : undefined,
-                  guide_sites: Array.isArray(args.guide_sites) ? args.guide_sites.map(String) : undefined,
+                  name: args.name as string | undefined,
+                  youtube: args.youtube as string | undefined,
+                  channel_id: args.channel_id as string | undefined,
+                  feed_url: args.feed_url as string | undefined,
+                  focus: args.focus as string | undefined,
+                  guide_sites: args.guide_sites as string[] | undefined,
                 },
                 { dataPath: opts.dataPath },
               );
@@ -4827,9 +4805,9 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             }
             if (action === "discover") {
               const out = await discoverNewCreators({
-                query: typeof args.query === "string" ? args.query : undefined,
-                subreddit: typeof args.subreddit === "string" ? args.subreddit : undefined,
-                limit: typeof args.limit === "number" ? args.limit : undefined,
+                query: args.query as string | undefined,
+                subreddit: args.subreddit as string | undefined,
+                limit: args.limit as number | undefined,
                 dataPath: opts.dataPath,
               });
               return { jsonrpc: "2.0", id, result: textResult(out, patch) };
@@ -4837,17 +4815,15 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             throw new Error(`Unknown action "${action}". Use "list", "add", "remove", or "discover".`);
           }
           case "poe2_check_copy":
-            return { jsonrpc: "2.0", id, result: textResult(checkPoe2Copy(String(args.text ?? "")), patch) };
+            return { jsonrpc: "2.0", id, result: textResult(checkPoe2Copy(args.text as string), patch) };
           case "poe2_report_outcome": {
-            const validStages = new Set<LeaguePricingStage>(["day1_3", "week1_2", "mid_late"]);
-            const stageRaw = typeof args.league_stage === "string" ? (args.league_stage as LeaguePricingStage) : undefined;
             const out = await submitSaleReport({
-              itemText: String(args.item_text ?? ""),
-              soldPrice: String(args.sold_price ?? ""),
-              league: typeof args.league === "string" ? args.league : defaultLeague,
-              leagueStage: stageRaw && validStages.has(stageRaw) ? stageRaw : undefined,
-              divineInExalted: typeof args.divine_in_exalted === "number" ? args.divine_in_exalted : undefined,
-              notes: typeof args.notes === "string" ? args.notes : undefined,
+              itemText: args.item_text as string,
+              soldPrice: args.sold_price as string,
+              league: (args.league as string | undefined) ?? defaultLeague,
+              leagueStage: args.league_stage as LeaguePricingStage | undefined,
+              divineInExalted: args.divine_in_exalted as number | undefined,
+              notes: args.notes as string | undefined,
               dryRun: Boolean(args.dry_run),
               version: EXILE_MCP_VERSION,
               dataPath: opts.dataPath,
@@ -4855,22 +4831,25 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
           case "poe2_import_build_file": {
-            const bundleName = typeof args.bundle_name === "string" ? args.bundle_name : undefined;
+            const bundleName = args.bundle_name as string | undefined;
+            const pathArg = args.path as string | undefined;
+            const zipArg = args.zip_base64 as string | undefined;
+            const jsonArg = args.build_json as string | undefined;
             let bundle;
-            if (typeof args.path === "string" && args.path.trim()) {
+            if (pathArg && pathArg.trim()) {
               if (!allowLocalFiles) {
                 throw new Error(
                   "Local file access (`path`) is disabled in HTTP mode. Pass `zip_base64` or `build_json` instead, or start the server with --allow-local-files.",
                 );
               }
-              bundle = importPoe2BuildFromPath(args.path.trim());
+              bundle = importPoe2BuildFromPath(pathArg.trim());
               if (bundleName?.trim()) {
                 bundle = { ...bundle, title: bundleName.trim() };
               }
-            } else if (typeof args.zip_base64 === "string" && args.zip_base64.trim()) {
-              bundle = parsePoe2BuildZipBuffer(Buffer.from(args.zip_base64.trim(), "base64"), bundleName);
-            } else if (typeof args.build_json === "string" && args.build_json.trim()) {
-              bundle = parsePoe2BuildBundle([{ filename: `${bundleName ?? "imported"}.build`, content: args.build_json.trim() }], bundleName);
+            } else if (zipArg && zipArg.trim()) {
+              bundle = parsePoe2BuildZipBuffer(Buffer.from(zipArg.trim(), "base64"), bundleName);
+            } else if (jsonArg && jsonArg.trim()) {
+              bundle = parsePoe2BuildBundle([{ filename: `${bundleName ?? "imported"}.build`, content: jsonArg.trim() }], bundleName);
             } else {
               throw new Error("Provide `path`, `zip_base64`, or `build_json` to import a PoE2 .build file.");
             }
@@ -4884,28 +4863,24 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           }
           case "poe2_filter_audit": {
             const explicitFilter =
-              (typeof args.filter_text === "string" && args.filter_text.trim()) ||
-              (typeof args.filter_path === "string" && args.filter_path.trim()) ||
+              (args.filter_text as string | undefined)?.trim() ||
+              (args.filter_path as string | undefined)?.trim() ||
               "";
             const rawFilter = explicitFilter || (allowLocalFiles ? (getAutoHydratedProfile()?.filter_path ?? "") : "");
             const filterText = resolveLocalText(rawFilter);
-            const rawCode = typeof args.code_or_xml === "string" && args.code_or_xml.trim().length > 0
-              ? await resolvePobInput(args.code_or_xml)
+            const rawCode = (args.code_or_xml as string | undefined)?.trim()
+              ? await resolvePobInput(args.code_or_xml as string)
               : undefined;
-            const strictRaw = typeof args.strictness === "string" ? args.strictness : undefined;
-            const strictness =
-              strictRaw === "mapping" || strictRaw === "juiced" || strictRaw === "uber_juiced"
-                ? strictRaw
-                : undefined;
+            const strictness = args.strictness as "mapping" | "juiced" | "uber_juiced" | undefined;
             const out = auditLootFilter({
               filter_text: filterText,
               strictness,
               code_or_xml: rawCode,
-              league: typeof args.league === "string" ? args.league : defaultLeague,
+              league: (args.league as string | undefined) ?? defaultLeague,
             });
-            const simulateItems = Array.isArray(args.simulate_items)
-              ? args.simulate_items.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
-              : [];
+            const simulateItems = ((args.simulate_items as string[] | undefined) ?? []).filter(
+              (x) => x.trim().length > 0,
+            );
             const payload =
               simulateItems.length > 0
                 ? {
@@ -4916,10 +4891,10 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             return { jsonrpc: "2.0", id, result: textResult(payload, patch, { toolName: name }) };
           }
           case "poe2_filter_patch": {
-            const filterText = resolveLocalText(String(args.filter_text ?? ""));
+            const filterText = resolveLocalText(args.filter_text as string);
             const patchInput: PatchLootFilterInput = {
               filter_text: filterText,
-              unhide_basetypes: Array.isArray(args.unhide_basetypes) ? args.unhide_basetypes.map(String) : undefined,
+              unhide_basetypes: args.unhide_basetypes as string[] | undefined,
               unhide_unidentified_tiers: Array.isArray(args.unhide_unidentified_tiers)
                 ? (args.unhide_unidentified_tiers as PatchLootFilterInput["unhide_unidentified_tiers"])
                 : undefined,
@@ -4934,35 +4909,31 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_price_batch": {
-            const items = Array.isArray(args.items) ? args.items.map(String) : [];
+            const items = args.items as string[];
+            const maxWaitMs = args.max_wait_ms as number | undefined;
             const batchInput: Parameters<typeof priceItemBatch>[0] & { allowHeuristicGuess?: boolean } = {
               items,
-              league: typeof args.league === "string" ? args.league : defaultLeague,
+              league: (args.league as string | undefined) ?? defaultLeague,
               live_comps: args.live_comps !== undefined ? Boolean(args.live_comps) : opts.liveComps ?? true,
               allowHeuristicGuess: Boolean(args.allow_heuristic_guess),
-              highlight_min_div: typeof args.highlight_min_div === "number" ? args.highlight_min_div : undefined,
-              max_items: typeof args.max_items === "number" ? args.max_items : undefined,
+              highlight_min_div: args.highlight_min_div as number | undefined,
+              max_items: args.max_items as number | undefined,
               dataPath: opts.dataPath,
               trade: {
                 ...(opts.tradeFetchImpl ? { fetchImpl: opts.tradeFetchImpl } : {}),
-                ...(typeof args.max_wait_ms === "number"
-                  ? { maxWaitMs: Math.max(1000, Math.min(25000, args.max_wait_ms)) }
-                  : {}),
+                ...(maxWaitMs !== undefined ? { maxWaitMs } : {}),
               },
             };
             const out = await priceItemBatch(batchInput);
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_submit_feedback": {
-            const kindRaw = String(args.kind ?? "bug");
-            const kind: FeedbackKind =
-              kindRaw === "feature" || kindRaw === "wrong_data" ? kindRaw : "bug";
             const out = await submitUserFeedback({
-              kind,
-              title: String(args.title ?? ""),
-              description: String(args.description ?? ""),
-              tool_name: typeof args.tool_name === "string" ? args.tool_name : undefined,
-              repro_summary: typeof args.repro_summary === "string" ? args.repro_summary : undefined,
+              kind: args.kind as FeedbackKind,
+              title: args.title as string,
+              description: args.description as string,
+              tool_name: args.tool_name as string | undefined,
+              repro_summary: args.repro_summary as string | undefined,
               dry_run: Boolean(args.dry_run),
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
@@ -4976,25 +4947,21 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             const syncResult = args.sync
               ? await syncNinjaBuildsFromRelease({ outPath: dbPath })
               : undefined;
-            const presetRaw = typeof args.preset === "string" ? args.preset.trim().toLowerCase() : undefined;
-            const preset: NinjaSearchPreset | undefined =
-              presetRaw === "sleeper" || presetRaw === "dps" || presetRaw === "tanky" || presetRaw === "fast"
-                ? presetRaw
-                : undefined;
+            const preset = args.preset as NinjaSearchPreset | undefined;
             const store = new NinjaBuildStore(dbPath);
             try {
               const stats = store.getStats();
               const builds = store.searchBuilds({
-                league: typeof args.league === "string" && args.league.trim() ? args.league.trim() : undefined,
-                ascendancy: typeof args.ascendancy === "string" ? args.ascendancy : undefined,
-                mainSkill: typeof args.main_skill === "string" ? args.main_skill : undefined,
+                league: (args.league as string | undefined)?.trim() || undefined,
+                ascendancy: args.ascendancy as string | undefined,
+                mainSkill: args.main_skill as string | undefined,
                 includeUniques: Array.isArray(args.include_uniques) ? args.include_uniques.map(String) : undefined,
                 excludeTerms: Array.isArray(args.exclude_terms) ? args.exclude_terms.map(String) : undefined,
                 minDps: typeof args.min_dps === "number" ? args.min_dps : undefined,
                 minEhp: typeof args.min_ehp === "number" ? args.min_ehp : undefined,
                 minLevel: typeof args.min_level === "number" ? args.min_level : undefined,
                 preset,
-                limit: typeof args.limit === "number" ? args.limit : 25,
+                limit: (args.limit as number | undefined) ?? 25,
               });
               return {
                 jsonrpc: "2.0",
@@ -5017,28 +4984,27 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           }
           case "poe2_pob_patch_impact": {
             const build = await resolveParsedPobArg(args, true);
-            const targetPatch = typeof args.patch === "string" && args.patch.trim() ? args.patch.trim() : undefined;
+            const targetPatch = (args.patch as string | undefined)?.trim() || undefined;
             const out = analyzeBuildPatchImpact(build, { patch: targetPatch });
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_map_clear": {
             const build = await resolveParsedPobArg(args, true);
-            const waystoneText =
-              typeof args.waystone_text === "string" && args.waystone_text.trim()
-                ? resolveLocalText(args.waystone_text)
-                : undefined;
+            const waystoneText = (args.waystone_text as string | undefined)?.trim()
+              ? resolveLocalText(args.waystone_text as string)
+              : undefined;
             const out = simulateMapClear(build, {
               waystoneText,
-              tier: typeof args.tier === "number" ? args.tier : undefined,
-              mods: Array.isArray(args.mods) ? args.mods.map(String) : undefined,
-              tabletCount: typeof args.tablet_count === "number" ? args.tablet_count : undefined,
-              hardcore: typeof args.hardcore === "boolean" ? args.hardcore : undefined,
+              tier: args.tier as number | undefined,
+              mods: args.mods as string[] | undefined,
+              tabletCount: args.tablet_count as number | undefined,
+              hardcore: args.hardcore as boolean | undefined,
             });
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_explain_calc": {
             const build = await resolveParsedPobArg(args, true);
-            const stat = String(args.stat ?? "").trim();
+            const stat = (args.stat as string).trim();
             if (!stat) {
               throw new Error("Provide `stat` (e.g. dps, life, energy_shield, ehp, fire_res, spirit, crit_chance, move_speed).");
             }
@@ -5047,22 +5013,15 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           }
           case "poe2_trade_joint_cart": {
             const build = await resolveParsedPobArg(args, true);
-            const rawCandidates = (args.candidates_by_slot ?? args.candidatesBySlot) as unknown;
-            if (!rawCandidates || typeof rawCandidates !== "object" || Array.isArray(rawCandidates)) {
-              throw new Error("Provide `candidates_by_slot` as a map from slot name to candidate listing arrays.");
-            }
+            const rawCandidates = (args.candidates_by_slot ?? args.candidatesBySlot) as Record<string, CartCandidate[]>;
             const budgetDiv = Number(args.budget_div ?? args.budgetDiv);
             if (!Number.isFinite(budgetDiv) || budgetDiv < 0) {
               throw new Error("Provide a non-negative `budget_div` number.");
             }
-            const goalRaw = typeof args.goal === "string" ? args.goal.trim().toLowerCase() : undefined;
-            const goal: JointCartGoal | undefined =
-              goalRaw === "balanced" || goalRaw === "dps" || goalRaw === "ehp" || goalRaw === "mf_rarity"
-                ? goalRaw
-                : undefined;
+            const goal = args.goal as JointCartGoal | undefined;
             const out = evaluateJointCart({
               build,
-              candidatesBySlot: rawCandidates as Record<string, CartCandidate[]>,
+              candidatesBySlot: rawCandidates,
               budgetDiv,
               exPerDiv: typeof args.ex_per_div === "number" ? args.ex_per_div : undefined,
               goal,
@@ -5072,13 +5031,9 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_trade_semi_finished": {
-            const finishedListings = Array.isArray(args.finished_listings)
-              ? (args.finished_listings as FinishedListingInput[])
-              : [];
-            const semiFinishedListings = Array.isArray(args.semi_finished_listings)
-              ? (args.semi_finished_listings as SemiFinishedListingInput[])
-              : [];
-            const targets = Array.isArray(args.targets) ? args.targets.map(String) : [];
+            const finishedListings = args.finished_listings as FinishedListingInput[];
+            const semiFinishedListings = args.semi_finished_listings as SemiFinishedListingInput[];
+            const targets = args.targets as string[];
             const prices =
               args.prices && typeof args.prices === "object" && !Array.isArray(args.prices)
                 ? (args.prices as Record<string, number>)
@@ -5095,24 +5050,8 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
           }
           case "poe2_filter_generate": {
             const build = await resolveParsedPobArg(args, false);
-            const strictnessRaw = typeof args.strictness === "string" ? args.strictness.trim().toLowerCase() : undefined;
-            const strictness: FilterStrictness | undefined =
-              strictnessRaw === "regular" ||
-              strictnessRaw === "semi_strict" ||
-              strictnessRaw === "strict" ||
-              strictnessRaw === "very_strict" ||
-              strictnessRaw === "uber_strict"
-                ? strictnessRaw
-                : undefined;
-            const themeRaw = typeof args.theme === "string" ? args.theme.trim().toLowerCase() : undefined;
-            const theme: FilterTheme | undefined =
-              themeRaw === "obsidian_gold" ||
-              themeRaw === "arcane_violet" ||
-              themeRaw === "crimson_iron" ||
-              themeRaw === "clean_minimal" ||
-              themeRaw === "colorblind_safe"
-                ? themeRaw
-                : undefined;
+            const strictness = args.strictness as FilterStrictness | undefined;
+            const theme = args.theme as FilterTheme | undefined;
             const out = generateLootFilter({
               strictness,
               theme,
@@ -5136,17 +5075,9 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_filter_restyle": {
-            const filterText = resolveLocalText(String(args.filter_text ?? ""));
+            const filterText = resolveLocalText(args.filter_text as string);
             const build = await resolveParsedPobArg(args, false);
-            const themeRaw = typeof args.theme === "string" ? args.theme.trim().toLowerCase() : undefined;
-            const theme: FilterTheme | undefined =
-              themeRaw === "obsidian_gold" ||
-              themeRaw === "arcane_violet" ||
-              themeRaw === "crimson_iron" ||
-              themeRaw === "clean_minimal" ||
-              themeRaw === "colorblind_safe"
-                ? themeRaw
-                : undefined;
+            const theme = args.theme as FilterTheme | undefined;
             const out = healAndRestyleFilter(filterText, {
               theme,
               build,
@@ -5167,7 +5098,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             return { jsonrpc: "2.0", id, result: textResult(out, patch, { toolName: name }) };
           }
           case "poe2_module": {
-            const action = String(args.action ?? "").trim().toLowerCase();
+            const action = args.action as "list" | "search" | "describe" | "call" | "batch";
             if (action === "list") {
               return {
                 jsonrpc: "2.0",
@@ -5176,7 +5107,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               };
             }
             if (action === "search") {
-              const limit = typeof args.limit === "number" ? args.limit : undefined;
+              const limit = args.limit as number | undefined;
               return {
                 jsonrpc: "2.0",
                 id,
@@ -5194,21 +5125,17 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               };
             }
             if (action === "call") {
-              const targetTool = typeof args.tool === "string" ? args.tool.trim() : "";
+              const targetTool = (args.tool as string | undefined)?.trim() ?? "";
               if (!targetTool) {
                 throw new Error('For action="call", provide "tool" (the target tool name).');
               }
               if (targetTool === "poe2_module") {
                 throw new Error("poe2_module cannot recursively call itself.");
               }
-              let targetArgs: Record<string, unknown> = {};
-              if (args.args !== undefined) {
-                if (!args.args || typeof args.args !== "object" || Array.isArray(args.args)) {
-                  throw new Error('For action="call", "args" must be a plain JSON object.');
-                }
-                targetArgs = { ...(args.args as Record<string, unknown>) };
-                delete targetArgs._syncTaskExec;
-              }
+              const targetArgs: Record<string, unknown> = args.args
+                ? { ...(args.args as Record<string, unknown>) }
+                : {};
+              delete targetArgs._syncTaskExec;
               const unknownArgs = findUnknownModuleCallArgs(targetTool, targetArgs);
               const dispatched = await handle({
                 jsonrpc: "2.0",
@@ -5275,18 +5202,17 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             throw new Error(`Unknown action "${action}". Use "list", "search", "describe", "call", or "batch".`);
           }
           case "poe2_client_log": {
-            const hasExplicitText = args.text !== undefined && args.text !== null;
-            const logText = typeof args.text === "string" ? args.text : "";
-            const explicitPath =
-              typeof args.path === "string" && args.path.trim().length > 0 ? args.path : undefined;
+            const hasExplicitText = args.text !== undefined;
+            const logText = (args.text as string | undefined) ?? "";
+            const explicitPath = (args.path as string | undefined)?.trim() ? (args.path as string) : undefined;
             const autoPath =
               !explicitPath && !hasExplicitText && allowLocalFiles
                 ? findExistingClientLogPath() ?? undefined
                 : undefined;
             const logPath = explicitPath ?? autoPath;
             const maxRecent =
-              typeof args.max_recent === "number"
-                ? Math.max(1, Math.min(200, Math.floor(args.max_recent)))
+              args.max_recent !== undefined
+                ? Math.max(1, Math.min(200, args.max_recent as number))
                 : 25;
             let text = logText;
             let truncated = false;
@@ -5370,9 +5296,9 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             };
           }
           case "poe2_entity": {
-            const rawKind = typeof args.kind === "string" ? args.kind.trim().toLowerCase().replace(/[\s-]+/g, "_") : "";
-            const query = typeof args.query === "string" ? args.query : "";
-            const limitArg = typeof args.limit === "number" ? args.limit : undefined;
+            const rawKind = (args.kind as string | undefined)?.trim().toLowerCase().replace(/[\s-]+/g, "_") ?? "";
+            const query = args.query as string;
+            const limitArg = args.limit as number | undefined;
 
             if (rawKind === "ascendancy" || rawKind === "ascendancies") {
               const asc = lookupAscendancySmart(query);
@@ -5539,7 +5465,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             const result = lookupEntity({
               kind,
               query,
-              ilvl: typeof args.ilvl === "number" ? args.ilvl : undefined,
+              ilvl: args.ilvl as number | undefined,
               side:
                 typeof args.side === "string" &&
                 (args.side === "prefix" || args.side === "suffix" ||

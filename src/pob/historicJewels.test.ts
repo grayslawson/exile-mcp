@@ -106,6 +106,37 @@ describe("TinyMT32 PRNG (PoE 2 parameters)", () => {
     expect(r1).toBe(r2);
     expect(r1).not.toBe(rOther);
   });
+
+  it("matches PoE 2 1.0.1 in-game break values using GGG's swapped-x/y TinyMT32 variant", () => {
+    // Verified against PathOfBuilding-PoE2 PR #3194 (PassiveJewelSlots 0-based indices):
+    // Heroic Tragedy seed 5998 (version 6) across 6 sockets.
+    const heroicRecords: Array<[slotIndex: number, expectedBreak: number]> = [
+      [0, 12545],   // socket 26725
+      [4, 32675],   // socket 60735
+      [5, -21986],  // socket 61834
+      [11, -7487],  // socket 7960
+      [13, -32132], // socket 55190
+      [18, 3179],   // socket 26196
+    ];
+    for (const [slotIndex, expectedBreak] of heroicRecords) {
+      const hidden = deriveHistoricHiddenSeed(5998, 6, slotIndex);
+      const signedBreak = (hidden << 16) >> 16;
+      expect(signedBreak).toBe(expectedBreak);
+    }
+
+    // Undying Hate (version 7) spot-checks from PR #3194 OVERRIDE_RECORDS.
+    const undyingRecords: Array<[seed: number, slotIndex: number, expectedBreak: number]> = [
+      [20173, 4, 29315],  // socket 60735
+      [15242, 4, 9986],   // socket 60735
+      [15340, 4, -5703],  // socket 60735
+      [7717, 5, 29476],   // socket 61834
+    ];
+    for (const [seed, slotIndex, expectedBreak] of undyingRecords) {
+      const hidden = deriveHistoricHiddenSeed(seed, 7, slotIndex);
+      const signedBreak = (hidden << 16) >> 16;
+      expect(signedBreak).toBe(expectedBreak);
+    }
+  });
 });
 
 describe("HISTORIC_JEWELS catalog", () => {
@@ -115,12 +146,14 @@ describe("HISTORIC_JEWELS catalog", () => {
     expect(HISTORIC_JEWELS.heroic_tragedy.seed_max).toBe(8000);
     expect(HISTORIC_JEWELS.heroic_tragedy.sinister_socket_compatible).toBe(false);
     expect(HISTORIC_JEWELS.heroic_tragedy.leaders.vorana?.trade2_stat_id).toBe("explicit.stat_3418580811|21");
-    expect(HISTORIC_JEWELS.heroic_tragedy.leaders.vorana?.keystone).toBe("Circular Teachings");
+    expect(HISTORIC_JEWELS.heroic_tragedy.leaders.vorana?.keystone).toBe("Black Scythe Training");
     expect(HISTORIC_JEWELS.heroic_tragedy.leaders.vorana?.keystone_verified).toBe(true);
     expect(HISTORIC_JEWELS.heroic_tragedy.leaders.medved?.trade2_stat_id).toBe("explicit.stat_3418580811|22");
-    expect(HISTORIC_JEWELS.heroic_tragedy.leaders.medved?.keystone).toBe("Knightly Tenets");
+    expect(HISTORIC_JEWELS.heroic_tragedy.leaders.medved?.keystone).toBe("Circular Teachings");
+    expect(HISTORIC_JEWELS.heroic_tragedy.leaders.medved?.keystone_verified).toBe(true);
     expect(HISTORIC_JEWELS.heroic_tragedy.leaders.olroth?.trade2_stat_id).toBe("explicit.stat_3418580811|23");
-    expect(HISTORIC_JEWELS.heroic_tragedy.leaders.olroth?.keystone).toBe("Black Scythe Training");
+    expect(HISTORIC_JEWELS.heroic_tragedy.leaders.olroth?.keystone).toBe("Knightly Tenets");
+    expect(HISTORIC_JEWELS.heroic_tragedy.leaders.olroth?.keystone_verified).toBe(true);
 
     expect(HISTORIC_JEWELS.undying_hate.jewel_type).toBe(7);
     expect(HISTORIC_JEWELS.undying_hate.seed_min).toBe(79);
@@ -128,14 +161,18 @@ describe("HISTORIC_JEWELS catalog", () => {
     expect(HISTORIC_JEWELS.undying_hate.sinister_socket_compatible).toBe(false);
     expect(HISTORIC_JEWELS.undying_hate.desecration_warning).toMatch(/unstable/i);
     expect(HISTORIC_JEWELS.undying_hate.leaders.amanamu?.trade2_stat_id).toBe("explicit.stat_3418580811|24");
+    expect(HISTORIC_JEWELS.undying_hate.leaders.amanamu?.keystone).toBe("Sacrifice of Flesh");
     expect(HISTORIC_JEWELS.undying_hate.leaders.kulemak?.trade2_stat_id).toBe("explicit.stat_3418580811|25");
+    expect(HISTORIC_JEWELS.undying_hate.leaders.kulemak?.keystone).toBe("Sacrifice of Loyalty");
     expect(HISTORIC_JEWELS.undying_hate.leaders.kurgal?.trade2_stat_id).toBe("explicit.stat_3418580811|26");
+    expect(HISTORIC_JEWELS.undying_hate.leaders.kurgal?.keystone).toBe("Sacrifice of Mind");
     expect(HISTORIC_JEWELS.undying_hate.leaders.tecrod?.trade2_stat_id).toBe("explicit.stat_3418580811|27");
+    expect(HISTORIC_JEWELS.undying_hate.leaders.tecrod?.keystone).toBe("Sacrifice of Blood");
     expect(HISTORIC_JEWELS.undying_hate.leaders.ulaman?.trade2_stat_id).toBe("explicit.stat_3418580811|28");
-    // Unbundled Abyssal tribute keystone names must not be invented.
+    expect(HISTORIC_JEWELS.undying_hate.leaders.ulaman?.keystone).toBe("Sacrifice of Sight");
     for (const leader of Object.values(HISTORIC_JEWELS.undying_hate.leaders)) {
-      expect(leader.keystone).toBeNull();
-      expect(leader.keystone_verified).toBe(false);
+      expect(leader.keystone_verified).toBe(true);
+      expect(leader.keystone_description).toBeTruthy();
     }
   });
 });
