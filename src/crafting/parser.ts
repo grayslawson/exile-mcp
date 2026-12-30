@@ -134,8 +134,9 @@ const BRACE_CRAFTED_WORD_RE = /\bcrafted\b/i;
 const BRACE_IMPLICIT_RE = /^\{\s*(?:(?:Corruption|Vaal|Sanctified)\s+)?Implicit(?:\s+Modifier)?\b/i;
 const BRACE_ENCHANT_RE = /^\{\s*(?:Enhancement|Enchant(?:ment)?(?:\s+Modifier)?)\b/i;
 const BRACE_RUNE_RE = /^\{\s*(?:Rune\s+Modifier|Soul\s+Core\s+Modifier|Augmentation(?:\s+Modifier)?|Socketed(?:\s+Modifier)?|Bonded(?:\s+(?:Rune|Modifier))?)\b/i;
-const BRACE_DESECRATED_RE = /^\{\s*Desecrated\s+Modifier\b/i;
-const BRACE_CRAFTED_RE = /^\{\s*Crafted\s+Modifier\b/i;
+const BRACE_DESECRATED_RE = /^\{\s*(?:[^{}]*\b)?Desecrated\s+Modifier\b/i;
+const BRACE_CRAFTED_RE = /^\{\s*(?:[^{}]*\b)?Crafted\s+Modifier\b/i;
+const BRACE_FRACTURED_RE = /^\{\s*Fractured\s+Modifier\b/i;
 const BRACE_UNIQUE_RE = /^\{\s*Unique\s+Modifier\b/i;
 
 const TABLET_TYPE_RE = /\b(abyss|breach|delirium|expedition|irradiated|overseer|ritual|temple)(?:\s+precursor)?\s+tablet\b/i;
@@ -289,13 +290,34 @@ function parseBraceHeaderLine(line: string): {
     return { section: "rune", hint: null, needsGroupId: false, fractured: false, crafted: false };
   }
   if (BRACE_DESECRATED_RE.test(line)) {
-    return { section: "desecrated", hint: null, needsGroupId: true, fractured: false, crafted: false };
+    return {
+      section: "desecrated",
+      hint: null,
+      needsGroupId: true,
+      fractured: BRACE_FRACTURED_WORD_RE.test(line),
+      crafted: BRACE_CRAFTED_WORD_RE.test(line),
+    };
   }
   if (BRACE_CRAFTED_RE.test(line)) {
-    return { section: "explicit", hint: null, needsGroupId: true, fractured: false, crafted: true };
+    return {
+      section: "explicit",
+      hint: null,
+      needsGroupId: true,
+      fractured: BRACE_FRACTURED_WORD_RE.test(line),
+      crafted: true,
+    };
   }
   if (BRACE_UNIQUE_RE.test(line)) {
-    return { section: "explicit", hint: null, needsGroupId: true, fractured: BRACE_FRACTURED_WORD_RE.test(line), crafted: false };
+    return {
+      section: "explicit",
+      hint: null,
+      needsGroupId: true,
+      fractured: BRACE_FRACTURED_WORD_RE.test(line),
+      crafted: BRACE_CRAFTED_WORD_RE.test(line),
+    };
+  }
+  if (BRACE_FRACTURED_RE.test(line)) {
+    return { section: "explicit", hint: null, needsGroupId: true, fractured: true, crafted: false };
   }
   return { section: null, hint: null, needsGroupId: false, fractured: false, crafted: false };
 }
@@ -570,6 +592,12 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
       const hasDesecrated = /\{desecrated\}|\(desecrated\)/i.test(line);
       const hasEnchant = /\{enchant\}|\(enchant\)/i.test(line);
       const hasRune = /\{rune\}|\(rune\)/i.test(line);
+      const inlineSide: AffixSide | null = /\{prefix\}/i.test(line)
+        ? "prefix"
+        : /\{suffix\}/i.test(line)
+          ? "suffix"
+          : null;
+      const effectiveHint = pendingHint ?? (inlineSide ? { side: inlineSide } : null);
       const cleaned = cleanModLine(line);
       if (!cleaned || /^"/.test(cleaned)) continue;
 
@@ -587,7 +615,14 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         runes.push(cleaned);
       } else if (hasDesecrated || pendingSection === "desecrated") {
         desecrated.push(cleaned);
-        if (pendingHint) affixHints[cleaned] = pendingHint;
+        if (hasFractured) {
+          fractured = true;
+          fracturedMods.push(cleaned);
+        }
+        if (hasCrafted) {
+          craftedMods.push(cleaned);
+        }
+        if (effectiveHint) affixHints[cleaned] = effectiveHint;
         if (pendingGroupId != null) affixGroupIds[cleaned] = pendingGroupId;
       } else {
         explicits.push(cleaned);
@@ -598,7 +633,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         if (hasCrafted) {
           craftedMods.push(cleaned);
         }
-        if (pendingHint) affixHints[cleaned] = pendingHint;
+        if (effectiveHint) affixHints[cleaned] = effectiveHint;
         if (pendingGroupId != null) affixGroupIds[cleaned] = pendingGroupId;
       }
     }
@@ -740,6 +775,12 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
         const isImplicitLine = /\(implicit\)/i.test(line);
         const isEnchantLine = /\{enchant\}|\(enchant\)/i.test(line);
         const isRuneLine = /\{rune\}|\(rune\)/i.test(line);
+        const inlineSide: AffixSide | null = /\{prefix\}/i.test(line)
+          ? "prefix"
+          : /\{suffix\}/i.test(line)
+            ? "suffix"
+            : null;
+        const effectiveHint = pendingHint ?? (inlineSide ? { side: inlineSide } : null);
 
         if (/^"/.test(line)) continue;
         const underBraceHeader =
@@ -759,13 +800,15 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
           runes.push(cleaned);
         } else if (isDesecratedLine || pendingSection === "desecrated") {
           desecrated.push(cleaned);
-          if (pendingHint) affixHints[cleaned] = pendingHint;
+          if (isFracturedLine) fracturedMods.push(cleaned);
+          if (isCraftedLine) craftedMods.push(cleaned);
+          if (effectiveHint) affixHints[cleaned] = effectiveHint;
           if (pendingGroupId != null) affixGroupIds[cleaned] = pendingGroupId;
         } else {
           explicits.push(cleaned);
           if (isFracturedLine) fracturedMods.push(cleaned);
           if (isCraftedLine) craftedMods.push(cleaned);
-          if (pendingHint) affixHints[cleaned] = pendingHint;
+          if (effectiveHint) affixHints[cleaned] = effectiveHint;
           if (pendingGroupId != null) affixGroupIds[cleaned] = pendingGroupId;
         }
       }

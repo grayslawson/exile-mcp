@@ -102,6 +102,12 @@ export interface PobItemSlot {
   runes?: string[];
   implicits?: string[];
   explicits?: string[];
+  prefixCount?: number;
+  suffixCount?: number;
+  fracturedMods?: string[];
+  craftedMods?: string[];
+  desecratedMods?: string[];
+  customMods?: string[];
   isSwap?: boolean;
 }
 
@@ -582,6 +588,16 @@ interface ParsedRawItem {
   runes: string[];
   implicits: string[];
   explicits: string[];
+  prefixCount?: number;
+  suffixCount?: number;
+  fracturedMods: string[];
+  craftedMods: string[];
+  desecratedMods: string[];
+  customMods: string[];
+}
+
+function stripAllPobTags(line: string): string {
+  return line.replace(/\{[^}]*\}/g, "").replace(/\s+/g, " ").trim();
 }
 
 function parseRawPobItem(rawXmlText: string, fallbackName: string): ParsedRawItem {
@@ -601,6 +617,12 @@ function parseRawPobItem(rawXmlText: string, fallbackName: string): ParsedRawIte
   const runes: string[] = [];
   let implicitsCount = -1;
   let implicitsLineIdx = -1;
+  let sawPrefixHeader = false;
+  let sawSuffixHeader = false;
+  let headerPrefixCount = 0;
+  let headerSuffixCount = 0;
+  let headerPrefixNoneCount = 0;
+  let headerSuffixNoneCount = 0;
 
   const titleLines: string[] = [];
   let seenMetaAfterRarity = false;
@@ -637,6 +659,22 @@ function parseRawPobItem(rawXmlText: string, fallbackName: string): ParsedRawIte
       seenMetaAfterRarity = true;
       continue;
     }
+    if (/^Prefix:/i.test(line)) {
+      sawPrefixHeader = true;
+      const val = line.replace(/^Prefix:\s*/i, "").trim();
+      if (/^none$/i.test(val)) headerPrefixNoneCount++;
+      else if (val) headerPrefixCount++;
+      seenMetaAfterRarity = true;
+      continue;
+    }
+    if (/^Suffix:/i.test(line)) {
+      sawSuffixHeader = true;
+      const val = line.replace(/^Suffix:\s*/i, "").trim();
+      if (/^none$/i.test(val)) headerSuffixNoneCount++;
+      else if (val) headerSuffixCount++;
+      seenMetaAfterRarity = true;
+      continue;
+    }
     if (/^Implicits:/i.test(line)) {
       implicitsCount = Number(line.replace(/^Implicits:\s*/i, "").trim());
       if (!Number.isFinite(implicitsCount) || implicitsCount < 0) implicitsCount = 0;
@@ -667,18 +705,64 @@ function parseRawPobItem(rawXmlText: string, fallbackName: string): ParsedRawIte
 
   const implicits: string[] = [];
   const explicits: string[] = [];
+  const fracturedMods: string[] = [];
+  const craftedMods: string[] = [];
+  const desecratedMods: string[] = [];
+  const customMods: string[] = [];
+  let modPrefixCount = 0;
+  let modSuffixCount = 0;
+  let customPrefixCount = 0;
+  let customSuffixCount = 0;
+
   if (implicitsLineIdx >= 0) {
-    const modLines: string[] = [];
+    const modEntries: Array<{ raw: string; cleaned: string }> = [];
     for (let i = implicitsLineIdx + 1; i < lines.length; i++) {
       const line = lines[i]!;
       if (ITEM_STATUS_LINE_RE.test(line) || ITEM_META_LINE_RE.test(line)) continue;
       const cleaned = cleanPobModLine(line);
-      if (cleaned) modLines.push(cleaned);
+      if (cleaned) modEntries.push({ raw: line, cleaned });
     }
-    const impN = Math.max(0, Math.min(implicitsCount, modLines.length));
-    implicits.push(...modLines.slice(0, impN));
-    explicits.push(...modLines.slice(impN));
+    const impN = Math.max(0, Math.min(implicitsCount, modEntries.length));
+    for (const entry of modEntries.slice(0, impN)) {
+      implicits.push(entry.cleaned);
+    }
+    for (const entry of modEntries.slice(impN)) {
+      explicits.push(entry.cleaned);
+      const hasPrefix = /\{prefix\}/i.test(entry.raw);
+      const hasSuffix = /\{suffix\}/i.test(entry.raw);
+      const hasCustom = /\{custom\}/i.test(entry.raw);
+      if (hasPrefix) {
+        modPrefixCount++;
+        if (hasCustom) customPrefixCount++;
+      }
+      if (hasSuffix) {
+        modSuffixCount++;
+        if (hasCustom) customSuffixCount++;
+      }
+      const plain = stripAllPobTags(entry.raw);
+      if (plain) {
+        if (/\{fractured\}/i.test(entry.raw)) fracturedMods.push(plain);
+        if (/\{crafted\}/i.test(entry.raw)) craftedMods.push(plain);
+        if (/\{desecrated\}/i.test(entry.raw)) desecratedMods.push(plain);
+        if (hasCustom) customMods.push(plain);
+      }
+    }
   }
+
+  // PoB2 emits dummy `Prefix: None` / `Suffix: None` when an explicit affix is serialized with `{custom}`
+  // (e.g. Essence of the Breach `{prefix}{fractured}{custom}20% to Maximum Quality`). Fill those slots using
+  // `{prefix}{custom}` / `{suffix}{custom}` counts rather than raw `{prefix}` line counts so 2-line hybrid
+  // affixes (e.g. % Phys + Accuracy) are never double-counted.
+  const prefixCount = sawPrefixHeader
+    ? headerPrefixCount + Math.min(headerPrefixNoneCount, customPrefixCount)
+    : modPrefixCount > 0
+      ? modPrefixCount
+      : undefined;
+  const suffixCount = sawSuffixHeader
+    ? headerSuffixCount + Math.min(headerSuffixNoneCount, customSuffixCount)
+    : modSuffixCount > 0
+      ? modSuffixCount
+      : undefined;
 
   return {
     name,
@@ -692,6 +776,12 @@ function parseRawPobItem(rawXmlText: string, fallbackName: string): ParsedRawIte
     runes,
     implicits,
     explicits,
+    ...(prefixCount !== undefined ? { prefixCount } : {}),
+    ...(suffixCount !== undefined ? { suffixCount } : {}),
+    fracturedMods,
+    craftedMods,
+    desecratedMods,
+    customMods,
   };
 }
 
@@ -976,6 +1066,12 @@ export function parsePobBuild(codeOrXml: string, opts: { assumeQuestRewards?: bo
       runes: parsed.runes,
       implicits: parsed.implicits,
       explicits: parsed.explicits,
+      ...(parsed.prefixCount !== undefined ? { prefixCount: parsed.prefixCount } : {}),
+      ...(parsed.suffixCount !== undefined ? { suffixCount: parsed.suffixCount } : {}),
+      ...(parsed.fracturedMods.length > 0 ? { fracturedMods: parsed.fracturedMods } : {}),
+      ...(parsed.craftedMods.length > 0 ? { craftedMods: parsed.craftedMods } : {}),
+      ...(parsed.desecratedMods.length > 0 ? { desecratedMods: parsed.desecratedMods } : {}),
+      ...(parsed.customMods.length > 0 ? { customMods: parsed.customMods } : {}),
       isSwap,
     });
   }

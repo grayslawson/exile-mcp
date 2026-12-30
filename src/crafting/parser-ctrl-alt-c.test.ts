@@ -4,6 +4,7 @@ import { checkPoe2Copy } from "../knowledge/glossary.js";
 import { extractItemHeaderMetrics } from "../economy/pricing.js";
 import { adviseMidCraft } from "./midcraft.js";
 import { normalisePropertyNumber, parsePoe2Item } from "./parser.js";
+import { itemStateFromText } from "./validate.js";
 
 describe("PoE2 1.0 Ctrl+Alt+C Parser & Slot-Counting Fixes", () => {
   it("parses Magic Razor-sharp Gold Ring of the Ice without leaking { Implicit Modifier } into explicits and reports rare_open_*", () => {
@@ -404,5 +405,159 @@ Twice Corrupted
     expect(parsed.corrupted).toBe(true);
     expect(parsed.twiceCorrupted).toBe(true);
     expect(parsed.explicits).toEqual(["+45 to maximum Life"]);
+  });
+
+  it("parses Brimstone Pendant Ctrl+Alt+C with { Fractured Crafted Prefix Modifier } as 3P/3S (0 open) and preserves both fractured and crafted flags", () => {
+    const raw = `Item Class: Amulets
+Rarity: Rare
+Brimstone Pendant
+Gold Amulet
+--------
+Quality (Attack Modifiers): +40% (augmented)
+--------
+Requires: Level 60
+--------
+Item Level: 81
+--------
+{ Enhancement }
+Allocates Zarokh's Gift
+--------
+{ Implicit Modifier }
+19(12-20)% increased Rarity of Items found
+--------
+{ Fractured Prefix Modifier "Impregnable" (Tier: 1) — Armour }
+49(45-50)% increased Armour
+{ Fractured Crafted Prefix Modifier "Breachlord's" (Tier: 1) }
++20% to Maximum Quality — Unscalable Value
+{ Desecrated Prefix Modifier "Countess'" (Tier: 1) }
++50(47-50) to Spirit
+{ Suffix Modifier "of Battle" (Tier: 1) — Attack — 40% Increased }
++3 to Level of all Melee Skills
+{ Suffix Modifier "of Ruin" (Tier: 2) — Critical }
+31(30-34)% increased Critical Hit Chance
+{ Suffix Modifier "of Exile" (Tier: 2) — Chaos, Resistance }
++20(20-23)% to Chaos Resistance
+--------
+Fractured Item`;
+
+    const parsed = parsePoe2Item(raw);
+    expect(parsed.fractured).toBe(true);
+    expect(parsed.fracturedMods).toEqual([
+      "49% increased Armour",
+      "+20% to Maximum Quality",
+    ]);
+    expect(parsed.craftedMods).toEqual(["+20% to Maximum Quality"]);
+    expect(parsed.desecrated).toEqual(["+50 to Spirit"]);
+    expect(parsed.explicits).toEqual([
+      "49% increased Armour",
+      "+20% to Maximum Quality",
+      "+3 to Level of all Melee Skills",
+      "31% increased Critical Hit Chance",
+      "+20% to Chaos Resistance",
+    ]);
+    expect(parsed.affixHints).toEqual({
+      "49% increased Armour": { side: "prefix", tier: 1 },
+      "+20% to Maximum Quality": { side: "prefix", tier: 1 },
+      "+50 to Spirit": { side: "prefix", tier: 1 },
+      "+3 to Level of all Melee Skills": { side: "suffix", tier: 1 },
+      "31% increased Critical Hit Chance": { side: "suffix", tier: 2 },
+      "+20% to Chaos Resistance": { side: "suffix", tier: 2 },
+    });
+
+    const pool = resolveBundledModPool("Gold Amulet")!;
+    const advice = adviseMidCraft({
+      item_text: raw,
+      pool,
+      targets: ["+3 to Level of all Melee Skills", "Spirit"],
+    });
+    expect(advice.open_prefixes).toBe(0);
+    expect(advice.open_suffixes).toBe(0);
+    expect(advice.rare_open_prefixes).toBe(0);
+    expect(advice.rare_open_suffixes).toBe(0);
+    expect(advice.classified_mods.filter((m) => m.side === "prefix")).toHaveLength(3);
+    expect(advice.classified_mods.filter((m) => m.side === "suffix")).toHaveLength(3);
+  });
+
+  it("preserves fractured/crafted flags on standalone brace headers without Prefix/Suffix and handles PoB XML {prefix}{fractured}{custom} with dummy Prefix: None", () => {
+    const standaloneHeaders = `Item Class: Amulets
+Rarity: Rare
+Test Pendant
+Gold Amulet
+--------
+Item Level: 81
+--------
+{ Fractured Crafted Modifier }
++20% to Maximum Quality — Unscalable Value
+{ Fractured Desecrated Modifier }
++50 to Spirit
+{ Fractured Modifier }
+49% increased Armour`;
+
+    const parsedStandalone = parsePoe2Item(standaloneHeaders);
+    expect(parsedStandalone.fractured).toBe(true);
+    expect(parsedStandalone.craftedMods).toEqual(["+20% to Maximum Quality"]);
+    expect(parsedStandalone.desecrated).toEqual(["+50 to Spirit"]);
+    expect(parsedStandalone.fracturedMods).toEqual([
+      "+20% to Maximum Quality",
+      "+50 to Spirit",
+      "49% increased Armour",
+    ]);
+
+    const pobRaw = `Rarity: RARE
+Brimstone Pendant
+Gold Amulet
+Unique ID: cb6a510443f2ae5aedf5e02bfd165f2e57a3fc698a8fddcb3a095527e1dfc22c
+Crafted: true
+Prefix: {desecrated}{range:1}IncreasedSpirit5
+Prefix: {fractured}{range:0.8}IncreasedPhysicalDamageReductionRatingPercent7
+Prefix: None
+Suffix: {range:0.5}GlobalMeleeSkillGemLevel3
+Suffix: {range:0.25}CriticalStrikeChance5
+Suffix: {range:0}ChaosResist5
+Catalyst: Reaver
+CatalystQuality: 40
+Item Level: 81
+LevelReq: 60
+Implicits: 2
+{enchant}Allocates Zarokh's Gift
+{tags:drop}{range:0.875}(12-20)% increased Rarity of Items found
+{tags:defences,armour}{prefix}{fractured}{range:0.8}(45-50)% increased Armour
+{prefix}{desecrated}{range:1}+(47-50) to Spirit
+{tags:attack}{suffix}+3 to Level of all Melee Skills
+{tags:critical}{suffix}{range:0.25}(30-34)% increased Critical Hit Chance
+{tags:chaos_resistance,chaos,resistance}{suffix}{range:0}+(20-23)% to Chaos Resistance
+{prefix}{fractured}{custom}20% to Maximum Quality`;
+
+    const parsedPob = parsePoe2Item(pobRaw);
+    expect(parsedPob.fractured).toBe(true);
+    expect(parsedPob.fracturedMods).toEqual([
+      "(45-50)% increased Armour",
+      "20% to Maximum Quality",
+    ]);
+    expect(parsedPob.desecrated).toEqual(["+(47-50) to Spirit"]);
+    expect(parsedPob.affixHints).toEqual({
+      "(45-50)% increased Armour": { side: "prefix" },
+      "+(47-50) to Spirit": { side: "prefix" },
+      "20% to Maximum Quality": { side: "prefix" },
+      "+3 to Level of all Melee Skills": { side: "suffix" },
+      "(30-34)% increased Critical Hit Chance": { side: "suffix" },
+      "+(20-23)% to Chaos Resistance": { side: "suffix" },
+    });
+
+    const pool = resolveBundledModPool("Gold Amulet")!;
+    const state = itemStateFromText(pobRaw, { pool });
+    expect(state.mods.filter((m) => m.side === "prefix")).toHaveLength(3);
+    expect(state.mods.filter((m) => m.side === "suffix")).toHaveLength(3);
+    expect(state.mods.filter((m) => m.side === "unknown")).toHaveLength(0);
+
+    const advice = adviseMidCraft({
+      item_text: pobRaw,
+      pool,
+      targets: ["+3 to Level of all Melee Skills", "Spirit"],
+    });
+    expect(advice.open_prefixes).toBe(0);
+    expect(advice.open_suffixes).toBe(0);
+    expect(advice.rare_open_prefixes).toBe(0);
+    expect(advice.rare_open_suffixes).toBe(0);
   });
 });

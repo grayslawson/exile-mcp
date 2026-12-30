@@ -164,4 +164,101 @@ Reflects your other Ring</Item>
 </PathOfBuilding2>`;
     expect(parsePobBuild(directSpec).variantOverrides).toEqual({ 57008: 14514 });
   });
+
+  it("counts {prefix}{fractured}{custom} alongside dummy Prefix: None as 3P/3S without dropping the mod or double-counting hybrids", () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="94" className="Duelist" ascendClassName="Master at Arms"/>
+  <Items activeItemSet="1">
+    <Item id="8">
+Rarity: RARE
+Brimstone Pendant
+Gold Amulet
+Unique ID: cb6a510443f2ae5aedf5e02bfd165f2e57a3fc698a8fddcb3a095527e1dfc22c
+Crafted: true
+Prefix: {desecrated}{range:1}IncreasedSpirit5
+Prefix: {fractured}{range:0.8}IncreasedPhysicalDamageReductionRatingPercent7
+Prefix: None
+Suffix: {range:0.5}GlobalMeleeSkillGemLevel3
+Suffix: {range:0.25}CriticalStrikeChance5
+Suffix: {range:0}ChaosResist5
+Catalyst: Reaver
+CatalystQuality: 40
+Item Level: 81
+LevelReq: 60
+Implicits: 2
+{enchant}Allocates Zarokh&apos;s Gift
+{tags:drop}{range:0.875}(12-20)% increased Rarity of Items found
+{tags:defences,armour}{prefix}{fractured}{range:0.8}(45-50)% increased Armour
+{prefix}{desecrated}{range:1}+(47-50) to Spirit
+{tags:attack}{suffix}+3 to Level of all Melee Skills
+{tags:critical}{suffix}{range:0.25}(30-34)% increased Critical Hit Chance
+{tags:chaos_resistance,chaos,resistance}{suffix}{range:0}+(20-23)% to Chaos Resistance
+{prefix}{fractured}{custom}20% to Maximum Quality
+    </Item>
+    <Item id="10">
+Rarity: RARE
+Corpse Slicer
+Greatsword
+Prefix: {desecrated}{range:0.889}LocalIncreasedPhysicalDamagePercent8
+Prefix: {range:0.777778,0.875}LocalIncreasedPhysicalDamagePercentAndAccuracyRating4
+Prefix: {fractured}{range:0.588235,0.821429}LocalAddedPhysicalDamageTwoHand9
+Suffix: {range:0.5}GlobalMeleeSkillGemLevelTwoHandWeapon5
+Suffix: {crafted}{range:0.5}LocalIncreasedAttackSpeed7
+Suffix: None
+Item Level: 82
+Implicits: 0
+{prefix}{fractured}Adds 44 to 81 Physical Damage
+{prefix}{desecrated}{range:0.888889}(170-179)% increased Physical Damage
+{prefix}{range:0.777778}(35-44)% increased Physical Damage
+{prefix}{range:0.875}+(73-97) to Accuracy Rating
+{suffix}+5 to Level of all Melee Skills
+{suffix}{crafted}{range:0.5}(17-19)% increased Attack Speed
+    </Item>
+    <Item id="11">
+Rarity: RARE
+Open Prefix Hybrid
+Greatsword
+Prefix: {range:0.777778,0.875}LocalIncreasedPhysicalDamagePercentAndAccuracyRating4
+Prefix: {fractured}LocalAddedPhysicalDamageTwoHand9
+Prefix: None
+Suffix: None
+Suffix: None
+Suffix: None
+Item Level: 82
+Implicits: 0
+{prefix}{fractured}Adds 44 to 81 Physical Damage
+{prefix}{range:0.777778}(35-44)% increased Physical Damage
+{prefix}{range:0.875}+(73-97) to Accuracy Rating
+    </Item>
+    <ItemSet id="1">
+      <Slot name="Amulet" itemId="8"/>
+      <Slot name="Weapon 1" itemId="10"/>
+      <Slot name="Weapon 1 Swap" itemId="11"/>
+    </ItemSet>
+  </Items>
+</PathOfBuilding2>`;
+
+    const build = parsePobBuild(xml);
+    const amulet = build.items.find((i) => i.name === "Brimstone Pendant")!;
+    expect(amulet.explicits).toHaveLength(6);
+    expect(amulet.explicits).toContain("{prefix}20% to Maximum Quality");
+    expect(amulet.prefixCount).toBe(3);
+    expect(amulet.suffixCount).toBe(3);
+    expect(amulet.fracturedMods).toEqual([
+      "(45-50)% increased Armour",
+      "20% to Maximum Quality",
+    ]);
+    expect(amulet.desecratedMods).toEqual(["+(47-50) to Spirit"]);
+    expect(amulet.customMods).toEqual(["20% to Maximum Quality"]);
+
+    const sword = build.items.find((i) => i.name === "Corpse Slicer")!;
+    expect(sword.prefixCount).toBe(3);
+    expect(sword.suffixCount).toBe(2);
+    expect(sword.craftedMods).toEqual(["(17-19)% increased Attack Speed"]);
+
+    const openHybrid = build.items.find((i) => i.name === "Open Prefix Hybrid")!;
+    expect(openHybrid.prefixCount).toBe(2);
+    expect(openHybrid.suffixCount).toBe(0);
+  });
 });
