@@ -92,7 +92,9 @@ import {
   Poe2ModuleArgsSchema,
   Poe2PobAuditArgsSchema,
   Poe2PobCompareArgsSchema,
+  Poe2PobPeerDiffArgsSchema,
   Poe2PobTreeArgsSchema,
+  Poe2PobTreeBuildArgsSchema,
   Poe2PriceBatchArgsSchema,
   Poe2PriceItemArgsSchema,
   Poe2PricesLiveArgsSchema,
@@ -523,6 +525,63 @@ describe("Pilot Zod schemas validation", () => {
     expect(Poe2ModuleArgsSchema.safeParse({ action: "batch", calls: [{ tool: "poe2_check_copy" }] }).success).toBe(
       true,
     );
+
+    // Wave 5 tree builder & peer diff options
+    expect(
+      Poe2PobTreeBuildArgsSchema.safeParse({
+        base_code_or_xml: "<PathOfBuilding2/>",
+        level: 95,
+        targets: ["Iron Reflexes"],
+        weapon_set_3_targets: ["Remorseless", 20785],
+      }).success,
+    ).toBe(true);
+    expect(
+      Poe2PobTreeBuildArgsSchema.safeParse({
+        class_name: "Duelist",
+        level: 0,
+        targets: ["Iron Reflexes"],
+      }).success,
+    ).toBe(false);
+    expect(
+      Poe2PobTreeBuildArgsSchema.safeParse({
+        class_name: "Duelist",
+        level: 101,
+        targets: ["Iron Reflexes"],
+      }).success,
+    ).toBe(false);
+    expect(
+      Poe2PobTreeBuildArgsSchema.safeParse({
+        class_name: "Duelist",
+        targets: ["Iron Reflexes"],
+        weapon_set_3_targets: [true],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      Poe2PobPeerDiffArgsSchema.safeParse({
+        code_or_xml: "<PathOfBuilding2/>",
+        require_uniques: ["Constricting Command"],
+        min_crit_chance: 20,
+      }).success,
+    ).toBe(true);
+    expect(
+      Poe2PobPeerDiffArgsSchema.safeParse({
+        code_or_xml: "<PathOfBuilding2/>",
+        min_crit_chance: -1,
+      }).success,
+    ).toBe(false);
+    expect(
+      Poe2PobPeerDiffArgsSchema.safeParse({
+        code_or_xml: "<PathOfBuilding2/>",
+        min_crit_chance: 101,
+      }).success,
+    ).toBe(false);
+    expect(
+      Poe2PobPeerDiffArgsSchema.safeParse({
+        code_or_xml: "<PathOfBuilding2/>",
+        require_uniques: [42],
+      }).success,
+    ).toBe(false);
     const overCalls = Poe2ModuleArgsSchema.safeParse({
       action: "batch",
       calls: Array.from({ length: 9 }, () => ({ tool: "poe2_check_copy" })),
@@ -758,6 +817,61 @@ describe("handleToolsCall Zod runtime validation", () => {
       expect(tbSc.structuredContent?.start_node_id).toBe(50986);
       expect(tbSc.structuredContent?.global_nodes).toEqual(expect.arrayContaining([32349, 28492, 19442]));
 
+      // Missing both class_name and base_code_or_xml produces a clear error
+      const missingClassAndBase = await handle({
+        jsonrpc: "2.0",
+        id: "val-9b",
+        method: "tools/call",
+        params: {
+          name: "poe2_module",
+          arguments: { action: "call", tool: "poe2_pob_tree_build", args: { targets: ["Giant's Blood"] } },
+        },
+      });
+      const mcRes = missingClassAndBase?.result as { isError?: boolean; content?: Array<{ text: string }> };
+      expect(mcRes.isError).toBe(true);
+      expect(mcRes.content?.[0]?.text).toContain("class_name or base_code_or_xml");
+
+      // Omit class_name when base_code_or_xml is provided; forward level & weapon_set_3_targets
+      const baseTreeXml = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="92" className="Duelist" ascendClassName="Master at Arms"/>
+  <Tree activeSpec="1">
+    <Spec treeVersion="0_4" classId="4" ascendClassId="1" nodes="50986,62386,34463,50042" secondaryAscendClassId="0"/>
+  </Tree>
+</PathOfBuilding2>`;
+      const splicedTreeBuild = await handle({
+        jsonrpc: "2.0",
+        id: "ok-5b",
+        method: "tools/call",
+        params: {
+          name: "poe2_module",
+          arguments: {
+            action: "call",
+            tool: "poe2_pob_tree_build",
+            args: {
+              base_code_or_xml: baseTreeXml,
+              level: 95,
+              targets: ["Iron Reflexes"],
+              weapon_set_3_targets: ["Remorseless"],
+            },
+          },
+        },
+      });
+      const spSc = splicedTreeBuild?.result as {
+        isError?: boolean;
+        structuredContent?: {
+          class_name?: string;
+          ws3_point_count?: number;
+          point_budget?: { level?: number; ws3_points?: number };
+          patched_xml?: string;
+        };
+      };
+      expect(spSc.isError).toBeUndefined();
+      expect(spSc.structuredContent?.class_name).toBe("Duelist");
+      expect(spSc.structuredContent?.point_budget?.level).toBe(95);
+      expect((spSc.structuredContent?.ws3_point_count ?? 0)).toBeGreaterThan(0);
+      expect(spSc.structuredContent?.patched_xml).toContain("<PathOfBuilding2>");
+
       // 9. poe2_pob_peer_diff is reachable via poe2_module (pob lazy module), validated by Zod,
       // and handles Cloudflare-gated poe.ninja YouTube guide links without crashing.
       const badPeerDiff = await handle({
@@ -838,6 +952,72 @@ describe("handleToolsCall Zod runtime validation", () => {
       expect(pdSc.isError).toBeUndefined();
       expect(pdSc.structuredContent?.peers_analyzed?.map((p) => p.label)).toEqual(["Ladder Peer"]);
       expect(pdSc.structuredContent?.passive_consensus?.consensus_core_targets?.length).toBeGreaterThan(0);
+
+      // Wave 5 peerDiff options: require_uniques (trimmed) + min_crit_chance
+      const critUniqueXml = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="95" className="Ranger" ascendClassName="Deadeye">
+    <PlayerStat stat="Life" value="3200"/>
+    <PlayerStat stat="CombinedDPS" value="250000"/>
+    <PlayerStat stat="CritChance" value="55"/>
+  </Build>
+  <Tree activeSpec="1"><Spec nodes="32349,28492,19442"/></Tree>
+  <Skills><Skill mainActiveSkill="1" enabled="true" label="Ice Shot"><Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/></Skill></Skills>
+  <Items activeItemSet="1">
+    <Item id="1">Rarity: UNIQUE
+Constricting Command
+Viper Cap</Item>
+    <ItemSet id="1"><Slot name="Helmet" itemId="1"/></ItemSet>
+  </Items>
+</PathOfBuilding2>`;
+      const lowCritXml = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="93" className="Ranger" ascendClassName="Deadeye">
+    <PlayerStat stat="Life" value="3000"/>
+    <PlayerStat stat="CombinedDPS" value="120000"/>
+    <PlayerStat stat="CritChance" value="12"/>
+  </Build>
+  <Tree activeSpec="1"><Spec nodes="32349,28492"/></Tree>
+  <Skills><Skill mainActiveSkill="1" enabled="true" label="Ice Shot"><Gem nameSpec="Ice Shot" level="20" quality="20" enabled="true"/></Skill></Skills>
+  <Items/>
+</PathOfBuilding2>`;
+      const filteredPeerDiff = await handle({
+        jsonrpc: "2.0",
+        id: "ok-6b",
+        method: "tools/call",
+        params: {
+          name: "poe2_module",
+          arguments: {
+            action: "call",
+            tool: "poe2_pob_peer_diff",
+            args: {
+              code_or_xml: minimalXmlA,
+              peers: [
+                { label: "Crit Unique Peer", code_or_xml: critUniqueXml },
+                { label: "Low Crit Peer", code_or_xml: lowCritXml },
+              ],
+              require_uniques: ["  Constricting Command  ", ""],
+              min_crit_chance: 30,
+            },
+          },
+        },
+      });
+      const fpSc = filteredPeerDiff?.result as {
+        isError?: boolean;
+        structuredContent?: {
+          peers_analyzed?: Array<{ label: string }>;
+          filtered_out_peers?: Array<{ label: string; reasons: string[] }>;
+          peer_filter?: { require_uniques: string[]; min_crit_chance: number | null; peers_after_filter: number };
+        };
+      };
+      expect(fpSc.isError).toBeUndefined();
+      expect(fpSc.structuredContent?.peers_analyzed?.map((p) => p.label)).toEqual(["Crit Unique Peer"]);
+      expect(fpSc.structuredContent?.filtered_out_peers?.map((p) => p.label)).toEqual(["Low Crit Peer"]);
+      expect(fpSc.structuredContent?.peer_filter).toMatchObject({
+        require_uniques: ["Constricting Command"],
+        min_crit_chance: 30,
+        peers_after_filter: 1,
+      });
 
       const origFetch = globalThis.fetch;
       globalThis.fetch = (async (input: string | URL | Request) => {

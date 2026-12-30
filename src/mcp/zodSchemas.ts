@@ -388,8 +388,9 @@ export const Poe2PobTreeNextArgsSchema = z
   .superRefine((data, ctx) => validatePobAliasKeys(data as Record<string, unknown>, ctx));
 
 export const Poe2PobTreeBuildArgsSchema = z.looseObject({
-  class_name: z.string().describe("Class"),
+  class_name: z.string().optional().describe("Class"),
   ascendancy: z.string().optional().describe("Ascendancy"),
+  level: z.number().int().min(1).max(100).optional().describe("Level"),
   targets: z
     .array(z.union([z.string(), z.number().int()]).describe("Node"))
     .describe("Global targets"),
@@ -401,6 +402,10 @@ export const Poe2PobTreeBuildArgsSchema = z.looseObject({
     .array(z.union([z.string(), z.number().int()]).describe("Node"))
     .optional()
     .describe("WS2 targets"),
+  weapon_set_3_targets: z
+    .array(z.union([z.string(), z.number().int()]).describe("Node"))
+    .optional()
+    .describe("WS3 targets"),
   max_global_points: z.number().int().min(1).optional().describe("Max global"),
   max_weapon_set_points: z.number().int().min(0).optional().describe("Max WS"),
   exclude_nodes: z
@@ -409,6 +414,7 @@ export const Poe2PobTreeBuildArgsSchema = z.looseObject({
     .describe("Exclude"),
   preferred_attribute: z.enum(["str", "dex", "int"]).optional().describe("Pref attr"),
   search_stat: z.string().optional().describe("Stat regex"),
+  base_code_or_xml: z.string().optional().describe("Base PoB2"),
 });
 
 export const Poe2PobPeerDiffArgsSchema = z.looseObject({
@@ -435,6 +441,8 @@ export const Poe2PobPeerDiffArgsSchema = z.looseObject({
     .describe("Guide URLs"),
   consensus_threshold_pct: z.number().finite().min(1).max(100).optional().describe("Threshold%"),
   main_skill: z.string().optional().describe("Main skill"),
+  require_uniques: z.array(z.string()).optional().describe("Req uniques"),
+  min_crit_chance: z.number().finite().min(0).max(100).optional().describe("Min crit %"),
 });
 
 export const Poe2AnointPlanArgsSchema = z
