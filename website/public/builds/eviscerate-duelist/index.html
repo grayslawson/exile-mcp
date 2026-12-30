@@ -704,7 +704,92 @@
       </div>
 
       <div class="callout gold" style="margin-top:1rem;">
-        <strong>Slot Skill-Level Caps [1.0 game data]:</strong> Gloves cap at <strong>+2 Melee Skills</strong> &middot; Amulet caps at <strong>+3 specific (+1 All Skills)</strong> &middot; 1H Sword caps at <strong>+4</strong> &middot; 2H Sword caps at <strong>+5</strong> &middot; Quivers cap at <strong>+1 Projectile Skills</strong> (n/a for Eviscerate). Never overpay for impossible PoE 1 roll ranges.
+        <strong>Slot Skill-Level Caps &amp; 1.0.1 Rules [1.0 game data]:</strong> Gloves cap at <strong>+2 Melee Skills</strong> &middot; Amulet caps at <strong>+3 specific (+1 All Skills)</strong> &middot; 1H Sword caps at <strong>+4</strong> &middot; 2H Sword caps at <strong>+5</strong> &middot; Quivers cap at <strong>+1 Projectile Skills</strong> (n/a for Eviscerate) &middot; Core Atlas = <strong>75 pts</strong> (3 pts per League Pinnacle Boss). <strong>Patch 1.0.1 Dual-Wield Fix:</strong> both weapons now hit separately on Eviscerate. <strong><code>Bonded:</code> Runes/Idols:</strong> strictly <strong>Shaman-only</strong> (<em>Wisdom of the Maji</em>, #42253) — <strong>NEVER</strong> factor <code>Bonded:</code> lines on Master at Arms.
+      </div>
+    </section>
+
+    <!-- Section 1B: Patch 1.0.1 Crit Sandblast + Eviscerate (Manifold Master) Variant -->
+    <section id="sandblast-variant">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">01B · Patch 1.0.1 Endgame Flagship Variant</div>
+          <h2>Crit Sandblast + Eviscerate (Manifold Master 3-Weapon-Set)</h2>
+          <p class="sec-desc">Alongside pure Bleed/Retaliation, the top Patch 1.0.1 Master at Arms endgame archetype pairs <strong>Crit Eviscerate</strong> with <strong>Sand of the Dunes</strong> (Stun-triggered Sand Disks), <strong>Manifold Master</strong>'s 3-Weapon-Set tree, and <strong>Vampiric Sand Disks</strong> rare 2H swords.</p>
+        </div>
+        <span class="prov prov-data">1.0.1 Verified</span>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel">
+          <div class="sec-eyebrow" style="color:var(--gold);">Manifold Master (3 Weapon Sets)</div>
+          <h3 style="margin:0.15rem 0 0.45rem;font-size:1.02rem;color:#fff2f5;">WS1 / WS2 / WS3 + 31 Node IDs</h3>
+          <p style="margin:0;font-size:0.85rem;color:var(--muted);">
+            <strong>Manifold Master</strong> grants an extra Weapon Set (<strong>Weapon Set 3</strong>), <strong>6 Weapon Set passive points</strong> (<strong>30 total</strong>), and <strong>1 free Weapon Mastery per Weapon Set</strong>. In PoB2 XML, <strong>31 node IDs per <code>&lt;WeaponSet&gt;</code> tag</strong> is valid — NOT over-allocated.
+          </p>
+        </div>
+        <div class="panel">
+          <div class="sec-eyebrow" style="color:var(--accent-bright);">Sand of the Dunes &amp; Stun</div>
+          <h3 style="margin:0.15rem 0 0.45rem;font-size:1.02rem;color:#fff2f5;">Attack Tag (NOT Melee)</h3>
+          <p style="margin:0;font-size:0.85rem;color:var(--muted);">
+            <strong>Sand of the Dunes</strong> (<em>Slumborn Cunning</em> / <code>Tree:30726</code>) cannot be qualitied and carries the <strong><code>Attack</code></strong> tag (NOT <code>Melee</code>): <strong>+Level of all Melee Skills does NOT scale it</strong>; <strong>+Level of all Attack Skills DOES</strong>. In 1.0.1, Stun Buildup scales with Physical hit damage (+50% more Phys, +50% more Melee); <strong>Greater Stone Rune</strong> adds +40% Stun Buildup per weapon (+80% dual-wielded).
+          </p>
+        </div>
+        <div class="panel">
+          <div class="sec-eyebrow" style="color:var(--jade);">Rigwald's Ferocity Split</div>
+          <h3 style="margin:0.15rem 0 0.45rem;font-size:1.02rem;color:#fff2f5;">WS I Speed vs WS II Damage</h3>
+          <p style="margin:0;font-size:0.85rem;color:var(--muted);">
+            <strong>Rigwald's Ferocity</strong> (Lineage Support, <strong>100 Dex</strong> req, 1-copy cap) grants <strong>+30% more Attack Speed / -15% less Damage</strong> in <strong>Weapon Set I</strong> and <strong>+30% more Damage</strong> in <strong>Weapon Set II</strong>. Always assign Dual Greatswords and damage triggers like <em>Sand of the Dunes</em> to <strong>Weapon Set II</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="table-wrap" style="margin-top:1rem;">
+        <table>
+          <thead>
+            <tr>
+              <th>Patch 1.0.1 Piece / Mechanic</th>
+              <th>Type</th>
+              <th>Why High-Budget Crit Sandblast + Eviscerate Runs It</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong style="color:#fff2f5;">Vampiric Sand Disks</strong><br><span class="mono" style="font-size:0.74rem;color:var(--muted);">e.g. community rare <em>Pain Beak</em></span></td>
+              <td>Rare 2H Sword Suffix<br><span class="prov prov-data">Not a unique</span></td>
+              <td>Replaces Sand Disk visuals with red bat-themed disks dealing <strong>+30% more Physical Damage</strong>, leeching <strong>30% of Physical Damage as Life</strong>, and spawning a <strong>Blood Pool (Blood Ground)</strong> on expiry. (<em>Pain Beak</em> is a player-crafted rare name, not a unique item.)</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#fff2f5;">Constricting Command</strong></td>
+              <td>Unique Viper Cap (Helmet)</td>
+              <td>Manipulates the <em>"Surrounded"</em> condition so Surrounded offensive &amp; defensive buffs remain active even against solo Pinnacle Bosses.</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#fff2f5;">Morior Invictus</strong></td>
+              <td>Unique Body Armour</td>
+              <td>Flagship endgame scaling chest paired with high-life/life-cost Crit Master at Arms setups for massive EHP &amp; attribute/socket efficiency.</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#fff2f5;">Atalui's Bloodletting</strong></td>
+              <td>Lineage Support (1-copy max)</td>
+              <td>Converts Mana cost to Life cost for extra Physical damage. <strong>Sustain check:</strong> compare Life cost/sec against <code>LifeLeechGainRate</code> — pair with <em>Vampiric Sand Disks</em> or <em>Life Leech III</em> (Overleech) so casts don't drain you dry.</td>
+            </tr>
+            <tr>
+              <td><strong style="color:#fff2f5;">+1 / +2 Max Frenzy Gloves</strong></td>
+              <td>Chase Endgame Gloves</td>
+              <td>Expands maximum Frenzy Charges for Eviscerate scaling alongside Crit Chance (1.0 Gloves gained Crit Chance, lost Crit Damage Bonus). <span class="prov prov-est">Community estimate</span></td>
+            </tr>
+            <tr>
+              <td><strong style="color:#fff2f5;">Bat Idol</strong></td>
+              <td>Boots Socket (1.0.1 Idol)</td>
+              <td>Drops <strong>Blood Ground</strong> while moving (25% max Life/sec as Physical damage). <strong>Build-enabling &amp; do NOT blindly swap:</strong> <em>Sanguine Rite</em> (<code>#61197</code>) and <em>Vampiric Embrace</em> (<code>#49467</code>) are <strong>dead passive nodes</strong> without Blood Pool / <em>Bat Idol</em>!</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout" style="margin-top:1rem;">
+        <strong>Socket-Bound Rune Warning [1.0 game data]:</strong> Runeforged influence runes (<code>"Can roll &lt;X&gt; modifiers"</code> like <em>Uhtred's Sidereus</em>), <em>"Legacy of ..."</em> runes, <em>Astrid's Creativity</em>, <em>Serle's Triumph</em>, <em>Aldur's Legacy</em>, <em>Cadigan's Epiphany</em>, and <em>Raven-Touched Shard</em> <strong>permanently lock their socket</strong> and cannot be overwritten. Subtract locked sockets before planning swaps.
+        <span style="display:block;margin-top:0.35rem;font-size:0.8rem;color:var(--muted);">Sources: <a href="https://mobalytics.gg/poe-2/builds" target="_blank" rel="noopener noreferrer">Mobalytics PoE 2 Builds</a> &middot; <a href="https://poe2db.tw/us/" target="_blank" rel="noopener noreferrer">poe2db.tw</a> &middot; <code>src/knowledge/guardrails.ts</code> &middot; <code>src/pob/audit.ts</code></span>
       </div>
     </section>
 
@@ -809,7 +894,7 @@
               <td><strong style="color:#fff2f5;">Engage</strong><br><span class="mono" style="font-size:0.74rem;color:var(--gold);">4-Link Engine</span></td>
               <td>Gap-closer &amp; Parried &rarr; Frenzy generator</td>
               <td>
-                <span class="mono-chip">Faster Attacks</span>
+                <span class="mono-chip">Rapid Attacks I</span>
                 <span class="mono-chip">Fortify</span>
                 <span class="mono-chip">Life on Hit</span>
               </td>
@@ -819,8 +904,8 @@
               <td><strong style="color:#fff2f5;">Infernal Cry</strong><br><span class="mono" style="font-size:0.74rem;color:var(--gold);">Burst Utility</span></td>
               <td>Boss burst window &amp; Rage primer</td>
               <td>
-                <span class="mono-chip">Second Wind</span>
-                <span class="mono-chip">Increased Duration</span>
+                <span class="mono-chip">Second Wind II</span>
+                <span class="mono-chip">Persistence</span>
               </td>
               <td><span class="prov prov-est">Optional swap</span> Use before big Eviscerate chains on Pinnacle Bosses; skip <em>Brutality</em> on the cry itself if experimenting with fire/extra-damage variants.</td>
             </tr>
@@ -828,8 +913,8 @@
               <td><strong style="color:#fff2f5;">War Banner</strong><br><span class="mono" style="font-size:0.74rem;color:var(--gold);">30 Spirit</span></td>
               <td>Accuracy, attack speed &amp; phys burst zone</td>
               <td>
-                <span class="mono-chip">Increased Area of Effect</span>
-                <span class="mono-chip">Persisting</span>
+                <span class="mono-chip">Magnified Area I</span>
+                <span class="mono-chip">Persistence</span>
               </td>
               <td><span class="prov prov-data">Spirit tracked</span> Pairs cleanly with <em>Scavenged Plating</em> and <em>Berserk</em> inside the 160 Spirit budget.</td>
             </tr>
@@ -990,7 +1075,7 @@
           <h2>PoB2 Dewatering Audit Checklist</h2>
           <p class="sec-desc">Before trusting any Eviscerate PoB2 DPS screenshot or guide link, tick off every check below to strip inflated tooltip configs.</p>
         </div>
-        <span class="prov prov-data" id="auditProgress">0 / 7 Checked</span>
+        <span class="prov prov-data" id="auditProgress">0 / 9 Checked</span>
       </div>
 
       <div class="panel raised">
@@ -1216,6 +1301,9 @@
       { title: 'Rare High-pDPS Sword (All Bases)', desc: 'Search online Conquerors of Wraeclast listings; sort by pDPS.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22category%22%3A%7B%22option%22%3A%22weapon.sword%22%7D%7D%7D%7D%7D%7D' },
       { title: 'Currency Exchange: divine orb ↔ ex', desc: 'Check live exchange ratio before buying crafting bases.', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22exalted%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
       { title: 'Omen of Light (Safe Desecrate Clean)', desc: 'Removes only the Desecrated modifier with zero collateral risk.', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22omen-of-light%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
+      { title: 'Constricting Command (Surrounded Helmet)', desc: 'Endgame Viper Cap keeping Surrounded buffs active on solo bosses.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22name%22%3A%22Constricting%20Command%22%7D%7D' },
+      { title: 'Morior Invictus (Endgame Chest)', desc: 'High-budget Crit Sandblast / Eviscerate Body Armour chase.', url: 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22name%22%3A%22Morior%20Invictus%22%7D%7D' },
+      { title: 'Bat Idol (Boots Blood Ground)', desc: 'Enables Sanguine Rite / Vampiric Embrace Blood Ground uptime.', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22bat-idol%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' },
       { title: 'Essence of the Breach (+20% Max Q)', desc: 'Fractured +20% maximum quality finisher on endgame bases.', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22essence-of-the-breach%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' }
     ];
     document.getElementById('tradeGrid').innerHTML = TRADES.map(t => `
@@ -1233,7 +1321,9 @@
       { title: 'Verify 1-Copy Lineage Support Cap', desc: 'Max 1 Lineage Support across the entire character.' },
       { title: 'Confirm Slot Skill-Level Caps', desc: 'Gloves <= +2 Melee, Amulet <= +3 specific (+1 All), 1H <= +4, 2H <= +5.' },
       { title: 'Check Unified Block Cap (50%) & Deflection (40%)', desc: 'Do not assume PoE 1\'s 75% block cap or separate spell block.' },
-      { title: 'Verify 1.0 Bleed Duration & Magnitude', desc: 'Base Bleed = 30% pre-mitigation phys over 8s on monsters (CI immune).' }
+      { title: 'Verify 1.0 Bleed Duration & Magnitude', desc: 'Base Bleed = 30% pre-mitigation phys over 8s on monsters (CI immune).' },
+      { title: 'Check Bonded: / Blood Ground / WS3 Rules', desc: 'Zero Bonded: bonuses on Master at Arms (Shaman-only). Confirm Bat Idol or Blood Pool before allocating Sanguine Rite / Vampiric Embrace, and remember Sand of the Dunes scales with +Attack (NOT +Melee) Skills.' },
+      { title: 'Compare Atalui\'s Bloodletting Life Cost vs Leech', desc: 'Verify Life cost/sec <= LifeLeechGainRate (Vampiric Sand Disks or Life Leech III) so sustain holds on single-target bosses.' }
     ];
 
     function renderAudits() {
