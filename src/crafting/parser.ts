@@ -1,6 +1,7 @@
 import { loadBundledModPools, type BundledModPoolPack } from "../data/pools.js";
 import { lruGet, lruSet } from "../net/httpLimits.js";
 import type { AffixSide, ItemRarity, ModTierSpec, ParsedPoe2Item, TabletMeta, TabletType, WaystoneMeta } from "../types.js";
+import { detectCraftingRunesOnItem, type RuneInfluenceName } from "./craftingRunes.js";
 import { isFlavourProseLine, isKnownModWording, normalizeModWording } from "./mod-wordings.js";
 
 const LOCALIZED_RARITY_LABELS = new Set(["rarity", "稀有度", "レアリティ", "희귀도", "редкость", "ความหายาก", "raridade", "seltenheit", "rareté", "rareza", "rzadkość"]);
@@ -122,7 +123,15 @@ export type ParsedItemRarity = ItemRarity | "currency";
 export interface ParsedPoe2ItemWithCatalyst extends ParsedPoe2Item {
   catalystType?: string;
   stackSize?: number;
+  activeInfluences?: RuneInfluenceName[];
+  serleTriumph?: boolean;
+  astridCreativity?: boolean;
+  aldurRune?: string;
+  cadiganEpiphany?: boolean;
+  detectedCraftingRunes?: string[];
 }
+
+export type ParsedCraftItem = ParsedPoe2ItemWithCatalyst;
 
 type CtrlAltSection = "explicit" | "implicit" | "enchant" | "rune" | "desecrated";
 
@@ -368,6 +377,7 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
   const implicits: string[] = [];
   const enchants: string[] = [];
   const runes: string[] = [];
+  const runeHeaders: string[] = [];
   const explicits: string[] = [];
   const craftedMods: string[] = [];
   const desecrated: string[] = [];
@@ -501,6 +511,14 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
 
       const sockM = line.match(/^Sockets:\s*(.+)$/i);
       if (sockM) { sockets = (sockM[1]!.match(/[SRGBW]/gi) ?? []).length; resetPending(); continue; }
+
+      const runeHdrM = line.match(/^Rune:\s*(.+)$/i);
+      if (runeHdrM) {
+        const val = runeHdrM[1]!.replace(/&apos;|&#39;/gi, "'").trim();
+        if (val) runeHeaders.push(val);
+        resetPending();
+        continue;
+      }
 
       const socketedM = line.match(/^Socketed:\s*(.+)$/i);
       if (socketedM) {
@@ -852,6 +870,15 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     };
   }
 
+  const detectedRunes = detectCraftingRunesOnItem([
+    ...runeHeaders,
+    ...runes,
+    ...enchants,
+    ...implicits,
+    ...explicits,
+  ]);
+  const aldurRune = detectedRunes.aldurRunes[0]?.runeName;
+
   return {
     itemClass,
     // Runtime emits "currency" for Rarity: Currency and null for missing ilvl (never fabricating 82);
@@ -882,6 +909,12 @@ export function parsePoe2Item(raw: string): ParsedPoe2ItemWithCatalyst {
     ...(Object.keys(affixGroupIds).length > 0 ? { affixGroupIds } : {}),
     ...(waystoneMeta ? { waystoneMeta } : {}),
     ...(tabletMeta ? { tabletMeta } : {}),
+    ...(detectedRunes.influences.length > 0 ? { activeInfluences: detectedRunes.influences } : {}),
+    ...(detectedRunes.serleTriumph ? { serleTriumph: true } : {}),
+    ...(detectedRunes.astridCreativity ? { astridCreativity: true } : {}),
+    ...(aldurRune ? { aldurRune } : {}),
+    ...(detectedRunes.cadiganEpiphany ? { cadiganEpiphany: true } : {}),
+    ...(detectedRunes.matchedRuneNames.length > 0 ? { detectedCraftingRunes: detectedRunes.matchedRuneNames } : {}),
     raw,
   };
 }

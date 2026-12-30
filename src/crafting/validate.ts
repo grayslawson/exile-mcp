@@ -14,6 +14,18 @@ import { ESSENCE_CATALOG_1_0, normalizeEssenceItemClass, type EssenceSpec } from
 import { maxSocketsForClass } from "../data/itemClasses.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import type { AffixSide, ItemRarity, ModPoolSpec, ModTierSpec } from "../types.js";
+import {
+  ALDUR_TRANSFORM_RUNES,
+  RUNE_INFLUENCE_SPECS,
+  STRUCTURAL_CRAFTING_RUNES,
+  activatePoolInfluences,
+  getRuneForInfluence,
+  isRuneInfluence,
+  type AldurTransformSpec,
+  type RuneInfluenceName,
+  type RuneInfluenceSpec,
+  type StructuralCraftingRuneSpec,
+} from "./craftingRunes.js";
 import { findHybridModMatches, matchModLineToTier, matchesModTemplate, parsePoe2Item } from "./parser.js";
 import { EXCLUSIVE_MOD_FAMILIES } from "./odds.js";
 import { matchesTargetMod } from "./targetMatch.js";
@@ -64,6 +76,9 @@ export interface CraftItemState {
   astrid_creativity?: boolean;
   serleTriumph?: boolean;
   serle_triumph?: boolean;
+  activeInfluences?: RuneInfluenceName[];
+  aldurRune?: string;
+  cadiganEpiphany?: boolean;
   /** Set after Varric's Reforging Bench has been used once on this item (max 1 Reforge per item). */
   reforgedOnce?: boolean;
   /** Number of Forgemarks currently staged on distinct mods before clicking Reforge. */
@@ -140,6 +155,12 @@ export const DEFAULT_CRAFTING_RULES: readonly CraftingRule[] = [
   rule("liquid.rare_replace", ["liquid:rare_replace"], ["rare"], "Liquid Emotions on Rare Jewels remove a random non-fractured modifier and add a guaranteed Jewel modifier (Rare Jewels only)."),
   rule("rune.astrid_creativity", ["rune:astrid_creativity"], ["normal", "magic", "rare"], "Astrid's Creativity (Socket-bound, Limited to 1) grants 'Can have 1 additional Crafted Modifier', raising the crafted modifier cap to 2."),
   rule("rune.astrid_overwrite", ["rune:astrid_overwrite"], ["normal", "magic", "rare"], "Astrid's Creativity is Socket-bound and cannot be overwritten while 2 crafted modifiers exist on the item."),
+  rule("rune.influence", ["rune:influence"], ["normal", "magic", "rare"], "Runeforged influence runes (Uhtred's Sidereus, Medved's Tending, Vorana's Carnage, Kolr's Hunt, Katla's Gloom, Thrud's Might) are Socket-bound (Limited to 1), consume 1 augment socket, and unlock their corresponding modifier pool."),
+  rule("rune.aldur_transform", ["rune:aldur_transform"], ["normal", "magic", "rare"], "Aldur element-transform runes (Passion/Breath/Ire/Betrayal of Aldur) are Socket-bound (Weapons & Caster items) and transform ALL matching elemental modifiers on the item into equivalent target-element modifiers."),
+  rule("rune.serle_triumph", ["rune:serle_triumph"], ["normal", "magic", "rare"], "Serle's Triumph (Socket-bound, Limited to 1) grants '+1 Suffix Modifier allowed', raising the suffix cap by 1."),
+  rule("rune.cadigan_epiphany", ["rune:cadigan_epiphany"], ["normal", "magic", "rare"], "Cadigan's Epiphany (Gloves, Socket-bound, Limited to 1) destroys all Augment Sockets on the item to create a Jewel Socket."),
+  rule("rune.masterwork", ["rune:masterwork"], ["normal", "magic", "rare", "unique"], "Masterwork Rune upgrades a socketed Rune in place."),
+  rule("rune.aldurs_legacy", ["rune:aldurs_legacy"], ["unique"], "Aldur's Legacy destroys a Unique Kalguuran or Ezomyte item to create a Rune imbued with that item's power."),
   rule("orb.flux", ["orb:flux"], ["magic", "rare"], "Fluxes (Blazing/Chilling/Crackling/Void/Perfect Flux) transform a non-fractured modifier into the target element/tier without duplicating existing modifier types."),
   rule("orb.lock", ["orb:lock"], ["normal", "magic", "rare"], "Hinekora's Lock previews the outcome of the next currency applied to the item without modifying it."),
   rule("omen.sanctification", ["omen:sanctification"], ["normal", "magic", "rare", "unique"], "Omen of Sanctification (with Divine Orb) irreversibly Sanctifies/Corrupts the item while scaling modifier values (0.8x-1.2x); no further modification is possible afterward."),
@@ -668,13 +689,18 @@ export function itemStateFromText(text: string, opts: { pool?: ModPoolSpec | nul
   let prefixCapDelta = 0;
   let suffixCapDelta = 0;
   let sawSuffixCapMod = false;
-  let astridCreativity = false;
-  let extraCraftedMods = 0;
+  let sawSerleCapLine = false;
+  let astridCreativity = Boolean(p.astridCreativity);
+  let extraCraftedMods = astridCreativity ? 1 : 0;
   for (const line of [...p.implicits, ...(p.runes ?? []), ...p.explicits, ...p.desecrated]) {
     const sufM = line.match(/^\s*([+-]\d+)\s+Suffix\s+Modifiers?\s+allowed/i);
     if (sufM) {
-      suffixCapDelta += Number(sufM[1]);
+      const delta = Number(sufM[1]);
+      suffixCapDelta += delta;
       sawSuffixCapMod = true;
+      if (delta > 0 && /suffix\s+modifier\s+allowed/i.test(line)) {
+        sawSerleCapLine = true;
+      }
     }
     const preM = line.match(/^\s*([+-]\d+)\s+Prefix\s+Modifiers?\s+allowed/i);
     if (preM) prefixCapDelta += Number(preM[1]);
@@ -687,6 +713,7 @@ export function itemStateFromText(text: string, opts: { pool?: ModPoolSpec | nul
       extraCraftedMods = Math.max(extraCraftedMods, 1);
     }
   }
+  const serleTriumph = Boolean(p.serleTriumph) && !sawSerleCapLine;
   if (!sawSuffixCapMod && p.implicits.length === 0 && /\bdistorted\s+amulet\b/i.test(p.baseType)) {
     suffixCapDelta -= 1;
   }
@@ -811,6 +838,10 @@ export function itemStateFromText(text: string, opts: { pool?: ModPoolSpec | nul
     ...(p.sanctified ? { sanctified: true } : {}),
     mirrored: p.mirrored || undefined,
     ...(astridCreativity ? { astridCreativity: true, maxCraftedMods: 1 + extraCraftedMods } : {}),
+    ...(serleTriumph ? { serleTriumph: true } : {}),
+    ...(p.activeInfluences?.length ? { activeInfluences: [...p.activeInfluences] } : {}),
+    ...(p.aldurRune ? { aldurRune: p.aldurRune } : {}),
+    ...(p.cadiganEpiphany ? { cadiganEpiphany: true } : {}),
     maxPrefixes: Math.max(0, (pool?.maxPrefixes ?? defaultAffixCap) + prefixCapDelta),
     maxSuffixes: Math.max(0, (pool?.maxSuffixes ?? defaultAffixCap) + suffixCapDelta),
   };
@@ -825,6 +856,29 @@ function maxArtificerSocketsForClass(itemClass?: string, baseType?: string): num
   return maxSocketsForClass(canon, rawClass);
 }
 
+function normalizeRuneApostrophes(text: string): string {
+  return text.replace(/[\u2018\u2019`]/g, "'");
+}
+
+function findInfluenceRuneSpec(text: string): RuneInfluenceSpec | null {
+  const t = normalizeRuneApostrophes(text).toLowerCase();
+  return RUNE_INFLUENCE_SPECS.find((r) => t.includes(r.runeName.toLowerCase())) ?? null;
+}
+
+function findAldurRuneSpec(text: string): AldurTransformSpec | null {
+  const t = normalizeRuneApostrophes(text).toLowerCase();
+  return ALDUR_TRANSFORM_RUNES.find((r) => t.includes(r.runeName.toLowerCase())) ?? null;
+}
+
+function findStructuralRuneSpec(text: string): StructuralCraftingRuneSpec | null {
+  const t = normalizeRuneApostrophes(text).toLowerCase();
+  return (
+    STRUCTURAL_CRAFTING_RUNES.find(
+      (r) => r.runeName !== "Astrid's Creativity" && t.includes(r.runeName.toLowerCase()),
+    ) ?? null
+  );
+}
+
 /** Parses a free-text action ("Perfect Essence of Haste + Omen of Dextral Crystallisation") into a step with its action key. */
 export function actionKeys(step: CraftStep): {
   keys: string[];
@@ -834,6 +888,9 @@ export function actionKeys(step: CraftStep): {
   fluxName?: string;
   forgemark?: ForgemarkSpec;
   bloodvial?: BloodvialSpec;
+  influenceRune?: RuneInfluenceSpec;
+  aldurRune?: AldurTransformSpec;
+  structuralRune?: StructuralCraftingRuneSpec;
   forgemarkCount?: number;
   bloodvialCount?: number;
   hasReforge?: boolean;
@@ -913,6 +970,30 @@ export function actionKeys(step: CraftStep): {
   }
   if (/\bastrid'?s?\s+creativity\b/i.test(base)) {
     return { keys: ["rune:astrid_creativity"] };
+  }
+
+  const influenceRune = findInfluenceRuneSpec(base);
+  if (influenceRune) {
+    return { keys: ["rune:influence"], influenceRune };
+  }
+  const aldurRune = findAldurRuneSpec(base);
+  if (aldurRune) {
+    return { keys: ["rune:aldur_transform"], aldurRune };
+  }
+  const structuralRune = findStructuralRuneSpec(base);
+  if (structuralRune) {
+    if (structuralRune.runeName === "Serle's Triumph") {
+      return { keys: ["rune:serle_triumph"], structuralRune };
+    }
+    if (structuralRune.runeName === "Cadigan's Epiphany") {
+      return { keys: ["rune:cadigan_epiphany"], structuralRune };
+    }
+    if (structuralRune.runeName === "Masterwork Rune") {
+      return { keys: ["rune:masterwork"], structuralRune };
+    }
+    if (structuralRune.runeName === "Aldur's Legacy") {
+      return { keys: ["rune:aldurs_legacy"], structuralRune };
+    }
   }
 
   const fluxM = base.match(/\b((?:blazing|chilling|crackling|void|perfect)\s+flux)\b/i);
@@ -1067,8 +1148,21 @@ export function validateCraftStep(
   const omenNames = [...new Set([...rawExplicitOmens, ...rawActionOmens])];
   const out: StepValidation = { status: "ok", action: step.action, omens: omenNames, reasons: [], risks: [], rules_applied: [], deterministic: true };
   const omens = omenNames.map((n) => classifyOmen(n));
-  const { keys, essence, alloy, liquidEmotion, fluxName, forgemark, bloodvial, forgemarkCount = 0, bloodvialCount = 0, hasReforge = false } =
-    actionKeys(step);
+  const {
+    keys,
+    essence,
+    alloy,
+    liquidEmotion,
+    fluxName,
+    forgemark,
+    bloodvial,
+    influenceRune,
+    aldurRune,
+    structuralRune,
+    forgemarkCount = 0,
+    bloodvialCount = 0,
+    hasReforge = false,
+  } = actionKeys(step);
   const isBlocked = () => (out.status as string) === "blocked";
   const block = (reason: string) => {
     out.status = "blocked";
@@ -1553,8 +1647,26 @@ export function validateCraftStep(
         targetFailures.push(`"${subTarget}" has 0 matching tiers in the ${pool.itemClass} mod pool${baseHint}`);
         continue;
       }
-      const infMatching = allMatching.filter((t) => !t.influence || t.influence === wantInfluence);
+      const activeInfluences = resolvedItem.activeInfluences ?? [];
+      const activeInfSet = new Set(activeInfluences.map((inf) => inf.toLowerCase()));
+      const activePool = activatePoolInfluences(pool, activeInfluences);
+      const activeMatching = activePool.tiers.filter((t) => matchesTargetMod(t, subTarget));
+      const infMatching = activeMatching.filter((t) => !t.influence || t.influence === wantInfluence);
       if (infMatching.length === 0) {
+        if (wantInfluence === "Base") {
+          const runeInfMatches = allMatching.filter((t) => isRuneInfluence(t.influence) && !activeInfSet.has(t.influence.toLowerCase()));
+          if (runeInfMatches.length > 0) {
+            const eligibleRuneTiers = runeInfMatches.filter((t) => t.ilvl <= item.ilvl && t.weight > 0);
+            const chosenPool = eligibleRuneTiers.length > 0 ? eligibleRuneTiers : runeInfMatches;
+            chosenPool.sort((a, b) => b.weight - a.weight || a.ilvl - b.ilvl);
+            const chosenInf = chosenPool[0]!.influence!;
+            const runeSpec = getRuneForInfluence(chosenInf)!;
+            targetFailures.push(
+              `"${subTarget}" requires socketing ${runeSpec.runeName} (${runeSpec.influence}) first`,
+            );
+            continue;
+          }
+        }
         targetFailures.push(`"${subTarget}" cannot roll with ${step.action} (Desecrated/non-base mod only)`);
         continue;
       }
@@ -1937,6 +2049,92 @@ export function validateCraftStep(
       next.max_crafted_mods = 1;
       warn("Removing or overwriting Astrid's Creativity lowers the crafted modifier cap back to 1.", "info");
     }
+  } else if (k === "rune:influence" && influenceRune) {
+    const clsCheck = `${resolvedItem.itemClass ?? ""} ${resolvedItem.baseType ?? ""}`.trim();
+    const isExcludedOffhand =
+      influenceRune.influence === "Destruction" &&
+      /\b(?:shields?|tower\s*shields?|crest\s*shields?|targes?|bucklers?|quivers?|foci|focus|rings?|amulets?|belts?|jewels?|boots?|helmets?|gloves?|body\s*armours?|grasping\s*mail)\b/i.test(
+        resolvedItem.itemClass ?? "",
+      );
+    const maxSocks = maxArtificerSocketsForClass(resolvedItem.itemClass, resolvedItem.baseType);
+    if (maxSocks === 0 || isJewelItem(resolvedItem.itemClass, resolvedItem.baseType)) {
+      block(`${influenceRune.runeName} cannot be socketed into ${resolvedItem.itemClass || resolvedItem.baseType || "this item"} (no augment sockets).`);
+    } else if (resolvedItem.cadiganEpiphany) {
+      block(`Cadigan's Epiphany destroyed all Augment Sockets on this item; ${influenceRune.runeName} cannot be socketed.`);
+    } else if (clsCheck && (isExcludedOffhand || !influenceRune.itemClassRe.test(clsCheck))) {
+      block(
+        `${influenceRune.runeName} (${influenceRune.influence}) is not compatible with ${resolvedItem.itemClass || resolvedItem.baseType} (requires ${influenceRune.slotGroups.join(" / ")}).`,
+      );
+    } else if (resolvedItem.activeInfluences?.includes(influenceRune.influence)) {
+      block(`${influenceRune.runeName} (${influenceRune.influence}) is Limited to 1 per item and is already socketed.`);
+    } else {
+      next.activeInfluences = [...new Set([...(resolvedItem.activeInfluences ?? []), influenceRune.influence])];
+      warn(
+        `${influenceRune.runeName} is permanently Socket-bound (Limited to 1): consumes 1 augment socket and unlocks ${influenceRune.influence} modifiers.`,
+        "info",
+      );
+    }
+  } else if (k === "rune:aldur_transform" && aldurRune) {
+    const clsCheck = `${resolvedItem.itemClass ?? ""} ${resolvedItem.baseType ?? ""}`.trim();
+    const isExcludedOffhand =
+      /\b(?:shields?|tower\s*shields?|crest\s*shields?|targes?|bucklers?|quivers?|foci|focus|rings?|amulets?|belts?|jewels?|boots?|helmets?|gloves?|body\s*armours?|grasping\s*mail)\b/i.test(
+        resolvedItem.itemClass ?? "",
+      );
+    const maxSocks = maxArtificerSocketsForClass(resolvedItem.itemClass, resolvedItem.baseType);
+    if (maxSocks === 0 || isJewelItem(resolvedItem.itemClass, resolvedItem.baseType)) {
+      block(`${aldurRune.runeName} cannot be socketed into ${resolvedItem.itemClass || resolvedItem.baseType || "this item"} (no augment sockets).`);
+    } else if (resolvedItem.cadiganEpiphany) {
+      block(`Cadigan's Epiphany destroyed all Augment Sockets on this item; ${aldurRune.runeName} cannot be socketed.`);
+    } else if (clsCheck && (isExcludedOffhand || !aldurRune.itemClassRe.test(clsCheck))) {
+      block(`${aldurRune.runeName} is only compatible with Weapons and Caster Weapons (not ${resolvedItem.itemClass || resolvedItem.baseType}).`);
+    } else if (resolvedItem.aldurRune === aldurRune.runeName) {
+      block(`${aldurRune.runeName} is already socketed on this item.`);
+    } else {
+      next.aldurRune = aldurRune.runeName;
+      warn(
+        `${aldurRune.runeName} is Socket-bound (consumes 1 augment socket) and transforms ALL ${aldurRune.sourceElements.join("/")} modifiers on the item into equivalent ${aldurRune.targetElement} modifiers.`,
+        "warn",
+      );
+    }
+  } else if (k === "rune:serle_triumph") {
+    if ((resolvedItem.itemClass || resolvedItem.baseType) && isJewelItem(resolvedItem.itemClass, resolvedItem.baseType)) {
+      block("Jewels do not have rune sockets; Serle's Triumph cannot be socketed into a Jewel.");
+    } else if (resolvedItem.cadiganEpiphany) {
+      block("Cadigan's Epiphany destroyed all Augment Sockets on this item; Serle's Triumph cannot be socketed.");
+    } else if (resolvedItem.serleTriumph || resolvedItem.serle_triumph) {
+      block("Serle's Triumph is Limited to 1 per item and is already socketed.");
+    } else {
+      next.serleTriumph = true;
+      warn(
+        "Serle's Triumph is Socket-bound (Limited to 1): grants '+1 Suffix Modifier allowed' (raises the suffix cap by 1) and consumes 1 augment socket.",
+        "info",
+      );
+    }
+  } else if (k === "rune:cadigan_epiphany") {
+    const clsCheck = `${resolvedItem.itemClass ?? ""} ${resolvedItem.baseType ?? ""}`.trim();
+    if (clsCheck && !/\bgloves?\b/i.test(clsCheck)) {
+      block(`Cadigan's Epiphany can only be socketed into Gloves (not ${resolvedItem.itemClass || resolvedItem.baseType}).`);
+    } else if (resolvedItem.cadiganEpiphany) {
+      block("Cadigan's Epiphany is Limited to 1 per item and is already socketed.");
+    } else {
+      next.cadiganEpiphany = true;
+      next.sockets = 0;
+      warn(
+        "Cadigan's Epiphany is Socket-bound (Limited to 1): destroys all Augment Sockets on the Gloves to create a Jewel Socket — no further Runes or Soul Cores can be socketed.",
+        "warn",
+      );
+    }
+  } else if (k === "rune:masterwork" && structuralRune) {
+    if ((resolvedItem.itemClass || resolvedItem.baseType) && isJewelItem(resolvedItem.itemClass, resolvedItem.baseType)) {
+      block("Jewels do not have rune sockets; Masterwork Rune cannot be used on a Jewel.");
+    } else {
+      warn("Masterwork Rune upgrades a socketed Rune in place.", "info");
+    }
+  } else if (k === "rune:aldurs_legacy" && structuralRune) {
+    warn(
+      "Aldur's Legacy destroys the Unique Kalguuran or Ezomyte item to create a Rune imbued with that item's power.",
+      "warn",
+    );
   } else if (k === "desecrate") {
     const hasPutrefaction = omens.some((x) => x?.kind === "putrefaction");
     if (hasPutrefaction) {
