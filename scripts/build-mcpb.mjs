@@ -18,6 +18,18 @@ const ROOT = resolve(__dirname, "..");
 const MAX_DATA_FILE_BYTES = 25 * 1024 * 1024; // 25 MiB cap to exclude huge temp/scratch files
 const EXCLUDED_DATA_EXTS = [".sqlite-wal", ".sqlite-shm", ".sqlite-journal", ".tmp", ".bak", ".log"];
 const EXCLUDED_BASENAMES = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
+const NODE_MODULE_EXCLUDED_DIRS = new Set([
+  ".bin",
+  ".cache",
+  ".git",
+  ".github",
+  "__pycache__",
+  "__tests__",
+  "docs",
+  "node_modules",
+  "test",
+  "tests",
+]);
 
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -146,6 +158,104 @@ function shouldExcludeFile(relPosixPath, sizeBytes, isDataDir) {
     if (sizeBytes > MAX_DATA_FILE_BYTES) return true;
   }
   return false;
+}
+
+function shouldExcludeNodeModuleFile(relPosixPath) {
+  const base = relPosixPath.slice(relPosixPath.lastIndexOf("/") + 1);
+  if (EXCLUDED_BASENAMES.has(base)) return true;
+  if (/\.tmp(?:\.|$)/i.test(base)) return true;
+  const lower = base.toLowerCase();
+  if (lower.endsWith(".map") || lower.endsWith(".tsbuildinfo")) return true;
+  if (lower.endsWith(".ts") || lower.endsWith(".mts") || lower.endsWith(".cts")) return true;
+  if (/^(readme|changelog)(?:\.|$)/i.test(base)) return true;
+  return false;
+}
+
+function resolvePackageDir(depName, searchFromDir, rootDir) {
+  let current = resolve(searchFromDir);
+  const stopAt = resolve(rootDir);
+  while (true) {
+    const candidate = resolve(current, "node_modules", depName);
+    if (existsSync(resolve(candidate, "package.json"))) {
+      return candidate;
+    }
+    if (current === stopAt) return null;
+    const parent = dirname(current);
+    if (parent === current) return null;
+    current = parent;
+  }
+}
+
+/**
+ * Recursively resolves production runtime packages declared in `pkg.dependencies`
+ * (and their transitive `dependencies`), ignoring `devDependencies`.
+ * Returns entries sorted by POSIX `relPath` (e.g. `node_modules/zod`).
+ */
+export function resolveProductionPackages(rootDir, pkg) {
+  const rootDeps = Object.keys(pkg?.dependencies ?? {}).sort((a, b) => a.localeCompare(b));
+  if (rootDeps.length === 0) return [];
+
+  const absRoot = resolve(rootDir);
+  const visited = new Set();
+  const packages = [];
+  const queue = rootDeps.map((name) => ({ name, fromDir: absRoot, fromLabel: "package.json" }));
+
+  while (queue.length > 0) {
+    const { name, fromDir, fromLabel } = queue.shift();
+    const pkgDir = resolvePackageDir(name, fromDir, absRoot);
+    if (!pkgDir) {
+      throw new Error(
+        `Runtime dependency "${name}" listed in ${fromLabel} was not found in node_modules. Run "npm ci" first.`,
+      );
+    }
+    const relPath = relative(absRoot, pkgDir).replace(/\\/g, "/");
+    if (visited.has(relPath)) continue;
+    visited.add(relPath);
+    packages.push({ name, absDir: pkgDir, relPath });
+
+    const depPkg = JSON.parse(readFileSync(resolve(pkgDir, "package.json"), "utf8"));
+    const childDeps = Object.keys(depPkg?.dependencies ?? {}).sort((a, b) => a.localeCompare(b));
+    for (const childName of childDeps) {
+      queue.push({ name: childName, fromDir: pkgDir, fromLabel: `${relPath}/package.json` });
+    }
+  }
+
+  return packages.sort((a, b) => a.relPath.localeCompare(b.relPath));
+}
+
+function collectNodeModuleDirEntries(rootDir, absDir, topPrefix, out) {
+  const items = readdirSync(absDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  for (const item of items) {
+    if (item.isDirectory()) {
+      if (NODE_MODULE_EXCLUDED_DIRS.has(item.name)) continue;
+      collectNodeModuleDirEntries(rootDir, resolve(absDir, item.name), topPrefix, out);
+      continue;
+    }
+    if (!item.isFile()) continue;
+    const full = resolve(absDir, item.name);
+    const rel = relative(rootDir, full).replace(/\\/g, "/");
+    if (shouldExcludeNodeModuleFile(rel)) continue;
+    const st = statSync(full);
+    out.push({
+      name: topPrefix ? `${topPrefix}/${rel}` : rel,
+      data: readFileSync(full),
+      mtime: st.mtime,
+    });
+  }
+}
+
+/**
+ * Collects zip entries for all production runtime `node_modules/` packages.
+ * Returns an empty array when `pkg.dependencies` is empty or omitted.
+ */
+export function collectRuntimeNodeModuleEntries(rootDir, pkg, topPrefix = "") {
+  const packages = resolveProductionPackages(rootDir, pkg);
+  if (packages.length === 0) return [];
+  const entries = [];
+  for (const mod of packages) {
+    collectNodeModuleDirEntries(rootDir, mod.absDir, topPrefix, entries);
+  }
+  return entries;
 }
 
 function collectDirEntries(rootDir, absDir, isDataDir, out) {
@@ -328,6 +438,7 @@ function main() {
 
   collectDirEntries(ROOT, distDir, false, entries);
   collectDirEntries(ROOT, dataDir, true, entries);
+  entries.push(...collectRuntimeNodeModuleEntries(ROOT, pkg));
 
   const archive = createZipBuffer(entries);
   mkdirSync(dirname(outPath), { recursive: true });
