@@ -693,4 +693,216 @@ Implicits: 0</Item>
     expect(axeWeightIds).toContain("explicit.stat_9187492");
     expect(axeWeightIds).not.toContain("explicit.stat_124131830");
   });
+
+  it("detects Kalandra's Touch across apostrophe encodings, Ring 1/Ring 2/generic Ring/non-ring slots, and applies 2x leverage", async () => {
+    const mkKalandraXml = (kalandraSlot: "Ring 1" | "Ring 2", kalandraName: string, otherSlot: "Ring 1" | "Ring 2") => `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92"/>
+      <Items>
+        <Item id="1">Rarity: UNIQUE
+${kalandraName}
+Ring
+Implicits: 0
+Reflects your other Ring
+        </Item>
+        <Item id="2">Rarity: RARE
+Eagle Loop
+Ruby Ring
+Implicits: 0
++20% to Fire Resistance
+        </Item>
+        <Item id="3">Rarity: RARE
+Aether Crown
+Kamasan Tiara
+Implicits: 0
++10% to Cold Resistance
+        </Item>
+        <Slot name="${kalandraSlot}" itemId="1"/>
+        <Slot name="${otherSlot}" itemId="2"/>
+        <Slot name="Helmet" itemId="3"/>
+      </Items>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="FireResistOverCap" value="7"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="ColdResistOverCap" value="35"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="LightningResistOverCap" value="4"/>
+    </PathOfBuilding2>`;
+
+    // Plain apostrophe in Ring 1 -> querying Ring 2 gets 2x leverage
+    const r2 = await findPobUpgrades({
+      code_or_xml: mkKalandraXml("Ring 1", "Kalandra's Touch", "Ring 2"),
+      slot: "Ring 2",
+      execute: false,
+    });
+    expect(r2.build_flags.kalandra_touch_mirrored).toBe(true);
+    expect(r2.warnings.some((w) => /Kalandra's Touch detected in Ring 1.*2x stat leverage/i.test(w))).toBe(true);
+    // Uncapped fire = 82%; removing Eagle Loop (20%) + Kalandra reflection (20%) leaves 42% -> build deficit 33%
+    expect(r2.post_removal_deficits.fireRes).toBe(33);
+    // Single-ring Trade2 filter asks for ceil(33/2) = 17% (not 33%!)
+    const r2Stats = (
+      r2.query as { query: { stats: Array<{ type: string; filters: Array<{ id: string; value?: { min?: number; weight?: number } }> }> } }
+    ).query.stats;
+    const r2And = r2Stats.find((g) => g.type === "and");
+    expect(r2And?.filters.find((f) => f.id === "pseudo.pseudo_total_fire_resistance")?.value?.min).toBe(17);
+    const r2Weight = r2Stats.find((g) => g.type === "weight");
+    // Doubled fire weight (1.3 * 2 = 2.6)
+    expect(r2Weight?.filters.find((f) => f.id === "explicit.stat_3372524247")?.value?.weight).toBeCloseTo(2.6);
+
+    // XML-encoded &apos; in Ring 2 -> querying Ring 1
+    const r1Apos = await findPobUpgrades({
+      code_or_xml: mkKalandraXml("Ring 2", "Kalandra&apos;s Touch", "Ring 1"),
+      slot: "Ring 1",
+      execute: false,
+    });
+    expect(r1Apos.build_flags.kalandra_touch_mirrored).toBe(true);
+    expect(r1Apos.warnings.some((w) => /Kalandra's Touch detected in Ring 2/i.test(w))).toBe(true);
+
+    // XML-encoded &#39; in Ring 1 -> querying generic "Ring" resolves Eagle Loop on Ring 2
+    const genericRing = await findPobUpgrades({
+      code_or_xml: mkKalandraXml("Ring 1", "Kalandra&#39;s Touch", "Ring 2"),
+      slot: "Ring",
+      execute: false,
+    });
+    expect(genericRing.build_flags.kalandra_touch_mirrored).toBe(true);
+    expect(genericRing.current_slot_metrics?.fireRes).toBe(20);
+    expect(genericRing.post_removal_deficits.fireRes).toBe(33);
+
+    // Non-ring slot (Helmet) reports build-level flag without doubling Helmet weights
+    const helm = await findPobUpgrades({
+      code_or_xml: mkKalandraXml("Ring 1", "Kalandra's Touch", "Ring 2"),
+      slot: "Helmet",
+      execute: false,
+    });
+    expect(helm.build_flags.kalandra_touch_mirrored).toBe(true);
+    const helmWeight = (
+      helm.query as { query: { stats: Array<{ type: string; filters: Array<{ id: string; value?: { weight?: number } }> }> } }
+    ).query.stats.find((g) => g.type === "weight");
+    expect(helmWeight?.filters.find((f) => f.id === "explicit.stat_3372524247")?.value?.weight).toBeCloseTo(0.8);
+
+    // Querying the Kalandra slot itself reports the flag and warns about removing 2x leverage
+    const kalandraSelf = await findPobUpgrades({
+      code_or_xml: mkKalandraXml("Ring 1", "Kalandra's Touch", "Ring 2"),
+      slot: "Ring 1",
+      execute: false,
+    });
+    expect(kalandraSelf.build_flags.kalandra_touch_mirrored).toBe(true);
+    expect(kalandraSelf.warnings.some((w) => /removes 2x mirror leverage/i.test(w))).toBe(true);
+
+    // Dual Kalandra's Touch cannot reflect each other
+    const dualKalandraXml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="92"/>
+      <Items>
+        <Item id="1">Rarity: UNIQUE
+Kalandra's Touch
+Ring
+Implicits: 0</Item>
+        <Item id="2">Rarity: UNIQUE
+Kalandra's Touch
+Ring
+Implicits: 0</Item>
+        <Slot name="Ring 1" itemId="1"/>
+        <Slot name="Ring 2" itemId="2"/>
+      </Items>
+    </PathOfBuilding2>`;
+    const dualRes = await findPobUpgrades({ code_or_xml: dualKalandraXml, slot: "Ring 2", execute: false });
+    expect(dualRes.build_flags.kalandra_touch_mirrored).toBe(false);
+  });
+
+  it("computes PoE2 1.0 -30% Exposure overcap deficits (maxRes + 30%) and next_action when executed is false", async () => {
+    const exposedXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+      <Items>
+        <Item id="1">Rarity: RARE
+Ember Loop
+Ruby Ring
+Implicits: 0
++35% to Fire Resistance
+        </Item>
+        <Slot name="Ring 1" itemId="1"/>
+      </Items>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="FireResistOverCap" value="7"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="ColdResistOverCap" value="35"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="LightningResistOverCap" value="4"/>
+      <PlayerStat stat="ChaosResist" value="57"/>
+    </PathOfBuilding2>`;
+
+    const offline = await findPobUpgrades({ code_or_xml: exposedXml, slot: "Ring 1", execute: false });
+    // Base cap deficits match thread 947b0185
+    expect(offline.post_removal_deficits.fireRes).toBe(28);
+    expect(offline.post_removal_deficits.coldRes).toBe(0);
+    expect(offline.post_removal_deficits.lightningRes).toBe(0);
+    expect(offline.post_removal_deficits.chaosRes).toBe(18);
+    // Exposure overcap deficits (against 75 + 30 = 105%)
+    expect(offline.exposure_overcap_deficits).toEqual({
+      fireRes: 58,
+      coldRes: 0,
+      lightningRes: 26,
+    });
+    expect(offline.exposure_warning).toMatch(/Exposure overcap gap/i);
+    expect(offline.exposure_warning).toMatch(/Fire 47% uncapped \(17% post-Exposure, need \+58% for 105%\)/);
+    expect(offline.exposure_warning).toMatch(/Lightning 79% uncapped \(49% post-Exposure, need \+26% for 105%\)/);
+    expect(offline.warnings).toContain(offline.exposure_warning);
+    expect(checkPoe2Copy(offline.exposure_warning!).ok).toBe(true);
+
+    // Offline mode emits clear next_action
+    expect(offline.executed).toBe(false);
+    expect(offline.next_action).toMatch(/execute:\s*true/i);
+    expect(offline.next_action).toMatch(/budget_div/i);
+    expect(checkPoe2Copy(offline.next_action!).ok).toBe(true);
+
+    // Respects elevated max resistances (80% cap -> 110% threshold)
+    const elevatedXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+      <Items>
+        <Item id="1">Rarity: RARE\nPlain Band\nIron Ring\nImplicits: 0</Item>
+        <Slot name="Ring 1" itemId="1"/>
+      </Items>
+      <PlayerStat stat="FireResist" value="80"/>
+      <PlayerStat stat="FireResistMax" value="80"/>
+      <PlayerStat stat="FireResistOverCap" value="25"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="ColdResistOverCap" value="40"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="LightningResistOverCap" value="40"/>
+    </PathOfBuilding2>`;
+    const elevated = await findPobUpgrades({ code_or_xml: elevatedXml, slot: "Ring 1", execute: false });
+    expect(elevated.exposure_overcap_deficits).toEqual({ fireRes: 5, coldRes: 0, lightningRes: 0 });
+    expect(elevated.exposure_warning).toMatch(/for 110%/);
+
+    // Fully overcapped build returns zero deficits and null warning
+    const safeXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+      <Items>
+        <Item id="1">Rarity: RARE\nPlain Band\nIron Ring\nImplicits: 0</Item>
+        <Slot name="Ring 1" itemId="1"/>
+      </Items>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="FireResistOverCap" value="35"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="ColdResistOverCap" value="35"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="LightningResistOverCap" value="35"/>
+    </PathOfBuilding2>`;
+    const safe = await findPobUpgrades({ code_or_xml: safeXml, slot: "Ring 1", execute: false });
+    expect(safe.exposure_overcap_deficits).toEqual({ fireRes: 0, coldRes: 0, lightningRes: 0 });
+    expect(safe.exposure_warning).toBeNull();
+
+    // Live executed call omits next_action
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "EXP1", total: 0, result: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    };
+    const live = await findPobUpgrades(
+      { code_or_xml: safeXml, slot: "Ring 1", budget_div: 5, execute: true },
+      { fetchImpl: mockFetch },
+    );
+    expect(live.executed).toBe(true);
+    expect(live.next_action).toBeUndefined();
+  });
 });

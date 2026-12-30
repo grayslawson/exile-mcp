@@ -8,6 +8,7 @@ import {
 } from "../data/conquerors-1.0.js";
 import { resolveBundledModPool } from "../data/pools.js";
 import { auditPobBuild } from "../pob/audit.js";
+import { POE2_EXPOSURE_PENALTY_PCT } from "../pob/invariants.js";
 import { parsePobBuild, pickStat, type ParsedPobBuild, type PobItemSlot } from "../pob/parser.js";
 import { solveBuildSpirit } from "../pob/spirit.js";
 import type { ModPoolSpec } from "../types.js";
@@ -1070,6 +1071,12 @@ export interface PobUpgradeDeficits {
   spirit: number;
 }
 
+export interface ExposureOvercapDeficits {
+  fireRes: number;
+  coldRes: number;
+  lightningRes: number;
+}
+
 export interface TradeUpgradeResult {
   executed: boolean;
   slot: string;
@@ -1087,6 +1094,9 @@ export interface TradeUpgradeResult {
   };
   current_slot_metrics: SlotItemMetrics | null;
   post_removal_deficits: PobUpgradeDeficits;
+  exposure_overcap_deficits: ExposureOvercapDeficits;
+  exposure_warning: string | null;
+  next_action?: string;
   total: number | null;
   trade_url: string;
   full_weighted_trade_url: string;
@@ -1366,10 +1376,18 @@ export function detectGiantsBlood(build: ParsedPobBuild): boolean {
   return build.passiveNodeIds.includes(GIANTS_BLOOD_NODE_ID);
 }
 
+const KALANDRA_TOUCH_RE = /kalandra(?:'|&apos;|&#0*39;|&#x0*27;|\u2019)?s\s+touch/i;
+
+function isKalandrasTouch(item: PobItemSlot | undefined): boolean {
+  return Boolean(item && KALANDRA_TOUCH_RE.test(`${item.name} ${item.base}`));
+}
+
+const roundRes = (n: number): number => Math.round(n * 10) / 10;
+
 /**
  * PoB2-aware slot upgrade finder: detects Subterfuge Mask, CI, Kalandra's Touch,
- * computes post-removal resist/attribute/spirit deficits and slot baseline floors,
- * synthesizes T1-normalized weighted Trade2 queries, and scores live listings.
+ * computes post-removal resist/attribute/spirit deficits (plus PoE2 1.0 -30% Exposure overcap gaps)
+ * and slot baseline floors, synthesizes T1-normalized weighted Trade2 queries, and scores live listings.
  */
 export async function findPobUpgrades(
   params: FindPobUpgradesParams,
@@ -1384,8 +1402,30 @@ export async function findPobUpgrades(
   const spirit = solveBuildSpirit(build);
 
   const activeItems = build.items.filter((i) => !i.isSwap);
+  const ring1 = activeItems.find((i) => /^ring\s*1$/i.test(i.slot));
+  const ring2 = activeItems.find((i) => /^ring\s*2$/i.test(i.slot));
+  const isRing1Kalandra = isKalandrasTouch(ring1);
+  const isRing2Kalandra = isKalandrasTouch(ring2);
+  const kalandraSlot =
+    isRing1Kalandra && !isRing2Kalandra
+      ? "Ring 1"
+      : isRing2Kalandra && !isRing1Kalandra
+        ? "Ring 2"
+        : null;
+  const mirroredRingSlot =
+    kalandraSlot === "Ring 1" ? "Ring 2" : kalandraSlot === "Ring 2" ? "Ring 1" : null;
+  const hasOppositeRingToMirror =
+    mirroredRingSlot === "Ring 1" ? Boolean(ring1) : mirroredRingSlot === "Ring 2" ? Boolean(ring2) : false;
+  const kalandraTouchEquipped = Boolean(kalandraSlot && hasOppositeRingToMirror);
+  const slotIsMirrored =
+    kalandraTouchEquipped &&
+    (slot === mirroredRingSlot || slot.toLowerCase() === "ring");
+
   const weapon1 = activeItems.find((i) => i.slot === "Weapon 1");
-  const lookupSlot = resolvePobSlotForLookup(slot);
+  const lookupSlot =
+    slot.toLowerCase() === "ring" && mirroredRingSlot
+      ? mirroredRingSlot
+      : resolvePobSlotForLookup(slot);
   const curItem = activeItems.find((i) => i.slot.toLowerCase() === lookupSlot.toLowerCase());
   const cur = extractSlotItemMetrics(curItem);
   const defence = resolveDefenceProfile(params.defence_profile, curItem?.base);
@@ -1408,14 +1448,6 @@ export async function findPobUpgrades(
   const archetype = inferBuildArchetype(build, weapon1, dominantProfile);
   const dotBuild = isDotArchetype(archetype);
 
-  const ring1 = activeItems.find((i) => i.slot === "Ring 1");
-  const ring2 = activeItems.find((i) => i.slot === "Ring 2");
-  const isRing1Kalandra = Boolean(ring1 && /kalandra/i.test(`${ring1.name} ${ring1.base}`));
-  const isRing2Kalandra = Boolean(ring2 && /kalandra/i.test(`${ring2.name} ${ring2.base}`));
-  const kalandraMirrored =
-    (slot === "Ring 1" && isRing2Kalandra) ||
-    (slot === "Ring 2" && isRing1Kalandra);
-
   const str = pickStat(build.stats, "Str");
   const dex = pickStat(build.stats, "Dex");
   const intStat = pickStat(build.stats, "Int");
@@ -1428,21 +1460,60 @@ export async function findPobUpgrades(
   const uncappedLightRes = audit.stats.lightning_res_uncapped ?? audit.stats.lightning_res;
   const uncappedChaosRes = audit.stats.chaos_res_uncapped ?? audit.stats.chaos_res;
 
+  const maxFireRes = Math.max(75, pickStat(build.stats, "FireResistMax") || audit.stats.fire_res || 75);
+  const maxColdRes = Math.max(75, pickStat(build.stats, "ColdResistMax") || audit.stats.cold_res || 75);
+  const maxLightRes = Math.max(75, pickStat(build.stats, "LightningResistMax") || audit.stats.lightning_res || 75);
+
   const unreservedSpirit =
     typeof build.stats.SpiritUnreserved === "number" && Number.isFinite(build.stats.SpiritUnreserved)
       ? build.stats.SpiritUnreserved
       : spirit.currently_free_spirit;
 
+  const removalMult = slotIsMirrored ? 2 : 1;
+  const afterFireUncapped = uncappedFireRes - (cur?.fireRes ?? 0) * removalMult;
+  const afterColdUncapped = uncappedColdRes - (cur?.coldRes ?? 0) * removalMult;
+  const afterLightUncapped = uncappedLightRes - (cur?.lightningRes ?? 0) * removalMult;
+  const afterChaosUncapped = uncappedChaosRes - (cur?.chaosRes ?? 0) * removalMult;
+
   const deficits: PobUpgradeDeficits = {
-    fireRes: Math.max(0, 75 - (uncappedFireRes - (cur?.fireRes ?? 0))),
-    coldRes: Math.max(0, 75 - (uncappedColdRes - (cur?.coldRes ?? 0))),
-    lightningRes: Math.max(0, 75 - (uncappedLightRes - (cur?.lightningRes ?? 0))),
-    chaosRes: isCI ? 0 : Math.max(0, 75 - (uncappedChaosRes - (cur?.chaosRes ?? 0))),
-    str: Math.max(0, reqStr - (str - (cur?.str ?? 0))),
-    dex: Math.max(0, reqDex - (dex - (cur?.dex ?? 0))),
-    int: Math.max(0, reqInt - (intStat - (cur?.int ?? 0))),
-    spirit: Math.max(0, (cur?.spirit ?? 0) - unreservedSpirit),
+    fireRes: Math.max(0, roundRes(75 - afterFireUncapped)),
+    coldRes: Math.max(0, roundRes(75 - afterColdUncapped)),
+    lightningRes: Math.max(0, roundRes(75 - afterLightUncapped)),
+    chaosRes: isCI ? 0 : Math.max(0, roundRes(75 - afterChaosUncapped)),
+    str: Math.max(0, reqStr - (str - (cur?.str ?? 0) * removalMult)),
+    dex: Math.max(0, reqDex - (dex - (cur?.dex ?? 0) * removalMult)),
+    int: Math.max(0, reqInt - (intStat - (cur?.int ?? 0) * removalMult)),
+    spirit: Math.max(0, (cur?.spirit ?? 0) * removalMult - unreservedSpirit),
   };
+
+  const fireExposureTarget = maxFireRes + POE2_EXPOSURE_PENALTY_PCT;
+  const coldExposureTarget = maxColdRes + POE2_EXPOSURE_PENALTY_PCT;
+  const lightExposureTarget = maxLightRes + POE2_EXPOSURE_PENALTY_PCT;
+  const exposureOvercapDeficits: ExposureOvercapDeficits = {
+    fireRes: Math.max(0, roundRes(fireExposureTarget - afterFireUncapped)),
+    coldRes: Math.max(0, roundRes(coldExposureTarget - afterColdUncapped)),
+    lightningRes: Math.max(0, roundRes(lightExposureTarget - afterLightUncapped)),
+  };
+  const exposedParts: string[] = [];
+  if (exposureOvercapDeficits.fireRes > 0) {
+    exposedParts.push(
+      `Fire ${roundRes(afterFireUncapped)}% uncapped (${roundRes(afterFireUncapped - POE2_EXPOSURE_PENALTY_PCT)}% post-Exposure, need +${exposureOvercapDeficits.fireRes}% for ${fireExposureTarget}%)`,
+    );
+  }
+  if (exposureOvercapDeficits.coldRes > 0) {
+    exposedParts.push(
+      `Cold ${roundRes(afterColdUncapped)}% uncapped (${roundRes(afterColdUncapped - POE2_EXPOSURE_PENALTY_PCT)}% post-Exposure, need +${exposureOvercapDeficits.coldRes}% for ${coldExposureTarget}%)`,
+    );
+  }
+  if (exposureOvercapDeficits.lightningRes > 0) {
+    exposedParts.push(
+      `Lightning ${roundRes(afterLightUncapped)}% uncapped (${roundRes(afterLightUncapped - POE2_EXPOSURE_PENALTY_PCT)}% post-Exposure, need +${exposureOvercapDeficits.lightningRes}% for ${lightExposureTarget}%)`,
+    );
+  }
+  const exposureWarning =
+    exposedParts.length > 0
+      ? `PoE2 1.0 -${POE2_EXPOSURE_PENALTY_PCT}% Exposure overcap gap after removing ${lookupSlot}: ${exposedParts.join("; ")}.`
+      : null;
 
   let category = resolveSlotOrCategory(slot) ?? "armour.helmet";
   if (params.preset === "bow") category = "weapon.bow";
@@ -1471,9 +1542,16 @@ export async function findPobUpgrades(
   const includeAttrs = params.include_attributes !== false;
 
   const warnings: string[] = build.questRewardNote ? [build.questRewardNote] : [];
-  if (kalandraMirrored) {
+  if (exposureWarning) {
+    warnings.push(exposureWarning);
+  }
+  if (slotIsMirrored && kalandraSlot) {
     warnings.push(
-      `Kalandra's Touch detected in the opposite ring slot: every modifier on this ${slot} is effectively doubled by Kalandra's Touch.`,
+      `Kalandra's Touch detected in ${kalandraSlot}: every modifier on this ${lookupSlot} is effectively doubled by Kalandra's Touch (2x stat leverage).`,
+    );
+  } else if (kalandraTouchEquipped && kalandraSlot && mirroredRingSlot && slot === kalandraSlot) {
+    warnings.push(
+      `Kalandra's Touch is equipped in ${kalandraSlot} mirroring ${mirroredRingSlot}: replacing ${kalandraSlot} removes 2x mirror leverage from ${mirroredRingSlot}.`,
     );
   }
   if (subterfugeMask && category === "armour.helmet") {
@@ -1709,14 +1787,19 @@ export async function findPobUpgrades(
   const isWeaponSlot = category.startsWith("weapon.") || category === "armour.quiver" || category === "jewel";
   const hardRes = { fire: 0, cold: 0, lightning: 0, chaos: 0 };
   const hardAttrs = { str: 0, dex: 0, int: 0 };
-  const hardSpirit = deficits.spirit > 0 ? deficits.spirit : 0;
+  const perItemNeed = (d: number) => (slotIsMirrored ? Math.ceil(d / 2) : d);
+  const hardSpirit = deficits.spirit > 0 ? perItemNeed(deficits.spirit) : 0;
 
   if (includeResists && !isWeaponSlot) {
-    const resMult = kalandraMirrored ? 2.0 : 1.0;
+    const resMult = slotIsMirrored ? 2.0 : 1.0;
+    const itemFireNeed = perItemNeed(deficits.fireRes);
+    const itemColdNeed = perItemNeed(deficits.coldRes);
+    const itemLightNeed = perItemNeed(deficits.lightningRes);
+    const itemChaosNeed = perItemNeed(deficits.chaosRes);
     if (deficits.fireRes > 0) {
       addWeight("explicit.stat_3372524247", 1.3 * resMult);
-      if ((cur?.fireRes ?? 0) > 0 || deficits.fireRes <= 45) {
-        hardRes.fire = cur && cur.fireRes > 0 ? Math.min(deficits.fireRes, cur.fireRes) : deficits.fireRes;
+      if ((cur?.fireRes ?? 0) > 0 || itemFireNeed <= 45) {
+        hardRes.fire = cur && cur.fireRes > 0 ? Math.min(itemFireNeed, cur.fireRes) : itemFireNeed;
         andStats.push({ id: "pseudo.pseudo_total_fire_resistance", min: hardRes.fire });
       }
     } else {
@@ -1724,8 +1807,8 @@ export async function findPobUpgrades(
     }
     if (deficits.coldRes > 0) {
       addWeight("explicit.stat_4220027924", 1.3 * resMult);
-      if ((cur?.coldRes ?? 0) > 0 || deficits.coldRes <= 45) {
-        hardRes.cold = cur && cur.coldRes > 0 ? Math.min(deficits.coldRes, cur.coldRes) : deficits.coldRes;
+      if ((cur?.coldRes ?? 0) > 0 || itemColdNeed <= 45) {
+        hardRes.cold = cur && cur.coldRes > 0 ? Math.min(itemColdNeed, cur.coldRes) : itemColdNeed;
         andStats.push({ id: "pseudo.pseudo_total_cold_resistance", min: hardRes.cold });
       }
     } else {
@@ -1733,9 +1816,9 @@ export async function findPobUpgrades(
     }
     if (deficits.lightningRes > 0) {
       addWeight("explicit.stat_1671376347", 1.3 * resMult);
-      if ((cur?.lightningRes ?? 0) > 0 || deficits.lightningRes <= 45) {
+      if ((cur?.lightningRes ?? 0) > 0 || itemLightNeed <= 45) {
         hardRes.lightning =
-          cur && cur.lightningRes > 0 ? Math.min(deficits.lightningRes, cur.lightningRes) : deficits.lightningRes;
+          cur && cur.lightningRes > 0 ? Math.min(itemLightNeed, cur.lightningRes) : itemLightNeed;
         andStats.push({ id: "pseudo.pseudo_total_lightning_resistance", min: hardRes.lightning });
       }
     } else {
@@ -1744,7 +1827,7 @@ export async function findPobUpgrades(
     if (!isCI) {
       addWeight("explicit.stat_2923486259", (deficits.chaosRes > 0 ? 2.2 : 1.5) * resMult);
       if (deficits.chaosRes > 0 && cur && cur.chaosRes > 0) {
-        hardRes.chaos = Math.min(deficits.chaosRes, cur.chaosRes);
+        hardRes.chaos = Math.min(itemChaosNeed, cur.chaosRes);
         andStats.push({ id: "pseudo.pseudo_total_chaos_resistance", min: hardRes.chaos });
       }
     }
@@ -1752,20 +1835,23 @@ export async function findPobUpgrades(
   }
 
   if (includeAttrs && !category.startsWith("weapon.") && category !== "jewel") {
+    const itemStrNeed = perItemNeed(deficits.str);
+    const itemDexNeed = perItemNeed(deficits.dex);
+    const itemIntNeed = perItemNeed(deficits.int);
     if (deficits.str > 0) {
       addWeight("explicit.stat_4080418644", 1.5);
-      hardAttrs.str = deficits.str;
-      andStats.push({ id: "pseudo.pseudo_total_strength", min: deficits.str });
+      hardAttrs.str = itemStrNeed;
+      andStats.push({ id: "pseudo.pseudo_total_strength", min: hardAttrs.str });
     }
     if (deficits.dex > 0) {
       addWeight("explicit.stat_3261801346", 1.5);
-      hardAttrs.dex = deficits.dex;
-      andStats.push({ id: "pseudo.pseudo_total_dexterity", min: deficits.dex });
+      hardAttrs.dex = itemDexNeed;
+      andStats.push({ id: "pseudo.pseudo_total_dexterity", min: hardAttrs.dex });
     }
     if (deficits.int > 0) {
       addWeight("explicit.stat_328541901", 1.5);
-      hardAttrs.int = deficits.int;
-      andStats.push({ id: "pseudo.pseudo_total_intelligence", min: deficits.int });
+      hardAttrs.int = itemIntNeed;
+      andStats.push({ id: "pseudo.pseudo_total_intelligence", min: hardAttrs.int });
     }
     if (deficits.str > 0 || deficits.dex > 0 || deficits.int > 0) {
       addWeight("explicit.stat_1379411836", 2.5);
@@ -1829,12 +1915,15 @@ export async function findPobUpgrades(
         is_ci: isCI,
         subterfuge_mask: subterfugeMask,
         giants_blood: giantsBlood,
-        kalandra_touch_mirrored: kalandraMirrored,
+        kalandra_touch_mirrored: kalandraTouchEquipped,
         dominant_profile: dominantProfile,
         archetype,
       },
       current_slot_metrics: cur,
       post_removal_deficits: deficits,
+      exposure_overcap_deficits: exposureOvercapDeficits,
+      exposure_warning: exposureWarning,
+      next_action: `Offline URL-only mode (executed: false, items: []). Re-call poe2_trade_upgrade with execute: true and budget_div (or max_price) for slot "${slot}" to fetch and PoB-verify live Trade2 listings.`,
       total: null,
       defence: defenceInfo,
       trade_url: fullBuilt.url,
@@ -1904,12 +1993,14 @@ export async function findPobUpgrades(
       is_ci: isCI,
       subterfuge_mask: subterfugeMask,
       giants_blood: giantsBlood,
-      kalandra_touch_mirrored: kalandraMirrored,
+      kalandra_touch_mirrored: kalandraTouchEquipped,
       dominant_profile: dominantProfile,
       archetype,
     },
     current_slot_metrics: cur,
     post_removal_deficits: deficits,
+    exposure_overcap_deficits: exposureOvercapDeficits,
+    exposure_warning: exposureWarning,
     total: res.total,
     trade_url: res.trade_url,
     full_weighted_trade_url: res.full_weighted_trade_url ?? fullBuilt.url,
