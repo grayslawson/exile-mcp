@@ -932,6 +932,60 @@ function filterPriceItems(
   return [...out];
 }
 
+const POE2SCOUT_AUTO_EXPAND_CATEGORIES = [
+  "ultimatum",
+  "runes",
+  "idol",
+  "essences",
+  "ritual",
+  "delirium",
+  "breach",
+  "fragments",
+  "expedition",
+  "abyss",
+  "incursion",
+  "vaultkeys",
+  "uncutgems",
+  "lineagesupportgems",
+  "accessory",
+  "armour",
+  "weapon",
+  "jewel",
+  "flask",
+  "sanctum",
+] as const;
+
+const POE2SCOUT_AUTO_EXPAND_BATCH_SIZE = 4;
+
+function isLiveTrade2BatchCall(
+  tool: string,
+  args: Record<string, unknown>,
+  defaultLiveComps?: boolean,
+): boolean {
+  const filters =
+    args.filters && typeof args.filters === "object" && !Array.isArray(args.filters)
+      ? (args.filters as Record<string, unknown>)
+      : null;
+  const executeArg = args.execute !== undefined ? args.execute : filters?.execute;
+  switch (tool) {
+    case "poe2_trade_search":
+    case "poe2_trade_upgrade_search":
+    case "poe2_build_upgrade_plan":
+      return true;
+    case "poe2_trade_upgrade":
+    case "poe2_trade_bases":
+    case "poe2_trade_craft_snipe":
+    case "poe2_trade_craft_fix_snipe":
+      return executeArg !== false;
+    case "poe2_price_item":
+      return args.live_comps !== undefined
+        ? args.live_comps !== false
+        : (defaultLiveComps ?? process.env.EXILE_MCP_LIVE_COMPS !== "0");
+    default:
+      return false;
+  }
+}
+
 const FEEDBACK_HINT =
   "Hit a bug, wrong price/mechanic, or missing feature? Ask your agent to call poe2_submit_feedback (zero login, zero PII).";
 
@@ -4763,6 +4817,11 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             }
             const priceLeagueArg = leagueOverride ?? defaultLeague;
             const priceCatArg = categoryArg;
+            const hasExplicitCategory =
+              Boolean(categoryArg?.trim()) ||
+              Boolean(kindArg?.trim()) ||
+              Boolean(categoriesArg?.some((c) => c.trim().length > 0));
+            const trimmedQuery = priceQuery?.trim() ?? "";
             const data = await fetchPoe2ScoutPrices({
               league: priceLeagueArg,
               category: priceCatArg,
@@ -4780,6 +4839,106 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                     priceLimit,
                   )
                 : data.items;
+            if (!hasExplicitCategory && trimmedQuery.length > 0 && filteredItems.length === 0) {
+              const searchedCategories: string[] = ["currency", ...POE2SCOUT_AUTO_EXPAND_CATEGORIES];
+              const aggregatedItems: Record<string, unknown>[] = [];
+              const seenKeys = new Set<string>();
+              const matchedCategories: string[] = [];
+              const failedCategories: string[] = [];
+              let degraded = Boolean(data.degraded);
+              let stale = Boolean(data.stale);
+              let anyLastGood = data.source === "poe2scout_last_good_cache";
+              let maxAgeSeconds = data.age_seconds ?? 0;
+              const notes: string[] = data.degraded_note ? [data.degraded_note] : [];
+              const warnings: string[] = data.warning ? [data.warning] : [];
+
+              for (let start = 0; start < POE2SCOUT_AUTO_EXPAND_CATEGORIES.length; start += POE2SCOUT_AUTO_EXPAND_BATCH_SIZE) {
+                const batchCats = POE2SCOUT_AUTO_EXPAND_CATEGORIES.slice(start, start + POE2SCOUT_AUTO_EXPAND_BATCH_SIZE);
+                const settledBatch = await Promise.allSettled(
+                  batchCats.map(async (cat) => ({
+                    cat,
+                    res: await fetchPoe2ScoutPrices({
+                      league: priceLeagueArg,
+                      category: cat,
+                    }),
+                  })),
+                );
+                for (let idx = 0; idx < settledBatch.length; idx++) {
+                  const settled = settledBatch[idx]!;
+                  const cat = batchCats[idx]!;
+                  if (settled.status === "rejected") {
+                    failedCategories.push(cat);
+                    continue;
+                  }
+                  const res = settled.value.res;
+                  if (cat === "ritual") {
+                    recordCachedScoutItems(priceLeagueArg, res.items);
+                  }
+                  if (res.degraded) degraded = true;
+                  if (res.stale) stale = true;
+                  if (res.source === "poe2scout_last_good_cache") anyLastGood = true;
+                  if ((res.age_seconds ?? 0) > maxAgeSeconds) maxAgeSeconds = res.age_seconds ?? 0;
+                  if (res.degraded_note) notes.push(res.degraded_note);
+                  if (res.warning) warnings.push(res.warning);
+                  const matches = filterPriceItems(
+                    res.items as unknown as Record<string, unknown>[],
+                    trimmedQuery,
+                  );
+                  if (matches.length > 0) {
+                    matchedCategories.push(cat);
+                    for (const it of matches) {
+                      const itemCat =
+                        typeof it.category === "string" && it.category.trim().length > 0
+                          ? it.category
+                          : cat;
+                      const dedupeKey = `${String(it.apiId ?? it.name ?? "").toLowerCase()}|${itemCat.toLowerCase()}`;
+                      if (seenKeys.has(dedupeKey)) continue;
+                      seenKeys.add(dedupeKey);
+                      aggregatedItems.push({ ...it, category: itemCat });
+                    }
+                  }
+                }
+              }
+
+              if (failedCategories.length > 0) {
+                warnings.push(
+                  `Auto-expand skipped ${failedCategories.length} failed categor${failedCategories.length === 1 ? "y" : "ies"}: ${failedCategories.join(", ")}.`,
+                );
+              }
+              const limitedExpandedItems =
+                typeof priceLimit === "number" && Number.isFinite(priceLimit) && priceLimit > 0
+                  ? aggregatedItems.slice(0, Math.min(500, Math.floor(priceLimit)))
+                  : aggregatedItems;
+
+              return {
+                jsonrpc: "2.0",
+                id,
+                result: textResult(
+                  {
+                    ...data,
+                    source: anyLastGood ? "poe2scout_last_good_cache" : data.source,
+                    category: matchedCategories.length === 1 ? matchedCategories[0]! : "all",
+                    items: limitedExpandedItems,
+                    total_items: aggregatedItems.length,
+                    auto_expanded: true,
+                    searched_categories: searchedCategories,
+                    ...(matchedCategories.length > 0 ? { matched_categories: matchedCategories } : {}),
+                    age: maxAgeSeconds > 0 ? formatDataAge(maxAgeSeconds * 1000) : data.age,
+                    age_seconds: maxAgeSeconds,
+                    stale,
+                    degraded,
+                    ...(notes.length ? { degraded_note: [...new Set(notes)].join(" ") } : {}),
+                    ...(warnings.length ? { warning: [...new Set(warnings)].join(" ") } : {}),
+                    ...(limitedExpandedItems.length === 0
+                      ? {
+                          hint: `No poe2scout items matched "${trimmedQuery}" across searched categories: ${searchedCategories.join(", ")}. Try a shorter or alternate name, pass an explicit category, or check Trade2 directly with poe2_trade_search.`,
+                        }
+                      : {}),
+                  },
+                  patch,
+                ),
+              };
+            }
             return {
               jsonrpc: "2.0",
               id,
@@ -5287,27 +5446,48 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 return { tool, args: a, unknownArgs: findUnknownModuleCallArgs(tool, a) };
               });
               const compact = args.compact === true;
-              const results = await Promise.all(
-                parsedCalls.map(async (c, i) => {
-                  try {
-                    const d = await handle({
-                      jsonrpc: "2.0",
-                      id: `${String(id)}:batch:${i}`,
-                      method: "tools/call",
-                      params: { name: c.tool, arguments: c.args },
-                    });
-                    if (!d) return { tool: c.tool, ok: false, error: "No response." };
-                    if (d.error) return { tool: c.tool, ok: false, error: d.error.message };
-                    const r = d.result as { isError?: boolean; structuredContent?: unknown };
-                    if (r?.isError) return { tool: c.tool, ok: false, error: JSON.stringify(r.structuredContent ?? r) };
-                    attachUnknownArgWarnings(r as ToolResultLike | undefined, c.tool, c.unknownArgs);
-                    const rawVal = r?.structuredContent ?? r;
-                    return { tool: c.tool, ok: true, result: compact ? compactBatchResultValue(rawVal) : rawVal };
-                  } catch (e) {
-                    return { tool: c.tool, ok: false, error: e instanceof Error ? e.message : String(e) };
-                  }
+              const results: Array<{ tool: string; ok: boolean; result?: unknown; error?: string }> =
+                new Array(parsedCalls.length);
+              const runSingleBatchCall = async (c: (typeof parsedCalls)[number], i: number) => {
+                try {
+                  const d = await handle({
+                    jsonrpc: "2.0",
+                    id: `${String(id)}:batch:${i}`,
+                    method: "tools/call",
+                    params: { name: c.tool, arguments: c.args },
+                  });
+                  if (!d) return { tool: c.tool, ok: false, error: "No response." };
+                  if (d.error) return { tool: c.tool, ok: false, error: d.error.message };
+                  const r = d.result as { isError?: boolean; structuredContent?: unknown };
+                  if (r?.isError) return { tool: c.tool, ok: false, error: JSON.stringify(r.structuredContent ?? r) };
+                  attachUnknownArgWarnings(r as ToolResultLike | undefined, c.tool, c.unknownArgs);
+                  const rawVal = r?.structuredContent ?? r;
+                  return { tool: c.tool, ok: true, result: compact ? compactBatchResultValue(rawVal) : rawVal };
+                } catch (e) {
+                  return { tool: c.tool, ok: false, error: e instanceof Error ? e.message : String(e) };
+                }
+              };
+              const offlineIndices: number[] = [];
+              const liveTradeIndices: number[] = [];
+              for (let i = 0; i < parsedCalls.length; i++) {
+                const c = parsedCalls[i]!;
+                if (isLiveTrade2BatchCall(c.tool, c.args, opts.liveComps)) {
+                  liveTradeIndices.push(i);
+                } else {
+                  offlineIndices.push(i);
+                }
+              }
+              const offlineTask = Promise.all(
+                offlineIndices.map(async (i) => {
+                  results[i] = await runSingleBatchCall(parsedCalls[i]!, i);
                 }),
               );
+              const liveTradeTask = (async () => {
+                for (const i of liveTradeIndices) {
+                  results[i] = await runSingleBatchCall(parsedCalls[i]!, i);
+                }
+              })();
+              await Promise.all([offlineTask, liveTradeTask]);
               return { jsonrpc: "2.0", id, result: textResult({ results }, patch, { toolName: name }) };
             }
             throw new Error(`Unknown action "${action}". Use "list", "search", "describe", "call", or "batch".`);
