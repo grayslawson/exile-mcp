@@ -54,19 +54,19 @@ describe("websiteGuides catalog & MCP integration", () => {
   it("matches every catalog slug against website/src/data/guides.ts (zero dead links) and stays glossary-clean", () => {
     const site = extractWebsiteGuideSlugs();
 
-    expect(FARMING_WEBSITE_GUIDES.length).toBeGreaterThanOrEqual(16);
+    expect(FARMING_WEBSITE_GUIDES.length).toBeGreaterThanOrEqual(20);
     for (const entry of FARMING_WEBSITE_GUIDES) {
       expect(site.farming.has(entry.slug), `missing farming slug on site: ${entry.slug}`).toBe(true);
       expect(checkPoe2Copy(entry.title).ok, `glossary issue in farming title "${entry.title}"`).toBe(true);
     }
 
-    expect(CRAFTING_WEBSITE_GUIDES.length).toBeGreaterThanOrEqual(11);
+    expect(CRAFTING_WEBSITE_GUIDES.length).toBeGreaterThanOrEqual(12);
     for (const entry of CRAFTING_WEBSITE_GUIDES) {
       expect(site.crafting.has(entry.slug), `missing crafting slug on site: ${entry.slug}`).toBe(true);
       expect(checkPoe2Copy(entry.title).ok, `glossary issue in crafting title "${entry.title}"`).toBe(true);
     }
 
-    expect(BUILD_WEBSITE_GUIDES.length).toBeGreaterThanOrEqual(11);
+    expect(BUILD_WEBSITE_GUIDES.length).toBeGreaterThanOrEqual(14);
     for (const entry of BUILD_WEBSITE_GUIDES) {
       expect(site.builds.has(entry.slug), `missing build slug on site: ${entry.slug}`).toBe(true);
       expect(checkPoe2Copy(entry.title).ok, `glossary issue in build title "${entry.title}"`).toBe(true);
@@ -76,6 +76,14 @@ describe("websiteGuides catalog & MCP integration", () => {
   it("matches farming guides by slug, strategy id, mechanic, and keywords", () => {
     expect(matchFarmingWebsiteGuides("juiced-breach")[0]?.url).toBe("https://exilemcp.com/farming/juiced-breach/");
     expect(matchFarmingWebsiteGuides("city-expedition-uncoveringexile")[0]?.slug).toBe("city-expedition");
+    expect(matchFarmingWebsiteGuides("nuke-zone-expedition-fubgun")[0]?.url).toBe("https://exilemcp.com/farming/nuke-zone-expedition/");
+    expect(matchFarmingWebsiteGuides("nuke zone expedition")[0]?.slug).toBe("nuke-zone-expedition");
+    expect(matchFarmingWebsiteGuides("nuke-zone-abyss-fubgun")[0]?.url).toBe("https://exilemcp.com/farming/nuke-zone-abyss/");
+    expect(matchFarmingWebsiteGuides("nuke zone abyss ulaman agitation")[0]?.slug).toBe("nuke-zone-abyss");
+    expect(matchFarmingWebsiteGuides("sanguar-hunting-grounds-bat-idol")[0]?.url).toBe("https://exilemcp.com/farming/sanguar-hunting-grounds/");
+    expect(matchFarmingWebsiteGuides("sanguar hunting grounds bat idol")[0]?.slug).toBe("sanguar-hunting-grounds");
+    expect(matchFarmingWebsiteGuides("corrupted-nexus-cleansed-fracturing")[0]?.url).toBe("https://exilemcp.com/farming/corrupted-nexus-cleansed/");
+    expect(matchFarmingWebsiteGuides("corrupted nexus fracturing orb")[0]?.slug).toBe("corrupted-nexus-cleansed");
     expect(matchFarmingWebsiteGuides(["Ritual", "Deferred Omens"])[0]?.slug).toBe("ritual-farming");
     expect(matchFarmingWebsiteGuides("abyss_high")[0]?.slug).toBe("abyss-farming");
     expect(matchFarmingWebsiteGuides("sekhemas zarokh")[0]?.slug).toBe("sekhemas-farming");
@@ -89,6 +97,10 @@ describe("websiteGuides catalog & MCP integration", () => {
     expect(matchBuildWebsiteGuides({ ascendancy: "Infernalist", skill: "Spectre" })[0]?.slug).toBe("pinnacle-bosser");
     expect(matchBuildWebsiteGuides({ className: "Druid" })[0]?.slug).toBe("plant-oracle-druid");
     expect(matchBuildWebsiteGuides({ query: "eviscerate duelist" })[0]?.slug).toBe("eviscerate-duelist");
+    expect(matchBuildWebsiteGuides({ query: "crit sandblast manifold master ws3" })[0]?.slug).toBe("eviscerate-duelist");
+    expect(matchBuildWebsiteGuides({ ascendancy: "Shaman", query: "radiance" })[0]?.url).toBe("https://exilemcp.com/builds/radiance-shaman/");
+    expect(matchBuildWebsiteGuides({ ascendancy: "Blood Mage", skill: "Doedre's Undoing" })[0]?.url).toBe("https://exilemcp.com/builds/doom-toads-bloodmage/");
+    expect(matchBuildWebsiteGuides({ ascendancy: "Pathfinder", skill: "Poisonburst Arrow" })[0]?.url).toBe("https://exilemcp.com/builds/poisonburst-pathfinder/");
     expect(matchBuildWebsiteGuides({ ascendancy: "Stormweaver" })[0]?.url).toBe("https://exilemcp.com/builds/arc-stormweaver/");
     expect(matchBuildWebsiteGuides({})).toEqual([]);
   });
@@ -111,6 +123,12 @@ describe("websiteGuides catalog & MCP integration", () => {
     expect(matchCraftingWebsiteGuides("Tower Shield")[0]?.slug).toBe("block-shields-targes");
     expect(matchCraftingWebsiteGuides("Time-Lost Ruby")[0]?.slug).toBe("timelost-jewels");
     expect(matchCraftingWebsiteGuides("Precursor Tablet")[0]?.slug).toBe("precursor-tablets");
+    expect(matchCraftingWebsiteGuides("Uhtred's Sidereus")[0]?.url).toBe("https://exilemcp.com/crafting/runeforged-crafting-runes/");
+    expect(matchCraftingWebsiteGuides("Aldur's Legacy")[0]?.slug).toBe("runeforged-crafting-runes");
+    expect(matchCraftingWebsiteGuides("Kolr's Hunt")[0]?.slug).toBe("runeforged-crafting-runes");
+    expect(matchCraftingWebsiteGuides("Katla's Gloom")[0]?.slug).toBe("runeforged-crafting-runes");
+    expect(matchCraftingWebsiteGuides("runeforged crafting runes")[0]?.slug).toBe("runeforged-crafting-runes");
+    expect(matchCraftingWebsiteGuides("Masterwork Rune")[0]?.slug).toBe("runeforged-crafting-runes");
     // Quarterstaff without spell targets must not falsely jump to caster-wands-staves
     expect(matchCraftingWebsiteGuides("Quarterstaff")[0]?.slug).toBe("profit-crafting-scan");
     // Unknown/empty falls back cleanly
