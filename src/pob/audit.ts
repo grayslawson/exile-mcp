@@ -37,6 +37,7 @@ import {
 } from "./jewelRadius.js";
 import { isSocketBoundRune } from "./runes.js";
 import { computeBuildItemRarity, type BuildItemRarityResult } from "./rarity.js";
+import { extractEquippedMechanicFacts, type MechanicFactCard } from "./mechanicFacts.js";
 import { analyzePobTree, lookupTreeNode } from "./tree.js";
 
 export interface PobAuditGearEntry {
@@ -208,6 +209,7 @@ export interface PobAuditResult {
   build_interactions?: BuildInteractionSummary;
   slot_constraints?: SlotConstraintLedger;
   item_rarity?: BuildItemRarityResult;
+  mechanic_facts?: MechanicFactCard[];
   not_counted?: PobNotCountedLedger;
   slot_impacts?: SlotImpactEntry[];
 }
@@ -3134,6 +3136,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     ? opts.slotImpacts ?? computeOfflineSlotImpacts(build, life, es, ehp)
     : undefined;
   const item_rarity = computeBuildItemRarity(build);
+  const mechanic_facts = extractEquippedMechanicFacts(build, tree);
 
   return {
     build: {
@@ -3225,6 +3228,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     build_interactions,
     slot_constraints,
     item_rarity,
+    ...(mechanic_facts.length > 0 ? { mechanic_facts } : {}),
     not_counted,
     ...(slot_impacts !== undefined ? { slot_impacts } : {}),
   };
