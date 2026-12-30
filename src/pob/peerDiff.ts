@@ -42,6 +42,14 @@ export interface PeerDiffOptions {
   main_skill?: string;
   /** Optional path to a custom bundled `tree-1.0.json.gz` / data directory for offline testing. */
   dataPath?: string;
+  /**
+   * Optional shell filter: only peers that equip EVERY listed unique (case-insensitive substring match against equipped
+   * unique item / jewel names, e.g. `["Constricting Command", "Mageblood"]`) join the consensus cohort.
+   * Non-matching peers are reported in `filtered_out_peers`.
+   */
+  require_uniques?: string[];
+  /** Optional archetype filter: minimum peer `CritChance` / `CombinedCritChance` (%) to join the consensus cohort (e.g. `20`). */
+  min_crit_chance?: number;
 }
 
 export interface PeerDiffInput extends PeerDiffOptions {
@@ -69,6 +77,41 @@ export interface PeerBuildSummary {
   ascendancy: string;
   level: number;
   main_skill: string | null;
+}
+
+export interface FilteredOutPeerEntry {
+  label: string;
+  reasons: string[];
+}
+
+export interface PeerWsPassiveCounts {
+  global: number;
+  ws1: number;
+  ws2: number;
+  ws3: number;
+}
+
+/** Compact per-peer overview row (also emitted for your own build as `my_build_overview`). */
+export interface PeerOverviewSummary {
+  label: string;
+  level: number;
+  ascendancy: string;
+  dps: number | null;
+  crit_chance: number | null;
+  ehp: number | null;
+  armour: number | null;
+  life: number | null;
+  rarity_pct: number;
+  equipped_uniques: string[];
+  ws_passive_counts: PeerWsPassiveCounts;
+}
+
+export interface PeerFilterSummary {
+  require_uniques: string[];
+  min_crit_chance: number | null;
+  peers_before_filter: number;
+  peers_after_filter: number;
+  note?: string;
 }
 
 export type PassiveConsensusNodeKind = "keystone" | "jewel_socket" | "ascendancy" | "notable";
@@ -116,6 +159,43 @@ export interface PointBudgetComparison {
   total_regular_points: PointBudgetMetric;
   ascendancy_points: PointBudgetMetric;
   jewel_sockets: PointBudgetMetric;
+}
+
+/** One notable / keystone / jewel socket / ascendancy node allocated in a given weapon-set scope by a peer majority. */
+export interface WsConsensusNode {
+  node_id: number;
+  name: string;
+  kind: PassiveConsensusNodeKind;
+  /** Peers allocating this node in THIS scope. */
+  peer_count: number;
+  peer_total: number;
+  peer_share_pct: number;
+  /** Scopes in which you allocate this node (empty when you do not have it). */
+  your_scopes: PassiveWsScope[];
+}
+
+export interface WsPassiveConsensus {
+  global: WsConsensusNode[];
+  ws1: WsConsensusNode[];
+  ws2: WsConsensusNode[];
+  ws3: WsConsensusNode[];
+}
+
+/** Node both you and a peer consensus allocate, but on a different weapon-set scope (e.g. you: ws3, peers: global). */
+export interface WeaponSetPassiveMismatch {
+  node_id: number;
+  name: string;
+  kind: PassiveConsensusNodeKind;
+  your_scope: PassiveWsScope;
+  your_scopes: PassiveWsScope[];
+  peer_typical_scope: PassiveWsScope;
+  peer_scope_share_pct: number;
+  peer_count_with_scope: number;
+  peers_with_node: number;
+  peer_total: number;
+  scope_counts: Partial<Record<PassiveWsScope, number>>;
+  peer_labels_with_scope: string[];
+  stats: string[];
 }
 
 export interface PassiveConsensusResult {
@@ -268,9 +348,21 @@ export interface PeerDiffResult {
   };
   peers_analyzed: PeerBuildSummary[];
   failed_peers: FailedPeerEntry[];
+  /** Peers that loaded fine but failed `require_uniques` / `min_crit_chance`; excluded from every consensus. */
+  filtered_out_peers: FilteredOutPeerEntry[];
+  /** Present only when `require_uniques` and/or `min_crit_chance` was requested. */
+  peer_filter?: PeerFilterSummary;
+  /** Compact per-peer overview table (same order as `peers_analyzed`). */
+  peer_summaries: PeerOverviewSummary[];
+  /** Same compact overview for your own build, for side-by-side comparison. */
+  my_build_overview: PeerOverviewSummary;
   consensus_threshold_pct: number;
   consensus_min_peers: number;
   passive_consensus: PassiveConsensusResult;
+  /** Weapon-set-scoped passive consensus (capped per scope; see `ws_passive_consensus_totals` for uncapped counts). */
+  ws_passive_consensus: WsPassiveConsensus;
+  ws_passive_consensus_totals: PeerWsPassiveCounts;
+  weapon_set_passive_mismatches: WeaponSetPassiveMismatch[];
   skill_gem_diff: SkillGemDiffResult;
   stat_gaps: Record<PeerDiffStatKey, StatGapEntry>;
   gear_consensus: GearSlotConsensus[];
@@ -283,6 +375,10 @@ export interface PeerDiffResult {
 
 const DEFAULT_CONSENSUS_THRESHOLD_PCT = 50;
 const UNIQUE_TO_YOU_MAX_PEER_SHARE_PCT = 20;
+const WS_CONSENSUS_CAP_PER_SCOPE = 15;
+const WS_MISMATCH_CAP = 20;
+
+const PASSIVE_WS_SCOPES: readonly PassiveWsScope[] = ["global", "ws1", "ws2", "ws3"];
 
 const KIND_PRIORITY: Record<PassiveConsensusNodeKind, number> = {
   keystone: 0,
@@ -482,6 +578,8 @@ interface ExtractedTreeAllocation {
   ws3Ids: Set<number>;
   allIds: Set<number>;
   scopeById: Map<number, PassiveWsScope>;
+  /** Every scope a node is allocated in (a node may sit on several weapon sets at once). */
+  scopesById: Map<number, Set<PassiveWsScope>>;
   regularGlobalCount: number;
   regularWs1Count: number;
   regularWs2Count: number;
@@ -533,6 +631,19 @@ function extractTreeAllocation(
   for (const id of ws1Ids) scopeById.set(id, "ws1");
   for (const id of ws2Ids) scopeById.set(id, "ws2");
   for (const id of ws3Ids) scopeById.set(id, "ws3");
+  const scopesById = new Map<number, Set<PassiveWsScope>>();
+  const addScope = (id: number, scope: PassiveWsScope) => {
+    let set = scopesById.get(id);
+    if (!set) {
+      set = new Set();
+      scopesById.set(id, set);
+    }
+    set.add(scope);
+  };
+  for (const id of globalIds) addScope(id, "global");
+  for (const id of ws1Ids) addScope(id, "ws1");
+  for (const id of ws2Ids) addScope(id, "ws2");
+  for (const id of ws3Ids) addScope(id, "ws3");
 
   let regularGlobalCount = 0;
   let regularWs1Count = 0;
@@ -565,6 +676,7 @@ function extractTreeAllocation(
     ws3Ids,
     allIds,
     scopeById,
+    scopesById,
     regularGlobalCount,
     regularWs1Count,
     regularWs2Count,
@@ -583,12 +695,31 @@ function makeBudgetMetric(yours: number, peerValues: ReadonlyArray<number>): Poi
   };
 }
 
+interface PassiveComputation {
+  passive: PassiveConsensusResult;
+  ws_passive_consensus: WsPassiveConsensus;
+  ws_passive_consensus_totals: PeerWsPassiveCounts;
+  weapon_set_passive_mismatches: WeaponSetPassiveMismatch[];
+  /** Regular (non-free, non-ascendancy) allocated point counts per scope for your build, and for each peer in input order. */
+  myWsCounts: PeerWsPassiveCounts;
+  peerWsCounts: PeerWsPassiveCounts[];
+}
+
+function wsCountsOf(alloc: ExtractedTreeAllocation): PeerWsPassiveCounts {
+  return {
+    global: alloc.regularGlobalCount,
+    ws1: alloc.regularWs1Count,
+    ws2: alloc.regularWs2Count,
+    ws3: alloc.regularWs3Count,
+  };
+}
+
 function computePassiveConsensus(
   myBuild: ParsedPobBuild,
   peers: ReadonlyArray<{ label: string; build: ParsedPobBuild }>,
   thresholdPct: number,
   dataPath?: string,
-): PassiveConsensusResult {
+): PassiveComputation {
   const { raw: pack } = resolveTreePack({ dataPath });
   const nodesById = pack.nodes ?? {};
   const classStartSet = new Set<number>(pack.classStartIds ?? []);
@@ -630,6 +761,7 @@ function computePassiveConsensus(
     stats: string[];
     peer_labels: string[];
     scopeCounts: Map<PassiveWsScope, number>;
+    scopeLabels: Map<PassiveWsScope, string[]>;
   }
 
   const peerStatsByNode = new Map<number, NodePeerStats>();
@@ -645,12 +777,18 @@ function computePassiveConsensus(
       stats: resolved?.stats ?? rawNode?.s ?? [],
       peer_labels: [],
       scopeCounts: new Map(),
+      scopeLabels: new Map(),
     };
     for (const p of peerAllocs) {
       if (!p.alloc.allIds.has(id)) continue;
       entry.peer_labels.push(p.label);
-      const scope = p.alloc.scopeById.get(id) ?? "global";
-      entry.scopeCounts.set(scope, (entry.scopeCounts.get(scope) ?? 0) + 1);
+      const scopes = p.alloc.scopesById.get(id) ?? new Set<PassiveWsScope>(["global"]);
+      for (const scope of scopes) {
+        entry.scopeCounts.set(scope, (entry.scopeCounts.get(scope) ?? 0) + 1);
+        const labelsForScope = entry.scopeLabels.get(scope) ?? [];
+        labelsForScope.push(p.label);
+        entry.scopeLabels.set(scope, labelsForScope);
+      }
     }
     peerStatsByNode.set(id, entry);
   }
@@ -658,12 +796,61 @@ function computePassiveConsensus(
   const missing_consensus_nodes: MissingConsensusNode[] = [];
   const unique_to_you_nodes: UniqueToYouNode[] = [];
   const consensus_core_targets: ConsensusCoreTarget[] = [];
+  const wsLists: Record<PassiveWsScope, WsConsensusNode[]> = { global: [], ws1: [], ws2: [], ws3: [] };
+  const weapon_set_passive_mismatches: WeaponSetPassiveMismatch[] = [];
 
   for (const entry of peerStatsByNode.values()) {
     const peerCount = entry.peer_labels.length;
     const sharePct = pctShare(peerCount, peerTotal);
     const isConsensus = meetsConsensus(peerCount, peerTotal, thresholdPct);
     const youHave = myAlloc.allIds.has(entry.node_id);
+    const yourScopes = PASSIVE_WS_SCOPES.filter((s) => myAlloc.scopesById.get(entry.node_id)?.has(s));
+
+    // Per-scope consensus lists (uncapped here; capped after sorting).
+    for (const scope of PASSIVE_WS_SCOPES) {
+      const scopeCount = entry.scopeCounts.get(scope) ?? 0;
+      if (!meetsConsensus(scopeCount, peerTotal, thresholdPct)) continue;
+      wsLists[scope].push({
+        node_id: entry.node_id,
+        name: entry.name,
+        kind: entry.kind,
+        peer_count: scopeCount,
+        peer_total: peerTotal,
+        peer_share_pct: pctShare(scopeCount, peerTotal),
+        your_scopes: yourScopes,
+      });
+    }
+
+    // Weapon-set scope mismatch: both you and the peer consensus allocate it, but on a different scope.
+    if (youHave && isConsensus) {
+      const scopeRanking = [...entry.scopeCounts.entries()].sort(
+        (a, b) => b[1] - a[1] || WS_SCOPE_ORDER[a[0]] - WS_SCOPE_ORDER[b[0]],
+      );
+      const [typicalScope, typicalCount] = scopeRanking[0] ?? ["global" as PassiveWsScope, 0];
+      const typicalHasConsensus = meetsConsensus(typicalCount, peerCount, thresholdPct);
+      const youMatchAConsensusScope = yourScopes.some((s) =>
+        meetsConsensus(entry.scopeCounts.get(s) ?? 0, peerCount, thresholdPct),
+      );
+      if (typicalHasConsensus && !youMatchAConsensusScope && yourScopes.length > 0) {
+        const scope_counts: Partial<Record<PassiveWsScope, number>> = {};
+        for (const [s, c] of scopeRanking) scope_counts[s] = c;
+        weapon_set_passive_mismatches.push({
+          node_id: entry.node_id,
+          name: entry.name,
+          kind: entry.kind,
+          your_scope: yourScopes[0]!,
+          your_scopes: yourScopes,
+          peer_typical_scope: typicalScope,
+          peer_scope_share_pct: pctShare(typicalCount, peerCount),
+          peer_count_with_scope: typicalCount,
+          peers_with_node: peerCount,
+          peer_total: peerTotal,
+          scope_counts,
+          peer_labels_with_scope: entry.scopeLabels.get(typicalScope) ?? [],
+          stats: entry.stats.slice(0, 3),
+        });
+      }
+    }
 
     if (isConsensus) {
       consensus_core_targets.push({
@@ -724,6 +911,18 @@ function computePassiveConsensus(
       a.node_id - b.node_id,
   );
 
+  const wsNodeSort = (a: WsConsensusNode, b: WsConsensusNode) =>
+    b.peer_share_pct - a.peer_share_pct ||
+    KIND_PRIORITY[a.kind] - KIND_PRIORITY[b.kind] ||
+    a.node_id - b.node_id;
+  for (const scope of PASSIVE_WS_SCOPES) wsLists[scope].sort(wsNodeSort);
+  weapon_set_passive_mismatches.sort(
+    (a, b) =>
+      b.peer_scope_share_pct - a.peer_scope_share_pct ||
+      KIND_PRIORITY[a.kind] - KIND_PRIORITY[b.kind] ||
+      a.node_id - b.node_id,
+  );
+
   const point_budget_comparison: PointBudgetComparison = {
     global_points: makeBudgetMetric(
       myAlloc.regularGlobalCount,
@@ -762,10 +961,27 @@ function computePassiveConsensus(
   };
 
   return {
-    missing_consensus_nodes,
-    unique_to_you_nodes,
-    consensus_core_targets,
-    point_budget_comparison,
+    passive: {
+      missing_consensus_nodes,
+      unique_to_you_nodes,
+      consensus_core_targets,
+      point_budget_comparison,
+    },
+    ws_passive_consensus: {
+      global: wsLists.global.slice(0, WS_CONSENSUS_CAP_PER_SCOPE),
+      ws1: wsLists.ws1.slice(0, WS_CONSENSUS_CAP_PER_SCOPE),
+      ws2: wsLists.ws2.slice(0, WS_CONSENSUS_CAP_PER_SCOPE),
+      ws3: wsLists.ws3.slice(0, WS_CONSENSUS_CAP_PER_SCOPE),
+    },
+    ws_passive_consensus_totals: {
+      global: wsLists.global.length,
+      ws1: wsLists.ws1.length,
+      ws2: wsLists.ws2.length,
+      ws3: wsLists.ws3.length,
+    },
+    weapon_set_passive_mismatches: weapon_set_passive_mismatches.slice(0, WS_MISMATCH_CAP),
+    myWsCounts: wsCountsOf(myAlloc),
+    peerWsCounts: peerAllocs.map((p) => wsCountsOf(p.alloc)),
   };
 }
 
@@ -1110,7 +1326,7 @@ function extractBuildStatValue(
       return { value: round2(val), present: hasStats || val > 0 };
     }
     case "CritChance": {
-      const val = pickPositiveStat(s, "CritChance", "PreEffectiveCritChance", "EffectiveCritChance");
+      const val = pickPositiveStat(s, "CritChance", "CombinedCritChance", "PreEffectiveCritChance", "EffectiveCritChance");
       return { value: round2(val), present: hasStats || val > 0 };
     }
     case "CritMultiplier": {
@@ -1441,6 +1657,104 @@ function computeGearConsensus(
 }
 
 // ---------------------------------------------------------------------------
+// Shell / Archetype Filter & Compact Peer Overview
+// ---------------------------------------------------------------------------
+
+/** Names of every equipped unique item (any slot, flasks included) and unique jewel, de-duplicated in encounter order. */
+function extractEquippedUniques(build: ParsedPobBuild): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (name: string, rarity: string) => {
+    const n = (name ?? "").trim();
+    if (!n || (rarity ?? "").trim().toLowerCase() !== "unique") return;
+    const key = normalizeKey(n);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(n);
+  };
+  for (const item of build.items ?? []) push(item.name, item.rarity);
+  for (const jewel of build.jewels ?? []) push(jewel.name, jewel.rarity);
+  return out;
+}
+
+function nullIfZero(n: number): number | null {
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function buildPeerOverview(
+  label: string,
+  build: ParsedPobBuild,
+  wsCounts: PeerWsPassiveCounts,
+  dataPath?: string,
+): PeerOverviewSummary {
+  return {
+    label,
+    level: build.level,
+    ascendancy: build.ascendancy,
+    dps: nullIfZero(extractBuildStatValue(build, "CombinedDPS", dataPath).value),
+    crit_chance: nullIfZero(extractBuildStatValue(build, "CritChance", dataPath).value),
+    ehp: nullIfZero(extractBuildStatValue(build, "TotalEHP", dataPath).value),
+    armour: nullIfZero(extractBuildStatValue(build, "Armour", dataPath).value),
+    life: nullIfZero(extractBuildStatValue(build, "Life", dataPath).value),
+    rarity_pct: round1(extractBuildStatValue(build, "Rarity", dataPath).value),
+    equipped_uniques: extractEquippedUniques(build),
+    ws_passive_counts: wsCounts,
+  };
+}
+
+function normalizeRequireUniques(raw?: string[]): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const r of raw) {
+    if (typeof r !== "string") continue;
+    const t = r.trim();
+    if (!t) continue;
+    const key = t.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(t);
+  }
+  return out;
+}
+
+function normalizeMinCritChance(raw?: number): number | null {
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+}
+
+function applyPeerShellFilter(
+  peers: ReadonlyArray<{ label: string; build: ParsedPobBuild }>,
+  requireUniques: readonly string[],
+  minCritChance: number | null,
+  dataPath?: string,
+): {
+  kept: Array<{ label: string; build: ParsedPobBuild }>;
+  filtered_out_peers: FilteredOutPeerEntry[];
+} {
+  const kept: Array<{ label: string; build: ParsedPobBuild }> = [];
+  const filtered_out_peers: FilteredOutPeerEntry[] = [];
+  for (const p of peers) {
+    const reasons: string[] = [];
+    if (requireUniques.length > 0) {
+      const uniquesLower = extractEquippedUniques(p.build).map((u) => u.toLowerCase());
+      const missing = requireUniques.filter((req) => !uniquesLower.some((u) => u.includes(req.toLowerCase())));
+      if (missing.length > 0) reasons.push(`missing required unique(s): ${missing.join(", ")}`);
+    }
+    if (minCritChance !== null) {
+      const crit = extractBuildStatValue(p.build, "CritChance", dataPath).value;
+      if (!(crit > 0)) {
+        reasons.push(`no CritChance stat (required >= ${minCritChance}%)`);
+      } else if (crit < minCritChance) {
+        reasons.push(`CritChance ${round1(crit)}% < required ${minCritChance}%`);
+      }
+    }
+    if (reasons.length > 0) filtered_out_peers.push({ label: p.label, reasons });
+    else kept.push(p);
+  }
+  return { kept, filtered_out_peers };
+}
+
+// ---------------------------------------------------------------------------
 // Prioritized Action Plan
 // ---------------------------------------------------------------------------
 
@@ -1467,8 +1781,19 @@ function buildPrioritizedPlan(
   stats: Record<PeerDiffStatKey, StatGapEntry>,
   gear: GearSlotConsensus[],
   thresholdPct: number,
+  wsMismatches: readonly WeaponSetPassiveMismatch[] = [],
 ): PrioritizedActionItem[] {
   const plan: PrioritizedActionItem[] = [];
+
+  // 0. Weapon-set scope mismatches on passives you already allocate
+  for (const m of wsMismatches.slice(0, 3)) {
+    plan.push({
+      priority: m.peer_scope_share_pct >= 66 ? "high" : "medium",
+      category: "tree",
+      summary: `Move ${m.name} from ${m.your_scopes.join("+")} to ${m.peer_typical_scope} (${m.peer_scope_share_pct}% of peers with it)`,
+      details: `${m.peer_count_with_scope}/${m.peers_with_node} peers allocate ${m.name} [#${m.node_id}] on ${m.peer_typical_scope}; you allocate it on ${m.your_scopes.join("+")}.`,
+    });
+  }
 
   // 1. Defence stat deficits
   const defenceChecks: Array<{
@@ -1682,18 +2007,35 @@ function buildPrioritizedPlan(
  */
 export function diffParsedBuildAgainstPeers(
   myBuild: ParsedPobBuild,
-  peers: Array<{ label: string; build: ParsedPobBuild }>,
+  allPeers: Array<{ label: string; build: ParsedPobBuild }>,
   opts: PeerDiffOptions = {},
 ): PeerDiffResult {
-  if (!Array.isArray(peers) || peers.length === 0) {
+  if (!Array.isArray(allPeers) || allPeers.length === 0) {
     throw new Error("diffParsedBuildAgainstPeers requires at least 1 peer build.");
   }
 
   const thresholdPct = normalizeThresholdPct(opts.consensus_threshold_pct);
-  const consensusMinPeers = computeConsensusMinPeers(peers.length, thresholdPct);
   const myBondedActive = isBondedActiveForBuild(myBuild);
 
-  const passive_consensus = computePassiveConsensus(myBuild, peers, thresholdPct, opts.dataPath);
+  const requireUniques = normalizeRequireUniques(opts.require_uniques);
+  const minCritChance = normalizeMinCritChance(opts.min_crit_chance);
+  const filterActive = requireUniques.length > 0 || minCritChance !== null;
+  const shell = filterActive
+    ? applyPeerShellFilter(allPeers, requireUniques, minCritChance, opts.dataPath)
+    : { kept: allPeers, filtered_out_peers: [] as FilteredOutPeerEntry[] };
+  const peers = shell.kept;
+  const allFiltered = peers.length === 0;
+  const consensusMinPeers = computeConsensusMinPeers(peers.length, thresholdPct);
+
+  const passiveComp = computePassiveConsensus(myBuild, peers, thresholdPct, opts.dataPath);
+  const passive_consensus: PassiveConsensusResult = allFiltered
+    ? {
+        ...passiveComp.passive,
+        missing_consensus_nodes: [],
+        unique_to_you_nodes: [],
+        consensus_core_targets: [],
+      }
+    : passiveComp.passive;
   const skill_gem_diff = computeSkillGemDiff(myBuild, peers, thresholdPct, opts.main_skill);
   const stat_gaps = computeStatGaps(myBuild, peers, opts.dataPath);
   const { gear_consensus, bonded_mods_suppressed } = computeGearConsensus(
@@ -1702,13 +2044,30 @@ export function diffParsedBuildAgainstPeers(
     myBondedActive,
     opts.dataPath,
   );
-  const prioritized_plan = buildPrioritizedPlan(
-    passive_consensus,
-    skill_gem_diff,
-    stat_gaps,
-    gear_consensus,
-    thresholdPct,
-  );
+  const prioritized_plan = allFiltered
+    ? []
+    : buildPrioritizedPlan(
+        passive_consensus,
+        skill_gem_diff,
+        stat_gaps,
+        gear_consensus,
+        thresholdPct,
+        passiveComp.weapon_set_passive_mismatches,
+      );
+
+  const peer_filter: PeerFilterSummary | undefined = filterActive
+    ? {
+        require_uniques: requireUniques,
+        min_crit_chance: minCritChance,
+        peers_before_filter: allPeers.length,
+        peers_after_filter: peers.length,
+        ...(allFiltered
+          ? {
+              note: "All peers were filtered out by require_uniques / min_crit_chance; consensus sections are empty. Relax the filter or add more peers.",
+            }
+          : {}),
+      }
+    : undefined;
 
   return {
     my_build_summary: {
@@ -1727,9 +2086,18 @@ export function diffParsedBuildAgainstPeers(
       main_skill: p.build.mainSkill,
     })),
     failed_peers: [],
+    filtered_out_peers: shell.filtered_out_peers,
+    ...(peer_filter ? { peer_filter } : {}),
+    peer_summaries: peers.map((p, i) =>
+      buildPeerOverview(p.label, p.build, passiveComp.peerWsCounts[i]!, opts.dataPath),
+    ),
+    my_build_overview: buildPeerOverview("You", myBuild, passiveComp.myWsCounts, opts.dataPath),
     consensus_threshold_pct: thresholdPct,
     consensus_min_peers: consensusMinPeers,
     passive_consensus,
+    ws_passive_consensus: passiveComp.ws_passive_consensus,
+    ws_passive_consensus_totals: passiveComp.ws_passive_consensus_totals,
+    weapon_set_passive_mismatches: passiveComp.weapon_set_passive_mismatches,
     skill_gem_diff,
     stat_gaps,
     gear_consensus,
@@ -1811,6 +2179,8 @@ export async function diffBuildAgainstPeers(input: PeerDiffInput): Promise<PeerD
     consensus_threshold_pct: input.consensus_threshold_pct,
     main_skill: input.main_skill,
     dataPath: input.dataPath,
+    ...(input.require_uniques ? { require_uniques: input.require_uniques } : {}),
+    ...(input.min_crit_chance !== undefined ? { min_crit_chance: input.min_crit_chance } : {}),
   });
 
   return {
