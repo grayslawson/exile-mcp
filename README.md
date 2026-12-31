@@ -35,6 +35,8 @@ An open-source Path of Exile 2 (`1.0.1`) MCP server and CLI with a deterministic
 
 > Saved a craft from bricking? Star the repo so other exiles find it.
 
+> **Hosted Remote MCP (Zero-Install):** Paste **`https://exilemcp.com/mcp`** (Streamable HTTP, no auth, no Node.js) into Claude.ai / Claude Desktop Connectors, ChatGPT Developer Mode, Cursor / VS Code (`{ "url": "https://exilemcp.com/mcp" }`), or Claude Code (`claude mcp add --transport http exile-mcp https://exilemcp.com/mcp`). Discovery card: [`/.well-known/mcp/server-card.json`](https://exilemcp.com/.well-known/mcp/server-card.json). Use local `npx -y exile-mcp@latest` below for headless PoB2 LuaJIT sims, Trade2 search, and stash/log watchers.
+
 All local installs require **Node.js 24+**. Exact PoB2 DPS/EHP math is optional and requires **PathOfBuilding-PoE2 v0.27.0+** plus **LuaJIT 2.1 (`2.1.1784535649+`)**.
 
 ### 1. Paste a prompt into your AI (easiest)
@@ -282,7 +284,7 @@ Explore the live site at **[exilemcp.com](https://exilemcp.com)** (with instant 
 | Farming Field Manuals | [exilemcp.com/farming/](https://exilemcp.com/farming/) | **15 Interactive Juiced Farming Field Manuals** |
 | Crafting Field Manuals | [exilemcp.com/crafting/](https://exilemcp.com/crafting/) | **10 Crafting Field Manuals** |
 | Build Field Manuals | [exilemcp.com/builds/](https://exilemcp.com/builds/) | **11 PoE 2 `1.0.1` Build Field Manuals** |
-| Interactive Tools | [`/anoint/`](https://exilemcp.com/anoint/) · [`/armour/`](https://exilemcp.com/armour/) · [`/bench/`](https://exilemcp.com/bench/) · [`/check/`](https://exilemcp.com/check/) · [`/craft/`](https://exilemcp.com/craft/) · [`/filter/`](https://exilemcp.com/filter/) · [`/regex/`](https://exilemcp.com/regex/) · [`/spectres/`](https://exilemcp.com/spectres/) · [`/spirit/`](https://exilemcp.com/spirit/) · [`/war/`](https://exilemcp.com/war/) | 10 zero-install browser calculators: anoint lookup, armour/defences, crafting bench/reforge, 1.0 catalog checker, craft planner, loot filter lab, regex compiler, Spectre Spirit database, Spirit knapsack, and Conquerors war calc |
+| Interactive Tools | [`/anoint/`](https://exilemcp.com/anoint/) · [`/armour/`](https://exilemcp.com/armour/) · [`/bench/`](https://exilemcp.com/bench/) · [`/check/`](https://exilemcp.com/check/) · [`/checklist/`](https://exilemcp.com/checklist/) · [`/craft/`](https://exilemcp.com/craft/) · [`/filter/`](https://exilemcp.com/filter/) · [`/forgemark/`](https://exilemcp.com/forgemark/) · [`/prices/`](https://exilemcp.com/prices/) · [`/regex/`](https://exilemcp.com/regex/) · [`/spectres/`](https://exilemcp.com/spectres/) · [`/spirit/`](https://exilemcp.com/spirit/) · [`/supports/`](https://exilemcp.com/supports/) · [`/war/`](https://exilemcp.com/war/) | 14 zero-install browser calculators: anoint lookup, armour DR curve, benchmarks, 1.0.1 legality checker, campaign checklist, mid-craft EV coach, loot filter healer, Forgemark/Bloodvial planner, live currency prices, 0-FP regex compiler, Spectre Spirit DB, Spirit knapsack, support gem link auditor, and Conquerors war map |
 
 ### Repo Guides
 

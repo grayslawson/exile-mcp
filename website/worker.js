@@ -1,3 +1,5 @@
+import { handleMcpRequest } from './mcp-handler.js';
+
 const DEFAULT_LEAGUE = 'Conquerors of Wraeclast';
 const LIVE_PRICES_PATCH = '1.0.1';
 const LIVE_PRICES_TTL_SECONDS = 900; // 15 minutes at Cloudflare Edge
@@ -349,6 +351,23 @@ export default {
             ? url.pathname.slice(0, -'index.html'.length)
             : url.pathname.slice(0, -'.html'.length);
       return Response.redirect(`https://exilemcp.com${targetPath}${url.search}`, 301);
+    }
+
+    if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
+      return handleMcpRequest(request, {
+        ctx,
+        getLivePrices: async (league = DEFAULT_LEAGUE) => {
+          const targetLeague = ALLOWED_LEAGUES.has(league) ? league : DEFAULT_LEAGUE;
+          const priceUrl = new URL(`/data/live-prices.json?league=${encodeURIComponent(targetLeague)}`, url.origin);
+          const priceReq = new Request(priceUrl.toString(), {
+            method: 'GET',
+            headers: { accept: 'application/json' },
+          });
+          const res = await handleLivePrices(priceReq, env, ctx, priceUrl);
+          if (!res || !res.ok) return null;
+          return res.json();
+        },
+      });
     }
 
     if (url.pathname === '/data/live-prices.json') {
