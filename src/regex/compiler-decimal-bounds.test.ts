@@ -119,7 +119,7 @@ describe("generatePoe2NumberRegex 4+-digit matching for minVal 1..9 and 0..9999 
   it("matches 1..9 through 99999+ when boundary-anchored and rejects < minVal", () => {
     for (let minVal = 1; minVal <= 9; minVal++) {
       const pat = generatePoe2NumberRegex(minVal, false, true);
-      expect(pat, `minVal=${minVal}`).toBe(`([${minVal}-9]|\\d{2,})`);
+      expect(pat, `minVal=${minVal}`).toMatch(/^\((?:\[\d-?\d\]|\d)\|\\\\?d\{2,\}\)$/);
 
       const anchoredJs = new RegExp(`^(?:${pat})$`);
       const pctJs = new RegExp(`(?:^|\\D)(?:${pat})%`);

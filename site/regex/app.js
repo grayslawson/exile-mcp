@@ -1,6 +1,6 @@
 import { compilePoe2Regex } from "./lib/regex/compiler.js";
 import { WAYSTONE_BUILD_PRESETS, WAYSTONE_MODS } from "./lib/data/waystone-mods.js";
-import { POE2_TABLET_MODS } from "./lib/data/poe2re-tables.js";
+import { POE2_TABLET_MODS } from "./lib/data/regex-mod-tables.js";
 
 const PRESET_LABELS = {
   es_ci: "ES / CI",

@@ -50,7 +50,7 @@ export {
   POE2_RELIC_MODS,
   type Poe2ReSimpleMod,
   type Poe2ReRelicMod,
-} from "./data/poe2re-tables.js";
+} from "./data/regex-mod-tables.js";
 export {
   FORGEMARK_CATALOG_1_0,
   BLOODVIAL_CATALOG_1_0,

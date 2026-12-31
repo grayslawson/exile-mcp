@@ -3,7 +3,7 @@
  * Builds the zero-backend interactive web tools published under GitHub Pages / Cloudflare:
  *   1. regex/lib/            — Pure browser ESM bundled from canonical src/regex/compiler.ts
  *                              (with pure-JS re2js bundled in and a lightweight pools stub),
- *                              src/data/waystone-mods.ts, and src/data/poe2re-tables.ts
+ *                              src/data/waystone-mods.ts, and src/data/regex-mod-tables.ts
  *   2. check/catalog.json    — Unified PoE 2 1.0 live-catalog, VERIFIED_NON_EXCHANGE_1_0,
  *                              and REMOVED_OR_LEGACY lookup dataset
  *   3. bench/bench.json      — Normalized player-bench 30/30 scorecard enriched from
@@ -105,7 +105,7 @@ const REGEX_LIB_ENTRIES = [
     outRel: "regex/compiler.js",
     externalRelative: new Map([
       ["../data/waystone-mods.js", "../data/waystone-mods.js"],
-      ["../data/poe2re-tables.js", "../data/poe2re-tables.js"],
+      ["../data/regex-mod-tables.js", "../data/regex-mod-tables.js"],
     ]),
   },
   {
@@ -114,8 +114,8 @@ const REGEX_LIB_ENTRIES = [
     externalRelative: new Map(),
   },
   {
-    srcRel: "src/data/poe2re-tables.ts",
-    outRel: "data/poe2re-tables.js",
+    srcRel: "src/data/regex-mod-tables.ts",
+    outRel: "data/regex-mod-tables.js",
     externalRelative: new Map(),
   },
 ];

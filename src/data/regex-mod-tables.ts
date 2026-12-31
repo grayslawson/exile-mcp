@@ -1,14 +1,22 @@
-// Auto-extracted from poe2.re 1.0.0.3.3 generated data (English)
-export interface Poe2ReSimpleMod {
+// Clean-room MIT generated PoE 2 (1.0.1) Tablet & Relic minimal 0-FP regex token tables.
+// Generated from GGG game mod text by scripts/generate-regex-tables.mjs — do not hand-edit.
+
+export interface RegexSimpleMod {
   readonly text: string;
   readonly token: string;
+  readonly affix?: "PREFIX" | "SUFFIX";
 }
 
-export interface Poe2ReRelicMod extends Poe2ReSimpleMod {
+export interface RegexRelicMod extends RegexSimpleMod {
   readonly affix: "PREFIX" | "SUFFIX";
 }
 
-export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
+/** @deprecated Alias kept for backwards compatibility; use RegexSimpleMod. */
+export type Poe2ReSimpleMod = RegexSimpleMod;
+/** @deprecated Alias kept for backwards compatibility; use RegexRelicMod. */
+export type Poe2ReRelicMod = RegexRelicMod;
+
+export const POE2_TABLET_MODS: readonly RegexSimpleMod[] = [
   {
     "text": "Map has (15-20)% increased Monster Rarity",
     "token": "d monster r"
@@ -19,7 +27,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Ritual Favours in Map have (35-70)% increased chance to be Omens",
-    "token": "l fa"
+    "token": "ens"
   },
   {
     "text": "Deferring Favours at Ritual Altars in Map costs (30-20)% reduced Tribute",
@@ -31,11 +39,11 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "(5-10)% increased Expedition Explosive Area of Effect in Map",
-    "token": "xpl"
+    "token": "a o"
   },
   {
     "text": "Breaches in Map have (5-15)% increased Pack Size",
-    "token": "aches.*k s"
+    "token": "breaches in map have \\d+% increa"
   },
   {
     "text": "Unique Monsters have 1 additional Rare Modifier",
@@ -51,15 +59,15 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Map has 1 additional random Modifier",
-    "token": "ndo"
+    "token": "do"
   },
   {
     "text": "Favours Rerolled at Ritual Altars in Map have (3-6)% chance to cost no Tribute",
-    "token": "lled"
+    "token": "led"
   },
   {
     "text": "Abysses in Map spawn (20-30)% increased Monsters",
-    "token": "n \\d+%"
+    "token": "sed monsters"
   },
   {
     "text": "(30-60)% increased Quantity of Hiveblood found in Map",
@@ -79,11 +87,11 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Expeditions contain 1 Additional Boss encased in ice in Map",
-    "token": "nca"
+    "token": "cas"
   },
   {
     "text": "Monsters from Verisium Remnants drop (15-25)% increased Verisium",
-    "token": "m ve"
+    "token": "d ve"
   },
   {
     "text": "(10-25)% chance to add a Vaal Beacon Unique Monster to the Map",
@@ -95,7 +103,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "(25-35)% increased Gold found in Map",
-    "token": "gol"
+    "token": "go"
   },
   {
     "text": "(18-30)% increased Quantity of Waystones dropped by Map Bosses",
@@ -107,7 +115,6 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Monsters have (10-15)% increased Effectiveness",
-    // NOTE: full text is a literal substring of "Abyssal Monsters have (8-12)% increased Effectiveness for each closed Pit, up to 100%"; anchor-free regex cannot distinguish those two without ^/$/lookarounds.
     "token": "monsters have \\d+% increased eff"
   },
   {
@@ -128,7 +135,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "The first (1-2) unearthed Runic Monsters will be Rare Monsters in Map",
-    "token": "rth"
+    "token": "rt"
   },
   {
     "text": "Expeditions contain (1-2) buried Strongboxes in Map",
@@ -136,11 +143,11 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Map contains an additional Summoning Circle",
-    "token": "tional su"
+    "token": "l su"
   },
   {
     "text": "Map has (20-40)% chance to contain four additional Abysses",
-    "token": "four"
+    "token": "n f"
   },
   {
     "text": "Unstable Breaches in Map spawn (1-2) additional Rare Monsters when Stabilised",
@@ -148,11 +155,11 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "(15-25)% increased Expedition Monster Rarity in Map",
-    "token": "on m"
+    "token": "y i"
   },
   {
     "text": "Wombgifts have (10-30)% chance to drop one Level higher in Map",
-    "token": "ig"
+    "token": "gh"
   },
   {
     "text": "(20-30)% increased chance for Abyssal monsters in Map to have Abyssal Modifiers",
@@ -160,11 +167,11 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Delirium Fog in Map lasts (6-12) additional seconds before dissipating",
-    "token": "bef"
+    "token": "ast"
   },
   {
     "text": "(20-30)% increased chance for Desecrated Currency from Abysses in Map",
-    "token": "cra"
+    "token": "cy"
   },
   {
     "text": "(5-20)% increased Effectiveness of Rare Breach Monsters in Map",
@@ -176,15 +183,15 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Unstable Breaches in Map have (20-50)% increased chance to contain Vruun, Marshal of Xesht",
-    "token": "vr"
+    "token": "ht"
   },
   {
     "text": "Expeditions have +(30-40)% Surpassing chance to Duplicate Runic Monsters in Map",
-    "token": "dup"
+    "token": "cat"
   },
   {
     "text": "(2-3) additional Rare Monsters are spawned from Abysses in Map",
-    "token": "wne"
+    "token": "e s"
   },
   {
     "text": "Abyssal Monsters have (8-12)% increased Effectiveness for each closed Pit, up to 100%",
@@ -196,7 +203,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "(15-30)% increased Stack size of Simulacrum Splinters found in Map",
-    "token": "tac"
+    "token": "mu"
   },
   {
     "text": "Revived Monsters from Ritual Altars in Map have (25-40)% increased chance to be Rare",
@@ -204,7 +211,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Delirium Fog in Map spawns (15-30)% increased Fracturing Mirrors",
-    "token": "fra"
+    "token": "act"
   },
   {
     "text": "Map contains an additional Essence",
@@ -212,7 +219,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Delirium Encounters in Map are (15-30)% more likely to spawn Unique Bosses",
-    "token": "nco"
+    "token": "cou"
   },
   {
     "text": "(30-60)% chance for an extra packs of Monsters around Vaal Beacons in Map",
@@ -220,7 +227,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Ritual Altars in Map allow rerolling Favours (1-3) additional times",
-    "token": "mes"
+    "token": "all"
   },
   {
     "text": "Map has (70-100)% increased chance to contain Strongboxes",
@@ -232,7 +239,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Delirium Monsters in Map have (15-30)% increased Pack Size",
-    "token": "um mo"
+    "token": "m mon"
   },
   {
     "text": "(12-18)% increased Experience gain in Map",
@@ -244,11 +251,11 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Abysses in Map have (10-20)% increased chance to lead to an Abyssal Depths",
-    "token": "ead"
+    "token": "ep"
   },
   {
     "text": "Monsters Sacrificed at Ritual Altars in Map grant (18-30)% increased Tribute",
-    "token": "iced"
+    "token": "cri"
   },
   {
     "text": "1 extra pack of Monsters around Vaal Beacons in Map",
@@ -256,11 +263,11 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Slaying Rare Monsters in Map pauses the Delirium Mirror Timer for (3-5) seconds",
-    "token": "yi"
+    "token": "au"
   },
   {
     "text": "Map contains 1 additional Azmeri Spirit",
-    "token": "irit\\b"
+    "token": "map contains 1 additional azmeri"
   },
   {
     "text": "Map contains (1-2) additional Shrines",
@@ -268,7 +275,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Map has (70-100)% increased chance to contain Rogue Exiles",
-    "token": "iles"
+    "token": "les"
   },
   {
     "text": "Map contains (1-2) additional Azmeri Spirits",
@@ -276,11 +283,11 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "(30-60)% increased chance Vaal Beacon Chests are Rare in Map",
-    "token": "on c"
+    "token": "n c"
   },
   {
     "text": "(5-10)% chance to gain an additional Crystal from Vaal Beacons in Map",
-    "token": "o g"
+    "token": "ry"
   },
   {
     "text": "Delirium Fog in Map spawns (12-26)% increased Mirror Shards",
@@ -292,7 +299,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Map contains (2-3) additional Rare Chests",
-    "token": "re c"
+    "token": "e c"
   },
   {
     "text": "Expeditions contain (1-2) Additional Verisium Sentries in Map",
@@ -316,11 +323,11 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "(30-60)% increased Quantity of Wombgifts found in Map",
-    "token": "ts f"
+    "token": "f wo"
   },
   {
     "text": "(10-30)% increased Pack Size for Monsters around Vaal Beacons in Map",
-    "token": "ze f"
+    "token": "or m"
   },
   {
     "text": "(35-60)% increased Rarity of Items dropped by Map Bosses",
@@ -336,7 +343,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Map has (30-40)% increased Magic Monsters",
-    "token": "d mag"
+    "token": "d ma"
   },
   {
     "text": "Expeditions have +(30-40)% Surpassing chance to contain an additional Verisium Remnant",
@@ -348,7 +355,7 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   },
   {
     "text": "Map contains (15-25)% increased number of Runic Monster Markers",
-    "token": "rke"
+    "token": "rk"
   },
   {
     "text": "Map contains (1-2) additional Essences",
@@ -356,161 +363,160 @@ export const POE2_TABLET_MODS: readonly Poe2ReSimpleMod[] = [
   }
 ];
 
-export const POE2_RELIC_MODS: readonly Poe2ReRelicMod[] = [
+export const POE2_RELIC_MODS: readonly RegexRelicMod[] = [
   {
     "text": "#% increased maximum Life",
-    "token": "lif",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "ife"
   },
   {
     "text": "#% increased maximum Honour",
-    "token": "d maximum h",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "d maximum h"
   },
   {
     "text": "#% increased Honour restored",
-    "token": "ored",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "d h"
   },
   {
     "text": "Gain # Sacred Water at the start of the Trial",
-    "token": "water at",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "er a"
   },
   {
     "text": "#% increased Armour, Evasion and Energy Shield",
-    "token": "r,",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "gy"
   },
   {
     "text": "Traps deal #% reduced Damage",
-    "token": "ps",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "ps"
   },
   {
     "text": "#% increased Movement Speed",
-    "token": "ed mo",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "ee"
   },
   {
     "text": "Monsters have #% chance to drop double Sacred Water",
-    "token": "p d",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "p d"
   },
   {
     "text": "Fountains have #% chance to grant double Sacred Water",
-    "token": "foun",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "fou"
   },
   {
     "text": "#% increased quantity of Relics dropped by Monsters",
-    "token": "cs d",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "f r"
   },
   {
     "text": "+# metres to Dodge Roll distance",
-    "token": "od",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "dg"
   },
   {
     "text": "#% reduced Slowing Potency of Debuffs on You",
-    "token": "sl",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "bu"
   },
   {
     "text": "Hits against you have #% reduced Critical Damage Bonus",
-    "token": "ts",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "ca"
   },
   {
     "text": "+#% to Honour Resistance",
-    "token": "o ho",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "o ho"
   },
   {
     "text": "#% increased quantity of Keys dropped by Monsters",
-    "token": "f k",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "f k"
   },
   {
     "text": "Rare Monsters take #% increased Damage",
-    "token": "e monsters t",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "e mo"
   },
   {
     "text": "Bosses take #% increased Damage",
-    "token": "ses t",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "ses"
   },
   {
     "text": "The Merchant has an additional Choice",
-    "token": "cho",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "cho"
   },
   {
     "text": "#% reduced Merchant Prices",
-    "token": "ric",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "pr"
   },
   {
     "text": "Restore # Honour on killing a Boss",
-    "token": "kil",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "il"
   },
   {
     "text": "Restore # Honour on venerating a Maraketh Shrine",
-    "token": "mar",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "hr"
   },
   {
     "text": "# additional Rooms are revealed on the Trial Map",
-    "token": "ms",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "ms"
   },
   {
     "text": "Monsters take #% increased Damage",
-    // NOTE: full text is a literal substring of "Rare Monsters take #% increased Damage"; anchor-free regex cannot distinguish those two without ^/$/lookarounds.
-    "token": "monsters t",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "monsters take \\d+% increased dam"
   },
   {
     "text": "When you gain a Key #% chance to gain another",
-    "token": "u g",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "ano"
   },
   {
     "text": "#% chance if you were to lose all your Honour to have # Honour instead",
-    "token": "los",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "we"
   },
   {
     "text": "#% chance for each of your Keys to upgrade on completing a Floor",
-    "token": "eac",
-    "affix": "PREFIX"
+    "affix": "PREFIX",
+    "token": "pg"
   },
   {
     "text": "Gain # Sacred Water when you complete a Room",
-    "token": "ete",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "ete"
   },
   {
     "text": "Restore # Honour on room completion",
-    "token": "etio",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "etio"
   },
   {
     "text": "#% chance to Avoid gaining an Affliction",
-    "token": "af",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "af"
   },
   {
     "text": "Restore # Honour on picking up a Key",
-    "token": "cki",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "ck"
   },
   {
     "text": "+#% to Maximum Honour Resistance",
-    "token": "o m",
-    "affix": "SUFFIX"
+    "affix": "SUFFIX",
+    "token": "o m"
   }
 ];
