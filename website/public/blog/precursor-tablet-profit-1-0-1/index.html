@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>We Live-Priced All 8 Precursor Tablets in PoE 2 1.0.1: Where the Real Profit Actually Is | exile-mcp</title>
+  <meta name="description" content="Live Trade2 pricing across all 8 PoE 2 1.0.1 Precursor Tablet pools (1 div ≈ 355 ex): where +1 Random Mod hits 2 div solo, where it is a 2-chaos trap, how Expedition reaches 26–27+ div, and the Alchemy/Ancient Infuser rolling rules." />
+  <meta name="theme-color" content="#08080e" />
+  <link rel="canonical" href="https://exilemcp.com/blog/precursor-tablet-profit-1-0-1/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="exile-mcp" />
+  <meta property="og:title" content="We Live-Priced All 8 Precursor Tablets in PoE 2 1.0.1: Where the Real Profit Actually Is" />
+  <meta property="og:description" content="Live Trade2 data across Expedition, Irradiated, Ritual, Abyss, Breach, Delirium, Overseer, and Temple tablets. Separate 26+ div ceilings from 2-chaos decoys." />
+  <meta property="og:url" content="https://exilemcp.com/blog/precursor-tablet-profit-1-0-1/" />
+  <meta property="og:image" content="https://exilemcp.com/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="article:published_time" content="2026-12-31T00:00:00Z" />
+  <meta property="article:modified_time" content="2026-12-31T00:00:00Z" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="We Live-Priced All 8 Precursor Tablets in PoE 2 1.0.1: Where the Real Profit Actually Is" />
+  <meta name="twitter:description" content="Where +1 Random Mod is a solo jackpot (Delirium, Irradiated, Abyss), where it is a 2-chaos trap (Ritual, Overseer, Temple), and how Expedition hits 26–27+ div." />
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png" />
+  <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "We Live-Priced All 8 Precursor Tablets in PoE 2 1.0.1: Where the Real Profit Actually Is",
+    "description": "Live Trade2 market breakdown across all 8 Path of Exile 2 (1.0.1 Conquerors of Wraeclast) Precursor Tablet pools, covering solo +1 Random Mod winners, 2-chaos traps, 26–27+ div Expedition combos, and Orb of Alchemy / Ancient Infuser rolling rules.",
+    "url": "https://exilemcp.com/blog/precursor-tablet-profit-1-0-1/",
+    "mainEntityOfPage": "https://exilemcp.com/blog/precursor-tablet-profit-1-0-1/",
+    "image": "https://exilemcp.com/og-card.png",
+    "datePublished": "2026-12-31",
+    "dateModified": "2026-12-31",
+    "author": {
+      "@type": "Organization",
+      "name": "exile-mcp",
+      "url": "https://exilemcp.com/"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": "exile-mcp",
+      "url": "https://exilemcp.com/"
+    }
+  }
+  </script>
+  <style>
+    :root {
+      --void-ink: #08080e;
+      --deep: #0e0e18;
+      --hull: #141422;
+      --raised: #1a1a2b;
+      --seam: #2a2a42;
+      --seam-bright: #3e3e62;
+      --gold: #d6ad60;
+      --gold-bright: #f2cf84;
+      --gold-dim: rgba(214, 173, 96, 0.13);
+      --teal: #5ad2c5;
+      --teal-bright: #95e9df;
+      --teal-dim: rgba(90, 210, 197, 0.12);
+      --jade: #58d6a3;
+      --jade-dim: rgba(88, 214, 163, 0.13);
+      --amethyst: #a98bff;
+      --amethyst-dim: rgba(169, 139, 255, 0.13);
+      --danger: #f06565;
+      --danger-dim: rgba(240, 101, 101, 0.13);
+      --parchment: #f0ecf5;
+      --body-ink: #d4d0e0;
+      --muted: #9894b0;
+      --radius: 14px;
+      --radius-sm: 9px;
+      --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+      --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --max-w: 960px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--void-ink);
+      color: var(--parchment);
+      font-family: var(--font-body);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      margin: 0;
+      padding-bottom: 5rem;
+      background:
+        radial-gradient(ellipse 75% 40% at 15% -5%, rgba(214, 173, 96, 0.12), transparent 56%),
+        radial-gradient(ellipse 68% 38% at 86% 6%, rgba(90, 210, 197, 0.1), transparent 56%),
+        var(--void-ink);
+      min-height: 100vh;
+    }
+
+    a {
+      color: var(--gold-bright);
+      text-decoration: none;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+    a:hover { color: #ffe9b8; }
+
+    code, .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    p code, li code, td code {
+      font-size: 0.86em;
+      color: var(--teal-bright);
+      background: rgba(90, 210, 197, 0.08);
+      border: 1px solid rgba(90, 210, 197, 0.2);
+      border-radius: 5px;
+      padding: 0.08rem 0.34rem;
+    }
+
+    /* Single sticky topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 8, 14, 0.92);
+      border-bottom: 1px solid var(--seam);
+    }
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0.75rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      font-size: 0.92rem;
+      color: var(--parchment);
+    }
+    .brand-tag {
+      color: var(--gold);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      padding: 0.14rem 0.48rem;
+      border-radius: 999px;
+      background: var(--gold-dim);
+      border: 1px solid rgba(214, 173, 96, 0.32);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.1rem;
+      flex-wrap: wrap;
+      font-size: 0.85rem;
+    }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--gold-bright); }
+
+    /* Article layout */
+    .article-wrap {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 2.3rem 1.25rem 0;
+    }
+
+    .hero {
+      background: linear-gradient(155deg, rgba(20, 20, 34, 0.96), rgba(13, 13, 22, 0.98));
+      border: 1px solid var(--seam);
+      border-radius: 16px;
+      padding: 2.2rem 2.2rem 1.9rem;
+      margin-bottom: 2.2rem;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--gold), var(--teal), var(--amethyst));
+    }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 0.9rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-bottom: 0.9rem;
+    }
+    .eyebrow-pill {
+      color: var(--gold-bright);
+      background: var(--gold-dim);
+      border: 1px solid rgba(214, 173, 96, 0.38);
+      border-radius: 999px;
+      padding: 0.16rem 0.6rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+    }
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.75rem, 3.6vw, 2.55rem);
+      line-height: 1.18;
+      letter-spacing: 0.01em;
+      margin: 0 0 1rem;
+      color: var(--parchment);
+    }
+    .deck {
+      font-size: 1.04rem;
+      line-height: 1.65;
+      color: var(--body-ink);
+      max-width: 72ch;
+      margin: 0 0 1.4rem;
+    }
+
+    .spot-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 0.7rem;
+      padding-top: 1.1rem;
+      border-top: 1px solid var(--seam);
+    }
+    .spot-cell {
+      background: rgba(8, 8, 14, 0.55);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius-sm);
+      padding: 0.68rem 0.85rem;
+    }
+    .spot-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.2rem;
+    }
+    .spot-val {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+      font-variant-numeric: tabular-nums;
+    }
+    .spot-val.teal { color: var(--teal-bright); }
+    .spot-val.danger { color: var(--danger); }
+
+    /* Prose */
+    .prose {
+      color: var(--body-ink);
+      font-size: 1.01rem;
+      line-height: 1.72;
+    }
+    .prose > p,
+    .prose > ul,
+    .prose > ol {
+      max-width: 72ch;
+    }
+    .prose p { margin: 0 0 1.1rem; }
+    .prose h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.32rem, 2.3vw, 1.72rem);
+      line-height: 1.25;
+      color: var(--parchment);
+      margin: 2.8rem 0 0.9rem;
+      padding-top: 1.3rem;
+      border-top: 1px solid var(--seam);
+    }
+    .prose h2:first-of-type {
+      margin-top: 0;
+      padding-top: 0;
+      border-top: 0;
+    }
+    .prose h3 {
+      font-size: 1.08rem;
+      font-weight: 700;
+      color: var(--parchment);
+      margin: 1.7rem 0 0.55rem;
+    }
+    .prose a {
+      border-bottom: 1px solid rgba(214, 173, 96, 0.38);
+    }
+    .prose a:hover {
+      border-bottom-color: var(--gold-bright);
+    }
+
+    /* Master data table */
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--hull);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius);
+      margin: 1.4rem 0 1.8rem;
+      -webkit-overflow-scrolling: touch;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.89rem;
+      min-width: 680px;
+    }
+    thead th {
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--muted);
+      background: var(--deep);
+      padding: 0.75rem 0.9rem;
+      border-bottom: 1px solid var(--seam);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 0.78rem 0.9rem;
+      border-bottom: 1px solid rgba(42, 42, 66, 0.7);
+      vertical-align: top;
+      color: var(--body-ink);
+      line-height: 1.48;
+    }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover td { background: rgba(255, 255, 255, 0.018); }
+    .pool-name {
+      font-weight: 700;
+      color: var(--parchment);
+      white-space: nowrap;
+    }
+    .price-cell {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .price-gold { color: var(--gold-bright); }
+    .price-teal { color: var(--teal-bright); }
+    .price-danger { color: var(--danger); }
+
+    .pill {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 0.16rem 0.52rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .pill-gold { background: var(--gold-dim); color: var(--gold-bright); border: 1px solid rgba(214, 173, 96, 0.42); }
+    .pill-jade { background: var(--jade-dim); color: var(--jade); border: 1px solid rgba(88, 214, 163, 0.42); }
+    .pill-teal { background: var(--teal-dim); color: var(--teal-bright); border: 1px solid rgba(90, 210, 197, 0.38); }
+    .pill-danger { background: var(--danger-dim); color: var(--danger); border: 1px solid rgba(240, 101, 101, 0.42); }
+
+    /* Visual ceiling bar chart */
+    .chart-card {
+      background: var(--hull);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius);
+      padding: 1.35rem 1.45rem;
+      margin: 1.4rem 0 2rem;
+    }
+    .chart-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+    .chart-title {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--gold);
+      font-weight: 700;
+    }
+    .chart-sub {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .bar-list { display: grid; gap: 0.65rem; }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 108px 1fr 124px;
+      align-items: center;
+      gap: 0.85rem;
+    }
+    .bar-label {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--parchment);
+    }
+    .bar-track {
+      height: 11px;
+      background: var(--deep);
+      border: 1px solid var(--seam);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--teal), var(--gold));
+    }
+    .bar-fill.gold { background: linear-gradient(90deg, #b88b3a, var(--gold-bright)); }
+    .bar-fill.teal { background: linear-gradient(90deg, #329b91, var(--teal-bright)); }
+    .bar-fill.trap { background: linear-gradient(90deg, #a8405a, var(--danger)); }
+    .bar-val {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--parchment);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Comparison card grids */
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+      gap: 1rem;
+      margin: 1.35rem 0 1.8rem;
+    }
+    .pool-card {
+      background: var(--hull);
+      border: 1px solid var(--seam);
+      border-radius: var(--radius);
+      padding: 1.2rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+    .pool-card.win { border-top: 3px solid var(--teal); }
+    .pool-card.trap { border-top: 3px solid var(--danger); }
+    .pool-card.peak { border-top: 3px solid var(--gold); }
+    .pool-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .pool-card h3 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.08rem;
+      color: var(--parchment);
+    }
+    .pool-stat {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      background: var(--deep);
+      border: 1px solid var(--seam);
+      border-radius: 7px;
+      padding: 0.5rem 0.7rem;
+      color: var(--body-ink);
+      line-height: 1.5;
+    }
+    .pool-stat strong { color: var(--gold-bright); }
+    .pool-card p {
+      margin: 0;
+      font-size: 0.92rem;
+      line-height: 1.58;
+      color: var(--body-ink);
+    }
+
+    /* Mechanics grid */
+    .mech-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin: 1.3rem 0 1.8rem;
+    }
+    .mech-card {
+      background: var(--hull);
+      border: 1px solid var(--seam);
+      border-left: 3px solid var(--gold);
+      border-radius: var(--radius-sm);
+      padding: 1.15rem 1.25rem;
+    }
+    .mech-card.teal { border-left-color: var(--teal); }
+    .mech-card.danger { border-left-color: var(--danger); }
+    .mech-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--gold);
+      margin-bottom: 0.35rem;
+    }
+    .mech-card.teal .mech-kicker { color: var(--teal); }
+    .mech-card.danger .mech-kicker { color: var(--danger); }
+    .mech-card h3 {
+      margin: 0 0 0.5rem;
+      font-size: 1rem;
+      color: var(--parchment);
+    }
+    .mech-card p {
+      margin: 0;
+      font-size: 0.91rem;
+      line-height: 1.58;
+      color: var(--body-ink);
+    }
+
+    /* Callout box */
+    .note-box {
+      background: rgba(214, 173, 96, 0.08);
+      border: 1px solid rgba(214, 173, 96, 0.32);
+      border-left: 3px solid var(--gold);
+      border-radius: var(--radius-sm);
+      padding: 1rem 1.2rem;
+      margin: 1.4rem 0 1.6rem;
+      font-size: 0.93rem;
+      line-height: 1.6;
+      color: var(--parchment);
+      max-width: 72ch;
+    }
+
+    /* CTA band */
+    .cta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin: 1.6rem 0 0;
+    }
+    .cta-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: linear-gradient(155deg, rgba(24, 24, 40, 0.95), rgba(15, 15, 26, 0.98));
+      border: 1px solid var(--seam-bright);
+      border-radius: var(--radius);
+      padding: 1.35rem 1.4rem;
+      color: var(--parchment);
+      border-bottom: 1px solid var(--seam-bright) !important;
+      transition: border-color 0.16s ease, transform 0.16s ease;
+    }
+    .cta-card:hover {
+      border-color: var(--gold);
+      transform: translateY(-2px);
+      color: var(--parchment);
+    }
+    .cta-card.primary {
+      border-color: rgba(214, 173, 96, 0.55);
+      background: linear-gradient(155deg, rgba(214, 173, 96, 0.13), rgba(16, 16, 28, 0.98));
+    }
+    .cta-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--teal-bright);
+    }
+    .cta-card.primary .cta-kicker { color: var(--gold-bright); }
+    .cta-title {
+      font-family: var(--font-display);
+      font-size: 1.12rem;
+      font-weight: 700;
+      margin: 0.2rem 0 0.35rem;
+      color: var(--parchment);
+    }
+    .cta-desc {
+      margin: 0;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+    .cta-action {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--gold-bright);
+    }
+
+    footer {
+      max-width: var(--max-w);
+      margin: 3.5rem auto 0;
+      padding: 1.5rem 1.25rem 0;
+      border-top: 1px solid var(--seam);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.8rem;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+    footer nav { display: flex; gap: 1rem; flex-wrap: wrap; }
+    footer a { color: var(--muted); }
+    footer a:hover { color: var(--gold-bright); }
+
+    @media (max-width: 640px) {
+      .hero { padding: 1.5rem 1.25rem 1.35rem; }
+      .bar-row { grid-template-columns: 88px 1fr 98px; gap: 0.55rem; }
+      .bar-label, .bar-val { font-size: 0.72rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <span>EXILE-MCP</span>
+        <span class="brand-tag">1.0.1 MARKET STUDY</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="/crafting/tablet-rolling/">Tablet Rolling Playbook</a>
+        <a href="/crafting/precursor-tablets/">Tablet Pricer</a>
+        <a href="/regex/">Regex Studio</a>
+        <a href="/crafting/">Crafting Manuals</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="article-wrap">
+    <header class="hero">
+      <div class="meta-row">
+        <span class="eyebrow-pill">Patch 1.0.1 · Conquerors of Wraeclast</span>
+        <span>Updated 2026-12-31</span>
+        <span>Live Trade2 Audit</span>
+      </div>
+      <h1>We Live-Priced All 8 Precursor Tablets in PoE 2 1.0.1: Where the Real Profit Actually Is</h1>
+      <p class="deck">
+        Roll every Precursor Tablet dump tab with one rule in your head (<code>+1 Random Mod</code> equals profit) and you will burn currency on three separate pools while overlooking the real 10–27 div hits. We checked live Trade2 listings across all eight tablet types at <code>1 div ≈ 355 ex</code> (<code>1 chaos ≈ 19.3 ex</code>) to map where value concentrates and where solo mods stall at 2 chaos.
+      </p>
+      <div class="spot-strip" aria-label="Market snapshot">
+        <div class="spot-cell">
+          <span class="spot-label">Trade2 Spot Rate</span>
+          <span class="spot-val">1 div ≈ 355 ex</span>
+        </div>
+        <div class="spot-cell">
+          <span class="spot-label">Chaos Conversion</span>
+          <span class="spot-val teal">1 chaos ≈ 19.3 ex</span>
+        </div>
+        <div class="spot-cell">
+          <span class="spot-label">Highest Live Ceiling</span>
+          <span class="spot-val">26–27+ div (Expedition)</span>
+        </div>
+        <div class="spot-cell">
+          <span class="spot-label">Biggest Solo Trap</span>
+          <span class="spot-val danger">2 chaos (+1 Mod Ritual)</span>
+        </div>
+      </div>
+    </header>
+
+    <article class="prose">
+      <h2>All 8 Precursor Tablet Pools at a Glance</h2>
+      <p>
+        Players treat <code>of Undertaking</code> (<code>+1 Random Mod</code>) as a universal keep signal because it prints money on Irradiated and Delirium bases. Across all eight tablet pools, that habit breaks in half. Three pools pay 1 to 2 div for a solo <code>+1 Random Mod</code>, three pay 1 to 5 chaos for it, one scales almost entirely off a single mechanic suffix, and one requires 3- or 4-mod density stacks before buyers pay up.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tablet Pool</th>
+              <th>Solo +1 Random Mod</th>
+              <th>Real Profit Anchor</th>
+              <th>Top Live Combo Ceiling</th>
+              <th>Profile</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="pool-name">Expedition</td>
+              <td class="price-cell">Needs pairing</td>
+              <td><code>Verisium Remnant</code> (<code>~1+ div</code> solo)</td>
+              <td class="price-cell price-gold">26–27+ div</td>
+              <td><span class="pill pill-gold">Ceiling King</span></td>
+            </tr>
+            <tr>
+              <td class="pool-name">Irradiated</td>
+              <td class="price-cell price-teal">17–20c (~1 div)</td>
+              <td><code>+1 Mod</code> + <code>15% Eff</code> + <code>40% Waystone Qty</code></td>
+              <td class="price-cell price-gold">9–15 div</td>
+              <td><span class="pill pill-jade">Solo Jackpot</span></td>
+            </tr>
+            <tr>
+              <td class="pool-name">Ritual</td>
+              <td class="price-cell price-danger">2 chaos</td>
+              <td><code>Additional Rerolls</code> (<code>1–4 div</code>) + <code>Omens</code></td>
+              <td class="price-cell price-gold">4–11 div</td>
+              <td><span class="pill pill-danger">Solo Trap</span></td>
+            </tr>
+            <tr>
+              <td class="pool-name">Abyss</td>
+              <td class="price-cell price-teal">20c–1 div</td>
+              <td><code>+1 Random Mod</code> + <code>Effectiveness</code></td>
+              <td class="price-cell price-gold">4–7+ div</td>
+              <td><span class="pill pill-jade">Solo Jackpot</span></td>
+            </tr>
+            <tr>
+              <td class="pool-name">Breach</td>
+              <td class="price-cell">Combo base</td>
+              <td><code>+1 Mod</code> + <code>Eff</code> + <code>Rare</code> + <code>of the Invasion</code></td>
+              <td class="price-cell price-gold">6+ div</td>
+              <td><span class="pill pill-teal">Stack Scaler</span></td>
+            </tr>
+            <tr>
+              <td class="pool-name">Delirium</td>
+              <td class="price-cell price-teal">30c Magic / 2 div Rare</td>
+              <td><code>+1 Random Mod</code> or <code>Fracturing Mirrors + Shards</code></td>
+              <td class="price-cell price-teal">2.17+ div</td>
+              <td><span class="pill pill-jade">Solo Jackpot</span></td>
+            </tr>
+            <tr>
+              <td class="pool-name">Overseer</td>
+              <td class="price-cell price-danger">1–5 chaos</td>
+              <td><code>18–20% Boss Item Qty</code> + <code>+1 Mod</code> or Dual Waystone Qty</td>
+              <td class="price-cell price-teal">~1.16 div+</td>
+              <td><span class="pill pill-danger">Solo Trap</span></td>
+            </tr>
+            <tr>
+              <td class="pool-name">Temple</td>
+              <td class="price-cell price-danger">2–3 chaos</td>
+              <td><code>9–10% Additional Crystal from Vaal Beacons</code></td>
+              <td class="price-cell price-teal">1 div+</td>
+              <td><span class="pill pill-danger">Solo Trap</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="chart-card" aria-label="Live Trade2 ceiling comparison across all 8 Precursor Tablet types">
+        <div class="chart-head">
+          <span class="chart-title">Verified Top-End Ceiling by Tablet Pool</span>
+          <span class="chart-sub">Live Trade2 1.0.1 · 1 div ≈ 355 ex</span>
+        </div>
+        <div class="bar-list">
+          <div class="bar-row">
+            <span class="bar-label">Expedition</span>
+            <div class="bar-track"><div class="bar-fill gold" style="width: 100%;"></div></div>
+            <span class="bar-val">26–27+ div</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">Irradiated</span>
+            <div class="bar-track"><div class="bar-fill gold" style="width: 56%;"></div></div>
+            <span class="bar-val">9–15 div</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">Ritual</span>
+            <div class="bar-track"><div class="bar-fill gold" style="width: 41%;"></div></div>
+            <span class="bar-val">4–11 div</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">Abyss</span>
+            <div class="bar-track"><div class="bar-fill teal" style="width: 28%;"></div></div>
+            <span class="bar-val">4–7+ div</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">Breach</span>
+            <div class="bar-track"><div class="bar-fill teal" style="width: 24%;"></div></div>
+            <span class="bar-val">6+ div</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">Delirium</span>
+            <div class="bar-track"><div class="bar-fill teal" style="width: 10%;"></div></div>
+            <span class="bar-val">2.17+ div</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">Overseer</span>
+            <div class="bar-track"><div class="bar-fill trap" style="width: 6%;"></div></div>
+            <span class="bar-val">~1.16 div+</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">Temple</span>
+            <div class="bar-track"><div class="bar-fill trap" style="width: 5%;"></div></div>
+            <span class="bar-val">1 div+</span>
+          </div>
+        </div>
+      </div>
+
+      <h2>Where +1 Random Mod Pays Solo: Delirium, Irradiated, and Abyss</h2>
+      <p>
+        Only three tablet pools let you stop rolling the moment <code>of Undertaking</code> appears on a Rare base. On these three, extra map modifier scaling directly multiplies the mechanic's core payout, so buyers pay a full div or more for the suffix by itself before any secondary prefix even lands.
+      </p>
+
+      <div class="card-grid">
+        <div class="pool-card win">
+          <div class="pool-card-top">
+            <h3>Delirium</h3>
+            <span class="pill pill-jade">2 div Solo</span>
+          </div>
+          <div class="pool-stat">
+            Solo <code>+1 Random Mod</code>: <strong>30c Magic / 2 div Rare</strong><br />
+            <code>Fracturing Mirrors + Mirror Shards</code>: <strong>40c+ (2.17+ div)</strong>
+          </div>
+          <p>
+            Delirium carries the highest solo price for <code>of Undertaking</code> in 1.0.1. Keep <code>Fracturing Mirrors</code> alongside it: paired with <code>Mirror Shards</code> it starts above 2 div, paired with <code>Unique Bosses</code> it trades at 14–15c up to 1 div, and <code>Monster Effectiveness + Rare Monsters</code> still clears 10–14 chaos.
+          </p>
+        </div>
+
+        <div class="pool-card win">
+          <div class="pool-card-top">
+            <h3>Irradiated</h3>
+            <span class="pill pill-jade">9–15 div Top</span>
+          </div>
+          <div class="pool-stat">
+            Solo <code>+1 Random Mod</code>: <strong>17–20c (~1 div)</strong><br />
+            <code>+1 Mod + 15% Eff + 40% Waystone Qty</code>: <strong>9–15 div</strong>
+          </div>
+          <p>
+            Irradiated is the backbone of 3× tablet-printer farming. Solo <code>+1 Random Mod</code> holds ~1 div even on partial uses, and adding <code>14–15% Effectiveness</code> moves it to 30c–5 div. Skip solo <code>15% Effectiveness</code> or solo <code>Unique +1 Rare Mod</code> (1 ex–2 chaos), though <code>15% Eff + 33–35% Rare Monsters</code> holds 20–21 chaos (~1.1 div).
+          </p>
+        </div>
+
+        <div class="pool-card win">
+          <div class="pool-card-top">
+            <h3>Abyss</h3>
+            <span class="pill pill-jade">4–7+ div Top</span>
+          </div>
+          <div class="pool-stat">
+            Solo <code>+1 Random Mod</code>: <strong>20c–1 div</strong><br />
+            <code>+1 Mod + Effectiveness</code>: <strong>4–7+ div</strong>
+          </div>
+          <p>
+            Pair <code>of Undertaking</code> with <code>Monster Effectiveness</code> for 4–7+ div, or with <code>Unique +1 Rare Mod</code> (<code>of Contest</code>) for 1+ div. Without <code>+1 Random Mod</code>, standalone <code>Effectiveness</code> or <code>Rare Monsters</code> drops straight to 1–2 chaos; only a full <code>Eff + Rare + Escalation/Four Pits</code> stack climbs back to 13–15 chaos.
+          </p>
+        </div>
+      </div>
+
+      <h2>Where Solo +1 Random Mod Is a Trap: Ritual, Overseer, and Temple</h2>
+      <p>
+        Treating Ritual, Overseer, and Temple like Irradiated is the fastest way to fill a sell tab with 2-chaos bricks. Buyers in these three markets run targeted loops that scale off mechanic-specific suffixes or boss loot quantity rather than generic extra map mods.
+      </p>
+
+      <div class="card-grid">
+        <div class="pool-card trap">
+          <div class="pool-card-top">
+            <h3>Ritual</h3>
+            <span class="pill pill-danger">2c Solo Trap</span>
+          </div>
+          <div class="pool-stat">
+            Solo <code>+1 Random Mod</code>: <strong>2 chaos</strong><br />
+            <code>Additional Rerolls</code>: <strong>1–4 div</strong> · <code>+ Omens</code>: <strong>4–11 div</strong>
+          </div>
+          <p>
+            Ritual money lives on <code>of Prayers</code> (<code>Additional Rerolls</code>). A single reroll starts at 1 div, plural <code>2–3 Additional Rerolls</code> jump to 2–4 div, and pairing rerolls with <code>of Omens</code> reaches 4–11 div. Secondary Omen pairings with <code>Reduced Deferral Cost</code> (<code>of Devotion</code>) or Tribute mods still sell at 10–15 chaos.
+          </p>
+        </div>
+
+        <div class="pool-card trap">
+          <div class="pool-card-top">
+            <h3>Overseer</h3>
+            <span class="pill pill-danger">1–5c Solo Trap</span>
+          </div>
+          <div class="pool-stat">
+            Solo <code>+1 Random Mod</code>: <strong>1–5 chaos</strong><br />
+            <code>18–20% Boss Item Qty + +1 Mod</code>: <strong>14c–1.16 div</strong>
+          </div>
+          <p>
+            Boss rushers anchor on <code>18–20% Boss Item Quantity</code> (<code>of Hoards</code>). Pull <code>+1 Random Mod</code> on Overseer only when <code>18–20% Boss Qty</code> is already there, or keep <code>18–20% Boss Qty + 50–60% Boss Item Rarity</code> (~0.8 div on 10-use bases). Dual Waystone Quantity (<code>of Pathways</code> + <code>of the Cartographer</code>) is the other high-demand boss-sustain lane.
+          </p>
+        </div>
+
+        <div class="pool-card trap">
+          <div class="pool-card-top">
+            <h3>Temple</h3>
+            <span class="pill pill-danger">2–3c Solo Trap</span>
+          </div>
+          <div class="pool-stat">
+            Solo <code>+1 Random Mod</code>: <strong>2–3 chaos</strong><br />
+            <code>9–10% Additional Crystal</code>: <strong>17–20c (~1 div)</strong>
+          </div>
+          <p>
+            Temple has one liquid solo mod: <code>9–10% Additional Crystal from Vaal Beacons</code>, holding ~1 div even on 1–7 use bases and climbing above 1 div when paired with <code>+1 Random Mod</code>. Never search <code>cryst</code> in your stash tab, since it collides with the Magic prefix <code>Crystallised</code> (Essence), and <code>9%.*yst</code> hits <code>39% Waystones</code>.
+          </p>
+        </div>
+      </div>
+
+      <h2>Expedition Owns the Ceiling; Breach Pays Only on Multi-Mod Stacks</h2>
+      <p>
+        Expedition has the sharpest floor-to-ceiling cliff of any tablet in Patch 1.0.1. Solo non-Remnant suffixes like <code>Runic Monsters</code>, <code>Expedition Rarity</code>, or <code>Explosive Radius</code> sit at 1–2 chaos on Rare bases, which tricks people into underestimating the pool. Once <code>Verisium Remnant</code> rolls, every decent companion mod multiplies the price:
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Pool</th>
+              <th>Mod Combination</th>
+              <th>Live Trade2 Price</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="pool-name">Expedition</td>
+              <td><code>Verisium Remnant</code> + <code>Runic Modifier</code> or <code>+1 Random Mod</code></td>
+              <td class="price-cell price-gold">26–27+ div</td>
+              <td>Top jackpot in 1.0.1; price check by exact uses before listing.</td>
+            </tr>
+            <tr>
+              <td class="pool-name">Expedition</td>
+              <td><code>+1 Random Mod</code> + <code>Monster Effectiveness</code> + <code>Rare Monsters</code></td>
+              <td class="price-cell price-gold">10–12+ div</td>
+              <td>Premier non-Remnant triple-synergy mapper tablet.</td>
+            </tr>
+            <tr>
+              <td class="pool-name">Expedition</td>
+              <td><code>Ice Boss (Olroth)</code> + <code>Unique Monsters +1 Rare Mod</code></td>
+              <td class="price-cell price-gold">10 div</td>
+              <td>Logbook and boss-rush chase pair; never reforge Olroth combos.</td>
+            </tr>
+            <tr>
+              <td class="pool-name">Expedition</td>
+              <td><code>Verisium Remnant</code> + <code>Eff</code> / <code>Rare Monsters</code> / <code>Exp Rarity</code></td>
+              <td class="price-cell price-teal">3–4.2 div</td>
+              <td>Fast-selling mapper tier; solo Remnant still floors at <code>~1+ div</code>.</td>
+            </tr>
+            <tr>
+              <td class="pool-name">Breach</td>
+              <td><code>+1 Mod</code> + <code>Effectiveness</code> + <code>Rare Monsters</code> + <code>of the Invasion</code></td>
+              <td class="price-cell price-gold">6+ div</td>
+              <td>4-mod Breach ceiling; 3-mod without Invasion sits at <code>70c (~3.8 div)</code>.</td>
+            </tr>
+            <tr>
+              <td class="pool-name">Breach</td>
+              <td><code>+1 Random Mod</code> + <code>Unique +1 Rare Mod</code> (<code>of Contest</code>)</td>
+              <td class="price-cell price-teal">30–40c (1.6–2.2 div)</td>
+              <td>Liquid 2-mod Breach keeper; skip <code>of the Form + of the Flesh</code> without <code>+1 Mod</code> (86 ex–5c).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        Expedition also pays 1–3 div on <code>+1 Random Mod</code> paired with <code>Runic Monsters</code> or <code>Unique +1 Rare Mod</code>, so keep both prefixes/suffixes screened on Magic bases before you alch past them. Breach behaves differently: standalone density mods (<code>of the Form</code>, <code>of the Flesh</code>) stall between 86 ex and 5 chaos without <code>+1 Random Mod</code>, so roll Breach aggressively for 3- and 4-mod synergy rather than pricing 2-mod density scraps.
+      </p>
+
+      <h2>Four Rolling and Trade2 Mechanics That Cost Players Currency</h2>
+      <p>
+        Knowing the mod tables gets you halfway there. Most losses during bulk rolling happen in the mechanics around the stash tab and Trade2 filters.
+      </p>
+
+      <div class="mech-grid">
+        <div class="mech-card teal">
+          <div class="mech-kicker">Currency Efficiency · Patch 1.0.1</div>
+          <h3>Use Orb of Alchemy Directly on Magic Duds</h3>
+          <p>
+            First unlock 4-mod Rare tablets on your Atlas tree (<code>Divine Power</code> + <code>Environment of the Exceptional</code>), otherwise tablets cap at 2-mod Magic. Once unlocked, hit Normal bases with <code>Orb of Transmutation</code> + <code>Orb of Augmentation</code>. Use <code>Regal Orb</code> + <code>Exalted Orb</code> only on Magic Keepers that already hold a live anchor. On every Magic Dud, apply an <code>Orb of Alchemy</code> directly: in PoE 2 1.0.1 it works on Magic items, wiping both dead mods and rolling 4 fresh Rare mods for ~2 ex.
+          </p>
+        </div>
+
+        <div class="mech-card danger">
+          <div class="mech-kicker">Corruption Rule · Vaal Temple</div>
+          <h3>Vaal Orbs Cannot Corrupt Tablets (Use Ancient Infuser)</h3>
+          <p>
+            Standard <code>Vaal Orb</code> cannot corrupt Precursor Tablets. To push a finished tablet past 10 uses (up to +10 uses, 20 max) or gamble for a 5th modifier, you need an <code>Ancient Infuser</code> from the Vaal Temple <em>Tablets Vault</em>. Because an <code>Ancient Infuser</code> can also reroll or destroy the tablet, run the math on base value before clicking it on a 10+ div Expedition or Irradiated hit.
+          </p>
+        </div>
+
+        <div class="mech-card">
+          <div class="mech-kicker">Recycling · Reforging vs Chaos</div>
+          <h3>3-to-1 Dead Rares; Save Chaos and Divine Orbs</h3>
+          <p>
+            Feed dead Stage 3 Rares (same tablet type and rarity) 3-to-1 at the Reforging Bench instead of chaosing bricked 4-mod junk. Reserve <code>Chaos Orb</code> (removes 1 random mod, adds 1) for high-floor single-anchor Rares like a bare Ritual <code>Additional Rerolls</code> base, and reserve <code>Divine Orb</code> for rolling Ritual <code>1 → 2–3</code> reroll tiers.
+          </p>
+        </div>
+
+        <div class="mech-card teal">
+          <div class="mech-kicker">Trade2 Filtering · Uses Remaining</div>
+          <h3>Dodge 1-Use Bait and Thrift 6–9 Use Bases</h3>
+          <p>
+            Fresh tablets drop at 10 uses, and Trade2 search pages routinely mix depleted 1-use remnants right next to full 10-use drops at identical prices. Always set a <code>Uses Remaining</code> floor before whispering sellers. If you are buying tablets to run in your own maps rather than resell, filtering <code>6–9 uses</code> consistently buys the same mods at a heavy discount.
+          </p>
+        </div>
+      </div>
+
+      <div class="note-box">
+        Keep Normal, Magic, and Rare tablets of one pool in the same quad tab by prefixing every stash regex with <code>"y: m"</code> (matches <code>Rarity: Magic</code>) or <code>"y: r"</code> (matches <code>Rarity: Rare</code>). That keeps your <code>Orb of Alchemy</code> pass from ever highlighting a finished Rare jackpot and stops your 3-to-1 trash pass from grabbing unrolled Magic bases.
+      </div>
+
+      <h2>Stop Reading Tooltips: Grab the Verified Stash Regexes</h2>
+      <p>
+        Screening 100 tablets by eye takes twenty minutes and still misses plural Ritual rerolls or 9–10% Temple Crystal rolls. We compiled all 56 mixed-tab regexes (strictly <code>≤50</code> characters and verified at zero false positives against all 86 live <code>poe2.re</code> 1.0.1.2.3 tablet modifiers) so you can run Stage 0 through Stage 3 in under two minutes per tab.
+      </p>
+
+      <div class="cta-grid">
+        <a class="cta-card primary" href="/crafting/tablet-rolling/">
+          <div>
+            <div class="cta-kicker">All 8 Tablet Types · 56 Verified Regexes</div>
+            <div class="cta-title">PoE 2 1.0.1 Tablet Rolling &amp; Stash Regex Playbook</div>
+            <p class="cta-desc">
+              One-click copy for Stage 1A Magic Keepers, Stage 1B Magic Duds (Alchemy), Stage 2 ≥1 div Jackpots, and Stage 3 Safe Rare Trash across Expedition, Abyss, Breach, Delirium, Ritual, Irradiated, Overseer, and Temple.
+            </p>
+          </div>
+          <span class="cta-action">Open Tablet Rolling Playbook →</span>
+        </a>
+
+        <a class="cta-card" href="/regex/">
+          <div>
+            <div class="cta-kicker">Custom Filter Builder · Local In-Browser</div>
+            <div class="cta-title">PoE 2 Regex Studio</div>
+            <p class="cta-desc">
+              Adjust value cutoffs for your own budget or build verified ≤50-char stash and vendor regexes for Waystones, Precursor Tablets, and Sanctum Relics without hitting false positives.
+            </p>
+          </div>
+          <span class="cta-action">Launch Regex Studio →</span>
+        </a>
+      </div>
+    </article>
+  </main>
+
+  <footer>
+    <span>exile-mcp · Path of Exile 2 (1.0.1 Conquerors of Wraeclast)</span>
+    <nav aria-label="Footer navigation">
+      <a href="/">Home</a>
+      <a href="/crafting/tablet-rolling/">Tablet Rolling</a>
+      <a href="/crafting/precursor-tablets/">Tablet Pricer</a>
+      <a href="/regex/">Regex Studio</a>
+    </nav>
+  </footer>
+</body>
+</html>

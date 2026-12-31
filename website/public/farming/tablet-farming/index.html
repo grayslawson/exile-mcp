@@ -730,6 +730,73 @@
       .topbar .nav-links { display: flex !important; width: 100%; border-left: none; padding-left: 0; padding-top: 0.28rem; border-top: 1px solid rgba(214, 173, 96, 0.16); gap: 0.15rem 0.62rem; font-size: 0.74rem; }
     }
   </style>
+  <style id="emcp-tldr-style">
+    .emcp-tldr {
+      margin: 1.35rem 0 0;
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.10), rgba(14, 15, 23, 0.96) 52%, rgba(90, 210, 197, 0.06));
+      border: 1px solid rgba(214, 173, 96, 0.36);
+      border-left: 3px solid #d6ad60;
+      border-radius: 10px;
+      padding: 0.9rem 1.1rem;
+    }
+    .emcp-tldr-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.38rem;
+    }
+    .emcp-tldr-tag {
+      font-family: var(--font-mono, "JetBrains Mono", monospace);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #f2cf84;
+    }
+    .emcp-tldr-src {
+      font-family: var(--font-mono, "JetBrains Mono", monospace);
+      font-size: 0.66rem;
+      color: #9f9ab2;
+    }
+    .emcp-tldr p {
+      margin: 0 0 0.7rem;
+      font-size: 0.89rem;
+      line-height: 1.5;
+      color: #f3ecdd;
+      max-width: 96ch;
+    }
+    .emcp-tldr-facts {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.5rem;
+      padding-top: 0.62rem;
+      border-top: 1px solid rgba(214, 173, 96, 0.2);
+    }
+    .emcp-tldr-fact {
+      display: flex;
+      flex-direction: column;
+      gap: 0.08rem;
+      min-width: 0;
+    }
+    .emcp-tldr-fact span {
+      font-family: var(--font-mono, "JetBrains Mono", monospace);
+      font-size: 0.63rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: #9f9ab2;
+    }
+    .emcp-tldr-fact strong {
+      font-family: var(--font-mono, "JetBrains Mono", monospace);
+      font-size: 0.8rem;
+      color: #f2cf84;
+      font-weight: 600;
+    }
+    @media (max-width: 720px) {
+      .emcp-tldr-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
 </head>
 <body data-pagefind-body>
   <!-- Topbar -->
@@ -798,6 +865,22 @@
   </div>
 
   <main class="container">
+    <aside class="emcp-tldr" aria-label="Quick Answer TL;DR">
+      <div class="emcp-tldr-head">
+        <span class="emcp-tldr-tag">Quick Answer · TL;DR</span>
+        <span class="emcp-tldr-src">PoE 2 Patch 1.0.1 · exilemcp.com</span>
+      </div>
+      <p>
+        To farm and sustain Precursor Tablets in Path of Exile 2 (Patch 1.0.1), slot <strong>3× Irradiated Tablets</strong> on Mountain maps with 6-mod Tier 15–16 waystones so you avoid the same-league drop penalty while adding +1 monster level and random extra mechanics. Bulk-roll mixed tabs at <strong>1–4 ex</strong> per 4-mod tablet, pull jackpots with verified 0-FP stash regexes, and price strictly by modifiers plus uses remaining.
+      </p>
+      <div class="emcp-tldr-facts">
+        <div class="emcp-tldr-fact"><span>Core Setup</span><strong>3 × Irradiated</strong></div>
+        <div class="emcp-tldr-fact"><span>4-Mod Roll Cost</span><strong>1–4 ex / tablet</strong></div>
+        <div class="emcp-tldr-fact"><span>Ritual Reroll Floor</span><strong>2–3 div (3–8 w/ Omens)</strong></div>
+        <div class="emcp-tldr-fact"><span>Ocean Benchmark</span><strong>56.5–67.5 div/hr</strong></div>
+      </div>
+    </aside>
+
     <!-- Section 1: Interactive EV Calculator -->
     <section id="calculator">
       <div class="sec-head">

@@ -40,26 +40,29 @@ const SECTION_LABELS = {
 };
 
 const EXPLICIT_TITLES = {
-  '/war/': 'Live Conquerors War Map — PoE 2 Castles | exile-mcp',
-  '/spectres/': 'PoE 2 Bind Spectre Database (642 Spectres) | exile-mcp',
-  '/craft/': 'PoE 2 Mid-Craft EV Coach & ilvl Check | exile-mcp',
-  '/filter/': 'PoE 2 Loot Filter Fixer (1.0.1 Errors) | exile-mcp',
-  '/regex/': 'PoE 2 Regex Studio — Waystone & Tablet | exile-mcp',
-  '/anoint/': 'PoE 2 Anoint Recipe Finder (959 Notables) | exile-mcp',
-  '/armour/': 'PoE 2 Armour DR Calculator (10x Hit Math) | exile-mcp',
+  '/': 'PoE 2 1.0.1 Tools, Live War Map & Regex | exile-mcp',
+  '/war/': 'PoE 2 Live War Map & Castle Tracker (1.0.1) | exile-mcp',
+  '/spectres/': 'PoE 2 1.0.1 Bind Spectre List (642 Spectres) | exile-mcp',
+  '/craft/': 'PoE 2 1.0.1 Crafting EV Coach & ilvl Check | exile-mcp',
+  '/filter/': 'Fix PoE 2 1.0.1 Filter Errors (Loot Healer) | exile-mcp',
+  '/regex/': 'PoE 2 1.0.1 Waystone & Tablet Regex Builder | exile-mcp',
+  '/anoint/': 'PoE 2 1.0.1 Amulet Anoint List (959 Notables) | exile-mcp',
+  '/armour/': 'PoE 2 Armour Formula & DR Calculator (1.0.1) | exile-mcp',
   '/check/': 'PoE 2 1.0.1 Item Legality Checker | exile-mcp',
-  '/spirit/': 'PoE 2 Spirit & Rune Solver (0/1 DP) | exile-mcp',
+  '/spirit/': 'PoE 2 1.0.1 Spirit & Rune Solver (0/1 DP) | exile-mcp',
   '/bench/': 'PoE 2 1.0.1 Benchmarks & Live H2H | exile-mcp',
   '/blog/conquerors-of-wraeclast-1-0-1-guide':
-    'Conquerors of Wraeclast 1.0.1 Guide | PoE 2',
+    'PoE 2 1.0.1 Immortal Army, Best Troops & Conquerors',
   '/blog/forgemarks-bloodvials-1-0-1-cheat-sheet':
-    'Forgemarks & Bloodvials 1.0.1 Cheat Sheet | PoE 2',
+    'PoE 2 1.0.1 Forgemark List, Mods & 4 Bloodvials',
   '/blog/deterministic-poe2-mcp':
     'Deterministic PoE 2 MCP Server & Exact MDPs | exile-mcp',
   '/docs/desktop-installer/':
     'PoE 2 Desktop Installer (GeForce NOW) — exile-mcp',
   '/docs/mcp-clients/':
     'MCP Client Setup (Claude, Cursor, Codex) — exile-mcp',
+  '/docs/overlay-and-gfn/':
+    'PoE 2 GeForce NOW (GFN) Overlay Setup | exile-mcp',
   '/docs/players/':
     'PoE 2 Player Quickstart & Install Guide — exile-mcp',
   '/docs/pob2-setup/':
@@ -67,66 +70,142 @@ const EXPLICIT_TITLES = {
   '/docs/acknowledgements/':
     'Open-Source Acknowledgements & Credits — exile-mcp',
   '/crafting/tablet-rolling/':
-    'PoE 2 1.0.1 Tablet Rolling & Stash Regex Playbook | exile-mcp',
-  '/anoint/emotion/':
-    'PoE 2 1.0.1 Liquid Emotion Anoint Hubs | exile-mcp',
+    'PoE 2 1.0.1 Tablet Rolling Regex (55, 0-FP) | exile-mcp',
+  '/crafting/precursor-tablets/':
+    'PoE 2 1.0.1 Precursor Tablet Crafting & 0-FP Regex',
+  '/crafting/boots-body-armour/':
+    'PoE 2 1.0.1 35% MS Boots & ES/EV Chest Craft Guide',
+  '/crafting/bows-crossbows-quivers/':
+    'PoE 2 1.0.1 Bow, Crossbow & +1 Quiver Craft Guide',
+  '/crafting/minion-sceptres-helms/':
+    'PoE 2 1.0.1 Minion Sceptre & +2 Helm Craft Guide',
   '/crafting/mod-pools/':
     'PoE 2 1.0.1 Crafting Mod Pools (29 Slots) | exile-mcp',
+  '/crafting/mod-pools/amulets/':
+    'PoE 2 Amulet Mods List: T1 ilvl & Weights (1.0.1)',
+  '/crafting/mod-pools/boots-dex/':
+    'PoE 2 Boots (DEX) Mods, T1 ilvl & Weights (1.0.1)',
+  '/farming/juiced-breach/':
+    'PoE 2 1.0.1 Breach Farm: Atlas Tree & Tablet Guide',
+  '/farming/juiced-expedition/':
+    'How to Juice Grand Expedition | PoE 2 1.0.1 Guide',
+  '/farming/delirium-farming/':
+    'PoE 2 1.0.1 Delirium Guide: Atlas Tree & Mirrors',
+  '/farming/juiced-tablets/':
+    'PoE 2 1.0.1 Juiced Precursor Tablet Farming Guide',
+  '/farming/tablet-farming/':
+    'PoE 2 1.0.1 Precursor Tablet Farming & Sustain Guide',
+  '/farming/expedition-tablet-farming/':
+    'PoE 2 1.0.1 Expedition Tablet Farming & 0-FP Regex',
+  '/farming/nuke-zone-expedition/':
+    'PoE 2 1.0.1 Nuke Zone Expedition Guide (100% More)',
+  '/farming/splinter-farming/':
+    'PoE 2 1.0.1 Simulacrum Splinters: Unlock & EV Guide',
+  '/farming/sekhemas-farming/':
+    'PoE 2 1.0.1 Trial of the Sekhemas: Relics & Regex',
+  '/farming/abyss-farming/':
+    'PoE 2 1.0.1 Abyss Farming Guide & 75-pt Atlas Tree',
+  '/farming/ritual-farming/':
+    'PoE 2 1.0.1 Ritual Farming Guide & Omen Deferrals',
+  '/farming/vaal-temple-atziri/':
+    'PoE 2 1.0.1 Vaal Temple & Atziri Boss Rush Guide',
+  '/builds/eviscerate-duelist/':
+    'PoE 2 1.0.1 Eviscerate Duelist Build (<5 div Start)',
+  '/builds/acolyte-of-decay-chayula/':
+    'PoE 2 1.0.1 Chayula Decay Build (<6 div Start)',
+  '/builds/permafrost-bolt-witchhunter/':
+    'PoE 2 1.0.1 Permafrost Bolt Witchhunter Build',
+  '/anoint/emotion/':
+    'PoE 2 1.0.1 Liquid Emotion Anoint Hubs | exile-mcp',
   '/spectres/spirit/':
     'PoE 2 1.0.1 Bind Spectre Spirit Brackets | exile-mcp',
 };
 
 const EXPLICIT_DESCRIPTIONS = {
+  '/':
+    '10 free PoE 2 (1.0.1) browser tools: Live War Map, Waystone & Tablet Regex, Loot Filter Fixer, Anoints (959), Spectres (642), Crafting EV & MCP server.',
   '/war/':
-    'Real-time PoE 2 Conquerors of Wraeclast war map: live Maraketh, Ezomyte & Karui castles, frontlines, commanders, and captures across all 4 leagues.',
+    'Live PoE 2 Conquerors of Wraeclast war map & castle tracker: real-time Maraketh, Ezomyte & Karui castles, frontlines & captures across all 4 leagues.',
   '/spectres/':
-    'Browse all 642 PoE 2 (1.0.1) Bind Spectre monsters with exact Spirit costs (16–127), damage types, skills, and an instant Spirit Pool calculator.',
+    'Search all 642 PoE 2 (1.0.1) Bind Spectre monsters sorted by Spirit cost (16–127), skills & damage types, plus an instant Spirit Pool calculator.',
   '/craft/':
-    'Paste PoE 2 Ctrl+C items for ilvl dilution checks, Fracturing Orb 4-mod legality, Omen of Whittling traps, and craft-vs-bailout EV math.',
+    'Paste PoE 2 (1.0.1) Ctrl+C items for instant ilvl dilution checks, Fracturing Orb 4-mod legality, Omen of Whittling traps & craft-vs-bailout EV math.',
   '/crafting/tablet-rolling/':
-    'Complete PoE 2 (1.0.1) mixed-tab Precursor Tablet rolling playbook with 55 live-priced, poe2.re-verified ≤50-char 0-FP stash regexes across all 8 tablet types.',
+    'Roll mixed Precursor Tablet tabs faster with 55 live-priced, poe2.re-verified ≤50-char 0-FP tablet rolling regexes across all 8 PoE 2 (1.0.1) types.',
+  '/crafting/precursor-tablets/':
+    'Craft, price & regex-filter all 8 PoE 2 (1.0.1) Precursor Tablet types: 2P/2S mod rules, bulk rolling, synergy estimator & custom combo regex builder.',
+  '/crafting/boots-body-armour/':
+    'Craft 35% MS 2-socket boots & ES/EV body armour in PoE 2 (1.0.1): Omen vs Essence of Horror math, ilvl 65 vs 82+ mod tables & copyable stash regexes.',
+  '/crafting/bows-crossbows-quivers/':
+    'Craft endgame PoE 2 (1.0.1) bows, crossbows & +1 projectile quivers: EV breakpoint calc, Essence of Hysteria routes, decision tree & stash regexes.',
+  '/crafting/minion-sceptres-helms/':
+    'Craft PoE 2 (1.0.1) minion sceptres, +2 minion helmets & high-ES foci: ilvl 65 vs 82+ breakpoints, Spirit planner, step order & copyable regexes.',
+  '/crafting/mod-pools/amulets/':
+    'Complete PoE 2 (1.0.1) amulet mods table: all 23 prefix & 42 suffix groups, T1 ilvl unlocks (max ilvl 82), exact weights & crafting sweetspots.',
+  '/crafting/mod-pools/boots-dex/':
+    'Complete PoE 2 (1.0.1) DEX boots mods table: 9 prefix & 32 suffix groups, T1 ilvl unlocks (max ilvl 82), exact mod weights & Bloodvial slot context.',
   '/docs/acknowledgements/':
     'Open-source PoE 2 community projects, game-data sources (PoB2, RePoE, NeverSink, poe2.re, poe2scout), and lightweight JS libraries powering exile-mcp.',
+  '/docs/overlay-and-gfn/':
+    'Run a passive, ToS-safe PoE 2 overlay on desktop or GeForce NOW via Steam Overlay browser: Client.txt log tailing, GFN-safe filters & setup steps.',
   '/filter/':
-    'Fix PoE 2 1.0.1 "Failed to load Item Filter" errors fast: rename Distilled to Liquid emotions, strip removed Expert bases, and clamp alert sound IDs.',
+    'Fix PoE 2 1.0.1 "Failed to load Item Filter" errors in seconds: rename Distilled to Liquid emotions, strip Expert bases & clamp sound IDs 1–16.',
   '/regex/':
-    'Zero-backend PoE 2 (1.0.1) regex compiler and item sandbox tester for Waystones, Vendors, Tablets, Relics, and Stash with 0-FP collision checks.',
+    'Compile 0-FP PoE 2 (1.0.1) waystone regex, tablet rolling regex, relic & vendor strings under 50/250 chars. Test pasted items offline with instant checks.',
   '/anoint/':
-    'Search all 959 PoE 2 (1.0.1) notable anoint recipes by name, stat, or Liquid Emotion, ranked by cheapest exalted orb and divine orb cost.',
+    'Search all 959 PoE 2 (1.0.1) amulet anoint recipes by notable, stat, or Liquid Emotion, ranked by cheapest exalted orb and divine orb cost.',
   '/armour/':
-    'Interactive PoE 2 (1.0.1) Armour DR calculator using A / (A + 10·Hit) with 90% cap, Pinnacle slam survival verdicts, and live mitigation curves.',
+    'Exact PoE 2 (1.0.1) armour formula A / (A + 10·Hit) with 90% DR cap, live mitigation curves & Pinnacle slam survival verdicts for every hit size.',
+  '/spirit/':
+    'Exact 0/1 knapsack DP solver for PoE 2 (1.0.1) Spirit reservations plus live-catalog Rune & Soul Core socket optimization for resist & attribute gaps.',
   '/check/':
     'Verify whether any PoE 2 (1.0.1) crafting currency, omen, essence, or bench is LIVE or REMOVED, with official GGG patch-note citations.',
   '/bench/':
     'Verified PoE 2 1.0.1 benchmarks for exile-mcp: 113/113 Universal, 65/65 Player, 20/20 anonymized live H2H, tradeoffs, and 30/30 honesty evals.',
   '/blog/conquerors-of-wraeclast-1-0-1-guide':
-    'PoE 2 (1.0.1) Conquerors of Wraeclast guide: progression, Gold vs Supplies, enemy de-scaling, power calc, troop table, Castle Hopping & Forgemarks.',
+    'How the PoE 2 (1.0.1) Immortal Army de-scaling trick works: best troops table, enemy power calculator, Gold vs Supplies, Castle Hopping & Forgemarks.',
   '/blog/forgemarks-bloodvials-1-0-1-cheat-sheet':
-    'PoE 2 (1.0.1) Forgemarks & Bloodvials cheat sheet: all 13 Forgemarks, 1.0.0c Sanguar renames, 4 Bloodvials, stacking rules & slot picker.',
+    'Complete PoE 2 (1.0.1) Forgemark & Bloodvial cheat sheet: all 13 Forgemarks (1.0.0c names), 4 suffix Bloodvials, stacking rules & blocking traps.',
   '/blog/deterministic-poe2-mcp':
     'Engineering deep dive into exile-mcp: why LLMs brick PoE 2 crafts, Bellman SSP MDPs, pure-JS Node 24+ design, LuaJIT PoB2 & refusal-gated evals.',
   '/crafting/profit-crafting-scan/':
     'Live-catalog audited PoE 2 (1.0.1) profit crafting playbook covering currencies, omens, essences, alloys, forgemarks, and EV scans.',
   '/farming/delirium-farming/':
-    'Complete PoE 2 (1.0.1) Delirium and Liquid Emotion farming guide: Atlas fog clusters, Simulacrum Splinters, Grand Mirrors, and EV tables.',
+    'Complete PoE 2 (1.0.1) Delirium guide: Atlas tree fog clusters, Mirror vs Grand Mirror, 3-emotion upgrade calculator, Simulacrum Splinters & EV math.',
   '/farming/juiced-breach/':
-    'High-yield PoE 2 (1.0.1) Breach farming guide featuring Faridun City rare stacking, Lavish Wombgifts, Atlas setups, and tablet rolls.',
+    'High-yield PoE 2 (1.0.1) Breach farm guide: Faridun City rare stacking, best Genesis & Atlas trees, Lavish Wombgift strategies, tablets & ROI calc.',
   '/farming/juiced-expedition/':
-    'PoE 2 (1.0.1) Grand Expedition farming manual: Verisium Remnants, Expedition Precursor Tablets, Uncharted Waters Rumours, and Flux jackpots.',
+    'Learn how to juice Grand Expedition in PoE 2 (1.0.1): Verisium Remnant chains, best tablet affixes, Uncharted Waters Rumours, ROI calc & Flux drops.',
+  '/farming/tablet-farming/':
+    'Farm, roll & sustain Precursor Tablets in PoE 2 (1.0.1): EV calculator, mod tier matrix, 75-pt Atlas tree, 0-FP stash regexes & Trade2 quick-buys.',
   '/farming/expedition-tablet-farming/':
-    'PoE 2 (1.0.1) Expedition Tablet guide: 3x Irradiated setup, Mountain Mastery, Jado Partial Translations, 4-step flip loop & 0-FP regexes.',
+    'Run the PoE 2 (1.0.1) 3x Irradiated Expedition Tablet loop: Mountain Mastery, Jado Partial Translations, 4-step flip playbook & 0-FP rolling regexes.',
   '/farming/city-expedition/':
     'PoE 2 (1.0.1) City Expedition manual: Vaal and Ezomyte Cities, Grand Mirror Delirium fog, Hilda 3+1 vs Doryani, and Surpassing remnant tablets.',
   '/farming/nuke-zone-expedition/':
-    'PoE 2 (1.0.1) Nuke Zone Expedition manual: 100% more Effectiveness, Cleansed Nexus synergy, 3-tablet setup, Jado vs Doryani & x2 ROI calc.',
+    'Stack 100% more Effectiveness in PoE 2 (1.0.1) Nuke Zone Expeditions: Cleansed Nexus synergy, 3-tablet setups, Jado vs Doryani & 2x ROI calculator.',
   '/farming/nuke-zone-abyss/':
     'PoE 2 (1.0.1) Nuke Zone Abyss manual: Doryani 8-mod Corrupted scaling, Ulaman + Agitation, Transcendental Incitement warning & roll evaluator.',
+  '/farming/abyss-farming/':
+    'High-profit PoE 2 (1.0.1) Abyss farming guide: interactive div/hr calculator, 75-pt Core + Abyss Boss Atlas tree, 3-tablet setups & stash regexes.',
+  '/farming/ritual-farming/':
+    'PoE 2 (1.0.1) Ritual farm guide: Tribute & profit/hr calculator, Altar Deferral matrix, live 1.0 Ritual Omens, 75-pt Atlas tree & tablet roll targets.',
+  '/farming/sekhemas-farming/':
+    '4-floor PoE 2 (1.0.1) Trial of the Sekhemas guide: Relic Quantity breakpoint & risk-EV calc, boon/affliction tiers, unique relics & 0-FP stash regex.',
+  '/farming/vaal-temple-atziri/':
+    'Run PoE 2 (1.0.1) Vaal Temple & Atziri boss rushes: Straight Sausage grid visualizer, per-cycle EV calc, 8-pt Atlas tree, Lineage drops & regex cards.',
   '/farming/sanguar-hunting-grounds/':
     'PoE 2 (1.0.1) Sanguar Hunting Grounds manual: Bloodbound Feeder, Bat Idol target farming, Strongbox setups, Sanguar Essences & ROI calculator.',
   '/farming/corrupted-nexus-cleansed/':
     'PoE 2 (1.0.1) Corrupted Nexus & Cleansed Atlas guide: 4-mod Rare gate, Source of Corruption bosses, Doryani T6/T11/T14 & Fracturing Orbs.',
   '/crafting/runeforged-crafting-runes/':
     'PoE 2 (1.0.1) Runeforged & Crafting Runes manual: all 15 live-catalog runes, exact weights, ilvl sweetspots, Aldur math & lock warnings.',
+  '/builds/eviscerate-duelist/':
+    'PoE 2 (1.0.1) Eviscerate Duelist (Master at Arms) build guide: Crit Sandblast 3-weapon-set tech, <5 div starter tier, Spirit calc & legal supports.',
+  '/builds/acolyte-of-decay-chayula/':
+    'PoE 2 (1.0.1) Acolyte of Chayula Decay Monk guide: Whirling Blades + Dreamer\'s Wrath scaling, <6 div starter, Spirit calc, passives & legal supports.',
+  '/builds/permafrost-bolt-witchhunter/':
+    'PoE 2 (1.0.1) Permafrost Bolt Witchhunter crossbow guide: freeze/shatter budget tiers, 6-charm loadout, Spirit 0/1 calc, passives & 0-FP map regexes.',
   '/builds/radiance-shaman/':
     'PoE 2 (1.0.1) Radiance Shaman build manual: Wisdom of the Maji Bonded runes, Radiant Grief Light Radius scaling, Spirit solver & 0-FP regex.',
   '/builds/doom-toads-bloodmage/':
@@ -134,9 +213,9 @@ const EXPLICIT_DESCRIPTIONS = {
   '/builds/poisonburst-pathfinder/':
     'PoE 2 (1.0.1) Poisonburst & Gas Arrow Pathfinder guide: Toxic Residue support, Herald of Plague spread, Quiver +1 cap & 0-FP waystone regex.',
   '/farming/juiced-tablets/':
-    'PoE 2 (1.0.1) Precursor Tablet farming playbook: drop scaling, Rare and Unique tablet flips, 4-tablet map juicing, and trade links.',
+    'Scale Precursor Tablet drops in PoE 2 (1.0.1): Tablet Printer vs 4-slot juicer, all 8 unique tablets, chase mod pools, ROI calculator & trade links.',
   '/farming/splinter-farming/':
-    'PoE 2 (1.0.1) Simulacrum Splinter farming guide with unlock prerequisites, Atlas boss scaling, Run-vs-Sell EV math, and Liquid Emotion tips.',
+    'Unlock & farm Simulacrum Splinters (300/run) in PoE 2 (1.0.1): Atlas boss notables, Delirium tablet configs, Run-vs-Sell EV calc & pack-size matrix.',
 };
 
 const FILTER_FAQ_SCHEMA = {

@@ -7271,7 +7271,7 @@ var RE2JS = class RE2JS2 {
 };
 
 // exile-pools-stub:pools-stub
-var EMPTY_PACK = { classes: {} };
+var EMPTY_PACK = { patch: "1.0", classes: {}, baseClassByName: {} };
 function loadBundledModPools() {
   return EMPTY_PACK;
 }

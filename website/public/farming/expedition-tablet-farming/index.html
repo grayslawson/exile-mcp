@@ -618,6 +618,73 @@
       .topbar .nav-links { display: flex !important; width: 100%; border-left: none; padding-left: 0; padding-top: 0.28rem; border-top: 1px solid rgba(214, 173, 96, 0.16); gap: 0.15rem 0.62rem; font-size: 0.74rem; }
     }
   </style>
+  <style id="emcp-tldr-style">
+    .emcp-tldr {
+      margin: 1.35rem 0 0;
+      background: linear-gradient(135deg, rgba(216, 174, 94, 0.11), rgba(14, 21, 32, 0.96) 52%, rgba(80, 211, 160, 0.06));
+      border: 1px solid rgba(216, 174, 94, 0.36);
+      border-left: 3px solid #d8ae5e;
+      border-radius: 10px;
+      padding: 0.9rem 1.1rem;
+    }
+    .emcp-tldr-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.38rem;
+    }
+    .emcp-tldr-tag {
+      font-family: var(--font-mono, "JetBrains Mono", monospace);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #f4d084;
+    }
+    .emcp-tldr-src {
+      font-family: var(--font-mono, "JetBrains Mono", monospace);
+      font-size: 0.66rem;
+      color: #97a8ba;
+    }
+    .emcp-tldr p {
+      margin: 0 0 0.7rem;
+      font-size: 0.89rem;
+      line-height: 1.5;
+      color: #f0e9db;
+      max-width: 96ch;
+    }
+    .emcp-tldr-facts {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.5rem;
+      padding-top: 0.62rem;
+      border-top: 1px solid rgba(216, 174, 94, 0.2);
+    }
+    .emcp-tldr-fact {
+      display: flex;
+      flex-direction: column;
+      gap: 0.08rem;
+      min-width: 0;
+    }
+    .emcp-tldr-fact span {
+      font-family: var(--font-mono, "JetBrains Mono", monospace);
+      font-size: 0.63rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: #97a8ba;
+    }
+    .emcp-tldr-fact strong {
+      font-family: var(--font-mono, "JetBrains Mono", monospace);
+      font-size: 0.8rem;
+      color: #f4d084;
+      font-weight: 600;
+    }
+    @media (max-width: 720px) {
+      .emcp-tldr-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
 </head>
 <body data-pagefind-body>
   <header class="topbar">
@@ -644,6 +711,22 @@
   </header>
 
   <main class="wrap">
+    <aside class="emcp-tldr" aria-label="Quick Answer TL;DR">
+      <div class="emcp-tldr-head">
+        <span class="emcp-tldr-tag">Quick Answer · TL;DR</span>
+        <span class="emcp-tldr-src">PoE 2 Patch 1.0.1 · exilemcp.com</span>
+      </div>
+      <p>
+        Never slot Expedition Tablets to farm Expedition Tablets in Path of Exile 2 (Patch 1.0.1) — run <strong>3× Irradiated Tablets</strong> with <code>Quantity of Waystones</code> and <code>Monster Effectiveness</code> instead to dodge the same-league drop penalty. Pair <strong>Mountain Mastery: Tablets</strong> with <strong>Cultivate the Sea (Mountain)</strong> in the Ocean/Island quadrant plus Jado’s <code>Partial Translations</code> (0–40% tablet effect) before bulk-rolling drops.
+      </p>
+      <div class="emcp-tldr-facts">
+        <div class="emcp-tldr-fact"><span>Slot Rule</span><strong>3 × Irradiated</strong></div>
+        <div class="emcp-tldr-fact"><span>Ocean Biome Bonus</span><strong>+60% Tablet Qty</strong></div>
+        <div class="emcp-tldr-fact"><span>Waystone Target</span><strong>100%+ / 29–30%+ Eff</strong></div>
+        <div class="emcp-tldr-fact"><span>Atlas + Master</span><strong>75 pts + Jado</strong></div>
+      </div>
+    </aside>
+
     <!-- Hero -->
     <section class="hero">
       <div class="eyebrow-row">

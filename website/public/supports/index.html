@@ -1,0 +1,1796 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 1.0.1 Support Gem Lookup, Rename Checker &amp; Link Legality Auditor | exile-mcp</title>
+  <meta name="description" content="Instant Path of Exile 2 (1.0.1) support gem checker and multi-skill link legality auditor. Look up 53 removed gems, 1.0.1 renames (Arcane Tempo, Martial Tempo), Lineage 1-copy caps, per-skill duplicates, and auto-scaled granted skill traps.">
+  <meta name="theme-color" content="#08080e">
+  <link rel="canonical" href="https://exilemcp.com/supports/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/supports/">
+  <meta property="og:title" content="PoE 2 1.0.1 Support Gem Lookup &amp; Multi-Skill Link Legality Auditor | exile-mcp">
+  <meta property="og:description" content="Verify live, renamed, removed, and Lineage (1-copy cap) PoE 2 1.0.1 support gems and audit multi-skill links for duplicates, removed gems, and Jeweller's Orb traps.">
+  <meta property="og:image" content="https://exilemcp.com/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PoE 2 1.0.1 Support Gem Lookup &amp; Link Legality Auditor">
+  <meta name="twitter:description" content="Check 53 removed PoE 2 supports, 1.0.1 renames, Lineage 1-copy caps, and per-skill link legality in-browser with zero backend.">
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "PoE 2 1.0.1 Support Gem Lookup & Multi-Skill Link Legality Auditor",
+        "url": "https://exilemcp.com/supports/",
+        "dateModified": "2026-12-31",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Web",
+        "isAccessibleForFree": true,
+        "description": "Zero-backend Path of Exile 2 (1.0.1) support gem lookup and multi-skill link legality auditor. Checks 53 removed gems, 1.0.1 renames, Lineage Support 1-copy-per-character caps, per-skill uniqueness, and auto-scaled granted skill Jeweller's Orb traps.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "dateModified": "2026-12-31",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Can you use the same support gem on multiple skills in Path of Exile 2 (1.0.1)?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes for standard tiered support gems (Tiers 1–5). The old Early Access 1-copy-per-character restriction was removed in 0.3, so any class or ascendancy can reuse standard supports across different skills. You still cannot socket two copies of the same support or two tiers from the same family (such as Brutality I and Brutality II) inside the same skill, and each socketed Red, Green, or Blue support adds +5 Strength, Dexterity, or Intelligence to your attribute requirements. Lineage Supports remain limited to 1 copy per character."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What were Arcane Tempo and Martial Tempo renamed to in PoE 2 1.0?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Arcane Tempo was renamed to Rapid Casting (Rapid Casting I / II) and Martial Tempo was renamed to Rapid Attacks (Rapid Attacks I / II; Rapid Attacks III was removed). Other notable renames include Concentrated Effect to Concentrated Area, Primal Armament to Elemental Armament, Glaciation to Freeze, Ambush to Find Weakness, Elemental Armament III to Elemental Conflux, and Projectile Deceleration to Heavy Projectiles I/II."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What happened to Fire, Cold, and Lightning Penetration supports?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Individual Fire Penetration, Fire Penetration II, Cold Penetration, and Lightning Penetration supports were removed and replaced by unified Elemental Penetration support in PoE 2 1.0."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why can't I use Jeweller's Orbs on Mirage Deadeye, Bow Shot, or Elemental Storm?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Ascendancy-granted, item-granted, and default weapon-attack skills (such as Mirage Deadeye, Bow Shot, Crossbow Shot, Spear Stab, Quarterstaff Strike, Unarmed Strike, Shattering Spite, Life Remnants, and Elemental Storm) have support sockets that scale automatically with character level. Do not spend Lesser, Greater, or Perfect Jeweller's Orbs trying to link them."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --bg-obsidian: #08080e;
+      --bg-panel: #10111a;
+      --brass: #d6ad60;
+      --brass-bright: #f2c977;
+      --desecrated: #5ad2c5;
+      --danger: #ff7b7b;
+      --danger-rose: #e04f7f;
+      --safe: #5ee68e;
+      --magic: #8ab4f8;
+    }
+    body { background-color: var(--bg-obsidian); }
+    .tool-page { padding-block: 4.8rem 3.5rem; }
+    .tool-head { max-width: 58rem; margin-bottom: 1.5rem; }
+    .tool-sub { color: var(--parchment-dim); font-size: 1.01rem; margin: 0.85rem 0 0; }
+    .top-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; margin-bottom: 1.25rem; }
+    .tab-bar { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 0.38rem; padding: 0.32rem; border-radius: 999px; background: var(--bg-panel); border: 1px solid var(--gold-line); }
+    .tab-btn {
+      padding: 0.48rem 1.05rem; border-radius: 999px; border: 0; background: transparent;
+      color: var(--parchment-dim); font-size: 0.85rem; font-weight: 600; cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+    .tab-btn:hover { color: var(--parchment); }
+    .tab-btn.is-active { background: var(--gold-soft); color: var(--brass-bright); box-shadow: inset 0 0 0 1px var(--gold-line-strong); }
+    .tab-pane { display: none; }
+    .tab-pane.is-active { display: block; }
+    .toolbar-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+    .search-shell { padding: 1.2rem 1.35rem; margin-bottom: 1.2rem; }
+    .search-input {
+      width: 100%; padding: 0.92rem 1.12rem; border-radius: var(--radius-md);
+      border: 1px solid var(--gold-line-strong); background: #06070c;
+      color: var(--parchment); font-size: 1.04rem; font-family: var(--font-body);
+    }
+    .search-input:focus { outline: none; box-shadow: 0 0 0 3px rgba(214, 173, 96, 0.2); }
+    .quick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.85rem; }
+    .quick-label { font-family: var(--font-mono); font-size: 0.7rem; color: var(--stone-dim); margin-right: 0.2rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .chip {
+      padding: 0.34rem 0.72rem; border-radius: 999px; border: 1px solid var(--hairline-strong);
+      background: rgba(7, 7, 11, 0.62); color: var(--parchment-dim); font-size: 0.79rem; font-weight: 500;
+      cursor: pointer; transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .chip:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .chip.is-active { background: var(--gold-soft); border-color: var(--gold-line-strong); color: var(--brass-bright); font-weight: 600; }
+    .chip-count { font-family: var(--font-mono); font-size: 0.71rem; opacity: 0.78; margin-left: 0.22rem; }
+    .filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.7rem 1rem; margin-top: 0.95rem; padding-top: 0.85rem; border-top: 1px solid var(--hairline); }
+    .count-note { font-family: var(--font-mono); font-size: 0.75rem; color: var(--stone); }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 0.25rem;
+      font-family: var(--font-mono); font-size: 0.67rem; font-weight: 700; letter-spacing: 0.03em;
+      padding: 0.17rem 0.52rem; border-radius: 999px; border: 1px solid var(--hairline-strong);
+      color: var(--stone); white-space: nowrap; text-transform: uppercase;
+    }
+    .badge.live { color: var(--safe); border-color: rgba(94, 230, 142, 0.42); background: rgba(34, 197, 94, 0.11); }
+    .badge.renamed { color: var(--brass-bright); border-color: rgba(242, 201, 119, 0.48); background: rgba(214, 173, 96, 0.14); }
+    .badge.removed { color: var(--danger); border-color: rgba(248, 113, 113, 0.45); background: rgba(220, 53, 69, 0.14); }
+    .badge.lineage { color: var(--desecrated); border-color: rgba(90, 210, 197, 0.48); background: rgba(90, 210, 197, 0.11); }
+    .badge.tier { color: var(--parchment-dim); border-color: var(--hairline-strong); background: rgba(255, 248, 232, 0.04); text-transform: none; }
+    .badge.warn { color: var(--brass-bright); border-color: rgba(242, 201, 119, 0.45); background: rgba(214, 173, 96, 0.12); }
+    .badge.info { color: var(--magic); border-color: rgba(138, 180, 248, 0.36); background: rgba(138, 180, 248, 0.09); }
+
+    .verdict-card { margin-bottom: 1.2rem; }
+    .verdict-core { padding: 1.25rem 1.45rem; display: grid; gap: 0.6rem; }
+    .verdict-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
+    .verdict-title { font-family: var(--font-display); font-size: 1.4rem; font-weight: 700; color: var(--parchment); }
+    .verdict-answer { font-size: 0.96rem; color: var(--parchment-dim); margin: 0; line-height: 1.55; }
+    .verdict-alt {
+      padding: 0.72rem 0.92rem; border-radius: var(--radius-sm);
+      background: rgba(7, 7, 11, 0.65); border: 1px solid var(--gold-line);
+      font-size: 0.88rem; color: var(--parchment);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem;
+    }
+    .verdict-alt.is-danger { border-color: var(--poe-danger-line); }
+    .verdict-alt.is-lineage { border-color: var(--poe-desecrated-line); }
+
+    .results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(305px, 1fr)); gap: 0.8rem; }
+    .item-card {
+      padding: 1rem 1.1rem; border-radius: var(--radius-md); border: 1px solid var(--hairline);
+      background: var(--surface-core); display: grid; gap: 0.45rem; align-content: start;
+    }
+    .item-card.is-live { border-color: rgba(94, 230, 142, 0.22); }
+    .item-card.is-renamed { border-color: var(--gold-line-strong); background: linear-gradient(180deg, rgba(214, 173, 96, 0.08), var(--surface-core)); }
+    .item-card.is-removed { border-color: var(--poe-danger-line); background: linear-gradient(180deg, rgba(220, 53, 69, 0.09), var(--surface-core)); }
+    .item-card.is-lineage { border-color: var(--poe-desecrated-line); background: linear-gradient(180deg, rgba(90, 210, 197, 0.08), var(--surface-core)); }
+    .item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+    .item-name { font-weight: 700; font-size: 0.96rem; color: var(--parchment); line-height: 1.3; }
+    .item-reason { margin: 0; font-size: 0.83rem; color: var(--stone); line-height: 1.5; }
+    .item-alt { margin: 0; font-size: 0.81rem; color: var(--parchment-dim); }
+    .item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.42rem; font-family: var(--font-mono); font-size: 0.7rem; color: var(--stone-dim); margin-top: 0.15rem; }
+    .tag-pill { padding: 0.1rem 0.4rem; border-radius: 4px; background: rgba(255, 248, 232, 0.045); border: 1px solid var(--hairline); color: var(--stone); font-family: var(--font-mono); font-size: 0.66rem; }
+    .more-wrap { display: flex; justify-content: center; margin-top: 1.15rem; }
+
+    /* Tab 2: Auditor */
+    .panel { background: var(--bg-panel); border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); padding: 1.25rem; }
+    .panel-gold { border-color: var(--gold-line); }
+    .panel h2 { font-family: var(--font-display); font-size: 1.1rem; color: var(--brass-bright); margin: 0 0 0.6rem; }
+    .panel-desc { margin: 0 0 0.85rem; font-size: 0.85rem; color: var(--stone); line-height: 1.5; }
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); gap: 1.1rem; align-items: start; }
+    textarea.audit-box {
+      width: 100%; min-height: 255px; resize: vertical; padding: 0.88rem 0.95rem;
+      border-radius: var(--radius-sm); border: 1px solid var(--gold-line);
+      background: #06070c; color: var(--parchment); font-family: var(--font-mono); font-size: 0.81rem; line-height: 1.55;
+    }
+    textarea.audit-box:focus { outline: none; box-shadow: 0 0 0 3px rgba(214, 173, 96, 0.18); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.78rem; align-items: center; }
+    .primary-btn {
+      padding: 0.54rem 1.12rem; border-radius: 999px; border: 1px solid var(--brass);
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.25), rgba(242, 201, 119, 0.12));
+      color: var(--brass-bright); font-size: 0.82rem; font-weight: 700; cursor: pointer;
+    }
+    .primary-btn:hover { background: linear-gradient(135deg, rgba(214, 173, 96, 0.36), rgba(242, 201, 119, 0.22)); }
+    .small-btn {
+      padding: 0.44rem 0.88rem; border-radius: 999px; border: 1px solid var(--gold-line);
+      background: rgba(255, 248, 232, 0.04); color: var(--parchment); font-size: 0.8rem; font-weight: 600;
+      text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;
+    }
+    .small-btn:hover { border-color: var(--gold-line-strong); background: var(--gold-soft); color: var(--brass-bright); }
+    .fix-btn {
+      padding: 0.24rem 0.62rem; border-radius: 999px; border: 1px solid var(--gold-line-strong);
+      background: rgba(214, 173, 96, 0.14); color: var(--brass-bright); font-family: var(--font-mono);
+      font-size: 0.7rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .fix-btn:hover { background: rgba(214, 173, 96, 0.28); }
+    .fix-btn.is-teal { border-color: var(--poe-desecrated-line); background: rgba(90, 210, 197, 0.12); color: var(--desecrated); }
+
+    .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 0.5rem; margin-bottom: 0.85rem; }
+    .kpi { padding: 0.55rem 0.7rem; border-radius: var(--radius-sm); background: #070810; border: 1px solid var(--hairline); }
+    .kpi-label { font-family: var(--font-mono); font-size: 0.64rem; color: var(--stone-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-val { font-family: var(--font-mono); font-size: 1.05rem; font-weight: 700; color: var(--parchment); margin-top: 0.1rem; }
+    .kpi-val.is-bad { color: var(--danger); }
+    .kpi-val.is-warn { color: var(--brass-bright); }
+    .kpi-val.is-ok { color: var(--safe); }
+    .kpi-val.is-lineage { color: var(--desecrated); }
+
+    .callout {
+      padding: 0.7rem 0.88rem; border-radius: var(--radius-sm); font-size: 0.83rem; line-height: 1.5;
+      border: 1px solid var(--hairline); background: #070810; color: var(--parchment-dim); margin-bottom: 0.85rem;
+    }
+    .callout.safe { border-color: rgba(94, 230, 142, 0.4); background: rgba(34, 197, 94, 0.08); color: #d6f8ea; }
+    .callout.warn { border-color: rgba(214, 173, 96, 0.45); background: rgba(214, 173, 96, 0.08); color: #f7e4b9; }
+    .callout.danger { border-color: rgba(248, 113, 113, 0.48); background: rgba(220, 53, 69, 0.1); color: #ffd9d9; }
+
+    .lineage-tracker { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.85rem; padding: 0.55rem 0.72rem; border-radius: var(--radius-sm); background: #070810; border: 1px solid var(--hairline); font-size: 0.78rem; }
+    .skill-results { display: grid; gap: 0.7rem; }
+    .skill-audit-card { padding: 0.88rem 0.96rem; border-radius: var(--radius-sm); background: #070810; border: 1px solid var(--hairline-strong); display: grid; gap: 0.5rem; }
+    .skill-audit-card.is-error { border-color: var(--poe-danger-line); background: linear-gradient(180deg, rgba(220, 53, 69, 0.06), #070810); }
+    .skill-audit-card.is-warn { border-color: var(--gold-line-strong); }
+    .skill-audit-card.is-ok { border-color: rgba(94, 230, 142, 0.28); }
+    .skill-audit-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .skill-audit-name { font-weight: 700; font-size: 0.95rem; color: var(--parchment); }
+    .gem-pills { display: flex; flex-wrap: wrap; gap: 0.34rem; }
+    .gem-pill { font-family: var(--font-mono); font-size: 0.71rem; padding: 0.16rem 0.5rem; border-radius: 999px; border: 1px solid var(--hairline-strong); background: rgba(255, 248, 232, 0.04); color: var(--parchment-dim); }
+    .gem-pill.live { border-color: rgba(94, 230, 142, 0.35); color: #ccf7dc; }
+    .gem-pill.lineage { border-color: var(--poe-desecrated-line); color: var(--desecrated); background: rgba(90, 210, 197, 0.08); }
+    .gem-pill.renamed { border-color: var(--gold-line-strong); color: var(--brass-bright); background: rgba(214, 173, 96, 0.1); }
+    .gem-pill.removed, .gem-pill.error { border-color: var(--poe-danger-line); color: var(--danger); background: rgba(220, 53, 69, 0.12); }
+
+    .finding-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.36rem; }
+    .finding-item {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.45rem 0.75rem;
+      padding: 0.45rem 0.65rem; border-radius: 6px; font-size: 0.8rem; line-height: 1.42;
+      background: rgba(255, 248, 232, 0.025); border-left: 3px solid var(--hairline-strong);
+    }
+    .finding-item.error { border-left-color: var(--danger); background: rgba(220, 53, 69, 0.08); color: #ffdede; }
+    .finding-item.warn { border-left-color: var(--brass-bright); background: rgba(214, 173, 96, 0.08); color: #f6e7c4; }
+    .finding-item.info { border-left-color: var(--magic); background: rgba(138, 180, 248, 0.07); color: #d6e4ff; }
+    .finding-text { flex: 1 1 240px; }
+
+    .rules-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 0.75rem; margin-top: 1.15rem; }
+    .rule-box { padding: 0.85rem 1rem; border-radius: var(--radius-md); background: var(--bg-panel); border: 1px solid var(--hairline); }
+    .rule-box h3 { font-family: var(--font-display); font-size: 0.9rem; color: var(--brass-bright); margin: 0 0 0.35rem; }
+    .rule-box p { margin: 0; font-size: 0.8rem; color: var(--stone); line-height: 1.5; }
+
+    .faq-list { display: grid; gap: 0.55rem; margin-top: 0.5rem; }
+    .faq-item { border: 1px solid var(--hairline); border-radius: var(--radius-sm); background: #070810; padding: 0.7rem 0.9rem; }
+    .faq-item summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--parchment); list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::after { content: '+'; font-family: var(--font-mono); color: var(--brass-bright); font-size: 1rem; }
+    .faq-item[open] summary::after { content: '−'; }
+    .faq-item p { margin: 0.5rem 0 0; font-size: 0.84rem; line-height: 1.55; color: var(--parchment-dim); }
+
+    .cta-strip { margin-top: 1.65rem; }
+    .cta-inner { padding: 1.2rem 1.4rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; }
+    .cta-cmd { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.42rem 0.52rem 0.42rem 0.88rem; border-radius: 999px; background: #06070c; border: 1px solid var(--gold-line); font-family: var(--font-mono); font-size: 0.8rem; color: var(--parchment); }
+    .cta-cmd button { padding: 0.26rem 0.7rem; border-radius: 999px; border: 1px solid var(--gold-line-strong); background: var(--gold-soft); color: var(--brass-bright); font-size: 0.74rem; font-weight: 600; cursor: pointer; }
+    .format-hint { font-family: var(--font-mono); font-size: 0.72rem; color: var(--stone-dim); margin-top: 0.45rem; line-height: 1.45; }
+
+    @media (max-width: 960px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .tool-page { padding-block: 5.5rem 3.25rem; }
+      .tab-bar { display: flex; border-radius: var(--radius-md); width: 100%; }
+      .tab-btn { flex: 1 1 auto; text-align: center; padding: 0.48rem 0.7rem; font-size: 0.8rem; }
+      .results-grid { grid-template-columns: 1fr; }
+      .cta-cmd { max-width: 100%; overflow-x: auto; }
+      .cta-cmd code { white-space: nowrap; }
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#main">Skip to support gem checker</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/regex/" role="menuitem">
+              <strong>PoE 2 Regex Studio</strong>
+              <span>poe2.re parity+ Waystone/Vendor/Tablet/Relic</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Paste Ctrl+C items for dilution &amp; EV checks</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit Knapsack &amp; Runes</strong>
+              <span>0/1 Spirit solver &amp; resist/attribute gap fixer</span>
+            </a>
+            <a href="/anoint/" role="menuitem">
+              <strong>Anoint Recipe Finder</strong>
+              <span>959 Liquid Emotion recipes &amp; live cost ranker</span>
+            </a>
+            <a href="/spectres/" role="menuitem">
+              <strong>Bind Spectre Database</strong>
+              <span>642 Spectres &amp; Spirit pool count calculator</span>
+            </a>
+            <a href="/armour/" role="menuitem">
+              <strong>Armour DR Calculator</strong>
+              <span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>1.0 Loot Filter Healer</strong>
+              <span>Fix legacy EA/PoE 1 filter breaks in-browser</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/supports/" role="menuitem" class="active" aria-current="page">
+              <strong>Support Gem &amp; Link Auditor</strong>
+              <span>1.0.1 renames, removals &amp; Lineage 1-copy cap</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>113/113 Universal · 65/65 Player · 20/20 H2H</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">
+            Discord
+          </a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </div>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">
+          Discord
+        </a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">
+          Menu
+        </button>
+      </div>
+    </div>
+  </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => {
+          nav.classList.remove('open');
+          toggle.setAttribute('aria-expanded', 'false');
+        };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) {
+            closeNav();
+          }
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) {
+            closeNav();
+            toggle.focus();
+          }
+        });
+      }
+    })();
+  </script>
+
+  <main id="main" class="tool-page">
+    <div class="wrap">
+      <div class="tool-head">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0.1 · Zero-Backend Support Auditor</p>
+        <h1>Support Gem <span class="accent-gold">Lookup &amp; Link Auditor</span></h1>
+        <p class="tool-sub">Check <strong>53 removed gems</strong>, <strong>1.0.1 renames</strong> (like <em>Arcane Tempo → Rapid Casting</em> and <em>Martial Tempo → Rapid Attacks</em>), and <strong>Lineage 1-copy caps</strong>—or paste your full skill links to catch duplicates and Jeweller's Orb traps instantly.</p>
+      </div>
+
+      <div class="top-bar">
+        <div class="tab-bar" role="tablist" aria-label="Support gem tools">
+          <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="tab-lookup" id="tab-btn-lookup" data-tab="lookup">Support Gem &amp; Rename Lookup</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-audit" id="tab-btn-audit" data-tab="audit">Multi-Skill Link Legality Auditor</button>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" class="small-btn" id="btn-share-link">Copy Share Link</button>
+          <button type="button" class="small-btn" id="btn-copy-md-top">Copy Audit for Reddit / Discord</button>
+        </div>
+      </div>
+
+      <!-- TAB 1: LOOKUP -->
+      <section class="tab-pane is-active" id="tab-lookup" role="tabpanel" aria-labelledby="tab-btn-lookup">
+        <section class="bezel" aria-label="Search PoE 2 support gems">
+          <div class="bezel-core search-shell">
+            <label class="sr-only" for="gem-search">Search support gem name, replacement, or tag</label>
+            <input id="gem-search" class="search-input" type="search" placeholder="Try: Arcane Tempo, Martial Tempo, Volatility, Rakiata's Flow, Cold Penetration, Armour Break II…" autocomplete="off">
+            <div class="quick-row" id="quick-row" aria-label="Quick lookups">
+              <span class="quick-label">Quick checks:</span>
+            </div>
+            <div class="filter-bar">
+              <div class="chip-row" id="status-filters" role="group" aria-label="Filter by support status">
+                <button type="button" class="chip is-active" data-status="ALL">All <span class="chip-count" id="cnt-ALL"></span></button>
+                <button type="button" class="chip" data-status="LIVE">Live <span class="chip-count" id="cnt-LIVE"></span></button>
+                <button type="button" class="chip" data-status="RENAMED">Renamed <span class="chip-count" id="cnt-RENAMED"></span></button>
+                <button type="button" class="chip" data-status="REMOVED">Removed <span class="chip-count" id="cnt-REMOVED"></span></button>
+                <button type="button" class="chip" data-status="LINEAGE">Lineage (1-Copy Cap) <span class="chip-count" id="cnt-LINEAGE"></span></button>
+              </div>
+              <span class="count-note" id="catalog-meta"></span>
+            </div>
+          </div>
+        </section>
+
+        <div id="verdict-slot" aria-live="polite"></div>
+        <div class="results-grid" id="results-grid"></div>
+        <div class="more-wrap" id="more-wrap"></div>
+      </section>
+
+      <!-- TAB 2: MULTI-SKILL LINK AUDITOR -->
+      <section class="tab-pane" id="tab-audit" role="tabpanel" aria-labelledby="tab-btn-audit">
+        <div class="grid-2">
+          <div class="panel panel-gold">
+            <h2>Paste Skill Links</h2>
+            <p class="panel-desc">One skill per line: <code>Skill Name: Support 1, Support 2, Support 3…</code> (trailing <em>"Support"</em> is optional; <code>#</code> lines ignored).</p>
+            <label class="sr-only" for="audit-input">Skill links to audit, one skill per line</label>
+            <textarea id="audit-input" class="audit-box" spellcheck="false" placeholder="Sandblast: Brutality, Heft, Concentrated Effect, Brutality II&#10;Snipe: Martial Tempo, Rakiata's Flow, Cold Penetration&#10;Arc: Arcane Tempo, Rakiata's Flow, Volatility&#10;Mirage Deadeye: Rapid Attacks II, Elemental Armament II"></textarea>
+            <div class="btn-row">
+              <button type="button" class="primary-btn" id="btn-run-audit">Audit Links</button>
+              <button type="button" class="small-btn" id="btn-fix-all" style="display:none;">Fix All Renames &amp; Pens</button>
+              <button type="button" class="chip" id="btn-sample-issues">Load Sample (Issues)</button>
+              <button type="button" class="chip" id="btn-sample-clean">Load Clean 1.0 Build</button>
+              <button type="button" class="chip" id="btn-clear-audit">Clear</button>
+            </div>
+            <p class="format-hint">Checks: per-skill duplicate &amp; family uniqueness · Lineage 1-copy-per-character cap · 53 removed 1.0 / Tier 0 legacy gems · 1.0.1 rename auto-fixes · auto-scaled granted skill Jeweller's Orb traps · 1.0 misfit &amp; drift warnings.</p>
+          </div>
+
+          <div class="panel" aria-live="polite">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.65rem;">
+              <h2 style="margin:0;">Legality Report</h2>
+              <button type="button" class="small-btn" id="btn-copy-md">Copy Audit for Reddit / Discord</button>
+            </div>
+            <div class="kpi-row" id="audit-kpis">
+              <div class="kpi"><div class="kpi-label">Skills</div><div class="kpi-val" id="kpi-skills">0</div></div>
+              <div class="kpi"><div class="kpi-label">Supports</div><div class="kpi-val" id="kpi-supports">0</div></div>
+              <div class="kpi"><div class="kpi-label">Errors</div><div class="kpi-val" id="kpi-errors">0</div></div>
+              <div class="kpi"><div class="kpi-label">Renames</div><div class="kpi-val" id="kpi-renames">0</div></div>
+              <div class="kpi"><div class="kpi-label">Warnings</div><div class="kpi-val" id="kpi-warnings">0</div></div>
+            </div>
+            <div id="audit-banner" class="callout">Paste your skill links on the left or click <strong>Load Sample (Issues)</strong> to audit your setup.</div>
+            <div id="lineage-tracker" class="lineage-tracker" style="display:none;"></div>
+            <div id="audit-results" class="skill-results"></div>
+          </div>
+        </div>
+
+        <div class="rules-strip" aria-label="PoE 2 1.0.1 support gem legality rules">
+          <div class="rule-box">
+            <h3>Per-Skill Uniqueness</h3>
+            <p>You cannot socket two copies of the same support or two tiers from the same family (e.g., <em>Brutality</em> + <em>Brutality II</em>) into one skill. Post-rename equivalents count as the same family.</p>
+          </div>
+          <div class="rule-box">
+            <h3>Cross-Skill Reuse Is Legal</h3>
+            <p>Standard tiered supports (Tiers 1–5) <strong>can</strong> be used across different skills on any class. Each socketed Red/Green/Blue support adds <strong>+5 Str/Dex/Int</strong> to your total attribute requirement.</p>
+          </div>
+          <div class="rule-box">
+            <h3>Lineage 1-Copy Cap</h3>
+            <p>Unique endgame Lineage Supports (e.g., <em>Rakiata's Flow</em>, <em>Tasalio's Rhythm</em>, <em>Hyrri's Draw</em>) remain strictly limited to <strong>1 copy per character</strong> across all skill groups.</p>
+          </div>
+          <div class="rule-box">
+            <h3>Jeweller's Orb Trap</h3>
+            <p>Ascendancy-granted, item-granted, and default weapon skills (<em>Mirage Deadeye</em>, <em>Bow Shot</em>, <em>Elemental Storm</em>, etc.) auto-scale sockets by level and <strong>cannot</strong> take Jeweller's Orbs.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section class="panel" style="margin-top:1.65rem;" aria-label="PoE 2 support gem FAQ" data-freshness-allow>
+        <h2>PoE 2 1.0.1 Support Gem FAQ</h2>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Can you use the same support gem on multiple skills in Path of Exile 2 (1.0.1)?</summary>
+            <p>Yes for standard tiered support gems (Tiers 1–5). The old Early Access 1-copy-per-character restriction was removed in 0.3, so any class or ascendancy can reuse standard supports across different skills. You still cannot socket two copies of the same support or two tiers from the same family (such as <em>Brutality I</em> and <em>Brutality II</em>) inside the same skill, and each socketed Red, Green, or Blue support adds +5 Strength, Dexterity, or Intelligence to your attribute requirements. Lineage Supports remain limited to 1 copy per character.</p>
+          </details>
+          <details class="faq-item">
+            <summary>What were Arcane Tempo and Martial Tempo renamed to in PoE 2 1.0?</summary>
+            <p><em>Arcane Tempo</em> was renamed to <strong>Rapid Casting</strong> (Rapid Casting I / II) and <em>Martial Tempo</em> was renamed to <strong>Rapid Attacks</strong> (Rapid Attacks I / II; Rapid Attacks III was removed). Other notable renames include <em>Concentrated Effect</em> → <strong>Concentrated Area</strong>, <em>Primal Armament</em> → <strong>Elemental Armament</strong>, <em>Glaciation</em> → <strong>Freeze</strong>, <em>Ambush</em> → <strong>Find Weakness</strong>, <em>Elemental Armament III</em> → <strong>Elemental Conflux</strong>, and <em>Projectile Deceleration</em> → <strong>Heavy Projectiles I/II</strong>.</p>
+          </details>
+          <details class="faq-item">
+            <summary>What happened to Fire, Cold, and Lightning Penetration supports?</summary>
+            <p>Individual <em>Fire Penetration</em>, <em>Fire Penetration II</em>, <em>Cold Penetration</em>, and <em>Lightning Penetration</em> supports were removed and replaced by unified <strong>Elemental Penetration</strong> support in PoE 2 1.0.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Why can't I use Jeweller's Orbs on Mirage Deadeye, Bow Shot, or Elemental Storm?</summary>
+            <p>Ascendancy-granted, item-granted, and default weapon-attack skills (such as <em>Mirage Deadeye</em>, <em>Bow Shot</em>, <em>Crossbow Shot</em>, <em>Spear Stab</em>, <em>Quarterstaff Strike</em>, <em>Unarmed Strike</em>, <em>Shattering Spite</em>, <em>Life Remnants</em>, and <em>Elemental Storm</em>) have support sockets that scale automatically with character level. Do not spend Lesser, Greater, or Perfect Jeweller's Orbs trying to link them.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="bezel cta-strip" aria-label="Install exile-mcp">
+        <div class="bezel-core cta-inner">
+          <div>
+            <h3>Want real PoB2 LuaJIT DPS swaps for every socket?</h3>
+            <p class="tool-sub" style="font-size:0.88rem;margin-top:0.25rem;"><code>exile-mcp</code> runs full legality checks, Spirit 0/1 knapsacks, and real PoB2 support swaps directly in your AI client.</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;">
+            <span class="cta-cmd"><code>npx -y exile-mcp@latest init</code><button type="button" id="btn-copy-install">Copy</button></span>
+            <a class="small-btn" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Join Discord</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../war/">War Map</a>
+        <a href="../regex/">Regex Studio</a>
+        <a href="../craft/">Mid-Craft Coach</a>
+        <a href="../spirit/">Spirit Solver</a>
+        <a href="../filter/">Filter Healer</a>
+        <a href="../check/">Item Checker</a>
+        <a href="../supports/">Support Auditor</a>
+        <a href="../bench/">1.0.1 Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const $ = (id) => document.getElementById(id);
+      const SITE_URL = 'https://exilemcp.com/supports/';
+      const FOOTER_MD = '[Checked on exilemcp.com/supports/](https://exilemcp.com/supports/)';
+
+      // Canonical normalization mirroring src/knowledge/supportTiers.ts & src/pob/supports.ts
+      const normKey = (name) =>
+        String(name || '')
+          .toLowerCase()
+          .replace(/[\u2018\u2019]/g, "'")
+          .replace(/\s+/g, ' ')
+          .trim()
+          .replace(/\barmor\b/g, 'armour')
+          .replace(/\s+support(?:\s+gem)?$/i, '')
+          .trim();
+
+      const stripRomanTier = (key) => key.replace(/\s+(?:i|ii|iii|iv|v)$/i, '').trim();
+
+      const esc = (s) =>
+        String(s ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+
+      // Source: src/pob/supports.ts (AUTO_SCALED_GRANTED_SKILL_RE)
+      const AUTO_SCALED_GRANTED_SKILL_RE =
+        /^(?:Mirage Deadeye|Bow Shot|Crossbow Shot|Spear Stab|Quarterstaff Strike|Unarmed Strike|Shattering Spite|Life Remnants|Elemental Storm)$/i;
+      const GRANTED_SOURCE_RE = /\b(?:Tree:|Item:|Default Attack|ascendancy[- ]granted|item[- ]granted)\b/i;
+
+      // Source: src/pob/patchImpact.ts (RENAMED_SUPPORTS_1_0)
+      const RENAMED_RULES = [
+        {
+          match: /^arcane\s+tempo(?:\s+(?:i|ii|iii|iv|v))?$/i,
+          from: 'Arcane Tempo',
+          to: 'Rapid Casting',
+          quickReplace: 'Rapid Casting II',
+          detail: 'Arcane Tempo was renamed to Rapid Casting (Rapid Casting I / II) in PoE 2 1.0.0.',
+          action: 'Replace Arcane Tempo with Rapid Casting I or II in PoB and in-game.',
+        },
+        {
+          match: /^martial\s+tempo(?:\s+(?:i|ii|iii|iv|v))?$/i,
+          from: 'Martial Tempo',
+          to: 'Rapid Attacks',
+          quickReplace: 'Rapid Attacks II',
+          detail: 'Martial Tempo was renamed to Rapid Attacks (Rapid Attacks I / II) in PoE 2 1.0.0 (Rapid Attacks III was removed).',
+          action: 'Replace Martial Tempo with Rapid Attacks I (+15% Attack Speed) or Rapid Attacks II (+25% Attack Speed).',
+        },
+        {
+          match: /^concentrated\s+effect(?:\s+(?:i|ii|iii|iv|v))?$/i,
+          from: 'Concentrated Effect',
+          to: 'Concentrated Area',
+          quickReplace: 'Concentrated Area',
+          detail: 'Concentrated Effect was renamed to Concentrated Area in PoE 2 1.0.0 (+30% more Area Damage, -30% AoE).',
+          action: 'Update support name from Concentrated Effect to Concentrated Area.',
+        },
+        {
+          match: /^primal\s+armament(?:\s+(?:i|ii|iii|iv|v))?$/i,
+          from: 'Primal Armament',
+          to: 'Elemental Armament',
+          quickReplace: 'Elemental Armament II',
+          detail: 'Primal Armament was renamed to Elemental Armament (I / II) in PoE 2 1.0.0 (Tier III became Elemental Conflux).',
+          action: 'Replace Primal Armament with Elemental Armament I or II (or Elemental Conflux for Tier III).',
+        },
+        {
+          match: /^glaciation(?:\s+(?:i|ii|iii|iv|v))?$/i,
+          from: 'Glaciation',
+          to: 'Freeze',
+          quickReplace: 'Freeze',
+          detail: 'Glaciation was removed and replaced by the Freeze support gem (+50% more Freeze buildup) in PoE 2 1.0.0.',
+          action: 'Replace Glaciation with Freeze support.',
+        },
+        {
+          match: /^ambush$/i,
+          from: 'Ambush',
+          to: 'Find Weakness',
+          quickReplace: 'Find Weakness',
+          detail: 'Ambush was renamed to Find Weakness in PoE 2 1.0.0 (inflicts 5 Critical Weakness on Hit against Full Life enemies instead of +100% more Crit).',
+          action: 'Update support to Find Weakness and adjust Critical Weakness / Crit expectations.',
+        },
+        {
+          match: /^elemental\s+armament\s+iii$/i,
+          from: 'Elemental Armament III',
+          to: 'Elemental Conflux',
+          quickReplace: 'Elemental Conflux',
+          detail: 'Elemental Armament III was reworked and renamed to Elemental Conflux in PoE 2 1.0.0 (+20% more Elemental Attack damage + 5% more per Elemental Ailment).',
+          action: 'Update support to Elemental Conflux.',
+        },
+        {
+          match: /^projectile\s+deceleration(?:\s+(?:i|ii))?$/i,
+          from: 'Projectile Deceleration',
+          to: 'Heavy Projectiles I/II',
+          quickReplace: 'Heavy Projectiles II',
+          detail: 'Projectile Deceleration was renamed to Heavy Projectiles I/II in PoE 2 1.0.0 (+10% / +15% more Projectile Damage).',
+          action: 'Update support name to Heavy Projectiles I or II.',
+        },
+      ];
+
+      // Source: src/pob/supports.ts (POE2_REMOVED_SUPPORTS_1_0 — 53 entries)
+      const REMOVED_LIST = [
+        'Volatility',
+        'Catharsis',
+        'Armour Break',
+        'Armour Break I',
+        'Armour Break II',
+        'Armour Break III',
+        'Bleed I',
+        'Bleed II',
+        'Bleed III',
+        'Bleed IV',
+        'Poison I',
+        'Poison II',
+        'Poison III',
+        'Cold Penetration',
+        'Fire Penetration',
+        'Fire Penetration II',
+        'Lightning Penetration',
+        'Glaciation',
+        'Inexorable Critical',
+        'Inexorable Critical I',
+        'Inexorable Critical II',
+        'Pinpoint Critical',
+        'Alignment I',
+        'Alignment II',
+        'Alignment III',
+        'Admixture',
+        "Brutus' Brain",
+        "Catha's Brilliance",
+        'Syzygy',
+        'Blindside',
+        'Branching Fissures',
+        'Bounty II',
+        'Barbs III',
+        'Commiserate',
+        'Crackling Barrier',
+        'Excise',
+        'Execrate',
+        'Incision',
+        'Overreach',
+        'Persistent Ground III',
+        'Pin II',
+        'Pin III',
+        'Practical Magic II',
+        'Projectile Acceleration III',
+        'Ballistics',
+        'Reinforced Totems I',
+        'Reinforced Totems II',
+        'Remnant Potency III',
+        'Rending Apex',
+        'Upwelling I',
+        'Upwelling II',
+        'Urgent Totems III',
+        'Rapid Attacks III',
+      ];
+
+      // Source: src/knowledge/supportTiers.ts (LEGACY_TIER_ZERO_SUPPORTS)
+      const LEGACY_TIER_ZERO = new Set(['armour break', 'armour break ii', 'armour break iii', 'blindside']);
+
+      // Source: src/knowledge/supportTiers.ts (LIVE_SUPPORT_TIERS — authoritative Uncut Gem tiers)
+      const VERIFIED_UNCUT_TIERS = {
+        'short fuse ii': 4,
+        'multishot ii': 2,
+        'magnified area ii': 3,
+        'maim': 2,
+        'life leech iii': 5,
+        'brutality ii': 2,
+        'heft': 5,
+        'cooldown recovery ii': 4,
+        'second wind iii': 5,
+        'rapid attacks ii': 4,
+        'efficiency ii': 4,
+      };
+
+      // Source: src/pob/supports.ts (POE2_SUPPORT_CATALOG — 55 standard + 10 Lineage)
+      // plus remaining LIVE_SUPPORT_TIERS entries from src/knowledge/supportTiers.ts
+      const LIVE_AND_LINEAGE = [
+        { name: 'Concentrated Area', tier: 1, tags: ['aoe'], mana: 1.0, notes: '1.0.0 (renamed from Concentrated Effect): +30% more Area Damage, -30% Area of Effect' },
+        { name: 'Elemental Focus', tier: 2, tags: ['elemental', 'spell', 'attack'], mana: 1.2, notes: '+25% more Elemental damage; cannot inflict elemental ailments (optimal on Herald of Ice unless using Polcirkeln or Herald of Thunder shock-chaining)' },
+        { name: 'Rapid Attacks I', tier: 1, tags: ['attack'], mana: 1.0, notes: '1.0.0: +15% more Attack Speed (0 mana mult)' },
+        { name: 'Rapid Attacks II', tier: 4, tags: ['attack'], mana: 1.0, notes: '1.0.0 (replaces Martial Tempo): +25% more Attack Speed (0 mana mult); Tier 4 Uncut Support Gem' },
+        { name: 'Rapid Casting II', tier: 2, tags: ['spell'], mana: 1.0, notes: '1.0.0 (replaces Arcane Tempo): +25% more Cast Speed (0 mana mult)' },
+        { name: 'Elemental Armament I', tier: 1, tags: ['attack', 'elemental'], mana: 1.2, notes: '1.0.0: +20% more Elemental Damage with Attacks' },
+        { name: 'Elemental Armament II', tier: 2, tags: ['attack', 'elemental'], mana: 1.2, notes: '1.0.0 (replaces Primal Armament): +25% more Elemental Damage with Attacks' },
+        { name: 'Window of Opportunity I', tier: 1, tags: ['channelling', 'perfect_timing'], mana: 1.0, notes: '1.0.0: +35% more Damage when released during Perfect Timing window (Channelled skills such as Snipe)' },
+        { name: 'Window of Opportunity II', tier: 2, tags: ['channelling', 'perfect_timing'], mana: 1.0, notes: '1.0.0: +35% more Damage and +15% Evasion Rating as Deflection Rating on Perfect Timing' },
+        { name: 'Cold Attunement', tier: 1, tags: ['cold'], mana: 1.0, notes: '1.0.0: Gain 25% of Damage as Extra Cold Damage, 50% less Fire and Lightning Damage' },
+        { name: 'Ice Bite I', tier: 1, tags: ['cold'], mana: 1.0, notes: '1.0.0: Gain 25% of Damage as Extra Cold Damage for 5s on Freezing an enemy' },
+        { name: 'Ice Bite II', tier: 2, tags: ['cold'], mana: 1.0, notes: '1.0.0: Gain 30% of Damage as Extra Cold Damage for 6s on Freezing an enemy' },
+        { name: 'Freeze', tier: 1, tags: ['cold'], mana: 1.2, notes: '1.0.0 (replaces removed Glaciation): +50% more Freeze buildup' },
+        { name: 'Magnified Area I', tier: 1, tags: ['aoe'], mana: 1.3, notes: '1.0.0: +35% increased Area of Effect' },
+        { name: 'Magnified Area II', tier: 3, tags: ['aoe'], mana: 1.3, notes: '1.0.0: +45% increased Area of Effect; Tier 3 Uncut Support Gem' },
+        { name: 'Fork', tier: 1, tags: ['projectile'], mana: 1.1, notes: '1.0.0: Projectiles Fork (-30% forked hit damage); strong clear multiplier for projectile skills' },
+        { name: 'Controlled Destruction', tier: 2, tags: ['spell'], mana: 1.2, notes: '1.0.0 buff: +30% more Spell Hit Damage (up from +25%, non-crit)' },
+        { name: 'Supercritical', tier: 3, tags: ['crit', 'spell', 'attack'], mana: 1.2, notes: '1.0.0 nerf: +75% increased Critical Damage Bonus (down from +100%), -20% Crit Chance' },
+        { name: 'Deadly Poison', tier: 2, tags: ['chaos', 'poison', 'attack', 'spell'], mana: 1.2, notes: '+75% more Poison magnitude, -25% hit damage' },
+        { name: 'Swift Affliction', tier: 2, tags: ['dot', 'chaos', 'poison', 'bleed'], mana: 1.2, notes: '+30% more Damage over Time & +30% more Damaging Ailment magnitude (1.0.0; Tier III renamed Acute Affliction)' },
+        { name: 'Brutality', tier: 1, tags: ['physical', 'attack', 'spell'], mana: 1.2, notes: '1.0.0 drift: Gain 25–30% of Damage as Extra Physical Damage, 50% less Elemental Damage (Tier III renamed Pure Brutality)' },
+        { name: 'Brutality II', tier: 2, tags: ['physical', 'attack', 'spell'], mana: 1.2, notes: '1.0.0 Tier 2 Uncut Support Gem (Brutality family: 25–30% Extra Physical, 50% less Elemental Damage)' },
+        { name: 'Heft', tier: 5, tags: ['physical', 'attack'], mana: 1.2, notes: '+30% more Maximum Physical Damage; Tier 5 Uncut Support Gem' },
+        { name: 'Elemental Penetration', tier: 2, tags: ['elemental', 'spell', 'attack'], mana: 1.2, notes: 'New 1.0.0 unified Elemental Penetration (replaces Fire/Cold/Lightning Penetration)' },
+        { name: 'Searing Flame', tier: 2, tags: ['elemental', 'fire', 'ignite', 'spell', 'attack'], mana: 1.2, notes: '1.0.0: +50–75% more Ignite Magnitude, only -10% to -20% less Hit Damage' },
+        { name: 'Elemental Conflux', tier: 3, tags: ['elemental', 'attack'], mana: 1.2, notes: '1.0.0 (renamed from Elemental Armament III): +20% more Elemental Attack damage + 5% more per Elemental Ailment on hit' },
+        { name: 'Rising Tempest', tier: 2, tags: ['elemental', 'spell', 'attack'], mana: 1.2, notes: '1.0.0: +12% more Elemental Damage per Elemental Skill type used in past 8 seconds' },
+        { name: 'Derange', tier: 3, tags: ['dot', 'chaos', 'spell'], mana: 1.0, notes: '1.0.0: +30% more non-Ailment DoT, +100% Mana Cost as Extra Energy Shield Cost (supports Channelled Skills)' },
+        { name: 'Acrimony', tier: 2, tags: ['dot', 'chaos', 'spell'], mana: 1.2, notes: '1.0.0: +20% more non-Ailment DoT, 100% reduced enemy Life regen' },
+        { name: 'Chaos Attunement', tier: 2, tags: ['chaos', 'spell', 'attack'], mana: 1.2, notes: '1.0.0: Gain 20% of Damage as Extra Chaos Damage (removed 50% less non-Chaos penalty)' },
+        { name: 'Combo Finisher I', tier: 1, tags: ['attack'], mana: 1.0, notes: '1.0.0: +40% more Damage (up from 25%), requires 6 Combo, 6s Combo window' },
+        { name: 'Combo Finisher II', tier: 2, tags: ['attack'], mana: 1.0, notes: '1.0.0: +50% more Damage (up from 40%), requires 8 Combo' },
+        { name: 'Heavy Projectiles I', tier: 1, tags: ['attack', 'spell', 'projectile'], mana: 1.0, notes: '1.0.0 (renamed from Projectile Deceleration I): Projectiles deal +10% more Damage' },
+        { name: 'Heavy Projectiles II', tier: 2, tags: ['attack', 'spell', 'projectile'], mana: 1.0, notes: '1.0.0 (renamed from Projectile Deceleration II): Projectiles deal +15% more Damage' },
+        { name: 'Find Weakness', tier: 2, tags: ['attack', 'spell', 'crit'], mana: 1.1, notes: '1.0.0 (renamed from Ambush): Inflicts 5 Critical Weakness on Hit against Full Life enemies' },
+        { name: 'Feeding Frenzy II', tier: 2, tags: ['minion'], mana: 1.2, notes: '1.0.0: Minions deal +35% more Damage (up from 30%) and take 30% more Damage (up from 15%)' },
+        { name: 'Withering Touch', tier: 2, tags: ['chaos', 'dot', 'attack', 'spell'], mana: 1.2, notes: '1.0.0: Removed 25% less Damage penalty; applies Withered on Hit' },
+        { name: 'Chain I', tier: 1, tags: ['attack', 'spell', 'projectile'], mana: 1.1, notes: '1.0.0: Chain damage penalty no longer applies to the first hit, only chains' },
+        { name: 'Chain II', tier: 2, tags: ['attack', 'spell', 'projectile'], mana: 1.15, notes: '1.0.0: Chain damage penalty no longer applies to the first hit, only chains' },
+        { name: 'Chain III', tier: 3, tags: ['attack', 'spell', 'projectile'], mana: 1.2, notes: '1.0.0: Chain damage penalty no longer applies to the first hit, only chains' },
+        { name: 'Combustion', tier: 3, tags: ['elemental', 'fire', 'ignite', 'attack'], mana: 1.2, notes: '1.0.0: Supports Attacks; killing an Ignited enemy imbues your Attacks with Fire damage' },
+        { name: 'Decay', tier: 2, tags: ['chaos', 'dot', 'spell', 'attack'], mana: 1.2, notes: '1.0.0: Supports Skills that Hit, inflicting Decay Chaos DoT' },
+        { name: 'Decaying Hex', tier: 3, tags: ['chaos', 'dot', 'spell'], mana: 1.3, notes: '1.0.0: Supports Curse Skills; triggers Profane Decay debuff inflicting Chaos DoT (1.30x cost)' },
+        { name: 'Sand and Death', tier: 3, tags: ['physical', 'bleed', 'attack', 'dagger', 'sword'], mana: 1.2, notes: '1.0.0: Supports Melee Skills that Hit; grants Sand-Ingrained on killing a Blinded enemy' },
+        { name: 'Blood Reave', tier: 4, tags: ['physical', 'bleed', 'attack', 'sword'], mana: 1.2, notes: '1.0.0: Supports Melee Attacks; grants Blood-Soaked on killing a Bleeding target, cannot inflict Bleeding' },
+        { name: 'Gouge', tier: 2, tags: ['physical', 'bleed', 'attack', 'dagger', 'sword'], mana: 1.2, notes: '1.0.0: Supports Attacks you use yourself that Hit; carves Flesh Chunks when inflicting Bleeding' },
+        { name: 'Open Wound', tier: 1, tags: ['physical', 'bleed', 'attack'], mana: 1.2, notes: '1.0.0: Supports Attacks that Hit; targets take increased Physical damage while Bleeding from supported skills' },
+        { name: 'Open Wound II', tier: 5, tags: ['physical', 'bleed', 'attack'], mana: 1.2, notes: '1.0.0: Increases Bleeding duration and Physical damage taken while Bleeding lasts' },
+        { name: 'First Blood', tier: 1, tags: ['physical', 'bleed', 'attack'], mana: 1.1, notes: '1.0.0: Supports Attacks that Hit; far more likely to inflict Bleeding on hitting full Life targets' },
+        { name: 'Impaling Blade', tier: 1, tags: ['physical', 'attack', 'sword', 'dagger'], mana: 1.2, notes: '1.0.0: Impaling Blade I–III; periodically erupts a sword on hitting in front of you (II/III also Impale)' },
+        { name: 'Rearm I', tier: 1, tags: ['trap', 'hazard', 'attack', 'spell'], mana: 1.1, notes: '1.0.0: Supports Hazard skills (including Traps); 20% chance to rearm Hazards after triggering (1.10x cost)' },
+        { name: 'Rearm II', tier: 2, tags: ['trap', 'hazard', 'attack', 'spell'], mana: 1.1, notes: '1.0.0: Supports Hazard skills (including Traps); 30% chance to rearm Hazards after triggering (1.10x cost)' },
+        { name: 'Calculated Traps', tier: 4, tags: ['trap', 'attack', 'spell'], mana: 1.2, notes: '1.0.0: Prevents proximity trigger and makes Traps detonatable by Detonators, dealing more Damage' },
+        { name: 'Multitrap', tier: 4, tags: ['trap', 'attack', 'spell'], mana: 1.2, notes: '1.0.0: Throws an additional Trap per cast for less per-trap damage, spending a Cooldown use per trap' },
+        { name: 'Planned Fuse', tier: 5, tags: ['trap', 'aoe'], mana: 1.1, notes: '1.0.0: Supports Grenade Skills; makes grenades Detonatable with more damage and limits active grenades' },
+        { name: 'Conceal', tier: 1, tags: ['chaos', 'poison', 'trap', 'dagger'], mana: 1.1, notes: '1.0.0: Supports Skills that grant Stealth, causing them to grant Darkness when they do' },
+        // Additional verified Uncut Support Gem tiers from src/knowledge/supportTiers.ts
+        { name: 'Short Fuse II', tier: 4, tags: ['uncut_verified'], mana: null, notes: 'Verified obtainable in PoE 2 1.0 Uncut Support Gem pool (Tier 4).' },
+        { name: 'Multishot II', tier: 2, tags: ['projectile', 'uncut_verified'], mana: null, notes: 'Verified obtainable in PoE 2 1.0 Uncut Support Gem pool (Tier 2).' },
+        { name: 'Maim', tier: 2, tags: ['physical', 'attack', 'uncut_verified'], mana: null, notes: 'Verified obtainable in PoE 2 1.0 Uncut Support Gem pool (Tier 2).' },
+        { name: 'Life Leech III', tier: 5, tags: ['uncut_verified'], mana: null, notes: 'Verified obtainable in PoE 2 1.0 Uncut Support Gem pool (Tier 5).' },
+        { name: 'Cooldown Recovery II', tier: 4, tags: ['uncut_verified'], mana: null, notes: 'Verified obtainable in PoE 2 1.0 Uncut Support Gem pool (Tier 4).' },
+        { name: 'Second Wind III', tier: 5, tags: ['uncut_verified'], mana: null, notes: 'Verified obtainable in PoE 2 1.0 Uncut Support Gem pool (Tier 5).' },
+        { name: 'Efficiency II', tier: 4, tags: ['uncut_verified'], mana: null, notes: 'Verified obtainable in PoE 2 1.0 Uncut Support Gem pool (Tier 4).' },
+        // 1.0 Drift notable from src/pob/patchImpact.ts
+        { name: 'Muster', tier: null, tags: ['minion'], mana: null, notes: '1.0.0 drift warning: Scales with distinct active Reviving Minion types — PoB2 sheet DPS can drift when minions die or despawn.' },
+        // Lineage Supports (10 verified, 1-copy-per-character cap)
+        { name: "Rakiata's Flow", tier: 'Lineage', tags: ['elemental', 'spell', 'attack', 'endgame'], mana: 1.35, notes: 'Lineage (1-copy cap) — Empowered Spells or Attacks only (inverts target elemental resistances). Avoid pairing with Exposure, curses, or Penetration on that element.' },
+        { name: "Tasalio's Rhythm", tier: 'Lineage', tags: ['spell', 'attack', 'endgame'], mana: 1.3, notes: 'Lineage (1-copy cap) — +15% more Damage per stack up to 3 stacks (+45% max), -50% Perfect Timing window per stack.' },
+        { name: "Vorana's Siege", tier: 'Lineage', tags: ['spell', 'attack', 'endgame'], mana: 1.25, notes: 'Lineage (1-copy cap) — +25% more Damage with Hits against Isolated targets (up from 20%).' },
+        { name: "Sin's Lament", tier: 'Lineage', tags: ['projectile', 'cold', 'endgame'], mana: 1.3, notes: 'Lineage (1-copy cap) — Projectiles always Fork when hitting a Frozen target; cannot build up Freeze themselves.' },
+        { name: "Solerai's Spite", tier: 'Lineage', tags: ['elemental', 'fire', 'spell', 'attack', 'endgame'], mana: 1.3, notes: "Lineage (1-copy cap) — Self-cast Hit Spells consume Ignite to create Solerai's Sun spreading Ignite." },
+        { name: "Greatwolf's Bane", tier: 'Lineage', tags: ['physical', 'bleed', 'attack', 'endgame'], mana: 1.3, notes: 'Lineage (1-copy cap) — Generating an Endurance Charge buffs next Attacks to trigger Bloodmoon Beams.' },
+        { name: "Hyrri's Draw", tier: 'Lineage', tags: ['attack', 'bow', 'elemental', 'endgame'], mana: 1.3, notes: 'Lineage (1-copy cap) — Bow-only: Bow Attacks fire extra Projectiles at lower Attack & Projectile Speed.' },
+        { name: "Innocence's Ambition", tier: 'Lineage', tags: ['elemental', 'fire', 'spell', 'attack', 'endgame'], mana: 1.3, notes: 'Lineage (1-copy cap) — Initial Projectiles always Pierce Ignited targets; cannot inflict Ignite themselves.' },
+        { name: "Ngamahu's Fire", tier: 'Lineage', tags: ['elemental', 'fire', 'attack', 'endgame'], mana: 1.3, notes: 'Lineage (1-copy cap) — Self-cast Fire Spells consume an Endurance Charge for a powerful Ancestral Boost.' },
+        { name: "Meginord's Pride", tier: 'Lineage', tags: ['physical', 'attack', 'endgame'], mana: 1.3, notes: 'Lineage (1-copy cap) — Self-used Melee Attacks gain a Glory requirement, deal more Damage, and inflict Sundered Armour on Fully Broken Armour.' },
+      ];
+
+      // Build unified lookup records
+      const ALL_RECORDS = [];
+      const BY_KEY = new Map();
+      const LINEAGE_KEYS = new Set();
+      const REMOVED_KEYS = new Map();
+
+      for (const entry of LIVE_AND_LINEAGE) {
+        const isLineage = entry.tier === 'Lineage';
+        const key = normKey(entry.name);
+        const tier = VERIFIED_UNCUT_TIERS[key] ?? entry.tier;
+        const rec = {
+          name: entry.name,
+          status: isLineage ? 'LINEAGE' : 'LIVE',
+          tier,
+          tags: entry.tags || [],
+          mana: entry.mana,
+          replacement: null,
+          quickReplace: null,
+          detail: entry.notes,
+          source: isLineage ? 'POE2_SUPPORT_CATALOG (Lineage)' : VERIFIED_UNCUT_TIERS[key] ? 'LIVE_SUPPORT_TIERS (Uncut Gem)' : 'POE2_SUPPORT_CATALOG',
+          searchBlob: `${entry.name} ${entry.tags.join(' ')} ${entry.notes} ${isLineage ? 'lineage 1-copy cap unique' : 'live obtainable'}`.toLowerCase(),
+        };
+        ALL_RECORDS.push(rec);
+        BY_KEY.set(key, rec);
+        if (isLineage) {
+          LINEAGE_KEYS.add(key);
+          LINEAGE_KEYS.add(stripRomanTier(key));
+        }
+      }
+
+      for (const rule of RENAMED_RULES) {
+        const key = normKey(rule.from);
+        const rec = {
+          name: rule.from,
+          status: 'RENAMED',
+          tier: null,
+          tags: ['rename', '1.0.1'],
+          mana: null,
+          replacement: rule.to,
+          quickReplace: rule.quickReplace,
+          detail: rule.detail,
+          action: rule.action,
+          source: 'RENAMED_SUPPORTS_1_0',
+          searchBlob: `${rule.from} ${rule.to} ${rule.quickReplace} ${rule.detail} ${rule.action} renamed replaced`.toLowerCase(),
+        };
+        ALL_RECORDS.push(rec);
+        BY_KEY.set(key, rec);
+      }
+
+      for (const name of REMOVED_LIST) {
+        const key = normKey(name);
+        REMOVED_KEYS.set(key, name);
+        // Glaciation already appears as a RENAMED card with explicit replacement -> Freeze
+        if (key === 'glaciation') continue;
+        const isLegacyZero = LEGACY_TIER_ZERO.has(key);
+        const isPen = /penetration/i.test(name);
+        const isRapid3 = key === 'rapid attacks iii';
+        const replacement = isPen ? 'Elemental Penetration' : isRapid3 ? 'Rapid Attacks II' : null;
+        const detail = isLegacyZero
+          ? `${name} is marked Tier = 0 in PoB2 Data/Gems.lua and does NOT exist in the PoE 2 1.0 Uncut Support Gem pool.`
+          : isPen
+            ? `${name} was removed in PoE 2 1.0.0. Individual elemental penetrations were replaced by unified Elemental Penetration.`
+            : isRapid3
+              ? 'Rapid Attacks III was removed in PoE 2 1.0.0 (Rapid Attacks I and II remain live).'
+              : key === 'volatility'
+                ? 'Volatility was completely removed in PoE 2 1.0.0; all sources were removed and existing Volatility gems are deleted on login.'
+                : key === 'catharsis'
+                  ? 'Catharsis was removed in PoE 2 1.0.0 and existing versions are deleted on login.'
+                  : `${name} was removed in PoE 2 1.0.0 and is no longer obtainable in the Uncut Support Gem pool.`;
+        const rec = {
+          name,
+          status: 'REMOVED',
+          tier: isLegacyZero ? 0 : null,
+          tags: isLegacyZero ? ['tier-0', 'legacy', 'removed'] : isPen ? ['penetration', 'removed'] : ['removed'],
+          mana: null,
+          replacement,
+          quickReplace: replacement,
+          detail,
+          source: isLegacyZero ? 'LEGACY_TIER_ZERO_SUPPORTS' : 'POE2_REMOVED_SUPPORTS_1_0',
+          searchBlob: `${name} ${replacement || ''} ${detail} removed legacy deleted`.toLowerCase(),
+        };
+        ALL_RECORDS.push(rec);
+        BY_KEY.set(key, rec);
+      }
+
+      // Counts
+      const counts = { ALL: ALL_RECORDS.length, LIVE: 0, RENAMED: 0, REMOVED: 0, LINEAGE: 0 };
+      for (const r of ALL_RECORDS) counts[r.status]++;
+      Object.keys(counts).forEach((k) => {
+        const el = $('cnt-' + k);
+        if (el) el.textContent = counts[k];
+      });
+
+      const STATUS_LABEL = {
+        LIVE: 'LIVE',
+        RENAMED: 'RENAMED 1.0.1',
+        REMOVED: 'REMOVED',
+        LINEAGE: 'LINEAGE · 1-COPY CAP',
+      };
+
+      const STATUS_CLASS = {
+        LIVE: 'live',
+        RENAMED: 'renamed',
+        REMOVED: 'removed',
+        LINEAGE: 'lineage',
+      };
+
+      const QUICK_CHECKS = [
+        'Arcane Tempo',
+        'Martial Tempo',
+        'Volatility',
+        "Rakiata's Flow",
+        'Glaciation',
+        'Cold Penetration',
+        'Concentrated Effect',
+        'Armour Break II',
+        "Hyrri's Draw",
+        'Rapid Attacks II',
+      ];
+
+      // Build quick check chips
+      const quickRow = $('quick-row');
+      for (const q of QUICK_CHECKS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip';
+        btn.dataset.quick = q;
+        btn.textContent = q;
+        quickRow.appendChild(btn);
+      }
+
+      const state = {
+        tab: 'lookup',
+        query: '',
+        status: 'ALL',
+        showAll: false,
+      };
+
+      const PAGE_LIMIT = 48;
+
+      function scoreMatch(rec, qKey) {
+        if (!qKey) return 1;
+        const nKey = normKey(rec.name);
+        if (nKey === qKey) return 100;
+        if (rec.replacement && normKey(rec.replacement) === qKey) return 95;
+        if (nKey.startsWith(qKey)) return 80;
+        if (nKey.includes(qKey)) return 65;
+        if (rec.replacement && normKey(rec.replacement).includes(qKey)) return 55;
+        if (rec.searchBlob.includes(qKey)) return 25;
+        return 0;
+      }
+
+      function renderLookup() {
+        const qRaw = state.query.trim();
+        const qKey = normKey(qRaw);
+
+        let matches = ALL_RECORDS.filter((r) => state.status === 'ALL' || r.status === state.status)
+          .map((r) => ({ r, score: scoreMatch(r, qKey) }))
+          .filter((x) => x.score > 0);
+
+        const statusOrder = { RENAMED: 0, REMOVED: 1, LINEAGE: 2, LIVE: 3 };
+        matches.sort((a, b) =>
+          qKey
+            ? b.score - a.score || statusOrder[a.r.status] - statusOrder[b.r.status] || a.r.name.localeCompare(b.r.name)
+            : statusOrder[a.r.status] - statusOrder[b.r.status] || a.r.name.localeCompare(b.r.name),
+        );
+
+        $('catalog-meta').textContent = `Showing ${Math.min(matches.length, state.showAll ? matches.length : PAGE_LIMIT)} of ${matches.length} matches (${ALL_RECORDS.length} tracked entries)`;
+
+        // Verdict card when user typed a query
+        const verdictSlot = $('verdict-slot');
+        if (qRaw && matches.length > 0 && matches[0].score >= 65) {
+          const top = matches[0].r;
+          const cls = STATUS_CLASS[top.status];
+          const altClass = top.status === 'REMOVED' ? ' is-danger' : top.status === 'LINEAGE' ? ' is-lineage' : '';
+          let altHtml = '';
+          if (top.replacement) {
+            altHtml = `<div class="verdict-alt${altClass}"><span><strong>PoE 2 1.0.1 replacement:</strong> ${esc(top.replacement)}${top.quickReplace && top.quickReplace !== top.replacement ? ` (e.g. <code>${esc(top.quickReplace)}</code>)` : ''}</span><button type="button" class="fix-btn" data-test-gem="${esc(top.name)}">Test in Link Auditor →</button></div>`;
+          } else if (top.status === 'LINEAGE') {
+            altHtml = `<div class="verdict-alt is-lineage"><span><strong>Hard limit:</strong> 1 copy per character across all skill groups.</span><button type="button" class="fix-btn is-teal" data-test-gem="${esc(top.name)}">Test in Link Auditor →</button></div>`;
+          } else if (top.status === 'REMOVED') {
+            altHtml = `<div class="verdict-alt is-danger"><span><strong>Status:</strong> Do NOT socket or recommend in PoE 2 1.0.1 builds.</span></div>`;
+          }
+          verdictSlot.innerHTML = `
+            <div class="bezel verdict-card">
+              <div class="bezel-core verdict-core">
+                <div class="verdict-top">
+                  <div class="verdict-title">${esc(top.name)}</div>
+                  <div style="display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center;">
+                    ${top.tier !== null && top.tier !== undefined ? `<span class="badge tier">${top.tier === 'Lineage' ? 'Lineage' : top.tier === 0 ? 'Tier 0 (Legacy)' : `Tier ${esc(top.tier)}`}</span>` : ''}
+                    <span class="badge ${cls}">${STATUS_LABEL[top.status]}</span>
+                  </div>
+                </div>
+                <p class="verdict-answer">${esc(top.detail)}</p>
+                ${altHtml}
+              </div>
+            </div>`;
+        } else if (qRaw && matches.length === 0) {
+          verdictSlot.innerHTML = `
+            <div class="bezel verdict-card">
+              <div class="bezel-core verdict-core">
+                <div class="verdict-top">
+                  <div class="verdict-title">No catalog entry for “${esc(qRaw)}”</div>
+                  <span class="badge info">UNLISTED</span>
+                </div>
+                <p class="verdict-answer">It is <strong>not</strong> in the 53 removed 1.0 supports, 8 rename rules, 4 legacy Tier-0 PoB gems, or 10 Lineage caps. Check spelling, or test it inside the Multi-Skill Link Auditor to verify per-skill uniqueness.</p>
+              </div>
+            </div>`;
+        } else {
+          verdictSlot.innerHTML = '';
+        }
+
+        // Result cards
+        const visible = state.showAll ? matches : matches.slice(0, PAGE_LIMIT);
+        const grid = $('results-grid');
+        grid.innerHTML = visible
+          .map(({ r }) => {
+            const cls = STATUS_CLASS[r.status];
+            const tierBadge =
+              r.tier !== null && r.tier !== undefined
+                ? `<span class="badge tier">${r.tier === 'Lineage' ? 'Lineage' : r.tier === 0 ? 'Tier 0' : `T${esc(r.tier)}`}</span>`
+                : '';
+            const repHtml = r.replacement
+              ? `<p class="item-alt"><strong>Use:</strong> ${esc(r.replacement)}${r.quickReplace && r.quickReplace !== r.replacement ? ` (<code>${esc(r.quickReplace)}</code>)` : ''}</p>`
+              : '';
+            const tagsHtml = r.tags
+              .filter((t) => t !== 'uncut_verified')
+              .slice(0, 5)
+              .map((t) => `<span class="tag-pill">${esc(t)}</span>`)
+              .join('');
+            const manaHtml = typeof r.mana === 'number' ? `<span class="tag-pill">${r.mana.toFixed(2)}x mana</span>` : '';
+            return `
+              <article class="item-card is-${cls}">
+                <div class="item-head">
+                  <div class="item-name">${esc(r.name)}</div>
+                  <span class="badge ${cls}">${r.status === 'LINEAGE' ? 'LINEAGE' : r.status === 'RENAMED' ? 'RENAMED' : r.status}</span>
+                </div>
+                ${repHtml}
+                <p class="item-reason">${esc(r.detail)}</p>
+                <div class="item-meta">${tierBadge}${manaHtml}${tagsHtml}</div>
+              </article>`;
+          })
+          .join('');
+
+        const moreWrap = $('more-wrap');
+        if (!state.showAll && matches.length > PAGE_LIMIT) {
+          moreWrap.innerHTML = `<button type="button" class="small-btn" id="btn-show-more">Show all ${matches.length} entries</button>`;
+          $('btn-show-more').addEventListener('click', () => {
+            state.showAll = true;
+            renderLookup();
+          });
+        } else {
+          moreWrap.innerHTML = '';
+        }
+      }
+
+      // ===== TAB 2: MULTI-SKILL LINK LEGALITY AUDITOR =====
+      const SAMPLE_ISSUES = `Sandblast: Brutality, Heft, Concentrated Effect, Brutality II
+Snipe: Martial Tempo, Rakiata's Flow, Cold Penetration, Window of Opportunity II
+Arc: Arcane Tempo, Rakiata's Flow, Volatility, Elemental Focus
+Mirage Deadeye: Rapid Attacks II, Elemental Armament II, Hyrri's Draw
+Herald of Ice: Elemental Focus, Magnified Area II`;
+
+      const SAMPLE_CLEAN = `Sandblast: Brutality II, Heft, Concentrated Area, Rapid Attacks II, Rising Tempest
+Snipe: Window of Opportunity II, Elemental Armament II, Cold Attunement, Rakiata's Flow
+Arc: Rapid Casting II, Controlled Destruction, Elemental Penetration, Chain II
+Herald of Ice: Elemental Focus, Magnified Area II, Ice Bite II`;
+
+      // Resolve a support name into canonical info for auditing
+      function resolveSupport(rawName) {
+        const cleaned = rawName.trim().replace(/^[•*\-\d.)\s]+/, '').trim();
+        const key = normKey(cleaned);
+
+        const renameRule = RENAMED_RULES.find((r) => r.match.test(key));
+        const removedCanonical = REMOVED_KEYS.get(key) || null;
+        const isLegacyZero = LEGACY_TIER_ZERO.has(key);
+
+        // Family key after applying rename canonicalization (catches Martial Tempo + Rapid Attacks II!)
+        let familyTarget = key;
+        if (renameRule) {
+          familyTarget = normKey(renameRule.quickReplace || renameRule.to);
+        }
+        const family = stripRomanTier(familyTarget);
+        const isLineage = LINEAGE_KEYS.has(key) || LINEAGE_KEYS.has(stripRomanTier(key));
+        const catalogRec = BY_KEY.get(key) || BY_KEY.get(familyTarget) || null;
+
+        return {
+          raw: cleaned,
+          key,
+          family,
+          familyTarget,
+          renameRule,
+          removedCanonical,
+          isLegacyZero,
+          isLineage,
+          catalogRec,
+        };
+      }
+
+      function parseLinksText(text) {
+        const lines = String(text || '').split(/\r?\n/);
+        const skills = [];
+        lines.forEach((origLine, idx) => {
+          const line = origLine.trim();
+          if (!line || line.startsWith('#') || line.startsWith('//')) return;
+          const strippedLine = line.replace(/^[-*•]\s+/, '').replace(/^\d+[.)]\s+/, '');
+          let skillName = '';
+          let supportsStr = '';
+          const colonIdx = strippedLine.indexOf(':');
+          if (colonIdx > 0) {
+            skillName = strippedLine.slice(0, colonIdx).trim();
+            supportsStr = strippedLine.slice(colonIdx + 1).trim();
+          } else if (/\s+\|\s+/.test(strippedLine)) {
+            const parts = strippedLine.split(/\s+\|\s+/);
+            skillName = parts[0].trim();
+            supportsStr = parts.slice(1).join(', ').trim();
+          } else if (/\s+[-–—]\s+/.test(strippedLine)) {
+            const parts = strippedLine.split(/\s+[-–—]\s+/);
+            skillName = parts[0].trim();
+            supportsStr = parts.slice(1).join(', ').trim();
+          } else if (strippedLine.includes(',')) {
+            skillName = `Skill Group ${skills.length + 1}`;
+            supportsStr = strippedLine;
+          } else {
+            skillName = strippedLine;
+            supportsStr = '';
+          }
+
+          const rawSupports = supportsStr
+            ? supportsStr
+                .split(/[,;]+/)
+                .map((s) => s.trim())
+                .filter(Boolean)
+            : [];
+
+          skills.push({
+            lineIndex: idx,
+            skillName,
+            supports: rawSupports.map((raw) => resolveSupport(raw)),
+          });
+        });
+        return skills;
+      }
+
+      let lastAudit = null;
+
+      function runAudit() {
+        const text = $('audit-input').value;
+        const skills = parseLinksText(text);
+
+        // Pass 1: track Lineage usage across ALL skills, and standard support reuse across skills
+        const lineageUses = new Map(); // family/key -> [{ skillName, raw }]
+        const crossSkillStandard = new Map(); // key -> Set(skillName)
+
+        const allHasPolcirkeln = /\bpolcirkeln\b/i.test(text);
+        const allHasHoT = skills.some((s) => /\bherald of thunder\b/i.test(s.skillName));
+
+        for (const sk of skills) {
+          const seenInSkill = new Set();
+          for (const sup of sk.supports) {
+            if (sup.isLineage) {
+              const lKey = sup.family;
+              if (!lineageUses.has(lKey)) lineageUses.set(lKey, []);
+              lineageUses.get(lKey).push({ skillName: sk.skillName, raw: sup.raw, display: sup.catalogRec?.name || sup.raw });
+            } else if (!seenInSkill.has(sup.key) && !sup.removedCanonical && !sup.isLegacyZero) {
+              if (!crossSkillStandard.has(sup.familyTarget)) crossSkillStandard.set(sup.familyTarget, new Set());
+              crossSkillStandard.get(sup.familyTarget).add(sk.skillName);
+            }
+            seenInSkill.add(sup.key);
+          }
+        }
+
+        let totalSupports = 0;
+        let errorCount = 0;
+        let renameCount = 0;
+        let warnCount = 0;
+        let fixableCount = 0;
+
+        const skillReports = skills.map((sk) => {
+          totalSupports += sk.supports.length;
+          const findings = [];
+          const pillStatus = [];
+          const seenExact = new Map();
+          const seenFamily = new Map();
+          const cleanSkillName = sk.skillName.replace(/\([^)]*\)/g, '').trim();
+          const sLower = sk.skillName.toLowerCase();
+
+          // Skill-level profile for misfit checks (mirrors src/pob/supports.ts supportMisfit)
+          const isHeraldOfIce = /\bherald\s+of\s+ice\b/i.test(sk.skillName);
+          const isBowSkill = /\b(?:bow|arrow|snipe|barrage|rain of arrows|tornado shot|spiral volley|toxic domain|freezing salvo|ice shot|lightning arrow|poisonburst|mirage deadeye)\b/i.test(
+            sLower.replace(/\bcrossbow\b/g, ''),
+          );
+          const isClearlyNonBow = /\b(?:arc|spark|fireball|comet|essence drain|contagion|sandblast|cyclone|slam|sunder|eviscerate|crossbow|bolt|rounds|shards|grenade|trap|herald|totem|summon|skeletal|minion|zombie|spectre|unearth|skewer|perforate)\b/i.test(
+            sLower,
+          );
+          const isProjectile = /\b(?:arrow|shot|bow|snipe|barrage|spear|lance|spark|fireball|projectile|bolt|rounds|shards|sandblast)\b/i.test(sLower);
+          const isFire = /\b(?:fire|ignite|flame|molten|infernal|solar|solerai|grenade|explosive|magma|incinerate|ember|burning|detonate)\b/i.test(sLower);
+          const isCold = /\b(?:cold|ice|frost|freez|chill|glacial|comet|shatter)\b/i.test(sLower);
+          const hasElePen = sk.supports.some((x) => /elemental penetration/i.test(x.familyTarget));
+
+          // Auto-scaled granted skill Jeweller's Orb trap
+          if (AUTO_SCALED_GRANTED_SKILL_RE.test(cleanSkillName) || GRANTED_SOURCE_RE.test(sk.skillName)) {
+            warnCount++;
+            findings.push({
+              severity: 'warn',
+              text: `<strong>Jeweller's Orb trap:</strong> <em>${esc(cleanSkillName)}</em> is an Ascendancy-, item-, or default-granted skill. Its support sockets scale automatically with character level and <strong>cannot</strong> take Jeweller's Orbs.`,
+              md: `WARN: ${cleanSkillName} is an auto-scaled granted skill — do NOT spend Jeweller's Orbs on its sockets.`,
+            });
+          }
+
+          // More than 5 supports check (PoE 2 skills cap at 5 support sockets)
+          if (sk.supports.length > 5) {
+            errorCount++;
+            findings.push({
+              severity: 'error',
+              text: `<strong>Too many supports (${sk.supports.length}/5):</strong> PoE 2 skills support a maximum of 5 support gems (6-link with the active skill).`,
+              md: `ERROR: ${sk.supports.length}/5 support sockets (PoE 2 max is 5 supports per skill).`,
+            });
+          }
+
+          sk.supports.forEach((sup) => {
+            let pClass = sup.isLineage ? 'lineage' : 'live';
+
+            // 1. Rename rule check (with 1-click replacement)
+            if (sup.renameRule) {
+              renameCount++;
+              fixableCount++;
+              pClass = 'renamed';
+              findings.push({
+                severity: 'warn',
+                text: `<strong>Renamed in 1.0:</strong> <em>${esc(sup.raw)}</em> → <strong>${esc(sup.renameRule.to)}</strong>. ${esc(sup.renameRule.action)}`,
+                md: `RENAME: ${sup.raw} -> ${sup.renameRule.to} (${sup.renameRule.quickReplace})`,
+                fixFrom: sup.raw,
+                fixTo: sup.renameRule.quickReplace,
+                lineIndex: sk.lineIndex,
+              });
+            } else if (sup.isLegacyZero) {
+              errorCount++;
+              pClass = 'removed';
+              findings.push({
+                severity: 'error',
+                text: `<strong>Legacy Tier 0 gem:</strong> <em>${esc(sup.raw)}</em> does NOT exist in the PoE 2 1.0 Uncut Support Gem pool (retained in PoB2 Data/Gems.lua only).`,
+                md: `ERROR: ${sup.raw} is a legacy Tier 0 gem (not obtainable in PoE 2 1.0).`,
+              });
+            } else if (sup.removedCanonical) {
+              errorCount++;
+              pClass = 'removed';
+              const isPen = /penetration/i.test(sup.removedCanonical);
+              const isRapid3 = sup.key === 'rapid attacks iii';
+              const fixTo = isPen ? 'Elemental Penetration' : isRapid3 ? 'Rapid Attacks II' : null;
+              if (fixTo) fixableCount++;
+              findings.push({
+                severity: 'error',
+                text: `<strong>Removed in 1.0:</strong> <em>${esc(sup.raw)}</em> is no longer obtainable.${
+                  isPen
+                    ? ' Replace with unified <strong>Elemental Penetration</strong>.'
+                    : isRapid3
+                      ? ' Replace with <strong>Rapid Attacks II</strong>.'
+                      : ' Swap for a live 1.0 support.'
+                }`,
+                md: `ERROR: ${sup.raw} was removed in PoE 2 1.0${fixTo ? ` (replace with ${fixTo})` : ''}.`,
+                ...(fixTo ? { fixFrom: sup.raw, fixTo, lineIndex: sk.lineIndex } : {}),
+              });
+            }
+
+            // 2. Per-skill exact or same-family duplicate check
+            if (seenExact.has(sup.key)) {
+              errorCount++;
+              pClass = 'error';
+              findings.push({
+                severity: 'error',
+                text: `<strong>Duplicate on same skill:</strong> <em>${esc(sup.raw)}</em> is socketed twice in ${esc(sk.skillName)}.`,
+                md: `ERROR: Duplicate support "${sup.raw}" socketed twice on ${sk.skillName}.`,
+              });
+            } else if (seenFamily.has(sup.family)) {
+              const prev = seenFamily.get(sup.family);
+              errorCount++;
+              pClass = 'error';
+              findings.push({
+                severity: 'error',
+                text: `<strong>Same-family duplicate:</strong> <em>${esc(sup.raw)}</em> conflicts with <em>${esc(prev)}</em> in ${esc(sk.skillName)} (cannot stack tiers from the same support family).`,
+                md: `ERROR: Same-family duplicate "${sup.raw}" conflicts with "${prev}" on ${sk.skillName}.`,
+              });
+            }
+            seenExact.set(sup.key, sup.raw);
+            seenFamily.set(sup.family, sup.raw);
+
+            // 3. Lineage 1-copy-per-character cap across ALL skills
+            if (sup.isLineage) {
+              const uses = lineageUses.get(sup.family) || [];
+              const otherSkills = [...new Set(uses.map((u) => u.skillName))].filter((n) => n !== sk.skillName);
+              if (otherSkills.length > 0) {
+                errorCount++;
+                pClass = 'error';
+                findings.push({
+                  severity: 'error',
+                  text: `<strong>Lineage 1-copy cap violated:</strong> <em>${esc(sup.catalogRec?.name || sup.raw)}</em> is also socketed in <strong>${esc(otherSkills.join(', '))}</strong>. Lineage Supports are limited to 1 copy per character.`,
+                  md: `ERROR: Lineage cap violated — ${sup.catalogRec?.name || sup.raw} is also used in ${otherSkills.join(', ')} (max 1 copy per character).`,
+                });
+              }
+            }
+
+            // 4. Support misfit & 1.0 drift warnings
+            if (sup.key === "hyrri's draw" && isClearlyNonBow && !isBowSkill) {
+              warnCount++;
+              findings.push({
+                severity: 'warn',
+                text: `<strong>Bow-only misfit:</strong> <em>Hyrri's Draw</em> is a Bow-only Lineage Support — verify before socketing on <em>${esc(sk.skillName)}</em>.`,
+                md: `WARN: Hyrri's Draw is Bow-only (check compatibility with ${sk.skillName}).`,
+              });
+            }
+            if (/^combo finisher/i.test(sup.key) && isProjectile) {
+              warnCount++;
+              findings.push({
+                severity: 'warn',
+                text: `<strong>Combo misfit:</strong> <em>${esc(sup.raw)}</em> requires Combo — most projectile skills do not generate Combo.`,
+                md: `WARN: ${sup.raw} requires Combo, which ${sk.skillName} likely does not build.`,
+              });
+            }
+            if (sup.key === 'elemental focus') {
+              if (isHeraldOfIce) {
+                if (allHasPolcirkeln || allHasHoT) {
+                  warnCount++;
+                  findings.push({
+                    severity: 'warn',
+                    text: `<strong>Elemental Focus conflict:</strong> Blocks Chill/Shock on <em>Herald of Ice</em>, which breaks ${allHasPolcirkeln ? 'Polcirkeln' : 'Herald of Thunder shock-chaining'}.`,
+                    md: `WARN: Elemental Focus blocks Chill/Shock on Herald of Ice (breaks ${allHasPolcirkeln ? 'Polcirkeln' : 'Herald of Thunder'}).`,
+                  });
+                } else {
+                  findings.push({
+                    severity: 'info',
+                    text: `<strong>Optimal interaction:</strong> <em>Herald of Ice</em>'s explosion cannot freeze in PoE 2 1.0, so <em>Elemental Focus</em> gives +25% more Elemental damage with no freeze downside (unless using Polcirkeln or Herald of Thunder shock-chaining).`,
+                    md: `NOTE: Elemental Focus on Herald of Ice is optimal (explosion cannot freeze; avoid if using Polcirkeln or Herald of Thunder).`,
+                  });
+                }
+              } else if (isCold) {
+                warnCount++;
+                findings.push({
+                  severity: 'warn',
+                  text: `<strong>Ailment warning:</strong> <em>Elemental Focus</em> stops <em>${esc(sk.skillName)}</em> from inflicting Freeze, Chill, and Shock.`,
+                  md: `WARN: Elemental Focus prevents ${sk.skillName} from Freezing/Chilling/Shocking.`,
+                });
+              }
+            }
+            if (sup.key === "sin's lament" && isCold && !isHeraldOfIce) {
+              warnCount++;
+              findings.push({
+                severity: 'warn',
+                text: `<strong>Freeze warning:</strong> <em>Sin's Lament</em> prevents <em>${esc(sk.skillName)}</em> from building up Freeze itself — ensure another skill freezes targets.`,
+                md: `WARN: Sin's Lament prevents ${sk.skillName} from building up Freeze itself.`,
+              });
+            }
+            if (sup.key === "rakiata's flow" && hasElePen) {
+              warnCount++;
+              findings.push({
+                severity: 'warn',
+                text: `<strong>1.0 drift warning:</strong> <em>Rakiata's Flow</em> inverts target Elemental Resistances — pairing it with <em>Elemental Penetration</em> (or Exposure/curses) wastes or reduces damage.`,
+                md: `WARN: Rakiata's Flow inverts enemy Elemental Resistances — avoid Elemental Penetration on this link.`,
+              });
+            }
+            if (/^(?:searing flame|combustion|solerai's spite|innocence's ambition|ngamahu's fire)$/.test(sup.key) && isCold && !isFire) {
+              warnCount++;
+              findings.push({
+                severity: 'warn',
+                text: `<strong>Element misfit:</strong> <em>${esc(sup.raw)}</em> is a Fire/Ignite support on a skill that looks Cold-focused (<em>${esc(sk.skillName)}</em>).`,
+                md: `WARN: ${sup.raw} is a Fire/Ignite support on ${sk.skillName}.`,
+              });
+            }
+            if (sup.key === 'supercritical') {
+              findings.push({
+                severity: 'info',
+                text: `<strong>1.0 balance note:</strong> <em>Supercritical</em> grants +75% Crit Damage Bonus (nerfed from +100%) with -20% Crit Chance.`,
+                md: `NOTE: Supercritical is +75% Crit Damage Bonus in 1.0 (down from +100%), -20% Crit Chance.`,
+              });
+            }
+            if (sup.key === 'controlled destruction') {
+              findings.push({
+                severity: 'info',
+                text: `<strong>1.0 buff note:</strong> <em>Controlled Destruction</em> is +30% more Spell Hit Damage in 1.0 (up from +25%, non-crit).`,
+                md: `NOTE: Controlled Destruction is +30% more Spell Hit Damage in 1.0.`,
+              });
+            }
+            if (sup.key === 'muster') {
+              warnCount++;
+              findings.push({
+                severity: 'warn',
+                text: `<strong>1.0 drift warning:</strong> <em>Muster</em> scales with distinct active Reviving Minion types — PoB2 sheet DPS can drift when minions die or despawn.`,
+                md: `WARN: Muster PoB2 sheet DPS can drift with active Reviving Minion count.`,
+              });
+            }
+
+            pillStatus.push({ raw: sup.raw, pClass });
+          });
+
+          const hasError = findings.some((f) => f.severity === 'error');
+          const hasWarn = findings.some((f) => f.severity === 'warn');
+
+          return {
+            skillName: sk.skillName,
+            lineIndex: sk.lineIndex,
+            pillStatus,
+            findings,
+            status: hasError ? 'error' : hasWarn ? 'warn' : 'ok',
+          };
+        });
+
+        // Reused standard supports info
+        const reusedStandards = [...crossSkillStandard.entries()].filter(([, set]) => set.size > 1);
+
+        lastAudit = {
+          skills: skillReports,
+          lineageUses,
+          reusedStandards,
+          totalSkills: skills.length,
+          totalSupports,
+          errorCount,
+          renameCount,
+          warnCount,
+          fixableCount,
+        };
+
+        renderAudit(lastAudit);
+      }
+
+      function renderAudit(a) {
+        $('kpi-skills').textContent = a.totalSkills;
+        $('kpi-supports').textContent = a.totalSupports;
+        $('kpi-errors').textContent = a.errorCount;
+        $('kpi-errors').className = 'kpi-val' + (a.errorCount > 0 ? ' is-bad' : ' is-ok');
+        $('kpi-renames').textContent = a.renameCount;
+        $('kpi-renames').className = 'kpi-val' + (a.renameCount > 0 ? ' is-warn' : '');
+        $('kpi-warnings').textContent = a.warnCount;
+        $('kpi-warnings').className = 'kpi-val' + (a.warnCount > 0 ? ' is-warn' : '');
+
+        $('btn-fix-all').style.display = a.fixableCount > 0 ? 'inline-flex' : 'none';
+        if (a.fixableCount > 0) {
+          $('btn-fix-all').textContent = `Fix ${a.fixableCount} Rename${a.fixableCount > 1 ? 's' : ''} / Pen${a.fixableCount > 1 ? 's' : ''}`;
+        }
+
+        const banner = $('audit-banner');
+        if (a.totalSkills === 0) {
+          banner.className = 'callout';
+          banner.innerHTML = 'Paste your skill links on the left or click <strong>Load Sample (Issues)</strong> to audit your setup.';
+          $('lineage-tracker').style.display = 'none';
+          $('audit-results').innerHTML = '';
+          return;
+        }
+
+        if (a.errorCount > 0) {
+          banner.className = 'callout danger';
+          banner.innerHTML = `<strong>ILLEGAL LINKS DETECTED:</strong> ${a.errorCount} blocking error${a.errorCount > 1 ? 's' : ''}${a.renameCount ? `, ${a.renameCount} rename${a.renameCount > 1 ? 's' : ''}` : ''}${a.warnCount ? `, ${a.warnCount} warning${a.warnCount > 1 ? 's' : ''}` : ''}. Fix red items below before importing or linking in-game.`;
+        } else if (a.renameCount > 0 || a.warnCount > 0) {
+          banner.className = 'callout warn';
+          banner.innerHTML = `<strong>NO HARD LEGALITY ERRORS</strong> — but found ${a.renameCount} renamed gem${a.renameCount === 1 ? '' : 's'} and ${a.warnCount} warning${a.warnCount === 1 ? '' : 's'}.`;
+        } else {
+          banner.className = 'callout safe';
+          const reuseNote = a.reusedStandards.length
+            ? ` Standard support${a.reusedStandards.length > 1 ? 's' : ''} reused across skills (${a.reusedStandards.map(([k]) => esc(k)).join(', ')}) — 100% legal in PoE 2 1.0 (+5 attribute req per socketed support).`
+            : '';
+          banner.innerHTML = `<strong>ALL ${a.totalSkills} SKILL LINK${a.totalSkills > 1 ? 'S' : ''} LEGAL</strong> for PoE 2 1.0.1.${reuseNote}`;
+        }
+
+        // Lineage 1-copy tracker
+        const tracker = $('lineage-tracker');
+        if (a.lineageUses.size > 0) {
+          tracker.style.display = 'flex';
+          const parts = [];
+          for (const [, uses] of a.lineageUses.entries()) {
+            const uniqueSkills = [...new Set(uses.map((u) => u.skillName))];
+            const bad = uses.length > 1;
+            const name = uses[0].display;
+            parts.push(
+              `<span class="badge ${bad ? 'removed' : 'lineage'}">${esc(name)}: ${uses.length}/1 copy${bad ? ` (${esc(uniqueSkills.join(' + '))})` : ''}</span>`,
+            );
+          }
+          tracker.innerHTML = `<span class="quick-label" style="margin:0;">Lineage Cap:</span> ${parts.join(' ')}`;
+        } else {
+          tracker.style.display = 'none';
+        }
+
+        // Per-skill cards
+        $('audit-results').innerHTML = a.skills
+          .map((sk) => {
+            const badgeCls = sk.status === 'error' ? 'removed' : sk.status === 'warn' ? 'warn' : 'live';
+            const badgeText = sk.status === 'error' ? 'ILLEGAL' : sk.status === 'warn' ? 'REVIEW' : 'LEGAL';
+            const pills = sk.pillStatus
+              .map((p) => `<span class="gem-pill ${p.pClass}">${esc(p.raw)}</span>`)
+              .join('');
+            const findingsHtml = sk.findings.length
+              ? `<ul class="finding-list">${sk.findings
+                  .map(
+                    (f) =>
+                      `<li class="finding-item ${f.severity}"><span class="finding-text">${f.text}</span>${
+                        f.fixTo
+                          ? `<button type="button" class="fix-btn" data-line="${f.lineIndex}" data-from="${esc(f.fixFrom)}" data-to="${esc(f.fixTo)}">Replace → ${esc(f.fixTo)}</button>`
+                          : ''
+                      }</li>`,
+                  )
+                  .join('')}</ul>`
+              : `<p style="margin:0;font-size:0.79rem;color:var(--safe);">All socketed supports look legal for PoE 2 1.0.1.</p>`;
+            return `
+              <div class="skill-audit-card is-${sk.status}">
+                <div class="skill-audit-head">
+                  <span class="skill-audit-name">${esc(sk.skillName)} <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--stone-dim);font-weight:500;">(${sk.pillStatus.length}/5)</span></span>
+                  <span class="badge ${badgeCls}">${badgeText}</span>
+                </div>
+                <div class="gem-pills">${pills || '<span style="font-size:0.76rem;color:var(--stone-dim);">No supports listed</span>'}</div>
+                ${findingsHtml}
+              </div>`;
+          })
+          .join('');
+      }
+
+      function applyLineReplacement(lineIndex, fromRaw, toName) {
+        const lines = $('audit-input').value.split(/\r?\n/);
+        if (lineIndex < 0 || lineIndex >= lines.length) return;
+        const escaped = fromRaw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`(^|[:,;\\s|])${escaped}(?=\\s*(?:[,;]|$))`, 'i');
+        lines[lineIndex] = lines[lineIndex].replace(re, `$1${toName}`);
+        $('audit-input').value = lines.join('\n');
+        runAudit();
+      }
+
+      function fixAllRenamesAndPens() {
+        if (!lastAudit) return;
+        const fixes = [];
+        for (const sk of lastAudit.skills) {
+          for (const f of sk.findings) {
+            if (f.fixTo && f.fixFrom) {
+              fixes.push({ lineIndex: f.lineIndex, fixFrom: f.fixFrom, fixTo: f.fixTo });
+            }
+          }
+        }
+        if (!fixes.length) return;
+        const lines = $('audit-input').value.split(/\r?\n/);
+        for (const fx of fixes) {
+          const escaped = fx.fixFrom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const re = new RegExp(`(^|[:,;\\s|])${escaped}(?=\\s*(?:[,;]|$))`, 'i');
+          if (lines[fx.lineIndex] !== undefined) {
+            lines[fx.lineIndex] = lines[fx.lineIndex].replace(re, `$1${fx.fixTo}`);
+          }
+        }
+        $('audit-input').value = lines.join('\n');
+        runAudit();
+      }
+
+      // ===== SHARE & MARKDOWN EXPORT =====
+      function buildMarkdown() {
+        if (state.tab === 'audit' && lastAudit && lastAudit.totalSkills > 0) {
+          const a = lastAudit;
+          const header =
+            a.errorCount > 0
+              ? `**PoE 2 1.0.1 Support Link Audit — ILLEGAL (${a.errorCount} error${a.errorCount > 1 ? 's' : ''}, ${a.renameCount} rename${a.renameCount === 1 ? '' : 's'}, ${a.warnCount} warning${a.warnCount === 1 ? '' : 's'})**`
+              : `**PoE 2 1.0.1 Support Link Audit — LEGAL (${a.totalSkills} skill${a.totalSkills > 1 ? 's' : ''}, ${a.totalSupports} supports)**`;
+          const lines = [header, ''];
+          for (const sk of a.skills) {
+            const tag = sk.status === 'error' ? 'ILLEGAL' : sk.status === 'warn' ? 'REVIEW' : 'LEGAL';
+            lines.push(`- **${sk.skillName}** [${tag}] (${sk.pillStatus.length}/5): ${sk.pillStatus.map((p) => p.raw).join(', ')}`);
+            for (const f of sk.findings) {
+              lines.push(`  - ${f.md}`);
+            }
+          }
+          lines.push('', FOOTER_MD);
+          return lines.join('\n');
+        }
+
+        // Lookup tab export
+        const q = state.query.trim();
+        if (q) {
+          const qKey = normKey(q);
+          const match = ALL_RECORDS.find((r) => normKey(r.name) === qKey) || ALL_RECORDS.find((r) => r.searchBlob.includes(qKey));
+          if (match) {
+            return [
+              `**PoE 2 1.0.1 Support Check — ${match.name}: ${STATUS_LABEL[match.status]}**`,
+              match.replacement ? `- Replacement: **${match.replacement}**` : null,
+              `- ${match.detail}`,
+              '',
+              FOOTER_MD,
+            ]
+              .filter((x) => x !== null)
+              .join('\n');
+          }
+        }
+        return `**PoE 2 1.0.1 Support Gem & Link Legality Auditor**\n\nCheck 53 removed gems, 1.0.1 renames, Lineage 1-copy caps, and per-skill duplicates.\n\n${FOOTER_MD}`;
+      }
+
+      function buildShareUrl() {
+        const params = new URLSearchParams();
+        if (state.tab === 'audit') {
+          params.set('tab', 'audit');
+          const rawLinks = $('audit-input').value.trim();
+          if (rawLinks && rawLinks.length <= 1600) {
+            params.set('links', rawLinks);
+          }
+        } else {
+          if (state.query.trim()) params.set('q', state.query.trim());
+          if (state.status !== 'ALL') params.set('status', state.status);
+        }
+        const qs = params.toString();
+        return qs ? `${SITE_URL}?${qs}` : SITE_URL;
+      }
+
+      async function copyText(text, btn, doneLabel) {
+        const orig = btn.textContent;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          btn.textContent = doneLabel;
+          setTimeout(() => {
+            btn.textContent = orig;
+          }, 1700);
+        } catch {
+          btn.textContent = 'Copy failed';
+          setTimeout(() => {
+            btn.textContent = orig;
+          }, 1700);
+        }
+      }
+
+      // ===== TAB SWITCHING =====
+      function setTab(tabName) {
+        state.tab = tabName === 'audit' ? 'audit' : 'lookup';
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          const active = btn.dataset.tab === state.tab;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-selected', String(active));
+        });
+        $('tab-lookup').classList.toggle('is-active', state.tab === 'lookup');
+        $('tab-audit').classList.toggle('is-active', state.tab === 'audit');
+        if (state.tab === 'audit' && !lastAudit) {
+          if (!$('audit-input').value.trim()) {
+            $('audit-input').value = SAMPLE_ISSUES;
+          }
+          runAudit();
+        }
+      }
+
+      // ===== WIRE EVENTS =====
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setTab(btn.dataset.tab));
+      });
+
+      $('gem-search').addEventListener('input', (e) => {
+        state.query = e.target.value;
+        state.showAll = false;
+        renderLookup();
+      });
+
+      $('status-filters').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-status]');
+        if (!btn) return;
+        state.status = btn.dataset.status;
+        state.showAll = false;
+        document.querySelectorAll('#status-filters .chip').forEach((c) => {
+          c.classList.toggle('is-active', c === btn);
+        });
+        renderLookup();
+      });
+
+      quickRow.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-quick]');
+        if (!btn) return;
+        state.query = btn.dataset.quick;
+        state.status = 'ALL';
+        state.showAll = false;
+        $('gem-search').value = state.query;
+        document.querySelectorAll('#status-filters .chip').forEach((c) => {
+          c.classList.toggle('is-active', c.dataset.status === 'ALL');
+        });
+        renderLookup();
+      });
+
+      $('verdict-slot').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-test-gem]');
+        if (!btn) return;
+        const gem = btn.dataset.testGem;
+        $('audit-input').value = `Main Skill: ${gem}\nSecondary Skill: ${gem}`;
+        setTab('audit');
+        runAudit();
+      });
+
+      let auditTimer = null;
+      $('audit-input').addEventListener('input', () => {
+        clearTimeout(auditTimer);
+        auditTimer = setTimeout(runAudit, 120);
+      });
+
+      $('btn-run-audit').addEventListener('click', runAudit);
+      $('btn-fix-all').addEventListener('click', fixAllRenamesAndPens);
+      $('btn-sample-issues').addEventListener('click', () => {
+        $('audit-input').value = SAMPLE_ISSUES;
+        runAudit();
+      });
+      $('btn-sample-clean').addEventListener('click', () => {
+        $('audit-input').value = SAMPLE_CLEAN;
+        runAudit();
+      });
+      $('btn-clear-audit').addEventListener('click', () => {
+        $('audit-input').value = '';
+        runAudit();
+      });
+
+      $('audit-results').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-from][data-to]');
+        if (!btn) return;
+        applyLineReplacement(Number(btn.dataset.line), btn.dataset.from, btn.dataset.to);
+      });
+
+      $('btn-share-link').addEventListener('click', (e) => copyText(buildShareUrl(), e.currentTarget, 'Link Copied!'));
+      $('btn-copy-md').addEventListener('click', (e) => {
+        if (state.tab !== 'audit') setTab('audit');
+        if (!lastAudit) runAudit();
+        copyText(buildMarkdown(), e.currentTarget, 'Copied Markdown!');
+      });
+      $('btn-copy-md-top').addEventListener('click', (e) => copyText(buildMarkdown(), e.currentTarget, 'Copied Markdown!'));
+      $('btn-copy-install').addEventListener('click', (e) => copyText('npx -y exile-mcp@latest init', e.currentTarget, 'Copied'));
+
+      // ===== URL PARAMS INIT =====
+      const params = new URLSearchParams(window.location.search);
+      const urlStatus = params.get('status');
+      if (urlStatus && counts[urlStatus] !== undefined) {
+        state.status = urlStatus;
+        document.querySelectorAll('#status-filters .chip').forEach((c) => {
+          c.classList.toggle('is-active', c.dataset.status === urlStatus);
+        });
+      }
+      const urlQ = params.get('q');
+      if (urlQ) {
+        state.query = urlQ;
+        $('gem-search').value = urlQ;
+      }
+      const urlLinks = params.get('links');
+      if (urlLinks) {
+        $('audit-input').value = urlLinks;
+      }
+
+      renderLookup();
+      if (params.get('tab') === 'audit' || urlLinks) {
+        setTab('audit');
+        runAudit();
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -164,6 +164,16 @@ const homeJsonLd = [
         <a class="btn btn-ghost" href={href('docs/')}>Docs Wiki</a>
       </div>
 
+      <nav class="hero-jump anim-in anim-d3" aria-label="Jump straight in">
+        <span class="hero-jump-label">Jump straight in</span>
+        <div class="hero-jump-pills">
+          <a class="jump-pill jump-gold" href={href('crafting/tablet-rolling/')}>Roll Precursor Tablets <span aria-hidden="true">→</span></a>
+          <a class="jump-pill jump-teal" href={href('regex/')}>Build 0-FP Waystone Regex <span aria-hidden="true">→</span></a>
+          <a class="jump-pill jump-gold" href={href('filter/')}>Fix 1.0.1 Filter Error <span aria-hidden="true">→</span></a>
+          <a class="jump-pill jump-crimson" href={href('war/')}>Live Conquerors War Map <span aria-hidden="true">→</span></a>
+        </div>
+      </nav>
+
       <div class="hero-stats anim-in anim-d3" aria-label="Key metrics">
         <span><strong>68</strong> MCP Tools</span>
         <span><strong>20/20</strong> Live H2H</span>
@@ -568,8 +578,62 @@ const homeJsonLd = [
     display: flex;
     flex-wrap: wrap;
     gap: 0.65rem;
-    margin-bottom: 1.85rem;
+    margin-bottom: 0.9rem;
   }
+
+  .hero-jump {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.7rem;
+    margin-bottom: 1.45rem;
+  }
+  .hero-jump-label {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ash);
+    white-space: nowrap;
+  }
+  .hero-jump-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.42rem;
+  }
+  .jump-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.28rem 0.66rem;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--parchment);
+    background: rgba(14, 15, 24, 0.84);
+    border: 1px solid var(--hairline-strong);
+    white-space: nowrap;
+    transition: transform 0.15s var(--ease-spring), border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  }
+  .jump-pill span {
+    color: var(--ash);
+    transition: color 0.15s ease, transform 0.15s ease;
+  }
+  .jump-pill:hover {
+    transform: translateY(-1px);
+    background: var(--hull-raised);
+  }
+  .jump-pill:hover span {
+    transform: translateX(1px);
+  }
+  .jump-gold:hover { border-color: rgba(242, 201, 119, 0.55); color: var(--gold-bright); }
+  .jump-gold:hover span { color: var(--gold-bright); }
+  .jump-teal:hover { border-color: rgba(90, 210, 197, 0.55); color: var(--teal); }
+  .jump-teal:hover span { color: var(--teal); }
+  .jump-crimson:hover { border-color: rgba(224, 79, 127, 0.55); color: var(--crimson-bright); }
+  .jump-crimson:hover span { color: var(--crimson-bright); }
 
   .hero-stats {
     display: flex;
@@ -1046,12 +1110,28 @@ const homeJsonLd = [
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 0.55rem;
-      margin-bottom: 1.35rem;
+      margin-bottom: 0.78rem;
     }
     .hero-cta-row .btn {
       width: 100%;
       padding: 0.62rem 0.85rem;
       font-size: 0.86rem;
+    }
+    .hero-jump {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.36rem;
+      margin-bottom: 1.05rem;
+    }
+    .hero-jump-label {
+      font-size: 0.62rem;
+    }
+    .hero-jump-pills {
+      gap: 0.36rem;
+    }
+    .jump-pill {
+      padding: 0.3rem 0.56rem;
+      font-size: 0.69rem;
     }
     .hero-stats {
       display: grid;

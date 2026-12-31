@@ -18,9 +18,9 @@ An open-source Path of Exile 2 (`1.0.1`) MCP server and CLI with a deterministic
 [![Install in VS Code](https://img.shields.io/badge/Install_in-VS_Code-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white)](vscode:mcp/install?%7B%22name%22%3A%22exile-mcp%22%2C%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22exile-mcp%40latest%22%5D%7D)
 [![Download Claude Desktop .mcpb](https://img.shields.io/badge/Claude_Desktop-Download_.mcpb-d97757?style=for-the-badge&logo=anthropic&logoColor=white)](https://github.com/grayslawson/exile-mcp/releases/latest/download/exile-mcp-latest.mcpb)
 
-**[Try Regex](https://exilemcp.com/regex/)** · **[Is It in PoE 2?](https://exilemcp.com/check/)** · **[Craft Planner](https://exilemcp.com/craft/)** · **[Conquerors War](https://exilemcp.com/war/)** · **[Quick Start](#quick-start)** · **[Discord](https://discord.gg/s6dYqsBjGB)** · [Site](https://exilemcp.com/) · [Player guide](docs/PLAYERS.md) · [简体中文](README_ZH.md)
+**[Regex Studio](https://exilemcp.com/regex/)** · **[Tablet Rolling Playbook](https://exilemcp.com/crafting/tablet-rolling/)** · **[Live War Map](https://exilemcp.com/war/)** · **[Loot Filter Healer](https://exilemcp.com/filter/)** · **[Anoint Finder](https://exilemcp.com/anoint/)** · **[Bind Spectre DB](https://exilemcp.com/spectres/)** · **[Mid-Craft Coach](https://exilemcp.com/craft/)** · **[1.0.1 Legality Checker](https://exilemcp.com/check/)**
 
-[exilemcp.com](https://exilemcp.com) · [Docs & Wiki](https://exilemcp.com/docs/) · [Crafting & Pricing](docs/CRAFTING-AND-PRICING.md) · [PoB2 Setup](docs/POB2-SETUP.md) · [Benchmarks](BENCHMARKS.md) · [Experimental Overlay](docs/OVERLAY-AND-GFN.md)
+[Quick Start](#quick-start) · [exilemcp.com](https://exilemcp.com) · [Docs & Wiki](https://exilemcp.com/docs/) · [Player guide](docs/PLAYERS.md) · [Crafting & Pricing](docs/CRAFTING-AND-PRICING.md) · [PoB2 Setup](docs/POB2-SETUP.md) · [Benchmarks](BENCHMARKS.md) · [Experimental Overlay](docs/OVERLAY-AND-GFN.md) · [Discord](https://discord.gg/s6dYqsBjGB) · [简体中文](README_ZH.md)
 
 > Zero-install browser tools above run right in your browser with no account or CLI required.
 
