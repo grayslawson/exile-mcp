@@ -654,6 +654,12 @@ export async function simulateUpgradeEfficiency(
   params: UpgradeEfficiencyParams,
   opts: Trade2SearchOptions = {},
 ): Promise<UpgradeEfficiencyResult> {
+  // Validate goal preset & objective weights before decoding or calling Trade2 / PoB2 engine.
+  const objectiveWeights =
+    params.goal !== undefined || params.objective_weights !== undefined
+      ? resolveObjectiveWeights(params.goal, params.objective_weights)
+      : undefined;
+
   const xml = decodePobCodeToXml(params.code_or_xml);
   const build = parsePobBuild(xml, { assumeQuestRewards: params.assume_quest_rewards !== false });
   const audit = auditPobBuild(build);
@@ -811,10 +817,6 @@ export async function simulateUpgradeEfficiency(
   const slotReports: SlotUpgradeEfficiencyReport[] = [];
   const allCandidates: EvaluatedUpgradeCandidate[] = [];
   const round1 = (n: number) => Math.round(n * 10) / 10;
-  const objectiveWeights =
-    params.goal !== undefined || params.objective_weights !== undefined
-      ? resolveObjectiveWeights(params.goal, params.objective_weights)
-      : undefined;
   const comparator = objectiveWeights ? byObjective : byEfficiency;
   const baselineChaosRes = engineBase?.chaos ?? build.stats.ChaosResist ?? 0;
   const includeCraftComparison = Boolean(params.include_craft_comparison || params.craft_targets);

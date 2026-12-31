@@ -57,6 +57,8 @@ describe("PoE2 1.0.1 mechanics & anti-hallucination entries", () => {
     ["how does elemental ailment threshold work?", "elemental-ailment-threshold"],
     ["how does cast on freeze trigger energy work?", "cast-on-elemental-ailment-trigger-energy"],
     ["how much elemental resistance penalty do you get in endgame maps?", "endgame-map-resistance-penalty"],
+    ["how to anoint instill amulet Liquid Emotion PoE2", "amulet-instilling-withered-willow-decanter-1-0"],
+    ["Withered Willow Decanter of Madness instill amulet", "amulet-instilling-withered-willow-decanter-1-0"],
   ])("discovers %s -> %s via searchKnowledge and explainMechanic", (query, expectedId) => {
     const sr = searchKnowledge(query);
     expect(sr.coverage_gap).toBeUndefined();

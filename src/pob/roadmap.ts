@@ -168,7 +168,13 @@ export function resolveObjectiveWeights(
   goal?: UpgradeGoalPreset,
   overrides?: UpgradeObjectiveWeights,
 ): Required<UpgradeObjectiveWeights> {
-  const base = UPGRADE_GOAL_PRESETS[goal ?? "balanced"];
+  const key = goal ?? "balanced";
+  const base = UPGRADE_GOAL_PRESETS[key];
+  if (!base) {
+    throw new Error(
+      `Unknown upgrade goal "${String(goal)}". Expected one of: ${Object.keys(UPGRADE_GOAL_PRESETS).join(", ")}.`,
+    );
+  }
   return {
     dps: overrides?.dps ?? base.dps,
     ehp: overrides?.ehp ?? base.ehp,

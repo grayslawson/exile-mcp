@@ -226,6 +226,11 @@ describe("roadmap attribute/rarity constraints and Flux resistance swaps", () =>
     expect(mfBundles[0]!.candidates[0]!.id).toBe("boots-zoom-mf");
   });
 
+  it("throws a clear error from resolveObjectiveWeights on unknown goal presets", async () => {
+    const { resolveObjectiveWeights } = await import("./roadmap.js");
+    expect(() => resolveObjectiveWeights("defence" as never)).toThrow(/Unknown upgrade goal "defence".*balanced, bossing, mapping, mf_rarity/);
+  });
+
   it("computes real computeCraftPlan EV and adviseMidCraft finish candidates via buildCraftAndFinishCandidates", () => {
     const openRareRing: PobItemSlot = {
       slot: "Ring 1",
