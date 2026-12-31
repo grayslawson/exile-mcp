@@ -199,6 +199,18 @@ export const NEXT_TOOL_HINT_RULES: Readonly<Record<string, NextToolHintRule>> = 
       { tool: "poe2_trade_search", hint: "search Trade2 for upgrade slots" },
     ],
   },
+  poe2_pob_mutate: {
+    errorHints: [
+      { tool: "poe2_pob_diff", hint: "diff original vs mutated PoB2 XML" },
+      { tool: "poe2_pob_audit", hint: "audit the source build before mutating" },
+    ],
+  },
+  poe2_pob_diff: {
+    errorHints: [
+      { tool: "poe2_pob_compare", hint: "compare stats/DPS side by side" },
+      { tool: "poe2_pob_audit", hint: "audit one build at a time" },
+    ],
+  },
   poe2_anoint_plan: {
     isEmpty: (p) => isEmptyArray(p, "recommendations"),
     emptyHints: [
@@ -540,6 +552,17 @@ export const NEXT_TOOL_HINT_RULES: Readonly<Record<string, NextToolHintRule>> = 
     errorHints: [
       { tool: "poe2_creator_pulse", hint: "latest creator uploads" },
       { tool: "poe2_ninja_builds", hint: "search the local poe.ninja build DB" },
+    ],
+  },
+  poe2_guide_import: {
+    isEmpty: (p) => isEmptyArray(p, "mobalytics_variants") && isEmptyArray(p, "pob_links"),
+    emptyHints: [
+      { tool: "poe2_build_guides", hint: "search bundled creator guides" },
+      { tool: "poe2_pob_peer_diff", hint: "pass exported PoB2 codes directly" },
+    ],
+    errorHints: [
+      { tool: "poe2_build_guides", hint: "search bundled creator guides" },
+      { tool: "poe2_creator_pulse", hint: "scan recent creator uploads" },
     ],
   },
   poe2_creators_manage: {

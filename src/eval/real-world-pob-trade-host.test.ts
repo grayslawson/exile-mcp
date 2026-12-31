@@ -1027,6 +1027,22 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
           },
         },
         {
+          label: "pob_mutate",
+          tool: "poe2_pob_mutate",
+          args: {
+            code_or_xml: pobInputs[0]!.path,
+            mutations: [{ type: "set_config_input", name: "enemyIsBoss", value: "Pinnacle" }],
+          },
+        },
+        {
+          label: "pob_diff",
+          tool: "poe2_pob_diff",
+          args: {
+            build_a: pobInputs[0]!.path,
+            build_b: pobInputs[1]?.path ?? pobInputs[0]!.path,
+          },
+        },
+        {
           label: "entity_base",
           tool: "poe2_entity",
           args: { kind: "base", query: "bow", limit: 10 },
@@ -1051,6 +1067,7 @@ describe("exile-mcp Real-World PoB Compare, .build/.zip Importer, Trade2, Regex,
         "poe2_prices_live",
         "poe2_creator_pulse",
         "poe2_trade_search",
+        "poe2_guide_import",
       ]);
       for (const tool of EXILE_MCP_TOOLS) {
         if (!networkOnlyTools.has(tool.name)) {

@@ -176,8 +176,8 @@ describe("clientLog parser", () => {
 });
 
 describe("MCP UX: tool titles, error taxonomy, verbatim Trade2 URL rule, and client log auto-detect", () => {
-  it("populates a non-empty human-readable title on all 70 EXILE_MCP_TOOLS", () => {
-    expect(EXILE_MCP_TOOLS).toHaveLength(70);
+  it("populates a non-empty human-readable title on all 73 EXILE_MCP_TOOLS", () => {
+    expect(EXILE_MCP_TOOLS).toHaveLength(73);
     for (const tool of EXILE_MCP_TOOLS) {
       expect(typeof tool.title, `${tool.name} missing title`).toBe("string");
       expect(tool.title!.trim().length, `${tool.name} empty title`).toBeGreaterThan(2);

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import { dirname, resolve as resolvePath } from "node:path";
 import { DEFAULT_EX_PER_DIV } from "../economy/divineRate.js";
@@ -77,6 +78,7 @@ import {
   type NinjaSearchPreset,
 } from "../meta/ninjaIndex.js";
 import {
+  extractGuideBuildSources,
   fetchYoutubeGuidePobLinks,
   NINJA_BROWSER_EXPORT_HINT,
 } from "../meta/guidePobExtractor.js";
@@ -152,8 +154,10 @@ import {
   type TreeRankingMetric,
   type TreeRankingMode,
 } from "../pob/tree.js";
+import { diffPobBuilds } from "../pob/buildDiff.js";
 import { buildFreshPassiveTree } from "../pob/treeBuilder.js";
 import { computePobStatWeights } from "../pob/weights.js";
+import { mutatePobXml, savePobBuildSafely, type PobXmlMutation } from "../pob/xmlMutator.js";
 import { compilePoe2Regex, diagnosePoe2Regex, type CompileRegexInput } from "../regex/compiler.js";
 import {
   getTradeRateLimitStats,
@@ -777,7 +781,11 @@ const LEGACY_GROUPED_TOOL_ARGS: Readonly<Record<string, readonly string[]>> = {
     "min_pack_size",
     "min_item_quantity",
     "min_item_rarity",
+    "min_rarity",
     "min_waystone_drop",
+    "min_waystone_drop_chance",
+    "avoid",
+    "want",
     "min_monster_rarity",
     "min_monster_effectiveness",
     "delirious",
@@ -3167,7 +3175,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               ),
             };
           }
-          case "poe2_regex":
+          case "poe2_regex": {
             if (typeof args.diagnose_regex === "string" && args.diagnose_regex.length > 0) {
               const testItems = Array.isArray(args.test_items) ? args.test_items.map(String) : [];
               return {
@@ -3176,15 +3184,40 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
                 result: textResult(diagnosePoe2Regex(args.diagnose_regex, testItems), patch),
               };
             }
+            const toList = (v: unknown): string[] =>
+              Array.isArray(v)
+                ? v.map(String)
+                : typeof v === "string" && v.trim()
+                  ? [v]
+                  : [];
+            const regexInput: CompileRegexInput = { ...(args as CompileRegexInput) };
+            if (args.avoid !== undefined) {
+              const merged = [...toList(regexInput.exclude), ...toList(args.avoid)];
+              if (merged.length > 0) regexInput.exclude = merged;
+            }
+            if (args.want !== undefined) {
+              const merged = [...toList(regexInput.wanted_mods), ...toList(args.want)];
+              if (merged.length > 0) regexInput.wanted_mods = merged;
+            }
+            if (regexInput.min_item_rarity === undefined && typeof args.min_rarity === "number") {
+              regexInput.min_item_rarity = args.min_rarity;
+            }
+            if (
+              regexInput.min_waystone_drop === undefined &&
+              typeof args.min_waystone_drop_chance === "number"
+            ) {
+              regexInput.min_waystone_drop = args.min_waystone_drop_chance;
+            }
             return {
               jsonrpc: "2.0",
               id,
-              result: textResult(compilePoe2Regex(args as CompileRegexInput), patch, {
+              result: textResult(compilePoe2Regex(regexInput), patch, {
                 toolName: name,
-                args,
+                args: regexInput as Record<string, unknown>,
                 elicitationCaps: effectiveElicitationCaps,
               }),
             };
+          }
           case "poe2_explain_mechanic":
             return { jsonrpc: "2.0", id, result: textResult(explainMechanic(String(args.topic ?? "")), patch) };
           case "poe2_search_knowledge": {
@@ -4555,6 +4588,81 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             const out = await computePobStatWeights(resolved, { dataPath: opts.dataPath });
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
           }
+          case "poe2_pob_mutate": {
+            const rawPob = (
+              (args.code_or_xml as string | undefined) ||
+              (args.code_or_url as string | undefined) ||
+              (args.pob_code as string | undefined) ||
+              (args.pob_file as string | undefined) ||
+              (args.pob_path as string | undefined) ||
+              (args.code as string | undefined) ||
+              ""
+            ).trim();
+            if (!rawPob) {
+              throw new Error(
+                "poe2_pob_mutate requires code_or_xml (PoB2 file path, raw XML, share code, or pobb.in URL).",
+              );
+            }
+            const saveToPath =
+              typeof args.save_to_path === "string" && args.save_to_path.trim()
+                ? args.save_to_path.trim()
+                : undefined;
+            if (saveToPath && !allowLocalFiles) {
+              throw new Error(
+                "Local file writes are disabled (allowLocalFiles is false); omit save_to_path to mutate in memory.",
+              );
+            }
+            const sourcePath =
+              !/^https?:\/\//i.test(rawPob) && !rawPob.startsWith("<") && existsSync(rawPob)
+                ? resolvePath(rawPob)
+                : undefined;
+            const resolvedXml = await resolvePobInput(rawPob);
+            const mutations = (Array.isArray(args.mutations) ? args.mutations : []) as PobXmlMutation[];
+            const mutated = mutatePobXml(resolvedXml, mutations, {
+              dataPath: opts.dataPath,
+              skipTreeValidation: args.skip_tree_validation === true,
+            });
+            const xmlBuf = Buffer.from(mutated.xml, "utf8");
+            const saved = saveToPath
+              ? savePobBuildSafely(saveToPath, mutated.xml, {
+                  overwrite: args.overwrite === true,
+                  sourcePath,
+                })
+              : undefined;
+            const payload: Record<string, unknown> = {
+              applied: mutated.applied,
+              warnings: mutated.warnings,
+              point_warnings: mutated.point_warnings,
+              ...(mutated.tree_legality ? { tree_legality: mutated.tree_legality } : {}),
+              xml_bytes: xmlBuf.length,
+              xml_sha256: saved?.sha256 ?? createHash("sha256").update(xmlBuf).digest("hex"),
+              ...(saved ? { saved } : {}),
+              ...(args.return_xml === true ? { xml: mutated.xml } : {}),
+            };
+            return { jsonrpc: "2.0", id, result: textResult(payload, patch) };
+          }
+          case "poe2_pob_diff": {
+            const pickSide = (...keys: string[]): string => {
+              for (const k of keys) {
+                const v = args[k];
+                if (typeof v === "string" && v.trim()) return v.trim();
+              }
+              return "";
+            };
+            const rawA = pickSide("build_a", "code_a", "code_or_xml_a", "pob_a", "file_a", "path_a", "xml_a");
+            const rawB = pickSide("build_b", "code_b", "code_or_xml_b", "pob_b", "file_b", "path_b", "xml_b");
+            if (!rawA || !rawB) {
+              throw new Error("poe2_pob_diff requires both build_a and build_b.");
+            }
+            const [resolvedA, resolvedB] = await Promise.all([
+              resolvePobInput(rawA),
+              resolvePobInput(rawB),
+            ]);
+            const diff = diffPobBuilds(parsePobBuild(resolvedA), parsePobBuild(resolvedB), {
+              dataPath: opts.dataPath,
+            });
+            return { jsonrpc: "2.0", id, result: textResult(diff, patch) };
+          }
           case "poe2_pob_compare": {
             const pickSide = (...keys: string[]): string => {
               for (const k of keys) {
@@ -5593,6 +5701,39 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               { query: queryArg, ascendancy: ascendancyArg },
             );
             return { jsonrpc: "2.0", id, result: textResult(out, patch) };
+          }
+          case "poe2_guide_import": {
+            const urlArg = typeof args.url === "string" ? args.url.trim() : "";
+            if (!urlArg) {
+              throw new Error("poe2_guide_import requires a YouTube or Mobalytics PoE 2 build URL.");
+            }
+            const variantFilter =
+              typeof args.variant === "string" && args.variant.trim()
+                ? args.variant.trim().toLowerCase()
+                : undefined;
+            const extracted = await extractGuideBuildSources(urlArg, {
+              fetchMobalyticsGuides: args.fetch_mobalytics !== false,
+            });
+            if (variantFilter) {
+              const availableVariants = extracted.mobalytics_variants.map((v) => v.variant_name);
+              const matchesVariant = (name: string, slug?: string) =>
+                name.toLowerCase().includes(variantFilter) ||
+                Boolean(slug && slug.toLowerCase().includes(variantFilter));
+              const filtered = {
+                ...extracted,
+                variant_filter: args.variant,
+                available_variants: availableVariants,
+                mobalytics_variants: extracted.mobalytics_variants.filter((v) =>
+                  matchesVariant(v.variant_name, v.variant_slug),
+                ),
+                mobalytics_guides: extracted.mobalytics_guides.map((g) => ({
+                  ...g,
+                  variants: g.variants.filter((v) => matchesVariant(v.name, v.slug)),
+                })),
+              };
+              return { jsonrpc: "2.0", id, result: textResult(filtered, patch) };
+            }
+            return { jsonrpc: "2.0", id, result: textResult(extracted, patch) };
           }
           case "poe2_creators_manage": {
             const action = args.action as "list" | "add" | "remove" | "discover";

@@ -35,6 +35,7 @@ import {
   POE2_FILTER_GENERATE_INPUT_SCHEMA,
   POE2_FILTER_PATCH_INPUT_SCHEMA,
   POE2_FILTER_RESTYLE_INPUT_SCHEMA,
+  POE2_GUIDE_IMPORT_INPUT_SCHEMA,
   POE2_HYPE_SCAN_INPUT_SCHEMA,
   POE2_IMPORT_BUILD_FILE_INPUT_SCHEMA,
   POE2_JEWEL_RECOMMEND_INPUT_SCHEMA,
@@ -49,7 +50,9 @@ import {
   POE2_PARSE_ITEM_INPUT_SCHEMA,
   POE2_POB_AUDIT_INPUT_SCHEMA,
   POE2_POB_COMPARE_INPUT_SCHEMA,
+  POE2_POB_DIFF_INPUT_SCHEMA,
   POE2_POB_FIX_GAPS_INPUT_SCHEMA,
+  POE2_POB_MUTATE_INPUT_SCHEMA,
   POE2_POB_PATCH_IMPACT_INPUT_SCHEMA,
   POE2_POB_PEER_DIFF_INPUT_SCHEMA,
   POE2_POB_ROADMAP_INPUT_SCHEMA,
@@ -205,13 +208,14 @@ describe("zodToMcpInputSchema", () => {
     expect(BuildConstraintsZodSchema).toBe(SourceBuildConstraintsZodSchema);
   });
 
-  it("registers all 70 EXILE_MCP_TOOLS + poe2_module in TOOL_ZOD_SCHEMAS and wires pre-computed schemas into EXILE_MCP_TOOLS", () => {
+  it("registers all 73 EXILE_MCP_TOOLS + poe2_module in TOOL_ZOD_SCHEMAS and wires pre-computed schemas into EXILE_MCP_TOOLS", () => {
     const expectedEntries = [
       ["exile-mcp_status", EXILE_MCP_STATUS_INPUT_SCHEMA],
       ["poe2_anoint_plan", POE2_ANOINT_PLAN_INPUT_SCHEMA],
       ["poe2_boss_ev", POE2_BOSS_EV_INPUT_SCHEMA],
       ["poe2_boss_readiness", POE2_BOSS_READINESS_INPUT_SCHEMA],
       ["poe2_build_guides", POE2_BUILD_GUIDES_INPUT_SCHEMA],
+      ["poe2_guide_import", POE2_GUIDE_IMPORT_INPUT_SCHEMA],
       ["poe2_bulk_craft", POE2_BULK_CRAFT_INPUT_SCHEMA],
       ["poe2_check_copy", POE2_CHECK_COPY_INPUT_SCHEMA],
       ["poe2_client_log", POE2_CLIENT_LOG_INPUT_SCHEMA],
@@ -246,7 +250,9 @@ describe("zodToMcpInputSchema", () => {
       ["poe2_parse_item", POE2_PARSE_ITEM_INPUT_SCHEMA],
       ["poe2_pob_audit", POE2_POB_AUDIT_INPUT_SCHEMA],
       ["poe2_pob_compare", POE2_POB_COMPARE_INPUT_SCHEMA],
+      ["poe2_pob_diff", POE2_POB_DIFF_INPUT_SCHEMA],
       ["poe2_pob_fix_gaps", POE2_POB_FIX_GAPS_INPUT_SCHEMA],
+      ["poe2_pob_mutate", POE2_POB_MUTATE_INPUT_SCHEMA],
       ["poe2_pob_patch_impact", POE2_POB_PATCH_IMPACT_INPUT_SCHEMA],
       ["poe2_pob_peer_diff", POE2_POB_PEER_DIFF_INPUT_SCHEMA],
       ["poe2_pob_roadmap", POE2_POB_ROADMAP_INPUT_SCHEMA],
@@ -281,10 +287,10 @@ describe("zodToMcpInputSchema", () => {
 
     const allRegistered = [...expectedEntries.map(([name]) => name), "poe2_module"].sort();
     expect([...TOOL_ZOD_SCHEMAS.keys()].sort()).toEqual(allRegistered);
-    expect(TOOL_ZOD_SCHEMAS.size).toBe(71);
+    expect(TOOL_ZOD_SCHEMAS.size).toBe(74);
 
     const byName = new Map(EXILE_MCP_TOOLS.map((t) => [t.name, t]));
-    expect(EXILE_MCP_TOOLS).toHaveLength(70);
+    expect(EXILE_MCP_TOOLS).toHaveLength(73);
     for (const [toolName, schema] of expectedEntries) {
       expect(byName.get(toolName)?.inputSchema, `${toolName} inputSchema mismatch`).toBe(schema);
       expect(schema, `${toolName} must not leak $schema`).not.toHaveProperty("$schema");
