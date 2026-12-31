@@ -275,19 +275,25 @@
         <div class="panel">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
             <h2 style="margin:0;">ilvl Sweetspot &amp; Dilution</h2>
-            <span class="badge" id="sweetspot-badge">—</span>
+            <span class="badge" id="sweetspot-badge">Loading pools…</span>
           </div>
-          <div class="field" style="margin-top:0.6rem;">
-            <label for="sweetspot-class">Item Class Profile</label>
-            <select id="sweetspot-class">
-              <option value="twohand">Two Hand Sword / Weapon (Phys + Crit)</option>
-              <option value="ring">Breach Ring (Life + Res + Flat Dmg)</option>
-              <option value="amulet">Amulet (+All Skills + Spirit)</option>
-              <option value="armour">Body Armour / Helmet (Life + Res)</option>
-            </select>
+          <div class="form-grid" style="margin-top:0.6rem;grid-template-columns:1fr 1fr;gap:0.55rem;">
+            <div class="field">
+              <label for="sweetspot-class">Item Class Profile</label>
+              <select id="sweetspot-class">
+                <option value="twohand">Two Hand Sword / Weapon</option>
+                <option value="ring">Breach Ring</option>
+                <option value="amulet">Amulet (+3 / Spirit)</option>
+                <option value="armour">Body Armour / Helmet</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sweetspot-target">Target Mod Query</label>
+              <input id="sweetspot-target" type="text" value="increased Physical Damage" placeholder="e.g. maximum Life">
+            </div>
           </div>
           <div class="svg-wrap" id="sweetspot-svg-wrap"></div>
-          <div class="callout" id="sweetspot-note">Paste an item or pick a sample to inspect mod-pool dilution.</div>
+          <div class="callout" id="sweetspot-note">Loading canonical 1.0 mod-pool pack via DecompressionStream("gzip")…</div>
         </div>
 
         <div class="panel">
@@ -311,7 +317,7 @@
             <span class="badge" id="whittle-badge">—</span>
           </div>
           <div class="callout" id="whittle-note">Checking lowest-ilvl explicit modifier...</div>
-          <p class="footer-note">Community-estimate ilvl heuristic for quick browser triage. Use <code>exile-mcp</code> with exact mod-tier tables before slamming a high-cost omen.</p>
+          <p class="footer-note" id="pool-status-note">Powered by canonical <code>src/crafting/parser.ts</code>, <code>sweetspot.ts</code>, <code>odds.ts</code> &amp; <code>validate.ts</code> in-browser.</p>
         </div>
       </section>
 
@@ -320,6 +326,7 @@
           <h2 style="margin:0;">Craft-vs-Bailout EV Calculator (Live 1.0.1 Levers Only)</h2>
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
             <span class="badge safe" id="ev-verdict-badge">Live 1.0.1 Snapshot</span>
+            <button type="button" class="chip" id="btn-use-pool-odds" title="Populate Hit Chance % from canonical mod-pool odds">Use Pool Odds</button>
             <button type="button" class="chip" id="btn-copy-share-link">Copy Share Link</button>
             <button type="button" class="chip" id="btn-copy-craft-summary">Copy for Reddit / Discord</button>
           </div>
@@ -394,7 +401,20 @@
   </footer>
 
   <script src="/js/live-prices.js" defer></script>
-  <script>
+  <script type="module">
+    import {
+      parsePoe2Item,
+      itemStateFromText,
+      validateCraftStep,
+      computeIlvlSweetspot,
+      computeCraftOdds,
+      getLiveCatalogOmens,
+      loadModPoolsFromUrl,
+      resolveBundledModPool,
+      isModPoolsLoaded,
+      listBundledModPoolClasses,
+    } from './lib/craft-engine.js';
+
     (() => {
       const SAMPLES = {
         sword: `Item Class: Two Hand Swords
@@ -448,14 +468,30 @@ Item Level: 83
 +19% increased Mana Regeneration Rate`
       };
 
-      const SWEETSPOT_PROFILES = {
-        twohand: { label: 'Two Hand Weapon', bestIlvl: 75, peakOdds: 14.2, at82Odds: 8.6, note: 'ilvl 75 hits peak Phys/Attack Speed odds before ilvl 77–82 suffix/ailment filler dilutes the pool.' },
-        ring: { label: 'Breach Ring', bestIlvl: 72, peakOdds: 16.8, at82Odds: 11.4, note: 'ilvl 72 avoids high-level hybrid/attribute dilution while keeping mid-high Life & Resistance tiers.' },
-        amulet: { label: 'Amulet (+3 / Spirit)', bestIlvl: 81, peakOdds: 4.8, at82Odds: 3.9, note: 'ilvl 81 is required for top +3 all Spell/Projectile tiers; going past 82 only adds low-weight dilution unless chasing T1 Chaos Res.' },
-        armour: { label: 'Body Armour / Helmet', bestIlvl: 76, peakOdds: 15.1, at82Odds: 10.2, note: 'ilvl 76 locks in solid Life + Ele Res tiers before ilvl 82–84 high-tier defence rolls widen the denominator.' }
+      const CLASS_DEFAULTS = {
+        twohand: { fallbackClass: 'Two Hand Swords', defaultTarget: 'increased Physical Damage', label: 'Two Hand Swords' },
+        ring: { fallbackClass: 'Rings', defaultTarget: 'to maximum Life', label: 'Rings' },
+        amulet: { fallbackClass: 'Amulets', defaultTarget: '+3 to Level of all Spell Skills', label: 'Amulets' },
+        armour: { fallbackClass: 'Body Armours (STR)', defaultTarget: 'to maximum Life', label: 'Body Armours (STR)' },
+      };
+
+      const LEVER_ENGINE_MAP = {
+        exalt: { lever: 'exalt', omen: null },
+        greater_exalt: { lever: 'greater_exalt', omen: null },
+        perfect_exalt: { lever: 'perfect_exalt', omen: null },
+        sinistral_exalt: { lever: 'exalt', omen: 'Omen of Sinistral Exaltation' },
+        dextral_exalt: { lever: 'exalt', omen: 'Omen of Dextral Exaltation' },
+        greater_omen_exalt: { lever: 'exalt', omen: 'Omen of Greater Exaltation' },
+        whittling: { lever: 'chaos', omen: 'Omen of Whittling' },
+        omen_light: { lever: 'annul', omen: 'Omen of Light' },
+        fracture: { lever: 'fracture', omen: null },
+        chaos: { lever: 'chaos', omen: null },
       };
 
       const $ = (id) => document.getElementById(id);
+      let lastComputedOddsPct = null;
+      let poolsLoadFailed = false;
+      let targetManuallyEdited = false;
 
       function escapeHtml(s) {
         return String(s ?? '')
@@ -467,108 +503,122 @@ Item Level: 83
       }
 
       function detectClassKey(itemClass, baseType) {
-        const s = (itemClass + ' ' + baseType).toLowerCase();
+        const s = `${itemClass || ''} ${baseType || ''}`.toLowerCase();
         if (s.includes('sword') || s.includes('axe') || s.includes('mace') || s.includes('bow') || s.includes('crossbow') || s.includes('spear') || s.includes('staff') || s.includes('wand') || s.includes('quarterstaff')) return 'twohand';
         if (s.includes('ring')) return 'ring';
         if (s.includes('amulet')) return 'amulet';
         return 'armour';
       }
 
-      function estimateModIlvl(text) {
-        const t = text.toLowerCase();
-        if (/light radius/.test(t)) return { ilvl: 1, tag: 'Light Radius', trap: false };
-        if (/stun threshold|mana regeneration/.test(t)) return { ilvl: 12, tag: 'Utility filler', trap: false };
-        if (/\+([1-3]?[0-9])\s+to\s+(strength|dexterity|intelligence|all attributes)/.test(t)) return { ilvl: 18, tag: 'Low Attribute', trap: false };
-        if (/\+([1-2][0-9])%\s+to\s+(fire|cold|lightning)\s+resistance/.test(t)) return { ilvl: 24, tag: 'Low Ele Res', trap: false };
-        if (/\+([3-4][0-9])%\s+to\s+(fire|cold|lightning)\s+resistance/.test(t)) return { ilvl: 60, tag: 'High Ele Res', trap: true };
-        if (/chaos resistance/.test(t)) return { ilvl: 65, tag: 'Chaos Res', trap: true };
-        if (/\+([3-4])\s+to level of all/.test(t)) return { ilvl: 75, tag: '+All Skills', trap: true };
-        if (/to spirit/.test(t)) return { ilvl: 52, tag: 'Spirit', trap: true };
-        if (/attack speed/.test(t)) return { ilvl: 55, tag: 'Attack Speed', trap: true };
-        if (/critical hit chance/.test(t)) return { ilvl: 58, tag: 'Crit Chance', trap: true };
-        if (/maximum life/.test(t)) return { ilvl: 44, tag: 'Max Life', trap: true };
-        if (/increased physical damage/.test(t)) return { ilvl: 60, tag: '% Phys', trap: true };
-        return { ilvl: 35, tag: 'Mid Mod', trap: false };
+      function resolveActivePool(parsed, profileKey) {
+        if (!isModPoolsLoaded()) return null;
+        if (parsed?.baseType) {
+          const byBase = resolveBundledModPool(parsed.baseType);
+          if (byBase) return byBase;
+        }
+        if (parsed?.itemClass) {
+          const byClass = resolveBundledModPool(parsed.itemClass);
+          if (byClass) return byClass;
+        }
+        const cfg = CLASS_DEFAULTS[profileKey] || CLASS_DEFAULTS.twohand;
+        return resolveBundledModPool(cfg.fallbackClass);
       }
 
-      function parseTooltip(raw) {
-        const sections = raw.replace(/\r/g, '').split(/\n-{4,}\n/).map(s => s.trim()).filter(Boolean);
-        let itemClass = 'Unknown', rarity = 'Unknown', title = 'Untitled Item', baseType = '';
-        let ilvl = null, quality = '0%', sockets = 0;
-        const mods = [];
-
-        if (sections.length > 0) {
-          const headLines = sections[0].split('\n').map(l => l.trim()).filter(Boolean);
-          for (const line of headLines) {
-            if (line.startsWith('Item Class:')) itemClass = line.replace('Item Class:', '').trim();
-            else if (line.startsWith('Rarity:')) rarity = line.replace('Rarity:', '').trim();
-            else if (title === 'Untitled Item') title = line;
-            else if (!baseType) baseType = line;
-          }
-          if (!baseType) baseType = title;
-        }
-
-        for (let i = 1; i < sections.length; i++) {
-          const lines = sections[i].split('\n').map(l => l.trim()).filter(Boolean);
-          if (lines.some(l => l.startsWith('Item Level:'))) {
-            const m = lines.find(l => l.startsWith('Item Level:')).match(/(\d+)/);
-            if (m) ilvl = parseInt(m[1], 10);
-            continue;
-          }
-          if (lines.some(l => l.startsWith('Quality'))) {
-            const m = lines.find(l => l.startsWith('Quality')).match(/(\+?\d+%)/);
-            if (m) quality = m[1];
-          }
-          if (lines.some(l => l.startsWith('Sockets:'))) {
-            const sockStr = lines.find(l => l.startsWith('Sockets:')).replace('Sockets:', '').trim();
-            sockets = sockStr ? sockStr.split(/\s+/).filter(Boolean).length : 0;
-            continue;
-          }
-          if (lines.some(l => /^(Physical Damage|Elemental Damage|Critical Hit Chance|Attacks per Second|Armour|Evasion|Energy Shield|Requirements|Level|Str|Dex|Int):/.test(l))) {
-            continue;
-          }
-          if (lines.every(l => l === 'Corrupted' || l === 'Mirrored' || l === 'Unidentified')) continue;
-
-          for (const line of lines) {
-            if (line === 'Corrupted' || line === 'Mirrored' || line.startsWith('Note:') || /^Quality\b/.test(line)) continue;
-            let kind = 'explicit';
-            let clean = line;
-            if (/\(fractured\)$/i.test(line)) { kind = 'fractured'; clean = line.replace(/\s*\(fractured\)$/i, ''); }
-            else if (/\(desecrated\)$/i.test(line)) { kind = 'desecrated'; clean = line.replace(/\s*\(desecrated\)$/i, ''); }
-            else if (/\(implicit\)$/i.test(line)) { kind = 'implicit'; clean = line.replace(/\s*\(implicit\)$/i, ''); }
-            mods.push({ kind, text: clean, raw: line, est: estimateModIlvl(clean) });
-          }
-        }
-
-        return { itemClass, rarity, title, baseType, ilvl, quality, sockets, mods };
+      function formatTitleCase(s) {
+        if (!s) return '—';
+        return s.charAt(0).toUpperCase() + s.slice(1);
       }
 
-      function renderSweetspotChart(profileKey, currentIlvl) {
-        const p = SWEETSPOT_PROFILES[profileKey] || SWEETSPOT_PROFILES.twohand;
-        const w = 360, h = 132, padL = 30, padR = 12, padT = 14, padB = 22;
-        const pts = [];
-        for (let il = 1; il <= 84; il += 3) {
-          let yVal;
-          if (il <= p.bestIlvl) {
-            yVal = p.peakOdds * (0.28 + 0.72 * (il / p.bestIlvl));
-          } else {
-            const frac = Math.min(1, (il - p.bestIlvl) / Math.max(1, 84 - p.bestIlvl));
-            yVal = p.peakOdds - (p.peakOdds - p.at82Odds * 0.96) * frac;
-          }
-          pts.push({ il, yVal });
+      function renderCanonicalSweetspot(profileKey, currentIlvl, parsed) {
+        const badge = $('sweetspot-badge');
+        const note = $('sweetspot-note');
+        const wrap = $('sweetspot-svg-wrap');
+        const pool = resolveActivePool(parsed, profileKey);
+        const cfg = CLASS_DEFAULTS[profileKey] || CLASS_DEFAULTS.twohand;
+        const target = ($('sweetspot-target')?.value || '').trim() || cfg.defaultTarget;
+
+        if (!pool) {
+          badge.className = poolsLoadFailed ? 'badge danger' : 'badge warn';
+          badge.textContent = poolsLoadFailed ? 'Pools Unavailable' : 'Loading pools…';
+          wrap.innerHTML = `<div style="padding:2rem 0.5rem;text-align:center;font-family:var(--font-mono);font-size:0.78rem;color:var(--stone);">${poolsLoadFailed ? 'Could not load /data/mod-pools-1.0.json.gz' : 'Decompressing 1.0 mod-pools-1.0.json.gz…'}</div>`;
+          note.className = 'callout';
+          note.textContent = poolsLoadFailed
+            ? 'Run this page over HTTP(S) so mod-pools-1.0.json.gz can be fetched and decompressed.'
+            : 'Fetching canonical PoE 2 1.0 mod pools in-browser via DecompressionStream("gzip")…';
+          lastComputedOddsPct = null;
+          return;
         }
-        const maxY = Math.max(p.peakOdds * 1.15, 10);
+
+        const leverKey = $('ev-lever')?.value || 'exalt';
+        const leverSpec = LEVER_ENGINE_MAP[leverKey] || LEVER_ENGINE_MAP.exalt;
+        const oddsLever = leverSpec.lever === 'annul' || leverSpec.lever === 'fracture' ? 'exalt' : leverSpec.lever;
+
+        let ss;
+        try {
+          ss = computeIlvlSweetspot({
+            pool,
+            targets: [target],
+            lever: oddsLever,
+            omen: leverSpec.omen,
+            minIlvl: 1,
+            maxIlvl: 84,
+          });
+        } catch (err) {
+          badge.className = 'badge danger';
+          badge.textContent = 'Query Error';
+          note.className = 'callout danger';
+          note.textContent = String(err?.message || err);
+          return;
+        }
+
+        // Compute exact odds at the item's actual ilvl (or 82)
+        const evalIlvl = Math.max(1, Math.min(100, currentIlvl || 82));
+        let exactOdds = null;
+        try {
+          exactOdds = computeCraftOdds({
+            pool,
+            ilvl: evalIlvl,
+            target,
+            lever: oddsLever,
+            omen: leverSpec.omen,
+          });
+        } catch {}
+
+        if (exactOdds && exactOdds.hitProbability > 0) {
+          lastComputedOddsPct = Math.round(exactOdds.hitProbability * 10000) / 100;
+        } else if (leverKey === 'fracture') {
+          lastComputedOddsPct = 25;
+        } else {
+          lastComputedOddsPct = null;
+        }
+
+        const pts = (ss.curve || []).map((c) => ({ il: c.ilvl, yVal: c.hitProbability * 100 }));
+        const maxY = Math.max(...pts.map((p) => p.yVal), 0.1) * 1.15;
+        const w = 360, h = 132, padL = 30, padR = 12, padT = 16, padB = 22;
         const xScale = (il) => padL + ((il - 1) / 83) * (w - padL - padR);
         const yScale = (v) => padT + (1 - v / maxY) * (h - padT - padB);
+
         const pathD = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'}${xScale(pt.il).toFixed(1)},${yScale(pt.yVal).toFixed(1)}`).join(' ');
-        const areaD = `${pathD} L${xScale(84).toFixed(1)},${(h - padB).toFixed(1)} L${xScale(1).toFixed(1)},${(h - padB).toFixed(1)} Z`;
+        const areaD = pts.length > 0
+          ? `${pathD} L${xScale(pts[pts.length - 1].il).toFixed(1)},${(h - padB).toFixed(1)} L${xScale(pts[0].il).toFixed(1)},${(h - padB).toFixed(1)} Z`
+          : '';
 
-        const bx = xScale(p.bestIlvl).toFixed(1);
-        const by = yScale(p.peakOdds).toFixed(1);
-        const curLine = currentIlvl ? `<line x1="${xScale(Math.min(84, Math.max(1, currentIlvl))).toFixed(1)}" y1="${padT}" x2="${xScale(Math.min(84, Math.max(1, currentIlvl))).toFixed(1)}" y2="${h - padB}" stroke="#5ad2c5" stroke-width="1.5" stroke-dasharray="3 3"/><text x="${xScale(Math.min(84, Math.max(1, currentIlvl))).toFixed(1)}" y="${padT - 2}" fill="#5ad2c5" font-size="9" font-family="JetBrains Mono" text-anchor="middle">ilvl ${currentIlvl}</text>` : '';
+        const bestIlvl = ss.bestIlvl;
+        const bestPct = ss.bestHitProbability * 100;
+        const at82Pct = ss.ilvl82HitProbability * 100;
+        const bx = bestIlvl ? xScale(bestIlvl).toFixed(1) : '0';
+        const by = bestIlvl ? yScale(bestPct).toFixed(1) : '0';
+        const peakMarkup = bestIlvl
+          ? `<circle cx="${bx}" cy="${by}" r="4" fill="#58d6a3" stroke="#08080e" stroke-width="1.5"/>
+             <text x="${bx}" y="${Math.max(11, by - 7)}" fill="#58d6a3" font-size="9" font-family="JetBrains Mono" text-anchor="middle">Peak ${bestIlvl} (${bestPct.toFixed(1)}%)</text>`
+          : '';
+        const curLine = currentIlvl
+          ? `<line x1="${xScale(Math.min(84, Math.max(1, currentIlvl))).toFixed(1)}" y1="${padT}" x2="${xScale(Math.min(84, Math.max(1, currentIlvl))).toFixed(1)}" y2="${h - padB}" stroke="#5ad2c5" stroke-width="1.5" stroke-dasharray="3 3"/>
+             <text x="${xScale(Math.min(84, Math.max(1, currentIlvl))).toFixed(1)}" y="${h - padB - 4}" fill="#5ad2c5" font-size="8.5" font-family="JetBrains Mono" text-anchor="${currentIlvl > 68 ? 'end' : 'start'}">ilvl ${currentIlvl}</text>`
+          : '';
 
-        $('sweetspot-svg-wrap').innerHTML = `
-          <svg viewBox="0 0 ${w} ${h}" width="100%" height="132" role="img" aria-label="ilvl sweetspot curve">
+        wrap.innerHTML = `
+          <svg viewBox="0 0 ${w} ${h}" width="100%" height="132" role="img" aria-label="Canonical ilvl sweetspot curve">
             <defs>
               <linearGradient id="ssGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stop-color="#d6ad60" stop-opacity="0.32"/>
@@ -578,113 +628,169 @@ Item Level: 83
             <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="rgba(243,236,221,0.18)"/>
             <path d="${areaD}" fill="url(#ssGrad)"/>
             <path d="${pathD}" fill="none" stroke="#f2c977" stroke-width="2"/>
-            <circle cx="${bx}" cy="${by}" r="4" fill="#58d6a3" stroke="#08080e" stroke-width="1.5"/>
-            <text x="${bx}" y="${Math.max(12, by - 8)}" fill="#58d6a3" font-size="9" font-family="JetBrains Mono" text-anchor="middle">Peak ${p.bestIlvl}</text>
+            ${peakMarkup}
             ${curLine}
             <text x="${padL}" y="${h - 6}" fill="#737386" font-size="9" font-family="JetBrains Mono">1</text>
             <text x="${xScale(42).toFixed(1)}" y="${h - 6}" fill="#737386" font-size="9" font-family="JetBrains Mono" text-anchor="middle">42</text>
             <text x="${w - padR}" y="${h - 6}" fill="#737386" font-size="9" font-family="JetBrains Mono" text-anchor="end">84</text>
           </svg>`;
 
-        const badge = $('sweetspot-badge');
-        if (currentIlvl && currentIlvl > p.bestIlvl + 2) {
+        if (!bestIlvl) {
+          badge.className = 'badge danger';
+          badge.textContent = 'No Match';
+          note.className = 'callout danger';
+          note.innerHTML = `<strong>No matching tiers</strong> in <strong>${escapeHtml(pool.itemClass)}</strong> for <code>${escapeHtml(target)}</code>. Try wording like <em>maximum Life</em>, <em>increased Physical Damage</em>, or <em>Level of all Spell Skills</em>.`;
+          return;
+        }
+
+        const oddsBtn = $('btn-use-pool-odds');
+        if (oddsBtn && lastComputedOddsPct !== null) {
+          oddsBtn.textContent = `Use Pool Odds (${lastComputedOddsPct.toFixed(2)}%)`;
+        }
+
+        const ratioTxt = ss.dilutionRatio ? ` · <strong>${ss.dilutionRatio.toFixed(2)}×</strong> dilution` : '';
+        const atCurTxt = exactOdds && exactOdds.hitProbability > 0
+          ? ` At ilvl <strong>${evalIlvl}</strong>: <strong>${(exactOdds.hitProbability * 100).toFixed(2)}%</strong> (~${(1 / exactOdds.hitProbability).toFixed(1)} tries, ${escapeHtml(pool.itemClass)}).`
+          : '';
+
+        if (currentIlvl && currentIlvl > bestIlvl + 2 && ss.dilutionRatio && ss.dilutionRatio >= 1.15) {
           badge.className = 'badge warn';
-          badge.textContent = `Diluted (+${currentIlvl - p.bestIlvl} ilvl)`;
-          $('sweetspot-note').className = 'callout warn';
-          $('sweetspot-note').innerHTML = `<strong>Pool Dilution Warning:</strong> Your item is ilvl <strong>${currentIlvl}</strong> vs sweetspot <strong>${p.bestIlvl}</strong> (~${p.peakOdds}% peak vs ~${p.at82Odds}% at ilvl 82). ${p.note}`;
-        } else if (currentIlvl && currentIlvl < p.bestIlvl - 4) {
+          badge.textContent = `Diluted (+${currentIlvl - bestIlvl} ilvl)`;
+          note.className = 'callout warn';
+          note.innerHTML = `<strong>Canonical Pool Dilution:</strong> Peak is ilvl <strong>${bestIlvl}</strong> (<strong>${bestPct.toFixed(2)}%</strong>) vs <strong>${at82Pct.toFixed(2)}%</strong> at ilvl 82${ratioTxt}.${atCurTxt}`;
+        } else if (currentIlvl && currentIlvl < bestIlvl) {
           badge.className = 'badge warn';
           badge.textContent = `Below Peak`;
-          $('sweetspot-note').className = 'callout warn';
-          $('sweetspot-note').innerHTML = `<strong>Tier Cap:</strong> ilvl <strong>${currentIlvl}</strong> is below the ${p.bestIlvl} sweetspot and may miss target top tiers. ${p.note}`;
+          note.className = 'callout warn';
+          note.innerHTML = `<strong>Tier Cap:</strong> ilvl <strong>${currentIlvl}</strong> is below peak ilvl <strong>${bestIlvl}</strong> (<strong>${bestPct.toFixed(2)}%</strong>).${atCurTxt}`;
         } else {
           badge.className = 'badge safe';
-          badge.textContent = `Near Sweetspot`;
-          $('sweetspot-note').className = 'callout safe';
-          $('sweetspot-note').innerHTML = `<strong>Optimal Range:</strong> ilvl <strong>${currentIlvl ?? p.bestIlvl}</strong> sits right near the <strong>${p.bestIlvl}</strong> sweetspot. ${p.note}`;
+          badge.textContent = `Peak ilvl ${bestIlvl}`;
+          note.className = 'callout safe';
+          note.innerHTML = `<strong>Sweetspot:</strong> Peak is ilvl <strong>${bestIlvl}</strong> (<strong>${bestPct.toFixed(2)}%</strong>) vs <strong>${at82Pct.toFixed(2)}%</strong> at ilvl 82${ratioTxt}.${atCurTxt}`;
         }
       }
 
       function analyze() {
-        const parsed = parseTooltip($('item-tooltip').value);
-        $('parsed-title').textContent = parsed.title;
-        $('parsed-base').textContent = `${parsed.baseType} · ${parsed.itemClass}`;
-        $('rarity-badge').textContent = parsed.rarity;
-        $('kpi-ilvl').textContent = parsed.ilvl ?? '—';
-        $('kpi-quality').textContent = parsed.quality;
-        $('kpi-sockets').textContent = parsed.sockets;
+        const raw = $('item-tooltip').value;
+        const parsed = parsePoe2Item(raw);
+        const autoClass = detectClassKey(parsed.itemClass, parsed.baseType);
+        const pool = resolveActivePool(parsed, autoClass);
+        const state = itemStateFromText(raw, { pool });
 
-        const regularMods = parsed.mods.filter(m => m.kind === 'explicit');
-        const desecratedMods = parsed.mods.filter(m => m.kind === 'desecrated');
-        const fracturedMods = parsed.mods.filter(m => m.kind === 'fractured');
+        $('parsed-title').textContent = parsed.name || parsed.baseType || 'Untitled Item';
+        $('parsed-base').textContent = `${parsed.baseType || 'Unknown Base'} · ${parsed.itemClass || 'Unknown Class'}${pool ? ` (Pool: ${pool.itemClass})` : ''}`;
+        $('rarity-badge').textContent = formatTitleCase(parsed.rarity);
+        $('kpi-ilvl').textContent = parsed.ilvl || '—';
+        $('kpi-quality').textContent = `+${parsed.quality || 0}%`;
+        $('kpi-sockets').textContent = parsed.sockets ?? 0;
+
+        // Classify mods directly from canonical CraftItemState + parsed implicits
+        const regularMods = state.mods.filter((m) => !m.fractured && !m.desecrated);
+        const desecratedMods = state.mods.filter((m) => m.desecrated);
+        const fracturedMods = state.mods.filter((m) => m.fractured);
+        const implicits = parsed.implicits || [];
 
         $('kpi-eligible').textContent = `${regularMods.length} / 4`;
         $('frac-regular').textContent = regularMods.length;
         $('frac-desecrated').textContent = desecratedMods.length;
         $('frac-existing').textContent = fracturedMods.length;
 
-        // Lowest-ilvl explicit mod for Whittling check
+        // Canonical lowest-modLevel regular explicit for Omen of Whittling check
+        const knownLeveled = regularMods.filter((m) => typeof m.modLevel === 'number' && m.modLevel > 0);
         let lowest = null;
-        for (const m of regularMods) {
-          if (!lowest || m.est.ilvl < lowest.est.ilvl) lowest = m;
+        for (const m of knownLeveled) {
+          if (!lowest || m.modLevel < lowest.modLevel) lowest = m;
         }
 
-        const modList = $('mod-list');
-        modList.innerHTML = parsed.mods.length === 0
+        const modRows = [];
+        for (const imp of implicits) {
+          modRows.push(`<li class="mod-item is-implicit"><span>${escapeHtml(imp)}</span><span class="badge">implicit</span></li>`);
+        }
+        for (const m of state.mods) {
+          const isWhittle = lowest && m === lowest;
+          const cls = isWhittle
+            ? 'is-whittle'
+            : m.fractured
+              ? 'is-fractured'
+              : m.desecrated
+                ? 'is-desecrated'
+                : '';
+          const sideTxt = m.side && m.side !== 'unknown' ? `${m.side[0].toUpperCase()}` : '';
+          const tierTxt = typeof m.tier === 'number' ? `T${m.tier}` : '';
+          const lvlTxt = typeof m.modLevel === 'number' ? `ilvl ${m.modLevel}` : 'unmatched';
+          const tagParts = [sideTxt, tierTxt, lvlTxt].filter(Boolean).join(' · ');
+          const badgeTxt = isWhittle
+            ? `WHITTLE · ${tagParts}`
+            : m.fractured
+              ? `fractured${lvlTxt !== 'unmatched' ? ' · ' + lvlTxt : ''}`
+              : m.desecrated
+                ? `desecrated${lvlTxt !== 'unmatched' ? ' · ' + lvlTxt : ''}`
+                : tagParts;
+          const badgeCls = isWhittle ? 'danger' : m.desecrated ? 'desecrated' : m.fractured ? 'warn' : '';
+          modRows.push(`<li class="mod-item ${cls}"><span>${escapeHtml(m.text)}</span><span class="badge ${badgeCls}">${escapeHtml(badgeTxt)}</span></li>`);
+        }
+        $('mod-list').innerHTML = modRows.length === 0
           ? `<li class="mod-item" style="color:var(--stone);">No modifiers parsed yet. Paste a full Ctrl+C tooltip.</li>`
-          : parsed.mods.map(m => {
-              const isWhittle = lowest && m === lowest;
-              const cls = isWhittle ? 'is-whittle' : (m.kind === 'fractured' ? 'is-fractured' : m.kind === 'desecrated' ? 'is-desecrated' : m.kind === 'implicit' ? 'is-implicit' : '');
-              const badgeTxt = isWhittle ? `WHITTLE ~ilvl ${m.est.ilvl}` : m.kind === 'explicit' ? `~ilvl ${m.est.ilvl}` : m.kind;
-              const badgeCls = isWhittle ? 'danger' : m.kind === 'desecrated' ? 'desecrated' : m.kind === 'fractured' ? 'warn' : '';
-              return `<li class="mod-item ${cls}"><span>${escapeHtml(m.text)}</span><span class="badge ${badgeCls}">${escapeHtml(badgeTxt)}</span></li>`;
-            }).join('');
+          : modRows.join('');
 
-        // Fracturing Orb 4-mod legality check
+        // Canonical Fracturing Orb 4-mod legality check via validateCraftStep
+        const fracValidation = validateCraftStep(state, { action: 'Fracturing Orb' });
         const fracBadge = $('fracture-badge');
         const fracNote = $('fracture-note');
-        if (fracturedMods.length > 0) {
-          fracBadge.className = 'badge warn';
-          fracBadge.textContent = 'Already Fractured';
-          fracNote.className = 'callout warn';
-          fracNote.innerHTML = `<strong>Already Fractured:</strong> This item already has <strong>${fracturedMods.length}</strong> fractured mod. A second Fracturing Orb cannot be used. Remember: <strong>Desecrated mods (${desecratedMods.length}) do not count</strong> toward Fracturing Orb legality.`;
-        } else if (regularMods.length >= 4) {
+        const fracResult = fracValidation?.result;
+        if (fracResult?.status === 'ok') {
           fracBadge.className = 'badge safe';
-          fracBadge.textContent = 'LEGAL (1-in-' + regularMods.length + ')';
+          fracBadge.textContent = `LEGAL (1-in-${Math.max(1, regularMods.length)})`;
           fracNote.className = 'callout safe';
-          fracNote.innerHTML = `<strong>Legal to Fracture!</strong> You have <strong>${regularMods.length}</strong> eligible explicit mods (Desecrated mod${desecratedMods.length === 1 ? '' : 's'}: <strong>${desecratedMods.length}</strong>, <em>excluded</em> from the 4-mod requirement). Hit odds: <strong>${(100 / regularMods.length).toFixed(1)}%</strong> per orb.`;
+          fracNote.innerHTML = `<strong>Canonical Validator: LEGAL.</strong> Item has <strong>${regularMods.length}</strong> eligible explicit mods (Desecrated: <strong>${desecratedMods.length}</strong>, <em>excluded</em> from the 4-mod minimum). Hit odds: <strong>${(100 / Math.max(1, regularMods.length)).toFixed(1)}%</strong> per orb.`;
         } else {
-          const need = 4 - regularMods.length;
-          fracBadge.className = 'badge danger';
-          fracBadge.textContent = `ILLEGAL (Need ${need})`;
-          fracNote.className = 'callout danger';
-          fracNote.innerHTML = `<strong>Cannot Fracture Yet:</strong> Only <strong>${regularMods.length}/4</strong> eligible explicit mods. ${desecratedMods.length > 0 ? `Your <strong>${desecratedMods.length} Desecrated mod</strong> does <strong>NOT</strong> count toward the 4-mod minimum!` : ''} Slam <strong>${need}</strong> more Exalted Orb${need === 1 ? '' : 's'} first.`;
+          const isAlreadyFrac = fracturedMods.length > 0;
+          const need = Math.max(0, 4 - regularMods.length);
+          fracBadge.className = isAlreadyFrac ? 'badge warn' : 'badge danger';
+          fracBadge.textContent = isAlreadyFrac ? 'Already Fractured' : `BLOCKED (Need ${need})`;
+          fracNote.className = isAlreadyFrac ? 'callout warn' : 'callout danger';
+          const reasonHtml = (fracResult?.reasons || []).map((r) => escapeHtml(r)).join(' ');
+          fracNote.innerHTML = `<strong>Canonical Validator: BLOCKED.</strong> ${reasonHtml || `Only ${regularMods.length}/4 eligible explicit mods.`}`;
         }
 
-        // Whittling trap check
+        // Canonical Omen of Whittling check using exact mod-pool tier modLevel
         const wBadge = $('whittle-badge');
         const wNote = $('whittle-note');
         if (!lowest) {
-          wBadge.className = 'badge';
-          wBadge.textContent = 'No Target';
+          wBadge.className = isModPoolsLoaded() ? 'badge' : 'badge warn';
+          wBadge.textContent = isModPoolsLoaded() ? 'No Exact Level' : 'Loading tiers…';
           wNote.className = 'callout';
-          wNote.innerHTML = 'No regular explicit modifiers detected to target with <strong>Omen of Whittling</strong>.';
-        } else if (lowest.est.trap) {
-          wBadge.className = 'badge danger';
-          wBadge.textContent = 'TRAP RISK';
-          wNote.className = 'callout danger';
-          wNote.innerHTML = `<strong>Whittling Trap Detected!</strong> The estimated lowest-ilvl explicit mod is <em>"${escapeHtml(lowest.text)}"</em> (~ilvl ${lowest.est.ilvl}, <strong>${escapeHtml(lowest.est.tag)}</strong>). Using <strong>Omen of Whittling</strong> right now risks deleting a keeper mod. Desecrated &amp; Fractured mods are protected.`;
+          wNote.innerHTML = isModPoolsLoaded()
+            ? 'Could not match an exact <code>modLevel</code> for regular explicits in this pool. Inspect in-game tier levels before using <strong>Omen of Whittling</strong>.'
+            : 'Loading canonical mod-pool tier tables to compute exact lowest-<code>modLevel</code> Whittling target…';
         } else {
-          wBadge.className = 'badge safe';
-          wBadge.textContent = 'Clean Target';
-          wNote.className = 'callout safe';
-          wNote.innerHTML = `<strong>Clean Whittling Target:</strong> Lowest-ilvl explicit appears to be <em>"${escapeHtml(lowest.text)}"</em> (~ilvl ${lowest.est.ilvl}, <strong>${escapeHtml(lowest.est.tag)}</strong>). Verify exact mod-level tags in-game before spending Chaos + Omen of Whittling.`;
+          const tied = knownLeveled.filter((m) => m.modLevel === lowest.modLevel);
+          const isHighValue = lowest.modLevel >= 45 || (typeof lowest.tier === 'number' && lowest.tier <= 2);
+          if (tied.length > 1) {
+            wBadge.className = 'badge warn';
+            wBadge.textContent = `TIED (${tied.length} @ ilvl ${lowest.modLevel})`;
+            wNote.className = 'callout warn';
+            wNote.innerHTML = `<strong>Whittling Tie Detected!</strong> <strong>${tied.length}</strong> regular explicits share lowest tier level <strong>ilvl ${lowest.modLevel}</strong> (${tied.map((m) => `<em>"${escapeHtml(m.text)}"</em>`).join(', ')}). Omen of Whittling picks randomly among tied lowest-level mods.`;
+          } else if (isHighValue) {
+            wBadge.className = 'badge danger';
+            wBadge.textContent = `TRAP (ilvl ${lowest.modLevel})`;
+            wNote.className = 'callout danger';
+            wNote.innerHTML = `<strong>Whittling Trap Risk!</strong> Lowest canonical regular explicit is <em>"${escapeHtml(lowest.text)}"</em> (exact pool <strong>ilvl ${lowest.modLevel}${typeof lowest.tier === 'number' ? `, T${lowest.tier}` : ''}</strong>). Desecrated &amp; Fractured mods are protected.`;
+          } else {
+            wBadge.className = 'badge safe';
+            wBadge.textContent = `Target ilvl ${lowest.modLevel}`;
+            wNote.className = 'callout safe';
+            wNote.innerHTML = `<strong>Exact Whittling Target:</strong> Lowest canonical regular explicit is <em>"${escapeHtml(lowest.text)}"</em> (exact pool <strong>ilvl ${lowest.modLevel}${typeof lowest.tier === 'number' ? `, T${lowest.tier}` : ''}</strong>). Desecrated (${desecratedMods.length}) &amp; Fractured (${fracturedMods.length}) mods are protected.`;
+          }
         }
 
-        // Auto-select sweetspot class
-        const autoClass = detectClassKey(parsed.itemClass, parsed.baseType);
+        // Auto-select sweetspot class & default target (if user hasn't manually typed a query)
         $('sweetspot-class').value = autoClass;
-        renderSweetspotChart(autoClass, parsed.ilvl);
+        if (!targetManuallyEdited) {
+          $('sweetspot-target').value = (CLASS_DEFAULTS[autoClass] || CLASS_DEFAULTS.twohand).defaultTarget;
+        }
+        renderCanonicalSweetspot(autoClass, parsed.ilvl, parsed);
       }
 
       function computeEV() {
@@ -791,6 +897,7 @@ Item Level: 83
           document.querySelectorAll('#sample-buttons .chip').forEach(b => b.classList.remove('is-active'));
           btn.classList.add('is-active');
           activeSample = btn.dataset.sample;
+          targetManuallyEdited = false;
           $('item-tooltip').value = SAMPLES[btn.dataset.sample];
           analyze();
           syncUrlState();
@@ -799,9 +906,25 @@ Item Level: 83
 
       $('btn-analyze').addEventListener('click', analyze);
       $('sweetspot-class').addEventListener('change', () => {
-        const parsed = parseTooltip($('item-tooltip').value);
-        renderSweetspotChart($('sweetspot-class').value, parsed.ilvl);
+        const key = $('sweetspot-class').value;
+        if (!targetManuallyEdited) {
+          $('sweetspot-target').value = (CLASS_DEFAULTS[key] || CLASS_DEFAULTS.twohand).defaultTarget;
+        }
+        const parsed = parsePoe2Item($('item-tooltip').value);
+        renderCanonicalSweetspot(key, parsed.ilvl, parsed);
         syncUrlState();
+      });
+      $('sweetspot-target')?.addEventListener('input', () => {
+        targetManuallyEdited = true;
+        const parsed = parsePoe2Item($('item-tooltip').value);
+        renderCanonicalSweetspot($('sweetspot-class').value, parsed.ilvl, parsed);
+      });
+      $('btn-use-pool-odds')?.addEventListener('click', () => {
+        if (lastComputedOddsPct !== null && lastComputedOddsPct > 0) {
+          $('ev-hit-pct').value = String(lastComputedOddsPct);
+          computeEV();
+          syncUrlState();
+        }
       });
 
       const LEVER_PRICE_MAP = {
@@ -869,6 +992,8 @@ Item Level: 83
         const opt = $('ev-lever').selectedOptions[0];
         if (opt && opt.dataset.cost) $('ev-cost-ex').value = opt.dataset.cost;
         if ($('ev-lever').value === 'fracture') $('ev-hit-pct').value = '25';
+        const parsed = parsePoe2Item($('item-tooltip').value);
+        renderCanonicalSweetspot($('sweetspot-class').value, parsed.ilvl, parsed);
         computeEV();
         syncUrlState();
       });
@@ -923,10 +1048,13 @@ Item Level: 83
         });
         $('item-tooltip').value = SAMPLES[activeSample];
         analyze();
-        if (bParam && SWEETSPOT_PROFILES[bParam]) {
+        if (bParam && CLASS_DEFAULTS[bParam]) {
           $('sweetspot-class').value = bParam;
-          const parsed = parseTooltip($('item-tooltip').value);
-          renderSweetspotChart(bParam, parsed.ilvl);
+          if (!targetManuallyEdited) {
+            $('sweetspot-target').value = CLASS_DEFAULTS[bParam].defaultTarget;
+          }
+          const parsed = parsePoe2Item($('item-tooltip').value);
+          renderCanonicalSweetspot(bParam, parsed.ilvl, parsed);
         }
         const leverParam = qs.get('lever');
         if (leverParam && [...$('ev-lever').options].some(o => o.value === leverParam)) {
@@ -962,6 +1090,33 @@ Item Level: 83
       }
       computeEV();
       urlReady = true;
+
+      // Lazily decompress canonical mod-pools-1.0.json.gz via browser DecompressionStream("gzip")
+      (async () => {
+        try {
+          const liveOmens = getLiveCatalogOmens();
+          const poolStatus = $('pool-status-note');
+          try {
+            await loadModPoolsFromUrl('../data/mod-pools-1.0.json.gz');
+          } catch {
+            await loadModPoolsFromUrl('/data/mod-pools-1.0.json.gz');
+          }
+          const classesCount = listBundledModPoolClasses().length;
+          if (poolStatus) {
+            poolStatus.innerHTML = `Canonical 1.0 engine active: <strong>${classesCount}</strong> mod pools · <strong>${liveOmens.names.size}</strong> live omens (${escapeHtml(liveOmens.league)}). Zero backend.`;
+          }
+          analyze();
+          computeEV();
+        } catch (err) {
+          poolsLoadFailed = true;
+          const poolStatus = $('pool-status-note');
+          if (poolStatus) {
+            poolStatus.textContent = `Could not load mod-pools-1.0.json.gz (${err?.message || err}). Parsing & Fracturing validation still run canonically.`;
+          }
+          const parsed = parsePoe2Item($('item-tooltip').value);
+          renderCanonicalSweetspot($('sweetspot-class').value, parsed.ilvl, parsed);
+        }
+      })();
     })();
   </script>
 </body>

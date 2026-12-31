@@ -1,0 +1,470 @@
+{
+  "schemaVersion": 1,
+  "league": "Conquerors of Wraeclast",
+  "patch": "1.0.1",
+  "updatedAt": "2026-12-31T18:05:06.630Z",
+  "snapshots": [
+    {
+      "id": "2026-12-31T18:05:06.630Z",
+      "date": "2026-12-31",
+      "capturedAt": "2026-12-31T18:05:06.630Z",
+      "league": "Conquerors of Wraeclast",
+      "ninjaSource": "poe.ninja",
+      "economySource": "poe2scout",
+      "leagues": {
+        "trade-sc": {
+          "bracketKey": "trade-sc",
+          "label": "Trade SC",
+          "short": "SC",
+          "leagueName": "Conquerors of Wraeclast",
+          "leagueUrl": "conquerorsofwraeclast",
+          "total": 248343,
+          "hardcore": false,
+          "ascendancies": [
+            {
+              "ascendancy": "Master at Arms",
+              "percentage": 23.09,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Acolyte of Chayula",
+              "percentage": 10.587,
+              "trend": -1
+            },
+            {
+              "ascendancy": "Knight",
+              "percentage": 9.128,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Infernalist",
+              "percentage": 6.383,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Infiltrator",
+              "percentage": 6.352,
+              "trend": -1
+            },
+            {
+              "ascendancy": "Ritualist",
+              "percentage": 6.21,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Assassin",
+              "percentage": 5.213,
+              "trend": -1
+            },
+            {
+              "ascendancy": "Deadeye",
+              "percentage": 4.911,
+              "trend": -1
+            },
+            {
+              "ascendancy": "Gemling Legionnaire",
+              "percentage": 4.089,
+              "trend": -1
+            },
+            {
+              "ascendancy": "Titan",
+              "percentage": 3.938,
+              "trend": -1
+            }
+          ]
+        },
+        "ssf": {
+          "bracketKey": "ssf",
+          "label": "SSF",
+          "short": "SSF",
+          "leagueName": "SSF Conquerors of Wraeclast",
+          "leagueUrl": "conquerorsofwraeclastssf",
+          "total": 11728,
+          "hardcore": false,
+          "ascendancies": [
+            {
+              "ascendancy": "Master at Arms",
+              "percentage": 21.367,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Titan",
+              "percentage": 11.782,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Infiltrator",
+              "percentage": 6.623,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Acolyte of Chayula",
+              "percentage": 6.587,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Knight",
+              "percentage": 6.212,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Assassin",
+              "percentage": 5.748,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Infernalist",
+              "percentage": 5.507,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Blood Mage",
+              "percentage": 3.338,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Lich",
+              "percentage": 3.195,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Deadeye",
+              "percentage": 2.856,
+              "trend": 1
+            }
+          ]
+        },
+        "hc": {
+          "bracketKey": "hc",
+          "label": "Hardcore",
+          "short": "HC",
+          "leagueName": "HC Conquerors of Wraeclast",
+          "leagueUrl": "conquerorsofwraeclasthc",
+          "total": 8779,
+          "hardcore": true,
+          "ascendancies": [
+            {
+              "ascendancy": "Master at Arms",
+              "percentage": 13.289,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Acolyte of Chayula",
+              "percentage": 12.428,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Titan",
+              "percentage": 8.612,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Knight",
+              "percentage": 7.632,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Infernalist",
+              "percentage": 6.926,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Lich",
+              "percentage": 5.084,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Smith of Kitava",
+              "percentage": 4.127,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Chronomancer",
+              "percentage": 3.959,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Infiltrator",
+              "percentage": 3.684,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Spirit Walker",
+              "percentage": 3.636,
+              "trend": 1
+            }
+          ]
+        },
+        "hc-ssf": {
+          "bracketKey": "hc-ssf",
+          "label": "HC SSF",
+          "short": "HCSSF",
+          "leagueName": "HC SSF Conquerors of Wraeclast",
+          "leagueUrl": "conquerorsofwraeclasthcssf",
+          "total": 6120,
+          "hardcore": true,
+          "ascendancies": [
+            {
+              "ascendancy": "Master at Arms",
+              "percentage": 15.45,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Titan",
+              "percentage": 12.162,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Acolyte of Chayula",
+              "percentage": 6.595,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Infernalist",
+              "percentage": 6.509,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Smith of Kitava",
+              "percentage": 5.755,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Lich",
+              "percentage": 5.361,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Knight",
+              "percentage": 5.087,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Disciple of Varashta",
+              "percentage": 4.625,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Assassin",
+              "percentage": 4.231,
+              "trend": 1
+            },
+            {
+              "ascendancy": "Infiltrator",
+              "percentage": 3.974,
+              "trend": 1
+            }
+          ]
+        }
+      },
+      "exPerDiv": 356.36,
+      "currencies": {
+        "Mirror of Kalandra": {
+          "ex": 1276513.9,
+          "div": 3582.0828,
+          "category": "currency"
+        },
+        "Hinekora's Lock": {
+          "ex": 251097.06,
+          "div": 704.6147,
+          "category": "currency"
+        },
+        "Perfect Chaos Orb": {
+          "ex": 1440.6921,
+          "div": 4.0428,
+          "category": "currency"
+        },
+        "Fracturing Orb": {
+          "ex": 1263.5519,
+          "div": 3.5457,
+          "category": "currency"
+        },
+        "Perfect Exalted Orb": {
+          "ex": 1135.7272,
+          "div": 3.187,
+          "category": "currency"
+        },
+        "Divine Orb": {
+          "ex": 356.3608,
+          "div": 1,
+          "category": "currency"
+        },
+        "Orb of Annulment": {
+          "ex": 156.4824,
+          "div": 0.4391,
+          "category": "currency"
+        },
+        "Greater Chaos Orb": {
+          "ex": 57.2566,
+          "div": 0.1607,
+          "category": "currency"
+        },
+        "Chaos Orb": {
+          "ex": 19.4226,
+          "div": 0.0545,
+          "category": "currency"
+        },
+        "Orb of Chance": {
+          "ex": 18.5113,
+          "div": 0.0519,
+          "category": "currency"
+        },
+        "Greater Exalted Orb": {
+          "ex": 4.4263,
+          "div": 0.0124,
+          "category": "currency"
+        },
+        "Vaal Orb": {
+          "ex": 4.0746,
+          "div": 0.0114,
+          "category": "currency"
+        },
+        "Regal Orb": {
+          "ex": 1.7257,
+          "div": 0.0048,
+          "category": "currency"
+        },
+        "Omen of the Hunt": {
+          "ex": 23446.447,
+          "div": 65.7941,
+          "category": "ritual"
+        },
+        "Omen of Light": {
+          "ex": 8058.395,
+          "div": 22.613,
+          "category": "ritual"
+        },
+        "Omen of Sinistral Annulment": {
+          "ex": 2942.1047,
+          "div": 8.256,
+          "category": "ritual"
+        },
+        "Omen of Dextral Annulment": {
+          "ex": 2761.2627,
+          "div": 7.7485,
+          "category": "ritual"
+        },
+        "Omen of Whittling": {
+          "ex": 2422.3135,
+          "div": 6.7974,
+          "category": "ritual"
+        },
+        "Omen of Abyssal Echoes": {
+          "ex": 974.2746,
+          "div": 2.734,
+          "category": "ritual"
+        },
+        "Omen of Dextral Crystallisation": {
+          "ex": 118.3821,
+          "div": 0.3322,
+          "category": "ritual"
+        },
+        "Omen of Sinistral Crystallisation": {
+          "ex": 51.4438,
+          "div": 0.1444,
+          "category": "ritual"
+        },
+        "Omen of Catalysing Exaltation": {
+          "ex": 41.5562,
+          "div": 0.1166,
+          "category": "ritual"
+        },
+        "Omen of Sinistral Exaltation": {
+          "ex": 21.0838,
+          "div": 0.0592,
+          "category": "ritual"
+        },
+        "Omen of Dextral Exaltation": {
+          "ex": 10.5574,
+          "div": 0.0296,
+          "category": "ritual"
+        },
+        "Omen of Greater Exaltation": {
+          "ex": 4.4585,
+          "div": 0.0125,
+          "category": "ritual"
+        },
+        "Azmeri Reliquary Key": {
+          "ex": 99100.71,
+          "div": 278.0909,
+          "category": "fragments"
+        },
+        "Simulacrum": {
+          "ex": 4449.454,
+          "div": 12.4858,
+          "category": "fragments"
+        },
+        "Breachlord Sac": {
+          "ex": 2610.5928,
+          "div": 7.3257,
+          "category": "fragments"
+        },
+        "Origin Core": {
+          "ex": 1573.0837,
+          "div": 4.4143,
+          "category": "fragments"
+        },
+        "Ancient Crisis Fragment": {
+          "ex": 1534.4171,
+          "div": 4.3058,
+          "category": "fragments"
+        },
+        "Kulemak's Invitation": {
+          "ex": 1331.0701,
+          "div": 3.7352,
+          "category": "fragments"
+        },
+        "Faded Crisis Fragment": {
+          "ex": 1306.2592,
+          "div": 3.6656,
+          "category": "fragments"
+        },
+        "Weathered Crisis Fragment": {
+          "ex": 1240.277,
+          "div": 3.4804,
+          "category": "fragments"
+        },
+        "Breachstone": {
+          "ex": 345.6475,
+          "div": 0.9699,
+          "category": "fragments"
+        },
+        "An Audience with the King": {
+          "ex": 164.284,
+          "div": 0.461,
+          "category": "fragments"
+        },
+        "Essence of Horror": {
+          "ex": 436.3588,
+          "div": 1.2245,
+          "category": "essences"
+        },
+        "Essence of Hysteria": {
+          "ex": 202.9468,
+          "div": 0.5695,
+          "category": "essences"
+        },
+        "Lesser Essence of the Infinite": {
+          "ex": 119.1203,
+          "div": 0.3343,
+          "category": "essences"
+        },
+        "Essence of Insanity": {
+          "ex": 91.3089,
+          "div": 0.2562,
+          "category": "essences"
+        },
+        "Lesser Essence of Seeking": {
+          "ex": 89.3402,
+          "div": 0.2507,
+          "category": "essences"
+        },
+        "Essence of the Breach": {
+          "ex": 62.8491,
+          "div": 0.1764,
+          "category": "essences"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,1897 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 1.0 Forgemark, Bloodvial, Alloy &amp; Crafting Rune Planner | exile-mcp</title>
+  <meta name="description" content="Zero-backend Path of Exile 2 (1.0.0c) Forgemark, Bloodvial, Verisium Remnant Alloy, and Crafting Rune compatibility matrix with Varric's Reforging Bench conflict guardrails, Runeforging order checks, and Reddit/Discord Markdown export.">
+  <meta name="theme-color" content="#08080e">
+  <link rel="canonical" href="https://exilemcp.com/forgemark/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/forgemark/">
+  <meta property="og:title" content="PoE 2 1.0 Forgemark, Bloodvial, Alloy &amp; Crafting Rune Planner | exile-mcp">
+  <meta property="og:description" content="Pick any PoE 2 1.0 item slot to see every legal Forgemark, Bloodvial, Alloy, and Crafting Rune, catch socket-bound and Runeforging-over-Bloodmark conflicts, and share exact craft orders.">
+  <meta property="og:image" content="https://exilemcp.com/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PoE 2 1.0 Forgemark, Bloodvial, Alloy &amp; Crafting Rune Planner">
+  <meta name="twitter:description" content="Interactive PoE 2 1.0.0c slot matrix &amp; conflict guardrail checker for all 13 Forgemarks, 4 Bloodvials, 13 Alloys, and 15 Crafting Runes.">
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png">
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "PoE 2 1.0 Forgemark, Bloodvial, Alloy & Crafting Rune Planner",
+        "url": "https://exilemcp.com/forgemark/",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Web",
+        "isAccessibleForFree": true,
+        "dateModified": "2026-12-31",
+        "description": "Interactive zero-backend Path of Exile 2 (1.0.0c) slot legality matrix and step-order conflict guardrail checker for all 13 Forgemarks, 4 Bloodvials, 13 Verisium Remnant Alloys, and 15 Crafting Runes.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Can you use Bloodvial of Komaki on a Sceptre in Path of Exile 2 (1.0)?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Sceptres have no Bloodforged suffix modifier pool in PoE 2 1.0, so Bloodvial of Komaki is ineligible on Sceptres. Iron and Sanguar Resin Forgemarks are still usable on Sceptres."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why should you Runeforge before using a Forgemark or Bloodvial?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Kalguuran Runeforging at Farrow's Verisium Anvil trades native Armour, Evasion, or Energy Shield for Runic Ward above ilvl 55 and can strip or reset Fractured status and strip or bug out Bloodforged 'Grants Skill:' modifiers. Always Runeforge the base first, then apply Forgemarks or Bloodvials and Reforge at Varric's Bench."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How many crafted modifiers from Verisium Remnant Alloys can an item hold?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "All 13 Verisium Remnant Alloys act as rare_replace crafted modifiers that count toward the default cap of 1 Crafted Modifier per item. Socketing Astrid's Creativity (socket-bound, limit 1) raises the crafted modifier cap to 2."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which Forgemarks were renamed in PoE 2 1.0.0c?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The three upgrading-tier Forgemarks (max ilvl 35, +1 tier to a chosen existing mod without fracturing or upgrading rarity) were renamed in 1.0.0c: Crimson Copper became Sanguar Resin, Crimson Leather became Sanguar Thread, and Crimson Silver became Sanguar Oil."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --bg-obsidian: #08080e;
+      --bg-panel: #10111a;
+      --bg-card: #0c0d15;
+      --brass: #d6ad60;
+      --brass-bright: #f2c977;
+      --crimson: #e04f7f;
+      --crimson-soft: rgba(224, 79, 127, 0.12);
+      --crimson-line: rgba(224, 79, 127, 0.36);
+      --desecrated: #5ad2c5;
+      --desecrated-soft: rgba(90, 210, 197, 0.1);
+      --desecrated-line: rgba(90, 210, 197, 0.35);
+      --rune: #a991f5;
+      --rune-soft: rgba(169, 145, 245, 0.12);
+      --rune-line: rgba(169, 145, 245, 0.35);
+      --safe: #58d6a3;
+      --safe-soft: rgba(88, 214, 163, 0.11);
+      --safe-line: rgba(88, 214, 163, 0.38);
+      --warn: #f0c96e;
+      --warn-soft: rgba(240, 201, 110, 0.11);
+      --warn-line: rgba(240, 201, 110, 0.38);
+      --danger: #ff7b7b;
+      --danger-soft: rgba(220, 53, 69, 0.13);
+      --danger-line: rgba(248, 113, 113, 0.44);
+      --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-obsidian);
+      font-family: var(--font-body);
+    }
+
+    .tool-page { padding-block: 4.8rem 3.5rem; }
+    .tool-head { max-width: 60rem; margin-bottom: 1.5rem; }
+    .tool-head h1 { font-family: var(--font-display); line-height: 1.12; }
+    .tool-sub { color: var(--parchment-dim); font-size: 0.99rem; line-height: 1.6; margin: 0.8rem 0 0; max-width: 56rem; }
+
+    .fm-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius-md);
+      padding: 1.15rem 1.2rem;
+    }
+    .fm-panel-gold { border-color: var(--gold-line); }
+
+    /* Top controls bar */
+    .fm-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 1.1rem;
+    }
+    .fm-toolbar-left { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem; }
+    .fm-toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+
+    .fm-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.56rem 0.98rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: #0a0b12;
+      color: var(--parchment-dim);
+      font-family: var(--font-body);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+    }
+    .fm-btn:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .fm-btn-primary {
+      border-color: var(--brass);
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.24), rgba(242, 201, 119, 0.1));
+      color: var(--brass-bright);
+    }
+    .fm-btn-primary:hover {
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.34), rgba(242, 201, 119, 0.18));
+      color: #ffe3a3;
+    }
+    .fm-btn.is-copied {
+      border-color: var(--safe-line);
+      background: var(--safe-soft);
+      color: var(--safe);
+    }
+
+    /* Slot picker */
+    .fm-slot-shell { margin-bottom: 1.15rem; }
+    .fm-section-kicker {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      margin-bottom: 0.72rem;
+    }
+    .fm-section-kicker h2 {
+      font-family: var(--font-display);
+      font-size: 0.98rem;
+      letter-spacing: 0.04em;
+      color: var(--brass-bright);
+      margin: 0;
+    }
+    .fm-ilvl-bar {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.42rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--stone);
+    }
+    .fm-ilvl-input {
+      width: 4.1rem;
+      padding: 0.28rem 0.45rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--gold-line-strong);
+      background: #06070c;
+      color: var(--brass-bright);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-align: center;
+    }
+    .fm-ilvl-input:focus { outline: none; box-shadow: 0 0 0 2px rgba(214, 173, 96, 0.25); }
+    .fm-ilvl-preset {
+      padding: 0.24rem 0.5rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: #07080f;
+      color: var(--stone);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      cursor: pointer;
+    }
+    .fm-ilvl-preset:hover { border-color: var(--gold-line); color: var(--parchment); }
+    .fm-ilvl-preset.is-active {
+      border-color: var(--brass);
+      background: var(--gold-soft);
+      color: var(--brass-bright);
+    }
+
+    .fm-slot-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+      gap: 0.42rem;
+    }
+    .fm-slot-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.35rem;
+      padding: 0.5rem 0.7rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #080910;
+      color: var(--parchment-dim);
+      font-family: var(--font-body);
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+    .fm-slot-btn:hover { border-color: var(--gold-line-strong); color: var(--parchment); background: #10121e; }
+    .fm-slot-btn.is-active {
+      border-color: var(--brass-bright);
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.18), rgba(214, 173, 96, 0.06));
+      color: var(--brass-bright);
+      font-weight: 600;
+      box-shadow: 0 0 0 1px rgba(242, 201, 119, 0.18);
+    }
+    .fm-sock-tag {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      color: var(--stone-dim);
+      padding: 0.08rem 0.34rem;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.04);
+      flex-shrink: 0;
+    }
+    .fm-slot-btn.is-active .fm-sock-tag {
+      color: var(--brass-bright);
+      background: rgba(214, 173, 96, 0.16);
+    }
+
+    .fm-slot-callout {
+      margin-top: 0.78rem;
+      padding: 0.62rem 0.86rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.025);
+      font-size: 0.81rem;
+      line-height: 1.5;
+      color: var(--parchment-dim);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .fm-slot-callout strong { color: var(--parchment); }
+    .fm-slot-callout.is-danger { border-color: var(--danger-line); background: var(--danger-soft); color: #ffd4d4; }
+    .fm-slot-callout.is-gold { border-color: var(--gold-line-strong); background: rgba(214, 173, 96, 0.08); }
+    .fm-slot-callout.is-teal { border-color: var(--desecrated-line); background: var(--desecrated-soft); }
+
+    /* Main two-column workspace */
+    .fm-workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.48fr) minmax(320px, 0.92fr);
+      gap: 1.15rem;
+      align-items: start;
+    }
+    @media (max-width: 1020px) {
+      .fm-workspace { grid-template-columns: 1fr; }
+      .fm-guard-col { order: -1; }
+    }
+
+    /* Filter tabs */
+    .fm-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-bottom: 0.95rem;
+    }
+    .fm-tab {
+      padding: 0.36rem 0.76rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: #080910;
+      color: var(--parchment-dim);
+      font-size: 0.77rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .fm-tab:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .fm-tab.is-active {
+      border-color: var(--brass-bright);
+      background: var(--gold-soft);
+      color: var(--brass-bright);
+    }
+    .fm-tab-cnt { font-family: var(--font-mono); font-size: 0.68rem; color: var(--stone-dim); }
+    .fm-tab.is-active .fm-tab-cnt { color: var(--brass); }
+
+    /* Matrix groups */
+    .fm-group { margin-bottom: 1.15rem; }
+    .fm-group:last-child { margin-bottom: 0; }
+    .fm-group-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.52rem;
+      padding-bottom: 0.38rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .fm-group-title {
+      font-family: var(--font-display);
+      font-size: 0.94rem;
+      color: var(--parchment);
+      margin: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.48rem;
+    }
+    .fm-group-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .fm-group-meta { font-family: var(--font-mono); font-size: 0.71rem; color: var(--stone); }
+
+    .fm-item-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 0.52rem;
+    }
+    @media (max-width: 560px) { .fm-item-grid { grid-template-columns: 1fr; } }
+
+    .fm-item-card {
+      background: var(--bg-card);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius-sm);
+      padding: 0.72rem 0.82rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.36rem;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease;
+      position: relative;
+    }
+    .fm-item-card:hover { border-color: var(--gold-line-strong); background: #121420; }
+    .fm-item-card.is-selected {
+      border-color: var(--brass-bright);
+      background: rgba(214, 173, 96, 0.09);
+      box-shadow: inset 0 0 0 1px rgba(242, 201, 119, 0.2);
+    }
+    .fm-item-card.is-ilvl-warn { border-style: dashed; border-color: var(--warn-line); }
+    .fm-item-card.is-blocked-slot {
+      cursor: default;
+      opacity: 0.78;
+      border-color: var(--danger-line);
+      background: rgba(220, 53, 69, 0.06);
+    }
+    .fm-item-card.is-blocked-slot:hover { background: rgba(220, 53, 69, 0.08); }
+
+    .fm-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.45rem;
+    }
+    .fm-card-name {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--parchment);
+      line-height: 1.25;
+    }
+    .fm-item-card.is-selected .fm-card-name { color: var(--brass-bright); }
+    .fm-pick-pill {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 0.14rem 0.44rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      color: var(--stone);
+      background: #07080f;
+      flex-shrink: 0;
+    }
+    .fm-item-card.is-selected .fm-pick-pill {
+      border-color: var(--brass-bright);
+      color: #0b0b10;
+      background: var(--brass-bright);
+    }
+    .fm-pick-pill.is-blocked {
+      border-color: var(--danger-line);
+      color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    .fm-card-desc {
+      font-size: 0.75rem;
+      line-height: 1.44;
+      color: var(--stone);
+      margin: 0;
+    }
+    .fm-card-desc strong { color: var(--parchment-dim); font-weight: 600; }
+
+    .fm-badges { display: flex; flex-wrap: wrap; gap: 0.28rem; margin-top: 0.14rem; }
+    .fm-badge {
+      font-family: var(--font-mono);
+      font-size: 0.63rem;
+      font-weight: 600;
+      padding: 0.1rem 0.4rem;
+      border-radius: 4px;
+      border: 1px solid var(--hairline-strong);
+      color: var(--parchment-dim);
+      background: rgba(255, 255, 255, 0.035);
+      line-height: 1.3;
+    }
+    .fm-badge-rename { border-color: var(--gold-line-strong); background: rgba(214, 173, 96, 0.13); color: #f6d993; }
+    .fm-badge-blood { border-color: var(--crimson-line); background: var(--crimson-soft); color: #ff99ba; }
+    .fm-badge-rune { border-color: var(--rune-line); background: var(--rune-soft); color: #d3c5ff; }
+    .fm-badge-alloy { border-color: var(--desecrated-line); background: var(--desecrated-soft); color: #91ebe1; }
+    .fm-badge-safe { border-color: var(--safe-line); background: var(--safe-soft); color: var(--safe); }
+    .fm-badge-warn { border-color: var(--warn-line); background: var(--warn-soft); color: var(--warn); }
+    .fm-badge-danger { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); }
+
+    .fm-empty-matrix {
+      padding: 0.85rem 0.95rem;
+      border-radius: var(--radius-sm);
+      border: 1px dashed var(--hairline-strong);
+      color: var(--stone);
+      font-size: 0.8rem;
+      background: rgba(0, 0, 0, 0.2);
+    }
+
+    .fm-known-mods {
+      margin-top: 0.62rem;
+      padding: 0.65rem 0.8rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--crimson-line);
+      background: rgba(224, 79, 127, 0.05);
+      font-size: 0.76rem;
+      color: var(--parchment-dim);
+    }
+    .fm-known-mods summary { cursor: pointer; font-weight: 600; color: #ff99ba; }
+    .fm-known-mods ul { margin: 0.48rem 0 0; padding-left: 1.15rem; display: grid; gap: 0.22rem; color: var(--parchment-dim); }
+    .fm-known-mods code { font-family: var(--font-mono); font-size: 0.72rem; color: var(--parchment); }
+
+    /* Guardrail Checker (sticky right col) */
+    .fm-guard-col { position: sticky; top: 5.5rem; }
+    @media (max-width: 1020px) { .fm-guard-col { position: static; } }
+
+    .fm-guard-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.72rem;
+    }
+    .fm-guard-head h2 {
+      font-family: var(--font-display);
+      font-size: 1rem;
+      color: var(--brass-bright);
+      margin: 0;
+    }
+    .fm-status-pill {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 700;
+      padding: 0.2rem 0.58rem;
+      border-radius: 999px;
+      border: 1px solid var(--safe-line);
+      background: var(--safe-soft);
+      color: var(--safe);
+      white-space: nowrap;
+    }
+    .fm-status-pill.is-warn { border-color: var(--warn-line); background: var(--warn-soft); color: var(--warn); }
+    .fm-status-pill.is-danger { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); }
+
+    /* Meters */
+    .fm-meters {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.44rem;
+      margin-bottom: 0.85rem;
+    }
+    .fm-meter {
+      background: #080910;
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius-sm);
+      padding: 0.48rem 0.62rem;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.35rem;
+    }
+    .fm-meter.is-over { border-color: var(--danger-line); background: var(--danger-soft); }
+    .fm-meter.is-boost { border-color: var(--safe-line); background: var(--safe-soft); }
+    .fm-meter-lbl { font-size: 0.7rem; color: var(--stone); }
+    .fm-meter-val { font-family: var(--font-mono); font-size: 0.82rem; font-weight: 700; color: var(--parchment); }
+    .fm-meter.is-over .fm-meter-val { color: var(--danger); }
+    .fm-meter.is-boost .fm-meter-val { color: var(--safe); }
+
+    /* Base state toggles */
+    .fm-sub-label {
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--stone-dim);
+      margin: 0 0 0.4rem;
+    }
+    .fm-state-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.36rem;
+      margin-bottom: 0.9rem;
+    }
+    @media (max-width: 440px) { .fm-state-grid { grid-template-columns: 1fr; } }
+    .fm-toggle {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.42rem;
+      padding: 0.42rem 0.54rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #080910;
+      font-size: 0.72rem;
+      line-height: 1.3;
+      color: var(--parchment-dim);
+      cursor: pointer;
+    }
+    .fm-toggle input { margin: 0.1rem 0 0; accent-color: var(--brass); cursor: pointer; }
+    .fm-toggle.is-checked { border-color: var(--gold-line-strong); background: rgba(214, 173, 96, 0.07); color: var(--parchment); }
+
+    /* Selected chips */
+    .fm-selected-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.34rem;
+      margin-bottom: 0.85rem;
+      min-height: 1.7rem;
+    }
+    .fm-sel-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.32rem;
+      padding: 0.22rem 0.54rem;
+      border-radius: 999px;
+      border: 1px solid var(--gold-line-strong);
+      background: rgba(214, 173, 96, 0.1);
+      color: var(--brass-bright);
+      font-size: 0.72rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .fm-sel-chip:hover { border-color: var(--danger-line); color: var(--danger); background: var(--danger-soft); }
+    .fm-sel-chip.is-bad { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); }
+    .fm-sel-none { font-size: 0.76rem; color: var(--stone-dim); font-style: italic; }
+
+    /* Alerts */
+    .fm-alerts { display: grid; gap: 0.42rem; margin-bottom: 0.9rem; }
+    .fm-alert {
+      padding: 0.56rem 0.72rem;
+      border-radius: var(--radius-sm);
+      font-size: 0.76rem;
+      line-height: 1.45;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--parchment-dim);
+    }
+    .fm-alert strong { color: var(--parchment); }
+    .fm-alert.is-error { border-color: var(--danger-line); background: var(--danger-soft); color: #ffd4d4; }
+    .fm-alert.is-error strong { color: #ff9c9c; }
+    .fm-alert.is-warn { border-color: var(--warn-line); background: var(--warn-soft); color: #fae6b0; }
+    .fm-alert.is-warn strong { color: var(--brass-bright); }
+    .fm-alert.is-safe { border-color: var(--safe-line); background: var(--safe-soft); color: #b7f5db; }
+    .fm-alert.is-safe strong { color: var(--safe); }
+
+    /* Step order */
+    .fm-steps {
+      list-style: none;
+      margin: 0 0 0.85rem;
+      padding: 0;
+      display: grid;
+      gap: 0.36rem;
+    }
+    .fm-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.52rem;
+      padding: 0.44rem 0.58rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline);
+      background: #080910;
+      font-size: 0.74rem;
+      line-height: 1.4;
+      color: var(--parchment-dim);
+    }
+    .fm-step.is-risk { border-color: var(--danger-line); background: var(--danger-soft); color: #ffd4d4; }
+    .fm-step.is-highlight { border-color: var(--gold-line); background: rgba(214, 173, 96, 0.06); }
+    .fm-step-num {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 700;
+      width: 1.28rem;
+      height: 1.28rem;
+      border-radius: 999px;
+      background: rgba(214, 173, 96, 0.14);
+      border: 1px solid var(--gold-line);
+      color: var(--brass-bright);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 0.06rem;
+    }
+    .fm-step.is-risk .fm-step-num {
+      background: var(--danger-soft);
+      border-color: var(--danger-line);
+      color: var(--danger);
+    }
+
+    .fm-md-preview {
+      margin-top: 0.6rem;
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius-sm);
+      background: #06070c;
+      padding: 0.5rem 0.68rem;
+    }
+    .fm-md-preview summary { cursor: pointer; font-family: var(--font-mono); font-size: 0.7rem; color: var(--stone); }
+    .fm-md-preview pre {
+      margin: 0.5rem 0 0;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      line-height: 1.45;
+      color: var(--parchment-dim);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 14rem;
+      overflow-y: auto;
+    }
+
+    .fm-guard-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.45rem;
+      margin-top: 0.75rem;
+    }
+    @media (max-width: 440px) { .fm-guard-actions { grid-template-columns: 1fr; } }
+    .fm-guard-actions .fm-btn { justify-content: center; }
+
+    /* Reference callout & FAQ */
+    .fm-callout {
+      padding: 0.85rem 1rem;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      line-height: 1.55;
+      border: 1px solid var(--gold-line);
+      background: rgba(214, 173, 96, 0.06);
+      color: var(--parchment-dim);
+      margin-top: 1.6rem;
+    }
+    .fm-callout strong { color: var(--brass-bright); }
+    .faq-section { margin-top: 2rem; }
+    .faq-section h2 { font-family: var(--font-display); font-size: 1.18rem; color: var(--brass-bright); margin: 0 0 0.85rem; }
+    .faq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.75rem; }
+    .faq-card { background: var(--bg-panel); border: 1px solid var(--hairline); border-radius: var(--radius-md); padding: 0.95rem 1.05rem; }
+    .faq-card h3 { font-size: 0.9rem; color: var(--parchment); margin: 0 0 0.35rem; }
+    .faq-card p { font-size: 0.81rem; color: var(--stone); margin: 0; line-height: 1.5; }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#main">Skip to Forgemark Planner</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/regex/" role="menuitem">
+              <strong>PoE 2 Regex Studio</strong>
+              <span>poe2.re parity+ Waystone/Vendor/Tablet/Relic</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Paste Ctrl+C items for dilution &amp; EV checks</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit Knapsack &amp; Runes</strong>
+              <span>0/1 Spirit solver &amp; resist/attribute gap fixer</span>
+            </a>
+            <a href="/anoint/" role="menuitem">
+              <strong>Anoint Recipe Finder</strong>
+              <span>959 Liquid Emotion recipes &amp; live cost ranker</span>
+            </a>
+            <a href="/spectres/" role="menuitem">
+              <strong>Bind Spectre Database</strong>
+              <span>642 Spectres &amp; Spirit pool count calculator</span>
+            </a>
+            <a href="/armour/" role="menuitem">
+              <strong>Armour DR Calculator</strong>
+              <span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>1.0 Loot Filter Healer</strong>
+              <span>Fix legacy EA/PoE 1 filter breaks in-browser</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>113/113 Universal · 65/65 Player · 20/20 H2H</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">Discord</a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">Menu</button>
+      </div>
+    </div>
+  </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => {
+          nav.classList.remove('open');
+          toggle.setAttribute('aria-expanded', 'false');
+        };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) closeNav();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) {
+            closeNav();
+            toggle.focus();
+          }
+        });
+      }
+    })();
+  </script>
+
+  <main id="main" class="tool-page">
+    <div class="wrap">
+      <div class="tool-head">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0.0c Conquerors · 13 Forgemarks · 4 Bloodvials · 13 Alloys · 15 Runes</p>
+        <h1>Forgemark &amp; <span class="accent-gold">Runeforging Matrix</span></h1>
+        <p class="tool-sub">Pick an item slot to inspect every legal Forgemark, Bloodvial, Verisium Remnant Alloy, and Crafting Rune in PoE 2 1.0.0c. Click items to build a craft combo and verify socket-bound limits, crafted-mod caps, Runeforging-over-Bloodmark order, and Varric's Reforging Bench rules before you spend a currency.</p>
+      </div>
+
+      <div class="fm-toolbar">
+        <div class="fm-toolbar-left">
+          <span class="fm-badge fm-badge-rename">1.0.0c Sanguar Renames Tagged</span>
+          <span class="fm-badge fm-badge-blood">Bloodvials: Suffix-Only · ilvl 65+</span>
+          <span class="fm-badge fm-badge-warn">12/13 Alloys Provisional</span>
+        </div>
+        <div class="fm-toolbar-right">
+          <button type="button" class="fm-btn fm-btn-primary" id="btn-copy-share">Copy Share Link</button>
+          <button type="button" class="fm-btn" id="btn-copy-md">Copy for Reddit / Discord</button>
+          <button type="button" class="fm-btn" id="btn-reset">Clear Combo</button>
+        </div>
+      </div>
+
+      <section class="fm-panel fm-panel-gold fm-slot-shell" aria-label="Item slot selector">
+        <div class="fm-section-kicker">
+          <h2>1. Choose Item Slot</h2>
+          <div class="fm-ilvl-bar">
+            <label for="ilvl-input">ilvl</label>
+            <input id="ilvl-input" class="fm-ilvl-input" type="number" min="1" max="100" value="82" aria-label="Item level">
+            <button type="button" class="fm-ilvl-preset" data-ilvl="35">35</button>
+            <button type="button" class="fm-ilvl-preset" data-ilvl="64">64</button>
+            <button type="button" class="fm-ilvl-preset" data-ilvl="65">65</button>
+            <button type="button" class="fm-ilvl-preset is-active" data-ilvl="82">82</button>
+            <button type="button" class="fm-ilvl-preset" data-ilvl="86">86</button>
+          </div>
+        </div>
+        <div class="fm-slot-grid" id="slot-grid" role="group" aria-label="Item slots"></div>
+        <div class="fm-slot-callout" id="slot-callout"></div>
+      </section>
+
+      <div class="fm-workspace">
+        <section class="fm-panel" aria-label="Legal crafting matrix">
+          <div class="fm-tabs" id="filter-tabs" role="tablist" aria-label="Filter matrix category"></div>
+          <div id="matrix-root"></div>
+        </section>
+
+        <aside class="fm-panel fm-panel-gold fm-guard-col" aria-label="Step-order and conflict guardrail checker">
+          <div class="fm-guard-head">
+            <h2>Guardrail Checker</h2>
+            <span class="fm-status-pill" id="guard-status">Ready</span>
+          </div>
+
+          <div class="fm-meters" id="guard-meters"></div>
+
+          <p class="fm-sub-label">Item State / Bench Flags</p>
+          <div class="fm-state-grid" id="state-toggles">
+            <label class="fm-toggle" id="lbl-runeforge-after">
+              <input type="checkbox" id="chk-runeforge-after">
+              <span>Runeforge <strong>after</strong> marking (risky!)</span>
+            </label>
+            <label class="fm-toggle" id="lbl-already-fractured">
+              <input type="checkbox" id="chk-already-fractured">
+              <span>Already has Fractured mod</span>
+            </label>
+            <label class="fm-toggle" id="lbl-has-desecrated">
+              <input type="checkbox" id="chk-has-desecrated">
+              <span>Target mod is Desecrated</span>
+            </label>
+            <label class="fm-toggle" id="lbl-already-reforged">
+              <input type="checkbox" id="chk-already-reforged">
+              <span>Already Reforged at Varric's</span>
+            </label>
+          </div>
+
+          <p class="fm-sub-label">Planned Combo (<span id="combo-count">0</span>)</p>
+          <div class="fm-selected-list" id="selected-list"></div>
+
+          <p class="fm-sub-label">Conflict &amp; Rule Checks</p>
+          <div class="fm-alerts" id="guard-alerts"></div>
+
+          <p class="fm-sub-label">Safe Execution Order</p>
+          <ol class="fm-steps" id="safe-steps"></ol>
+
+          <div class="fm-guard-actions">
+            <button type="button" class="fm-btn fm-btn-primary" id="btn-copy-share-side">Copy Share Link</button>
+            <button type="button" class="fm-btn" id="btn-copy-md-side">Copy Markdown</button>
+          </div>
+
+          <details class="fm-md-preview">
+            <summary>Preview Reddit / Discord Markdown</summary>
+            <pre id="md-preview-text"></pre>
+          </details>
+        </aside>
+      </div>
+
+      <div class="fm-callout">
+        <strong>Provisional Data Disclosure:</strong> All 13 Forgemarks, 4 Bloodvials, 13 Verisium Remnant Alloys, and 15 Crafting Runes are verified against PoE 2 1.0 / 1.0.0c live-catalog sources. Only 5 of 70 Bloodforged suffix modifier strings are confirmed (per-vial splits ~15–20 are provisional estimates), and 12 of 13 Alloys carry <code>provisional: true</code> with unverified per-class roll ranges/weights. Only <strong>Transcendent Alloy</strong> on Staves is fully verified, while <strong>Celestial Alloy</strong> (Martial Weapons) and <strong>Swift Alloy</strong> (Belts) reflect confirmed 1.0.0 patch note updates.
+      </div>
+
+      <section class="faq-section" aria-label="Frequently asked questions">
+        <h2>Key Conquerors &amp; Runeforging Rules</h2>
+        <div class="faq-grid">
+          <article class="faq-card">
+            <h3>Varric's Reforging Bench Stacking</h3>
+            <p>Each item can only be Reforged once (<code>maxReforgesPerItem: 1</code>) and cannot be Forgemarked once any modifier is Fractured. Before that single Reforge, stack multiple Forgemarks plus up to 1 Bloodvial onto distinct non-fractured, non-Desecrated mods to convert them simultaneously.</p>
+          </article>
+          <article class="faq-card">
+            <h3>Runeforging vs. Bloodmark &amp; Fractures</h3>
+            <p>Kalguuran Runeforging at Farrow's Verisium Anvil trades native Armour, Evasion, or Energy Shield for Runic Ward above ilvl 55. Doing it <em>after</em> applying a Bloodvial or Fractured mod can strip/reset Fractured status and bug out or strip Bloodforged <code>Grants Skill:</code> suffixes.</p>
+          </article>
+          <article class="faq-card">
+            <h3>Bloodvial of Komaki &amp; Sceptres</h3>
+            <p>Sceptres have no Bloodforged suffix modifier pool in PoE 2 1.0, so <strong>Bloodvial of Komaki</strong> cannot be applied to Sceptres. Forgemarks from the Iron/Copper family (Sanguar Resin, Crimson Iron, Sanguine Iron, Sovereign Iron) remain legal on Sceptres.</p>
+          </article>
+          <article class="faq-card">
+            <h3>Crafted-Mod Cap &amp; Astrid's Creativity</h3>
+            <p>Every Verisium Remnant Alloy is a <code>rare_replace</code> crafted modifier supporting Omen of Sinistral/Dextral Crystallisation. Items default to 1 crafted modifier max; socketing <strong>Astrid's Creativity</strong> (socket-bound, limit 1) expands the cap to 2 crafted modifiers.</p>
+          </article>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer" data-pagefind-ignore>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../war/">War Map</a>
+        <a href="../regex/">Regex Studio</a>
+        <a href="../craft/">Mid-Craft Coach</a>
+        <a href="../spirit/">Spirit Solver</a>
+        <a href="../anoint/">Anoint Finder</a>
+        <a href="../filter/">Filter Healer</a>
+        <a href="../check/">Item Checker</a>
+        <a href="../bench/">1.0.1 Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const CANONICAL_URL = 'https://exilemcp.com/forgemark/';
+
+      // 19 item slots (18 requested + Jewel so all 13 Forgemarks incl. Raw Bloodstone are browsable)
+      const SLOTS = [
+        { id: 'helmet', label: 'Helmet', sockets: 1, fmFamily: 'hide_leather', isWeapon: false, isCaster: false, isMartial: false, isArmour: true, isJewellery: false, isJewel: false, classes: ['Helmets'], runeGroup: 'helmet' },
+        { id: 'body-armour', label: 'Body Armour', sockets: 2, fmFamily: 'hide_leather', isWeapon: false, isCaster: false, isMartial: false, isArmour: true, isJewellery: false, isJewel: false, classes: ['Body Armours'], runeGroup: 'body armour' },
+        { id: 'gloves', label: 'Gloves', sockets: 1, fmFamily: 'hide_leather', isWeapon: false, isCaster: false, isMartial: false, isArmour: true, isJewellery: false, isJewel: false, classes: ['Gloves'], runeGroup: 'gloves' },
+        { id: 'boots', label: 'Boots', sockets: 1, fmFamily: 'hide_leather', isWeapon: false, isCaster: false, isMartial: false, isArmour: true, isJewellery: false, isJewel: false, classes: ['Boots'], runeGroup: 'boots' },
+        { id: 'belt', label: 'Belt', sockets: 0, fmFamily: 'hide_leather', isWeapon: false, isCaster: false, isMartial: false, isArmour: false, isJewellery: true, isJewel: false, classes: ['Belts'], runeGroup: null },
+        { id: 'ring', label: 'Ring', sockets: 0, fmFamily: 'gold_silver', isWeapon: false, isCaster: false, isMartial: false, isArmour: false, isJewellery: true, isJewel: false, classes: ['Rings'], runeGroup: null },
+        { id: 'amulet', label: 'Amulet', sockets: 0, fmFamily: 'gold_silver', isWeapon: false, isCaster: false, isMartial: false, isArmour: false, isJewellery: true, isJewel: false, classes: ['Amulets'], runeGroup: null },
+        { id: '1h-weapon', label: '1H Weapon', sockets: 1, fmFamily: 'iron_copper', isWeapon: true, isCaster: false, isMartial: true, isArmour: false, isJewellery: false, isJewel: false, classes: ['One Hand Swords', 'One Hand Axes', 'One Hand Maces', 'Spears', 'Daggers', 'Claws', 'Flails'], runeGroup: 'weapon' },
+        { id: '2h-weapon', label: '2H Weapon', sockets: 2, fmFamily: 'iron_copper', isWeapon: true, isCaster: false, isMartial: true, isArmour: false, isJewellery: false, isJewel: false, classes: ['Two Hand Swords', 'Two Hand Axes', 'Two Hand Maces', 'Quarterstaves', 'Talismans', 'Traps'], runeGroup: 'weapon' },
+        { id: 'bow', label: 'Bow', sockets: 2, fmFamily: 'iron_copper', isWeapon: true, isCaster: false, isMartial: true, isArmour: false, isJewellery: false, isJewel: false, classes: ['Bows'], runeGroup: 'weapon' },
+        { id: 'crossbow', label: 'Crossbow', sockets: 2, fmFamily: 'iron_copper', isWeapon: true, isCaster: false, isMartial: true, isArmour: false, isJewellery: false, isJewel: false, classes: ['Crossbows'], runeGroup: 'weapon' },
+        { id: 'wand', label: 'Wand', sockets: 1, fmFamily: 'iron_copper', isWeapon: false, isCaster: true, isMartial: false, isArmour: false, isJewellery: false, isJewel: false, classes: ['Wands'], runeGroup: 'caster' },
+        { id: 'staff', label: 'Staff', sockets: 2, fmFamily: 'iron_copper', isWeapon: false, isCaster: true, isMartial: false, isArmour: false, isJewellery: false, isJewel: false, classes: ['Staves'], runeGroup: 'caster' },
+        { id: 'sceptre', label: 'Sceptre', sockets: 1, fmFamily: 'iron_copper', isWeapon: false, isCaster: true, isMartial: false, isArmour: false, isJewellery: false, isJewel: false, classes: ['Sceptres'], runeGroup: 'caster' },
+        { id: 'shield', label: 'Shield', sockets: 1, fmFamily: 'hide_leather', isWeapon: false, isCaster: false, isMartial: false, isArmour: true, isJewellery: false, isJewel: false, classes: ['Shields', 'Tower Shields', 'Crest Shields', 'Targes'], runeGroup: 'armour' },
+        { id: 'focus', label: 'Focus', sockets: 1, fmFamily: 'hide_leather', isWeapon: false, isCaster: false, isMartial: false, isArmour: true, isJewellery: false, isJewel: false, classes: ['Foci'], runeGroup: 'armour' },
+        { id: 'buckler', label: 'Buckler', sockets: 1, fmFamily: 'hide_leather', isWeapon: false, isCaster: false, isMartial: false, isArmour: true, isJewellery: false, isJewel: false, classes: ['Bucklers'], runeGroup: 'armour' },
+        { id: 'quiver', label: 'Quiver', sockets: 0, fmFamily: 'iron_copper', isWeapon: false, isCaster: false, isMartial: false, isArmour: false, isJewellery: false, isJewel: false, classes: ['Quivers'], runeGroup: null },
+        { id: 'jewel', label: 'Jewel', sockets: 0, fmFamily: 'bloodstone', isWeapon: false, isCaster: false, isMartial: false, isArmour: false, isJewellery: false, isJewel: true, classes: ['Jewels'], runeGroup: null }
+      ];
+
+      // All 13 Forgemarks (src/data/conquerors-1.0.ts)
+      const FORGEMARKS = [
+        { id: 'fm-sanguar-resin', kind: 'forgemark', name: 'Sanguar Resin', tier: 'upgrading', family: 'iron_copper', maxIlvl: 35, minModLevel: 0, reforgesRare: false, fractures: false, formerName: 'Crimson Copper', effect: 'Upgrades a chosen existing modifier by +1 tier at Varric\'s Reforging Bench (does not upgrade rarity, randomize mods, or fracture).' },
+        { id: 'fm-sanguar-thread', kind: 'forgemark', name: 'Sanguar Thread', tier: 'upgrading', family: 'hide_leather', maxIlvl: 35, minModLevel: 0, reforgesRare: false, fractures: false, formerName: 'Crimson Leather', effect: 'Upgrades a chosen existing modifier by +1 tier at Varric\'s Reforging Bench (does not upgrade rarity, randomize mods, or fracture).' },
+        { id: 'fm-sanguar-oil', kind: 'forgemark', name: 'Sanguar Oil', tier: 'upgrading', family: 'gold_silver', maxIlvl: 35, minModLevel: 0, reforgesRare: false, fractures: false, formerName: 'Crimson Silver', effect: 'Upgrades a chosen existing modifier by +1 tier at Varric\'s Reforging Bench (does not upgrade rarity, randomize mods, or fracture).' },
+        { id: 'fm-crimson-iron', kind: 'forgemark', name: 'Crimson Iron Forgemark', tier: 'standard', family: 'iron_copper', maxIlvl: 64, minModLevel: 0, reforgesRare: true, fractures: true, effect: 'Marks a non-fractured, non-Desecrated mod to reforge into a Fractured modifier at Varric\'s Bench (ilvl <= 64).' },
+        { id: 'fm-scarlet-hide', kind: 'forgemark', name: 'Scarlet Hide Forgemark', tier: 'standard', family: 'hide_leather', maxIlvl: 64, minModLevel: 0, reforgesRare: true, fractures: true, effect: 'Marks a non-fractured, non-Desecrated mod to reforge into a Fractured modifier at Varric\'s Bench (ilvl <= 64).' },
+        { id: 'fm-vermilion-gold', kind: 'forgemark', name: 'Vermilion Gold Forgemark', tier: 'standard', family: 'gold_silver', maxIlvl: 64, minModLevel: 0, reforgesRare: true, fractures: true, effect: 'Marks a non-fractured, non-Desecrated mod to reforge into a Fractured modifier at Varric\'s Bench (ilvl <= 64).' },
+        { id: 'fm-sanguine-iron', kind: 'forgemark', name: 'Sanguine Iron Forgemark', tier: 'greater', family: 'iron_copper', maxIlvl: null, minModLevel: 35, reforgesRare: true, fractures: true, effect: 'Marks a non-fractured, non-Desecrated mod to reforge into a Fractured modifier (min mod level 35).' },
+        { id: 'fm-incurable-hide', kind: 'forgemark', name: 'Incurable Hide Forgemark', tier: 'greater', family: 'hide_leather', maxIlvl: null, minModLevel: 35, reforgesRare: true, fractures: true, effect: 'Marks a non-fractured, non-Desecrated mod to reforge into a Fractured modifier (min mod level 35).' },
+        { id: 'fm-auric-gold', kind: 'forgemark', name: 'Auric Gold Forgemark', tier: 'greater', family: 'gold_silver', maxIlvl: null, minModLevel: 35, reforgesRare: true, fractures: true, effect: 'Marks a non-fractured, non-Desecrated mod to reforge into a Fractured modifier (min mod level 35).' },
+        { id: 'fm-sovereign-iron', kind: 'forgemark', name: 'Sovereign Iron Forgemark', tier: 'perfect', family: 'iron_copper', maxIlvl: null, minModLevel: 50, reforgesRare: true, fractures: true, effect: 'Marks a non-fractured, non-Desecrated mod to reforge into a Fractured modifier (min mod level 50).' },
+        { id: 'fm-undying-hide', kind: 'forgemark', name: 'Undying Hide Forgemark', tier: 'perfect', family: 'hide_leather', maxIlvl: null, minModLevel: 50, reforgesRare: true, fractures: true, effect: 'Marks a non-fractured, non-Desecrated mod to reforge into a Fractured modifier (min mod level 50).' },
+        { id: 'fm-eternal-gold', kind: 'forgemark', name: 'Eternal Gold Forgemark', tier: 'perfect', family: 'gold_silver', maxIlvl: null, minModLevel: 50, reforgesRare: true, fractures: true, effect: 'Marks a non-fractured, non-Desecrated mod to reforge into a Fractured modifier (min mod level 50).' },
+        { id: 'fm-raw-bloodstone', kind: 'forgemark', name: 'Raw Bloodstone', tier: 'greater', family: 'bloodstone', maxIlvl: null, minModLevel: 0, dropLevel: 65, reforgesRare: true, fractures: true, effect: 'Drop level 65: applies a Forgemark in place of a chosen modifier on a Rare Jewel (Ruby/Emerald/Sapphire/Diamond) to reforge into a Fractured modifier.' }
+      ];
+
+      // All 4 Bloodvials (src/data/conquerors-1.0.ts)
+      const BLOODVIALS = [
+        { id: 'bv-komaki', kind: 'bloodvial', name: 'Bloodvial of Komaki', poolEst: '~20', minModLevel: 65, maxPerItem: 1, slots: ['1h-weapon', '2h-weapon', 'bow', 'crossbow', 'wand', 'staff', 'quiver'], blockedSlots: ['sceptre'], effect: 'Suffix-only Bloodmark (max 1/item, min mod level 65). Reforges into the exclusive Bloodforged suffix pool. Ineligible on Sceptres.' },
+        { id: 'bv-eldra', kind: 'bloodvial', name: 'Bloodvial of Eldra', poolEst: '~20', minModLevel: 65, maxPerItem: 1, slots: ['helmet', 'body-armour', 'gloves', 'boots', 'shield', 'focus', 'buckler'], blockedSlots: [], effect: 'Suffix-only Bloodmark (max 1/item, min mod level 65). Reforges into the exclusive Bloodforged suffix pool on Armour, Shields, Foci, and Bucklers (not Belts).' },
+        { id: 'bv-rithva', kind: 'bloodvial', name: 'Bloodvial of Rithva', poolEst: '~15', minModLevel: 65, maxPerItem: 1, slots: ['amulet', 'ring'], blockedSlots: [], effect: 'Suffix-only Bloodmark (max 1/item, min mod level 65). Reforges into the exclusive Bloodforged suffix pool on Amulets & Rings.' },
+        { id: 'bv-sevira', kind: 'bloodvial', name: 'Bloodvial of Sevira', poolEst: '~15', minModLevel: 65, maxPerItem: 1, slots: ['amulet', 'belt'], blockedSlots: [], effect: 'Suffix-only Bloodmark (max 1/item, min mod level 65). Reforges into the exclusive Bloodforged suffix pool on Amulets & Belts.' }
+      ];
+
+      const BLOODFORGED_KNOWN_MODS = [
+        'Grants Skill: Spellslinger',
+        'Grants Skill: Purity of Ice',
+        '+1 Charm Slot',
+        'Opening Blows Leech 30% of Physical Attack Damage as Life',
+        'Always Poison on Hit'
+      ];
+
+      // All 13 Verisium Remnant Alloys (src/data/alloys-1.0.ts & src/crafting/alloys.ts)
+      const ALLOYS = [
+        { id: 'al-transcendent', kind: 'alloy', name: 'Transcendent Alloy', provisional: false, verifiedSlotIds: ['staff'], verifiedSide: 'suffix', verifiedText: '(39–47)% increased Cast Speed / Gain (11–16)% of Elemental Damage as Extra Cold Damage', crystallisation: 'Dextral / Sinistral', effect: 'Verified on Staves (suffix): (39–47)% increased Cast Speed / Gain (11–16)% of Elemental Damage as Extra Cold Damage. Other class outcomes remain provisional.' },
+        { id: 'al-celestial', kind: 'alloy', name: 'Celestial Alloy', provisional: true, verifiedSlotIds: ['1h-weapon', '2h-weapon', 'bow', 'crossbow'], patchNote: '1.0.0: Crit Chance (no longer Attack Speed)', verifiedText: '(5–8)% increased Critical Hit Chance (Martial Weapons)', crystallisation: 'Sinistral / Dextral', effect: '1.0.0 patch note: grants (5–8)% increased Critical Hit Chance on Martial Weapons (no longer grants Attack Speed). Other class outcomes & weights provisional.' },
+        { id: 'al-swift', kind: 'alloy', name: 'Swift Alloy', provisional: true, patchNote: '1.0.0: Belt flask-charge mod removed', effect: 'rare_replace crafted modifier. 1.0.0 patch note: no longer grants Flasks Gain 0.75–1 Charges per Second on Belts. Other outcomes provisional.' },
+        { id: 'al-adaptive', kind: 'alloy', name: 'Adaptive Alloy', provisional: true, effect: 'rare_replace crafted modifier. Supports Sinistral/Dextral Crystallisation. Item-class outcomes, weights & roll ranges provisional.' },
+        { id: 'al-cyclonic', kind: 'alloy', name: 'Cyclonic Alloy', provisional: true, effect: 'rare_replace crafted modifier. Supports Sinistral/Dextral Crystallisation. Item-class outcomes, weights & roll ranges provisional.' },
+        { id: 'al-expansive', kind: 'alloy', name: 'Expansive Alloy', provisional: true, effect: 'rare_replace crafted modifier. Supports Sinistral/Dextral Crystallisation. Item-class outcomes, weights & roll ranges provisional.' },
+        { id: 'al-mystic', kind: 'alloy', name: 'Mystic Alloy', provisional: true, effect: 'rare_replace crafted modifier. Supports Sinistral/Dextral Crystallisation. Item-class outcomes, weights & roll ranges provisional.' },
+        { id: 'al-prismatic', kind: 'alloy', name: 'Prismatic Alloy', provisional: true, effect: 'rare_replace crafted modifier. Supports Sinistral/Dextral Crystallisation. Item-class outcomes, weights & roll ranges provisional.' },
+        { id: 'al-protective', kind: 'alloy', name: 'Protective Alloy', provisional: true, effect: 'rare_replace crafted modifier. Supports Sinistral/Dextral Crystallisation. Item-class outcomes, weights & roll ranges provisional.' },
+        { id: 'al-runic', kind: 'alloy', name: 'Runic Alloy', provisional: true, effect: 'rare_replace crafted modifier. Supports Sinistral/Dextral Crystallisation. Item-class outcomes, weights & roll ranges provisional.' },
+        { id: 'al-sovereign', kind: 'alloy', name: 'Sovereign Alloy', provisional: true, effect: 'rare_replace crafted modifier. Supports Sinistral/Dextral Crystallisation. Item-class outcomes, weights & roll ranges provisional.' },
+        { id: 'al-runebinder', kind: 'alloy', name: "The Runebinder's Alloy", provisional: true, effect: 'rare_replace crafted modifier. Supports Sinistral/Dextral Crystallisation. Item-class outcomes, weights & roll ranges provisional.' },
+        { id: 'al-runefather', kind: 'alloy', name: "The Runefather's Alloy", provisional: true, effect: 'rare_replace crafted modifier. Supports Sinistral/Dextral Crystallisation. Item-class outcomes, weights & roll ranges provisional.' }
+      ];
+
+      // All 15 Crafting Runes (src/crafting/craftingRunes.ts)
+      const RUNES = [
+        // 6 Runeforged influence runes
+        { id: 'rn-uhtred', kind: 'rune', subkind: 'influence', name: "Uhtred's Sidereus", influence: 'Chronomancy', modText: 'Can roll Chronomancy modifiers', socketBound: true, limit: 1, slotIds: ['boots'] },
+        { id: 'rn-medved', kind: 'rune', subkind: 'influence', name: "Medved's Tending", influence: 'Soul', modText: 'Can roll Soul modifiers', socketBound: true, limit: 1, slotIds: ['body-armour'] },
+        { id: 'rn-vorana', kind: 'rune', subkind: 'influence', name: "Vorana's Carnage", influence: 'Berserking', modText: 'Can roll Berserking modifiers', socketBound: true, limit: 1, slotIds: ['helmet'] },
+        { id: 'rn-kolr', kind: 'rune', subkind: 'influence', name: "Kolr's Hunt", influence: 'Marksman', modText: 'Can roll Marksman modifiers', socketBound: true, limit: 1, slotIds: ['gloves'] },
+        { id: 'rn-katla', kind: 'rune', subkind: 'influence', name: "Katla's Gloom", influence: 'Decay', modText: 'Can roll Decay modifiers', socketBound: true, limit: 1, slotIds: ['gloves'] },
+        { id: 'rn-thrud', kind: 'rune', subkind: 'influence', name: "Thrud's Might", influence: 'Destruction', modText: 'Can roll Destruction modifiers', socketBound: true, limit: 1, slotIds: ['1h-weapon', '2h-weapon', 'bow', 'crossbow', 'wand', 'staff', 'sceptre'] },
+        // 4 Aldur element-transform runes
+        { id: 'rn-passion', kind: 'rune', subkind: 'aldur', name: 'Passion of Aldur', targetElement: 'Fire', modText: 'Transforms all Cold and Lightning modifiers on the item into equivalent Fire modifiers', socketBound: true, limit: null, slotIds: ['1h-weapon', '2h-weapon', 'bow', 'crossbow', 'wand', 'staff', 'sceptre'] },
+        { id: 'rn-breath', kind: 'rune', subkind: 'aldur', name: 'Breath of Aldur', targetElement: 'Cold', modText: 'When socketed, transforms all Fire and Lightning modifiers to equivalent Cold modifiers', socketBound: true, limit: null, slotIds: ['1h-weapon', '2h-weapon', 'bow', 'crossbow', 'wand', 'staff', 'sceptre'] },
+        { id: 'rn-ire', kind: 'rune', subkind: 'aldur', name: 'Ire of Aldur', targetElement: 'Lightning', modText: 'Transforms all Fire and Cold modifiers on the item into equivalent Lightning modifiers', socketBound: true, limit: null, slotIds: ['1h-weapon', '2h-weapon', 'bow', 'crossbow', 'wand', 'staff', 'sceptre'] },
+        { id: 'rn-betrayal', kind: 'rune', subkind: 'aldur', name: 'Betrayal of Aldur', targetElement: 'Chaos', modText: 'Transforms all Fire, Cold and Lightning modifiers on the item into equivalent Chaos modifiers', socketBound: true, limit: null, slotIds: ['1h-weapon', '2h-weapon', 'bow', 'crossbow', 'wand', 'staff', 'sceptre'] },
+        // 5 structural crafting runes
+        { id: 'rn-serle', kind: 'rune', subkind: 'structural', name: "Serle's Triumph", modText: '+1 Suffix Modifier allowed', socketBound: true, limit: 1, slotIds: ['helmet', 'body-armour', 'gloves', 'boots', '1h-weapon', '2h-weapon', 'bow', 'crossbow', 'wand', 'staff', 'sceptre', 'shield', 'focus', 'buckler'] },
+        { id: 'rn-astrid', kind: 'rune', subkind: 'structural', name: "Astrid's Creativity", modText: 'Can have 1 additional Crafted Modifier', socketBound: true, limit: 1, slotIds: ['helmet', 'body-armour', 'gloves', 'boots', '1h-weapon', '2h-weapon', 'bow', 'crossbow', 'wand', 'staff', 'sceptre', 'shield', 'focus', 'buckler'] },
+        { id: 'rn-cadigan', kind: 'rune', subkind: 'structural', name: "Cadigan's Epiphany", modText: 'Destroys all Augment Sockets on the item to create a Jewel Socket', socketBound: true, limit: 1, slotIds: ['gloves'] },
+        { id: 'rn-masterwork', kind: 'rune', subkind: 'structural', name: 'Masterwork Rune', modText: 'Upgrades a socketed Rune', socketBound: false, limit: null, slotIds: ['helmet', 'body-armour', 'gloves', 'boots', '1h-weapon', '2h-weapon', 'bow', 'crossbow', 'wand', 'staff', 'sceptre', 'shield', 'focus', 'buckler'] },
+        { id: 'rn-aldur-legacy', kind: 'rune', subkind: 'structural', name: "Aldur's Legacy", modText: "When socketed into a Unique Kalguuran or Ezomyte item, destroys the item to create a Rune imbued with that item's power", socketBound: false, limit: null, slotIds: ['helmet', 'body-armour', 'gloves', 'boots', '1h-weapon', '2h-weapon', 'bow', 'crossbow', 'wand', 'staff', 'sceptre', 'shield', 'focus', 'buckler'] }
+      ];
+
+      const ALL_ITEMS = [...FORGEMARKS, ...BLOODVIALS, ...ALLOYS, ...RUNES];
+      const ITEM_BY_ID = new Map(ALL_ITEMS.map((item) => [item.id, item]));
+      const SLOT_BY_ID = new Map(SLOTS.map((s) => [s.id, s]));
+
+      const TIER_RANK = { perfect: 4, greater: 3, standard: 2, upgrading: 1 };
+
+      const state = {
+        slotId: 'staff',
+        ilvl: 82,
+        tab: 'all',
+        selected: new Set(),
+        runeforgeAfter: false,
+        alreadyFractured: false,
+        hasDesecrated: false,
+        alreadyReforged: false
+      };
+
+      const el = {
+        slotGrid: document.getElementById('slot-grid'),
+        slotCallout: document.getElementById('slot-callout'),
+        ilvlInput: document.getElementById('ilvl-input'),
+        filterTabs: document.getElementById('filter-tabs'),
+        matrixRoot: document.getElementById('matrix-root'),
+        guardStatus: document.getElementById('guard-status'),
+        guardMeters: document.getElementById('guard-meters'),
+        selectedList: document.getElementById('selected-list'),
+        comboCount: document.getElementById('combo-count'),
+        guardAlerts: document.getElementById('guard-alerts'),
+        safeSteps: document.getElementById('safe-steps'),
+        mdPreviewText: document.getElementById('md-preview-text'),
+        chkRuneforgeAfter: document.getElementById('chk-runeforge-after'),
+        chkAlreadyFractured: document.getElementById('chk-already-fractured'),
+        chkHasDesecrated: document.getElementById('chk-has-desecrated'),
+        chkAlreadyReforged: document.getElementById('chk-already-reforged'),
+        lblRuneforgeAfter: document.getElementById('lbl-runeforge-after'),
+        lblAlreadyFractured: document.getElementById('lbl-already-fractured'),
+        lblHasDesecrated: document.getElementById('lbl-has-desecrated'),
+        lblAlreadyReforged: document.getElementById('lbl-already-reforged'),
+        btnCopyShare: document.getElementById('btn-copy-share'),
+        btnCopyMd: document.getElementById('btn-copy-md'),
+        btnCopyShareSide: document.getElementById('btn-copy-share-side'),
+        btnCopyMdSide: document.getElementById('btn-copy-md-side'),
+        btnReset: document.getElementById('btn-reset')
+      };
+
+      function esc(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function currentSlot() {
+        return SLOT_BY_ID.get(state.slotId) || SLOTS[0];
+      }
+
+      function isItemLegalForSlot(item, slot) {
+        if (item.kind === 'forgemark') return item.family === slot.fmFamily;
+        if (item.kind === 'bloodvial') return item.slots.includes(slot.id);
+        if (item.kind === 'alloy') return !slot.isJewel;
+        if (item.kind === 'rune') return slot.sockets > 0 && item.slotIds.includes(slot.id);
+        return false;
+      }
+
+      function legalForgemarks(slot) {
+        return FORGEMARKS.filter((fm) => fm.family === slot.fmFamily)
+          .sort((a, b) => TIER_RANK[b.tier] - TIER_RANK[a.tier]);
+      }
+
+      function legalBloodvials(slot) {
+        return BLOODVIALS.filter((bv) => bv.slots.includes(slot.id));
+      }
+
+      function blockedBloodvials(slot) {
+        return BLOODVIALS.filter((bv) => bv.blockedSlots && bv.blockedSlots.includes(slot.id));
+      }
+
+      function legalAlloys(slot) {
+        if (slot.isJewel) return [];
+        return [...ALLOYS].sort((a, b) => {
+          const av = a.verifiedSlotIds && a.verifiedSlotIds.includes(slot.id) ? 0 : 1;
+          const bv = b.verifiedSlotIds && b.verifiedSlotIds.includes(slot.id) ? 0 : 1;
+          if (av !== bv) return av - bv;
+          if (a.provisional !== b.provisional) return a.provisional ? 1 : -1;
+          return a.name.localeCompare(b.name);
+        });
+      }
+
+      function legalRunes(slot) {
+        if (slot.sockets <= 0) return [];
+        return RUNES.filter((r) => r.slotIds.includes(slot.id));
+      }
+
+      function readUrlParams() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const slotParam = (params.get('slot') || '').trim().toLowerCase();
+          if (SLOT_BY_ID.has(slotParam)) state.slotId = slotParam;
+          const ilvlRaw = parseInt(params.get('ilvl') || '', 10);
+          if (Number.isFinite(ilvlRaw) && ilvlRaw >= 1 && ilvlRaw <= 100) state.ilvl = ilvlRaw;
+          const comboParam = params.get('combo') || '';
+          if (comboParam) {
+            comboParam.split(',').forEach((id) => {
+              const trimmed = id.trim();
+              if (ITEM_BY_ID.has(trimmed)) state.selected.add(trimmed);
+            });
+          }
+          if (params.get('rf') === '1') state.runeforgeAfter = true;
+          if (params.get('frac') === '1') state.alreadyFractured = true;
+          if (params.get('desc') === '1') state.hasDesecrated = true;
+          if (params.get('ref') === '1') state.alreadyReforged = true;
+        } catch (_) {
+          // Ignore malformed query string
+        }
+      }
+
+      function buildShareUrl() {
+        const params = new URLSearchParams();
+        params.set('slot', state.slotId);
+        if (state.ilvl !== 82) params.set('ilvl', String(state.ilvl));
+        if (state.selected.size > 0) params.set('combo', [...state.selected].join(','));
+        if (state.runeforgeAfter) params.set('rf', '1');
+        if (state.alreadyFractured) params.set('frac', '1');
+        if (state.hasDesecrated) params.set('desc', '1');
+        if (state.alreadyReforged) params.set('ref', '1');
+        return `${CANONICAL_URL}?${params.toString()}`;
+      }
+
+      function syncUrl() {
+        try {
+          const url = new URL(buildShareUrl());
+          const next = `${window.location.pathname}${url.search}`;
+          window.history.replaceState(null, '', next);
+        } catch (_) {
+          // Ignore history restrictions
+        }
+      }
+
+      function evaluatePlan() {
+        const slot = currentSlot();
+        const items = [...state.selected].map((id) => ITEM_BY_ID.get(id)).filter(Boolean);
+        const fms = items.filter((i) => i.kind === 'forgemark');
+        const reforgeFms = fms.filter((i) => i.reforgesRare);
+        const upgradeFms = fms.filter((i) => !i.reforgesRare);
+        const bvs = items.filter((i) => i.kind === 'bloodvial');
+        const alloys = items.filter((i) => i.kind === 'alloy');
+        const runes = items.filter((i) => i.kind === 'rune');
+        const infRunes = runes.filter((r) => r.subkind === 'influence');
+        const aldurRunes = runes.filter((r) => r.subkind === 'aldur');
+        const hasAstrid = runes.some((r) => r.id === 'rn-astrid');
+        const hasCadigan = runes.some((r) => r.id === 'rn-cadigan');
+        const hasMasterwork = runes.some((r) => r.id === 'rn-masterwork');
+        const hasAldurLegacy = runes.some((r) => r.id === 'rn-aldur-legacy');
+        const socketedRunes = runes.filter((r) => r.socketBound);
+        const incompatible = items.filter((i) => !isItemLegalForSlot(i, slot));
+
+        const craftedCap = hasAstrid ? 2 : 1;
+        const usesReforge = reforgeFms.length > 0 || bvs.length > 0;
+        const reforgeCount = usesReforge ? 1 : 0;
+
+        const alerts = [];
+        const addAlert = (level, title, body) => alerts.push({ level, title, body });
+
+        // 1. Slot incompatibility
+        if (incompatible.length > 0) {
+          const names = incompatible.map((i) => i.name).join(', ');
+          if (slot.id === 'sceptre' && incompatible.some((i) => i.id === 'bv-komaki')) {
+            addAlert('error', 'Komaki blocked on Sceptres', 'Bloodvial of Komaki cannot be used on Sceptres (no Bloodforged suffix pool in PoE 2 1.0). Remove it or switch weapon slot.');
+          }
+          const others = incompatible.filter((i) => !(slot.id === 'sceptre' && i.id === 'bv-komaki'));
+          if (others.length > 0) {
+            addAlert('error', `Ineligible on ${slot.label}`, `${others.map((i) => i.name).join(', ')} cannot be applied to ${slot.label}. Remove or switch slot.`);
+          } else if (!incompatible.some((i) => i.id === 'bv-komaki')) {
+            addAlert('error', `Ineligible on ${slot.label}`, `${names} cannot be applied to ${slot.label}.`);
+          }
+        }
+
+        // 2. Socket-bound Limit: 1 & Artificer socket cap
+        if (slot.sockets === 0 && runes.length > 0) {
+          addAlert('error', 'Zero Augment Sockets', `${slot.label} has 0 Rune/Soul Core sockets. No crafting runes can be socketed.`);
+        } else if (socketedRunes.length > slot.sockets) {
+          addAlert('error', 'Exceeds Artificer socket cap', `${socketedRunes.length} socket-bound runes selected on a ${slot.sockets}-socket ${slot.label}: ${socketedRunes.map((r) => r.name).join(', ')}.`);
+        }
+        if (infRunes.length > 1) {
+          addAlert('error', 'Socket-bound Limit: 1 influence conflict', `Multiple Runeforged influence runes selected (${infRunes.map((r) => `${r.name} [${r.influence}]`).join(', ')}). Each influence rune is socket-bound (limit 1) and conflicts on 1-socket bases like Gloves.`);
+        }
+        if (aldurRunes.length > 1) {
+          addAlert('warn', 'Multiple Aldur element transforms', `${aldurRunes.map((r) => r.name).join(', ')} transform the same elemental modifiers; pick a single target element (Fire, Cold, Lightning, or Chaos).`);
+        }
+        if (hasCadigan && (runes.length > 1)) {
+          addAlert('error', "Cadigan's Epiphany destroys Augment Sockets", "Cadigan's Epiphany destroys all Augment Sockets on Gloves to create a Jewel Socket — it cannot coexist with other socketed crafting runes.");
+        }
+
+        // 3. Crafted-mod cap (Alloys vs Astrid's Creativity)
+        if (alloys.length > craftedCap) {
+          if (!hasAstrid && alloys.length === 2 && slot.sockets > 0) {
+            addAlert('error', 'Crafted modifier cap exceeded (2/1)', `Alloys count as rare_replace crafted modifiers (default cap: 1). Socket Astrid's Creativity (limit 1) to raise the cap to 2, or drop one Alloy.`);
+          } else {
+            addAlert('error', `Crafted modifier cap exceeded (${alloys.length}/${craftedCap})`, `Alloys count toward the crafted modifier cap (${hasAstrid ? "2 with Astrid's Creativity" : "1 default"}). Remove ${alloys.length - craftedCap} Alloy(s).`);
+          }
+        } else if (alloys.length === 2 && hasAstrid) {
+          addAlert('safe', "Astrid's Creativity unlocks 2/2 Crafted Mods", "Socket Astrid's Creativity before applying your second Verisium Remnant Alloy.");
+        }
+
+        // 4. Bloodvial rules
+        if (bvs.length > 1) {
+          addAlert('error', 'Bloodvial Limit: 1 per item', `${bvs.map((b) => b.name).join(' + ')} selected. Only 1 Bloodvial (suffix-only) may be applied per item before Reforging.`);
+        }
+        if (bvs.length > 0 && state.ilvl < 65) {
+          addAlert('error', 'Bloodvial ilvl too low', `Bloodvials require minModLevel 65 (current item is ilvl ${state.ilvl}).`);
+        }
+
+        // 5. Runeforging-over-Bloodmark warning
+        if (state.runeforgeAfter && (bvs.length > 0 || fms.length > 0 || state.alreadyFractured)) {
+          addAlert('error', 'Runeforging-over-Bloodmark Risk!', "Kalguuran Runeforging at Farrow's Verisium Anvil (adds Runic Ward above ilvl 55) can strip or reset Fractured status and bug out or strip Bloodforged 'Grants Skill:' modifiers. Always Runeforge BEFORE Forgemarking, Bloodvials, or Reforging.");
+        } else if (state.runeforgeAfter) {
+          addAlert('warn', 'Runeforge the base first', "If you plan to add a Forgemark, Bloodvial, or Fracture later, Runeforge at Farrow's Verisium Anvil first so native defences are traded cleanly before locking mods.");
+        }
+
+        // 6. Varric's Reforging Bench blocking rules
+        if (state.alreadyReforged && usesReforge) {
+          addAlert('error', 'Already Reforged (maxReforgesPerItem: 1)', "Varric's Reforging Bench only allows 1 Reforge per item. You cannot reforge this item again with Forgemarks or Bloodvials.");
+        }
+        if (state.alreadyFractured && fms.length > 0) {
+          addAlert('error', 'Fractured item blocked from Forgemarks', 'Items with an existing Fractured modifier cannot be Forgemarked at Varric\'s Reforging Bench.');
+        }
+        if (state.hasDesecrated && (fms.length > 0 || bvs.length > 0)) {
+          addAlert('error', 'Desecrated mods cannot be targeted', 'Forgemarks and Bloodvials cannot target Desecrated modifiers. Choose distinct non-fractured, non-Desecrated mods before Reforging.');
+        }
+        if (reforgeFms.length + bvs.length > 1) {
+          addAlert('warn', 'Stack onto distinct mods before Reforging', `You are stacking ${reforgeFms.length} Forgemark(s) + ${bvs.length} Bloodvial(s). Apply them to distinct non-fractured, non-Desecrated mods (Bloodvial must target a suffix), then Reforge once.`);
+        }
+
+        // 7. Forgemark ilvl & Sanguar behavior
+        for (const fm of fms) {
+          if (fm.maxIlvl !== null && state.ilvl > fm.maxIlvl) {
+            addAlert('error', `${fm.name} ilvl cap exceeded`, `${fm.name} only works on items with ilvl <= ${fm.maxIlvl} (current: ilvl ${state.ilvl}).`);
+          }
+          if (fm.minModLevel > 0 && state.ilvl < fm.minModLevel) {
+            addAlert('warn', `${fm.name} mod-level warning`, `${fm.name} targets min mod level ${fm.minModLevel}, while your item is ilvl ${state.ilvl}.`);
+          }
+          if (fm.dropLevel && state.ilvl < fm.dropLevel) {
+            addAlert('warn', `${fm.name} drop level ${fm.dropLevel}`, `${fm.name} drops from level ${fm.dropLevel}+ content; double-check Rare Jewel eligibility.`);
+          }
+        }
+        if (upgradeFms.length > 0) {
+          addAlert('safe', 'Sanguar +1 Tier (No Fracture)', `${upgradeFms.map((u) => u.name).join(', ')} upgrades a chosen existing mod by +1 tier without upgrading Normal/Magic to Rare, randomizing, or fracturing.`);
+        }
+
+        // 8. Structural rune notes
+        if (hasAldurLegacy && (fms.length > 0 || bvs.length > 0 || alloys.length > 0)) {
+          addAlert('warn', "Aldur's Legacy destroys Unique items", "Aldur's Legacy only works on Unique Kalguuran or Ezomyte items and destroys the item to create a Rune — do not combine with Rare Forgemark/Bloodvial/Alloy plans.");
+        }
+        if (hasMasterwork && socketedRunes.length === 0) {
+          addAlert('warn', 'Masterwork Rune needs a target rune', 'Masterwork Rune upgrades an already socketed rune; pick a socket-bound rune to pair with it.');
+        }
+
+        // 9. Sceptre reminder even when empty
+        if (slot.id === 'sceptre' && !incompatible.some((i) => i.id === 'bv-komaki') && alerts.every((a) => a.level !== 'error')) {
+          addAlert('warn', 'Sceptre note: No Bloodvial of Komaki', 'Sceptres lack a Bloodforged suffix pool in PoE 2 1.0, so Bloodvial of Komaki is blocked. Iron & Sanguar Resin Forgemarks are legal.');
+        }
+
+        if (alerts.length === 0) {
+          if (items.length === 0) {
+            addAlert('safe', 'Select any item in the matrix', 'Click Forgemarks, Bloodvials, Alloys, or Runes on the left to test combo legality, socket caps, and safe crafting order.');
+          } else {
+            addAlert('safe', 'No conflicts detected', `All ${items.length} selected step(s) are legal for a ${slot.label} (ilvl ${state.ilvl}). Follow the safe order below.`);
+          }
+        }
+
+        // Determine overall severity
+        const hasError = alerts.some((a) => a.level === 'error');
+        const hasWarn = alerts.some((a) => a.level === 'warn');
+        const status = hasError ? 'danger' : (hasWarn ? 'warn' : 'safe');
+
+        // Build recommended safe step order
+        const steps = [];
+        if (state.runeforgeAfter) {
+          steps.push({ text: "Move Kalguuran Runeforging (Farrow's Verisium Anvil) to Step 1 — do NOT Runeforge after marking or Fracturing.", risk: true });
+        } else if (usesReforge && slot.sockets > 0 && !slot.isJewellery) {
+          steps.push({ text: "If using a Runeforged base, Runeforge at Farrow's Verisium Anvil FIRST (before any Forgemark or Bloodvial).", highlight: false });
+        }
+
+        if (upgradeFms.length > 0) {
+          steps.push({ text: `Apply ${upgradeFms.map((u) => u.name).join(' / ')} on ilvl <= 35 to upgrade an existing modifier by +1 tier (no fracture).`, highlight: true });
+        }
+
+        if (usesReforge) {
+          const markParts = [];
+          if (reforgeFms.length > 0) markParts.push(reforgeFms.map((f) => f.name).join(', '));
+          if (bvs.length > 0) markParts.push(`${bvs.map((b) => b.name).join(', ')} (suffix-only)`);
+          steps.push({ text: `Confirm item is un-fractured and has not been Reforged yet, then apply ${markParts.join(' + ')} to distinct non-Desecrated mods.`, highlight: true });
+          steps.push({ text: "Run the single Reforge at Varric's Reforging Bench (locks marked mods into Fractured / Bloodforged suffixes).", highlight: true });
+        } else {
+          steps.push({ text: `Confirm base (${slot.label}, ilvl ${state.ilvl}) matches desired normal/magic/rare mods.`, highlight: false });
+        }
+
+        if (socketedRunes.length > 0) {
+          const astralNote = hasAstrid && alloys.length > 1 ? ' (must go before 2nd Alloy)' : '';
+          steps.push({ text: `Socket crafting rune(s): ${socketedRunes.map((r) => r.name).join(', ')}${astralNote}.`, highlight: hasAstrid });
+        }
+        if (hasMasterwork) {
+          steps.push({ text: 'Apply Masterwork Rune to upgrade the socketed rune.', highlight: false });
+        }
+        if (alloys.length > 0) {
+          steps.push({ text: `Apply Verisium Remnant Alloy(s): ${alloys.map((a) => a.name).join(', ')} (pair with Omen of Sinistral/Dextral Crystallisation as needed).`, highlight: true });
+        }
+        if (hasAldurLegacy) {
+          steps.push({ text: "Socket Aldur's Legacy into a Unique Kalguuran or Ezomyte item to destroy it and extract its imbued Rune.", highlight: true });
+        }
+        if (state.runeforgeAfter) {
+          steps.push({ text: "WARNING: Planned post-mark Runeforge risks stripping Fractured status and Bloodforged 'Grants Skill:' suffixes.", risk: true });
+        }
+
+        return {
+          slot,
+          items,
+          fms,
+          reforgeFms,
+          upgradeFms,
+          bvs,
+          alloys,
+          runes,
+          socketedRunes,
+          incompatible,
+          craftedCap,
+          reforgeCount,
+          hasAstrid,
+          alerts,
+          status,
+          steps
+        };
+      }
+
+      function renderSlots() {
+        el.slotGrid.innerHTML = SLOTS.map((s) => {
+          const active = s.id === state.slotId;
+          return `<button type="button" class="fm-slot-btn${active ? ' is-active' : ''}" data-slot="${esc(s.id)}" aria-pressed="${active}">
+            <span>${esc(s.label)}</span>
+            <span class="fm-sock-tag">${s.sockets}S</span>
+          </button>`;
+        }).join('');
+
+        el.slotGrid.querySelectorAll('.fm-slot-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.slotId = btn.dataset.slot;
+            syncUrl();
+            renderAll();
+          });
+        });
+
+        // Update ilvl preset highlight
+        document.querySelectorAll('.fm-ilvl-preset').forEach((btn) => {
+          btn.classList.toggle('is-active', Number(btn.dataset.ilvl) === state.ilvl);
+        });
+      }
+
+      function renderSlotCallout(slot) {
+        let cls = 'fm-slot-callout';
+        let msg = '';
+        if (slot.id === 'sceptre') {
+          cls += ' is-danger';
+          msg = `<span><strong>Sceptre Exception:</strong> <strong>Bloodvial of Komaki</strong> is NOT usable on Sceptres (no Bloodforged suffix pool in PoE 2 1.0). Iron Forgemarks &amp; Sanguar Resin are legal.</span>`;
+        } else if (slot.id === 'staff') {
+          cls += ' is-teal';
+          msg = `<span><strong>Staff Highlight:</strong> Only slot with a verified Verisium Alloy outcome — <strong>Transcendent Alloy</strong> (suffix: 39–47% Cast Speed / 11–16% Elem as Extra Cold). Supports 2 Artificer sockets.</span>`;
+        } else if (slot.id === 'jewel') {
+          cls += ' is-gold';
+          msg = `<span><strong>Jewel Rules:</strong> Only <strong>Raw Bloodstone</strong> (drop level 65) is legal on Rare Jewels. No Bloodvials, Alloys, or Crafting Runes (0 sockets).</span>`;
+        } else if (slot.id === 'gloves') {
+          cls += ' is-gold';
+          msg = `<span><strong>Gloves Note:</strong> 2 Runeforged influence runes compete for 1 Augment Socket (<code>Kolr's Hunt</code> vs <code>Katla's Gloom</code>). <code>Cadigan's Epiphany</code> destroys all Augment Sockets for a Jewel Socket.</span>`;
+        } else if (slot.id === 'amulet') {
+          cls += ' is-gold';
+          msg = `<span><strong>Amulet Note:</strong> Both <strong>Bloodvial of Rithva</strong> and <strong>Bloodvial of Sevira</strong> are legal here, but only <strong>1 Bloodvial</strong> can be applied per item. 0 Rune sockets.</span>`;
+        } else if (slot.isMartial) {
+          cls += ' is-teal';
+          msg = `<span><strong>${esc(slot.label)} (${slot.sockets}S):</strong> Iron/Sanguar Resin Forgemarks, Bloodvial of Komaki (ilvl 65+), 13 Alloys (<strong>Celestial Alloy</strong> grants 5–8% Crit Chance in 1.0.0), and Weapon/Aldur Runes.</span>`;
+        } else {
+          msg = `<span><strong>${esc(slot.label)}:</strong> ${slot.sockets} Augment Socket${slot.sockets === 1 ? '' : 's'} · ${slot.fmFamily === 'iron_copper' ? 'Iron / Resin' : slot.fmFamily === 'hide_leather' ? 'Hide / Thread' : 'Gold / Oil'} Forgemark family${slot.sockets === 0 ? ' · No crafting runes' : ''}.</span>`;
+        }
+        el.slotCallout.className = cls;
+        el.slotCallout.innerHTML = msg;
+      }
+
+      function renderTabs(slot) {
+        const counts = {
+          all: legalForgemarks(slot).length + legalBloodvials(slot).length + legalAlloys(slot).length + legalRunes(slot).length,
+          forgemarks: legalForgemarks(slot).length,
+          bloodvials: legalBloodvials(slot).length,
+          alloys: legalAlloys(slot).length,
+          runes: legalRunes(slot).length
+        };
+        const tabs = [
+          { id: 'all', label: 'All Legal' },
+          { id: 'forgemarks', label: 'Forgemarks' },
+          { id: 'bloodvials', label: 'Bloodvials' },
+          { id: 'alloys', label: 'Alloys' },
+          { id: 'runes', label: 'Crafting Runes' }
+        ];
+        el.filterTabs.innerHTML = tabs.map((t) => {
+          const active = state.tab === t.id;
+          return `<button type="button" role="tab" aria-selected="${active}" class="fm-tab${active ? ' is-active' : ''}" data-tab="${t.id}">
+            <span>${esc(t.label)}</span>
+            <span class="fm-tab-cnt">${counts[t.id]}</span>
+          </button>`;
+        }).join('');
+
+        el.filterTabs.querySelectorAll('.fm-tab').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.tab = btn.dataset.tab;
+            renderTabs(currentSlot());
+            renderMatrix(currentSlot());
+          });
+        });
+      }
+
+      function renderForgemarkCard(fm) {
+        const selected = state.selected.has(fm.id);
+        const overMax = fm.maxIlvl !== null && state.ilvl > fm.maxIlvl;
+        const underMin = fm.minModLevel > 0 && state.ilvl < fm.minModLevel;
+        const badges = [];
+        badges.push(`<span class="fm-badge">${esc(fm.tier.toUpperCase())}</span>`);
+        if (fm.formerName) {
+          badges.push(`<span class="fm-badge fm-badge-rename">1.0.0c rename · ex-${esc(fm.formerName)}</span>`);
+        }
+        if (fm.maxIlvl !== null) {
+          badges.push(`<span class="fm-badge ${overMax ? 'fm-badge-danger' : 'fm-badge-safe'}">ilvl ≤ ${fm.maxIlvl}</span>`);
+        } else if (fm.dropLevel) {
+          badges.push(`<span class="fm-badge fm-badge-warn">Drop lvl ${fm.dropLevel}+</span>`);
+        } else {
+          badges.push(`<span class="fm-badge">No ilvl cap</span>`);
+        }
+        if (fm.minModLevel > 0) {
+          badges.push(`<span class="fm-badge ${underMin ? 'fm-badge-warn' : ''}">Min mod lvl ${fm.minModLevel}</span>`);
+        }
+        badges.push(fm.fractures ? `<span class="fm-badge fm-badge-blood">Reforges → Fractured</span>` : `<span class="fm-badge fm-badge-safe">+1 Tier · No Fracture</span>`);
+
+        return `<button type="button" class="fm-item-card${selected ? ' is-selected' : ''}${overMax ? ' is-ilvl-warn' : ''}" data-item-id="${esc(fm.id)}" aria-pressed="${selected}">
+          <div class="fm-card-top">
+            <span class="fm-card-name">${esc(fm.name)}</span>
+            <span class="fm-pick-pill">${selected ? 'Added' : '+ Plan'}</span>
+          </div>
+          <p class="fm-card-desc">${esc(fm.effect)}</p>
+          <div class="fm-badges">${badges.join('')}</div>
+        </button>`;
+      }
+
+      function renderBloodvialCard(bv, isBlocked) {
+        const selected = state.selected.has(bv.id);
+        const lowIlvl = state.ilvl < bv.minModLevel;
+        if (isBlocked) {
+          return `<div class="fm-item-card is-blocked-slot" aria-disabled="true">
+            <div class="fm-card-top">
+              <span class="fm-card-name">${esc(bv.name)}</span>
+              <span class="fm-pick-pill is-blocked">Blocked</span>
+            </div>
+            <p class="fm-card-desc"><strong>Not usable on Sceptres.</strong> Sceptres have no Bloodforged suffix modifier pool in PoE 2 1.0.</p>
+            <div class="fm-badges">
+              <span class="fm-badge fm-badge-danger">Ineligible on Sceptres</span>
+              <span class="fm-badge">Suffix-Only</span>
+            </div>
+          </div>`;
+        }
+        return `<button type="button" class="fm-item-card${selected ? ' is-selected' : ''}${lowIlvl ? ' is-ilvl-warn' : ''}" data-item-id="${esc(bv.id)}" aria-pressed="${selected}">
+          <div class="fm-card-top">
+            <span class="fm-card-name">${esc(bv.name)}</span>
+            <span class="fm-pick-pill">${selected ? 'Added' : '+ Plan'}</span>
+          </div>
+          <p class="fm-card-desc">${esc(bv.effect)}</p>
+          <div class="fm-badges">
+            <span class="fm-badge fm-badge-blood">Suffix-Only</span>
+            <span class="fm-badge">Max 1 / item</span>
+            <span class="fm-badge ${lowIlvl ? 'fm-badge-danger' : 'fm-badge-safe'}">ilvl ${bv.minModLevel}+</span>
+            <span class="fm-badge">Pool: ${esc(bv.poolEst)} / 70*</span>
+          </div>
+        </button>`;
+      }
+
+      function renderAlloyCard(al, slot) {
+        const selected = state.selected.has(al.id);
+        const verifiedHere = al.verifiedSlotIds && al.verifiedSlotIds.includes(slot.id);
+        const badges = [`<span class="fm-badge fm-badge-alloy">rare_replace · Crafted</span>`];
+        if (al.id === 'al-transcendent' && verifiedHere) {
+          badges.push(`<span class="fm-badge fm-badge-safe">Verified on Staves</span>`);
+        } else if (al.patchNote) {
+          badges.push(`<span class="fm-badge fm-badge-rename">${esc(al.patchNote)}</span>`);
+        }
+        if (al.provisional) {
+          badges.push(`<span class="fm-badge fm-badge-warn">Provisional</span>`);
+        }
+        badges.push(`<span class="fm-badge">Crystallisation OK</span>`);
+
+        const desc = verifiedHere && al.verifiedText
+          ? `<strong>${esc(al.verifiedText)}</strong> — ${esc(al.verifiedSide ? `${al.verifiedSide} · ` : '')}supports Omen of Sinistral/Dextral Crystallisation.`
+          : al.effect;
+
+        return `<button type="button" class="fm-item-card${selected ? ' is-selected' : ''}" data-item-id="${esc(al.id)}" aria-pressed="${selected}">
+          <div class="fm-card-top">
+            <span class="fm-card-name">${esc(al.name)}</span>
+            <span class="fm-pick-pill">${selected ? 'Added' : '+ Plan'}</span>
+          </div>
+          <p class="fm-card-desc">${desc}</p>
+          <div class="fm-badges">${badges.join('')}</div>
+        </button>`;
+      }
+
+      function renderRuneCard(r) {
+        const selected = state.selected.has(r.id);
+        const badges = [];
+        if (r.subkind === 'influence') badges.push(`<span class="fm-badge fm-badge-rune">Influence: ${esc(r.influence)}</span>`);
+        else if (r.subkind === 'aldur') badges.push(`<span class="fm-badge fm-badge-rune">Transform → ${esc(r.targetElement)}</span>`);
+        else badges.push(`<span class="fm-badge fm-badge-rune">Structural</span>`);
+        if (r.socketBound) badges.push(`<span class="fm-badge fm-badge-warn">Socket-bound</span>`);
+        if (r.limit === 1) badges.push(`<span class="fm-badge fm-badge-danger">Limit: 1</span>`);
+        if (r.id === 'rn-astrid') badges.push(`<span class="fm-badge fm-badge-safe">Crafted Cap → 2</span>`);
+        if (r.id === 'rn-cadigan') badges.push(`<span class="fm-badge fm-badge-danger">Destroys Sockets</span>`);
+        if (r.id === 'rn-aldur-legacy') badges.push(`<span class="fm-badge fm-badge-danger">Destroys Unique</span>`);
+
+        return `<button type="button" class="fm-item-card${selected ? ' is-selected' : ''}" data-item-id="${esc(r.id)}" aria-pressed="${selected}">
+          <div class="fm-card-top">
+            <span class="fm-card-name">${esc(r.name)}</span>
+            <span class="fm-pick-pill">${selected ? 'Added' : '+ Plan'}</span>
+          </div>
+          <p class="fm-card-desc">${esc(r.modText)}</p>
+          <div class="fm-badges">${badges.join('')}</div>
+        </button>`;
+      }
+
+      function renderMatrix(slot) {
+        const parts = [];
+        const show = (key) => state.tab === 'all' || state.tab === key;
+
+        if (show('forgemarks')) {
+          const fms = legalForgemarks(slot);
+          parts.push(`<div class="fm-group">
+            <div class="fm-group-head">
+              <h3 class="fm-group-title"><span class="fm-group-dot" style="background:var(--brass-bright)"></span>Forgemarks (${fms.length})</h3>
+              <span class="fm-group-meta">Varric's Bench · Stackable before 1 Reforge · Non-Fractured / Non-Desecrated</span>
+            </div>
+            <div class="fm-item-grid">${fms.map(renderForgemarkCard).join('')}</div>
+          </div>`);
+        }
+
+        if (show('bloodvials')) {
+          const bvs = legalBloodvials(slot);
+          const blocked = blockedBloodvials(slot);
+          const cards = [
+            ...blocked.map((bv) => renderBloodvialCard(bv, true)),
+            ...bvs.map((bv) => renderBloodvialCard(bv, false))
+          ];
+          parts.push(`<div class="fm-group">
+            <div class="fm-group-head">
+              <h3 class="fm-group-title"><span class="fm-group-dot" style="background:var(--crimson)"></span>Bloodvials (${bvs.length})</h3>
+              <span class="fm-group-meta">Suffix-Only · Max 1/item · minModLevel 65 · Exclusive Bloodforged Pool</span>
+            </div>
+            ${cards.length ? `<div class="fm-item-grid">${cards.join('')}</div>` : `<div class="fm-empty-matrix">No Bloodvials are legal on ${esc(slot.label)}.</div>`}
+            ${bvs.length ? `<details class="fm-known-mods">
+              <summary>Confirmed Bloodforged Suffix Strings (5 / 70 mapped; *per-vial split ~15–20 provisional)</summary>
+              <ul>${BLOODFORGED_KNOWN_MODS.map((m) => `<li><code>${esc(m)}</code></li>`).join('')}</ul>
+            </details>` : ''}
+          </div>`);
+        }
+
+        if (show('alloys')) {
+          const alloys = legalAlloys(slot);
+          parts.push(`<div class="fm-group">
+            <div class="fm-group-head">
+              <h3 class="fm-group-title"><span class="fm-group-dot" style="background:var(--desecrated)"></span>Verisium Remnant Alloys (${alloys.length})</h3>
+              <span class="fm-group-meta">rare_replace Crafted Mod · Cap 1 (2 w/ Astrid's Creativity)</span>
+            </div>
+            ${alloys.length ? `<div class="fm-item-grid">${alloys.map((al) => renderAlloyCard(al, slot)).join('')}</div>` : `<div class="fm-empty-matrix">Verisium Remnant Alloys cannot be used on ${esc(slot.label)}.</div>`}
+          </div>`);
+        }
+
+        if (show('runes')) {
+          const runes = legalRunes(slot);
+          const inf = runes.filter((r) => r.subkind === 'influence');
+          const aldur = runes.filter((r) => r.subkind === 'aldur');
+          const struct = runes.filter((r) => r.subkind === 'structural');
+          let body = '';
+          if (runes.length === 0) {
+            body = `<div class="fm-empty-matrix">${esc(slot.label)} has 0 Augment Sockets — crafting runes cannot be socketed here.</div>`;
+          } else {
+            const sub = [];
+            if (inf.length) sub.push(`<p class="fm-sub-label" style="margin-top:0.2rem">Runeforged Influence Runes (${inf.length})</p><div class="fm-item-grid" style="margin-bottom:0.65rem">${inf.map(renderRuneCard).join('')}</div>`);
+            if (aldur.length) sub.push(`<p class="fm-sub-label">Aldur Element-Transform Runes (${aldur.length})</p><div class="fm-item-grid" style="margin-bottom:0.65rem">${aldur.map(renderRuneCard).join('')}</div>`);
+            if (struct.length) sub.push(`<p class="fm-sub-label">Structural Crafting Runes (${struct.length})</p><div class="fm-item-grid">${struct.map(renderRuneCard).join('')}</div>`);
+            body = sub.join('');
+          }
+          parts.push(`<div class="fm-group">
+            <div class="fm-group-head">
+              <h3 class="fm-group-title"><span class="fm-group-dot" style="background:var(--rune)"></span>Crafting Runes (${runes.length})</h3>
+              <span class="fm-group-meta">${slot.sockets} Augment Socket${slot.sockets === 1 ? '' : 's'} on ${esc(slot.label)}</span>
+            </div>
+            ${body}
+          </div>`);
+        }
+
+        el.matrixRoot.innerHTML = parts.join('');
+        el.matrixRoot.querySelectorAll('button.fm-item-card').forEach((card) => {
+          card.addEventListener('click', () => {
+            const id = card.dataset.itemId;
+            if (state.selected.has(id)) state.selected.delete(id);
+            else state.selected.add(id);
+            syncUrl();
+            renderMatrix(currentSlot());
+            renderGuardrail();
+          });
+        });
+      }
+
+      function buildMarkdown(ev) {
+        const lines = [
+          `**PoE 2 (1.0.0c) Forgemark & Runeforging Plan — ${ev.slot.label} (ilvl ${state.ilvl}, ${ev.slot.sockets}S)**`,
+          ''
+        ];
+        if (ev.items.length > 0) {
+          lines.push(`**Planned Combo:**`);
+          for (const i of ev.items) {
+            const tag = i.kind === 'forgemark' ? 'Forgemark' : i.kind === 'bloodvial' ? 'Bloodvial · suffix' : i.kind === 'alloy' ? 'Alloy · crafted mod' : 'Rune';
+            const bad = !isItemLegalForSlot(i, ev.slot) ? ' *(INELIGIBLE ON SLOT)*' : '';
+            const ren = i.formerName ? ` *(1.0.0c rename, ex-${i.formerName})*` : '';
+            lines.push(`- ${i.name} (${tag})${ren}${bad}`);
+          }
+          lines.push('');
+        } else {
+          lines.push(`- Legal Forgemarks: ${legalForgemarks(ev.slot).map((f) => f.name).join(', ')}`);
+          const bvs = legalBloodvials(ev.slot);
+          lines.push(`- Legal Bloodvials: ${bvs.length ? bvs.map((b) => b.name).join(', ') : (ev.slot.id === 'sceptre' ? 'None (Komaki blocked on Sceptres)' : 'None')}`);
+          lines.push(`- Legal Alloys: ${ev.slot.isJewel ? 'None' : 'All 13 Verisium Remnant Alloys (1 crafted mod cap; 2 w/ Astrid\'s Creativity)'}`);
+          lines.push(`- Legal Runes: ${legalRunes(ev.slot).length} crafting rune(s)`);
+          lines.push('');
+        }
+
+        lines.push(`**Guardrails:** Reforges \`${ev.reforgeCount}/1\` | Bloodvials \`${ev.bvs.length}/1\` | Crafted Mods \`${ev.alloys.length}/${ev.craftedCap}\` | Augment Sockets \`${ev.socketedRunes.length}/${ev.slot.sockets}\``);
+        if (ev.alerts.length > 0 && ev.items.length > 0) {
+          for (const a of ev.alerts) {
+            const icon = a.level === 'error' ? '[BLOCK]' : a.level === 'warn' ? '[WARN]' : '[OK]';
+            lines.push(`- ${icon} **${a.title}:** ${a.body}`);
+          }
+        }
+        lines.push('');
+        lines.push(`**Safe Order:**`);
+        ev.steps.forEach((s, idx) => lines.push(`${idx + 1}. ${s.text}`));
+        lines.push('');
+        lines.push(`Built with [exilemcp.com/forgemark/](${CANONICAL_URL}) — share link: ${buildShareUrl()}`);
+        return lines.join('\n');
+      }
+
+      function renderGuardrail() {
+        const ev = evaluatePlan();
+
+        // Status pill
+        el.guardStatus.className = 'fm-status-pill';
+        if (ev.status === 'danger') {
+          el.guardStatus.classList.add('is-danger');
+          el.guardStatus.textContent = 'Conflict / Blocked';
+        } else if (ev.status === 'warn') {
+          el.guardStatus.classList.add('is-warn');
+          el.guardStatus.textContent = 'Caution';
+        } else {
+          el.guardStatus.textContent = ev.items.length ? 'Legal Plan' : 'Ready';
+        }
+
+        // Meters
+        const meters = [
+          { lbl: 'Reforges', val: `${ev.reforgeCount} / 1`, cls: (state.alreadyReforged && ev.reforgeCount > 0) ? 'is-over' : '' },
+          { lbl: 'Bloodvials', val: `${ev.bvs.length} / 1`, cls: ev.bvs.length > 1 ? 'is-over' : '' },
+          { lbl: 'Crafted (Alloys)', val: `${ev.alloys.length} / ${ev.craftedCap}`, cls: ev.alloys.length > ev.craftedCap ? 'is-over' : (ev.hasAstrid ? 'is-boost' : '') },
+          { lbl: 'Augment Sockets', val: `${ev.socketedRunes.length} / ${ev.slot.sockets}`, cls: ev.socketedRunes.length > ev.slot.sockets ? 'is-over' : '' }
+        ];
+        el.guardMeters.innerHTML = meters.map((m) => `<div class="fm-meter${m.cls ? ` ${m.cls}` : ''}">
+          <span class="fm-meter-lbl">${esc(m.lbl)}</span>
+          <span class="fm-meter-val">${esc(m.val)}</span>
+        </div>`).join('');
+
+        // Toggles styling
+        el.chkRuneforgeAfter.checked = state.runeforgeAfter;
+        el.chkAlreadyFractured.checked = state.alreadyFractured;
+        el.chkHasDesecrated.checked = state.hasDesecrated;
+        el.chkAlreadyReforged.checked = state.alreadyReforged;
+        el.lblRuneforgeAfter.classList.toggle('is-checked', state.runeforgeAfter);
+        el.lblAlreadyFractured.classList.toggle('is-checked', state.alreadyFractured);
+        el.lblHasDesecrated.classList.toggle('is-checked', state.hasDesecrated);
+        el.lblAlreadyReforged.classList.toggle('is-checked', state.alreadyReforged);
+
+        // Selected chips
+        el.comboCount.textContent = String(ev.items.length);
+        if (ev.items.length === 0) {
+          el.selectedList.innerHTML = `<span class="fm-sel-none">Nothing selected yet — click cards on the left.</span>`;
+        } else {
+          el.selectedList.innerHTML = ev.items.map((item) => {
+            const bad = !isItemLegalForSlot(item, ev.slot);
+            return `<button type="button" class="fm-sel-chip${bad ? ' is-bad' : ''}" data-remove-id="${esc(item.id)}" title="Click to remove">${esc(item.name)} <span aria-hidden="true">×</span></button>`;
+          }).join('');
+          el.selectedList.querySelectorAll('.fm-sel-chip').forEach((chip) => {
+            chip.addEventListener('click', () => {
+              state.selected.delete(chip.dataset.removeId);
+              syncUrl();
+              renderMatrix(currentSlot());
+              renderGuardrail();
+            });
+          });
+        }
+
+        // Alerts
+        el.guardAlerts.innerHTML = ev.alerts.map((a) => `<div class="fm-alert is-${a.level}">
+          <strong>${esc(a.title)}:</strong> ${esc(a.body)}
+        </div>`).join('');
+
+        // Safe steps
+        el.safeSteps.innerHTML = ev.steps.map((s, idx) => `<li class="fm-step${s.risk ? ' is-risk' : (s.highlight ? ' is-highlight' : '')}">
+          <span class="fm-step-num">${idx + 1}</span>
+          <span>${esc(s.text)}</span>
+        </li>`).join('');
+
+        // Markdown preview
+        el.mdPreviewText.textContent = buildMarkdown(ev);
+      }
+
+      function renderAll() {
+        const slot = currentSlot();
+        renderSlots();
+        renderSlotCallout(slot);
+        renderTabs(slot);
+        renderMatrix(slot);
+        renderGuardrail();
+      }
+
+      function flashButton(btn, label) {
+        if (!btn.dataset.orig) btn.dataset.orig = btn.textContent;
+        btn.textContent = label;
+        btn.classList.add('is-copied');
+        window.clearTimeout(btn._t);
+        btn._t = window.setTimeout(() => {
+          btn.textContent = btn.dataset.orig;
+          btn.classList.remove('is-copied');
+        }, 1500);
+      }
+
+      function copyText(text, btn, okLabel) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => flashButton(btn, okLabel),
+            () => fallbackCopy(text, btn, okLabel)
+          );
+        } else {
+          fallbackCopy(text, btn, okLabel);
+        }
+      }
+
+      function fallbackCopy(text, btn, okLabel) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          flashButton(btn, okLabel);
+        } catch (_) {
+          flashButton(btn, 'Copy failed');
+        }
+        document.body.removeChild(ta);
+      }
+
+      // Wire events
+      el.ilvlInput.addEventListener('input', () => {
+        const v = parseInt(el.ilvlInput.value, 10);
+        if (Number.isFinite(v) && v >= 1 && v <= 100) {
+          state.ilvl = v;
+          syncUrl();
+          renderSlots();
+          renderMatrix(currentSlot());
+          renderGuardrail();
+        }
+      });
+
+      document.querySelectorAll('.fm-ilvl-preset').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.ilvl = Number(btn.dataset.ilvl);
+          el.ilvlInput.value = String(state.ilvl);
+          syncUrl();
+          renderSlots();
+          renderMatrix(currentSlot());
+          renderGuardrail();
+        });
+      });
+
+      [
+        [el.chkRuneforgeAfter, 'runeforgeAfter'],
+        [el.chkAlreadyFractured, 'alreadyFractured'],
+        [el.chkHasDesecrated, 'hasDesecrated'],
+        [el.chkAlreadyReforged, 'alreadyReforged']
+      ].forEach(([chk, key]) => {
+        chk.addEventListener('change', () => {
+          state[key] = chk.checked;
+          syncUrl();
+          renderGuardrail();
+        });
+      });
+
+      const handleShare = (btn) => copyText(buildShareUrl(), btn, 'Link Copied!');
+      const handleMd = (btn) => copyText(buildMarkdown(evaluatePlan()), btn, 'Markdown Copied!');
+
+      el.btnCopyShare.addEventListener('click', () => handleShare(el.btnCopyShare));
+      el.btnCopyShareSide.addEventListener('click', () => handleShare(el.btnCopyShareSide));
+      el.btnCopyMd.addEventListener('click', () => handleMd(el.btnCopyMd));
+      el.btnCopyMdSide.addEventListener('click', () => handleMd(el.btnCopyMdSide));
+
+      el.btnReset.addEventListener('click', () => {
+        state.selected.clear();
+        state.runeforgeAfter = false;
+        state.alreadyFractured = false;
+        state.hasDesecrated = false;
+        state.alreadyReforged = false;
+        syncUrl();
+        renderAll();
+      });
+
+      // Boot
+      readUrlParams();
+      el.ilvlInput.value = String(state.ilvl);
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

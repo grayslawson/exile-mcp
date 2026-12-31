@@ -1,0 +1,1688 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 1.0.1 Live Meta Pulse: Rising Builds &amp; Economy Movers | exile-mcp</title>
+  <meta name="description" content="Live Path of Exile 2 (1.0.1) Conquerors of Wraeclast meta snapshot from poe.ninja and poe2scout: top ascendancy shares across SC/SSF/HC/HCSSF, 356.36 ex per div rates, rising vs falling ladder trends, and matched build guides.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="canonical" href="https://exilemcp.com/blog/poe2-meta-pulse-1-0-1/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/blog/poe2-meta-pulse-1-0-1/">
+  <meta property="og:title" content="PoE 2 1.0.1 Live Meta Pulse: Rising Builds &amp; Economy Movers">
+  <meta property="og:description" content="Live Path of Exile 2 (1.0.1) Conquerors of Wraeclast meta snapshot from poe.ninja and poe2scout: top ascendancy shares across SC/SSF/HC/HCSSF, 356.36 ex per div rates, rising vs falling ladder trends, and matched build guides.">
+  <meta property="og:image" content="https://exilemcp.com/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="article:published_time" content="2026-12-31T00:00:00Z">
+  <meta property="article:modified_time" content="2026-12-31T18:05:06.630Z">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PoE 2 1.0.1 Live Meta Pulse: Rising Builds &amp; Economy Movers">
+  <meta name="twitter:description" content="Live Path of Exile 2 (1.0.1) Conquerors of Wraeclast meta snapshot from poe.ninja and poe2scout: top ascendancy shares across SC/SSF/HC/HCSSF, 356.36 ex per div rates, rising vs falling ladder trends, and matched build guides.">
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png">
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+  {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "headline": "PoE 2 1.0.1 Live Meta Pulse: Rising Builds & Economy Movers",
+      "description": "Live Path of Exile 2 (1.0.1) Conquerors of Wraeclast meta snapshot from poe.ninja and poe2scout: top ascendancy shares across SC/SSF/HC/HCSSF, 356.36 ex per div rates, rising vs falling ladder trends, and matched build guides.",
+      "url": "https://exilemcp.com/blog/poe2-meta-pulse-1-0-1/",
+      "mainEntityOfPage": "https://exilemcp.com/blog/poe2-meta-pulse-1-0-1/",
+      "datePublished": "2026-12-31",
+      "dateModified": "2026-12-31",
+      "author": {
+        "@type": "Organization",
+        "name": "exile-mcp",
+        "url": "https://exilemcp.com"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "exile-mcp",
+        "url": "https://exilemcp.com"
+      },
+      "image": "https://exilemcp.com/og-card.png",
+      "about": [
+        "Path of Exile 2",
+        "Conquerors of Wraeclast",
+        "Patch 1.0.1",
+        "poe.ninja Ascendancy Meta",
+        "poe2scout Economy Rates"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What is the top ascendancy in PoE 2 Conquerors of Wraeclast (1.0.1)?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Master at Arms leads Trade SC at 23.09% (rising). Captured on 2026-12-31 from public poe.ninja build-index-state data covering 248,343 Trade SC characters."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How are snapshot deltas calculated?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Every scheduled GitHub Actions run appends a dated snapshot to data/ninja-meta-history.json. On the initial baseline capture, rows display Baseline instead of fabricated numbers. On subsequent days, deltas show exact percentage-point (pp) changes for ascendancy share and exact % changes in ex and in div terms."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Why are skill shares not listed as fabricated percentages?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Public poe.ninja build-index-state provides league totals, top 10 ascendancy shares, and trend flags without character-level skill rows, and exile-mcp never bypasses Cloudflare or hits protected character endpoints. Skills are linked cleanly from curated PoE 2 1.0 build guides and optional synced builds.sqlite rows."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <style>
+    .article-shell {
+      padding-block: 6.75rem 4.75rem;
+      width: min(100% - 2.25rem, 62rem);
+      margin-inline: auto;
+    }
+    .article-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--stone);
+      text-decoration: none;
+      margin-bottom: 1.35rem;
+    }
+    .article-back:hover { color: var(--gold-bright); }
+    .article-head {
+      margin-bottom: 1.9rem;
+      padding-bottom: 1.55rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .article-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem 0.85rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--stone);
+      margin-bottom: 0.95rem;
+    }
+    .badge-jade, .badge-gold {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.18rem 0.62rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .badge-jade {
+      color: #8eeac5;
+      background: rgba(88, 214, 163, 0.12);
+      border: 1px solid rgba(88, 214, 163, 0.34);
+    }
+    .badge-gold {
+      color: var(--gold-bright);
+      background: rgba(214, 173, 96, 0.12);
+      border: 1px solid rgba(214, 173, 96, 0.36);
+    }
+    .article-head h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.8rem, 3.6vw, 2.65rem);
+      line-height: 1.15;
+      letter-spacing: 0.01em;
+      margin: 0 0 0.85rem;
+      color: var(--parchment);
+    }
+    .article-deck {
+      margin: 0;
+      font-size: 1.03rem;
+      line-height: 1.62;
+      color: var(--parchment-dim);
+      max-width: 72ch;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
+      gap: 0.75rem;
+      margin: 0 0 2.2rem;
+    }
+    .kpi-card {
+      padding: 1rem 1.08rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+    }
+    .kpi-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--stone);
+      margin-bottom: 0.32rem;
+    }
+    .kpi-val {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 1.12rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+      margin-bottom: 0.22rem;
+    }
+    .kpi-sub {
+      display: block;
+      font-size: 0.79rem;
+      color: var(--parchment-dim);
+      line-height: 1.4;
+    }
+    .article-body {
+      font-size: 0.99rem;
+      line-height: 1.68;
+      color: var(--parchment-dim);
+    }
+    .article-body h2 {
+      margin: 2.65rem 0 0.8rem;
+      font-family: var(--font-display);
+      font-size: clamp(1.28rem, 2.3vw, 1.65rem);
+      line-height: 1.24;
+      color: var(--parchment);
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--hairline);
+    }
+    .article-body h2:first-of-type { border-top: 0; padding-top: 0; margin-top: 0.5rem; }
+    .article-body h3 {
+      margin: 1.65rem 0 0.6rem;
+      font-size: 1.04rem;
+      color: var(--parchment);
+    }
+    .article-body p { margin: 0 0 1rem; }
+    .article-body strong { color: var(--parchment); }
+    .article-body code {
+      font-size: 0.85em;
+      padding: 0.1em 0.35em;
+      border-radius: 0.3rem;
+      background: rgba(255, 248, 232, 0.06);
+      border: 1px solid var(--hairline);
+      color: var(--parchment);
+    }
+    .tab-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin: 1.05rem 0 0.9rem;
+    }
+    .tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+      padding: 0.44rem 0.82rem;
+      border-radius: 0.55rem;
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--parchment-dim);
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .tab-btn.active {
+      background: rgba(214, 173, 96, 0.14);
+      border-color: var(--gold-bright);
+      color: var(--gold-bright);
+    }
+    .tab-count {
+      font-size: 0.68rem;
+      color: var(--stone);
+    }
+    .tab-btn.active .tab-count { color: #f2d99f; }
+    .panel-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.5rem 1rem;
+      font-size: 0.83rem;
+      color: var(--parchment-dim);
+      margin-bottom: 0.6rem;
+    }
+    .panel-src { font-size: 0.72rem; color: var(--stone); }
+    .data-table-wrap {
+      overflow-x: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline-strong);
+      background: #0a0b11;
+      margin-bottom: 1.25rem;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.89rem;
+    }
+    .data-table th, .data-table td {
+      padding: 0.68rem 0.85rem;
+      border-bottom: 1px solid var(--hairline);
+      text-align: left;
+      vertical-align: middle;
+    }
+    .data-table th {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--stone);
+      background: rgba(255, 248, 232, 0.025);
+    }
+    .data-table tbody tr:last-child td { border-bottom: 0; }
+    .data-table tbody tr:hover { background: rgba(214, 173, 96, 0.04); }
+    .mono { font-family: var(--font-mono); }
+    .right-cell { text-align: right; white-space: nowrap; }
+    .rank-cell { color: var(--stone); }
+    .muted { color: var(--stone); font-size: 0.82em; }
+    .asc-link {
+      font-weight: 600;
+      color: var(--parchment);
+      text-decoration: underline;
+      text-decoration-color: rgba(214, 173, 96, 0.45);
+      text-underline-offset: 0.2em;
+    }
+    .asc-link:hover { color: var(--gold-bright); }
+    .share-bar-wrap {
+      display: grid;
+      grid-template-columns: minmax(5.5rem, 12rem) 4.4rem;
+      align-items: center;
+      gap: 0.65rem;
+    }
+    .share-bar {
+      height: 0.48rem;
+      border-radius: 999px;
+      background: rgba(243, 236, 221, 0.08);
+      overflow: hidden;
+    }
+    .share-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--gold);
+    }
+    .share-fill.rising { background: #5ee68e; }
+    .share-fill.falling { background: #ff7b7b; }
+    .share-val { font-size: 0.8rem; color: var(--parchment); }
+    .trend-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.14rem 0.48rem;
+      border-radius: 999px;
+      font-size: 0.69rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .trend-up { color: #7ef2a6; background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(74, 222, 128, 0.34); }
+    .trend-down { color: #ff9c9c; background: rgba(220, 53, 69, 0.13); border: 1px solid rgba(248, 113, 113, 0.36); }
+    .trend-flat { color: var(--stone); background: rgba(243, 236, 221, 0.05); border: 1px solid var(--hairline-strong); }
+    .delta-baseline {
+      display: inline-block;
+      padding: 0.1rem 0.45rem;
+      border-radius: 0.35rem;
+      font-size: 0.7rem;
+      color: var(--gold-bright);
+      background: rgba(214, 173, 96, 0.1);
+      border: 1px solid rgba(214, 173, 96, 0.28);
+    }
+    .delta-up { color: #6ee7b7; font-weight: 600; }
+    .delta-down { color: #ff8e8e; font-weight: 600; }
+    .delta-flat { color: var(--stone); }
+    .cat-chip {
+      display: inline-block;
+      padding: 0.12rem 0.45rem;
+      border-radius: 0.35rem;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .cat-currency { color: #f2c977; background: rgba(214, 173, 96, 0.12); border: 1px solid rgba(214, 173, 96, 0.28); }
+    .cat-ritual { color: #d5b4ff; background: rgba(168, 85, 247, 0.12); border: 1px solid rgba(192, 132, 252, 0.3); }
+    .cat-fragments { color: #7ae2d7; background: rgba(90, 210, 197, 0.1); border: 1px solid rgba(90, 210, 197, 0.3); }
+    .cat-essences { color: #9ec5fe; background: rgba(138, 180, 248, 0.1); border: 1px solid rgba(138, 180, 248, 0.3); }
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+      gap: 0.85rem;
+      margin: 1.15rem 0 1.4rem;
+    }
+    .mini-card {
+      padding: 0.95rem 1.05rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+    }
+    .mini-card h4 {
+      margin: 0 0 0.45rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--gold-bright);
+    }
+    .mini-card ul {
+      margin: 0;
+      padding-left: 1.1rem;
+      display: grid;
+      gap: 0.28rem;
+      font-size: 0.88rem;
+    }
+    .callout {
+      margin: 1.25rem 0;
+      padding: 0.95rem 1.1rem;
+      border-radius: var(--radius-md);
+      background: rgba(214, 173, 96, 0.06);
+      border: 1px solid var(--gold-line);
+      font-size: 0.9rem;
+      color: var(--parchment-dim);
+    }
+    .callout-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--gold-bright);
+      margin-bottom: 0.32rem;
+    }
+    .callout-jade {
+      background: rgba(88, 214, 163, 0.06);
+      border-color: rgba(88, 214, 163, 0.3);
+    }
+    .callout-jade .callout-label { color: #8eeac5; }
+    .cta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+      gap: 0.8rem;
+      margin: 1.25rem 0 1.5rem;
+    }
+    .cta-card {
+      display: block;
+      padding: 1rem 1.1rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--gold-line);
+      text-decoration: none;
+      transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+    }
+    .cta-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--gold-bright);
+      background: #171a26;
+    }
+    .cta-card strong {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--gold-bright);
+      margin-bottom: 0.25rem;
+    }
+    .cta-card span {
+      display: block;
+      font-size: 0.81rem;
+      color: var(--parchment-dim);
+      line-height: 1.44;
+    }
+    @media (max-width: 640px) {
+      .article-shell { width: min(100% - 1.5rem, 62rem); padding-top: 5.25rem; }
+      .share-bar-wrap { grid-template-columns: 5.2rem 3.8rem; gap: 0.45rem; }
+      .data-table th, .data-table td { padding: 0.56rem 0.6rem; font-size: 0.82rem; }
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#article">Skip to meta pulse</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+        <a href="/regex/">Regex</a>
+        <a href="/blog/" class="active" aria-current="page">Blog</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">Discord</a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">Menu</button>
+      </div>
+    </div>
+  </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => { nav.classList.remove('open'); toggle.setAttribute('aria-expanded', 'false'); };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) closeNav();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) { closeNav(); toggle.focus(); }
+        });
+      }
+    })();
+  </script>
+
+  <main id="article" class="article-shell" tabindex="-1">
+    <a class="article-back" href="/blog/">← Back to Blog &amp; Guides</a>
+
+    <article>
+      <header class="article-head">
+        <div class="article-meta">
+          <span class="badge-jade">Live Data · Patch 1.0.1</span>
+          <span class="badge-gold">Baseline snapshot · 1st capture</span>
+          <time datetime="2026-12-31">Updated 2026-12-31</time>
+          <span>Conquerors of Wraeclast</span>
+        </div>
+        <h1>PoE 2 1.0.1 Live Meta Pulse: Rising Builds &amp; Economy Movers</h1>
+        <p class="article-deck">Automated, reproducible snapshot of Path of Exile 2 (1.0.1) ladder share from <code>poe.ninja</code> and currency exchange medians from <code>poe2scout</code>. Updated twice weekly via GitHub Actions with rolling snapshot history in <code>data/ninja-meta-history.json</code>.</p>
+      </header>
+
+      <section class="kpi-grid" aria-label="Meta snapshot summary">
+        <div class="kpi-card">
+          <span class="kpi-label">Trade SC Tracked</span>
+          <span class="kpi-val">248,343</span>
+          <span class="kpi-sub">Baseline snapshot</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">#1 Ascendancy (SC)</span>
+          <span class="kpi-val">Master at Arms</span>
+          <span class="kpi-sub">23.09% share · Rising</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Live Rate</span>
+          <span class="kpi-val">356.4 ex per div</span>
+          <span class="kpi-sub">Live poe2scout API</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Delta Mode</span>
+          <span class="kpi-val">Baseline</span>
+          <span class="kpi-sub">First run · real ±pp starts next run</span>
+        </div>
+      </section>
+
+      <div class="article-body">
+        <h2 id="ascendancies">1. Ascendancy Share &amp; Ladder Movement</h2>
+        <p>Master at Arms leads Trade SC at 23.09% (rising). Switch between <strong>Trade SC</strong>, <strong>SSF</strong>, <strong>Hardcore</strong>, and <strong>HC SSF</strong> below. This is the initial <strong>baseline snapshot</strong>; subsequent scheduled runs automatically calculate exact percentage-point (<code>pp</code>) deltas against <code>2026-12-31</code>.</p>
+
+        <div class="tab-strip" role="tablist" aria-label="League brackets">
+          <button type="button" class="tab-btn active" data-bracket="trade-sc" aria-pressed="true">Trade SC <span class="tab-count">248,343</span></button>
+            <button type="button" class="tab-btn" data-bracket="ssf" aria-pressed="false">SSF <span class="tab-count">11,728</span></button>
+            <button type="button" class="tab-btn" data-bracket="hc" aria-pressed="false">Hardcore <span class="tab-count">8,779</span></button>
+            <button type="button" class="tab-btn" data-bracket="hc-ssf" aria-pressed="false">HC SSF <span class="tab-count">6,120</span></button>
+        </div>
+        
+          <div class="bracket-panel active" data-panel="trade-sc">
+            <div class="panel-meta">
+              <span><strong>Conquerors of Wraeclast</strong> · 248,343 tracked characters · Baseline snapshot</span>
+              <span class="mono panel-src">Source: poe.ninja</span>
+            </div>
+            <div class="data-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th class="mono" style="width:3rem;">#</th>
+                    <th>Ascendancy</th>
+                    <th>Ladder Share</th>
+                    <th class="mono">Trend</th>
+                    <th class="mono right-cell">Snapshot Δ</th>
+                  </tr>
+                </thead>
+                <tbody>
+              <tr>
+                <td class="mono rank-cell">1</td>
+                <td><strong>Master at Arms</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:100.0%;"></div></div>
+                    <span class="mono share-val">23.09%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">2</td>
+                <td><a class="asc-link" href="/builds/acolyte-of-decay-chayula/">Acolyte of Chayula</a></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill falling" style="width:45.9%;"></div></div>
+                    <span class="mono share-val">10.59%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-down" title="poe.ninja trend: falling">▼ Falling</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">3</td>
+                <td><strong>Knight</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:39.5%;"></div></div>
+                    <span class="mono share-val">9.13%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">4</td>
+                <td><strong>Infernalist</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:27.6%;"></div></div>
+                    <span class="mono share-val">6.38%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">5</td>
+                <td><a class="asc-link" href="/builds/freezing-trap-infiltrator/">Infiltrator</a></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill falling" style="width:27.5%;"></div></div>
+                    <span class="mono share-val">6.35%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-down" title="poe.ninja trend: falling">▼ Falling</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">6</td>
+                <td><strong>Ritualist</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:26.9%;"></div></div>
+                    <span class="mono share-val">6.21%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">7</td>
+                <td><strong>Assassin</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill falling" style="width:22.6%;"></div></div>
+                    <span class="mono share-val">5.21%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-down" title="poe.ninja trend: falling">▼ Falling</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">8</td>
+                <td><strong>Deadeye</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill falling" style="width:21.3%;"></div></div>
+                    <span class="mono share-val">4.91%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-down" title="poe.ninja trend: falling">▼ Falling</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">9</td>
+                <td><strong>Gemling Legionnaire</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill falling" style="width:17.7%;"></div></div>
+                    <span class="mono share-val">4.09%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-down" title="poe.ninja trend: falling">▼ Falling</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">10</td>
+                <td><a class="asc-link" href="/builds/shield-wall-titan/">Titan</a></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill falling" style="width:17.1%;"></div></div>
+                    <span class="mono share-val">3.94%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-down" title="poe.ninja trend: falling">▼ Falling</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bracket-panel" data-panel="ssf" hidden>
+            <div class="panel-meta">
+              <span><strong>SSF Conquerors of Wraeclast</strong> · 11,728 tracked characters · Baseline snapshot</span>
+              <span class="mono panel-src">Source: poe.ninja</span>
+            </div>
+            <div class="data-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th class="mono" style="width:3rem;">#</th>
+                    <th>Ascendancy</th>
+                    <th>Ladder Share</th>
+                    <th class="mono">Trend</th>
+                    <th class="mono right-cell">Snapshot Δ</th>
+                  </tr>
+                </thead>
+                <tbody>
+              <tr>
+                <td class="mono rank-cell">1</td>
+                <td><strong>Master at Arms</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:100.0%;"></div></div>
+                    <span class="mono share-val">21.37%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">2</td>
+                <td><a class="asc-link" href="/builds/shield-wall-titan/">Titan</a></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:55.1%;"></div></div>
+                    <span class="mono share-val">11.78%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">3</td>
+                <td><a class="asc-link" href="/builds/freezing-trap-infiltrator/">Infiltrator</a></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:31.0%;"></div></div>
+                    <span class="mono share-val">6.62%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">4</td>
+                <td><a class="asc-link" href="/builds/acolyte-of-decay-chayula/">Acolyte of Chayula</a></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:30.8%;"></div></div>
+                    <span class="mono share-val">6.59%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">5</td>
+                <td><strong>Knight</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:29.1%;"></div></div>
+                    <span class="mono share-val">6.21%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">6</td>
+                <td><strong>Assassin</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:26.9%;"></div></div>
+                    <span class="mono share-val">5.75%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">7</td>
+                <td><strong>Infernalist</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:25.8%;"></div></div>
+                    <span class="mono share-val">5.51%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">8</td>
+                <td><a class="asc-link" href="/builds/doom-toads-bloodmage/">Blood Mage</a></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:15.6%;"></div></div>
+                    <span class="mono share-val">3.34%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">9</td>
+                <td><strong>Lich</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:15.0%;"></div></div>
+                    <span class="mono share-val">3.19%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">10</td>
+                <td><strong>Deadeye</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:13.4%;"></div></div>
+                    <span class="mono share-val">2.86%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bracket-panel" data-panel="hc" hidden>
+            <div class="panel-meta">
+              <span><strong>HC Conquerors of Wraeclast</strong> · 8,779 tracked characters · Baseline snapshot</span>
+              <span class="mono panel-src">Source: poe.ninja</span>
+            </div>
+            <div class="data-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th class="mono" style="width:3rem;">#</th>
+                    <th>Ascendancy</th>
+                    <th>Ladder Share</th>
+                    <th class="mono">Trend</th>
+                    <th class="mono right-cell">Snapshot Δ</th>
+                  </tr>
+                </thead>
+                <tbody>
+              <tr>
+                <td class="mono rank-cell">1</td>
+                <td><strong>Master at Arms</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:100.0%;"></div></div>
+                    <span class="mono share-val">13.29%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">2</td>
+                <td><a class="asc-link" href="/builds/acolyte-of-decay-chayula/">Acolyte of Chayula</a></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:93.5%;"></div></div>
+                    <span class="mono share-val">12.43%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">3</td>
+                <td><a class="asc-link" href="/builds/shield-wall-titan/">Titan</a></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:64.8%;"></div></div>
+                    <span class="mono share-val">8.61%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">4</td>
+                <td><strong>Knight</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:57.4%;"></div></div>
+                    <span class="mono share-val">7.63%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">5</td>
+                <td><strong>Infernalist</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:52.1%;"></div></div>
+                    <span class="mono share-val">6.93%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">6</td>
+                <td><strong>Lich</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:38.3%;"></div></div>
+                    <span class="mono share-val">5.08%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">7</td>
+                <td><strong>Smith of Kitava</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:31.1%;"></div></div>
+                    <span class="mono share-val">4.13%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">8</td>
+                <td><strong>Chronomancer</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:29.8%;"></div></div>
+                    <span class="mono share-val">3.96%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">9</td>
+                <td><a class="asc-link" href="/builds/freezing-trap-infiltrator/">Infiltrator</a></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:27.7%;"></div></div>
+                    <span class="mono share-val">3.68%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">10</td>
+                <td><strong>Spirit Walker</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:27.4%;"></div></div>
+                    <span class="mono share-val">3.64%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bracket-panel" data-panel="hc-ssf" hidden>
+            <div class="panel-meta">
+              <span><strong>HC SSF Conquerors of Wraeclast</strong> · 6,120 tracked characters · Baseline snapshot</span>
+              <span class="mono panel-src">Source: poe.ninja</span>
+            </div>
+            <div class="data-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th class="mono" style="width:3rem;">#</th>
+                    <th>Ascendancy</th>
+                    <th>Ladder Share</th>
+                    <th class="mono">Trend</th>
+                    <th class="mono right-cell">Snapshot Δ</th>
+                  </tr>
+                </thead>
+                <tbody>
+              <tr>
+                <td class="mono rank-cell">1</td>
+                <td><strong>Master at Arms</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:100.0%;"></div></div>
+                    <span class="mono share-val">15.45%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">2</td>
+                <td><a class="asc-link" href="/builds/shield-wall-titan/">Titan</a></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:78.7%;"></div></div>
+                    <span class="mono share-val">12.16%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">3</td>
+                <td><a class="asc-link" href="/builds/acolyte-of-decay-chayula/">Acolyte of Chayula</a></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:42.7%;"></div></div>
+                    <span class="mono share-val">6.59%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">4</td>
+                <td><strong>Infernalist</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:42.1%;"></div></div>
+                    <span class="mono share-val">6.51%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">5</td>
+                <td><strong>Smith of Kitava</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:37.2%;"></div></div>
+                    <span class="mono share-val">5.75%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">6</td>
+                <td><strong>Lich</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:34.7%;"></div></div>
+                    <span class="mono share-val">5.36%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">7</td>
+                <td><strong>Knight</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:32.9%;"></div></div>
+                    <span class="mono share-val">5.09%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">8</td>
+                <td><strong>Disciple of Varashta</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:29.9%;"></div></div>
+                    <span class="mono share-val">4.63%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">9</td>
+                <td><strong>Assassin</strong></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:27.4%;"></div></div>
+                    <span class="mono share-val">4.23%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+              <tr>
+                <td class="mono rank-cell">10</td>
+                <td><a class="asc-link" href="/builds/freezing-trap-infiltrator/">Infiltrator</a></td>
+                <td class="bar-cell">
+                  <div class="share-bar-wrap">
+                    <div class="share-bar"><div class="share-fill rising" style="width:25.7%;"></div></div>
+                    <span class="mono share-val">3.97%</span>
+                  </div>
+                </td>
+                <td class="mono"><span class="trend-pill trend-up" title="poe.ninja trend: rising">▲ Rising</span></td>
+                <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        <div class="split-grid">
+          <div class="mini-card">
+            <h4>Rising Trend (SC Top 10)</h4>
+            <ul>
+              <li><strong>Master at Arms</strong> — 23.09% (Baseline)</li>
+              <li><strong>Knight</strong> — 9.13% (Baseline)</li>
+              <li><strong>Infernalist</strong> — 6.38% (Baseline)</li>
+              <li><strong>Ritualist</strong> — 6.21% (Baseline)</li>
+            </ul>
+          </div>
+          <div class="mini-card">
+            <h4>Falling Trend (SC Top 10)</h4>
+            <ul>
+              <li><strong>Acolyte of Chayula</strong> — 10.59% (Baseline)</li>
+              <li><strong>Infiltrator</strong> — 6.35% (Baseline)</li>
+              <li><strong>Assassin</strong> — 5.21% (Baseline)</li>
+              <li><strong>Deadeye</strong> — 4.91% (Baseline)</li>
+              <li><strong>Gemling Legionnaire</strong> — 4.09% (Baseline)</li>
+              <li><strong>Titan</strong> — 3.94% (Baseline)</li>
+            </ul>
+          </div>
+        </div>
+
+        <h2 id="economy">2. Economy Pulse &amp; Live Rates (Live poe2scout API)</h2>
+        <p>Reference exchange rate: <strong>356.4 ex per div</strong>. All prices below are read from live <code>poe2scout</code> data for <strong>Conquerors of Wraeclast</strong> with removed PoE 1 / Early Access items stripped out.</p>
+
+        <div class="tab-strip" role="group" aria-label="Filter economy categories">
+          <button type="button" class="tab-btn active" data-cat-filter="all" aria-pressed="true">All (41)</button>
+          <button type="button" class="tab-btn" data-cat-filter="currency" aria-pressed="false">Currency</button>
+          <button type="button" class="tab-btn" data-cat-filter="ritual" aria-pressed="false">Ritual Omens</button>
+          <button type="button" class="tab-btn" data-cat-filter="fragments" aria-pressed="false">Fragments</button>
+          <button type="button" class="tab-btn" data-cat-filter="essences" aria-pressed="false">Essences</button>
+        </div>
+
+        <div class="data-table-wrap">
+          <table class="data-table" id="economy-table">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Category</th>
+                <th class="mono right-cell">Price (ex)</th>
+                <th class="mono right-cell">Price (div)</th>
+                <th class="mono right-cell">Δ (ex)</th>
+                <th class="mono right-cell">Δ (div)</th>
+              </tr>
+            </thead>
+            <tbody>
+            <tr data-cat="currency">
+              <td><strong>Mirror of Kalandra</strong></td>
+              <td><span class="cat-chip cat-currency">Currency</span></td>
+              <td class="mono right-cell">1,276,514 ex</td>
+              <td class="mono right-cell">3,582 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="currency">
+              <td><strong>Hinekora&#39;s Lock</strong></td>
+              <td><span class="cat-chip cat-currency">Currency</span></td>
+              <td class="mono right-cell">251,097 ex</td>
+              <td class="mono right-cell">705 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="currency">
+              <td><strong>Divine Orb</strong></td>
+              <td><span class="cat-chip cat-currency">Currency</span></td>
+              <td class="mono right-cell">356.4 ex</td>
+              <td class="mono right-cell"><span class="muted">1.00 div</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-flat">Anchor</span></td>
+            </tr>
+            <tr data-cat="currency">
+              <td><strong>Fracturing Orb</strong></td>
+              <td><span class="cat-chip cat-currency">Currency</span></td>
+              <td class="mono right-cell">1,263.6 ex</td>
+              <td class="mono right-cell">3.55 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="currency">
+              <td><strong>Perfect Chaos Orb</strong></td>
+              <td><span class="cat-chip cat-currency">Currency</span></td>
+              <td class="mono right-cell">1,440.7 ex</td>
+              <td class="mono right-cell">4.04 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="currency">
+              <td><strong>Perfect Exalted Orb</strong></td>
+              <td><span class="cat-chip cat-currency">Currency</span></td>
+              <td class="mono right-cell">1,135.7 ex</td>
+              <td class="mono right-cell">3.19 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="currency">
+              <td><strong>Greater Chaos Orb</strong></td>
+              <td><span class="cat-chip cat-currency">Currency</span></td>
+              <td class="mono right-cell">57.26 ex</td>
+              <td class="mono right-cell">0.16 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="currency">
+              <td><strong>Greater Exalted Orb</strong></td>
+              <td><span class="cat-chip cat-currency">Currency</span></td>
+              <td class="mono right-cell">4.43 ex</td>
+              <td class="mono right-cell">0.01 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="currency">
+              <td><strong>Orb of Annulment</strong></td>
+              <td><span class="cat-chip cat-currency">Currency</span></td>
+              <td class="mono right-cell">156.5 ex</td>
+              <td class="mono right-cell">0.44 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="currency">
+              <td><strong>Chaos Orb</strong></td>
+              <td><span class="cat-chip cat-currency">Currency</span></td>
+              <td class="mono right-cell">19.42 ex</td>
+              <td class="mono right-cell">0.05 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="currency">
+              <td><strong>Vaal Orb</strong></td>
+              <td><span class="cat-chip cat-currency">Currency</span></td>
+              <td class="mono right-cell">4.07 ex</td>
+              <td class="mono right-cell">0.01 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="currency">
+              <td><strong>Orb of Chance</strong></td>
+              <td><span class="cat-chip cat-currency">Currency</span></td>
+              <td class="mono right-cell">18.51 ex</td>
+              <td class="mono right-cell">0.05 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="currency">
+              <td><strong>Regal Orb</strong></td>
+              <td><span class="cat-chip cat-currency">Currency</span></td>
+              <td class="mono right-cell">1.73 ex</td>
+              <td class="mono right-cell">0.00 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="ritual">
+              <td><strong>Omen of Whittling</strong></td>
+              <td><span class="cat-chip cat-ritual">Ritual</span></td>
+              <td class="mono right-cell">2,422.3 ex</td>
+              <td class="mono right-cell">6.80 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="ritual">
+              <td><strong>Omen of Light</strong></td>
+              <td><span class="cat-chip cat-ritual">Ritual</span></td>
+              <td class="mono right-cell">8,058.4 ex</td>
+              <td class="mono right-cell">22.6 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="ritual">
+              <td><strong>Omen of Abyssal Echoes</strong></td>
+              <td><span class="cat-chip cat-ritual">Ritual</span></td>
+              <td class="mono right-cell">974.3 ex</td>
+              <td class="mono right-cell">2.73 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="ritual">
+              <td><strong>Omen of Greater Exaltation</strong></td>
+              <td><span class="cat-chip cat-ritual">Ritual</span></td>
+              <td class="mono right-cell">4.46 ex</td>
+              <td class="mono right-cell">0.01 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="ritual">
+              <td><strong>Omen of Sinistral Annulment</strong></td>
+              <td><span class="cat-chip cat-ritual">Ritual</span></td>
+              <td class="mono right-cell">2,942.1 ex</td>
+              <td class="mono right-cell">8.26 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="ritual">
+              <td><strong>Omen of Dextral Annulment</strong></td>
+              <td><span class="cat-chip cat-ritual">Ritual</span></td>
+              <td class="mono right-cell">2,761.3 ex</td>
+              <td class="mono right-cell">7.75 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="ritual">
+              <td><strong>Omen of Sinistral Exaltation</strong></td>
+              <td><span class="cat-chip cat-ritual">Ritual</span></td>
+              <td class="mono right-cell">21.08 ex</td>
+              <td class="mono right-cell">0.06 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="ritual">
+              <td><strong>Omen of Dextral Exaltation</strong></td>
+              <td><span class="cat-chip cat-ritual">Ritual</span></td>
+              <td class="mono right-cell">10.56 ex</td>
+              <td class="mono right-cell">0.03 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="ritual">
+              <td><strong>Omen of Catalysing Exaltation</strong></td>
+              <td><span class="cat-chip cat-ritual">Ritual</span></td>
+              <td class="mono right-cell">41.56 ex</td>
+              <td class="mono right-cell">0.12 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="ritual">
+              <td><strong>Omen of Sinistral Crystallisation</strong></td>
+              <td><span class="cat-chip cat-ritual">Ritual</span></td>
+              <td class="mono right-cell">51.44 ex</td>
+              <td class="mono right-cell">0.14 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="ritual">
+              <td><strong>Omen of Dextral Crystallisation</strong></td>
+              <td><span class="cat-chip cat-ritual">Ritual</span></td>
+              <td class="mono right-cell">118.4 ex</td>
+              <td class="mono right-cell">0.33 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="ritual">
+              <td><strong>Omen of the Hunt</strong></td>
+              <td><span class="cat-chip cat-ritual">Ritual</span></td>
+              <td class="mono right-cell">23,446 ex</td>
+              <td class="mono right-cell">65.8 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="fragments">
+              <td><strong>Azmeri Reliquary Key</strong></td>
+              <td><span class="cat-chip cat-fragments">Fragments</span></td>
+              <td class="mono right-cell">99,101 ex</td>
+              <td class="mono right-cell">278 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="fragments">
+              <td><strong>Simulacrum</strong></td>
+              <td><span class="cat-chip cat-fragments">Fragments</span></td>
+              <td class="mono right-cell">4,449.5 ex</td>
+              <td class="mono right-cell">12.5 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="fragments">
+              <td><strong>Breachlord Sac</strong></td>
+              <td><span class="cat-chip cat-fragments">Fragments</span></td>
+              <td class="mono right-cell">2,610.6 ex</td>
+              <td class="mono right-cell">7.33 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="fragments">
+              <td><strong>Origin Core</strong></td>
+              <td><span class="cat-chip cat-fragments">Fragments</span></td>
+              <td class="mono right-cell">1,573.1 ex</td>
+              <td class="mono right-cell">4.41 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="fragments">
+              <td><strong>Ancient Crisis Fragment</strong></td>
+              <td><span class="cat-chip cat-fragments">Fragments</span></td>
+              <td class="mono right-cell">1,534.4 ex</td>
+              <td class="mono right-cell">4.31 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="fragments">
+              <td><strong>Faded Crisis Fragment</strong></td>
+              <td><span class="cat-chip cat-fragments">Fragments</span></td>
+              <td class="mono right-cell">1,306.3 ex</td>
+              <td class="mono right-cell">3.67 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="fragments">
+              <td><strong>Weathered Crisis Fragment</strong></td>
+              <td><span class="cat-chip cat-fragments">Fragments</span></td>
+              <td class="mono right-cell">1,240.3 ex</td>
+              <td class="mono right-cell">3.48 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="fragments">
+              <td><strong>Kulemak&#39;s Invitation</strong></td>
+              <td><span class="cat-chip cat-fragments">Fragments</span></td>
+              <td class="mono right-cell">1,331.1 ex</td>
+              <td class="mono right-cell">3.74 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="fragments">
+              <td><strong>An Audience with the King</strong></td>
+              <td><span class="cat-chip cat-fragments">Fragments</span></td>
+              <td class="mono right-cell">164.3 ex</td>
+              <td class="mono right-cell">0.46 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="fragments">
+              <td><strong>Breachstone</strong></td>
+              <td><span class="cat-chip cat-fragments">Fragments</span></td>
+              <td class="mono right-cell">345.6 ex</td>
+              <td class="mono right-cell">0.97 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="essences">
+              <td><strong>Essence of Horror</strong></td>
+              <td><span class="cat-chip cat-essences">Essences</span></td>
+              <td class="mono right-cell">436.4 ex</td>
+              <td class="mono right-cell">1.22 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="essences">
+              <td><strong>Essence of Hysteria</strong></td>
+              <td><span class="cat-chip cat-essences">Essences</span></td>
+              <td class="mono right-cell">202.9 ex</td>
+              <td class="mono right-cell">0.57 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="essences">
+              <td><strong>Essence of Insanity</strong></td>
+              <td><span class="cat-chip cat-essences">Essences</span></td>
+              <td class="mono right-cell">91.31 ex</td>
+              <td class="mono right-cell">0.26 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="essences">
+              <td><strong>Essence of the Breach</strong></td>
+              <td><span class="cat-chip cat-essences">Essences</span></td>
+              <td class="mono right-cell">62.85 ex</td>
+              <td class="mono right-cell">0.18 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="essences">
+              <td><strong>Lesser Essence of the Infinite</strong></td>
+              <td><span class="cat-chip cat-essences">Essences</span></td>
+              <td class="mono right-cell">119.1 ex</td>
+              <td class="mono right-cell">0.33 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            <tr data-cat="essences">
+              <td><strong>Lesser Essence of Seeking</strong></td>
+              <td><span class="cat-chip cat-essences">Essences</span></td>
+              <td class="mono right-cell">89.34 ex</td>
+              <td class="mono right-cell">0.25 div</td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+              <td class="mono right-cell"><span class="delta-baseline">Baseline</span></td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="skills">3. Matched Build Guides &amp; Skill Archetypes</h2>
+        <p>Public <code>poe.ninja</code> <code>build-index-state</code> reports top 10 ascendancy percentages and trend flags, not character-level skill rows. Rather than fabricating skill percentages, this table pairs confirmed PoE 2 1.0 curated builds from <code>data/builds-1.0.json</code> with their live Trade SC ascendancy share where present.</p>
+
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Build</th>
+                <th>Ascendancy</th>
+                <th>Core Skill</th>
+                <th class="mono right-cell">SC Asc. Share</th>
+                <th class="mono">Guide</th>
+              </tr>
+            </thead>
+            <tbody>
+            <tr>
+              <td><strong>Pure Eviscerate Master at Arms Duelist</strong></td>
+              <td>Master at Arms</td>
+              <td>Eviscerate</td>
+              <td class="mono right-cell">23.09%</td>
+              <td class="mono"><a href="https://maxroll.gg/poe2/build-guides/eviscerate-master-at-arms-build-guide" target="_blank" rel="noopener noreferrer">Source →</a></td>
+            </tr>
+            <tr>
+              <td><strong>Oro&#39;s Eviscerate / Infernal Step Master at Arms</strong></td>
+              <td>Master at Arms</td>
+              <td>Infernal Step and Eviscerate</td>
+              <td class="mono right-cell">23.09%</td>
+              <td class="mono"><a href="https://mobalytics.gg/poe-2/profile/slaydra-155vo5/builds/oro-s-eviscerate-knight-master-at-arms-duelist-warrior-endgame-only-3-0-sss-tier-build" target="_blank" rel="noopener noreferrer">Source →</a></td>
+            </tr>
+            <tr>
+              <td><strong>Chaos Trapper Chayula League Starter</strong></td>
+              <td>Acolyte of Chayula</td>
+              <td>Null Trap</td>
+              <td class="mono right-cell">10.59%</td>
+              <td class="mono"><a href="/builds/acolyte-of-decay-chayula/">exilemcp guide →</a></td>
+            </tr>
+            <tr>
+              <td><strong>Acolyte of Decay Chayula Endgame</strong></td>
+              <td>Acolyte of Chayula</td>
+              <td>Herald of Chayula, Whirling Blades, and Dreamer&#39;s Wrath</td>
+              <td class="mono right-cell">10.59%</td>
+              <td class="mono"><a href="/builds/acolyte-of-decay-chayula/">exilemcp guide →</a></td>
+            </tr>
+            <tr>
+              <td><strong>Infernalist minions</strong></td>
+              <td>Infernalist</td>
+              <td>Minions (Infernalist Army)</td>
+              <td class="mono right-cell">6.38%</td>
+              <td class="mono"><a href="https://maxroll.gg/poe2/build-guides/minion-army-infernalist-build-guide" target="_blank" rel="noopener noreferrer">Source →</a></td>
+            </tr>
+            <tr>
+              <td><strong>Trap Infiltrator Shadow</strong></td>
+              <td>Infiltrator</td>
+              <td>Poison Trap, Freezing Trap, and Cluster Trap</td>
+              <td class="mono right-cell">6.35%</td>
+              <td class="mono"><a href="/builds/freezing-trap-infiltrator/">exilemcp guide →</a></td>
+            </tr>
+            <tr>
+              <td><strong>Whirling Blades Impale Infiltrator</strong></td>
+              <td>Infiltrator</td>
+              <td>Whirling Blades</td>
+              <td class="mono right-cell">6.35%</td>
+              <td class="mono"><a href="/builds/freezing-trap-infiltrator/">exilemcp guide →</a></td>
+            </tr>
+            <tr>
+              <td><strong>Ice Shot Deadeye</strong></td>
+              <td>Deadeye</td>
+              <td>Ice Shot</td>
+              <td class="mono right-cell">4.91%</td>
+              <td class="mono"><a href="https://maxroll.gg/poe2/build-guides/ice-shot-deadeye-build-guide" target="_blank" rel="noopener noreferrer">Source →</a></td>
+            </tr>
+            <tr>
+              <td><strong>Lightning Arrow Deadeye</strong></td>
+              <td>Deadeye</td>
+              <td>Lightning Arrow</td>
+              <td class="mono right-cell">4.91%</td>
+              <td class="mono"><a href="https://maxroll.gg/poe2/build-guides/lightning-arrow-deadeye" target="_blank" rel="noopener noreferrer">Source →</a></td>
+            </tr>
+            <tr>
+              <td><strong>Shield Wall Titan Endgame</strong></td>
+              <td>Titan</td>
+              <td>Shield Wall</td>
+              <td class="mono right-cell">3.94%</td>
+              <td class="mono"><a href="/builds/shield-wall-titan/">exilemcp guide →</a></td>
+            </tr>
+            <tr>
+              <td><strong>Earthshatter Titan</strong></td>
+              <td>Titan</td>
+              <td>Earthshatter</td>
+              <td class="mono right-cell">3.94%</td>
+              <td class="mono"><a href="/builds/shield-wall-titan/">exilemcp guide →</a></td>
+            </tr>
+            <tr>
+              <td><strong>Falling Thunder Martial Artist</strong></td>
+              <td>Martial Artist</td>
+              <td>Falling Thunder, then Whirling Assault</td>
+              <td class="mono right-cell"><span class="muted">Outside Top 10</span></td>
+              <td class="mono"><a href="https://maxroll.gg/poe2/build-guides/falling-thunder-martial-artist-build-guide" target="_blank" rel="noopener noreferrer">Source →</a></td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
+        
+
+        <h2 id="tools">4. Jump Straight Into Live Tools</h2>
+        <div class="cta-grid">
+          <a class="cta-card" href="/builds/">
+            <strong>/builds/ · PoE 2 Build Guides</strong>
+            <span>14+ deep-dive 1.0.1 builds with PoB2 sanity checks, Spirit math, and gear priorities.</span>
+          </a>
+          <a class="cta-card" href="/regex/">
+            <strong>/regex/ · Regex Studio</strong>
+            <span>Build 0-false-positive Waystone, Tablet, Vendor, and Relic regexes in-browser.</span>
+          </a>
+          <a class="cta-card" href="/crafting/tablet-rolling/">
+            <strong>/crafting/tablet-rolling/</strong>
+            <span>Optimal Precursor Tablet rolling odds and live ex/div EV benchmarks.</span>
+          </a>
+          <a class="cta-card" href="/war/">
+            <strong>/war/ · Live Conquerors War Map</strong>
+            <span>Track real-time GGG castle control and active frontline hops across Wraeclast.</span>
+          </a>
+        </div>
+
+        <div class="callout callout-jade">
+          <span class="callout-label">Methodology &amp; Zero-Slop Guarantee</span>
+          Generated deterministically by <code>scripts/generate-meta-pulse.mjs</code> on <code>2026-12-31T18:05:06.630Z</code> (top SC bar ceiling <code>23.09%</code>). Runs twice weekly (Mondays &amp; Thursdays, 14:00 UTC) via GitHub Actions (<code>.github/workflows/meta-pulse-pr.yml</code>). Uses only sanctioned public APIs (<code>poe.ninja</code> <code>build-index-state</code> and <code>poe2scout</code>) with zero Cloudflare or auth bypass.
+        </div>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer" data-pagefind-ignore>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>Independent MIT open-source project. Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/builds/">Builds</a>
+        <a href="/regex/">Regex</a>
+        <a href="/crafting/tablet-rolling/">Tablet Rolling</a>
+        <a href="/war/">War Map</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const bracketBtns = Array.from(document.querySelectorAll('[data-bracket]'));
+      const bracketPanels = Array.from(document.querySelectorAll('[data-panel]'));
+      bracketBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-bracket');
+          bracketBtns.forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-pressed', String(active));
+          });
+          bracketPanels.forEach((p) => {
+            const active = p.getAttribute('data-panel') === target;
+            p.classList.toggle('active', active);
+            p.hidden = !active;
+          });
+        });
+      });
+
+      const catBtns = Array.from(document.querySelectorAll('[data-cat-filter]'));
+      const econRows = Array.from(document.querySelectorAll('#economy-table tbody tr[data-cat]'));
+      catBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-cat-filter');
+          catBtns.forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-pressed', String(active));
+          });
+          econRows.forEach((row) => {
+            row.style.display = target === 'all' || row.getAttribute('data-cat') === target ? '' : 'none';
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

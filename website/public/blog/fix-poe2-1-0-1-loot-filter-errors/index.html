@@ -1,0 +1,980 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why Your PoE 2 1.0.1 Loot Filter Won't Load (And How to Fix Every Error in 10 Seconds) | exile-mcp</title>
+  <meta name="description" content="Fix PoE 2 1.0.1 'Failed to load Item Filter' errors in 10 seconds: Distilled to Liquid Emotion renames, removed Expert and Advanced bases, PlayAlertSound limits, GeForce NOW custom sound crashes, and OneDrive folder traps.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="canonical" href="https://exilemcp.com/blog/fix-poe2-1-0-1-loot-filter-errors/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/blog/fix-poe2-1-0-1-loot-filter-errors/">
+  <meta property="og:title" content="Why Your PoE 2 1.0.1 Loot Filter Won't Load (And How to Fix Every Error in 10 Seconds)">
+  <meta property="og:description" content="Every cause of 'Failed to load Item Filter' in Path of Exile 2 1.0.1, a symptom-to-fix lookup table, and a 10-second browser healer for local and GeForce NOW filters.">
+  <meta property="og:image" content="https://exilemcp.com/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="article:published_time" content="2026-12-31T00:00:00Z">
+  <meta property="article:modified_time" content="2026-12-31T00:00:00Z">
+  <meta property="article:tag" content="Path of Exile 2">
+  <meta property="article:tag" content="Loot Filter">
+  <meta property="article:tag" content="1.0.1">
+  <meta property="article:tag" content="GeForce NOW">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Why Your PoE 2 1.0.1 Loot Filter Won't Load (Fix Every Error in 10s)">
+  <meta name="twitter:description" content="Fix Distilled to Liquid renames, removed Expert/Advanced bases, PlayAlertSound errors, GeForce NOW custom sounds, and OneDrive paths in PoE 2 1.0.1.">
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png">
+  <link rel="icon" href="../../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "Why Your PoE 2 1.0.1 Loot Filter Won't Load (And How to Fix Every Error in 10 Seconds)",
+        "description": "Troubleshooting reference for 'Failed to load Item Filter' errors in Path of Exile 2 1.0 and 1.0.1, covering Distilled to Liquid Emotion renames, removed Expert and Advanced base prefixes, PlayAlertSound ID limits, GeForce NOW custom audio crashes, and Windows OneDrive folder redirection.",
+        "url": "https://exilemcp.com/blog/fix-poe2-1-0-1-loot-filter-errors/",
+        "mainEntityOfPage": "https://exilemcp.com/blog/fix-poe2-1-0-1-loot-filter-errors/",
+        "datePublished": "2026-12-31",
+        "dateModified": "2026-12-31",
+        "proficiencyLevel": "Beginner",
+        "dependencies": "Path of Exile 2 1.0 / 1.0.1",
+        "author": { "@type": "Organization", "name": "exile-mcp", "url": "https://exilemcp.com" },
+        "publisher": { "@type": "Organization", "name": "exile-mcp", "url": "https://exilemcp.com" },
+        "image": "https://exilemcp.com/og-card.png"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Why does PoE 2 1.0.1 say 'Failed to load Item Filter' on a filter that worked in Early Access?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Path of Exile 2 validates every BaseType, Class, condition, and sound command when loading a filter. Early Access filters break in 1.0 and 1.0.1 because Distilled Emotions were renamed to Liquid Emotions, Expert and Advanced base prefixes were removed, and legacy PoE 1 items or out-of-range PlayAlertSound IDs now fail strict parser checks."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What were Distilled Emotions renamed to in PoE 2 1.0.1?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "All 13 Distilled Emotions became Liquid Emotions: Diluted Liquid Greed, Guilt, and Ire; Liquid Paranoia, Envy, Disgust, and Despair; Concentrated Liquid Fear, Suffering, and Isolation; and Potent Liquid Contempt, Ferocity, and Melancholy."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why does my loot filter fail on GeForce NOW or when synced through pathofexile.com?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Online-synced filters and GeForce NOW sessions cannot access local .mp3 or .wav files referenced by CustomAlertSound, causing an immediate load failure. Replace CustomAlertSound with CustomAlertSoundOptional or built-in PlayAlertSound IDs (1 to 16), and strip excess comments to stay under the online filter size limit."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Where do local PoE 2 loot filter files go on Windows?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Place .filter files in Documents\\My Games\\Path of Exile 2\\. If Windows OneDrive backs up your Documents folder, the active folder may be under C:\\Users\\YourName\\OneDrive\\Documents\\My Games\\Path of Exile 2\\. Click the folder icon next to Item Filter in PoE 2 Options > Game to open the exact directory the client reads."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What are the valid PlayAlertSound ID and volume ranges in PoE 2 1.0.1?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Built-in PlayAlertSound and PlayAlertSoundPositional commands accept sound IDs from 1 to 16 and volume values from 0 to 300. Any ID outside 1-16 or volume above 300 fails filter validation."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --danger: #e04f7f;
+      --safe: #58d6a3;
+    }
+    .article-shell {
+      padding-block: 6.75rem 4.75rem;
+      width: min(100% - 2.25rem, 60rem);
+      margin-inline: auto;
+    }
+    .article-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--stone);
+      text-decoration: none;
+      margin-bottom: 1.35rem;
+    }
+    .article-back:hover { color: var(--gold-bright); }
+    .article-head {
+      margin-bottom: 1.85rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .article-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem 0.9rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--stone);
+      margin-bottom: 0.95rem;
+    }
+    .badge-gold {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.18rem 0.62rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #f6d893;
+      background: rgba(214, 173, 96, 0.12);
+      border: 1px solid rgba(214, 173, 96, 0.38);
+    }
+    .article-head h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.8rem, 3.6vw, 2.6rem);
+      line-height: 1.15;
+      margin: 0 0 0.85rem;
+      color: var(--parchment);
+    }
+    .article-deck {
+      margin: 0;
+      font-size: 1.02rem;
+      line-height: 1.62;
+      color: var(--parchment-dim);
+      max-width: 72ch;
+    }
+    .tldr-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+      gap: 0.75rem;
+      margin: 0 0 1.45rem;
+    }
+    .tldr-card {
+      padding: 0.9rem 1.05rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+    }
+    .tldr-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--stone);
+      margin-bottom: 0.25rem;
+    }
+    .tldr-val {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+      margin-bottom: 0.18rem;
+    }
+    .tldr-sub {
+      display: block;
+      font-size: 0.79rem;
+      color: var(--parchment-dim);
+      line-height: 1.42;
+    }
+    .hero-fix-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem 1.25rem;
+      padding: 1.15rem 1.3rem;
+      margin: 0 0 2rem;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.12), rgba(16, 17, 26, 0.96) 65%);
+      border: 1px solid var(--gold-line-strong);
+    }
+    .hero-fix-copy {
+      flex: 1 1 20rem;
+      min-width: 0;
+    }
+    .hero-fix-copy strong {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 1.05rem;
+      color: var(--gold-bright);
+      margin-bottom: 0.22rem;
+    }
+    .hero-fix-copy span {
+      display: block;
+      font-size: 0.88rem;
+      line-height: 1.5;
+      color: var(--parchment-dim);
+    }
+    .hero-fix-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+      align-items: center;
+    }
+    .btn-gold {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.62rem 1.2rem;
+      border-radius: 999px;
+      border: 1px solid var(--gold-bright);
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.28), rgba(242, 201, 119, 0.14));
+      color: #fff2ce;
+      font-size: 0.86rem;
+      font-weight: 700;
+      text-decoration: none;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .btn-gold:hover {
+      transform: translateY(-1px);
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.38), rgba(242, 201, 119, 0.22));
+      border-bottom-color: var(--gold-bright);
+    }
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.58rem 1rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(8, 8, 14, 0.72);
+      color: var(--parchment-dim);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-decoration: none;
+    }
+    .btn-ghost:hover {
+      border-color: var(--gold-line-strong);
+      color: var(--parchment);
+    }
+    .article-body {
+      font-size: 0.98rem;
+      line-height: 1.7;
+      color: var(--parchment-dim);
+    }
+    .article-body h2 {
+      margin: 2.5rem 0 0.85rem;
+      font-family: var(--font-display);
+      font-size: clamp(1.3rem, 2.4vw, 1.66rem);
+      color: var(--parchment);
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--hairline);
+    }
+    .article-body h2:first-of-type { border-top: 0; padding-top: 0; margin-top: 0.4rem; }
+    .article-body h3 {
+      margin: 1.65rem 0 0.55rem;
+      font-size: 1.06rem;
+      color: var(--parchment);
+    }
+    .article-body p { margin: 0 0 1rem; }
+    .article-body a { color: var(--gold-bright); text-decoration: none; border-bottom: 1px solid rgba(214, 173, 96, 0.35); }
+    .article-body a:hover { border-bottom-color: var(--gold-bright); }
+    .article-body a.btn-gold,
+    .article-body a.btn-ghost,
+    .article-body a.cta-card { border-bottom: 1px solid var(--gold-line); }
+    .article-body a.btn-gold { border-color: var(--gold-bright); }
+    .article-body a.btn-ghost { border-color: var(--hairline-strong); }
+    .article-body ul, .article-body ol { margin: 0 0 1.1rem; padding-left: 1.35rem; }
+    .article-body li { margin-bottom: 0.45rem; }
+    .data-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline-strong);
+      background: var(--surface-core);
+      margin: 1rem 0 1.45rem;
+      -webkit-overflow-scrolling: touch;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.87rem;
+      min-width: 42rem;
+    }
+    .data-table thead th {
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--stone);
+      background: #0d0f18;
+      padding: 0.68rem 0.85rem;
+      border-bottom: 1px solid var(--hairline-strong);
+      white-space: nowrap;
+    }
+    .data-table tbody td {
+      padding: 0.68rem 0.85rem;
+      border-bottom: 1px solid var(--hairline);
+      color: var(--parchment-dim);
+      vertical-align: top;
+      line-height: 1.48;
+    }
+    .data-table tbody tr:last-child td { border-bottom: 0; }
+    .err-str {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: #f68fb0;
+      background: rgba(224, 79, 127, 0.1);
+      border: 1px solid rgba(224, 79, 127, 0.28);
+      border-radius: 6px;
+      padding: 0.18rem 0.45rem;
+      line-height: 1.4;
+    }
+    .diff-box {
+      margin: 1rem 0 1.4rem;
+      border-radius: var(--radius-md);
+      background: #06070c;
+      border: 1px solid var(--hairline-strong);
+      overflow: hidden;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      line-height: 1.55;
+    }
+    .diff-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.48rem 0.85rem;
+      background: #0d0f18;
+      border-bottom: 1px solid var(--hairline);
+      font-size: 0.7rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--stone);
+    }
+    .diff-body {
+      padding: 0.75rem 0.9rem;
+      overflow-x: auto;
+    }
+    .diff-line-old {
+      display: block;
+      color: #f68fb0;
+      white-space: pre;
+    }
+    .diff-line-new {
+      display: block;
+      color: #7ee3b8;
+      white-space: pre;
+    }
+    .diff-line-ctx {
+      display: block;
+      color: var(--stone);
+      white-space: pre;
+    }
+    .code-shell {
+      margin: 1rem 0 1.35rem;
+      border-radius: var(--radius-md);
+      background: #06070c;
+      border: 1px solid var(--gold-line);
+      overflow: hidden;
+    }
+    .code-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.48rem 0.85rem;
+      background: #0d0f18;
+      border-bottom: 1px solid var(--hairline);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--stone);
+    }
+    .copy-btn {
+      padding: 0.24rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--gold-line);
+      background: rgba(214, 173, 96, 0.12);
+      color: var(--gold-bright);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-btn:hover {
+      background: rgba(214, 173, 96, 0.22);
+      border-color: var(--gold-bright);
+    }
+    .code-shell pre {
+      margin: 0;
+      padding: 0.85rem 0.95rem;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      line-height: 1.55;
+      color: var(--parchment);
+    }
+    .callout {
+      margin: 1.25rem 0;
+      padding: 1rem 1.2rem;
+      border-radius: var(--radius-md);
+      background: rgba(214, 173, 96, 0.08);
+      border: 1px solid var(--gold-line);
+      font-size: 0.92rem;
+      line-height: 1.58;
+    }
+    .callout-danger {
+      background: rgba(224, 79, 127, 0.09);
+      border-color: rgba(224, 79, 127, 0.38);
+    }
+    .callout-jade {
+      background: rgba(88, 214, 163, 0.08);
+      border-color: rgba(88, 214, 163, 0.34);
+    }
+    .callout-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold-bright);
+      margin-bottom: 0.3rem;
+    }
+    .callout-danger .callout-label { color: #f68fb0; }
+    .callout-jade .callout-label { color: #8eeac5; }
+    .rename-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
+      gap: 0.6rem;
+      margin: 1rem 0 1.4rem;
+    }
+    .rename-card {
+      padding: 0.75rem 0.9rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      line-height: 1.5;
+    }
+    .rename-tier {
+      display: block;
+      font-size: 0.67rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--gold-bright);
+      margin-bottom: 0.35rem;
+    }
+    .rename-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.16rem 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+    .rename-row:last-child { border-bottom: 0; }
+    .rename-old { color: #f68fb0; text-decoration: line-through; opacity: 0.85; }
+    .rename-new { color: #7ee3b8; text-align: right; }
+    .auto-fix-panel {
+      margin: 1.5rem 0 1.8rem;
+      padding: 1.35rem 1.45rem;
+      border-radius: var(--radius-md);
+      background: linear-gradient(155deg, rgba(214, 173, 96, 0.11), rgba(16, 17, 26, 0.98) 60%);
+      border: 1px solid var(--gold-line-strong);
+    }
+    .auto-fix-panel h3 {
+      margin: 0 0 0.5rem;
+      font-family: var(--font-display);
+      font-size: 1.24rem;
+      color: var(--gold-bright);
+    }
+    .auto-fix-steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+      gap: 0.7rem;
+      margin: 1rem 0 1.15rem;
+    }
+    .step-tile {
+      padding: 0.75rem 0.9rem;
+      border-radius: var(--radius-sm);
+      background: rgba(6, 7, 12, 0.72);
+      border: 1px solid var(--hairline);
+      font-size: 0.84rem;
+      line-height: 1.45;
+    }
+    .step-num {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+      margin-bottom: 0.22rem;
+    }
+    .faq-list { display: grid; gap: 0.65rem; margin: 1rem 0 1.6rem; }
+    .faq-item {
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+      padding: 0.85rem 1.1rem;
+    }
+    .faq-item summary { cursor: pointer; font-weight: 600; color: var(--parchment); font-size: 0.95rem; list-style: none; }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::before { content: "+ "; font-family: var(--font-mono); color: var(--gold-bright); }
+    .faq-item[open] summary::before { content: "- "; }
+    .faq-item p { margin: 0.6rem 0 0; font-size: 0.89rem; color: var(--parchment-dim); }
+    .cta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+      gap: 0.8rem;
+      margin: 1.4rem 0 0.5rem;
+    }
+    .cta-card {
+      display: block;
+      padding: 0.95rem 1.1rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--gold-line);
+      text-decoration: none;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .cta-card:hover { transform: translateY(-2px); border-color: var(--gold-bright); }
+    .cta-card strong {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--gold-bright);
+      margin-bottom: 0.22rem;
+    }
+    .cta-card span { display: block; font-size: 0.81rem; color: var(--parchment-dim); line-height: 1.45; }
+    .mono { font-family: var(--font-mono); }
+    @media (max-width: 640px) {
+      .article-shell { width: min(100% - 1.5rem, 60rem); padding-top: 5.25rem; }
+      .hero-fix-bar { padding: 1rem; }
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#article">Skip to troubleshooting guide</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem"><strong>Live Conquerors War Map</strong><span>Real-time GGG castle control &amp; frontlines</span></a>
+            <a href="/regex/" role="menuitem"><strong>PoE 2 Regex Studio</strong><span>poe2.re parity+ Waystone/Vendor/Tablet/Relic</span></a>
+            <a href="/craft/" role="menuitem"><strong>Mid-Craft Coach &amp; ilvl</strong><span>Paste Ctrl+C items for dilution &amp; EV checks</span></a>
+            <a href="/spirit/" role="menuitem"><strong>Spirit Knapsack &amp; Runes</strong><span>0/1 Spirit solver &amp; resist/attribute gap fixer</span></a>
+            <a href="/anoint/" role="menuitem"><strong>Anoint Recipe Finder</strong><span>959 Liquid Emotion recipes &amp; live cost ranker</span></a>
+            <a href="/spectres/" role="menuitem"><strong>Bind Spectre Database</strong><span>642 Spectres &amp; Spirit pool count calculator</span></a>
+            <a href="/armour/" role="menuitem"><strong>Armour DR Calculator</strong><span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span></a>
+            <a href="/filter/" role="menuitem"><strong>1.0 Loot Filter Healer</strong><span>Fix legacy EA/PoE 1 filter breaks in-browser</span></a>
+            <a href="/check/" role="menuitem"><strong>1.0 Live Catalog Checker</strong><span>Verify live vs. removed currencies &amp; omens</span></a>
+            <a href="/bench/" role="menuitem"><strong>1.0.1 Benchmarks &amp; H2H</strong><span>113/113 Universal · 65/65 Player · 20/20 H2H</span></a>
+          </div>
+        </div>
+
+        <a href="/blog/" class="active" aria-current="page">Blog</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">Discord</a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <article class="article-shell" id="article">
+      <a class="article-back" href="/blog/">&larr; Back to Blog &amp; Field Guides</a>
+
+      <header class="article-head">
+        <div class="article-meta">
+          <span class="badge-gold">1.0.1 Filter Fix</span>
+          <span>Path of Exile 2</span>
+          <span>Updated 2026-12-31</span>
+          <span>Local &amp; GeForce NOW</span>
+        </div>
+        <h1>Why Your PoE 2 1.0.1 Loot Filter Won't Load (And How to Fix Every Error in 10 Seconds)</h1>
+        <p class="article-deck">
+          Path of Exile 2 rejects an entire <code>.filter</code> file the moment one line fails validation. Four breaking changes between Early Access and <code>1.0 / 1.0.1</code> cause almost every red <code>Failed to load Item Filter</code> message in chat.
+        </p>
+      </header>
+
+      <div class="tldr-grid">
+        <div class="tldr-card">
+          <span class="tldr-label">Cause 1</span>
+          <span class="tldr-val">13 Emotion Renames</span>
+          <span class="tldr-sub"><code>Distilled</code> became <code>Diluted / Concentrated / Potent Liquid</code></span>
+        </div>
+        <div class="tldr-card">
+          <span class="tldr-label">Cause 2</span>
+          <span class="tldr-val">EA Base Prefixes</span>
+          <span class="tldr-sub"><code>Expert</code> and <code>Advanced</code> prefixes were removed in 1.0</span>
+        </div>
+        <div class="tldr-card">
+          <span class="tldr-label">Cause 3</span>
+          <span class="tldr-val">Sound Ranges &amp; MP3s</span>
+          <span class="tldr-sub">IDs must be <code>1-16</code>, volume <code>0-300</code>; GFN breaks on local audio</span>
+        </div>
+        <div class="tldr-card">
+          <span class="tldr-label">Cause 4</span>
+          <span class="tldr-val">Path &amp; Sync Limits</span>
+          <span class="tldr-sub">Windows OneDrive redirects <code>Documents</code>; synced filters reject bloat</span>
+        </div>
+      </div>
+
+      <div class="hero-fix-bar" role="region" aria-label="10-second browser loot filter healer">
+        <div class="hero-fix-copy">
+          <strong>Want it fixed right now?</strong>
+          <span>Drop your broken <code>.filter</code> file into the browser healer. It renames all 13 emotions, strips removed bases, clamps sound IDs, and downloads a clean 1.0.1 file in seconds.</span>
+        </div>
+        <div class="hero-fix-actions">
+          <a class="btn-gold" href="/filter/">Open 10-Second Filter Healer &rarr;</a>
+          <a class="btn-ghost" href="#symptom-table">Jump to Error Table</a>
+        </div>
+      </div>
+
+      <div class="article-body">
+        <p>When a PoE 2 filter fails to parse, the game falls back to no filter at all and dumps every white base and gold pile onto your screen. The parser stops at the first invalid line, prints the failing line number in chat, and refuses to load the rest of the file. Fix the root causes below once (or run the file through the browser healer) and the error disappears.</p>
+
+        <h2>The 4 Exact Causes of "Failed to load Item Filter" in 1.0 / 1.0.1</h2>
+
+        <h3>1. Distilled Emotions were renamed to Liquid Emotions</h3>
+        <p>Every Delirium emotion from Early Access lost the <code>Distilled</code> prefix in 1.0 and picked up a tier prefix (<code>Diluted Liquid</code>, <code>Liquid</code>, <code>Concentrated Liquid</code>, or <code>Potent Liquid</code>). Any rule matching <code>"Distilled Ire"</code>, <code>"Distilled Greed"</code>, or <code>"Distilled Isolation"</code> crashes filter validation on load.</p>
+
+        <div class="diff-box" aria-label="Before and after Liquid Emotion filter rule">
+          <div class="diff-head"><span>Emotion BaseType Fix</span><span>1.0 / 1.0.1</span></div>
+          <div class="diff-body">
+            <span class="diff-line-ctx">Show</span>
+            <span class="diff-line-old">-     BaseType == "Distilled Ire" "Distilled Greed" "Distilled Isolation"</span>
+            <span class="diff-line-new">+     BaseType == "Diluted Liquid Ire" "Diluted Liquid Greed" "Concentrated Liquid Isolation"</span>
+            <span class="diff-line-ctx">    PlayAlertSound 6 300</span>
+          </div>
+        </div>
+
+        <p>All 13 renames follow four fixed tiers:</p>
+
+        <div class="rename-grid" aria-label="Complete Distilled to Liquid Emotion rename table">
+          <div class="rename-card">
+            <span class="rename-tier">Diluted Liquid (3)</span>
+            <div class="rename-row"><span class="rename-old">Distilled Greed</span><span class="rename-new">Diluted Liquid Greed</span></div>
+            <div class="rename-row"><span class="rename-old">Distilled Guilt</span><span class="rename-new">Diluted Liquid Guilt</span></div>
+            <div class="rename-row"><span class="rename-old">Distilled Ire</span><span class="rename-new">Diluted Liquid Ire</span></div>
+          </div>
+          <div class="rename-card">
+            <span class="rename-tier">Liquid (4)</span>
+            <div class="rename-row"><span class="rename-old">Distilled Paranoia</span><span class="rename-new">Liquid Paranoia</span></div>
+            <div class="rename-row"><span class="rename-old">Distilled Envy</span><span class="rename-new">Liquid Envy</span></div>
+            <div class="rename-row"><span class="rename-old">Distilled Disgust</span><span class="rename-new">Liquid Disgust</span></div>
+            <div class="rename-row"><span class="rename-old">Distilled Despair</span><span class="rename-new">Liquid Despair</span></div>
+          </div>
+          <div class="rename-card">
+            <span class="rename-tier">Concentrated Liquid (3)</span>
+            <div class="rename-row"><span class="rename-old">Distilled Fear</span><span class="rename-new">Concentrated Liquid Fear</span></div>
+            <div class="rename-row"><span class="rename-old">Distilled Suffering</span><span class="rename-new">Concentrated Liquid Suffering</span></div>
+            <div class="rename-row"><span class="rename-old">Distilled Isolation</span><span class="rename-new">Concentrated Liquid Isolation</span></div>
+          </div>
+          <div class="rename-card">
+            <span class="rename-tier">Potent Liquid (3)</span>
+            <div class="rename-row"><span class="rename-old">Distilled Contempt</span><span class="rename-new">Potent Liquid Contempt</span></div>
+            <div class="rename-row"><span class="rename-old">Distilled Ferocity</span><span class="rename-new">Potent Liquid Ferocity</span></div>
+            <div class="rename-row"><span class="rename-old">Distilled Melancholy</span><span class="rename-new">Potent Liquid Melancholy</span></div>
+          </div>
+        </div>
+
+        <h3>2. Removed "Expert" and "Advanced" bases (plus 1.0 item renames)</h3>
+        <p>Early Access padded endgame gear tiers with placeholder prefixes like <code>"Expert Dualstring Bow"</code>, <code>"Expert Hexer's Robe"</code>, and <code>"Advanced Steel Plate"</code>. Patch 1.0 replaced those placeholders with proper base names, so any <code>BaseType</code> rule still containing <code>Expert</code> or <code>Advanced</code> fails validation.</p>
+        <p>Three smaller 1.0 and 1.0.0c changes trigger the same <code>No base types found matching</code> error in older filters:</p>
+        <ul>
+          <li><strong>1.0.0c Forgemark renames:</strong> <code>Crimson Copper</code> became <code>Sanguar Resin</code>, <code>Crimson Leather</code> became <code>Sanguar Thread</code>, and <code>Crimson Silver</code> became <code>Sanguar Oil</code>.</li>
+          <li><strong>1.0 weapon and armour renames:</strong> bases like <code>Sword Spear</code> (<code>Bladed Spear</code>), <code>Wyrm Quarterstaff</code> (<code>Aeonic Quarterstaff</code>), and <code>Armoured Vest</code> (<code>Adorned Coat</code>) moved to their 1.0 names.</li>
+          <li><strong>Removed PoE 1 and EA items or rules:</strong> references to <code>Orb of Alteration</code>, <code>Orb of Scouring</code>, <code>Orb of Regret</code>, <code>Chromatic Orb</code>, <code>Blessed Orb</code>, <code>Omen of Corruption</code>, <code>Omen of Recombination</code>, <code>Expedition Recombinator</code>, or PoE 1 conditions like <code>LinkedSockets</code>, <code>SocketGroup</code>, and <code>RGB</code> are rejected.</li>
+        </ul>
+
+        <div class="diff-box" aria-label="Before and after Expert prefix and removed currency fix">
+          <div class="diff-head"><span>BaseType &amp; Legacy Item Cleanup</span><span>1.0 / 1.0.1</span></div>
+          <div class="diff-body">
+            <span class="diff-line-old">- BaseType == "Expert Dualstring Bow" "Advanced Steel Plate"</span>
+            <span class="diff-line-new">+ BaseType == "Dualstring Bow" "Steel Plate"</span>
+            <span class="diff-line-old">- BaseType == "Orb of Scouring" "Omen of Corruption" "Divine Orb"</span>
+            <span class="diff-line-new">+ BaseType == "Divine Orb"</span>
+          </div>
+        </div>
+
+        <h3>3. Out-of-range PlayAlertSound IDs and missing custom sound files</h3>
+        <p>Built-in alert sounds only accept integer IDs from <code>1</code> to <code>16</code> and volumes from <code>0</code> to <code>300</code>. Filters copied from PoE 1 sound packs or edited by hand often carry values like <code>PlayAlertSound 24 350</code>, which fail the parser immediately.</p>
+        <p><code>CustomAlertSound "drop.mp3"</code> breaks even more frequently. If that audio file is missing from the exact folder holding your <code>.filter</code> file, PoE 2 aborts the whole filter load. On GeForce NOW and other cloud gaming rigs, you cannot drop local <code>.mp3</code> or <code>.wav</code> files into the remote machine's Documents folder, so any mandatory <code>CustomAlertSound</code> line crashes on load. Switching those lines to <code>CustomAlertSoundOptional</code> (skips missing audio cleanly) or mapping them to built-in <code>PlayAlertSound 1-16</code> solves the crash.</p>
+
+        <div class="diff-box" aria-label="Before and after sound line fix">
+          <div class="diff-head"><span>Sound Range &amp; GeForce NOW Fix</span><span>Built-in or Optional</span></div>
+          <div class="diff-body">
+            <span class="diff-line-old">- PlayAlertSound 24 350</span>
+            <span class="diff-line-new">+ PlayAlertSound 6 300</span>
+            <span class="diff-line-old">- CustomAlertSound "divine_drop.mp3" 300</span>
+            <span class="diff-line-new">+ CustomAlertSoundOptional "divine_drop.mp3" 300</span>
+          </div>
+        </div>
+
+        <h3>4. Wrong folder path (Windows OneDrive) and Online / GeForce NOW sync limits</h3>
+        <p>If your filter never shows up in the in-game dropdown, or edits seem to do nothing, check two Windows quirks first:</p>
+        <ul>
+          <li><strong>OneDrive Documents redirection:</strong> Windows 11 often redirects <code>Documents</code> to <code>C:\Users\&lt;You&gt;\OneDrive\Documents\My Games\Path of Exile 2\</code> while you saved the file in <code>C:\Users\&lt;You&gt;\Documents\My Games\Path of Exile 2\</code>. Do not guess. Open PoE 2 <strong>Options &rarr; Game &rarr; Item Filter</strong> and click the <strong>folder icon</strong> next to the dropdown. Put your <code>.filter</code> file in the exact window that opens.</li>
+          <li><strong>Hidden <code>.txt</code> extension:</strong> Saving from Notepad often produces <code>myfilter.filter.txt</code>. Turn on "File name extensions" in File Explorer and strip the trailing <code>.txt</code>.</li>
+        </ul>
+
+        <div class="callout">
+          <span class="callout-label">Synced Online Filters &amp; GeForce NOW</span>
+          Online filters uploaded via <code>pathofexile.com &rarr; My Account &rarr; Item Filters</code> (with Platform set to <strong>PoE 2</strong>) sync automatically to GeForce NOW and consoles, but the web form enforces strict size and line ceilings and has no access to local custom audio. Strip dead comments, blank padding, and mandatory <code>CustomAlertSound</code> lines before pasting into your account filter page.
+        </div>
+
+        <h2 id="symptom-table">Copy-Paste Symptom &rarr; Cause &rarr; 1-Line Fix Table</h2>
+        <p>Match the exact red text from your PoE 2 chat box to the row below.</p>
+
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>In-Game Error / Symptom</th>
+                <th>Exact Cause</th>
+                <th>1-Line Fix</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="err-str">No base types found matching "Distilled Isolation"</span></td>
+                <td>Early Access <code>Distilled</code> emotion name removed in 1.0.</td>
+                <td>Replace with its 1.0 tier name, e.g. <code>"Concentrated Liquid Isolation"</code> (or auto-rename all 13 in <a href="/filter/">/filter/</a>).</td>
+              </tr>
+              <tr>
+                <td><span class="err-str">No base types found matching "Expert Dualstring Bow"</span></td>
+                <td>Removed EA <code>Expert</code> or <code>Advanced</code> tier prefix in <code>BaseType</code>.</td>
+                <td>Strip the <code>Expert </code> / <code>Advanced </code> prefix or swap to the 1.0 base name.</td>
+              </tr>
+              <tr>
+                <td><span class="err-str">No base types found matching "Crimson Copper"</span></td>
+                <td>Patch 1.0.0c renamed the three upgrading Forgemarks.</td>
+                <td>Rename to <code>"Sanguar Resin"</code>, <code>"Sanguar Thread"</code>, and <code>"Sanguar Oil"</code>.</td>
+              </tr>
+              <tr>
+                <td><span class="err-str">No base types found matching "Orb of Scouring"</span></td>
+                <td>Removed PoE 1 / EA currency or Omen (<code>Omen of Corruption</code>, <code>Chromatic Orb</code>, etc.).</td>
+                <td>Delete the removed item string from the <code>BaseType</code> list (comment out the rule if empty).</td>
+              </tr>
+              <tr>
+                <td><span class="err-str">Unknown rule "LinkedSockets" / "RGB"</span></td>
+                <td>PoE 1 socket or influence keyword left in a ported filter.</td>
+                <td>Remove <code>LinkedSockets</code>, <code>SocketGroup</code>, <code>RGB</code>, <code>ShaperItem</code>, and <code>ElderItem</code>; use <code>Sockets</code> instead.</td>
+              </tr>
+              <tr>
+                <td><span class="err-str">Invalid argument for PlayAlertSound</span></td>
+                <td>Sound ID outside <code>1-16</code> or volume outside <code>0-300</code>.</td>
+                <td>Clamp to a valid pair such as <code>PlayAlertSound 6 300</code>.</td>
+              </tr>
+              <tr>
+                <td><span class="err-str">Failed to load sound file "xyz.mp3"</span></td>
+                <td>Missing local audio file, or running on GeForce NOW / online sync.</td>
+                <td>Change <code>CustomAlertSound</code> to <code>CustomAlertSoundOptional</code> or built-in <code>PlayAlertSound 2 250</code>.</td>
+              </tr>
+              <tr>
+                <td><span class="err-str">Filter missing from dropdown or edits ignored</span></td>
+                <td>Wrong folder due to OneDrive, or file saved as <code>.filter.txt</code>.</td>
+                <td>Click the <strong>Open Folder</strong> icon in Options &rarr; Game &rarr; Item Filter and confirm the filename ends in <code>.filter</code>.</td>
+              </tr>
+              <tr>
+                <td><span class="err-str">Online filter rejected on save / GFN won't sync</span></td>
+                <td>Filter exceeded web form size/line cap or used local audio paths.</td>
+                <td>Compact comments/whitespace and swap custom sounds to built-in IDs before pasting at <code>pathofexile.com</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <section class="auto-fix-panel" aria-label="10-second browser Loot Filter Healer">
+          <h3>Fix Any Broken Filter in 10 Seconds (Zero Install)</h3>
+          <p style="margin-bottom:0.65rem;">Manual find-and-replace misses edge cases, and PoE 2 only tells you one failing line per reload. The <a href="/filter/">exile-mcp 1.0 Loot Filter Healer</a> runs entirely in your browser (nothing leaves your machine) and catches every break in one pass.</p>
+
+          <div class="auto-fix-steps">
+            <div class="step-tile">
+              <span class="step-num">STEP 1 · DROP</span><br>
+              Drag your broken <code>.filter</code> file into <a href="/filter/">/filter/</a> or paste the raw text.
+            </div>
+            <div class="step-tile">
+              <span class="step-num">STEP 2 · AUTO-HEAL</span><br>
+              Renames all 13 <code>Distilled &rarr; Liquid</code> emotions, strips <code>Expert</code>/<code>Advanced</code> prefixes and removed items, and clamps sound IDs.
+            </div>
+            <div class="step-tile">
+              <span class="step-num">STEP 3 · EXPORT</span><br>
+              Inspect the line-by-line diff, optionally prepend a 1.0 High-Value Rescue Block (<code>Divine Orb</code>, <code>Fracturing Orb</code>, T1 Liquid), and download or 1-click copy.
+            </div>
+          </div>
+
+          <div class="hero-fix-actions">
+            <a class="btn-gold" href="/filter/">Heal My .filter Now &rarr;</a>
+            <a class="btn-ghost" href="/check/">Verify 1.0 Live Items</a>
+          </div>
+        </section>
+
+        <h2>Quick CLI Alternative (Local &amp; GeForce NOW Compact Mode)</h2>
+        <p>If you maintain filters in a repo or want a scriptable fix with GeForce NOW sound rewriting and comment compaction, run the CLI directly with <code>npx</code> (no global install needed).</p>
+
+        <div class="code-shell">
+          <div class="code-bar">
+            <span>Heal deprecated 1.0.1 bases, emotions, and PoE 1 traps</span>
+            <button type="button" class="copy-btn" data-copy="npx -y exile-mcp@latest filter restyle --filter @filter.filter --heal-deprecated">Copy</button>
+          </div>
+          <pre><code>npx -y exile-mcp@latest filter restyle --filter @filter.filter --heal-deprecated</code></pre>
+        </div>
+
+        <p>For GeForce NOW or account-synced filters on <code>pathofexile.com</code>, add <code>--gfn --compact --gfn-sound-mode builtin</code> to strip excess comments and convert every <code>CustomAlertSound</code> to built-in alert IDs in one shot:</p>
+
+        <div class="code-shell">
+          <div class="code-bar">
+            <span>Heal + compact for GeForce NOW / online sync</span>
+            <button type="button" class="copy-btn" data-copy="npx -y exile-mcp@latest filter restyle --filter @filter.filter --heal-deprecated --gfn --compact --gfn-sound-mode builtin > healed-gfn.filter">Copy</button>
+          </div>
+          <pre><code>npx -y exile-mcp@latest filter restyle --filter @filter.filter --heal-deprecated --gfn --compact --gfn-sound-mode builtin &gt; healed-gfn.filter</code></pre>
+        </div>
+
+        <div class="callout callout-jade">
+          <span class="callout-label">Quick Sanity Check Before Entering a Map</span>
+          After reloading the healed filter in <strong>Options &rarr; Game &rarr; Item Filter</strong>, confirm chat prints <code>Item Filter loaded successfully</code> in green. If you ever suspect a rule is hiding a valuable drop like a <code>Divine Orb</code>, <code>Fracturing Orb</code>, or <code>Perfect Jeweller's Orb</code>, keep the 1.0 High-Value Rescue Block enabled at the top of the file in <a href="/filter/">/filter/</a>.
+        </div>
+
+        <h2>FAQ</h2>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Why does PoE 2 stop on one bad line instead of skipping it?</summary>
+            <p>The item filter parser validates every <code>BaseType</code>, <code>Class</code>, condition, and sound argument before activating the file. If a single base was renamed or removed in 1.0 or 1.0.1, the entire filter aborts so you do not run maps with silently broken hide rules.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Does stripping "Expert" and "Advanced" hide good endgame bases?</summary>
+            <p>No. Those prefixes do not exist on any 1.0 item drop. Removing the prefix (or replacing legacy names with their 1.0 base names) restores matching and lets the client load the file.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Can I keep custom sound packs on PC while fixing GeForce NOW?</summary>
+            <p>Yes. Replace <code>CustomAlertSound</code> with <code>CustomAlertSoundOptional</code>. Your PC still plays the local <code>.mp3</code> files when they exist in the filter folder, while GeForce NOW skips the missing files without failing to load.</p>
+          </details>
+          <details class="faq-item">
+            <summary>My filter loads cleanly, so why are drops still missing my edits?</summary>
+            <p>Check whether you are selecting a synced online filter (marked with a cloud icon in the dropdown) instead of your edited local file, or whether OneDrive put your active PoE 2 folder under <code>OneDrive\Documents\My Games\Path of Exile 2\</code>.</p>
+          </details>
+        </div>
+
+        <div class="cta-grid" aria-label="Related exile-mcp tools">
+          <a class="cta-card" href="/filter/">
+            <strong>/filter/ &middot; 1.0 Loot Filter Healer</strong>
+            <span>Drop any broken .filter file to rename emotions, strip removed bases, clamp sounds, and export clean 1.0.1 syntax.</span>
+          </a>
+          <a class="cta-card" href="/check/">
+            <strong>/check/ &middot; 1.0 Live Catalog Checker</strong>
+            <span>Check whether a currency, omen, or essence is live in 1.0.1 or removed from Early Access / PoE 1.</span>
+          </a>
+          <a class="cta-card" href="/regex/">
+            <strong>/regex/ &middot; PoE 2 Regex Studio</strong>
+            <span>Build zero-false-positive Waystone, Vendor, Tablet, and Relic search strings under the 250-char cap.</span>
+          </a>
+          <a class="cta-card" href="/anoint/">
+            <strong>/anoint/ &middot; Liquid Emotion Anoints</strong>
+            <span>Search all 959 1.0.1 Liquid Emotion anoint recipes with live pricing.</span>
+          </a>
+        </div>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer" data-pagefind-ignore>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>Independent MIT open-source project. Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/filter/">Filter Healer</a>
+        <a href="/regex/">Regex Studio</a>
+        <a href="/craft/">Craft Coach</a>
+        <a href="/check/">Live Catalog</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      document.querySelectorAll('.copy-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const text = btn.getAttribute('data-copy') || '';
+          if (!text) return;
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          const orig = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = orig; }, 1400);
+        });
+      });
+
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => { nav.classList.remove('open'); toggle.setAttribute('aria-expanded', 'false'); };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) closeNav();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) { closeNav(); toggle.focus(); }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

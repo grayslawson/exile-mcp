@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>5 PoB2 DPS Inflation Traps in Patch 1.0.1 (Why Your '40M DPS' Build Gets One-Shot in T16s) | exile-mcp</title>
+  <meta name="description" content="Five Path of Exile 2 (1.0.1) Path of Building 2 config traps that inflate sheet DPS 2x to 4x and hide lethal defence gaps: trash-mob boss settings, Weapon Set EHP desync, 0% resist overcap + 10x Armour math, illegal duplicate Lineage supports, and Spirit/socket drift.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="canonical" href="https://exilemcp.com/blog/pob2-dps-inflation-traps-1-0-1/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/blog/pob2-dps-inflation-traps-1-0-1/">
+  <meta property="og:title" content="5 PoB2 DPS Inflation Traps in Patch 1.0.1 (Why Your '40M DPS' Build Gets One-Shot in T16s)">
+  <meta property="og:description" content="Trash-mob boss configs, Weapon Set EHP desync, PoE 2's 10x Armour formula with 0% resist overcap, duplicate Lineage supports, and unbudgeted Spirit reservations.">
+  <meta property="og:image" content="https://exilemcp.com/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="article:published_time" content="2026-12-31T00:00:00Z">
+  <meta property="article:modified_time" content="2026-12-31T00:00:00Z">
+  <meta property="article:tag" content="Path of Exile 2">
+  <meta property="article:tag" content="Path of Building 2">
+  <meta property="article:tag" content="PoB2 Audit">
+  <meta property="article:tag" content="1.0.1">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="5 PoB2 DPS Inflation Traps in Patch 1.0.1 (Why Your '40M DPS' Build Gets One-Shot in T16s)">
+  <meta name="twitter:description" content="Why '40M DPS' PoB2 sheets fall apart in T16s and Pinnacle arenas, and how to strip out every inflated checkbox in Patch 1.0.1.">
+  <meta name="twitter:image" content="https://exilemcp.com/og-card.png">
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "5 PoB2 DPS Inflation Traps in Patch 1.0.1 (Why Your '40M DPS' Build Gets One-Shot in T16s)",
+        "description": "Concrete breakdown of five Path of Building 2 configuration and calculation traps in Path of Exile 2 Patch 1.0.1: Pinnacle Boss config gaps, Weapon Set EHP desync around the 50% Block cap, PoE 2's 10x Armour formula paired with 0% elemental overcap, Lineage 1-copy support caps, and Spirit/socket math drift.",
+        "url": "https://exilemcp.com/blog/pob2-dps-inflation-traps-1-0-1/",
+        "mainEntityOfPage": "https://exilemcp.com/blog/pob2-dps-inflation-traps-1-0-1/",
+        "datePublished": "2026-12-31",
+        "dateModified": "2026-12-31",
+        "proficiencyLevel": "Expert",
+        "dependencies": "Path of Exile 2 Patch 1.0.1, Path of Building 2",
+        "author": { "@type": "Organization", "name": "exile-mcp", "url": "https://exilemcp.com" },
+        "publisher": { "@type": "Organization", "name": "exile-mcp", "url": "https://exilemcp.com" },
+        "image": "https://exilemcp.com/og-card.png"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is the default Block cap in Path of Exile 2 Patch 1.0.1?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The default Block cap in Path of Exile 2 (1.0.1) is 50%, unified across Attack and Spell hits (not PoE 1's 75% Attack and separate Spell Block). Reaching 50% Block doubles your displayed EHP in PoB2 without raising your single-hit Max Hit, which causes severe EHP desync whenever you swap to a 2H or dual-wield Weapon Set II."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why does 25,000 Armour fail against Pinnacle Boss slams in PoE 2?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "PoE 2 calculates Armour Physical Damage Reduction as Armour / (Armour + 10 * Hit), capped at 90%. Against a 500-damage white mob hit, 25,000 Armour grants 83.3% DR. Against a 5,000-damage Pinnacle slam, the same 25,000 Armour grants only 33.3% DR, letting 3,333 Physical damage through."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can you use the same Support Gem on two different skills in PoE 2 1.0.1?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Standard tiered Support Gems can be socketed on multiple different skills in PoE 2 1.0.1 (though never twice on the same skill, and never two tiers from the same support family on one skill). Lineage Support Gems remain hard-capped at 1 copy per character."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How much Elemental Resistance overcap do you need in T16 Waystones?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Exposure removes 30% Resistance in PoE 2 1.0.1, so sitting at 75% with 0% overcap drops you to 45% Resistance and multiplies incoming Elemental damage by 2.2x. Carry at least 30% overcap (105% uncapped) to absorb Exposure and Elemental curses, and use a Waystone regex to filter out Penetration and minus maximum resistance mods that ignore overcap."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    .article-shell {
+      padding-block: 6.75rem 4.75rem;
+      width: min(100% - 2.25rem, 58rem);
+      margin-inline: auto;
+    }
+    .article-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--stone);
+      text-decoration: none;
+      margin-bottom: 1.35rem;
+    }
+    .article-back:hover { color: var(--gold-bright); }
+    .article-head {
+      margin-bottom: 2rem;
+      padding-bottom: 1.55rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .article-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem 0.9rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--stone);
+      margin-bottom: 0.95rem;
+    }
+    .badge-gold {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.18rem 0.62rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #f6d893;
+      background: rgba(214, 173, 96, 0.12);
+      border: 1px solid rgba(214, 173, 96, 0.38);
+    }
+    .article-head h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.8rem, 3.7vw, 2.65rem);
+      line-height: 1.16;
+      margin: 0 0 0.9rem;
+      color: var(--parchment);
+    }
+    .article-deck {
+      margin: 0;
+      font-size: 1.03rem;
+      line-height: 1.65;
+      color: var(--parchment-dim);
+      max-width: 68ch;
+    }
+    .tldr-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+      gap: 0.75rem;
+      margin: 0 0 2rem;
+    }
+    .tldr-card {
+      padding: 0.9rem 1.05rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+    }
+    .tldr-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--stone);
+      margin-bottom: 0.25rem;
+    }
+    .tldr-val {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+      margin-bottom: 0.2rem;
+    }
+    .tldr-val.is-danger { color: #ff8e8e; }
+    .tldr-sub {
+      display: block;
+      font-size: 0.79rem;
+      color: var(--parchment-dim);
+      line-height: 1.42;
+    }
+    .article-body {
+      font-size: 0.99rem;
+      line-height: 1.72;
+      color: var(--parchment-dim);
+    }
+    .article-body h2 {
+      margin: 2.75rem 0 0.9rem;
+      font-family: var(--font-display);
+      font-size: clamp(1.28rem, 2.35vw, 1.62rem);
+      line-height: 1.25;
+      color: var(--parchment);
+      padding-top: 1.4rem;
+      border-top: 1px solid var(--hairline);
+    }
+    .article-body h2:first-of-type { border-top: 0; padding-top: 0; margin-top: 1.5rem; }
+    .trap-num {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--gold-bright);
+      background: rgba(214, 173, 96, 0.12);
+      border: 1px solid var(--gold-line);
+      border-radius: 6px;
+      padding: 0.12rem 0.48rem;
+      margin-right: 0.55rem;
+      vertical-align: 0.12rem;
+    }
+    .article-body h3 {
+      margin: 1.55rem 0 0.55rem;
+      font-size: 1.04rem;
+      font-weight: 600;
+      color: var(--parchment);
+    }
+    .article-body p { margin: 0 0 1.05rem; }
+    .article-body a {
+      color: var(--gold-bright);
+      text-decoration: none;
+      border-bottom: 1px solid rgba(214, 173, 96, 0.35);
+    }
+    .article-body a:hover { border-bottom-color: var(--gold-bright); }
+    .article-body ul, .article-body ol { margin: 0 0 1.15rem; padding-left: 1.35rem; }
+    .article-body li { margin-bottom: 0.48rem; }
+    .article-body code {
+      font-family: var(--font-mono);
+      font-size: 0.85em;
+      padding: 0.1rem 0.38rem;
+      border-radius: 4px;
+      background: rgba(255, 248, 232, 0.06);
+      border: 1px solid var(--hairline);
+      color: var(--parchment);
+    }
+    .data-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline-strong);
+      background: var(--surface-core);
+      margin: 1.1rem 0 1.5rem;
+      -webkit-overflow-scrolling: touch;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      min-width: 36rem;
+    }
+    .data-table thead th {
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--stone);
+      background: #0d0f18;
+      padding: 0.68rem 0.85rem;
+      border-bottom: 1px solid var(--hairline-strong);
+      white-space: nowrap;
+    }
+    .data-table tbody td {
+      padding: 0.64rem 0.85rem;
+      border-bottom: 1px solid var(--hairline);
+      color: var(--parchment-dim);
+      vertical-align: top;
+      line-height: 1.48;
+    }
+    .data-table tbody tr:last-child td { border-bottom: 0; }
+    .num { font-family: var(--font-mono); white-space: nowrap; }
+    .val-bad { color: #ff8e8e; font-family: var(--font-mono); font-weight: 600; }
+    .val-good { color: #7aeab0; font-family: var(--font-mono); font-weight: 600; }
+    .val-gold { color: var(--gold-bright); font-family: var(--font-mono); font-weight: 600; }
+    .callout {
+      margin: 1.25rem 0 1.45rem;
+      padding: 1rem 1.2rem;
+      border-radius: var(--radius-md);
+      background: rgba(214, 173, 96, 0.07);
+      border: 1px solid var(--gold-line);
+      font-size: 0.92rem;
+      line-height: 1.6;
+    }
+    .callout-danger {
+      background: rgba(224, 79, 127, 0.08);
+      border-color: rgba(224, 79, 127, 0.36);
+    }
+    .callout-jade {
+      background: rgba(88, 214, 163, 0.07);
+      border-color: rgba(88, 214, 163, 0.32);
+    }
+    .callout-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold-bright);
+      margin-bottom: 0.35rem;
+    }
+    .callout-danger .callout-label { color: #f68fb0; }
+    .callout-jade .callout-label { color: #8eeac5; }
+    .callout p:last-child { margin-bottom: 0; }
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+      gap: 0.85rem;
+      margin: 1.15rem 0 1.5rem;
+    }
+    .compare-card {
+      padding: 1rem 1.15rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+    }
+    .compare-card.is-bad { border-color: rgba(224, 79, 127, 0.36); }
+    .compare-card.is-good { border-color: rgba(88, 214, 163, 0.34); }
+    .compare-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 0.45rem;
+      color: var(--stone);
+    }
+    .compare-card.is-bad .compare-tag { color: #f68fb0; }
+    .compare-card.is-good .compare-tag { color: #8eeac5; }
+    .compare-stat {
+      font-family: var(--font-mono);
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--parchment);
+      margin: 0 0 0.45rem;
+    }
+    .compare-card p { margin: 0; font-size: 0.87rem; line-height: 1.52; }
+    .formula-box {
+      padding: 0.95rem 1.15rem;
+      border-radius: var(--radius-md);
+      background: #090a11;
+      border: 1px solid var(--gold-line);
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      color: var(--gold-bright);
+      margin: 1rem 0 1.35rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
+    .formula-note {
+      font-size: 0.76rem;
+      color: var(--stone);
+    }
+    .checklist-panel {
+      padding: 1.15rem 1.25rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--gold-line);
+      margin: 1.3rem 0 1.65rem;
+    }
+    .checklist-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.85rem;
+    }
+    .checklist-title {
+      font-family: var(--font-display);
+      font-size: 1.05rem;
+      color: var(--parchment);
+      margin: 0;
+    }
+    .checklist-score {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--gold-bright);
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      background: rgba(214, 173, 96, 0.12);
+      border: 1px solid var(--gold-line);
+    }
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      padding: 0.55rem 0.65rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline);
+      background: #090a11;
+      margin-bottom: 0.5rem;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .check-row:last-child { margin-bottom: 0; }
+    .check-row.is-done {
+      border-color: rgba(88, 214, 163, 0.42);
+      background: rgba(88, 214, 163, 0.06);
+    }
+    .check-row input {
+      margin-top: 0.25rem;
+      accent-color: var(--gold);
+      flex-shrink: 0;
+    }
+    .check-text { font-size: 0.88rem; line-height: 1.5; color: var(--parchment-dim); }
+    .check-text strong { color: var(--parchment); }
+    .cta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+      gap: 0.8rem;
+      margin: 1.35rem 0 1.4rem;
+    }
+    .cta-card {
+      display: block;
+      padding: 0.95rem 1.1rem;
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--gold-line);
+      text-decoration: none;
+      border-bottom: 1px solid var(--gold-line) !important;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .cta-card:hover { transform: translateY(-2px); border-color: var(--gold-bright); }
+    .cta-card strong {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--gold-bright);
+      margin-bottom: 0.24rem;
+    }
+    .cta-card span {
+      display: block;
+      font-size: 0.81rem;
+      color: var(--parchment-dim);
+      line-height: 1.45;
+    }
+    .faq-list { display: grid; gap: 0.65rem; margin: 1rem 0 1.5rem; }
+    .faq-item {
+      border-radius: var(--radius-md);
+      background: var(--surface-core);
+      border: 1px solid var(--hairline-strong);
+      padding: 0.85rem 1.1rem;
+    }
+    .faq-item summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--parchment);
+      font-size: 0.94rem;
+      list-style: none;
+    }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::before {
+      content: "+ ";
+      font-family: var(--font-mono);
+      color: var(--gold-bright);
+    }
+    .faq-item[open] summary::before { content: "- "; }
+    .faq-item p { margin: 0.6rem 0 0; font-size: 0.89rem; color: var(--parchment-dim); }
+    @media (max-width: 640px) {
+      .article-shell { width: min(100% - 1.5rem, 58rem); padding-top: 5.25rem; }
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#article">Skip to article</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem"><strong>Live Conquerors War Map</strong><span>Real-time GGG castle control &amp; frontlines</span></a>
+            <a href="/regex/" role="menuitem"><strong>PoE 2 Regex Studio</strong><span>0-FP Waystone, Tablet &amp; Vendor regex</span></a>
+            <a href="/craft/" role="menuitem"><strong>Mid-Craft Coach &amp; ilvl</strong><span>Paste Ctrl+C items for dilution &amp; EV checks</span></a>
+            <a href="/spirit/" role="menuitem"><strong>Spirit Knapsack &amp; Runes</strong><span>0/1 Spirit solver &amp; resist/attribute gap fixer</span></a>
+            <a href="/anoint/" role="menuitem"><strong>Anoint Recipe Finder</strong><span>959 Liquid Emotion recipes &amp; live cost ranker</span></a>
+            <a href="/spectres/" role="menuitem"><strong>Bind Spectre Database</strong><span>642 Spectres &amp; Spirit pool count calculator</span></a>
+            <a href="/armour/" role="menuitem"><strong>Armour DR Calculator</strong><span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span></a>
+            <a href="/filter/" role="menuitem"><strong>1.0 Loot Filter Healer</strong><span>Fix legacy EA/PoE 1 filter breaks in-browser</span></a>
+            <a href="/check/" role="menuitem"><strong>1.0 Live Catalog Checker</strong><span>Verify live vs. removed currencies &amp; omens</span></a>
+            <a href="/bench/" role="menuitem"><strong>1.0.1 Benchmarks &amp; H2H</strong><span>Verified scores &amp; tradeoffs</span></a>
+          </div>
+        </div>
+
+        <a href="/blog/" class="active" aria-current="page">Blog</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">Discord</a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <article class="article-shell" id="article">
+      <a class="article-back" href="/blog/">&larr; Back to Blog &amp; Field Guides</a>
+
+      <header class="article-head">
+        <div class="article-meta">
+          <span class="badge-gold">Patch 1.0.1 Audit</span>
+          <span>Path of Building 2</span>
+          <span>Updated 2026-12-31</span>
+          <span>8 min read</span>
+        </div>
+        <h1>5 PoB2 DPS Inflation Traps in Patch 1.0.1 (Why Your '40M DPS' Build Gets One-Shot in T16s)</h1>
+        <p class="article-deck">
+          You drop 60 div copying a YouTube PoB2 link that claims 40M DPS and 95k EHP. Ten minutes later, a T16 rare flattens you through a shield and the map boss takes forty seconds to die. Path of Building 2 did not miscalculate your gear; it calculated the fantasy scenario left checked in the Configuration tab.
+        </p>
+      </header>
+
+      <div class="tldr-grid" aria-label="Summary metrics">
+        <div class="tldr-card">
+          <span class="tldr-label">Boss Config Error</span>
+          <span class="tldr-val is-danger">2x to 4x fake DPS</span>
+          <span class="tldr-sub">Leaving Standard enemy active hides 75% Pinnacle resists and ailment thresholds.</span>
+        </div>
+        <div class="tldr-card">
+          <span class="tldr-label">PoE 2 Block Cap</span>
+          <span class="tldr-val">50% Unified</span>
+          <span class="tldr-sub">Doubles displayed EHP on Weapon Set I while Weapon Set II drops to 0% Block.</span>
+        </div>
+        <div class="tldr-card">
+          <span class="tldr-label">PoE 2 Armour Math</span>
+          <span class="tldr-val">10x Hit Denominator</span>
+          <span class="tldr-sub">25k Armour gives 83.3% DR vs 500 damage, and 33.3% DR vs a 5,000 slam.</span>
+        </div>
+        <div class="tldr-card">
+          <span class="tldr-label">Lineage Supports</span>
+          <span class="tldr-val">1 Copy / Char</span>
+          <span class="tldr-sub">Duplicate Lineage gems calculate in PoB2 and refuse to socket in-game.</span>
+        </div>
+      </div>
+
+      <div class="article-body">
+        <p>
+          Most build-guide bait in Patch 1.0.1 comes from five specific settings where PoB2 accepts an unrealistic assumption or an illegal layout without throwing a red banner. Strip these five traps out before you spend currency on upgrades, and the gap between your sheet and your actual T16 Waystones disappears.
+        </p>
+
+        <h2 id="trap-1"><span class="trap-num">TRAP 01</span>Trash-Mob Config vs. Pinnacle Boss Config</h2>
+
+        <p>
+          Open any inflated PoB2 link and check the Configuration tab first. The single most common trick is leaving <code>Is the enemy a Boss?</code> set to <code>No</code> (Standard) instead of <code>Standard Pinnacle Boss</code>, then ticking every conditional damage multiplier at maximum value.
+        </p>
+
+        <p>
+          A white map mob has 0% Elemental Resistance and low Armour. A Pinnacle Boss sits at 75% Elemental Resistance and high Armour. For a pure Lightning character with zero penetration or Exposure, switching from a 0% res white mob to a 75% res Pinnacle Boss cuts actual hit damage by 75%, which means the unconfigured sheet was inflating damage by 4x. Even if you reliably apply PoE 2's -30% Exposure, a white mob takes 130% damage while a 75% res boss takes 55% damage (a 2.36x gap before curse effectiveness or boss ailment thresholds even enter the math).
+        </p>
+
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>PoB2 Config Checkbox</th>
+                <th>What the Showcase Ticks</th>
+                <th>What Happens in a Pinnacle Arena</th>
+                <th>Typical Inflation</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Enemy Type</strong></td>
+                <td><code>Standard</code> (0% ele res, low Armour)</td>
+                <td>Pinnacle Boss has 75% ele res and high Armour</td>
+                <td class="val-bad">2.0x to 4.0x</td>
+              </tr>
+              <tr>
+                <td><strong>Shock Effect</strong></td>
+                <td>Manual <code>100%</code> or <code>50%</code> Shock override</td>
+                <td>Base PoE 2 Shock is 20%; high Shock requires real Magnitude investment and big hits</td>
+                <td class="val-bad">1.3x to 1.65x</td>
+              </tr>
+              <tr>
+                <td><strong>Rage &amp; Charges</strong></td>
+                <td>30/30 Rage + full Frenzy/Power/Endurance</td>
+                <td>On-kill charge generators dry up after 8 seconds on a single boss</td>
+                <td class="val-bad">1.3x to 1.8x</td>
+              </tr>
+              <tr>
+                <td><strong>Headhunter / Kill Buffs</strong></td>
+                <td>Rare-kill steals + Onslaught on Kill active</td>
+                <td>Zero rare monsters spawn during clean boss phases</td>
+                <td class="val-bad">1.2x to 2.5x</td>
+              </tr>
+              <tr>
+                <td><strong>Barrage / Burst Skills</strong></td>
+                <td>Full DPS counted as continuous loop</td>
+                <td>PoB2 ignores Barrage cooldown and repeats every shot as sustained DPS</td>
+                <td class="val-bad">1.5x to 3.0x</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          Stack three of those checkboxes together and a 13M real boss build prints "40M DPS" on the sidebar. Untick every on-kill buff, clear manual Shock overrides, verify you have a boss-viable generator for every ticked Charge and Rage stack, and set the enemy preset to <code>Standard Pinnacle Boss</code>. If your build also checks both <code>Enemy on Full Life</code> and <code>Enemy on Low Life</code> at once, delete one of them immediately.
+        </p>
+
+        <h2 id="trap-2"><span class="trap-num">TRAP 02</span>Weapon Set EHP Desync</h2>
+
+        <p>
+          PoE 2's dual Weapon Set system broke the old PoE 1 habit of glancing at a single EHP number in the left panel. In Patch 1.0.1, Block is unified across Attack and Spell hits and hard-capped at 50% by default (not PoE 1's 75% Attack Block with separate Spell Block).
+        </p>
+
+        <p>
+          That 50% Block cap creates a clean illusion in PoB2. Blocking half of incoming hits multiplies your expected EHP by 2x (<code>1 / (1 - 0.50)</code>) without increasing your single-hit Max Hit by a single point. So a guide creator parks PoB2 on Weapon Set I with a Tower Shield, Crest Shield, Targe, or Buckler, allocates 24 defensive Weapon Set passives (up to 30 with <code>Manifold Master</code>), and screenshots a 95k EHP summary.
+        </p>
+
+        <div class="compare-grid">
+          <div class="compare-card is-good">
+            <span class="compare-tag">Weapon Set I (Mapping / Screenshot)</span>
+            <p class="compare-stat">94,800 EHP</p>
+            <p>1H + Shield at 50% unified Block, full shield Armour/ES, defensive Weapon Set passives active. Max Phys Hit: 14,200.</p>
+          </div>
+          <div class="compare-card is-bad">
+            <span class="compare-tag">Weapon Set II (Boss DPS Window)</span>
+            <p class="compare-stat">41,600 EHP</p>
+            <p>2H or dual-wield swap: 0% Block, shield stats gone, passives flipped to damage. Max Phys Hit drops to 9,800 right when you stand still to attack.</p>
+          </div>
+        </div>
+
+        <p>
+          During an actual boss encounter, you spend 35% to 45% of the fight on Weapon Set II casting or swinging your main damage skill. Those are the exact frames where you are animation-locked in front of a slam. Swapping sets also drops shield-dependent bonuses and resets any weapon-set-bound persistent skills or snapshots tied to Weapon Set I.
+        </p>
+
+        <div class="callout">
+          <span class="callout-label">Audit Rule for Weapon Swaps</span>
+          <p>Ignore combined EHP until you check Physical Max Hit and Elemental Max Hit on your weakest active Weapon Set. Also never add <code>Runic Ward</code> on top of PoB2 EHP manually; PoB2 already folds Runic Ward into its EHP total.</p>
+        </div>
+
+        <h2 id="trap-3"><span class="trap-num">TRAP 03</span>0% Elemental Overcap &amp; the PoE 2 Armour Formula</h2>
+
+        <p>
+          Two defence myths carry over from PoE 1 every league, and together they explain almost every unexplained one-shot in T16 Waystones.
+        </p>
+
+        <p>
+          First, PoE 2 Armour uses a <code>10 * Hit</code> denominator instead of PoE 1's <code>5 * Hit</code>, hard-capped at 90% Physical Damage Reduction:
+        </p>
+
+        <div class="formula-box">
+          <span>DR = Armour / (Armour + 10 &middot; Hit)</span>
+          <span class="formula-note">Hard cap: 90% PDR &middot; Hits only (ignores Bleed &amp; Phys DoT)</span>
+        </div>
+
+        <p>
+          That factor of 10 makes character-sheet Armour look bulletproof against white packs while folding on big hits. Take a build running 25,000 Armour:
+        </p>
+
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Incoming Physical Hit</th>
+                <th>PoE 2 DR at 25,000 Armour</th>
+                <th>Damage Taken</th>
+                <th>Armour Needed for 50% DR</th>
+                <th>Armour Needed for 90% Cap</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>500</strong> (T16 white mob poke)</td>
+                <td class="val-good">83.3%</td>
+                <td class="num">83</td>
+                <td class="num">5,000</td>
+                <td class="num">45,000</td>
+              </tr>
+              <tr>
+                <td><strong>2,000</strong> (T16 rare crit)</td>
+                <td class="val-gold">55.6%</td>
+                <td class="num">889</td>
+                <td class="num">20,000</td>
+                <td class="num">180,000</td>
+              </tr>
+              <tr>
+                <td><strong>5,000</strong> (Pinnacle Boss slam)</td>
+                <td class="val-bad">33.3%</td>
+                <td class="val-bad">3,333</td>
+                <td class="num">50,000</td>
+                <td class="num">450,000</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          On your character sheet, 25,000 Armour reads like a tank. Against a 5,000-damage Pinnacle slam, 3,333 damage punches straight through, and Bleed (30% of pre-mitigation physical damage) ignores Armour altogether. Plug your actual hit sizes and flat PDR into the <a href="/armour/">PoE 2 Armour DR Calculator</a> before trusting the tooltip estimate.
+        </p>
+
+        <p>
+          Second, sitting at exact 75% Fire, Cold, and Lightning Resistance with 0% overcap leaves zero margin in T16s. In PoE 2 1.0.1, Exposure applies -30% Resistance. A single Exposure debuff or Elemental curse drops an uncapped 75% character to 45% Resistance. Instead of taking 25% of an elemental hit, you take 55%, multiplying incoming elemental damage by 2.2x on the spot.
+        </p>
+
+        <p>
+          Overcap to at least 105% uncapped (30% overcap) so Exposure and curses bounce off. Keep in mind that Penetration and <code>-X% Maximum Player Resistances</code> Waystone mods bypass overcap completely (a 25% Penetration mod still doubles damage taken from 25% to 50% at 75% cap), so strip those rolls out with a <a href="/regex/">0-false-positive Danger Waystone Regex</a> before opening the map.
+        </p>
+
+        <h2 id="trap-4"><span class="trap-num">TRAP 04</span>Illegal Support Gems &amp; Lineage 1-Copy Caps</h2>
+
+        <p>
+          Support gem rules changed between Early Access and Patch 1.0, and plenty of PoB2 files still mix both rule sets in ways the live client rejects.
+        </p>
+
+        <p>
+          In Patch 1.0.1, regular tiered Support Gems can be socketed on multiple different skills (for example, running the same utility support on two separate active skills, paying the +5 Str/Dex/Int attribute cost per socketed support). You still cannot socket the same support twice on one skill, or combine two tiers from the same support family on one skill.
+        </p>
+
+        <p>
+          Lineage Support Gems do not share that relaxation. Every Lineage Support is hard-capped at 1 copy per character. PoB2 will happily let you socket a Lineage gem like <code>Rigwald's Ferocity</code> into two different skills (or both Weapon Set skills) and sum the full DPS gain, right up until you try to put the second copy into your skill panel in-game and the slot blocks it.
+        </p>
+
+        <div class="callout callout-danger">
+          <span class="callout-label">Legacy Gems Still Alive in PoB2 Data/Gems.lua</span>
+          <p>PoB2 keeps removed Early Access support gems inside its local <code>Data/Gems.lua</code> file so old imports do not crash. Gems removed or replaced in 1.0 (<code>Cold Penetration</code>, <code>Fire Penetration</code>, and <code>Lightning Penetration</code> unified into <code>Elemental Penetration</code>; <code>Glaciation</code> replaced by <code>Freeze</code>; removed gems like <code>Volatility</code>, <code>Ballistics</code>, <code>Pinpoint Critical</code>, <code>Armour Break I-III</code>, and <code>Rapid Attacks III</code>) still compute full multipliers in PoB2 even though they do not exist in Patch 1.0.1.</p>
+        </div>
+
+        <p>
+          Before buying a 15 div weapon to match a guide, check two things in the Skills tab: verify no Lineage Support appears twice across the entire build, and confirm every damage support still exists in 1.0.1 rather than lingering from a recycled Early Access PoB.
+        </p>
+
+        <h2 id="trap-5"><span class="trap-num">TRAP 05</span>Spirit Budget &amp; Socket Math Drift</h2>
+
+        <p>
+          Persistent buffs in PoE 2 run on a hard Spirit cap, and PoB2 does not stop you from toggling on 160 Spirit worth of auras, Heralds, and Meta triggers on a 120 Spirit character. You see the full DPS and defence upside in the sidebar while your live character quietly disables a 30-Spirit defensive buff the second you zone into a map.
+        </p>
+
+        <p>
+          Three specific Spirit and socket mistakes cause silent drift in 1.0.1 imports:
+        </p>
+
+        <ul>
+          <li><strong>Forgotten support Spirit costs:</strong> Linking support gems that add flat Spirit reservation or reservation multipliers to a persistent buff pushes your real cost over the breakpoint even when the base skills add up cleanly.</li>
+          <li><strong>Weapon Set Spirit mismatch:</strong> Running a Sceptre with +100 Spirit on Weapon Set I and swapping to a non-Sceptre Weapon Set II drops your Spirit pool mid-fight unless you assign reservations per Weapon Set.</li>
+          <li><strong>Locked sockets and Shaman-only <code>Bonded:</code> lines:</strong> Planning a 40 div chest or helmet swap assuming you can fix missing resists with Runes fails if your existing sockets hold permanently socket-bound runes (any <code>"Can roll &lt;X&gt; modifiers"</code> rune like <code>Uhtred's Sidereus</code>, <code>"Legacy of ..."</code> runes, <code>Astrid's Creativity</code>, <code>Serle's Triumph</code>, <code>Aldur's Legacy</code>, <code>Cadigan's Epiphany</code>, or <code>Raven-Touched Shard</code>). On top of that, <code>Bonded:</code> bonuses on Runes and Soul Cores only activate on Shaman (<code>Wisdom of the Maji</code>); counting them on Deadeye, Titan, or Invoker adds phantom stats that never turn on.</li>
+        </ul>
+
+        <p>
+          Run your actual Spirit pool and candidate buffs through the <a href="/spirit/">Spirit 0/1 Knapsack &amp; Rune Gap Solver</a> to lock in the exact legal reservation set and verify how many replaceable sockets you really have left before buying a gear upgrade.
+        </p>
+
+        <h2 id="checklist">30-Second Pre-T16 PoB2 Sanity Check</h2>
+
+        <p>
+          Click through these five checks on any PoB2 link before you copy a tree or buy a single item:
+        </p>
+
+        <div class="checklist-panel" id="auditChecklist">
+          <div class="checklist-head">
+            <h3 class="checklist-title">Patch 1.0.1 Dewatering Checklist</h3>
+            <span class="checklist-score" id="checkScore">0 / 5 verified</span>
+          </div>
+
+          <label class="check-row">
+            <input type="checkbox" data-check="1">
+            <span class="check-text"><strong>Pinnacle Boss active:</strong> Enemy set to <code>Standard Pinnacle Boss</code>, manual Shock overrides cleared, on-kill buffs unticked, and Barrage DPS treated as burst rather than sustained.</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" data-check="2">
+            <span class="check-text"><strong>Weakest Weapon Set checked:</strong> Physical and Elemental Max Hit verified on Weapon Set II (0% Block if swapping off Shield/Buckler), not EHP on Weapon Set I.</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" data-check="3">
+            <span class="check-text"><strong>10x Armour &amp; 30% overcap verified:</strong> Big-hit DR tested against a 5,000-damage slam, uncapped resists at 105%+ for -30% Exposure, and Penetration / -max res filtered out of Waystones.</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" data-check="4">
+            <span class="check-text"><strong>Support legality clean:</strong> Max 1 copy per character of every Lineage Support, no duplicate supports on the same skill, and zero removed Early Access gems hiding in the Links panel.</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" data-check="5">
+            <span class="check-text"><strong>Spirit &amp; sockets balanced:</strong> Reserved Spirit (including support costs) fits inside both Weapon Set pools, socket-bound runes subtracted from free sockets, and no non-Shaman <code>Bonded:</code> stats counted.</span>
+          </label>
+        </div>
+
+        <p>
+          If you want all five checks run automatically in one pass, hook up the local headless LuaJIT engine and call <code>poe2_pob_audit</code> via the <a href="/docs/pob2-setup/">PoB2 Setup Guide</a>. It prints both raw and dewatered Pinnacle DPS/EHP side by side, flags every illegal Lineage or legacy support, checks Weapon Set II Max Hit, and catches Spirit deficits before you burn divs on a broken swap.
+        </p>
+
+        <div class="cta-grid">
+          <a class="cta-card" href="/armour/">
+            <strong>Armour DR Calculator &rarr;</strong>
+            <span>Test your real Armour against T16 crits and 5,000-damage Pinnacle slams with the 10x hit formula.</span>
+          </a>
+          <a class="cta-card" href="/spirit/">
+            <strong>Spirit &amp; Rune Solver &rarr;</strong>
+            <span>Solve exact 0/1 Spirit breakpoints and fix resist/attribute deficits with legal socket swaps.</span>
+          </a>
+          <a class="cta-card" href="/regex/">
+            <strong>Danger Waystone Regex &rarr;</strong>
+            <span>Generate 0-false-positive regexes that filter out Penetration, -max res, and brick mods in one paste.</span>
+          </a>
+          <a class="cta-card" href="/docs/pob2-setup/">
+            <strong>poe2_pob_audit Setup &rarr;</strong>
+            <span>Run headless LuaJIT PoB2 dewatering audits straight from your editor or terminal.</span>
+          </a>
+        </div>
+
+        <h2 id="faq">Quick Reference FAQ</h2>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>Why is my PoB2 EHP twice as high as my real survivability?</summary>
+            <p>Unified Block caps at 50% in PoE 2 1.0.1, which multiplies expected EHP by 2x without raising your single-hit Max Hit. If you swap to a 2H or dual-wield Weapon Set II during boss windows, Block drops to 0% and EHP halves immediately. Always judge tankiness by Physical and Elemental Max Hit on your active DPS Weapon Set.</p>
+          </details>
+          <details class="faq-item">
+            <summary>How much Armour do I need for 50% DR against a 5,000-damage Pinnacle slam?</summary>
+            <p>Under PoE 2's <code>Armour / (Armour + 10 * Hit)</code> formula, 50% DR requires <code>10 * Hit</code> Armour, which is 50,000 Armour against a 5,000 Physical hit. At 25,000 Armour you only get 33.3% DR (3,333 damage taken). Check exact hit breakpoints on the <a href="/armour/">Armour DR Calculator</a>.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Does 30% Resistance overcap protect me from Waystone Elemental Penetration?</summary>
+            <p>No. Overcap absorbs Exposure (-30% Resistance in PoE 2 1.0.1) and Elemental Weakness curses, which subtract from uncapped Resistance. Penetration and <code>-X% Maximum Player Resistances</code> subtract from capped Resistance, so filter them out of your T16 pool with the <a href="/regex/">Waystone Regex Studio</a>.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Can I run duplicate standard Support Gems in PoE 2 1.0.1?</summary>
+            <p>Yes, across different skills, as long as you pay the +5 attribute requirement per support and never socket the same support or two tiers of the same family on one skill. Lineage Support Gems remain strictly limited to 1 copy per character.</p>
+          </details>
+        </div>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer" data-pagefind-ignore>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>Independent MIT open-source project. Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/armour/">Armour Calc</a>
+        <a href="/spirit/">Spirit Solver</a>
+        <a href="/regex/">Regex Studio</a>
+        <a href="/docs/pob2-setup/">PoB2 Setup</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const boxes = Array.from(document.querySelectorAll('#auditChecklist input[type="checkbox"]'));
+      const score = document.getElementById('checkScore');
+      const updateChecklist = () => {
+        let count = 0;
+        boxes.forEach((box) => {
+          const row = box.closest('.check-row');
+          if (box.checked) count += 1;
+          if (row) row.classList.toggle('is-done', box.checked);
+        });
+        if (score) score.textContent = `${count} / ${boxes.length} verified`;
+      };
+      boxes.forEach((box) => box.addEventListener('change', updateChecklist));
+      updateChecklist();
+
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => { nav.classList.remove('open'); toggle.setAttribute('aria-expanded', 'false'); };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) closeNav();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) { closeNav(); toggle.focus(); }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -74,6 +74,15 @@
     .diff-old { color: var(--danger); text-decoration: line-through; opacity: 0.88; }
     .diff-new { color: var(--safe); }
     .diff-meta { color: var(--brass-bright); font-size: 0.69rem; margin-bottom: 0.18rem; display: flex; justify-content: space-between; }
+    .badge {
+      display: inline-flex; align-items: center; font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700;
+      padding: 0.18rem 0.54rem; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em;
+      border: 1px solid var(--hairline-strong); color: var(--stone);
+    }
+    .badge.safe { color: var(--safe); border-color: rgba(88,214,163,0.45); background: rgba(88,214,163,0.1); }
+    .badge.danger { color: var(--danger); border-color: rgba(224,79,127,0.45); background: rgba(224,79,127,0.12); }
+    .badge.warn { color: var(--brass-bright); border-color: rgba(242,201,119,0.45); background: rgba(214,173,96,0.12); }
+    .audit-meta { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.7rem; font-family: var(--font-mono); font-size: 0.76rem; color: var(--stone); }
     .faq-list { display: grid; gap: 0.55rem; margin-top: 0.5rem; }
     .faq-item { border: 1px solid var(--hairline); border-radius: var(--radius-sm); background: #070810; padding: 0.7rem 0.9rem; }
     .faq-item summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--parchment); list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
@@ -268,6 +277,21 @@
         </div>
       </div>
 
+      <section class="panel" style="margin-top:1.1rem;" aria-label="Canonical AST audit diagnostics">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.6rem;margin-bottom:0.55rem;">
+          <h2 style="margin:0;">Canonical AST Audit (<code>src/filter/audit.ts</code>)</h2>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem;">
+            <span class="badge" id="audit-verdict-before">Input: —</span>
+            <span style="color:var(--stone);font-family:var(--font-mono);font-size:0.75rem;">→</span>
+            <span class="badge safe" id="audit-verdict-after">Healed: —</span>
+          </div>
+        </div>
+        <div class="audit-meta" id="audit-stats">Waiting for filter input…</div>
+        <ul class="diff-list" id="audit-list">
+          <li class="diff-item" style="color:var(--stone);">AST diagnostics appear here automatically.</li>
+        </ul>
+      </section>
+
       <section class="panel" style="margin-top:1.1rem;" aria-label="Healed diff summary">
         <h2>Line-by-Line Heal Summary</h2>
         <ul class="diff-list" id="diff-list">
@@ -320,13 +344,21 @@
     </div>
   </footer>
 
-  <script>
+  <script type="module">
+    import {
+      auditLootFilter,
+      patchLootFilter,
+      RENAMED_BASETYPES_1_0,
+      REMOVED_BASETYPES_1_0,
+      REMOVED_POE1_ITEMS,
+    } from './lib/filter-engine.js';
+
     (() => {
       const $ = (id) => document.getElementById(id);
 
       const SAMPLE_BROKEN = `# Legacy Early Access PoE 2 Filter (has 1.0 breaks!)
 Show
-    BaseType == "Expert Dualstring Bow" "Expert Hexer's Robe" "Advanced Steel Plate"
+    BaseType == "Expert Dualstring Bow" "Expert Hexer's Robe" "Advanced Steel Plate" "Crimson Copper"
     Rarity >= Rare
     SetFontSize 42
     PlayAlertSound 24 350
@@ -345,6 +377,7 @@ Show
 Show
     Class == "Labyrinth" "Heist Blueprints" "Currency"
     BaseType == "Chromatic Orb" "Blessed Orb" "Divine Orb"
+    LinkedSockets >= 4
     SetFontSize 45
     SetBackgroundColor 255 255 255 255
     PlayAlertSound 99 400`;
@@ -365,13 +398,15 @@ Show
         ['Distilled Melancholy', 'Potent Liquid Melancholy']
       ];
 
-      const REMOVED_ITEMS = [
-        'Orb of Alteration', 'Orb of Scouring', 'Orb of Regret',
-        'Chromatic Orb', 'Blessed Orb', 'Omen of Corruption',
-        'Omen of Recombination', 'Expedition Recombinator', 'Crafting Bench'
-      ];
+      // Derive removed items from canonical filter-engine.js constants (+ non-item crafting bench)
+      const REMOVED_ITEMS = [...new Set([
+        ...REMOVED_POE1_ITEMS,
+        ...REMOVED_BASETYPES_1_0,
+        'Crafting Bench',
+      ])];
 
       const REMOVED_CLASSES = ['Labyrinth', 'Heist Blueprints', 'Heist Contracts', 'Synthesis'];
+      const POE1_ONLY_CONDITION_RE = /^\s*(LinkedSockets|SocketGroup|RGB|ShaperItem|ElderItem|SynthesisedItem)\b/i;
 
       const RESCUE_SAFE = `# === EXILE-MCP 1.0 SAFE RESCUE BLOCK ===
 Show
@@ -398,10 +433,25 @@ Show
 
 `;
 
+      function verdictBadgeClass(verdict) {
+        if (verdict === 'safe') return 'badge safe';
+        if (verdict === 'cluttered') return 'badge warn';
+        return 'badge danger';
+      }
+
+      function verdictLabel(verdict) {
+        return String(verdict || 'unknown').replace(/_/g, ' ');
+      }
+
       function healFilter() {
         const raw = $('filter-input').value.replace(/\r/g, '');
         const theme = $('opt-theme').value;
         const strict = $('opt-strict').value;
+        const astStrictness = strict === 'uber' ? 'uber_juiced' : 'mapping';
+
+        // 1. Canonical AST audit on the raw input
+        const beforeAudit = auditLootFilter({ filter_text: raw, strictness: astStrictness });
+
         const lines = raw.split('\n');
         const outLines = [];
         const diffs = [];
@@ -421,7 +471,19 @@ Show
             issues++;
           }
 
-          // 2) Distilled -> Liquid emotions
+          // 2) Canonical 1.0.0 / 1.0.0c renamed BaseTypes (RENAMED_BASETYPES_1_0)
+          if (!isComment) {
+            for (const [oldBase, newBase] of Object.entries(RENAMED_BASETYPES_1_0)) {
+              const quotedOld = `"${oldBase}"`;
+              if (line.includes(quotedOld)) {
+                line = line.split(quotedOld).join(`"${newBase}"`);
+                reasons.push(`1.0 rename: ${oldBase} → ${newBase}`);
+                issues++;
+              }
+            }
+          }
+
+          // 3) Distilled -> Liquid emotions
           if (!isComment) {
             for (const [oldName, newName] of EMOTION_MAP) {
               if (line.includes(oldName)) {
@@ -430,7 +492,6 @@ Show
                 issues++;
               }
             }
-            // Generic fallback if another Distilled emotion appears
             if (/\bDistilled\s+([A-Z][a-z]+)/.test(line)) {
               line = line.replace(/\bDistilled\s+([A-Z][a-z]+)/g, 'Liquid $1');
               reasons.push('Renamed Distilled → Liquid');
@@ -438,7 +499,7 @@ Show
             }
           }
 
-          // 3) Remove PoE 1 / EA removed items from quoted lists
+          // 4) Remove canonical PoE 1 / EA removed items from quoted lists
           if (!isComment) {
             for (const rem of REMOVED_ITEMS) {
               const quoted = `"${rem}"`;
@@ -452,7 +513,7 @@ Show
             }
           }
 
-          // 4) Remove PoE 1 classes
+          // 5) Remove PoE 1 classes
           if (!isComment) {
             for (const cls of REMOVED_CLASSES) {
               const quoted = `"${cls}"`;
@@ -466,13 +527,20 @@ Show
             }
           }
 
-          // 5) Comment out empty BaseType / Class lines left after removing all items
+          // 6) Comment out PoE 1-only filter conditions (LinkedSockets, SocketGroup, RGB, etc.)
+          if (!isComment && POE1_ONLY_CONDITION_RE.test(line)) {
+            line = `# [EXILE-MCP REMOVED POE1 CONDITION] ${orig.trim()}`;
+            reasons.push('Commented PoE 1-only condition');
+            issues++; removedCount++;
+          }
+
+          // 7) Comment out empty BaseType / Class lines left after removing all items
           if (/^\s*(BaseType|Class)\s*(==|=|!=)?\s*$/.test(line)) {
             line = `# [EXILE-MCP REMOVED EMPTY RULE] ${orig.trim()}`;
             reasons.push('Commented empty rule after removals');
           }
 
-          // 6) Validate PlayAlertSound ID (1..16) and volume (0..300)
+          // 8) Validate PlayAlertSound ID (1..16) and volume (0..300)
           const sndMatch = line.match(/^(\s*PlayAlertSound(?:Positional)?\s+)(\d+)(\s+(\d+))?(.*)$/);
           if (sndMatch) {
             let sid = parseInt(sndMatch[2], 10);
@@ -487,7 +555,7 @@ Show
             }
           }
 
-          // 7) Optional theme restyling
+          // 9) Optional theme restyling
           if (theme === 'obsidian') {
             if (/^\s*SetBackgroundColor\s+/.test(line)) {
               line = line.replace(/SetBackgroundColor\s+.*/, 'SetBackgroundColor 12 13 20 245');
@@ -519,20 +587,102 @@ Show
           outLines.push(line);
         }
 
-        const prefix = strict === 'safe' ? RESCUE_SAFE : strict === 'uber' ? RESCUE_UBER : '';
-        $('filter-output').value = prefix + outLines.join('\n');
+        let healedText = outLines.join('\n');
+        const patchChanges = [];
 
-        $('k-issues').textContent = issues;
-        $('k-healed').textContent = healed;
+        // 2. Canonical AST patcher: automatically unhide any hidden valuables flagged by auditLootFilter
+        const midAudit = auditLootFilter({ filter_text: healedText, strictness: astStrictness });
+        if (strict !== 'none' && midAudit.hidden_valuables.length > 0) {
+          const basesToUnhide = [...new Set(
+            midAudit.hidden_valuables
+              .map((hv) => hv.item.match(/^(?:ilvl \d+\s+)?(.+?)(?:\s+\(|$)/)?.[1]?.trim())
+              .filter(Boolean),
+          )];
+          if (basesToUnhide.length > 0) {
+            const patched = patchLootFilter({
+              filter_text: healedText,
+              unhide_basetypes: basesToUnhide,
+              run_audit: false,
+            });
+            healedText = patched.patched_text;
+            patchChanges.push(...patched.changes);
+          }
+        }
+
+        const prefix = strict === 'safe' ? RESCUE_SAFE : strict === 'uber' ? RESCUE_UBER : '';
+        const finalText = prefix + healedText;
+        $('filter-output').value = finalText;
+
+        // 3. Re-audit healed output with canonical AST auditor
+        const afterAudit = auditLootFilter({ filter_text: finalText, strictness: astStrictness });
+
+        const totalAstIssues =
+          beforeAudit.deprecated_basetypes.length +
+          beforeAudit.grammar_diagnostics.length +
+          beforeAudit.hidden_valuables.length;
+
+        $('k-issues').textContent = Math.max(issues, totalAstIssues);
+        $('k-healed').textContent = healed + patchChanges.length;
         $('k-removed').textContent = removedCount;
         $('k-sounds').textContent = soundFixes;
+
+        // Render AST verdict & diagnostics
+        const beforeBadge = $('audit-verdict-before');
+        const afterBadge = $('audit-verdict-after');
+        beforeBadge.className = verdictBadgeClass(beforeAudit.verdict);
+        beforeBadge.textContent = `Input: ${verdictLabel(beforeAudit.verdict)}`;
+        afterBadge.className = verdictBadgeClass(afterAudit.verdict);
+        afterBadge.textContent = `Healed: ${verdictLabel(afterAudit.verdict)}`;
+
+        const statsEl = $('audit-stats');
+        statsEl.textContent =
+          `AST parsed ${beforeAudit.stats.totalBlocks} block(s) (${beforeAudit.stats.showBlocks} Show · ${beforeAudit.stats.hideBlocks} Hide · ${beforeAudit.stats.minimalBlocks} Minimal) · ` +
+          `Deprecated: ${beforeAudit.deprecated_basetypes.length} → ${afterAudit.deprecated_basetypes.length} · ` +
+          `Grammar: ${beforeAudit.grammar_diagnostics.length} → ${afterAudit.grammar_diagnostics.length} · ` +
+          `Hidden Valuables: ${beforeAudit.hidden_valuables.length} → ${afterAudit.hidden_valuables.length}`;
+
+        const auditItems = [];
+        for (const d of beforeAudit.deprecated_basetypes) {
+          auditItems.push(`<li class="diff-item">
+            <div class="diff-meta"><span>Line ${d.line} · DEPRECATED BASE (${escapeHtml(d.status)})</span><span>CRITICAL</span></div>
+            <div class="diff-old">${escapeHtml(d.baseType)}</div>
+            <div class="diff-new">${d.replacement ? `Rename → ${escapeHtml(d.replacement)}` : escapeHtml(d.reason)}</div>
+          </li>`);
+        }
+        for (const g of beforeAudit.grammar_diagnostics) {
+          auditItems.push(`<li class="diff-item">
+            <div class="diff-meta"><span>Line ${g.line} · ${escapeHtml(g.code)}</span><span>${escapeHtml(g.severity.toUpperCase())}</span></div>
+            <div style="color:var(--parchment);">${escapeHtml(g.message)}</div>
+            <div class="diff-new">${escapeHtml(g.fixHint)}</div>
+          </li>`);
+        }
+        for (const hv of beforeAudit.hidden_valuables) {
+          auditItems.push(`<li class="diff-item">
+            <div class="diff-meta"><span>HIDDEN VALUABLE · ${escapeHtml(hv.category)}</span><span>RESCUED</span></div>
+            <div class="diff-old">${escapeHtml(hv.item)}</div>
+            <div class="diff-new">${escapeHtml(hv.reason)}</div>
+          </li>`);
+        }
+        for (const ch of patchChanges) {
+          auditItems.push(`<li class="diff-item">
+            <div class="diff-meta"><span>AST PATCHER</span><span>APPLIED</span></div>
+            <div class="diff-new">${escapeHtml(ch)}</div>
+          </li>`);
+        }
+
+        const auditList = $('audit-list');
+        if (auditItems.length === 0) {
+          auditList.innerHTML = `<li class="diff-item" style="color:var(--safe);">Canonical AST audit passed with 0 deprecated bases, 0 grammar issues, and 0 hidden valuables.</li>`;
+        } else {
+          auditList.innerHTML = auditItems.join('');
+        }
 
         const diffEl = $('diff-list');
         if (diffs.length === 0) {
           diffEl.innerHTML = `<li class="diff-item" style="color:var(--safe);">No broken lines detected — filter looks clean for PoE 2 1.0!</li>`;
         } else {
           diffEl.innerHTML = diffs.map(d => `<li class="diff-item">
-            <div class="diff-meta"><span>Line ${d.lineNo}</span><span>${d.reasons.join(' · ')}</span></div>
+            <div class="diff-meta"><span>Line ${d.lineNo}</span><span>${escapeHtml(d.reasons.join(' · '))}</span></div>
             <div class="diff-old">${escapeHtml(d.orig)}</div>
             <div class="diff-new">${escapeHtml(d.next)}</div>
           </li>`).join('');

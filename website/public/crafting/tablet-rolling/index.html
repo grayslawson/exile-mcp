@@ -267,6 +267,59 @@
       padding-bottom: 1rem;
       margin-bottom: 1.15rem;
     }
+    .tablet-header-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.55rem;
+    }
+    .tablet-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      justify-content: flex-end;
+    }
+    .action-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      border: 1px solid var(--seam-bright);
+      background: var(--raised);
+      color: var(--parchment);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 0.38rem 0.72rem;
+      border-radius: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .action-btn:hover {
+      border-color: var(--teal);
+      color: var(--teal-bright);
+      background: var(--teal-dim);
+    }
+    .action-btn-gold {
+      border-color: rgba(214, 173, 96, 0.65);
+      background: var(--gold-dim);
+      color: var(--gold-bright);
+    }
+    .action-btn-gold:hover {
+      background: var(--gold);
+      border-color: var(--gold);
+      color: var(--void-ink);
+    }
+    .action-btn.copied {
+      border-color: var(--jade);
+      background: var(--jade);
+      color: var(--void-ink);
+    }
+    @media (max-width: 720px) {
+      .tablet-header-right { align-items: flex-start; }
+      .tablet-actions { justify-content: flex-start; }
+    }
     .tablet-title {
       font-family: var(--font-display);
       font-size: 1.55rem;
@@ -707,8 +760,68 @@
       return '<span class="tier-pill tier-trap">TRAP / JUNK</span>';
     }
 
+    function buildTabletMarkdown(key, t) {
+      const shareUrl = `https://exilemcp.com/crafting/tablet-rolling/#${key}`;
+      const priceLines = t.prices.map((p) => {
+        const tierLabel = p.tier === "TRAP" ? "TRAP" : `${p.tier}-Tier`;
+        return `| ${tierLabel} | ${p.label} | ${p.price} | ${p.note} |`;
+      }).join("\n");
+      const rxLines = t.regexes.map((r) => {
+        const safeRx = r.rx.replace(/\|/g, "\\|");
+        return `| ${r.title} | \`${safeRx}\` | ${r.rx.length}/50 chars · 0 FP | ${r.note} |`;
+      }).join("\n");
+      return [
+        `### ${t.name} — PoE 2 1.0.1 Rolling Cheat Sheet`,
+        ``,
+        `> ${t.headline}`,
+        `> **Watchout:** ${t.trap}`,
+        ``,
+        `**Live Trade2 Value Tiers**`,
+        ``,
+        `| Tier | Mod / Combo | Live Price | Notes |`,
+        `| --- | --- | --- | --- |`,
+        priceLines,
+        ``,
+        `**Mixed-Tab Stash Regex Workflow (poe2.re 1.0.1.2.3)**`,
+        ``,
+        `| Stage | Stash Regex | Check | Notes |`,
+        `| --- | --- | --- | --- |`,
+        rxLines,
+        ``,
+        `[Full 8-Tablet Playbook on exilemcp.com/crafting/tablet-rolling/](${shareUrl})`
+      ].join("\n");
+    }
+
+    async function copyToClipboard(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+    }
+
+    function flashCopied(btn, idleLabel, delayMs = 1500) {
+      if (btn._copyTimer) clearTimeout(btn._copyTimer);
+      btn.textContent = "Copied!";
+      btn.classList.add("copied");
+      btn._copyTimer = setTimeout(() => {
+        btn.textContent = idleLabel;
+        btn.classList.remove("copied");
+        btn._copyTimer = null;
+      }, delayMs);
+    }
+
     function renderTablet(key) {
       const t = TABLETS[key] || TABLETS.expedition;
+      const shareUrl = `https://exilemcp.com/crafting/tablet-rolling/#${key}`;
       document.querySelectorAll(".tab-btn").forEach((btn) => {
         const active = btn.dataset.key === key;
         btn.classList.toggle("active", active);
@@ -746,7 +859,13 @@
             <h2 class="tablet-title" style="color:var(--parchment);">${escapeHtml(t.name)}</h2>
             <p class="tablet-sub">${escapeHtml(t.headline)}</p>
           </div>
-          <span class="badge mono" style="font-size:0.74rem;">${escapeHtml(t.implicit)}</span>
+          <div class="tablet-header-right">
+            <span class="badge mono" style="font-size:0.74rem;">${escapeHtml(t.implicit)}</span>
+            <div class="tablet-actions">
+              <button type="button" class="action-btn" data-share-url="${escapeHtml(shareUrl)}">Copy Share Link</button>
+              <button type="button" class="action-btn action-btn-gold" data-share-md="${escapeHtml(key)}">Copy for Reddit / Discord</button>
+            </div>
+          </div>
         </div>
 
         <div class="callout callout-danger" style="margin-top:0;margin-bottom:1.25rem;">
@@ -772,25 +891,28 @@
         <div class="rx-grid">${rxCards}</div>
       `;
 
+      const shareLinkBtn = panel.querySelector("[data-share-url]");
+      if (shareLinkBtn) {
+        shareLinkBtn.addEventListener("click", async () => {
+          await copyToClipboard(shareLinkBtn.getAttribute("data-share-url") || shareUrl);
+          flashCopied(shareLinkBtn, "Copy Share Link", 1600);
+        });
+      }
+
+      const shareMdBtn = panel.querySelector("[data-share-md]");
+      if (shareMdBtn) {
+        shareMdBtn.addEventListener("click", async () => {
+          const tabletKey = shareMdBtn.getAttribute("data-share-md") || key;
+          await copyToClipboard(buildTabletMarkdown(tabletKey, TABLETS[tabletKey] || t));
+          flashCopied(shareMdBtn, "Copy for Reddit / Discord", 1800);
+        });
+      }
+
       panel.querySelectorAll(".copy-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const text = btn.getAttribute("data-rx") || "";
-          try {
-            await navigator.clipboard.writeText(text);
-          } catch {
-            const ta = document.createElement("textarea");
-            ta.value = text;
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand("copy");
-            ta.remove();
-          }
-          btn.textContent = "Copied!";
-          btn.classList.add("copied");
-          setTimeout(() => {
-            btn.textContent = "Copy";
-            btn.classList.remove("copied");
-          }, 1400);
+          await copyToClipboard(text);
+          flashCopied(btn, "Copy", 1400);
         });
       });
     }
@@ -807,6 +929,11 @@
         renderTablet(key);
       });
       tabBar.appendChild(btn);
+    });
+
+    window.addEventListener("hashchange", () => {
+      const next = (location.hash || "").replace(/^#/, "").toLowerCase();
+      if (TABLETS[next]) renderTablet(next);
     });
 
     const initial = (location.hash || "").replace(/^#/, "").toLowerCase();

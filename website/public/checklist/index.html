@@ -1,0 +1,1936 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 1.0 Campaign Checklist &amp; Permanent Bonuses Tracker | exile-mcp</title>
+  <meta name="description" content="Zero-login Path of Exile 2 (1.0.1) campaign checklist tracking all 24 permanent-bonus quests: Weapon Set Passive Skill Points, Spirit, Elemental Resistances, maximum Life, attributes, and choose-one buffs. Multi-character localStorage tracker with Discord Markdown export.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="canonical" href="https://exilemcp.com/checklist/">
+
+  <!-- Open Graph / Twitter -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:title" content="PoE 2 1.0 Campaign Checklist &amp; Permanent Bonuses Tracker | exile-mcp">
+  <meta property="og:description" content="Track every Path of Exile 2 (1.0) campaign permanent bonus—Passive Skill Points, Spirit, Elemental Resistances, Life, and choose-one buffs—across multiple characters right in your browser.">
+  <meta property="og:url" content="https://exilemcp.com/checklist/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="PoE 2 1.0 Campaign Checklist &amp; Permanent Bonuses Tracker | exile-mcp">
+  <meta name="twitter:description" content="Zero-login PoE 2 (1.0) campaign tracker for Weapon Set Passive Skill Points, Spirit, Resistances, Life, and optional permanent choices with 1-click Markdown export.">
+
+  <link rel="icon" href="../mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "PoE 2 1.0 Campaign Permanent-Bonus Checklist",
+        "url": "https://exilemcp.com/checklist/",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Web",
+        "dateModified": "2026-12-31",
+        "description": "Zero-login client-side Path of Exile 2 (1.0) campaign checklist tracking all 24 permanent-bonus quests including Weapon Set Passive Skill Points, Spirit, Elemental Resistances, maximum Life, attributes, and choose-one quest rewards.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com/"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "dateModified": "2026-12-31",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How much permanent Spirit do you get from the PoE 2 1.0 campaign?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "You gain +100 permanent Spirit across three campaign quests: +30 Spirit from King In The Mists (Freythorn, Act 1), +30 Spirit from Ignagduk (Azak Bog, Act 3), and +40 Spirit from Lythara (Kriar Village, Interlude 3 / PoB2 Act 5 legacy key)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How many permanent Elemental Resistances come from the PoE 2 1.0 campaign?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Three fixed campaign rewards grant +10% each (+30% total): Cold Resistance from Beira (Clearfell, Act 1), Lightning Resistance from the Sisters of Garukhan Shrine (Spires of Deshar, Act 2), and Fire Resistance from Blackjaw (Jiquani's Machinarium, Act 3). In Act 4 Halls Of The Dead, each of the three tests also lets you choose +5% to Cold, Lightning, or Fire Resistance instead of +5 to an attribute."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How many Weapon Set Passive Skill Points are listed in this checklist?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "This checklist lists all 9 campaign quests carrying explicit questPoints rewards in the PoB2 0.26.0 quest data pack (18 Weapon Set Passive Skill Points total, +2 per quest across Acts 1 through 4 plus Kingsmarch Siege Of Oriath). Note that the upstream PoB2 pack header reports weaponSetPoints: 24."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is my checklist progress saved without logging in?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. All character profiles, checked quests, and choose-one selections are stored locally in your browser via localStorage. You can also export missing bonuses as Markdown for Discord or notes, or copy a compact share link to move a build snapshot between devices."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    .tool-page { padding-block: 4.8rem 3.5rem; }
+    .tool-head { max-width: 56rem; margin-bottom: 1.65rem; }
+    .tool-sub { color: var(--parchment-dim); font-size: 1.01rem; margin: 0.85rem 0 0; line-height: 1.6; }
+    .accent-gold {
+      background: linear-gradient(120deg, #f8e2ad 0%, #d6ad60 55%, #b8883b 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    /* Import Banner (shown only when URL has ?c=...) */
+    .import-banner {
+      display: none;
+      margin-bottom: 1.15rem;
+      padding: 0.9rem 1.15rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--poe-magic-line);
+      background: var(--poe-magic-bg);
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem 1rem;
+      font-size: 0.88rem;
+      color: var(--parchment);
+    }
+    .import-banner.is-visible { display: flex; }
+    .import-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+    /* Profile Switcher Strip */
+    .profile-shell { padding: 0.95rem 1.2rem; display: grid; gap: 0.8rem; }
+    .profile-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.7rem 1rem;
+    }
+    .profile-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.48rem;
+      min-width: 0;
+    }
+    .profile-label {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--stone);
+      margin-right: 0.25rem;
+    }
+    .profile-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .profile-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+      padding: 0.36rem 0.78rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(7, 7, 11, 0.55);
+      color: var(--parchment-dim);
+      font-size: 0.82rem;
+      font-weight: 600;
+      transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+    }
+    .profile-tab:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .profile-tab.is-active {
+      background: var(--gold-soft);
+      border-color: var(--gold-line-strong);
+      color: var(--gold-bright);
+    }
+    .profile-tab .tab-pct {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      color: var(--stone);
+      font-weight: 500;
+    }
+    .profile-tab.is-active .tab-pct { color: var(--parchment-dim); }
+    .profile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.38rem;
+      padding: 0.36rem 0.76rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(255, 248, 232, 0.03);
+      color: var(--parchment-dim);
+      font-size: 0.79rem;
+      font-weight: 600;
+      transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+    }
+    .btn-ghost:hover { border-color: var(--gold-line-strong); color: var(--parchment); background: rgba(255, 248, 232, 0.06); }
+    .btn-ghost.is-danger:hover,
+    .btn-ghost.is-armed {
+      border-color: var(--poe-danger-line);
+      background: var(--poe-danger-bg);
+      color: var(--poe-danger);
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.42rem 0.88rem;
+      border-radius: 999px;
+      border: 1px solid var(--gold-line-strong);
+      background: linear-gradient(180deg, rgba(226, 186, 110, 0.22), rgba(189, 145, 67, 0.14));
+      color: var(--gold-bright);
+      font-size: 0.8rem;
+      font-weight: 600;
+      transition: filter 0.2s ease, transform 0.15s ease, border-color 0.2s ease;
+    }
+    .btn-primary:hover { filter: brightness(1.12); border-color: #f7d996; }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-primary.is-copied,
+    .btn-ghost.is-copied {
+      border-color: var(--poe-safe-line);
+      background: var(--poe-safe-bg);
+      color: var(--poe-safe);
+    }
+
+    .inline-editor {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      padding-top: 0.65rem;
+      border-top: 1px solid var(--hairline);
+    }
+    .inline-editor.is-open { display: flex; }
+    .inline-input {
+      flex: 1 1 180px;
+      max-width: 280px;
+      padding: 0.4rem 0.78rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--gold-line-strong);
+      background: #06070c;
+      color: var(--parchment);
+      font-size: 0.86rem;
+    }
+    .inline-input:focus { outline: none; box-shadow: 0 0 0 3px rgba(214, 173, 96, 0.18); }
+
+    /* Summary KPI Strip */
+    .summary-bezel { margin-top: 1rem; margin-bottom: 1.15rem; }
+    .summary-core { padding: 1.15rem 1.25rem; display: grid; gap: 1rem; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+    .kpi-card {
+      padding: 0.88rem 0.95rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline);
+      background: rgba(7, 7, 11, 0.55);
+      display: grid;
+      gap: 0.25rem;
+      align-content: start;
+    }
+    .kpi-card.is-complete {
+      border-color: var(--poe-safe-line);
+      background: linear-gradient(180deg, rgba(34, 197, 94, 0.08), rgba(7, 7, 11, 0.55));
+    }
+    .kpi-label {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--stone);
+    }
+    .kpi-value {
+      font-family: var(--font-display);
+      font-size: 1.5rem;
+      font-weight: 700;
+      line-height: 1.15;
+      color: var(--parchment);
+    }
+    .kpi-value .kpi-denom {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--stone);
+    }
+    .kpi-card.kpi-pts .kpi-value { color: var(--gold-bright); }
+    .kpi-card.kpi-spirit .kpi-value { color: var(--poe-desecrated); }
+    .kpi-card.kpi-res .kpi-value { color: var(--poe-magic); font-size: 1.12rem; font-family: var(--font-mono); padding-top: 0.12rem; }
+    .kpi-card.kpi-life .kpi-value { color: var(--poe-safe); font-size: 1.12rem; font-family: var(--font-mono); padding-top: 0.12rem; }
+    .kpi-sub { font-size: 0.75rem; color: var(--stone-dim); line-height: 1.38; }
+
+    /* Overall Progress Bar */
+    .progress-wrap { display: grid; gap: 0.42rem; }
+    .progress-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--parchment-dim);
+    }
+    .progress-track {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 248, 232, 0.07);
+      border: 1px solid var(--hairline);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #b8883b 0%, #f2c977 65%, #5ee68e 100%);
+      transition: width 0.3s var(--ease-expo);
+    }
+
+    /* Filter & Export Controls */
+    .controls-shell { padding: 1rem 1.2rem; display: grid; gap: 0.8rem; }
+    .controls-bezel { margin-bottom: 1.25rem; }
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem 0.55rem;
+    }
+    .filter-row-label {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--stone);
+      min-width: 4.1rem;
+    }
+    .chip-group { display: flex; flex-wrap: wrap; gap: 0.38rem; }
+    .chip {
+      padding: 0.31rem 0.7rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(7, 7, 11, 0.55);
+      color: var(--parchment-dim);
+      font-size: 0.79rem;
+      font-weight: 500;
+      transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+    }
+    .chip:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .chip.is-active {
+      background: var(--gold-soft);
+      border-color: var(--gold-line-strong);
+      color: var(--gold-bright);
+      font-weight: 600;
+    }
+    .controls-foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem 1rem;
+      padding-top: 0.78rem;
+      border-top: 1px solid var(--hairline);
+    }
+    .controls-foot-left { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem 0.9rem; }
+    .controls-foot-right { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.34rem 0.78rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(7, 7, 11, 0.55);
+      color: var(--parchment-dim);
+      font-size: 0.79rem;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-pill input {
+      accent-color: var(--gold);
+      width: 14px;
+      height: 14px;
+      margin: 0;
+      cursor: pointer;
+    }
+    .toggle-pill.is-on {
+      border-color: var(--gold-line-strong);
+      background: var(--gold-soft);
+      color: var(--gold-bright);
+    }
+    .count-note { font-family: var(--font-mono); font-size: 0.74rem; color: var(--stone); }
+
+    /* Act Groups & Checklist Rows */
+    .acts-stack { display: grid; gap: 1.25rem; }
+    .act-section {
+      border-radius: var(--radius-shell);
+      border: 1px solid var(--hairline);
+      background: var(--surface-core);
+      overflow: hidden;
+    }
+    .act-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem 1rem;
+      padding: 0.85rem 1.2rem;
+      background: rgba(255, 248, 232, 0.025);
+      border-bottom: 1px solid var(--hairline);
+    }
+    .act-title-wrap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.55rem 0.75rem; }
+    .act-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.06rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--parchment);
+    }
+    .act-lv {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--stone-dim);
+    }
+    .act-right { display: flex; align-items: center; gap: 0.7rem; }
+    .act-count {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--parchment-dim);
+      padding: 0.2rem 0.58rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(7, 7, 11, 0.55);
+    }
+    .act-count.is-done {
+      border-color: var(--poe-safe-line);
+      background: var(--poe-safe-bg);
+      color: var(--poe-safe);
+    }
+    .act-bulk-btn {
+      padding: 0.22rem 0.62rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline);
+      background: transparent;
+      color: var(--stone);
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .act-bulk-btn:hover { border-color: var(--gold-line-strong); color: var(--gold-bright); }
+
+    .quest-list { list-style: none; margin: 0; padding: 0; }
+    .quest-row {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 0.55rem 0.95rem;
+      align-items: start;
+      padding: 0.92rem 1.2rem;
+      border-bottom: 1px solid var(--hairline);
+      transition: background 0.2s ease, opacity 0.2s ease;
+    }
+    .quest-row:last-child { border-bottom: none; }
+    .quest-row:hover { background: var(--surface-hover); }
+    .quest-row.is-checked {
+      background: rgba(34, 197, 94, 0.035);
+    }
+    .quest-row.is-checked .quest-name {
+      color: var(--stone);
+      text-decoration: line-through;
+      text-decoration-color: rgba(158, 158, 176, 0.5);
+    }
+    .quest-row.is-checked .quest-zone { color: var(--stone-dim); }
+    .quest-row.is-checked .reward-pill { opacity: 0.72; }
+
+    /* Custom accessible checkbox */
+    .check-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      margin-top: 0.14rem;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .check-input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      margin: 0;
+      cursor: pointer;
+    }
+    .check-box {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      border: 1.5px solid var(--gold-line-strong);
+      background: #06070c;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .check-box svg {
+      width: 12px;
+      height: 12px;
+      opacity: 0;
+      transform: scale(0.75);
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    .check-input:checked + .check-box {
+      background: linear-gradient(180deg, #e2ba6e 0%, #bd9143 100%);
+      border-color: #f7d996;
+    }
+    .check-input:checked + .check-box svg {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .check-input:focus-visible + .check-box {
+      outline: 2px solid var(--gold-bright);
+      outline-offset: 2px;
+    }
+
+    .quest-main { min-width: 0; display: grid; gap: 0.24rem; }
+    .quest-title-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.42rem 0.6rem;
+    }
+    .act-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.14rem 0.48rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(7, 7, 11, 0.72);
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--stone);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .act-badge.is-interlude {
+      border-color: var(--poe-desecrated-line);
+      color: var(--poe-desecrated);
+    }
+    .act-badge.is-epilogue {
+      border-color: var(--gold-line);
+      color: var(--gold);
+    }
+    .quest-name {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--parchment);
+      cursor: pointer;
+    }
+    .quest-zone {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem 0.65rem;
+      font-size: 0.81rem;
+      color: var(--stone);
+    }
+    .zone-hint { font-family: var(--font-mono); font-size: 0.75rem; color: var(--parchment-dim); }
+    .zone-note { font-size: 0.74rem; color: var(--stone-dim); }
+
+    .quest-rewards {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 0.35rem;
+      max-width: 24rem;
+    }
+    .reward-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.28rem 0.66rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(7, 7, 11, 0.7);
+      color: var(--parchment);
+      line-height: 1.3;
+    }
+    .reward-pill.is-pts {
+      border-color: var(--gold-line-strong);
+      background: var(--gold-soft);
+      color: var(--gold-bright);
+    }
+    .reward-pill.is-spirit {
+      border-color: var(--poe-desecrated-line);
+      background: var(--poe-desecrated-bg);
+      color: var(--poe-desecrated);
+    }
+    .reward-pill.is-res {
+      border-color: var(--poe-magic-line);
+      background: var(--poe-magic-bg);
+      color: var(--poe-magic);
+    }
+    .reward-pill.is-life {
+      border-color: var(--poe-safe-line);
+      background: var(--poe-safe-bg);
+      color: var(--poe-safe);
+    }
+    .reward-pill.is-choice {
+      border-color: var(--poe-warn-line);
+      background: var(--poe-warn-bg);
+      color: var(--poe-warn);
+    }
+
+    /* Mutually exclusive choice selector */
+    .choice-block {
+      grid-column: 2 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.42rem;
+      margin-top: 0.2rem;
+      padding-top: 0.48rem;
+      border-top: 1px dashed var(--hairline);
+    }
+    .choice-btn {
+      display: inline-flex;
+      align-items: flex-start;
+      gap: 0.42rem;
+      padding: 0.36rem 0.72rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: rgba(7, 7, 11, 0.65);
+      color: var(--parchment-dim);
+      font-size: 0.77rem;
+      line-height: 1.35;
+      text-align: left;
+      transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+    }
+    .choice-btn:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .choice-btn.is-selected {
+      border-color: var(--gold-line-strong);
+      background: var(--gold-soft);
+      color: var(--gold-bright);
+      font-weight: 600;
+    }
+    .choice-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1.5px solid var(--stone);
+      margin-top: 0.18rem;
+      flex-shrink: 0;
+    }
+    .choice-btn.is-selected .choice-dot {
+      border-color: var(--gold-bright);
+      background: var(--gold-bright);
+    }
+
+    /* Empty state */
+    .empty-state {
+      padding: 2.2rem 1.5rem;
+      text-align: center;
+      border-radius: var(--radius-shell);
+      border: 1px dashed var(--hairline-strong);
+      background: var(--surface-core);
+      color: var(--stone);
+      display: grid;
+      gap: 0.6rem;
+      justify-items: center;
+    }
+    .empty-state strong { color: var(--parchment); font-family: var(--font-display); font-size: 1.08rem; }
+
+    /* Source & FAQ */
+    .source-note {
+      margin-top: 1.35rem;
+      padding: 0.9rem 1.15rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline);
+      background: rgba(7, 7, 11, 0.5);
+      font-size: 0.8rem;
+      color: var(--stone);
+      line-height: 1.55;
+    }
+    .source-note strong { color: var(--parchment-dim); }
+    .faq-section { margin-top: 2rem; }
+    .faq-section h2 {
+      font-family: var(--font-display);
+      font-size: 1.25rem;
+      margin: 0 0 0.85rem;
+      color: var(--parchment);
+    }
+    .faq-grid { display: grid; gap: 0.6rem; }
+    .faq-item {
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline);
+      background: var(--surface-core);
+      padding: 0.85rem 1.1rem;
+    }
+    .faq-item summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.92rem;
+      color: var(--parchment);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::after {
+      content: "+";
+      font-family: var(--font-mono);
+      color: var(--gold);
+      font-size: 1rem;
+      line-height: 1;
+    }
+    .faq-item[open] summary::after { content: "−"; }
+    .faq-item p {
+      margin: 0.6rem 0 0;
+      font-size: 0.86rem;
+      color: var(--parchment-dim);
+      line-height: 1.58;
+    }
+
+    /* CTA strip */
+    .cta-strip { margin-top: 1.85rem; }
+    .cta-inner { padding: 1.2rem 1.4rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; }
+    .cta-inner h3 { margin: 0; font-family: var(--font-display); font-size: 1.1rem; color: var(--parchment); }
+    .cta-cmd { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.42rem 0.5rem 0.42rem 0.9rem; border-radius: 999px; background: #06070c; border: 1px solid var(--gold-line); font-family: var(--font-mono); font-size: 0.8rem; color: var(--parchment); }
+    .cta-cmd button { padding: 0.28rem 0.72rem; border-radius: 999px; border: 1px solid var(--gold-line-strong); background: var(--gold-soft); color: var(--gold-bright); font-size: 0.74rem; font-weight: 600; }
+    .small-btn { padding: 0.46rem 0.92rem; border-radius: 999px; border: 1px solid var(--gold-line); background: rgba(255, 248, 232, 0.04); color: var(--parchment); font-size: 0.82rem; font-weight: 600; text-decoration: none; }
+    .small-btn:hover { border-color: var(--gold-line-strong); background: var(--gold-soft); color: var(--gold-bright); }
+
+    @media (max-width: 900px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .quest-row { grid-template-columns: auto minmax(0, 1fr); }
+      .quest-rewards { grid-column: 2 / -1; justify-content: flex-start; max-width: none; }
+    }
+    @media (max-width: 640px) {
+      .tool-page { padding-block: 5.5rem 3.25rem; }
+      .kpi-grid { grid-template-columns: 1fr; }
+      .filter-row-label { min-width: 100%; }
+      .cta-cmd { max-width: 100%; overflow-x: auto; }
+      .cta-cmd code { white-space: nowrap; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to campaign checklist</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/regex/" role="menuitem">
+              <strong>PoE 2 Regex Studio</strong>
+              <span>poe2.re parity+ Waystone/Vendor/Tablet/Relic</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Paste Ctrl+C items for dilution &amp; EV checks</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit Knapsack &amp; Runes</strong>
+              <span>0/1 Spirit solver &amp; resist/attribute gap fixer</span>
+            </a>
+            <a href="/anoint/" role="menuitem">
+              <strong>Anoint Recipe Finder</strong>
+              <span>959 Liquid Emotion recipes &amp; live cost ranker</span>
+            </a>
+            <a href="/spectres/" role="menuitem">
+              <strong>Bind Spectre Database</strong>
+              <span>642 Spectres &amp; Spirit pool count calculator</span>
+            </a>
+            <a href="/armour/" role="menuitem">
+              <strong>Armour DR Calculator</strong>
+              <span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>1.0 Loot Filter Healer</strong>
+              <span>Fix legacy EA/PoE 1 filter breaks in-browser</span>
+            </a>
+            <a href="/checklist/" role="menuitem" class="active" aria-current="page">
+              <strong>Campaign Checklist</strong>
+              <span>Passive points, Spirit, resists &amp; permanent buffs</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>113/113 Universal · 65/65 Player · 20/20 H2H</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">
+            Discord
+          </a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </div>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">
+          Discord
+        </a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">
+          Menu
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="tool-page">
+    <div class="wrap">
+      <div class="tool-head">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0.1 · Campaign Permanent Bonuses</p>
+        <h1>Campaign <span class="accent-gold">Checklist</span></h1>
+        <p class="tool-sub">Track every permanent-bonus quest from Path of Exile 2 <code>1.0</code>—Weapon Set Passive Skill Points, Spirit, Elemental Resistances, maximum Life, attributes, and choose-one buffs. Zero login required; progress saves locally in your browser.</p>
+      </div>
+
+      <div class="import-banner" id="import-banner" role="status" aria-live="polite">
+        <span id="import-banner-text">Shared checklist snapshot detected in URL.</span>
+        <div class="import-actions">
+          <button type="button" class="btn-primary" id="btn-import-snapshot">Import as New Character</button>
+          <button type="button" class="btn-ghost" id="btn-dismiss-snapshot">Dismiss</button>
+        </div>
+      </div>
+
+      <!-- Multi-character Profile Switcher -->
+      <section class="bezel" aria-label="Character profiles">
+        <div class="bezel-core profile-shell">
+          <div class="profile-bar">
+            <div class="profile-left">
+              <span class="profile-label">Character</span>
+              <div class="profile-tabs" id="profile-tabs" role="tablist" aria-label="Saved characters"></div>
+            </div>
+            <div class="profile-actions">
+              <button type="button" class="btn-ghost" id="btn-new-char">+ New Character</button>
+              <button type="button" class="btn-ghost" id="btn-rename-char">Rename</button>
+              <button type="button" class="btn-ghost is-danger" id="btn-reset-char">Reset Character</button>
+              <button type="button" class="btn-ghost is-danger" id="btn-delete-char" hidden>Delete</button>
+            </div>
+          </div>
+          <div class="inline-editor" id="profile-editor">
+            <label class="sr-only" for="profile-name-input">Character name</label>
+            <input id="profile-name-input" class="inline-input" type="text" maxlength="32" placeholder="Character name (e.g. Deadeye League Start)">
+            <button type="button" class="btn-primary" id="btn-editor-save">Save</button>
+            <button type="button" class="btn-ghost" id="btn-editor-cancel">Cancel</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Summary KPI Strip -->
+      <section class="bezel summary-bezel" aria-label="Permanent bonus summary">
+        <div class="bezel-core summary-core">
+          <div class="kpi-grid">
+            <div class="kpi-card kpi-pts" id="kpi-pts-card">
+              <span class="kpi-label">Passive Skill Points</span>
+              <span class="kpi-value"><span id="kpi-pts-now">0</span> <span class="kpi-denom">/ <span id="kpi-pts-max">18</span></span></span>
+              <span class="kpi-sub" id="kpi-pts-sub">0 / 9 quests · PoB2 hdr lists 24 total</span>
+            </div>
+            <div class="kpi-card kpi-spirit" id="kpi-spirit-card">
+              <span class="kpi-label">Permanent Spirit</span>
+              <span class="kpi-value"><span id="kpi-spirit-now">0</span> <span class="kpi-denom">/ <span id="kpi-spirit-max">100</span></span></span>
+              <span class="kpi-sub" id="kpi-spirit-sub">Act 1 (+30) · Act 3 (+30) · Interlude (+40)</span>
+            </div>
+            <div class="kpi-card kpi-res" id="kpi-res-card">
+              <span class="kpi-label">Permanent Resistances</span>
+              <span class="kpi-value" id="kpi-res-now">+0% F · +0% C · +0% L</span>
+              <span class="kpi-sub" id="kpi-res-sub">Base max: +10% each (+30% total) + Act 4 choices</span>
+            </div>
+            <div class="kpi-card kpi-life" id="kpi-life-card">
+              <span class="kpi-label">Life, Mana &amp; Stats</span>
+              <span class="kpi-value" id="kpi-life-now">+0 / 20 Life</span>
+              <span class="kpi-sub" id="kpi-life-sub">0% / 5% Mana · 0 / 7 choices picked</span>
+            </div>
+          </div>
+
+          <div class="progress-wrap">
+            <div class="progress-meta">
+              <span id="progress-label">Main — 0 / 24 permanent-bonus quests completed</span>
+              <span id="progress-pct">0%</span>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Filters & Actions -->
+      <section class="bezel controls-bezel" aria-label="Filter and export checklist">
+        <div class="bezel-core controls-shell">
+          <div class="filter-row">
+            <span class="filter-row-label">Act</span>
+            <div class="chip-group" id="act-filters" role="group" aria-label="Filter by Act">
+              <button type="button" class="chip is-active" data-act="ALL">All</button>
+              <button type="button" class="chip" data-act="1">Act 1</button>
+              <button type="button" class="chip" data-act="2">Act 2</button>
+              <button type="button" class="chip" data-act="3">Act 3</button>
+              <button type="button" class="chip" data-act="4">Act 4</button>
+              <button type="button" class="chip" data-act="5+">Interlude / Endgame</button>
+            </div>
+          </div>
+
+          <div class="filter-row">
+            <span class="filter-row-label">Reward</span>
+            <div class="chip-group" id="type-filters" role="group" aria-label="Filter by reward type">
+              <button type="button" class="chip is-active" data-type="ALL">All</button>
+              <button type="button" class="chip" data-type="points">Passive Points</button>
+              <button type="button" class="chip" data-type="spirit">Spirit</button>
+              <button type="button" class="chip" data-type="res">Resistances</button>
+              <button type="button" class="chip" data-type="stats">Life / Stats</button>
+            </div>
+          </div>
+
+          <div class="controls-foot">
+            <div class="controls-foot-left">
+              <label class="toggle-pill" id="hide-completed-pill">
+                <input type="checkbox" id="hide-completed">
+                <span>Hide Completed</span>
+              </label>
+              <span class="count-note" id="visible-count">Showing 24 of 24 quests</span>
+            </div>
+            <div class="controls-foot-right">
+              <button type="button" class="btn-primary" id="btn-copy-md">Copy Missing Bonuses (Markdown)</button>
+              <button type="button" class="btn-ghost" id="btn-copy-link">Copy Share Link</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Checklist Groups -->
+      <div class="acts-stack" id="checklist-root" aria-live="polite"></div>
+
+      <p class="source-note">
+        <strong>Data source:</strong> Built directly from <code>data/quests-1.0.json</code> (extracted from <strong>Path of Building Community PoE2 0.26.0</strong> <code>Data/QuestRewards.lua</code>, fetched <code>2026-12-16</code>). All <strong>24</strong> permanent-bonus quests are listed here, including <strong>9</strong> Weapon Set Passive Skill Point quests (<strong>18</strong> pts sum; the upstream PoB2 pack header lists <code>weaponSetPoints: 24</code>). Mutually exclusive rewards let you record your pick directly—and <code>Act 5 (PoB2 legacy key)</code> corresponds to Interlude 3 (<code>Kriar Village · Lythara</code>).
+      </p>
+
+      <section class="faq-section" aria-label="Frequently asked questions">
+        <h2>Campaign Bonus Quick Answers</h2>
+        <div class="faq-grid">
+          <details class="faq-item">
+            <summary>How much permanent Spirit do you get from the PoE 2 1.0 campaign?</summary>
+            <p>You gain <strong>+100 permanent Spirit</strong> from three bosses: <strong>King In The Mists</strong> in Freythorn (Act 1, +30 Spirit), <strong>Ignagduk</strong> in Azak Bog (Act 3, +30 Spirit), and <strong>Lythara</strong> in Kriar Village (Interlude 3 / PoB2 Act 5 legacy key, +40 Spirit).</p>
+          </details>
+          <details class="faq-item">
+            <summary>How many permanent Elemental Resistances come from campaign quests?</summary>
+            <p>Three fixed quests grant <strong>+10% each</strong> (+30% total): Cold from <strong>Beira</strong> (Clearfell, Act 1), Lightning from <strong>Sisters of Garukhan Shrine</strong> (Spires of Deshar, Act 2), and Fire from <strong>Blackjaw</strong> (Jiquani's Machinarium, Act 3). In Act 4 <strong>Halls Of The Dead</strong>, Tawhoa's, Tasalio's, and Ngamahu's Tests also let you choose <strong>+5%</strong> to Lightning, Cold, or Fire Resistance instead of +5 to an attribute.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Why does the Passive Points counter show / 18 when the PoB2 header says 24?</summary>
+            <p><code>data/quests-1.0.json</code> lists 9 quests with explicit <code>questPoints: 2</code> rewards (18 Weapon Set Passive Skill Points total: 2 each in Acts 1–4 plus Kingsmarch Siege Of Oriath). Its upstream PoB2 pack summary header records <code>weaponSetPoints: 24</code>. This checklist sums the 9 tracked entries directly so every point maps to a specific boss or quest.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Does my progress persist across refreshes and multiple characters?</summary>
+            <p>Yes. Progress is saved automatically in your browser's <code>localStorage</code> with separate profiles (create as many as you need, rename them, or reset individually). Use <strong>Copy Share Link</strong> to move a snapshot between devices without overwriting existing profiles—opening a shared URL shows an import prompt first.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="bezel cta-strip" aria-label="Install exile-mcp">
+        <div class="bezel-core cta-inner">
+          <div>
+            <h3>Audit unticked quest rewards inside PoB2 builds</h3>
+            <p class="tool-sub" style="font-size:0.89rem;margin-top:0.28rem;"><code>exile-mcp</code> automatically flags missing campaign Spirit and Elemental Resistances when auditing your Path of Building 2 link.</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.7rem;">
+            <span class="cta-cmd"><code>npx -y exile-mcp@latest init</code><button type="button" id="btn-copy-install">Copy</button></span>
+            <a class="small-btn" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Join Discord</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="../spirit/">Spirit Solver</a>
+        <a href="../regex/">Regex Studio</a>
+        <a href="../checklist/">Checklist</a>
+        <a href="../check/">Item Checker</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      // Mobile nav drawer (matches exilemcp.com canonical NavDock)
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => {
+          nav.classList.remove('open');
+          toggle.setAttribute('aria-expanded', 'false');
+        };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) {
+            closeNav();
+          }
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) {
+            closeNav();
+            toggle.focus();
+          }
+        });
+      }
+
+      // Authoritative PoE 2 1.0 campaign quests from data/quests-1.0.json (PoB2 0.26.0, 2026-12-16)
+      const QUESTS = [
+        {
+          id: 'a1-clearfell-beira', act: 1, actLabel: 'Act 1', badge: 'ACT 1',
+          area: 'Clearfell', info: 'Beira', areaLevel: 2,
+          stat: '+10% to Cold Resistance', types: ['res'], coldRes: 10
+        },
+        {
+          id: 'a1-hunting-grounds-crowbell', act: 1, actLabel: 'Act 1', badge: 'ACT 1',
+          area: 'Hunting Grounds', info: 'Crowbell', areaLevel: 10,
+          stat: '+2 Weapon Set Passive Skill Points', questPoints: 2, types: ['points']
+        },
+        {
+          id: 'a1-freythorn-king-in-the-mists', act: 1, actLabel: 'Act 1', badge: 'ACT 1',
+          area: 'Freythorn', info: 'King In The Mists', areaLevel: 11,
+          stat: '+30 to Spirit', spirit: 30, types: ['spirit']
+        },
+        {
+          id: 'a1-ogham-farmlands-unas-lute', act: 1, actLabel: 'Act 1', badge: 'ACT 1',
+          area: 'Ogham Farmlands', info: "Una's Lute", areaLevel: 12,
+          stat: '+2 Weapon Set Passive Skill Points', questPoints: 2, types: ['points']
+        },
+        {
+          id: 'a1-ogham-manor-candlemass', act: 1, actLabel: 'Act 1', badge: 'ACT 1',
+          area: 'Ogham Manor', info: 'Candlemass', areaLevel: 15,
+          stat: '+20 to maximum Life', life: 20, types: ['stats']
+        },
+        {
+          id: 'a2-keth-kabala', act: 2, actLabel: 'Act 2', badge: 'ACT 2',
+          area: 'Keth', info: 'Kabala', areaLevel: 25,
+          stat: '+2 Weapon Set Passive Skill Points', questPoints: 2, types: ['points']
+        },
+        {
+          id: 'a2-valley-of-the-titans-medallion', act: 2, actLabel: 'Act 2', badge: 'ACT 2',
+          area: 'Valley of the Titans', info: 'Medallion', areaLevel: 26,
+          types: ['stats'],
+          options: [
+            { label: '30% increased Charm Charges Gained · +1 Charm Slot' },
+            { label: '30% increased Charm Effect Duration · +1 Charm Slot' }
+          ]
+        },
+        {
+          id: 'a2-deshar-final-letter', act: 2, actLabel: 'Act 2', badge: 'ACT 2',
+          area: 'Deshar', info: 'The Final Letter', areaLevel: 28,
+          stat: '+2 Weapon Set Passive Skill Points', questPoints: 2, types: ['points']
+        },
+        {
+          id: 'a2-spires-of-deshar-garukhan', act: 2, actLabel: 'Act 2', badge: 'ACT 2',
+          area: 'Spires of Deshar', info: 'Sisters of Garukhan Shrine', areaLevel: 30,
+          stat: '+10% to Lightning Resistance', lightRes: 10, types: ['res']
+        },
+        {
+          id: 'a3-jungle-ruins-mighty-silverfist', act: 3, actLabel: 'Act 3', badge: 'ACT 3',
+          area: 'Jungle Ruins', info: 'Mighty Silverfist', areaLevel: 34,
+          stat: '+2 Weapon Set Passive Skill Points', questPoints: 2, types: ['points']
+        },
+        {
+          id: 'a3-azak-bog-ignagduk', act: 3, actLabel: 'Act 3', badge: 'ACT 3',
+          area: 'Azak Bog', info: 'Ignagduk', areaLevel: 36,
+          stat: '+30 to Spirit', spirit: 30, types: ['spirit']
+        },
+        {
+          id: 'a3-venom-crypts-venom-draught', act: 3, actLabel: 'Act 3', badge: 'ACT 3',
+          area: 'Venom Crypts', info: 'Venom Draught', areaLevel: 35,
+          types: ['stats'],
+          options: [
+            { label: '25% increased Stun Threshold' },
+            { label: '30% increased Elemental Ailment Threshold' },
+            { label: '25% increased Mana Regeneration Rate' }
+          ]
+        },
+        {
+          id: 'a3-jiquanis-machinarium-blackjaw', act: 3, actLabel: 'Act 3', badge: 'ACT 3',
+          area: "Jiquani's Machinarium", info: 'Blackjaw', areaLevel: 37,
+          stat: '+10% to Fire Resistance', fireRes: 10, types: ['res']
+        },
+        {
+          id: 'a3-aggorat-blood-sacrifice', act: 3, actLabel: 'Act 3', badge: 'ACT 3',
+          area: 'Aggorat', info: 'Blood Sacrifice', areaLevel: 44,
+          stat: '+2 Weapon Set Passive Skill Points', questPoints: 2, types: ['points']
+        },
+        {
+          id: 'a4-isle-of-kin-blind-beast', act: 4, actLabel: 'Act 4', badge: 'ACT 4',
+          area: 'Isle Of Kin', info: 'Blind Beast', areaLevel: 51,
+          stat: '+2 Weapon Set Passive Skill Points', questPoints: 2, types: ['points']
+        },
+        {
+          id: 'a4-eye-of-hinekora-silent-hall', act: 4, actLabel: 'Act 4', badge: 'ACT 4',
+          area: 'Eye of Hinekora', info: 'Silent Hall', areaLevel: 51,
+          stat: '5% increased Maximum Mana', manaPct: 5, types: ['stats']
+        },
+        {
+          id: 'a4-eye-of-hinekora-tribal-medicine', act: 4, actLabel: 'Act 4', badge: 'ACT 4',
+          area: 'Eye of Hinekora', info: 'Tribal Medicine', areaLevel: 51,
+          types: ['stats'],
+          options: [
+            { label: '30% increased Global Armour, Evasion and Energy Shield' },
+            { label: '+15% Armour to Ele Damage · 12% Evasion as Deflection · 12% faster ES Recharge' }
+          ]
+        },
+        {
+          id: 'a4-halls-of-the-dead-tawhoa', act: 4, actLabel: 'Act 4', badge: 'ACT 4',
+          area: 'Halls Of The Dead', info: "Tawhoa's Test", areaLevel: 52,
+          types: ['stats', 'res'],
+          options: [
+            { label: '+5 to Dexterity', attr: 'Dex', attrVal: 5 },
+            { label: '+5% to Lightning Resistance', lightRes: 5 }
+          ]
+        },
+        {
+          id: 'a4-halls-of-the-dead-tasalio', act: 4, actLabel: 'Act 4', badge: 'ACT 4',
+          area: 'Halls Of The Dead', info: "Tasalio's Test", areaLevel: 52,
+          types: ['stats', 'res'],
+          options: [
+            { label: '+5 to Intelligence', attr: 'Int', attrVal: 5 },
+            { label: '+5% to Cold Resistance', coldRes: 5 }
+          ]
+        },
+        {
+          id: 'a4-halls-of-the-dead-ngamahu', act: 4, actLabel: 'Act 4', badge: 'ACT 4',
+          area: 'Halls Of The Dead', info: "Ngamahu's Test", areaLevel: 52,
+          types: ['stats', 'res'],
+          options: [
+            { label: '+5 to Strength', attr: 'Str', attrVal: 5 },
+            { label: '+5% to Fire Resistance', fireRes: 5 }
+          ]
+        },
+        {
+          id: 'a4-trial-of-the-ancestors-hinekora', act: 4, actLabel: 'Act 4', badge: 'ACT 4',
+          area: 'Trial Of The Ancestors', info: 'Hinekora', areaLevel: 51,
+          stat: '+2 Weapon Set Passive Skill Points', questPoints: 2, types: ['points']
+        },
+        {
+          id: 'a4-abandoned-prison-goddess', act: 4, actLabel: 'Act 4', badge: 'ACT 4',
+          area: 'Abandoned Prison', info: 'Goddess of Justice', areaLevel: 51,
+          types: ['stats'],
+          options: [
+            { label: '30% increased Life Recovery from Flasks' },
+            { label: '30% increased Mana Recovery from Flasks' }
+          ]
+        },
+        {
+          id: 'a5-kriar-village-lythara', act: 5, actLabel: 'Interlude / Endgame', badge: 'INTERLUDE',
+          badgeClass: 'is-interlude', area: 'Kriar Village', info: 'Lythara', areaLevel: 61,
+          note: 'Interlude 3 · PoB2 Act 5 legacy key',
+          stat: '+40 to Spirit', spirit: 40, types: ['spirit']
+        },
+        {
+          id: 'a6-kingsmarch-siege-of-oriath', act: 6, actLabel: 'Interlude / Endgame', badge: 'EPILOGUE',
+          badgeClass: 'is-epilogue', area: 'Kingsmarch', info: 'Siege Of Oriath', areaLevel: 62,
+          note: 'Epilogue',
+          stat: '+2 Weapon Set Passive Skill Points', questPoints: 2, types: ['points']
+        }
+      ];
+
+      const ACT_GROUPS = [
+        { key: '1', title: 'Act 1', lvRange: 'lv 2–15', match: (q) => q.act === 1 },
+        { key: '2', title: 'Act 2', lvRange: 'lv 25–30', match: (q) => q.act === 2 },
+        { key: '3', title: 'Act 3', lvRange: 'lv 34–44', match: (q) => q.act === 3 },
+        { key: '4', title: 'Act 4', lvRange: 'lv 51–52', match: (q) => q.act === 4 },
+        { key: '5+', title: 'Interlude / Endgame', lvRange: 'lv 61–62', match: (q) => q.act >= 5 }
+      ];
+
+      const MAX_PTS = QUESTS.reduce((sum, q) => sum + (q.questPoints || 0), 0);
+      const MAX_PTS_QUESTS = QUESTS.filter((q) => q.questPoints).length;
+      const MAX_SPIRIT = QUESTS.reduce((sum, q) => sum + (q.spirit || 0), 0);
+      const MAX_LIFE = QUESTS.reduce((sum, q) => sum + (q.life || 0), 0);
+      const MAX_MANA_PCT = QUESTS.reduce((sum, q) => sum + (q.manaPct || 0), 0);
+      const CHOICE_QUESTS = QUESTS.filter((q) => q.options && q.options.length > 0);
+      const STORAGE_KEY = 'exile-mcp-campaign-checklist-v1';
+      const SHARE_URL_BASE = 'https://exilemcp.com/checklist/';
+
+      let state = loadState();
+      let filters = { act: 'ALL', type: 'ALL', hideCompleted: false };
+      let editorMode = null; // 'new' | 'rename' | null
+      let resetArmed = false;
+      let resetTimer = null;
+      let pendingSnapshot = null;
+
+      // Elements
+      const elProfileTabs = document.getElementById('profile-tabs');
+      const elProfileEditor = document.getElementById('profile-editor');
+      const elProfileInput = document.getElementById('profile-name-input');
+      const elBtnNew = document.getElementById('btn-new-char');
+      const elBtnRename = document.getElementById('btn-rename-char');
+      const elBtnReset = document.getElementById('btn-reset-char');
+      const elBtnDelete = document.getElementById('btn-delete-char');
+      const elBtnEditorSave = document.getElementById('btn-editor-save');
+      const elBtnEditorCancel = document.getElementById('btn-editor-cancel');
+
+      const elKpiPtsCard = document.getElementById('kpi-pts-card');
+      const elKpiPtsNow = document.getElementById('kpi-pts-now');
+      const elKpiPtsMax = document.getElementById('kpi-pts-max');
+      const elKpiPtsSub = document.getElementById('kpi-pts-sub');
+      const elKpiSpiritCard = document.getElementById('kpi-spirit-card');
+      const elKpiSpiritNow = document.getElementById('kpi-spirit-now');
+      const elKpiSpiritMax = document.getElementById('kpi-spirit-max');
+      const elKpiResCard = document.getElementById('kpi-res-card');
+      const elKpiResNow = document.getElementById('kpi-res-now');
+      const elKpiResSub = document.getElementById('kpi-res-sub');
+      const elKpiLifeCard = document.getElementById('kpi-life-card');
+      const elKpiLifeNow = document.getElementById('kpi-life-now');
+      const elKpiLifeSub = document.getElementById('kpi-life-sub');
+      const elProgressLabel = document.getElementById('progress-label');
+      const elProgressPct = document.getElementById('progress-pct');
+      const elProgressBar = document.getElementById('progress-bar');
+      const elProgressFill = document.getElementById('progress-fill');
+
+      const elActFilters = document.getElementById('act-filters');
+      const elTypeFilters = document.getElementById('type-filters');
+      const elHideCompleted = document.getElementById('hide-completed');
+      const elHideCompletedPill = document.getElementById('hide-completed-pill');
+      const elVisibleCount = document.getElementById('visible-count');
+      const elBtnCopyMd = document.getElementById('btn-copy-md');
+      const elBtnCopyLink = document.getElementById('btn-copy-link');
+      const elChecklistRoot = document.getElementById('checklist-root');
+
+      const elImportBanner = document.getElementById('import-banner');
+      const elImportText = document.getElementById('import-banner-text');
+      const elBtnImport = document.getElementById('btn-import-snapshot');
+      const elBtnDismiss = document.getElementById('btn-dismiss-snapshot');
+
+      function defaultState() {
+        return {
+          activeId: 'main',
+          characters: [
+            { id: 'main', name: 'Main', done: {}, choices: {} },
+            { id: 'alt-1', name: 'Alt 1', done: {}, choices: {} }
+          ]
+        };
+      }
+
+      function sanitizeCharacter(raw, fallbackIdx) {
+        const id = typeof raw?.id === 'string' && raw.id.trim() ? raw.id.trim() : `char-${Date.now()}-${fallbackIdx}`;
+        const name = typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 32) : `Character ${fallbackIdx + 1}`;
+        const done = {};
+        const choices = {};
+        if (raw?.done && typeof raw.done === 'object') {
+          for (const q of QUESTS) {
+            if (raw.done[q.id]) done[q.id] = true;
+          }
+        }
+        if (raw?.choices && typeof raw.choices === 'object') {
+          for (const q of CHOICE_QUESTS) {
+            const idx = raw.choices[q.id];
+            if (Number.isInteger(idx) && idx >= 0 && idx < q.options.length) {
+              choices[q.id] = idx;
+            }
+          }
+        }
+        return { id, name, done, choices };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return defaultState();
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.characters) || parsed.characters.length === 0) {
+            return defaultState();
+          }
+          const characters = parsed.characters.map(sanitizeCharacter);
+          const activeId = characters.some((c) => c.id === parsed.activeId) ? parsed.activeId : characters[0].id;
+          return { activeId, characters };
+        } catch {
+          return defaultState();
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch {
+          // Ignore storage quota or private-mode errors
+        }
+      }
+
+      function getActiveChar() {
+        return state.characters.find((c) => c.id === state.activeId) || state.characters[0];
+      }
+
+      function makeCharId(name) {
+        const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'char';
+        let id = base;
+        let i = 2;
+        while (state.characters.some((c) => c.id === id)) {
+          id = `${base}-${i++}`;
+        }
+        return id;
+      }
+
+      function computeTotals(char) {
+        let doneCount = 0;
+        let pts = 0;
+        let ptsQuests = 0;
+        let spirit = 0;
+        let fireRes = 0;
+        let coldRes = 0;
+        let lightRes = 0;
+        let life = 0;
+        let manaPct = 0;
+        let attrs = { Str: 0, Dex: 0, Int: 0 };
+        let choicesPicked = 0;
+
+        for (const q of QUESTS) {
+          const isDone = Boolean(char.done[q.id]);
+          const choiceIdx = char.choices[q.id];
+          const hasChoice = q.options && Number.isInteger(choiceIdx) && choiceIdx >= 0 && choiceIdx < q.options.length;
+          if (hasChoice) choicesPicked++;
+
+          if (!isDone) continue;
+          doneCount++;
+          if (q.questPoints) { pts += q.questPoints; ptsQuests++; }
+          if (q.spirit) spirit += q.spirit;
+          if (q.fireRes) fireRes += q.fireRes;
+          if (q.coldRes) coldRes += q.coldRes;
+          if (q.lightRes) lightRes += q.lightRes;
+          if (q.life) life += q.life;
+          if (q.manaPct) manaPct += q.manaPct;
+
+          if (hasChoice) {
+            const opt = q.options[choiceIdx];
+            if (opt.fireRes) fireRes += opt.fireRes;
+            if (opt.coldRes) coldRes += opt.coldRes;
+            if (opt.lightRes) lightRes += opt.lightRes;
+            if (opt.attr) attrs[opt.attr] += opt.attrVal || 0;
+          }
+        }
+
+        return { doneCount, pts, ptsQuests, spirit, fireRes, coldRes, lightRes, life, manaPct, attrs, choicesPicked };
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function formatChoiceShort(q, choiceIdx) {
+        if (!q.options || !Number.isInteger(choiceIdx) || !q.options[choiceIdx]) return null;
+        return q.options[choiceIdx].label;
+      }
+
+      function renderRewardPills(q, char) {
+        const pills = [];
+        if (q.questPoints) {
+          pills.push(`<span class="reward-pill is-pts">+${q.questPoints} Passive Pts</span>`);
+        } else if (q.spirit) {
+          pills.push(`<span class="reward-pill is-spirit">+${q.spirit} Spirit</span>`);
+        } else if (q.fireRes) {
+          pills.push(`<span class="reward-pill is-res">+${q.fireRes}% Fire Res</span>`);
+        } else if (q.coldRes) {
+          pills.push(`<span class="reward-pill is-res">+${q.coldRes}% Cold Res</span>`);
+        } else if (q.lightRes) {
+          pills.push(`<span class="reward-pill is-res">+${q.lightRes}% Lightning Res</span>`);
+        } else if (q.life) {
+          pills.push(`<span class="reward-pill is-life">+${q.life} max Life</span>`);
+        } else if (q.manaPct) {
+          pills.push(`<span class="reward-pill is-life">+${q.manaPct}% max Mana</span>`);
+        } else if (q.options) {
+          const idx = char.choices[q.id];
+          const picked = formatChoiceShort(q, idx);
+          if (picked) {
+            pills.push(`<span class="reward-pill is-choice">Picked</span>`);
+          } else {
+            pills.push(`<span class="reward-pill is-choice">Choose 1 of ${q.options.length}</span>`);
+          }
+        }
+        return pills.join('');
+      }
+
+      function renderProfiles() {
+        elProfileTabs.innerHTML = state.characters.map((c) => {
+          const t = computeTotals(c);
+          const pct = Math.round((t.doneCount / QUESTS.length) * 100);
+          const active = c.id === state.activeId;
+          return `<button type="button" class="profile-tab${active ? ' is-active' : ''}" role="tab" aria-selected="${active}" data-char-id="${escapeHtml(c.id)}">${escapeHtml(c.name)} <span class="tab-pct">${t.doneCount}/${QUESTS.length} · ${pct}%</span></button>`;
+        }).join('');
+        elBtnDelete.hidden = state.characters.length <= 1;
+      }
+
+      function renderSummary(char) {
+        const t = computeTotals(char);
+        const pct = Math.round((t.doneCount / QUESTS.length) * 100);
+
+        elKpiPtsNow.textContent = String(t.pts);
+        elKpiPtsMax.textContent = String(MAX_PTS);
+        elKpiPtsSub.textContent = `${t.ptsQuests} / ${MAX_PTS_QUESTS} quests · PoB2 hdr lists 24 total`;
+        elKpiPtsCard.classList.toggle('is-complete', t.pts >= MAX_PTS);
+
+        elKpiSpiritNow.textContent = String(t.spirit);
+        elKpiSpiritMax.textContent = String(MAX_SPIRIT);
+        elKpiSpiritCard.classList.toggle('is-complete', t.spirit >= MAX_SPIRIT);
+
+        elKpiResNow.textContent = `+${t.fireRes}% F · +${t.coldRes}% C · +${t.lightRes}% L`;
+        const resTotal = t.fireRes + t.coldRes + t.lightRes;
+        elKpiResSub.textContent = `+${resTotal}% total res (base max +30% + Act 4 choices)`;
+        elKpiResCard.classList.toggle('is-complete', t.fireRes >= 10 && t.coldRes >= 10 && t.lightRes >= 10);
+
+        elKpiLifeNow.textContent = `+${t.life} / ${MAX_LIFE} Life`;
+        const attrParts = [];
+        if (t.attrs.Str) attrParts.push(`+${t.attrs.Str} Str`);
+        if (t.attrs.Dex) attrParts.push(`+${t.attrs.Dex} Dex`);
+        if (t.attrs.Int) attrParts.push(`+${t.attrs.Int} Int`);
+        const attrStr = attrParts.length ? ` · ${attrParts.join(' ')}` : '';
+        elKpiLifeSub.textContent = `+${t.manaPct}% / ${MAX_MANA_PCT}% Mana${attrStr} · ${t.choicesPicked}/${CHOICE_QUESTS.length} choices`;
+        elKpiLifeCard.classList.toggle('is-complete', t.life >= MAX_LIFE && t.manaPct >= MAX_MANA_PCT);
+
+        elProgressLabel.textContent = `${char.name} — ${t.doneCount} / ${QUESTS.length} permanent-bonus quests completed`;
+        elProgressPct.textContent = `${pct}%`;
+        elProgressBar.setAttribute('aria-valuenow', String(pct));
+        elProgressFill.style.width = `${pct}%`;
+      }
+
+      function matchesFilters(q, char) {
+        if (filters.act === '5+') {
+          if (q.act < 5) return false;
+        } else if (filters.act !== 'ALL') {
+          if (String(q.act) !== filters.act) return false;
+        }
+        if (filters.type !== 'ALL' && !q.types.includes(filters.type)) return false;
+        if (filters.hideCompleted && char.done[q.id]) return false;
+        return true;
+      }
+
+      function renderChecklist(char) {
+        const filtered = QUESTS.filter((q) => matchesFilters(q, char));
+        elVisibleCount.textContent = `Showing ${filtered.length} of ${QUESTS.length} quests`;
+        elHideCompletedPill.classList.toggle('is-on', filters.hideCompleted);
+
+        if (filtered.length === 0) {
+          const msg = filters.hideCompleted
+            ? 'Every quest matching these filters is already checked off.'
+            : 'No quests match the current filter combination.';
+          elChecklistRoot.innerHTML = `
+            <div class="empty-state">
+              <strong>All clear here</strong>
+              <span>${msg}</span>
+              <button type="button" class="btn-ghost" id="btn-clear-filters">Reset Filters</button>
+            </div>`;
+          const clearBtn = document.getElementById('btn-clear-filters');
+          if (clearBtn) {
+            clearBtn.addEventListener('click', () => {
+              filters = { act: 'ALL', type: 'ALL', hideCompleted: false };
+              elHideCompleted.checked = false;
+              syncFilterChips();
+              renderAll();
+            });
+          }
+          return;
+        }
+
+        const html = ACT_GROUPS.map((group) => {
+          const groupVisible = filtered.filter(group.match);
+          if (groupVisible.length === 0) return '';
+          const groupAll = QUESTS.filter(group.match);
+          const groupDone = groupAll.filter((q) => char.done[q.id]).length;
+          const allDone = groupDone === groupAll.length;
+          const rows = groupVisible.map((q) => {
+            const checked = Boolean(char.done[q.id]);
+            const inputId = `chk-${q.id}`;
+            const badgeCls = q.badgeClass ? ` ${q.badgeClass}` : '';
+            const noteHtml = q.note ? `<span class="zone-note">(${escapeHtml(q.note)})</span>` : '';
+            const choicesHtml = q.options ? `
+              <div class="choice-block" role="radiogroup" aria-label="Choose permanent reward for ${escapeHtml(q.info)}">
+                ${q.options.map((opt, idx) => {
+                  const selected = char.choices[q.id] === idx;
+                  return `<button type="button" class="choice-btn${selected ? ' is-selected' : ''}" role="radio" aria-checked="${selected}" data-quest-id="${escapeHtml(q.id)}" data-choice-idx="${idx}"><span class="choice-dot" aria-hidden="true"></span><span>${escapeHtml(opt.label)}</span></button>`;
+                }).join('')}
+              </div>` : '';
+
+            return `
+              <li class="quest-row${checked ? ' is-checked' : ''}" data-row-id="${escapeHtml(q.id)}">
+                <label class="check-wrap" for="${inputId}">
+                  <input class="check-input" id="${inputId}" type="checkbox" data-toggle-id="${escapeHtml(q.id)}"${checked ? ' checked' : ''}>
+                  <span class="check-box" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" fill="none">
+                      <path d="M2.2 6.3L4.9 9L9.8 3.2" stroke="#0b0a08" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </span>
+                  <span class="sr-only">Mark ${escapeHtml(q.info)} completed</span>
+                </label>
+                <div class="quest-main">
+                  <div class="quest-title-line">
+                    <span class="act-badge${badgeCls}">${escapeHtml(q.badge)}</span>
+                    <label class="quest-name" for="${inputId}">${escapeHtml(q.info)}</label>
+                  </div>
+                  <div class="quest-zone">
+                    <span class="zone-hint">${escapeHtml(q.area)} · lv ${q.areaLevel}</span>
+                    ${noteHtml}
+                  </div>
+                </div>
+                <div class="quest-rewards">${renderRewardPills(q, char)}</div>
+                ${choicesHtml}
+              </li>`;
+          }).join('');
+
+          return `
+            <section class="act-section" aria-label="${escapeHtml(group.title)}">
+              <div class="act-header">
+                <div class="act-title-wrap">
+                  <h2 class="act-title">${escapeHtml(group.title)}</h2>
+                  <span class="act-lv">${escapeHtml(group.lvRange)}</span>
+                </div>
+                <div class="act-right">
+                  <span class="act-count${allDone ? ' is-done' : ''}">${groupDone} / ${groupAll.length}</span>
+                  <button type="button" class="act-bulk-btn" data-bulk-act="${escapeHtml(group.key)}" data-bulk-mode="${allDone ? 'clear' : 'fill'}">${allDone ? 'Uncheck Act' : 'Complete Act'}</button>
+                </div>
+              </div>
+              <ul class="quest-list">${rows}</ul>
+            </section>`;
+        }).join('');
+
+        elChecklistRoot.innerHTML = html;
+      }
+
+      function syncFilterChips() {
+        elActFilters.querySelectorAll('[data-act]').forEach((btn) => {
+          btn.classList.toggle('is-active', btn.dataset.act === filters.act);
+        });
+        elTypeFilters.querySelectorAll('[data-type]').forEach((btn) => {
+          btn.classList.toggle('is-active', btn.dataset.type === filters.type);
+        });
+      }
+
+      function renderAll() {
+        const char = getActiveChar();
+        renderProfiles();
+        renderSummary(char);
+        renderChecklist(char);
+      }
+
+      function buildMarkdownExport(char) {
+        const t = computeTotals(char);
+        const missing = QUESTS.filter((q) => !char.done[q.id]);
+        if (missing.length === 0) {
+          const pickedLines = CHOICE_QUESTS
+            .map((q) => {
+              const label = formatChoiceShort(q, char.choices[q.id]);
+              return label ? `- **${q.info}** (${q.area}): ${label}` : null;
+            })
+            .filter(Boolean);
+          const lines = [
+            `### PoE 2 1.0 Campaign Complete — ${char.name} (${QUESTS.length}/${QUESTS.length})`,
+            `Gained: +${t.pts} Passive Skill Points · +${t.spirit} Spirit · +${t.fireRes}% Fire / +${t.coldRes}% Cold / +${t.lightRes}% Lightning Res · +${t.life} Life · +${t.manaPct}% Max Mana`,
+          ];
+          if (pickedLines.length) {
+            lines.push('', '**Chosen Permanent Rewards**', ...pickedLines);
+          }
+          lines.push('', `Tracked via [exilemcp.com/checklist/](${SHARE_URL_BASE})`);
+          return lines.join('\n');
+        }
+
+        const missPts = MAX_PTS - t.pts;
+        const missSpirit = MAX_SPIRIT - t.spirit;
+        const missSummary = [];
+        if (missPts > 0) missSummary.push(`${missPts} Passive Skill Points`);
+        if (missSpirit > 0) missSummary.push(`${missSpirit} Spirit`);
+        const baseFireMiss = Math.max(0, 10 - t.fireRes);
+        const baseColdMiss = Math.max(0, 10 - t.coldRes);
+        const baseLightMiss = Math.max(0, 10 - t.lightRes);
+        if (baseFireMiss > 0) missSummary.push(`${baseFireMiss}% Fire Res`);
+        if (baseColdMiss > 0) missSummary.push(`${baseColdMiss}% Cold Res`);
+        if (baseLightMiss > 0) missSummary.push(`${baseLightMiss}% Lightning Res`);
+        if (t.life < MAX_LIFE) missSummary.push(`${MAX_LIFE - t.life} Life`);
+        if (t.manaPct < MAX_MANA_PCT) missSummary.push(`${MAX_MANA_PCT - t.manaPct}% Max Mana`);
+
+        const lines = [
+          `### PoE 2 1.0 Missing Campaign Bonuses — ${char.name} (${t.doneCount}/${QUESTS.length} done)`,
+        ];
+        if (missSummary.length) {
+          lines.push(`Missing fixed bonuses: ${missSummary.join(' · ')}`);
+        }
+
+        for (const group of ACT_GROUPS) {
+          const items = missing.filter(group.match);
+          if (!items.length) continue;
+          lines.push('', `**${group.title}**`);
+          for (const q of items) {
+            const reward = q.stat || `Choose 1 (${q.options.map((o) => o.label).join(' OR ')})`;
+            lines.push(`- [ ] **${q.info}** (\`${q.area}\`, lv ${q.areaLevel}) — ${reward}`);
+          }
+        }
+        lines.push('', `Tracked via [exilemcp.com/checklist/](${SHARE_URL_BASE})`);
+        return lines.join('\n');
+      }
+
+      // Compact URL snapshot encoding: mask (hex 24-bit), choices (base36 digits 0..3 where 0=unset), name
+      function encodeSnapshot(char) {
+        let mask = 0;
+        for (let i = 0; i < QUESTS.length; i++) {
+          if (char.done[QUESTS[i].id]) mask |= (1 << i);
+        }
+        const ch = CHOICE_QUESTS.map((q) => {
+          const idx = char.choices[q.id];
+          return Number.isInteger(idx) && idx >= 0 && idx < q.options.length ? String(idx + 1) : '0';
+        }).join('');
+        const params = new URLSearchParams();
+        params.set('c', `${mask.toString(36)}.${ch}`);
+        if (char.name) params.set('n', char.name.slice(0, 32));
+        return `${SHARE_URL_BASE}?${params.toString()}`;
+      }
+
+      function decodeSnapshotFromUrl() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const raw = params.get('c');
+          if (!raw) return null;
+          const [maskStr, chStr = ''] = raw.split('.');
+          const mask = parseInt(maskStr, 36);
+          if (!Number.isFinite(mask) || mask < 0) return null;
+          const done = {};
+          for (let i = 0; i < QUESTS.length; i++) {
+            if ((mask & (1 << i)) !== 0) done[QUESTS[i].id] = true;
+          }
+          const choices = {};
+          CHOICE_QUESTS.forEach((q, idx) => {
+            const digit = Number(chStr[idx] || '0');
+            if (digit >= 1 && digit <= q.options.length) {
+              choices[q.id] = digit - 1;
+            }
+          });
+          const rawName = (params.get('n') || 'Shared Build').trim().slice(0, 32) || 'Shared Build';
+          return { name: rawName, done, choices };
+        } catch {
+          return null;
+        }
+      }
+
+      async function copyText(text, btn, tempLabel) {
+        let ok = false;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            await navigator.clipboard.writeText(text);
+            ok = true;
+          } catch {
+            ok = false;
+          }
+        }
+        if (!ok) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch {
+            ok = false;
+          }
+        }
+        if (btn && ok) {
+          const prev = btn.textContent;
+          btn.textContent = tempLabel;
+          btn.classList.add('is-copied');
+          setTimeout(() => {
+            btn.textContent = prev;
+            btn.classList.remove('is-copied');
+          }, 1800);
+        }
+      }
+
+      function clearResetArm() {
+        resetArmed = false;
+        if (resetTimer) {
+          clearTimeout(resetTimer);
+          resetTimer = null;
+        }
+        elBtnReset.classList.remove('is-armed');
+        elBtnReset.textContent = 'Reset Character';
+      }
+
+      function openEditor(mode) {
+        clearResetArm();
+        editorMode = mode;
+        elProfileEditor.classList.add('is-open');
+        if (mode === 'rename') {
+          elProfileInput.value = getActiveChar().name;
+          elBtnEditorSave.textContent = 'Rename';
+        } else {
+          elProfileInput.value = '';
+          elBtnEditorSave.textContent = 'Create';
+        }
+        elProfileInput.focus();
+      }
+
+      function closeEditor() {
+        editorMode = null;
+        elProfileEditor.classList.remove('is-open');
+        elProfileInput.value = '';
+      }
+
+      function commitEditor() {
+        const name = elProfileInput.value.trim().slice(0, 32);
+        if (!name) {
+          elProfileInput.focus();
+          return;
+        }
+        if (editorMode === 'rename') {
+          getActiveChar().name = name;
+        } else if (editorMode === 'new') {
+          const id = makeCharId(name);
+          state.characters.push({ id, name, done: {}, choices: {} });
+          state.activeId = id;
+        }
+        saveState();
+        closeEditor();
+        renderAll();
+      }
+
+      // Wire events
+      elProfileTabs.addEventListener('click', (e) => {
+        const tab = e.target.closest('[data-char-id]');
+        if (!tab) return;
+        clearResetArm();
+        closeEditor();
+        state.activeId = tab.dataset.charId;
+        saveState();
+        renderAll();
+      });
+
+      elBtnNew.addEventListener('click', () => openEditor('new'));
+      elBtnRename.addEventListener('click', () => openEditor('rename'));
+      elBtnEditorSave.addEventListener('click', commitEditor);
+      elBtnEditorCancel.addEventListener('click', closeEditor);
+      elProfileInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') commitEditor();
+        if (e.key === 'Escape') closeEditor();
+      });
+
+      elBtnReset.addEventListener('click', () => {
+        if (!resetArmed) {
+          resetArmed = true;
+          elBtnReset.classList.add('is-armed');
+          elBtnReset.textContent = 'Confirm Reset?';
+          resetTimer = setTimeout(clearResetArm, 4000);
+          return;
+        }
+        const char = getActiveChar();
+        char.done = {};
+        char.choices = {};
+        saveState();
+        clearResetArm();
+        renderAll();
+      });
+
+      elBtnDelete.addEventListener('click', () => {
+        if (state.characters.length <= 1) return;
+        const idx = state.characters.findIndex((c) => c.id === state.activeId);
+        if (idx === -1) return;
+        state.characters.splice(idx, 1);
+        state.activeId = state.characters[Math.max(0, idx - 1)].id;
+        saveState();
+        clearResetArm();
+        closeEditor();
+        renderAll();
+      });
+
+      elActFilters.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        filters.act = btn.dataset.act;
+        syncFilterChips();
+        renderChecklist(getActiveChar());
+      });
+
+      elTypeFilters.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-type]');
+        if (!btn) return;
+        filters.type = btn.dataset.type;
+        syncFilterChips();
+        renderChecklist(getActiveChar());
+      });
+
+      elHideCompleted.addEventListener('change', () => {
+        filters.hideCompleted = elHideCompleted.checked;
+        renderChecklist(getActiveChar());
+      });
+
+      elChecklistRoot.addEventListener('change', (e) => {
+        const input = e.target.closest('[data-toggle-id]');
+        if (!input) return;
+        const qid = input.dataset.toggleId;
+        const char = getActiveChar();
+        if (input.checked) {
+          char.done[qid] = true;
+        } else {
+          delete char.done[qid];
+        }
+        saveState();
+        renderAll();
+      });
+
+      elChecklistRoot.addEventListener('click', (e) => {
+        const choiceBtn = e.target.closest('[data-choice-idx]');
+        if (choiceBtn) {
+          const qid = choiceBtn.dataset.questId;
+          const idx = Number(choiceBtn.dataset.choiceIdx);
+          const char = getActiveChar();
+          if (char.choices[qid] === idx) {
+            delete char.choices[qid];
+          } else {
+            char.choices[qid] = idx;
+            char.done[qid] = true;
+          }
+          saveState();
+          renderAll();
+          return;
+        }
+
+        const bulkBtn = e.target.closest('[data-bulk-act]');
+        if (bulkBtn) {
+          const group = ACT_GROUPS.find((g) => g.key === bulkBtn.dataset.bulkAct);
+          if (!group) return;
+          const fill = bulkBtn.dataset.bulkMode === 'fill';
+          const char = getActiveChar();
+          for (const q of QUESTS.filter(group.match)) {
+            if (fill) char.done[q.id] = true;
+            else delete char.done[q.id];
+          }
+          saveState();
+          renderAll();
+        }
+      });
+
+      elBtnCopyMd.addEventListener('click', () => {
+        copyText(buildMarkdownExport(getActiveChar()), elBtnCopyMd, 'Copied Markdown!');
+      });
+
+      elBtnCopyLink.addEventListener('click', () => {
+        copyText(encodeSnapshot(getActiveChar()), elBtnCopyLink, 'Copied Share Link!');
+      });
+
+      const elCopyInstall = document.getElementById('btn-copy-install');
+      if (elCopyInstall) {
+        elCopyInstall.addEventListener('click', () => {
+          copyText('npx -y exile-mcp@latest init', elCopyInstall, 'Copied!');
+        });
+      }
+
+      // Check URL for shared snapshot
+      pendingSnapshot = decodeSnapshotFromUrl();
+      if (pendingSnapshot) {
+        const count = Object.keys(pendingSnapshot.done).length;
+        elImportText.textContent = `Shared snapshot loaded: "${pendingSnapshot.name}" (${count} / ${QUESTS.length} completed). Import without overwriting your saved characters?`;
+        elImportBanner.classList.add('is-visible');
+      }
+
+      elBtnImport.addEventListener('click', () => {
+        if (!pendingSnapshot) return;
+        const id = makeCharId(pendingSnapshot.name);
+        state.characters.push({
+          id,
+          name: pendingSnapshot.name,
+          done: pendingSnapshot.done,
+          choices: pendingSnapshot.choices
+        });
+        state.activeId = id;
+        saveState();
+        pendingSnapshot = null;
+        elImportBanner.classList.remove('is-visible');
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState({}, '', window.location.pathname);
+        }
+        renderAll();
+      });
+
+      elBtnDismiss.addEventListener('click', () => {
+        pendingSnapshot = null;
+        elImportBanner.classList.remove('is-visible');
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState({}, '', window.location.pathname);
+        }
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
