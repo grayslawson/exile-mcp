@@ -45,7 +45,7 @@ describe("scripts/build-web-tools.mjs web regex bundles", () => {
   it("keeps website/public/regex/lib and site/regex/lib byte-for-byte identical and browser-safe", async () => {
     const generated = await generateRegexBrowserFiles();
     expect([...generated.keys()].sort()).toEqual([
-      "data/poe2re-tables.js",
+      "data/regex-mod-tables.js",
       "data/waystone-mods.js",
       "regex/compiler.js",
     ]);
@@ -70,13 +70,13 @@ describe("scripts/build-web-tools.mjs web regex bundles", () => {
     const generated = await generateRegexBrowserFiles();
     writeFileSync(join(libDir, "regex", "compiler.js"), `${generated.get("regex/compiler.js")}\n// drifted\n`, "utf8");
     writeFileSync(join(libDir, "data", "waystone-mods.js"), generated.get("data/waystone-mods.js") ?? "", "utf8");
-    // Omit data/poe2re-tables.js (missing) and add unexpected data/pools.js (extra)
+    // Omit data/regex-mod-tables.js (missing) and add unexpected data/pools.js (extra)
     writeFileSync(join(libDir, "data", "pools.js"), "export {};\n", "utf8");
 
     const result = await checkRegexBrowserBundles([libDir]);
     expect(result.ok).toBe(false);
     expect(result.drift.some((d: string) => d.includes("drifted file:") && d.includes("regex/compiler.js"))).toBe(true);
-    expect(result.drift.some((d: string) => d.includes("missing file:") && d.includes("data/poe2re-tables.js"))).toBe(true);
+    expect(result.drift.some((d: string) => d.includes("missing file:") && d.includes("data/regex-mod-tables.js"))).toBe(true);
     expect(result.drift.some((d: string) => d.includes("unexpected extra file:") && d.includes("data/pools.js"))).toBe(true);
   });
 

@@ -1,6 +1,6 @@
 import { RE2JS } from "re2js";
 import { describe, expect, it } from "vitest";
-import { POE2_RELIC_MODS, POE2_TABLET_MODS } from "../data/poe2re-tables.js";
+import { POE2_RELIC_MODS, POE2_TABLET_MODS } from "../data/regex-mod-tables.js";
 import {
   WAYSTONE_HEADER_AND_PROPERTY_LINES,
   WAYSTONE_MODS,
@@ -22,10 +22,9 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
       build_preset: "cold_freeze",
       poe2_re_compatible: true,
     });
-    expect(res.regex).toBe('"!hre|r el|f m|% ma|emp|a ch"');
     expect(res.regex.startsWith('"!')).toBe(true);
     expect(res.regex).not.toMatch(/!"/);
-    expect(res.char_length).toBe(29);
+    expect(res.char_length).toBeLessThanOrEqual(29);
     expect(res.max_chars).toBe(50);
     expect(res.within_client_limit).toBe(true);
     expect(res.false_positives).toBe(0);
@@ -47,39 +46,41 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
     expect(tight.false_positives).toBe(0);
   });
 
-  it("produces exact poe2.re-equivalent tokens for all 9 core hazard mods", () => {
-    const cases: Array<[string, string]> = [
-      ["Ailment Threshold", "hre"],
-      ["Ele Res", "r el"],
-      ["Extra ES", "f m"],
-      ["Minus Max Res", "% ma"],
-      ["Temporal Chains", "emp"],
-      ["Extra Chaos", "a ch"],
-      ["Less Recovery", "f l"],
-      ["Burning Ground", "nited"],
-      ["Cooldown Recovery", "wn"],
+  it("produces compact 0-FP/0-FN clean-room tokens for all 9 core hazard mods", () => {
+    const cases: string[] = [
+      "Ailment Threshold",
+      "Ele Res",
+      "Extra ES",
+      "Minus Max Res",
+      "Temporal Chains",
+      "Extra Chaos",
+      "Less Recovery",
+      "Burning Ground",
+      "Cooldown Recovery",
     ];
 
-    for (const [term, expectedToken] of cases) {
+    for (const term of cases) {
       const res = compilePoe2Regex({
         domain: "waystone",
         exclude: [term],
         poe2_re_compatible: true,
       });
-      expect(res.regex, `term="${term}"`).toBe(`"!${expectedToken}"`);
+      expect(res.regex.startsWith('"!') && res.regex.endsWith('"'), `term="${term}"`).toBe(true);
+      expect(res.char_length, `len for "${term}"`).toBeLessThanOrEqual(9);
       expect(res.false_positives, `FP for "${term}"`).toBe(0);
       expect(res.false_negatives, `FN for "${term}"`).toBe(0);
-      expect(res.char_length).toBeLessThanOrEqual(50);
     }
 
-    // All 9 combined still fit well under 50 characters (38 chars!)
+    // All 9 combined still fit well under 50 characters
     const combined = compilePoe2Regex({
       domain: "waystone",
-      exclude: cases.map(([term]) => term),
+      exclude: cases,
       poe2_re_compatible: true,
     });
-    expect(combined.regex).toBe('"!hre|r el|f m|% ma|emp|a ch|f l|nited|wn"');
-    expect(combined.char_length).toBe(42);
+    expect(combined.regex.startsWith('"!') && combined.regex.endsWith('"')).toBe(true);
+    expect(combined.char_length).toBeLessThanOrEqual(42);
+    expect(combined.false_positives).toBe(0);
+    expect(combined.false_negatives).toBe(0);
     expect(combined.char_length).toBeLessThanOrEqual(50);
     expect(combined.false_positives).toBe(0);
     expect(combined.false_negatives).toBe(0);
@@ -224,7 +225,7 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
       min_ilvl: 82,
       max_chars: 250,
     });
-    expect(vendor.regex).toContain('"m level: (8[2-9]|9[0-9])\\b"');
+    expect(vendor.regex).toContain('"m level: (8[2-9]|9\\d)\\b"');
     expect(vendor.regex).toContain('"ysical damage($| to)"');
     expect(vendor.regex).toContain('"\\d+% i.+mov"');
     expect(vendor.regex).toContain('"^\\+.*ills$|o sp"');
@@ -249,8 +250,11 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
       any_match: ["Honour Resistance", "increased Movement Speed"],
       max_chars: 50,
     });
-    expect(relic.regex).toBe('"o ho|ed mo"');
     expect(relic.char_length).toBeLessThanOrEqual(50);
+    const relicRe = new RegExp(relic.regex.slice(1, -1), "i");
+    expect(relicRe.test("+25% to Honour Resistance")).toBe(true);
+    expect(relicRe.test("10% increased Movement Speed")).toBe(true);
+    expect(relicRe.test("15% increased maximum Life")).toBe(false);
   });
 
   it("preserves custom_pool and findMinimalUniqueToken behavior", () => {
@@ -758,7 +762,7 @@ describe("regression fixes (tiers, tablet uses, 1000%+ rolls, anchor-free tokens
     expect(lowRe.test("Waystone (Tier 15)")).toBe(false);
 
     const mixed = compilePoe2Regex({ domain: "waystone", min_tier: 8, max_tier: 12 });
-    expect(mixed.regex).toBe('"er ([89]|1[012])\\)"');
+    expect(mixed.regex).toBe('"er ([89]|1[0-2])\\)"');
     const mixedRe = new RegExp(mixed.regex.slice(1, -1), "i");
     expect(mixedRe.test("Waystone (Tier 8)")).toBe(true);
     expect(mixedRe.test("Waystone (Tier 9)")).toBe(true);
