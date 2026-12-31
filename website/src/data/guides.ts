@@ -438,6 +438,16 @@ export const CRAFTING_GUIDES: CraftingGuide[] = [
     updated: '2026-12-28',
     highlights: ['Synergy Price Estimator', '8-Type 0-FP Regexes', 'Combo Regex Builder'],
   },
+  {
+    slug: 'tablet-rolling',
+    title: 'Precursor Tablet Rolling & Stash Regex Playbook (All 8 Types)',
+    subtitle: 'Mixed Normal/Magic/Rare quad-tab rolling loop (Stage 1A Keepers → Regal+Exalt, Stage 1B Duds → Alch, Stage 2 ≥1 div Jackpots, Stage 3 Safe Trash) with 55 live-priced, poe2.re-verified ≤50c 0-FP regexes.',
+    category: 'Endgame Craft',
+    accent: 'teal',
+    patch: '1.0.1',
+    updated: '2026-12-31',
+    highlights: ['55 poe2.re-Verified Regexes', 'All 8 Tablet Types', 'Mixed-Tab ≤50c 0-FP'],
+  },
 ];
 
 export interface BuildGuide {
@@ -763,5 +773,11 @@ export const DOC_META: Record<string, { title: string; section: string; order: n
     section: 'Reference',
     order: 7,
     summary: 'Complete surface map of the 10 core MCP tools and progressive-disclosure modules.',
+  },
+  acknowledgements: {
+    title: 'Acknowledgements & Credits',
+    section: 'Reference',
+    order: 8,
+    summary: 'Open-source PoE 2 community projects, game-data sources, and lightweight JS libraries powering exile-mcp.',
   },
 };

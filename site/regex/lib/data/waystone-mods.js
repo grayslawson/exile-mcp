@@ -18,6 +18,7 @@ var WAYSTONE_HEADER_AND_PROPERTY_LINES = [
   "Waystone Drop Chance: +150% (augmented)",
   "Experience Gained: +15% (augmented)",
   "Item Level: 81",
+  "Players in Area are 45% Delirious",
   "Corrupted",
   "Unidentified",
   "Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once."

@@ -241,7 +241,7 @@ describe("poe2.re-compatible Waystone / Vendor / Tablet / Relic Regex Compiler",
       must_match: ["increased Pack Size"],
       max_chars: 250,
     });
-    expect(tablet.regex).toContain('"eac"');
+    expect(tablet.regex).toContain('"reac"');
     expect(tablet.regex).toContain('"([5-9]|1\\d|20) us"');
 
     const relic = compilePoe2Regex({

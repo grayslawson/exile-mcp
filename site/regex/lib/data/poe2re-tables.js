@@ -366,7 +366,7 @@ var POE2_RELIC_MODS = [
   },
   {
     "text": "Gain # Sacred Water at the start of the Trial",
-    "token": "art of",
+    "token": "water at",
     "affix": "PREFIX"
   },
   {
@@ -391,7 +391,7 @@ var POE2_RELIC_MODS = [
   },
   {
     "text": "Fountains have #% chance to grant double Sacred Water",
-    "token": "un",
+    "token": "foun",
     "affix": "SUFFIX"
   },
   {
