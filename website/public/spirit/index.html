@@ -61,6 +61,7 @@
       background: rgba(8, 8, 14, 0.65); color: var(--parchment-dim); font-size: 0.78rem; font-weight: 500; cursor: pointer;
     }
     .chip.is-active { background: var(--gold-soft); border-color: var(--gold-line-strong); color: var(--brass-bright); font-weight: 600; }
+    .chip.is-copied { border-color: rgba(88,214,163,0.58); color: var(--safe); background: rgba(88,214,163,0.12); }
     .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.55rem; margin-top: 0.85rem; }
     .kpi { padding: 0.6rem 0.75rem; border-radius: var(--radius-sm); background: #070810; border: 1px solid var(--hairline); }
     .kpi-label { font-family: var(--font-mono); font-size: 0.65rem; color: var(--stone-dim); text-transform: uppercase; letter-spacing: 0.05em; }
@@ -257,8 +258,8 @@
               </div>
               <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
                 <button type="button" class="primary-btn" id="btn-solve-spirit">Auto-Solve Optimal Loadout</button>
-                <button type="button" class="chip" id="btn-copy-loadout">Copy Loadout</button>
                 <button type="button" class="chip" id="btn-copy-share-link">Copy Share Link</button>
+                <button type="button" class="chip" id="btn-copy-loadout">Copy for Reddit / Discord</button>
               </div>
             </div>
 
@@ -402,23 +403,57 @@
       let objective = 'balanced';
       let pickedSet = new Set();
       let urlReady = false;
+      const CANONICAL_URL = 'https://exilemcp.com/spirit/';
 
       function skillSlug(s) {
         return s.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       }
 
-      function buildShareUrl() {
+      function buildShareUrl(useOrigin = true) {
         const qs = new URLSearchParams();
         qs.set('pool', String(getTotalSpirit()));
         const enabledSlugs = SPIRIT_SKILLS.filter(s => s.on).map(skillSlug);
         if (enabledSlugs.length) qs.set('skills', enabledSlugs.join(','));
-        return `${location.origin}${location.pathname}?${qs.toString()}`;
+        const base = useOrigin ? `${location.origin}${location.pathname}` : CANONICAL_URL;
+        return `${base}?${qs.toString()}`;
+      }
+
+      async function copyText(text, btn, tempLabel) {
+        if (!btn) return;
+        if (!btn.dataset.defaultLabel) btn.dataset.defaultLabel = btn.textContent;
+        const prev = btn.dataset.defaultLabel;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          btn.textContent = tempLabel;
+          btn.classList.add('is-copied');
+          window.clearTimeout(btn._copyTimer);
+          btn._copyTimer = window.setTimeout(() => {
+            btn.textContent = prev;
+            btn.classList.remove('is-copied');
+          }, 1500);
+        } catch {
+          btn.textContent = 'Copy failed';
+          window.clearTimeout(btn._copyTimer);
+          btn._copyTimer = window.setTimeout(() => { btn.textContent = prev; }, 1500);
+        }
       }
 
       function syncUrlState() {
         if (!urlReady) return;
         try {
-          history.replaceState(null, '', buildShareUrl());
+          history.replaceState(null, '', buildShareUrl(true));
         } catch {}
       }
 
@@ -576,41 +611,23 @@
       });
       $('btn-solve-spirit').addEventListener('click', solveKnapsack);
       $('btn-copy-loadout')?.addEventListener('click', () => {
-        const cap = $('sp-total').textContent || '0';
-        const used = $('sp-used').textContent || '0';
-        const free = $('sp-free').textContent || '0';
-        const eff = parseFloat($('sp-eff').value) || 0;
+        const cap = $('sp-total')?.textContent || '0';
+        const used = $('sp-used')?.textContent || '0';
+        const free = $('sp-free')?.textContent || '0';
+        const score = $('sp-score')?.textContent || '0';
+        const eff = parseFloat($('sp-eff')?.value || '0') || 0;
         const pickedNames = [...pickedSet].map(i => `${SPIRIT_SKILLS[i].name} (${effCost(SPIRIT_SKILLS[i].cost)} sp)`);
         const md = [
-          `**PoE 2 Spirit Loadout** — \`${used}/${cap} Spirit\` (${free} free${eff > 0 ? ` · ${eff}% eff.` : ''} · ${objective.toUpperCase()})`,
+          `**PoE 2 1.0.1 Spirit Knapsack Loadout** — \`${used}/${cap} Spirit\` (${free} free${eff > 0 ? ` · ${eff}% eff.` : ''} · ${objective.toUpperCase()} score ${score})`,
           pickedNames.length ? `- ${pickedNames.join('\n- ')}` : '- None selected',
-          `Solve yours: ${buildShareUrl()}`
+          '',
+          `[Solved on exilemcp.com/spirit/](${buildShareUrl(false)})`
         ].join('\n');
-        const btn = $('btn-copy-loadout');
-        if (!navigator.clipboard?.writeText) return;
-        navigator.clipboard.writeText(md).then(() => {
-          btn.textContent = 'Copied!';
-          setTimeout(() => { btn.textContent = 'Copy Loadout'; }, 1400);
-        }).catch(() => {});
+        copyText(md, $('btn-copy-loadout'), 'Copied Markdown!');
       });
 
-      $('btn-copy-share-link')?.addEventListener('click', async () => {
-        const url = buildShareUrl();
-        const btn = $('btn-copy-share-link');
-        try {
-          await navigator.clipboard.writeText(url);
-        } catch {
-          const ta = document.createElement('textarea');
-          ta.value = url;
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          ta.remove();
-        }
-        if (btn) {
-          btn.textContent = 'Link Copied!';
-          setTimeout(() => { btn.textContent = 'Copy Share Link'; }, 1400);
-        }
+      $('btn-copy-share-link')?.addEventListener('click', () => {
+        copyText(buildShareUrl(true), $('btn-copy-share-link'), 'Link Copied!');
       });
 
       // Rune & Resist Gap Solver (verified live-catalog-1.0.json names)

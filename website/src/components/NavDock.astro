@@ -31,6 +31,10 @@ const isActive = (prefix: string) => currentPath.startsWith(prefix);
           </svg>
         </button>
         <div class="nav-dropdown-menu" role="menu">
+          <a href={href('prices/')} role="menuitem" class="nav-tool-wide">
+            <strong>Live Prices &amp; Ratios</strong>
+            <span>15m poe2scout currency, omen, essence &amp; tablet rates</span>
+          </a>
           <a href={href('regex/')} role="menuitem">
             <strong>Waystone Regex Studio</strong>
             <span>0-FP map, tablet &amp; vendor regex</span>
@@ -133,9 +137,40 @@ const isActive = (prefix: string) => currentPath.startsWith(prefix);
   .nav-drawer-actions {
     display: none;
   }
+  .nav-dropdown-menu .nav-tool-wide {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.54rem 0.75rem;
+    margin-bottom: 0.1rem;
+    background: rgba(214, 173, 96, 0.08);
+    border: 1px solid rgba(214, 173, 96, 0.28);
+  }
+  .nav-dropdown-menu .nav-tool-wide:hover {
+    background: rgba(214, 173, 96, 0.15);
+    border-color: rgba(242, 201, 119, 0.5);
+  }
+  .nav-dropdown-menu .nav-tool-wide strong {
+    color: var(--gold-bright);
+    white-space: nowrap;
+  }
+  .nav-dropdown-menu .nav-tool-wide span {
+    text-align: right;
+  }
   @media (max-width: 960px) {
     .nav-discord {
       display: none;
+    }
+    .nav-dropdown-menu .nav-tool-wide {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.08rem;
+      margin-bottom: 0.2rem;
+    }
+    .nav-dropdown-menu .nav-tool-wide span {
+      text-align: left;
     }
   }
 </style>

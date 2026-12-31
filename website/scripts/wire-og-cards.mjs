@@ -17,6 +17,12 @@ const TARGET_ROUTES = [
   { route: 'spectres', slug: 'spectres' },
   { route: 'anoint', slug: 'anoint' },
   { route: 'crafting/tablet-rolling', slug: 'tablet-rolling' },
+  { route: 'prices', slug: 'prices' },
+  { route: 'filter', slug: 'filter' },
+  { route: 'spirit', slug: 'spirit' },
+  { route: 'forgemark', slug: 'forgemark' },
+  { route: 'supports', slug: 'supports' },
+  { route: 'checklist', slug: 'checklist' },
 ];
 
 function escapeAttr(value) {
