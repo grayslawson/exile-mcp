@@ -2,8 +2,8 @@ name: Daily Live Prices Refresh
 
 on:
   schedule:
-    # Twice daily at 06:00 UTC and 18:00 UTC (06:00 runs 1h before cloudflare-deploy.yml)
-    - cron: "0 6,18 * * *"
+    # Twice daily at 06:15 UTC and 18:15 UTC (staggered off 06:00 patch-sync.yml)
+    - cron: "15 6,18 * * *"
   workflow_dispatch:
     inputs:
       league:
@@ -108,12 +108,16 @@ jobs:
           TODAY=$(date -u +%Y-%m-%d)
           BRANCH="chore/live-prices"
           TARGET="website/public/data/live-prices.json"
+          HISTORY_TARGET="website/public/data/price-history.json"
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add "$TARGET"
-          git commit -m "chore(economy): refresh live-prices.json from poe2scout (${TODAY}, ${EX_PER_DIV} ex/div)"
+          if [ -f "$HISTORY_TARGET" ]; then
+            git add "$HISTORY_TARGET"
+          fi
+          git commit -m "chore(economy): refresh live-prices & history from poe2scout (${TODAY}, ${EX_PER_DIV} ex per div)"
 
           if git pull --rebase origin main && git push origin HEAD:main; then
             echo "Pushed refreshed ${TARGET} directly to main."
@@ -127,7 +131,7 @@ jobs:
           git checkout -B "$BRANCH"
           git push origin "$BRANCH" --force
 
-          TITLE="chore(economy): refresh live-prices.json (${TODAY}, ${EX_PER_DIV} ex/div)"
+          TITLE="chore(economy): refresh live-prices & history (${TODAY}, ${EX_PER_DIV} ex per div)"
           BODY=$(cat <<EOF
           Automated twice-daily refresh of \`website/public/data/live-prices.json\` (static fallback for the 15-minute edge-cached \`/data/live-prices.json\` Worker route on \`exilemcp.com\`).
 

@@ -107,6 +107,7 @@
       --px-teal: #5ad2c5;
       --px-teal-soft: #8eece2;
       --px-emerald: #58d6a3;
+      --px-rose: #f26d8a;
       --px-crimson: #e04f7f;
       --px-amethyst: #b098ff;
       --px-amber: #f0b955;
@@ -330,6 +331,340 @@
       font-size: 0.72rem;
       color: var(--px-ash);
       line-height: 1.4;
+    }
+
+    /* Hero Trend Chart Card */
+    .chart-panel {
+      position: relative;
+      border-radius: 1.05rem;
+      border: 1px solid var(--px-gold-line);
+      background:
+        radial-gradient(ellipse 65% 55% at 85% 0%, rgba(229, 184, 105, 0.08), transparent 65%),
+        linear-gradient(180deg, rgba(21, 23, 36, 0.94), rgba(11, 12, 19, 0.98));
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.42);
+      padding: 1.25rem 1.35rem 1.1rem;
+      margin-bottom: 1.35rem;
+    }
+
+    .chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.75rem 1.1rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .chart-title-wrap {
+      min-width: 220px;
+    }
+
+    .chart-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.18rem;
+      font-weight: 700;
+      color: var(--px-gold-bright);
+      letter-spacing: 0.02em;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .chart-active-label {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--px-text);
+      padding: 0.16rem 0.58rem;
+      border-radius: 999px;
+      border: 1px solid var(--px-line-strong);
+      background: rgba(8, 8, 14, 0.65);
+    }
+
+    .chart-controls-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.18rem;
+      border-radius: 999px;
+      border: 1px solid var(--px-line-strong);
+      background: rgba(6, 7, 12, 0.82);
+      gap: 0.12rem;
+    }
+
+    .seg-group[hidden] {
+      display: none;
+    }
+
+    .seg-btn {
+      padding: 0.28rem 0.68rem;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--px-ash);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .seg-btn:hover {
+      color: var(--px-text);
+    }
+
+    .seg-btn.is-active {
+      background: rgba(229, 184, 105, 0.22);
+      color: var(--px-gold-bright);
+    }
+
+    .seg-group.is-unit .seg-btn.is-active {
+      background: rgba(90, 210, 197, 0.2);
+      color: var(--px-teal-soft);
+    }
+
+    .series-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.42rem;
+      margin-bottom: 0.9rem;
+    }
+
+    .series-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.34rem;
+      padding: 0.34rem 0.76rem;
+      border-radius: 999px;
+      border: 1px solid var(--px-line-strong);
+      background: rgba(8, 8, 14, 0.76);
+      color: var(--px-dim);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+    }
+
+    .series-pill:hover {
+      border-color: var(--px-gold-line-strong);
+      color: var(--px-text);
+    }
+
+    .series-pill.is-active {
+      border-color: rgba(229, 184, 105, 0.65);
+      background: rgba(229, 184, 105, 0.18);
+      color: var(--px-gold-bright);
+    }
+
+    .series-pill.is-dynamic {
+      border-style: dashed;
+      border-color: rgba(90, 210, 197, 0.52);
+      background: rgba(90, 210, 197, 0.14);
+      color: var(--px-teal-soft);
+    }
+
+    .series-pill.is-dynamic[hidden] {
+      display: none;
+    }
+
+    .series-pill.is-dynamic.is-active {
+      border-style: solid;
+      border-color: rgba(90, 210, 197, 0.72);
+      background: rgba(90, 210, 197, 0.2);
+      color: #c2fbf4;
+    }
+
+    .chart-stats-strip {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 0.55rem;
+      margin-bottom: 0.85rem;
+    }
+
+    @media (max-width: 1020px) {
+      .chart-stats-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 560px) {
+      .chart-stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .chart-stat {
+      padding: 0.56rem 0.74rem;
+      border-radius: 0.72rem;
+      border: 1px solid var(--px-line);
+      background: rgba(8, 8, 14, 0.7);
+      min-width: 0;
+    }
+
+    .chart-stat-label {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--px-ash);
+      margin-bottom: 0.18rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .chart-stat-value {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--px-text);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .delta-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.2rem;
+      padding: 0.12rem 0.46rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      border: 1px solid var(--px-line-strong);
+      color: var(--px-ash);
+      background: rgba(143, 144, 166, 0.1);
+    }
+
+    .delta-badge.is-up {
+      color: var(--px-emerald);
+      border-color: rgba(88, 214, 163, 0.42);
+      background: rgba(88, 214, 163, 0.12);
+    }
+
+    .delta-badge.is-down {
+      color: var(--px-rose);
+      border-color: rgba(242, 109, 138, 0.44);
+      background: rgba(242, 109, 138, 0.12);
+    }
+
+    .delta-badge.is-flat {
+      color: var(--px-ash);
+      border-color: rgba(143, 144, 166, 0.34);
+      background: rgba(143, 144, 166, 0.08);
+    }
+
+    .chart-stage {
+      position: relative;
+      border-radius: 0.85rem;
+      border: 1px solid var(--px-line);
+      background: rgba(7, 8, 13, 0.86);
+      min-height: 264px;
+      padding: 0.4rem 0.35rem 0.2rem;
+      overflow: hidden;
+    }
+
+    .chart-svg {
+      display: block;
+      width: 100%;
+      height: 260px;
+      touch-action: pan-y;
+      user-select: none;
+    }
+
+    .chart-tooltip {
+      position: absolute;
+      top: 14px;
+      left: 0;
+      pointer-events: none;
+      min-width: 168px;
+      max-width: 240px;
+      padding: 0.52rem 0.7rem;
+      border-radius: 0.65rem;
+      border: 1px solid var(--px-gold-line-strong);
+      background: rgba(12, 13, 21, 0.96);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.58);
+      font-family: var(--font-mono);
+      z-index: 4;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.1s ease, transform 0.1s ease;
+    }
+
+    .chart-tooltip.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .tt-time {
+      font-size: 0.66rem;
+      color: var(--px-ash);
+      margin-bottom: 0.2rem;
+      white-space: nowrap;
+    }
+
+    .tt-value {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--px-gold-bright);
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 0.16rem;
+    }
+
+    .tt-delta {
+      font-size: 0.69rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--px-dim);
+    }
+
+    .tt-delta.is-up { color: var(--px-emerald); }
+    .tt-delta.is-down { color: var(--px-rose); }
+
+    .chart-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      min-height: 248px;
+      padding: 1.5rem 1rem;
+      gap: 0.45rem;
+      color: var(--px-ash);
+    }
+
+    .chart-empty strong {
+      font-family: var(--font-display);
+      font-size: 1rem;
+      color: var(--px-gold-bright);
+    }
+
+    .chart-empty span {
+      max-width: 42ch;
+      font-size: 0.84rem;
+      line-height: 1.5;
+    }
+
+    .chart-foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem 1rem;
+      margin-top: 0.62rem;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      color: var(--px-ash);
     }
 
     /* Quick Spotlight Strip */
@@ -816,7 +1151,7 @@
     table.price-table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 680px;
+      min-width: 820px;
       font-size: 0.88rem;
     }
 
@@ -860,6 +1195,7 @@
     table.price-table tbody tr {
       border-bottom: 1px solid rgba(243, 236, 221, 0.06);
       transition: background-color 0.12s ease;
+      cursor: pointer;
     }
 
     table.price-table tbody tr:last-child {
@@ -867,7 +1203,98 @@
     }
 
     table.price-table tbody tr:hover {
-      background: rgba(214, 173, 96, 0.055);
+      background: rgba(214, 173, 96, 0.065);
+    }
+
+    table.price-table tbody tr.is-chart-active {
+      background: rgba(90, 210, 197, 0.11);
+      box-shadow: inset 3px 0 0 var(--px-teal);
+    }
+
+    table.price-table tbody tr.is-chart-active:hover {
+      background: rgba(90, 210, 197, 0.15);
+    }
+
+    .trend-cell {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .trend-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.5rem;
+    }
+
+    .spark-svg {
+      display: block;
+      width: 76px;
+      height: 22px;
+      flex: none;
+      overflow: visible;
+    }
+
+    .spark-empty {
+      display: inline-block;
+      width: 76px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--px-ash);
+      opacity: 0.6;
+    }
+
+    .trend-pct {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      min-width: 56px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--px-ash);
+    }
+
+    .trend-pct.is-up { color: var(--px-emerald); }
+    .trend-pct.is-down { color: var(--px-rose); }
+
+    .trend-window-tag {
+      font-size: 0.6rem;
+      font-weight: 500;
+      opacity: 0.75;
+      margin-left: 2px;
+    }
+
+    .row-actions {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.36rem;
+    }
+
+    .row-chart-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.24rem;
+      padding: 0.28rem 0.56rem;
+      border-radius: 999px;
+      border: 1px solid var(--px-line-strong);
+      background: rgba(8, 8, 14, 0.75);
+      color: var(--px-dim);
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.14s, color 0.14s, background 0.14s;
+    }
+
+    .row-chart-btn:hover,
+    tr.is-chart-active .row-chart-btn {
+      border-color: rgba(90, 210, 197, 0.58);
+      background: rgba(90, 210, 197, 0.14);
+      color: var(--px-teal-soft);
     }
 
     table.price-table td {
@@ -1136,8 +1563,9 @@
 
     @media (max-width: 680px) {
       .prices-page { padding-block: 5.5rem 3.2rem; }
-      .panel { padding: 1rem; }
-      table.price-table { min-width: 580px; font-size: 0.82rem; }
+      .panel, .chart-panel { padding: 1rem; }
+      .chart-svg { height: 224px; }
+      table.price-table { min-width: 720px; font-size: 0.82rem; }
       table.price-table th, table.price-table td { padding: 0.58rem 0.68rem; }
     }
   </style>
@@ -1322,6 +1750,85 @@
         </div>
       </section>
 
+      <!-- Interactive Historical Trend Chart Card -->
+      <section class="chart-panel" id="trend-chart-section" aria-label="Historical exchange rate and item price trend chart">
+        <div class="chart-header">
+          <div class="chart-title-wrap">
+            <h2 class="chart-title">
+              <span>Price Trend &amp; History</span>
+              <span class="chart-active-label" id="chart-active-label">ex per div</span>
+            </h2>
+            <p class="section-desc" id="chart-subtitle">Track historical Divine Orb exchange rates and click any row in the 93-item table to plot it here.</p>
+          </div>
+          <div class="chart-controls-right">
+            <div class="seg-group is-unit" id="chart-unit-group" role="tablist" aria-label="Item price unit" hidden>
+              <button type="button" class="seg-btn" role="tab" aria-selected="false" data-chart-unit="ex">ex</button>
+              <button type="button" class="seg-btn is-active" role="tab" aria-selected="true" data-chart-unit="div">div</button>
+            </div>
+            <div class="seg-group" id="chart-timeframe-group" role="tablist" aria-label="Chart timeframe">
+              <button type="button" class="seg-btn" role="tab" aria-selected="false" data-chart-range="24h">24H</button>
+              <button type="button" class="seg-btn is-active" role="tab" aria-selected="true" data-chart-range="7d">7D</button>
+              <button type="button" class="seg-btn" role="tab" aria-selected="false" data-chart-range="all">All</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="series-pills" id="chart-series-pills" role="tablist" aria-label="Select chart series">
+          <button type="button" class="series-pill is-active" role="tab" aria-selected="true" data-series="rate:exPerDiv">ex per div</button>
+          <button type="button" class="series-pill" role="tab" aria-selected="false" data-series="rate:chaosPerDiv">chaos per div</button>
+          <button type="button" class="series-pill" role="tab" aria-selected="false" data-series="item:Omen of Whittling">Omen of Whittling</button>
+          <button type="button" class="series-pill" role="tab" aria-selected="false" data-series="item:Fracturing Orb">Fracturing Orb</button>
+          <button type="button" class="series-pill" role="tab" aria-selected="false" data-series="item:Omen of Light">Omen of Light</button>
+          <button type="button" class="series-pill is-dynamic" role="tab" aria-selected="false" id="chart-dynamic-pill" hidden></button>
+        </div>
+
+        <div class="chart-stats-strip" aria-label="Selected period statistics">
+          <div class="chart-stat">
+            <div class="chart-stat-label">Current</div>
+            <div class="chart-stat-value" id="stat-current">—</div>
+          </div>
+          <div class="chart-stat">
+            <div class="chart-stat-label">Period Change</div>
+            <div class="chart-stat-value"><span class="delta-badge is-flat" id="stat-change">0.0%</span></div>
+          </div>
+          <div class="chart-stat">
+            <div class="chart-stat-label">Period High</div>
+            <div class="chart-stat-value" id="stat-high">—</div>
+          </div>
+          <div class="chart-stat">
+            <div class="chart-stat-label">Period Low</div>
+            <div class="chart-stat-value" id="stat-low">—</div>
+          </div>
+          <div class="chart-stat">
+            <div class="chart-stat-label">Period Avg</div>
+            <div class="chart-stat-value" id="stat-avg">—</div>
+          </div>
+          <div class="chart-stat">
+            <div class="chart-stat-label">Points</div>
+            <div class="chart-stat-value" id="stat-points">0</div>
+          </div>
+        </div>
+
+        <div class="chart-stage" id="chart-stage">
+          <svg class="chart-svg" id="trend-chart-svg" role="img" aria-label="Interactive historical price trend chart"></svg>
+          <div class="chart-empty" id="chart-empty" hidden>
+            <strong id="chart-empty-title">No trend history yet</strong>
+            <span id="chart-empty-desc">Historical snapshots hydrate from <code>/data/live-prices.json</code> and <code>/data/price-history.json</code>.</span>
+            <button type="button" class="chip-sm" id="chart-empty-all-btn" hidden>Switch to All history</button>
+          </div>
+          <div class="chart-tooltip" id="chart-tooltip" role="status" aria-live="off">
+            <div class="tt-time" id="tt-time"></div>
+            <div class="tt-value" id="tt-value"></div>
+            <div class="tt-delta" id="tt-delta"></div>
+          </div>
+        </div>
+
+        <div class="chart-foot">
+          <span id="chart-source-note">Source: /data/live-prices.json · Extended history checks /data/price-history.json</span>
+          <span id="chart-range-note">Hover or tap chart to inspect exact timestamp &amp; delta vs period start</span>
+        </div>
+      </section>
+
       <!-- High-Volume Search Spotlight Cards -->
       <section class="spotlight-grid" aria-label="High-demand item spotlights">
         <button type="button" class="spot-card" data-spot-query="Omen of Whittling">
@@ -1481,6 +1988,7 @@
               <span class="sort-label">Sort:</span>
               <button type="button" class="sort-btn is-active" data-sort="div-desc">Highest Value (div)</button>
               <button type="button" class="sort-btn" data-sort="ex-asc">Lowest Value (ex)</button>
+              <button type="button" class="sort-btn" data-sort="trend-desc">7d Trend</button>
               <button type="button" class="sort-btn" data-sort="name-asc">Name (A-Z)</button>
             </div>
           </div>
@@ -1494,7 +2002,8 @@
                 <th>Category</th>
                 <th class="is-num is-sortable" data-th-sort="ex-asc">Price (ex)</th>
                 <th class="is-num is-sortable sort-desc" data-th-sort="div-desc">Price (div)</th>
-                <th class="is-num">Trade2</th>
+                <th class="is-num is-sortable" data-th-sort="trend-desc">7d Trend</th>
+                <th class="is-num">Action</th>
               </tr>
             </thead>
             <tbody id="price-tbody"></tbody>
@@ -1630,6 +2139,14 @@
       const TRADE2_EXCHANGE_URL = 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast';
       const LIVE_CACHE_KEY = 'exile_live_prices_v1';
       const ENDPOINT = '/data/live-prices.json';
+      const HISTORY_ENDPOINT = '/data/price-history.json';
+      const PRESET_SERIES = new Set([
+        'rate:exPerDiv',
+        'rate:chaosPerDiv',
+        'item:Omen of Whittling',
+        'item:Fracturing Orb',
+        'item:Omen of Light'
+      ]);
 
       const CATEGORY_META = {
         currency: { label: 'Currency', badgeClass: 'cat-currency', dotClass: 'dot-currency' },
@@ -1641,7 +2158,7 @@
       };
 
       const VALID_CATS = ['all', 'currency', 'ritual', 'essences', 'delirium', 'fragments', 'incursion'];
-      const VALID_SORTS = ['div-desc', 'ex-asc', 'name-asc'];
+      const VALID_SORTS = ['div-desc', 'ex-asc', 'trend-desc', 'trend-asc', 'name-asc'];
 
       // Compact offline fallback snapshot (2026-12-31, 93 active PoE 2 1.0.1 items).
       // Immediately replaced when /js/live-prices.js hydrates /data/live-prices.json.
@@ -1664,6 +2181,9 @@
 
       const state = {
         data: expandFallback(FALLBACK_COMPACT),
+        extendedHistory: null,
+        historyLoaded: false,
+        historyFetchTried: false,
         items: [],
         cat: 'all',
         query: '',
@@ -1674,7 +2194,12 @@
         overrideExPerChaos: null,
         lastConvSource: 'div',
         directFetchTried: false,
-        hydrated: false
+        hydrated: false,
+        chartSeries: 'rate:exPerDiv',
+        chartRange: '7d',
+        chartUnit: 'div',
+        chartPoints: [],
+        chartMeta: null
       };
 
       const el = {
@@ -1715,7 +2240,32 @@
         catPills: document.getElementById('cat-pills'),
         resultMeta: document.getElementById('result-meta'),
         tbody: document.getElementById('price-tbody'),
-        table: document.getElementById('price-table')
+        table: document.getElementById('price-table'),
+        chartSection: document.getElementById('trend-chart-section'),
+        chartActiveLabel: document.getElementById('chart-active-label'),
+        chartSubtitle: document.getElementById('chart-subtitle'),
+        chartUnitGroup: document.getElementById('chart-unit-group'),
+        chartTimeframeGroup: document.getElementById('chart-timeframe-group'),
+        chartSeriesPills: document.getElementById('chart-series-pills'),
+        chartDynamicPill: document.getElementById('chart-dynamic-pill'),
+        statCurrent: document.getElementById('stat-current'),
+        statChange: document.getElementById('stat-change'),
+        statHigh: document.getElementById('stat-high'),
+        statLow: document.getElementById('stat-low'),
+        statAvg: document.getElementById('stat-avg'),
+        statPoints: document.getElementById('stat-points'),
+        chartStage: document.getElementById('chart-stage'),
+        chartSvg: document.getElementById('trend-chart-svg'),
+        chartEmpty: document.getElementById('chart-empty'),
+        chartEmptyTitle: document.getElementById('chart-empty-title'),
+        chartEmptyDesc: document.getElementById('chart-empty-desc'),
+        chartEmptyAllBtn: document.getElementById('chart-empty-all-btn'),
+        chartTooltip: document.getElementById('chart-tooltip'),
+        ttTime: document.getElementById('tt-time'),
+        ttValue: document.getElementById('tt-value'),
+        ttDelta: document.getElementById('tt-delta'),
+        chartSourceNote: document.getElementById('chart-source-note'),
+        chartRangeNote: document.getElementById('chart-range-note')
       };
 
       function escapeHtml(str) {
@@ -1798,8 +2348,581 @@
         return null;
       }
 
+      function getItemRecordMap(payload) {
+        if (!payload || typeof payload !== 'object') return {};
+        if (payload.items && typeof payload.items === 'object' && !Array.isArray(payload.items)) {
+          return payload.items;
+        }
+        if (payload.prices && typeof payload.prices === 'object' && !Array.isArray(payload.prices)) {
+          return payload.prices;
+        }
+        return {};
+      }
+
+      function normalizeSeriesArray(rawArr, valueField) {
+        if (!Array.isArray(rawArr) || rawArr.length === 0) return [];
+        const byTs = new Map();
+        for (let i = 0; i < rawArr.length; i += 1) {
+          const pt = rawArr[i];
+          if (!pt || typeof pt !== 'object') continue;
+          const ms = Date.parse(pt.t);
+          if (!Number.isFinite(ms)) continue;
+          let val = pt[valueField];
+          if (typeof val !== 'number' || !Number.isFinite(val)) {
+            if (valueField === 'ex' && typeof pt.v === 'number' && Number.isFinite(pt.v)) val = pt.v;
+            else if (valueField === 'v' && typeof pt.ex === 'number' && Number.isFinite(pt.ex)) val = pt.ex;
+          }
+          if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) continue;
+          // Bucket identical minute timestamps so live + extended merge cleanly without duplicates.
+          const key = Math.round(ms / 60000);
+          byTs.set(key, { t: pt.t, ms, v: val });
+        }
+        return Array.from(byTs.values()).sort((a, b) => a.ms - b.ms);
+      }
+
+      function mergeSeriesArrays(extArr, liveArr, valueField) {
+        const merged = new Map();
+        const add = (arr) => {
+          const norm = normalizeSeriesArray(arr, valueField);
+          for (let i = 0; i < norm.length; i += 1) {
+            const p = norm[i];
+            merged.set(Math.round(p.ms / 60000), p);
+          }
+        };
+        add(extArr);
+        add(liveArr);
+        return Array.from(merged.values()).sort((a, b) => a.ms - b.ms);
+      }
+
+      function getRateHistoryMerged(rateKey) {
+        const liveRh = state.data && state.data.rateHistory && typeof state.data.rateHistory === 'object'
+          ? state.data.rateHistory[rateKey]
+          : null;
+        const extRh = state.extendedHistory && typeof state.extendedHistory === 'object'
+          ? (state.extendedHistory.rateHistory && typeof state.extendedHistory.rateHistory === 'object'
+            ? state.extendedHistory.rateHistory[rateKey]
+            : state.extendedHistory[rateKey])
+          : null;
+        return mergeSeriesArrays(extRh, liveRh, 'v');
+      }
+
+      function getItemHistoryExMerged(name) {
+        const livePrices = state.data && state.data.prices && typeof state.data.prices === 'object' ? state.data.prices[name] : null;
+        const liveItems = state.data && state.data.items && typeof state.data.items === 'object' ? state.data.items[name] : null;
+        const liveHist = (livePrices && Array.isArray(livePrices.history) ? livePrices.history : null)
+          || (liveItems && Array.isArray(liveItems.history) ? liveItems.history : null);
+        const ext = state.extendedHistory && typeof state.extendedHistory === 'object' ? state.extendedHistory : null;
+        const extRaw = (ext && ext.benchmarks && Array.isArray(ext.benchmarks[name]) ? ext.benchmarks[name] : null)
+          || (ext && ext.items && Array.isArray(ext.items[name]) ? ext.items[name] : null)
+          || (ext && ext.prices && Array.isArray(ext.prices[name]) ? ext.prices[name] : null);
+        return mergeSeriesArrays(extRaw, liveHist, 'ex');
+      }
+
+      function lookupExPerDivAt(ms, exPerDivSeries) {
+        if (!Array.isArray(exPerDivSeries) || exPerDivSeries.length === 0) {
+          return state.liveExPerDiv > 0 ? state.liveExPerDiv : 356.5;
+        }
+        if (ms <= exPerDivSeries[0].ms) return exPerDivSeries[0].v;
+        const last = exPerDivSeries[exPerDivSeries.length - 1];
+        if (ms >= last.ms) return last.v;
+        let lo = 0;
+        let hi = exPerDivSeries.length - 1;
+        while (hi - lo > 1) {
+          const mid = (lo + hi) >> 1;
+          if (exPerDivSeries[mid].ms <= ms) lo = mid;
+          else hi = mid;
+        }
+        const a = exPerDivSeries[lo];
+        const b = exPerDivSeries[hi];
+        return Math.abs(ms - a.ms) <= Math.abs(b.ms - ms) ? a.v : b.v;
+      }
+
+      function getSeriesFullPoints(seriesKey, unit) {
+        if (seriesKey === 'rate:exPerDiv') {
+          return getRateHistoryMerged('exPerDiv');
+        }
+        if (seriesKey === 'rate:chaosPerDiv') {
+          return getRateHistoryMerged('chaosPerDiv');
+        }
+        if (seriesKey.startsWith('item:')) {
+          const itemName = seriesKey.slice(5);
+          const exPoints = getItemHistoryExMerged(itemName);
+          if (unit === 'ex') return exPoints;
+          const fx = getRateHistoryMerged('exPerDiv');
+          return exPoints.map((pt) => {
+            const rate = lookupExPerDivAt(pt.ms, fx);
+            return { t: pt.t, ms: pt.ms, v: rate > 0 ? pt.v / rate : 0 };
+          }).filter((pt) => Number.isFinite(pt.v) && pt.v > 0);
+        }
+        return [];
+      }
+
+      function filterPointsByRange(points, range) {
+        if (!Array.isArray(points) || points.length === 0) return [];
+        if (range === 'all') return points;
+        const latestMs = points[points.length - 1].ms;
+        const windowMs = range === '24h' ? 24 * 3600 * 1000 : 7 * 24 * 3600 * 1000;
+        const cutoff = latestMs - windowMs;
+        return points.filter((p) => p.ms >= cutoff);
+      }
+
+      function computePctDeltaFromPoints(points) {
+        if (!Array.isArray(points) || points.length < 2) return null;
+        const first = points[0].v;
+        const last = points[points.length - 1].v;
+        if (!Number.isFinite(first) || first <= 0 || !Number.isFinite(last)) return null;
+        return ((last - first) / first) * 100;
+      }
+
+      function formatSignedPct(pct) {
+        if (!Number.isFinite(pct)) return '—';
+        if (Math.abs(pct) < 0.05) return '0.0%';
+        const sign = pct > 0 ? '+' : '';
+        return `${pct > 0 ? '▲' : '▼'} ${sign}${pct.toFixed(1)}%`;
+      }
+
+      function formatChartValue(value, kind) {
+        if (!Number.isFinite(value) || value <= 0) return '—';
+        if (kind === 'exPerDiv') {
+          const n = value >= 100 ? value.toFixed(1).replace(/\.0$/, '') : value.toFixed(2).replace(/\.?0+$/, '');
+          return `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })} ex per div`;
+        }
+        if (kind === 'chaosPerDiv') {
+          const n = value >= 100 ? value.toFixed(1).replace(/\.0$/, '') : value.toFixed(2).replace(/\.?0+$/, '');
+          return `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })} chaos per div`;
+        }
+        if (kind === 'ex') return formatEx(value);
+        return formatDiv(value);
+      }
+
+      function formatAxisValue(value, kind) {
+        if (!Number.isFinite(value)) return '';
+        if (kind === 'div') {
+          if (value >= 1000) return `${(value / 1000).toFixed(1)}k`;
+          if (value >= 10) return value.toFixed(1).replace(/\.0$/, '');
+          if (value >= 1) return value.toFixed(2).replace(/\.?0+$/, '');
+          return value.toFixed(3).replace(/\.?0+$/, '');
+        }
+        if (value >= 100000) return `${(value / 1000).toFixed(0)}k`;
+        if (value >= 10000) return `${(value / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+        if (value >= 100) return String(Math.round(value));
+        if (value >= 10) return value.toFixed(1).replace(/\.0$/, '');
+        return value.toFixed(2).replace(/\.?0+$/, '');
+      }
+
+      function formatAxisDate(ms, range) {
+        const d = new Date(ms);
+        if (Number.isNaN(d.getTime())) return '';
+        const pad = (n) => String(n).padStart(2, '0');
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        if (range === '24h') {
+          return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+        }
+        return `${months[d.getUTCMonth()]} ${d.getUTCDate()}`;
+      }
+
+      function formatTooltipTime(ms) {
+        const d = new Date(ms);
+        if (Number.isNaN(d.getTime())) return '';
+        const pad = (n) => String(n).padStart(2, '0');
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const utc = `${months[d.getUTCMonth()]} ${d.getUTCDate()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
+        try {
+          const local = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          return `${utc} · ${local} local`;
+        } catch (_err) {
+          return utc;
+        }
+      }
+
+      function getDeltaClass(pct) {
+        if (!Number.isFinite(pct) || Math.abs(pct) < 0.05) return 'is-flat';
+        return pct > 0 ? 'is-up' : 'is-down';
+      }
+
+      function renderSparklineSvg(points, trendPct) {
+        if (!Array.isArray(points) || points.length < 2) {
+          return '<span class="spark-empty" aria-hidden="true">—</span>';
+        }
+        // Keep sparkline crisp using at most 28 evenly sampled points from the last 7d window.
+        const windowPts = filterPointsByRange(points, '7d');
+        const src = windowPts.length >= 2 ? windowPts : points;
+        let pts = src;
+        if (src.length > 28) {
+          pts = [];
+          const step = (src.length - 1) / 27;
+          for (let i = 0; i < 28; i += 1) {
+            pts.push(src[Math.round(i * step)]);
+          }
+        }
+        const W = 76;
+        const H = 22;
+        const padX = 2;
+        const padY = 2.5;
+        let minV = Infinity;
+        let maxV = -Infinity;
+        for (let i = 0; i < pts.length; i += 1) {
+          if (pts[i].v < minV) minV = pts[i].v;
+          if (pts[i].v > maxV) maxV = pts[i].v;
+        }
+        const span = maxV - minV;
+        const coords = pts.map((p, idx) => {
+          const x = padX + (idx / (pts.length - 1)) * (W - padX * 2);
+          const y = span > 0 ? H - padY - ((p.v - minV) / span) * (H - padY * 2) : H / 2;
+          return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+        });
+        const stroke = Number.isFinite(trendPct)
+          ? (trendPct > 0.05 ? '#58d6a3' : trendPct < -0.05 ? '#f26d8a' : '#8f90a6')
+          : '#e5b869';
+        const lineD = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c[0]},${c[1]}`).join('');
+        const last = coords[coords.length - 1];
+        return `<svg class="spark-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+          <path d="${lineD}" fill="none" stroke="${stroke}" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="${last[0]}" cy="${last[1]}" r="2.1" fill="${stroke}" />
+        </svg>`;
+      }
+
+      function computeItemTrendMeta(name, rawObj) {
+        const mergedHist = getItemHistoryExMerged(name);
+        const pct7 = rawObj && typeof rawObj.change7dPct === 'number' && Number.isFinite(rawObj.change7dPct)
+          ? rawObj.change7dPct
+          : null;
+        const pct24 = rawObj && typeof rawObj.change24hPct === 'number' && Number.isFinite(rawObj.change24hPct)
+          ? rawObj.change24hPct
+          : null;
+        let trendPct = null;
+        let trendWindow = '';
+        if (pct7 !== null) {
+          trendPct = pct7;
+          trendWindow = '7d';
+        } else if (mergedHist.length >= 2) {
+          const hist7 = filterPointsByRange(mergedHist, '7d');
+          const computed = computePctDeltaFromPoints(hist7.length >= 2 ? hist7 : mergedHist);
+          if (computed !== null) {
+            trendPct = computed;
+            trendWindow = hist7.length >= 2 ? '7d' : 'all';
+          }
+        }
+        if (trendPct === null && pct24 !== null) {
+          trendPct = pct24;
+          trendWindow = '24h';
+        }
+        return { history: mergedHist, trendPct, trendWindow };
+      }
+
+      function getActiveSeriesInfo() {
+        const key = state.chartSeries;
+        if (key === 'rate:exPerDiv') {
+          return { key, isRate: true, label: 'ex per div', kind: 'exPerDiv', current: state.liveExPerDiv };
+        }
+        if (key === 'rate:chaosPerDiv') {
+          const cpd = state.liveExPerChaos > 0 ? state.liveExPerDiv / state.liveExPerChaos : 0;
+          return { key, isRate: true, label: 'chaos per div', kind: 'chaosPerDiv', current: cpd };
+        }
+        const itemName = key.slice(5);
+        const entry = getItemEntry(itemName);
+        const unit = state.chartUnit === 'ex' ? 'ex' : 'div';
+        const current = entry ? (unit === 'ex' ? entry.ex : entry.div) : null;
+        return { key, isRate: false, itemName, label: itemName, kind: unit, current };
+      }
+
+      function hideChartTooltip() {
+        el.chartTooltip.classList.remove('is-visible');
+        const hoverG = el.chartSvg.querySelector('#chart-hover-layer');
+        if (hoverG) hoverG.setAttribute('visibility', 'hidden');
+      }
+
+      function syncChartControlsUi() {
+        const info = getActiveSeriesInfo();
+        el.chartActiveLabel.textContent = info.isRate ? info.label : `${info.label} (${info.kind})`;
+        el.chartSubtitle.textContent = info.isRate
+          ? `Historical ${info.label} exchange rate — click any row in the ${state.items.length}-item table to plot it here.`
+          : `Historical ${info.label} price in ${info.kind} — toggle ex / div or switch timeframe above.`;
+
+        el.chartUnitGroup.hidden = info.isRate;
+        el.chartUnitGroup.querySelectorAll('[data-chart-unit]').forEach((btn) => {
+          const active = btn.dataset.chartUnit === state.chartUnit;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-selected', String(active));
+        });
+
+        el.chartTimeframeGroup.querySelectorAll('[data-chart-range]').forEach((btn) => {
+          const active = btn.dataset.chartRange === state.chartRange;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-selected', String(active));
+        });
+
+        const isPreset = PRESET_SERIES.has(info.key);
+        if (!isPreset && !info.isRate) {
+          el.chartDynamicPill.hidden = false;
+          el.chartDynamicPill.dataset.series = info.key;
+          el.chartDynamicPill.textContent = `Viewing: ${info.label}`;
+          el.chartDynamicPill.classList.add('is-active');
+          el.chartDynamicPill.setAttribute('aria-selected', 'true');
+        } else {
+          el.chartDynamicPill.hidden = true;
+          el.chartDynamicPill.classList.remove('is-active');
+          el.chartDynamicPill.setAttribute('aria-selected', 'false');
+        }
+
+        el.chartSeriesPills.querySelectorAll('.series-pill:not(.is-dynamic)').forEach((btn) => {
+          const active = btn.dataset.series === info.key;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-selected', String(active));
+        });
+      }
+
+      function renderHeroChart() {
+        syncChartControlsUi();
+        const info = getActiveSeriesInfo();
+        const allPts = getSeriesFullPoints(info.key, info.kind);
+        const pts = filterPointsByRange(allPts, state.chartRange);
+        state.chartPoints = pts;
+
+        el.statCurrent.textContent = Number.isFinite(info.current) && info.current > 0
+          ? formatChartValue(info.current, info.kind)
+          : (pts.length > 0 ? formatChartValue(pts[pts.length - 1].v, info.kind) : '—');
+        el.statPoints.textContent = `${pts.length} pt${pts.length === 1 ? '' : 's'}`;
+
+        if (pts.length < 2) {
+          el.statChange.className = 'delta-badge is-flat';
+          el.statChange.textContent = '0.0%';
+          el.statHigh.textContent = pts.length === 1 ? formatChartValue(pts[0].v, info.kind) : '—';
+          el.statLow.textContent = pts.length === 1 ? formatChartValue(pts[0].v, info.kind) : '—';
+          el.statAvg.textContent = pts.length === 1 ? formatChartValue(pts[0].v, info.kind) : '—';
+          el.chartSvg.style.display = 'none';
+          el.chartSvg.innerHTML = '';
+          el.chartEmpty.hidden = false;
+          hideChartTooltip();
+
+          const canSwitchAll = state.chartRange !== 'all' && allPts.length >= 2;
+          el.chartEmptyAllBtn.hidden = !canSwitchAll;
+          if (canSwitchAll) {
+            el.chartEmptyTitle.textContent = `Not enough points in ${state.chartRange.toUpperCase()} window`;
+            el.chartEmptyDesc.innerHTML = `Found ${pts.length} point in this window, but ${allPts.length} points exist in full history.`;
+          } else {
+            el.chartEmptyTitle.textContent = `No trend history for ${info.label} yet`;
+            el.chartEmptyDesc.innerHTML = 'Need at least 2 recorded timestamps to draw a trend line. History hydrates automatically from <code>/data/live-prices.json</code> and <code>/data/price-history.json</code>.';
+          }
+          el.chartSourceNote.textContent = state.historyLoaded
+            ? 'Sources: /data/live-prices.json + /data/price-history.json'
+            : 'Source: /data/live-prices.json (checking /data/price-history.json…)';
+          return;
+        }
+
+        el.chartEmpty.hidden = true;
+        el.chartSvg.style.display = 'block';
+
+        let minV = Infinity;
+        let maxV = -Infinity;
+        let sumV = 0;
+        for (let i = 0; i < pts.length; i += 1) {
+          const v = pts[i].v;
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+          sumV += v;
+        }
+        const avgV = sumV / pts.length;
+        const firstV = pts[0].v;
+        const lastV = pts[pts.length - 1].v;
+        const pctDelta = firstV > 0 ? ((lastV - firstV) / firstV) * 100 : 0;
+
+        el.statChange.className = `delta-badge ${getDeltaClass(pctDelta)}`;
+        el.statChange.textContent = formatSignedPct(pctDelta);
+        el.statHigh.textContent = formatChartValue(maxV, info.kind);
+        el.statLow.textContent = formatChartValue(minV, info.kind);
+        el.statAvg.textContent = formatChartValue(avgV, info.kind);
+
+        // Accent color: gold for FX ratios, emerald/rose matching trend direction for items (gold if flat).
+        let accent = '#e5b869';
+        let accentSoft = 'rgba(229, 184, 105, 0.28)';
+        if (!info.isRate) {
+          if (pctDelta > 0.05) {
+            accent = '#58d6a3';
+            accentSoft = 'rgba(88, 214, 163, 0.26)';
+          } else if (pctDelta < -0.05) {
+            accent = '#f26d8a';
+            accentSoft = 'rgba(242, 109, 138, 0.26)';
+          }
+        }
+
+        const containerW = Math.max(320, Math.floor((el.chartStage.clientWidth || 860) - 8));
+        const W = containerW;
+        const H = containerW < 520 ? 224 : 260;
+        const padL = containerW < 520 ? 48 : 62;
+        const padR = 18;
+        const padT = 18;
+        const padB = 30;
+        const plotW = Math.max(100, W - padL - padR);
+        const plotH = Math.max(80, H - padT - padB);
+
+        const rawSpan = maxV - minV;
+        const padSpan = rawSpan > 0 ? rawSpan * 0.14 : (maxV > 0 ? maxV * 0.08 : 1);
+        const yMin = Math.max(0, minV - padSpan);
+        const yMax = maxV + padSpan;
+        const ySpan = Math.max(1e-9, yMax - yMin);
+
+        const minMs = pts[0].ms;
+        const maxMs = pts[pts.length - 1].ms;
+        const tSpan = Math.max(1, maxMs - minMs);
+
+        const coords = pts.map((p, idx) => {
+          const x = pts.length > 1
+            ? padL + ((p.ms - minMs) / tSpan) * plotW
+            : padL + plotW / 2;
+          const y = padT + (1 - (p.v - yMin) / ySpan) * plotH;
+          return { x, y, p, idx };
+        });
+
+        state.chartMeta = { W, H, padL, padR, padT, padB, plotW, plotH, coords, firstV, kind: info.kind, accent };
+
+        // Horizontal dashed gridlines & Y-axis labels
+        const yTicks = 4;
+        let gridSvg = '';
+        for (let i = 0; i <= yTicks; i += 1) {
+          const ratio = i / yTicks;
+          const val = yMin + ratio * ySpan;
+          const y = padT + (1 - ratio) * plotH;
+          gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="rgba(243,236,221,0.09)" stroke-dasharray="3 4" />`;
+          gridSvg += `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#8f90a6" font-family="JetBrains Mono, monospace" font-size="10.5">${escapeHtml(formatAxisValue(val, info.kind))}</text>`;
+        }
+
+        // X-axis date/time ticks
+        const xTickCount = containerW < 520 ? 3 : Math.min(6, Math.max(3, pts.length));
+        let xAxisSvg = '';
+        let lastLabelX = -100;
+        for (let i = 0; i < xTickCount; i += 1) {
+          const ratio = xTickCount === 1 ? 0 : i / (xTickCount - 1);
+          const targetMs = minMs + ratio * tSpan;
+          const x = padL + ratio * plotW;
+          if (x - lastLabelX < 52 && i !== xTickCount - 1) continue;
+          const anchor = i === 0 ? 'start' : (i === xTickCount - 1 ? 'end' : 'middle');
+          xAxisSvg += `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="${anchor}" fill="#8f90a6" font-family="JetBrains Mono, monospace" font-size="10.5">${escapeHtml(formatAxisDate(targetMs, state.chartRange))}</text>`;
+          lastLabelX = x;
+        }
+
+        const lineD = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+        const baselineY = (padT + plotH).toFixed(1);
+        const areaD = `${lineD} L${coords[coords.length - 1].x.toFixed(1)},${baselineY} L${coords[0].x.toFixed(1)},${baselineY} Z`;
+
+        // Data point dots: all when <= 48 pts, sampled + endpoints when dense.
+        const maxDots = 48;
+        const step = coords.length > maxDots ? Math.ceil(coords.length / 26) : 1;
+        let dotsSvg = '';
+        for (let i = 0; i < coords.length; i += 1) {
+          const isEdge = i === 0 || i === coords.length - 1;
+          if (!isEdge && i % step !== 0) continue;
+          const c = coords[i];
+          const r = isEdge ? 3.5 : (coords.length > 24 ? 2.1 : 2.7);
+          dotsSvg += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${r}" fill="${isEdge ? accent : '#0c0d15'}" stroke="${accent}" stroke-width="${isEdge ? 1.5 : 1.4}" />`;
+        }
+
+        const gradId = 'px-trend-grad';
+        el.chartSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+        el.chartSvg.setAttribute('width', String(W));
+        el.chartSvg.setAttribute('height', String(H));
+        el.chartSvg.setAttribute('aria-label', `${info.label} price history chart, ${pts.length} data points, ${formatSignedPct(pctDelta)} over selected period`);
+
+        el.chartSvg.innerHTML = `
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${accentSoft}" />
+              <stop offset="100%" stop-color="rgba(8,8,14,0)" />
+            </linearGradient>
+          </defs>
+          ${gridSvg}
+          ${xAxisSvg}
+          <path d="${areaD}" fill="url(#${gradId})" />
+          <path d="${lineD}" fill="none" stroke="${accent}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          ${dotsSvg}
+          <g id="chart-hover-layer" visibility="hidden">
+            <line id="chart-crosshair" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="rgba(243,236,221,0.34)" stroke-dasharray="3 3" stroke-width="1" />
+            <circle id="chart-hover-ring" cx="0" cy="0" r="7" fill="${accentSoft}" />
+            <circle id="chart-hover-dot" cx="0" cy="0" r="4" fill="${accent}" stroke="#08080e" stroke-width="1.6" />
+          </g>
+          <rect id="chart-hit-rect" x="${padL - 8}" y="${padT - 8}" width="${plotW + 16}" height="${plotH + 16}" fill="transparent" style="cursor:crosshair" />
+        `;
+
+        el.chartSourceNote.textContent = state.historyLoaded
+          ? `Sources: /data/live-prices.json + /data/price-history.json · ${pts.length} points shown`
+          : `Source: /data/live-prices.json · ${pts.length} points shown`;
+        el.chartRangeNote.textContent = `Window: ${formatAxisDate(minMs, state.chartRange)} → ${formatAxisDate(maxMs, state.chartRange)} · Hover/tap for exact delta`;
+
+        hideChartTooltip();
+      }
+
+      function handleChartPointer(clientX) {
+        const meta = state.chartMeta;
+        if (!meta || !meta.coords || meta.coords.length === 0) return;
+        const rect = el.chartSvg.getBoundingClientRect();
+        if (!rect.width) return;
+        const svgX = ((clientX - rect.left) / rect.width) * meta.W;
+
+        let nearest = meta.coords[0];
+        let bestDist = Math.abs(svgX - nearest.x);
+        for (let i = 1; i < meta.coords.length; i += 1) {
+          const d = Math.abs(svgX - meta.coords[i].x);
+          if (d < bestDist) {
+            bestDist = d;
+            nearest = meta.coords[i];
+          }
+        }
+
+        const hoverG = el.chartSvg.querySelector('#chart-hover-layer');
+        const line = el.chartSvg.querySelector('#chart-crosshair');
+        const ring = el.chartSvg.querySelector('#chart-hover-ring');
+        const dot = el.chartSvg.querySelector('#chart-hover-dot');
+        if (hoverG && line && ring && dot) {
+          hoverG.setAttribute('visibility', 'visible');
+          line.setAttribute('x1', nearest.x.toFixed(1));
+          line.setAttribute('x2', nearest.x.toFixed(1));
+          ring.setAttribute('cx', nearest.x.toFixed(1));
+          ring.setAttribute('cy', nearest.y.toFixed(1));
+          dot.setAttribute('cx', nearest.x.toFixed(1));
+          dot.setAttribute('cy', nearest.y.toFixed(1));
+        }
+
+        const diffVal = nearest.p.v - meta.firstV;
+        const pct = meta.firstV > 0 ? (diffVal / meta.firstV) * 100 : 0;
+        const absDiffFmt = formatChartValue(Math.abs(diffVal), meta.kind);
+        const sign = diffVal >= 0 ? '+' : '-';
+
+        el.ttTime.textContent = formatTooltipTime(nearest.p.ms);
+        el.ttValue.textContent = formatChartValue(nearest.p.v, meta.kind);
+        if (Math.abs(pct) < 0.05) {
+          el.ttDelta.className = 'tt-delta';
+          el.ttDelta.textContent = '0.0% vs period start';
+        } else {
+          el.ttDelta.className = `tt-delta ${diffVal > 0 ? 'is-up' : 'is-down'}`;
+          el.ttDelta.textContent = `${diffVal > 0 ? '▲' : '▼'} ${sign}${Math.abs(pct).toFixed(1)}% (${sign}${absDiffFmt}) vs start`;
+        }
+
+        const stageW = el.chartStage.clientWidth || rect.width;
+        const pxX = (nearest.x / meta.W) * rect.width;
+        const ttWidth = el.chartTooltip.offsetWidth || 195;
+        let leftPos = pxX + 14;
+        if (leftPos + ttWidth + 10 > stageW) {
+          leftPos = Math.max(8, pxX - ttWidth - 14);
+        }
+        const pxY = (nearest.y / meta.H) * rect.height;
+        const topPos = Math.max(10, Math.min(rect.height - 86, pxY - 24));
+        el.chartTooltip.style.left = `${Math.round(leftPos)}px`;
+        el.chartTooltip.style.top = `${Math.round(topPos)}px`;
+        el.chartTooltip.classList.add('is-visible');
+      }
+
+      function selectChartItem(itemName, shouldScroll) {
+        if (!itemName) return;
+        state.chartSeries = `item:${itemName}`;
+        renderHeroChart();
+        renderTable();
+        if (shouldScroll && el.chartSection) {
+          el.chartSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+
       function normalizeItems(data) {
-        const prices = data && data.prices && typeof data.prices === 'object' ? data.prices : {};
+        const prices = getItemRecordMap(data);
         const exPerDiv = typeof data.exPerDiv === 'number' && Number.isFinite(data.exPerDiv) && data.exPerDiv > 0
           ? data.exPerDiv
           : 356.5;
@@ -1821,13 +2944,17 @@
             if (div !== null && ex === null) ex = div * exPerDiv;
           }
           if (ex === null || div === null || ex <= 0) continue;
+          const trendMeta = computeItemTrendMeta(name, entry && typeof entry === 'object' ? entry : null);
           list.push({
             name,
             ex,
             div,
             category,
             catLabel: CATEGORY_META[category].label,
-            searchBlob: `${name} ${category} ${CATEGORY_META[category].label}`.toLowerCase()
+            searchBlob: `${name} ${category} ${CATEGORY_META[category].label}`.toLowerCase(),
+            history: trendMeta.history,
+            trendPct: trendMeta.trendPct,
+            trendWindow: trendMeta.trendWindow
           });
         }
         return list;
@@ -1946,6 +3073,16 @@
         filtered.sort((a, b) => {
           if (state.sort === 'ex-asc') return a.ex - b.ex || a.name.localeCompare(b.name);
           if (state.sort === 'name-asc') return a.name.localeCompare(b.name);
+          if (state.sort === 'trend-desc') {
+            const av = Number.isFinite(a.trendPct) ? a.trendPct : -Infinity;
+            const bv = Number.isFinite(b.trendPct) ? b.trendPct : -Infinity;
+            return bv - av || b.div - a.div || a.name.localeCompare(b.name);
+          }
+          if (state.sort === 'trend-asc') {
+            const av = Number.isFinite(a.trendPct) ? a.trendPct : Infinity;
+            const bv = Number.isFinite(b.trendPct) ? b.trendPct : Infinity;
+            return av - bv || b.div - a.div || a.name.localeCompare(b.name);
+          }
           return b.div - a.div || b.ex - a.ex || a.name.localeCompare(b.name);
         });
         return filtered;
@@ -1977,17 +3114,20 @@
           btn.setAttribute('aria-selected', String(active));
         });
         document.querySelectorAll('.sort-btn').forEach((btn) => {
-          btn.classList.toggle('is-active', btn.dataset.sort === state.sort);
+          const isTrendBtn = btn.dataset.sort === 'trend-desc';
+          btn.classList.toggle('is-active', btn.dataset.sort === state.sort || (isTrendBtn && state.sort === 'trend-asc'));
         });
         el.table.querySelectorAll('thead th[data-th-sort]').forEach((th) => {
           th.classList.remove('sort-asc', 'sort-desc');
           if (th.dataset.thSort === state.sort) {
-            th.classList.add(state.sort === 'div-desc' ? 'sort-desc' : 'sort-asc');
+            th.classList.add(state.sort === 'div-desc' || state.sort === 'trend-desc' ? 'sort-desc' : 'sort-asc');
+          } else if (th.dataset.thSort === 'trend-desc' && state.sort === 'trend-asc') {
+            th.classList.add('sort-asc');
           }
         });
 
         if (rows.length === 0) {
-          el.tbody.innerHTML = `<tr><td colspan="5">
+          el.tbody.innerHTML = `<tr><td colspan="6">
             <div class="empty-state">
               <h3>No matching items</h3>
               <p>No tracked PoE 2 1.0.1 item matches <strong>${escapeHtml(state.query)}</strong> in the selected category.</p>
@@ -2008,10 +3148,20 @@
           return;
         }
 
+        const activeChartItem = state.chartSeries.startsWith('item:') ? state.chartSeries.slice(5) : null;
         const html = rows.map((it) => {
           const meta = CATEGORY_META[it.category] || CATEGORY_META.currency;
           const isHigh = it.div >= 5;
-          return `<tr>
+          const isChartActive = activeChartItem === it.name;
+          const trendClass = Number.isFinite(it.trendPct)
+            ? (it.trendPct > 0.05 ? 'is-up' : it.trendPct < -0.05 ? 'is-down' : '')
+            : '';
+          const trendLabel = Number.isFinite(it.trendPct) ? formatSignedPct(it.trendPct) : '—';
+          const windowTag = it.trendWindow && it.trendWindow !== '7d' && Number.isFinite(it.trendPct)
+            ? `<span class="trend-window-tag">${escapeHtml(it.trendWindow)}</span>`
+            : '';
+          const safeName = escapeHtml(it.name);
+          return `<tr class="${isChartActive ? 'is-chart-active' : ''}" data-item-name="${safeName}">
             <td>
               <div class="item-cell">
                 <span class="item-dot ${meta.dotClass}" aria-hidden="true"></span>
@@ -2021,8 +3171,17 @@
             <td><span class="cat-badge ${meta.badgeClass}">${escapeHtml(meta.label)}</span></td>
             <td class="price-num price-ex">${escapeHtml(formatEx(it.ex))}</td>
             <td class="price-num price-div${isHigh ? ' is-high' : ''}">${escapeHtml(formatDiv(it.div))}</td>
+            <td class="trend-cell">
+              <div class="trend-wrap" title="${it.trendWindow ? `${escapeHtml(it.trendWindow)} change` : 'No history yet'}">
+                ${renderSparklineSvg(it.history, it.trendPct)}
+                <span class="trend-pct ${trendClass}">${escapeHtml(trendLabel)}${windowTag}</span>
+              </div>
+            </td>
             <td class="trade-cell">
-              <a class="trade-btn" href="${TRADE2_EXCHANGE_URL}" target="_blank" rel="noopener noreferrer" aria-label="Open Trade2 Exchange for ${escapeHtml(it.name)}">Exchange ↗</a>
+              <div class="row-actions">
+                <button type="button" class="row-chart-btn" data-chart-item="${safeName}" aria-label="Plot ${safeName} trend chart">Chart</button>
+                <a class="trade-btn" href="${TRADE2_EXCHANGE_URL}" target="_blank" rel="noopener noreferrer" aria-label="Open Trade2 Exchange for ${safeName}">Exchange ↗</a>
+              </div>
             </td>
           </tr>`;
         }).join('');
@@ -2030,14 +3189,16 @@
       }
 
       function applyDataset(payload, isHydratedLive) {
-        if (!payload || typeof payload !== 'object' || !payload.prices || typeof payload.prices !== 'object') return;
-        state.data = payload;
+        if (!payload || typeof payload !== 'object') return;
+        const recordMap = getItemRecordMap(payload);
+        if (!recordMap || Object.keys(recordMap).length === 0) return;
+        state.data = Object.assign({}, payload, { prices: payload.prices || recordMap });
         if (isHydratedLive) state.hydrated = true;
 
         if (typeof payload.exPerDiv === 'number' && Number.isFinite(payload.exPerDiv) && payload.exPerDiv > 0) {
           state.liveExPerDiv = payload.exPerDiv;
         }
-        const chaosEntry = payload.prices['Chaos Orb'];
+        const chaosEntry = recordMap['Chaos Orb'];
         const chaosEx = typeof chaosEntry === 'number'
           ? chaosEntry
           : chaosEntry && typeof chaosEntry === 'object' && typeof chaosEntry.ex === 'number'
@@ -2047,11 +3208,34 @@
           state.liveExPerChaos = chaosEx;
         }
 
-        state.items = normalizeItems(payload);
+        state.items = normalizeItems(state.data);
         updateFreshnessUi();
         updateKpisAndSpotlights();
         updateConverterFrom(state.lastConvSource);
+        renderHeroChart();
         renderTable();
+      }
+
+      function fetchExtendedHistory(forceRefresh) {
+        if (!forceRefresh && state.historyFetchTried) return;
+        state.historyFetchTried = true;
+        window.fetch(HISTORY_ENDPOINT, { cache: forceRefresh ? 'no-cache' : 'default', headers: { Accept: 'application/json' } })
+          .then((res) => {
+            if (!res || !res.ok) return null;
+            return res.json();
+          })
+          .then((data) => {
+            if (data && typeof data === 'object') {
+              state.extendedHistory = data;
+              state.historyLoaded = true;
+              state.items = normalizeItems(state.data);
+              renderHeroChart();
+              renderTable();
+            }
+          })
+          .catch(() => {
+            // Fail-open: keep inline live-prices.json history cleanly.
+          });
       }
 
       function syncUrlParams() {
@@ -2253,7 +3437,11 @@
 
       el.table.querySelectorAll('thead th[data-th-sort]').forEach((th) => {
         th.addEventListener('click', () => {
-          const next = th.dataset.thSort;
+          const target = th.dataset.thSort;
+          let next = target;
+          if (target === 'trend-desc') {
+            next = state.sort === 'trend-desc' ? 'trend-asc' : 'trend-desc';
+          }
           if (!VALID_SORTS.includes(next)) return;
           state.sort = next;
           syncUrlParams();
@@ -2261,13 +3449,80 @@
         });
       });
 
+      // Wire row click & Chart button -> load item into hero trend chart
+      el.tbody.addEventListener('click', (e) => {
+        if (e.target.closest('a.trade-btn')) return;
+        const chartBtn = e.target.closest('[data-chart-item]');
+        if (chartBtn) {
+          selectChartItem(chartBtn.dataset.chartItem, true);
+          return;
+        }
+        const row = e.target.closest('tr[data-item-name]');
+        if (row) {
+          selectChartItem(row.dataset.itemName, true);
+        }
+      });
+
+      // Wire Hero Trend Chart controls & interactive hover/touch
+      el.chartSeriesPills.addEventListener('click', (e) => {
+        const pill = e.target.closest('.series-pill');
+        if (!pill || !pill.dataset.series) return;
+        state.chartSeries = pill.dataset.series;
+        renderHeroChart();
+        renderTable();
+      });
+
+      el.chartTimeframeGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-chart-range]');
+        if (!btn) return;
+        state.chartRange = btn.dataset.chartRange;
+        renderHeroChart();
+      });
+
+      el.chartUnitGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-chart-unit]');
+        if (!btn) return;
+        state.chartUnit = btn.dataset.chartUnit;
+        renderHeroChart();
+      });
+
+      el.chartEmptyAllBtn.addEventListener('click', () => {
+        state.chartRange = 'all';
+        renderHeroChart();
+      });
+
+      el.chartSvg.addEventListener('pointermove', (e) => {
+        handleChartPointer(e.clientX);
+      });
+      el.chartSvg.addEventListener('pointerdown', (e) => {
+        handleChartPointer(e.clientX);
+      });
+      el.chartSvg.addEventListener('pointerleave', () => {
+        hideChartTooltip();
+      });
+
+      if (typeof window.ResizeObserver === 'function') {
+        let lastChartW = 0;
+        const ro = new window.ResizeObserver((entries) => {
+          const w = Math.round(entries[0].contentRect.width);
+          if (Math.abs(w - lastChartW) > 12) {
+            lastChartW = w;
+            renderHeroChart();
+          }
+        });
+        ro.observe(el.chartStage);
+      }
+
       document.querySelectorAll('[data-spot-query]').forEach((btn) => {
         btn.addEventListener('click', () => {
+          const itemName = btn.dataset.spotQuery || '';
           state.cat = 'all';
-          state.query = btn.dataset.spotQuery || '';
+          state.query = itemName;
           el.search.value = state.query;
           el.btnClearSearch.classList.toggle('is-visible', Boolean(state.query));
+          if (itemName) state.chartSeries = `item:${itemName}`;
           syncUrlParams();
+          renderHeroChart();
           renderTable();
           el.table.scrollIntoView({ behavior: 'smooth', block: 'center' });
         });
@@ -2283,7 +3538,10 @@
         copyText(buildMarkdownTable(), el.btnCopyMarkdown, 'Copied Top 15 ✓');
       });
 
-      el.btnRefresh.addEventListener('click', () => fetchDirectPrices(true));
+      el.btnRefresh.addEventListener('click', () => {
+        fetchDirectPrices(true);
+        fetchExtendedHistory(true);
+      });
 
       // Live prices hydration via /js/live-prices.js + direct fetch fallback
       window.addEventListener('exile:live-prices', (ev) => {
@@ -2296,6 +3554,7 @@
       // Initial render (uses compact snapshot until live-prices.js hydrates)
       readUrlParams();
       applyDataset(state.data, false);
+      fetchExtendedHistory(false);
 
       if (window.EXILE_LIVE_PRICES) {
         applyDataset(window.EXILE_LIVE_PRICES, true);
