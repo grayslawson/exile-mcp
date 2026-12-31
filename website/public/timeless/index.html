@@ -1,0 +1,2927 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 Timeless Jewel Seed Solver &amp; Trade2 Builder (1.0.1) — Heroic Tragedy &amp; Undying Hate | exile-mcp</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0.1) Heroic Tragedy and Undying Hate Timeless Jewel seed solver and chunked Trade2 link builder. Compute exact PoE 2 TinyMT32 hidden seeds and break values, inspect all 8 leaders and keystones, check Abyssal Desecration and Sinister socket traps, and generate zero-API-quota Trade2 search URLs.">
+  <meta name="theme-color" content="#08080e">
+  <link rel="canonical" href="https://exilemcp.com/timeless/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/timeless/">
+  <meta property="og:title" content="PoE 2 Timeless Jewel Seed Solver &amp; Trade2 Builder (1.0.1) | exile-mcp">
+  <meta property="og:description" content="Solve Heroic Tragedy (Vorana, Medved, Olroth) and Undying Hate (Amanamu, Kulemak, Kurgal, Tecrod, Ulaman) seeds with exact PoE 2 TinyMT32 derivation, Pareto sweeps, and chunked Trade2 URLs.">
+  <meta property="og:image" content="https://exilemcp.com/og/timeless.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PoE 2 Timeless Jewel Seed Solver &amp; Trade2 Builder (1.0.1)">
+  <meta name="twitter:description" content="Zero-backend Heroic Tragedy &amp; Undying Hate seed inspector, TinyMT32 Pareto sweep, Abyssal Desecration warnings, and chunked Trade2 link builder.">
+  <meta name="twitter:image" content="https://exilemcp.com/og/timeless.png">
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "PoE 2 Timeless Jewel Seed Solver & Trade2 Link Builder (1.0.1)",
+        "url": "https://exilemcp.com/timeless/",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Web",
+        "isAccessibleForFree": true,
+        "dateModified": "2026-12-31",
+        "description": "Zero-backend Path of Exile 2 (1.0.1) Heroic Tragedy and Undying Hate Timeless Jewel seed inspector, clean-room TinyMT32 Pareto sweep, Abyssal Desecration and Sinister Jewel Socket guardrail checker, and chunked zero-rate-limit Trade2 URL builder using verified explicit.stat_3418580811|21..28 option IDs.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What are the valid seed ranges and leaders for Heroic Tragedy and Undying Hate in PoE 2 (1.0.1)?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Heroic Tragedy (Kalguur faction, jewel type 6) rolls seeds from 100 to 8000 across three leaders: Vorana (Black Scythe Training), Medved (Circular Teachings), and Olroth (Knightly Tenets). Undying Hate (Abyssals faction, jewel type 7) rolls seeds from 79 to 30977 across five leaders: Amanamu (Sacrifice of Flesh), Kulemak (Sacrifice of Loyalty), Kurgal (Sacrifice of Mind), Tecrod (Sacrifice of Blood), and Ulaman (Sacrifice of Sight)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why can't you socket Heroic Tragedy or Undying Hate into a Sinister Jewel Socket?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sinister Jewel Sockets (such as Zarokh's Gift, passive node #11184) have no radius and reject Unique and Historic jewels entirely. Always socket a Rare jewel in a Sinister Jewel Socket and place Heroic Tragedy or Undying Hate in a normal Jewel Socket with Very Large radius (1260 tree units in PoE 2 1.0, down 30% from pre-1.0's 1800)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What happens if you Desecrate an Undying Hate Timeless Jewel?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Official Trade2 modifier text explicitly warns: 'Desecration makes this item unstable.' Adding desecrated modifiers to Undying Hate introduces unstable variance to a rolled seed, so always verify seed behavior and avoid blindly desecrating a high-value seed worth multiple div."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does the chunked Trade2 search URL builder search multiple Timeless Jewel seeds?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Each leader maps to a verified Trade2 option stat ID (explicit.stat_3418580811|21 through |28). The builder groups up to 30 exact seeds per query inside a single 'count' filter (min: 1) where each entry pins min === max === seed, producing zero-API-quota pathofexile.com/trade2/search links sorted by price ascending."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --tm-bg: #08080e;
+      --tm-surface: #10111a;
+      --tm-surface-2: #151724;
+      --tm-card: #0b0c14;
+      --tm-gold: #d6ad60;
+      --tm-gold-bright: #f2c977;
+      --tm-gold-soft: rgba(214, 173, 96, 0.12);
+      --tm-gold-line: rgba(214, 173, 96, 0.28);
+      --tm-gold-line-strong: rgba(214, 173, 96, 0.54);
+      --tm-kalguur: #5ad2c5;
+      --tm-kalguur-soft: rgba(90, 210, 197, 0.11);
+      --tm-kalguur-line: rgba(90, 210, 197, 0.36);
+      --tm-abyss: #d36fff;
+      --tm-abyss-soft: rgba(211, 111, 255, 0.11);
+      --tm-abyss-line: rgba(211, 111, 255, 0.36);
+      --tm-safe: #58d6a3;
+      --tm-safe-soft: rgba(88, 214, 163, 0.11);
+      --tm-safe-line: rgba(88, 214, 163, 0.38);
+      --tm-warn: #f0c96e;
+      --tm-warn-soft: rgba(240, 201, 110, 0.12);
+      --tm-warn-line: rgba(240, 201, 110, 0.42);
+      --tm-danger: #ff7b7b;
+      --tm-danger-soft: rgba(220, 53, 69, 0.14);
+      --tm-danger-line: rgba(248, 113, 113, 0.46);
+      --tm-text: #f3ecdd;
+      --tm-dim: #cfc5b0;
+      --tm-ash: #8f90a6;
+      --tm-line: rgba(243, 236, 221, 0.09);
+      --tm-line-strong: rgba(243, 236, 221, 0.17);
+    }
+
+    body {
+      background:
+        radial-gradient(ellipse 76% 42% at 76% 1%, rgba(214, 173, 96, 0.1), transparent 62%),
+        radial-gradient(ellipse 56% 36% at 12% 24%, rgba(90, 210, 197, 0.06), transparent 62%),
+        radial-gradient(ellipse 46% 34% at 88% 60%, rgba(211, 111, 255, 0.045), transparent 65%),
+        var(--tm-bg);
+      color: var(--tm-text);
+      font-family: var(--font-body);
+    }
+
+    .tm-page {
+      padding-block: 6.1rem 4rem;
+    }
+
+    .tm-hero {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1.1rem 2rem;
+      margin-bottom: 1.35rem;
+    }
+
+    .tm-hero-copy {
+      max-width: 56rem;
+    }
+
+    .tm-hero-copy h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.95rem, 3.6vw, 3.05rem);
+      line-height: 1.12;
+      margin: 0;
+    }
+
+    .tm-sub {
+      color: var(--tm-dim);
+      font-size: 0.99rem;
+      line-height: 1.62;
+      margin: 0.72rem 0 0;
+      max-width: 54rem;
+    }
+
+    .tm-action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.52rem;
+      margin-bottom: 1.15rem;
+    }
+
+    .tm-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.42rem;
+      padding: 0.52rem 0.96rem;
+      border-radius: 999px;
+      border: 1px solid var(--tm-line-strong);
+      background: #0b0c14;
+      color: var(--tm-dim);
+      font-family: var(--font-body);
+      font-size: 0.8rem;
+      font-weight: 600;
+      line-height: 1;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease, transform 0.12s ease;
+    }
+
+    .tm-btn:hover {
+      border-color: var(--tm-gold-line-strong);
+      color: var(--tm-text);
+    }
+
+    .tm-btn:active {
+      transform: translateY(1px);
+    }
+
+    .tm-btn-primary {
+      border-color: var(--tm-gold);
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.28), rgba(242, 201, 119, 0.12));
+      color: var(--tm-gold-bright);
+    }
+
+    .tm-btn-primary:hover {
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.38), rgba(242, 201, 119, 0.2));
+      color: #ffe6ab;
+    }
+
+    .tm-btn-sm {
+      padding: 0.36rem 0.72rem;
+      font-size: 0.73rem;
+      font-family: var(--font-mono);
+    }
+
+    .tm-btn.is-copied {
+      border-color: var(--tm-safe-line);
+      background: var(--tm-safe-soft);
+      color: var(--tm-safe);
+    }
+
+    .tm-status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 0.75rem;
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      color: var(--tm-ash);
+    }
+
+    .tm-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      border: 1px solid var(--tm-line-strong);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--tm-dim);
+      white-space: nowrap;
+    }
+
+    .tm-badge-gold {
+      border-color: var(--tm-gold-line-strong);
+      background: var(--tm-gold-soft);
+      color: var(--tm-gold-bright);
+    }
+
+    .tm-badge-kalguur {
+      border-color: var(--tm-kalguur-line);
+      background: var(--tm-kalguur-soft);
+      color: var(--tm-kalguur);
+    }
+
+    .tm-badge-abyss {
+      border-color: var(--tm-abyss-line);
+      background: var(--tm-abyss-soft);
+      color: #e4a8ff;
+    }
+
+    .tm-badge-safe {
+      border-color: var(--tm-safe-line);
+      background: var(--tm-safe-soft);
+      color: var(--tm-safe);
+    }
+
+    .tm-badge-warn {
+      border-color: var(--tm-warn-line);
+      background: var(--tm-warn-soft);
+      color: var(--tm-warn);
+    }
+
+    .tm-badge-danger {
+      border-color: var(--tm-danger-line);
+      background: var(--tm-danger-soft);
+      color: var(--tm-danger);
+    }
+
+    /* Section Panels */
+    .tm-panel {
+      background: var(--tm-surface);
+      border: 1px solid var(--tm-line-strong);
+      border-radius: 1rem;
+      padding: 1.2rem 1.25rem;
+      margin-bottom: 1.15rem;
+      box-shadow: 0 20px 52px -34px rgba(0, 0, 0, 0.9);
+    }
+
+    .tm-panel-gold {
+      border-color: var(--tm-gold-line);
+      background:
+        linear-gradient(180deg, rgba(214, 173, 96, 0.045) 0%, rgba(16, 17, 26, 0.98) 120px),
+        var(--tm-surface);
+    }
+
+    .tm-step-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem 1rem;
+      margin-bottom: 0.95rem;
+    }
+
+    .tm-step-title {
+      display: flex;
+      align-items: center;
+      gap: 0.62rem;
+    }
+
+    .tm-step-num {
+      display: inline-grid;
+      place-items: center;
+      width: 1.65rem;
+      height: 1.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--tm-gold-line-strong);
+      background: var(--tm-gold-soft);
+      color: var(--tm-gold-bright);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .tm-step-title h2 {
+      font-family: var(--font-display);
+      font-size: 1.08rem;
+      letter-spacing: 0.03em;
+      color: var(--tm-text);
+      margin: 0;
+    }
+
+    .tm-step-hint {
+      font-size: 0.78rem;
+      color: var(--tm-ash);
+      font-family: var(--font-mono);
+    }
+
+    /* Jewel Cards */
+    .tm-jewel-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.8rem;
+      margin-bottom: 1rem;
+    }
+
+    .tm-jewel-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 0.48rem;
+      text-align: left;
+      padding: 1rem 1.05rem;
+      border-radius: 0.85rem;
+      border: 1px solid var(--tm-line-strong);
+      background: var(--tm-card);
+      cursor: pointer;
+      transition: border-color 0.18s ease, background 0.18s ease, transform 0.12s ease;
+    }
+
+    .tm-jewel-card:hover {
+      border-color: var(--tm-gold-line);
+      background: #0f111c;
+    }
+
+    .tm-jewel-card.is-selected[data-jewel="heroic_tragedy"] {
+      border-color: var(--tm-kalguur-line);
+      background: linear-gradient(145deg, rgba(90, 210, 197, 0.11), rgba(11, 12, 20, 0.96));
+      box-shadow: 0 0 0 1px rgba(90, 210, 197, 0.25), 0 14px 36px -22px rgba(90, 210, 197, 0.45);
+    }
+
+    .tm-jewel-card.is-selected[data-jewel="undying_hate"] {
+      border-color: var(--tm-abyss-line);
+      background: linear-gradient(145deg, rgba(211, 111, 255, 0.11), rgba(11, 12, 20, 0.96));
+      box-shadow: 0 0 0 1px rgba(211, 111, 255, 0.25), 0 14px 36px -22px rgba(211, 111, 255, 0.42);
+    }
+
+    .tm-jewel-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+    }
+
+    .tm-jewel-name {
+      font-family: var(--font-display);
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--tm-gold-bright);
+    }
+
+    .tm-jewel-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 0.9rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--tm-ash);
+    }
+
+    .tm-jewel-desc {
+      margin: 0;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: var(--tm-dim);
+    }
+
+    /* Leader Grid */
+    .tm-leader-label {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--tm-ash);
+      margin: 0 0 0.55rem;
+    }
+
+    .tm-leader-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+      gap: 0.65rem;
+    }
+
+    .tm-leader-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.38rem;
+      text-align: left;
+      padding: 0.85rem 0.92rem;
+      border-radius: 0.78rem;
+      border: 1px solid var(--tm-line-strong);
+      background: #090a12;
+      cursor: pointer;
+      transition: border-color 0.16s ease, background 0.16s ease;
+    }
+
+    .tm-leader-card:hover {
+      border-color: var(--tm-gold-line);
+      background: #0e101b;
+    }
+
+    .tm-leader-card.is-selected {
+      border-color: var(--tm-gold);
+      background: linear-gradient(155deg, rgba(214, 173, 96, 0.14), rgba(11, 12, 20, 0.98));
+      box-shadow: 0 0 0 1px rgba(214, 173, 96, 0.25);
+    }
+
+    .tm-leader-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+    }
+
+    .tm-leader-name {
+      font-family: var(--font-display);
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--tm-text);
+    }
+
+    .tm-leader-card.is-selected .tm-leader-name {
+      color: var(--tm-gold-bright);
+    }
+
+    .tm-leader-keystone {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--tm-gold);
+    }
+
+    .tm-leader-desc {
+      margin: 0;
+      font-size: 0.78rem;
+      line-height: 1.46;
+      color: var(--tm-ash);
+      white-space: pre-line;
+    }
+
+    .tm-leader-stat {
+      margin-top: auto;
+      padding-top: 0.32rem;
+      border-top: 1px solid var(--tm-line);
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      color: var(--tm-ash);
+      word-break: break-all;
+    }
+
+    /* Callouts */
+    .tm-alert {
+      display: flex;
+      gap: 0.7rem;
+      align-items: flex-start;
+      padding: 0.78rem 0.96rem;
+      border-radius: 0.72rem;
+      border: 1px solid var(--tm-warn-line);
+      background: var(--tm-warn-soft);
+      color: #fae2a3;
+      font-size: 0.83rem;
+      line-height: 1.5;
+      margin-top: 0.85rem;
+    }
+
+    .tm-alert strong {
+      color: #ffeab3;
+    }
+
+    .tm-alert-danger {
+      border-color: var(--tm-danger-line);
+      background: var(--tm-danger-soft);
+      color: #ffc2c2;
+    }
+
+    .tm-alert-danger strong {
+      color: #ff9c9c;
+    }
+
+    .tm-alert-info {
+      border-color: var(--tm-kalguur-line);
+      background: var(--tm-kalguur-soft);
+      color: #bdf3ed;
+    }
+
+    .tm-alert-icon {
+      flex-shrink: 0;
+      font-size: 1rem;
+      line-height: 1.3;
+    }
+
+    .tm-alert[hidden] {
+      display: none;
+    }
+
+    /* Form Controls */
+    .tm-controls-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 0.8rem;
+    }
+
+    .tm-field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.34rem;
+      min-width: 0;
+    }
+
+    .tm-col-4 { grid-column: span 4; }
+    .tm-col-3 { grid-column: span 3; }
+    .tm-col-2 { grid-column: span 2; }
+    .tm-col-6 { grid-column: span 6; }
+    .tm-col-8 { grid-column: span 8; }
+    .tm-col-12 { grid-column: span 12; }
+
+    .tm-field label {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--tm-ash);
+    }
+
+    .tm-input,
+    .tm-select,
+    .tm-textarea {
+      width: 100%;
+      padding: 0.56rem 0.74rem;
+      border-radius: 0.58rem;
+      border: 1px solid var(--tm-line-strong);
+      background: #070810;
+      color: var(--tm-text);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .tm-textarea {
+      min-height: 4.5rem;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    .tm-input:focus,
+    .tm-select:focus,
+    .tm-textarea:focus {
+      outline: none;
+      border-color: var(--tm-gold);
+      box-shadow: 0 0 0 2px rgba(214, 173, 96, 0.22);
+    }
+
+    .tm-help {
+      font-size: 0.72rem;
+      color: var(--tm-ash);
+      line-height: 1.4;
+    }
+
+    /* Priority Tag Chips */
+    .tm-tags-wrap {
+      margin-top: 0.95rem;
+      padding-top: 0.92rem;
+      border-top: 1px solid var(--tm-line);
+    }
+
+    .tm-tags-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.55rem;
+      margin-bottom: 0.58rem;
+    }
+
+    .tm-tags-head-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .tm-chip-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.42rem;
+    }
+
+    .tm-chip {
+      padding: 0.34rem 0.7rem;
+      border-radius: 999px;
+      border: 1px solid var(--tm-line-strong);
+      background: #080912;
+      color: var(--tm-dim);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+    }
+
+    .tm-chip:hover {
+      border-color: var(--tm-gold-line);
+      color: var(--tm-text);
+    }
+
+    .tm-chip.is-active {
+      border-color: var(--tm-gold);
+      background: var(--tm-gold-soft);
+      color: var(--tm-gold-bright);
+    }
+
+    .tm-checkbox-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.8rem;
+      color: var(--tm-dim);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .tm-checkbox-row input {
+      accent-color: var(--tm-gold);
+      width: 0.95rem;
+      height: 0.95rem;
+    }
+
+    /* Single Seed Inspector Split */
+    .tm-inspector-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 0.95rem;
+      margin-top: 0.95rem;
+      padding-top: 0.95rem;
+      border-top: 1px solid var(--tm-line);
+    }
+
+    .tm-kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.52rem;
+      margin-top: 0.65rem;
+    }
+
+    .tm-kv {
+      padding: 0.62rem 0.74rem;
+      border-radius: 0.62rem;
+      border: 1px solid var(--tm-line);
+      background: #070810;
+    }
+
+    .tm-kv-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--tm-ash);
+      margin-bottom: 0.18rem;
+    }
+
+    .tm-kv-val {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--tm-text);
+      word-break: break-word;
+    }
+
+    .tm-kv-val.is-gold { color: var(--tm-gold-bright); }
+    .tm-kv-val.is-kalguur { color: var(--tm-kalguur); }
+
+    .tm-pob-box {
+      border: 1px solid rgba(214, 173, 96, 0.34);
+      border-radius: 0.72rem;
+      background: linear-gradient(180deg, rgba(110, 82, 28, 0.18) 0%, #090910 3.2rem, #07070c 100%);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tm-pob-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.55rem 0.82rem;
+      border-bottom: 1px solid rgba(214, 173, 96, 0.22);
+      font-family: var(--font-display);
+      font-size: 0.84rem;
+      color: var(--tm-gold-bright);
+    }
+
+    .tm-pob-pre {
+      margin: 0;
+      padding: 0.75rem 0.88rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      line-height: 1.52;
+      color: var(--tm-dim);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .tm-pob-pre .line-unique { color: #d6854d; font-weight: 700; }
+    .tm-pob-pre .line-desec { color: var(--tm-kalguur); }
+    .tm-pob-pre .line-warn { color: var(--tm-warn); }
+
+    /* Sweep KPI + Pareto Split */
+    .tm-kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.65rem;
+      margin-bottom: 0.95rem;
+    }
+
+    .tm-kpi {
+      padding: 0.75rem 0.88rem;
+      border-radius: 0.72rem;
+      border: 1px solid var(--tm-line);
+      background: #090a12;
+    }
+
+    .tm-kpi-label {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--tm-ash);
+      display: block;
+      margin-bottom: 0.22rem;
+    }
+
+    .tm-kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.18rem;
+      font-weight: 700;
+      color: var(--tm-gold-bright);
+    }
+
+    .tm-sweep-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);
+      gap: 0.95rem;
+      align-items: start;
+    }
+
+    .tm-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--tm-line-strong);
+      border-radius: 0.75rem;
+      background: #080910;
+    }
+
+    table.tm-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 560px;
+      font-size: 0.8rem;
+    }
+
+    table.tm-table th {
+      text-align: left;
+      padding: 0.58rem 0.68rem;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--tm-ash);
+      background: #0e1019;
+      border-bottom: 1px solid var(--tm-line-strong);
+      white-space: nowrap;
+    }
+
+    table.tm-table td {
+      padding: 0.54rem 0.68rem;
+      border-bottom: 1px solid var(--tm-line);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--tm-dim);
+      vertical-align: middle;
+    }
+
+    table.tm-table tbody tr {
+      cursor: pointer;
+      transition: background 0.14s ease;
+    }
+
+    table.tm-table tbody tr:hover {
+      background: rgba(214, 173, 96, 0.06);
+    }
+
+    table.tm-table tbody tr.is-active {
+      background: rgba(214, 173, 96, 0.13);
+    }
+
+    table.tm-table tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .tm-pareto-card {
+      border: 1px solid var(--tm-line-strong);
+      border-radius: 0.75rem;
+      background: #080910;
+      padding: 0.85rem 0.9rem;
+    }
+
+    .tm-pareto-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.55rem;
+    }
+
+    .tm-pareto-head strong {
+      font-family: var(--font-display);
+      font-size: 0.9rem;
+      color: var(--tm-text);
+    }
+
+    .tm-pareto-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 290px;
+    }
+
+    .tm-pareto-dot {
+      cursor: pointer;
+      transition: r 0.14s ease;
+    }
+
+    .tm-pareto-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem 1rem;
+      margin-top: 0.55rem;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--tm-ash);
+    }
+
+    .tm-legend-dot {
+      display: inline-block;
+      width: 0.52rem;
+      height: 0.52rem;
+      border-radius: 50%;
+      margin-right: 0.3rem;
+      vertical-align: middle;
+    }
+
+    /* Trade2 Chunks List */
+    .tm-chunks-list {
+      display: grid;
+      gap: 0.62rem;
+      margin-top: 0.9rem;
+    }
+
+    .tm-chunk-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem 1rem;
+      padding: 0.8rem 0.95rem;
+      border-radius: 0.72rem;
+      border: 1px solid var(--tm-line-strong);
+      background: #080910;
+    }
+
+    .tm-chunk-info {
+      display: grid;
+      gap: 0.22rem;
+      min-width: 0;
+      flex: 1 1 280px;
+    }
+
+    .tm-chunk-title {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--tm-gold-bright);
+    }
+
+    .tm-chunk-seeds {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--tm-ash);
+      overflow-wrap: anywhere;
+    }
+
+    .tm-chunk-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.42rem;
+    }
+
+    .tm-json-details {
+      margin-top: 0.75rem;
+      border: 1px solid var(--tm-line);
+      border-radius: 0.65rem;
+      background: #070810;
+      padding: 0.5rem 0.8rem;
+    }
+
+    .tm-json-details summary {
+      cursor: pointer;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--tm-gold);
+      user-select: none;
+    }
+
+    .tm-json-pre {
+      margin: 0.65rem 0 0.2rem;
+      padding: 0.7rem;
+      border-radius: 0.5rem;
+      background: #05060b;
+      border: 1px solid var(--tm-line);
+      color: #b7ebd2;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      line-height: 1.48;
+      overflow-x: auto;
+      max-height: 280px;
+    }
+
+    /* MCP CTA */
+    .tm-mcp-cta {
+      border: 1px solid var(--tm-gold-line-strong);
+      border-radius: 1rem;
+      padding: 1.25rem 1.35rem;
+      background:
+        radial-gradient(ellipse 65% 80% at 92% 10%, rgba(214, 173, 96, 0.14), transparent 65%),
+        linear-gradient(135deg, #12131f 0%, #0b0c14 100%);
+      margin-top: 1.25rem;
+    }
+
+    .tm-mcp-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+      gap: 1.15rem;
+      align-items: start;
+      margin-top: 0.8rem;
+    }
+
+    .tm-code-card {
+      border: 1px solid var(--tm-line-strong);
+      border-radius: 0.72rem;
+      background: #06070d;
+      overflow: hidden;
+    }
+
+    .tm-code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.48rem 0.78rem;
+      border-bottom: 1px solid var(--tm-line);
+      background: rgba(255, 255, 255, 0.025);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--tm-ash);
+    }
+
+    .tm-code-body {
+      margin: 0;
+      padding: 0.75rem 0.85rem;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      line-height: 1.5;
+      color: var(--tm-text);
+      overflow-x: auto;
+    }
+
+    /* Cross-Links & FAQ */
+    .tm-cross-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.7rem;
+      margin-top: 1.5rem;
+    }
+
+    .tm-cross-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.34rem;
+      padding: 0.92rem 1rem;
+      border-radius: 0.85rem;
+      border: 1px solid var(--tm-line-strong);
+      background: var(--tm-surface);
+      text-decoration: none;
+      transition: border-color 0.16s ease, transform 0.14s ease;
+    }
+
+    .tm-cross-card:hover {
+      border-color: var(--tm-gold-line-strong);
+      transform: translateY(-2px);
+    }
+
+    .tm-cross-card strong {
+      font-family: var(--font-display);
+      font-size: 0.94rem;
+      color: var(--tm-text);
+    }
+
+    .tm-cross-card p {
+      margin: 0;
+      font-size: 0.8rem;
+      line-height: 1.48;
+      color: var(--tm-ash);
+    }
+
+    .tm-cross-cta {
+      margin-top: auto;
+      padding-top: 0.2rem;
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--tm-gold-bright);
+    }
+
+    .faq-section {
+      margin-top: 2rem;
+    }
+
+    .faq-section h2 {
+      font-family: var(--font-display);
+      font-size: 1.25rem;
+      color: var(--tm-gold-bright);
+      margin: 0 0 0.85rem;
+    }
+
+    .faq-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 0.8rem;
+    }
+
+    .faq-card {
+      padding: 1rem 1.12rem;
+      border-radius: 0.85rem;
+      border: 1px solid var(--tm-line);
+      background: var(--tm-surface);
+    }
+
+    .faq-card h3 {
+      margin: 0 0 0.38rem;
+      font-size: 0.94rem;
+      color: var(--tm-text);
+    }
+
+    .faq-card p {
+      margin: 0;
+      font-size: 0.83rem;
+      line-height: 1.56;
+      color: var(--tm-ash);
+    }
+
+    .tm-disclaimer {
+      margin-top: 1.35rem;
+      padding: 0.82rem 1rem;
+      border-radius: 0.72rem;
+      border: 1px solid var(--tm-line);
+      background: rgba(12, 13, 21, 0.76);
+      font-size: 0.79rem;
+      color: var(--tm-ash);
+      line-height: 1.52;
+    }
+
+    .tm-toast {
+      position: fixed;
+      right: 1.25rem;
+      bottom: 1.25rem;
+      z-index: 90;
+      padding: 0.65rem 1rem;
+      border-radius: 999px;
+      border: 1px solid var(--tm-gold-line-strong);
+      background: rgba(12, 13, 21, 0.96);
+      color: var(--tm-gold-bright);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 600;
+      box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.85);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .tm-toast.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 960px) {
+      .tm-sweep-grid,
+      .tm-inspector-grid,
+      .tm-mcp-grid {
+        grid-template-columns: 1fr;
+      }
+      .tm-col-4, .tm-col-3, .tm-col-2, .tm-col-6, .tm-col-8 {
+        grid-column: span 6;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .tm-page { padding-block: 5.4rem 3.2rem; }
+      .tm-jewel-grid { grid-template-columns: 1fr; }
+      .tm-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .tm-kv-grid { grid-template-columns: 1fr; }
+      .tm-col-4, .tm-col-3, .tm-col-2, .tm-col-6, .tm-col-8 {
+        grid-column: span 12;
+      }
+      .tm-status-strip { margin-left: 0; }
+      .tm-panel { padding: 1rem; }
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#main">Skip to Timeless Jewel seed solver</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/timeless/" role="menuitem" class="active" aria-current="page">
+              <strong>Timeless Jewel Solver</strong>
+              <span>Heroic Tragedy &amp; Undying Hate seeds + Trade2</span>
+            </a>
+            <a href="/prices/" role="menuitem">
+              <strong>Live Market Prices</strong>
+              <span>15m cached 1.0.1 ex per div &amp; 93 items</span>
+            </a>
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/regex/" role="menuitem">
+              <strong>PoE 2 Regex Studio</strong>
+              <span>poe2.re parity+ Waystone/Vendor/Tablet/Relic</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Paste Ctrl+C items for dilution &amp; EV checks</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit Knapsack &amp; Runes</strong>
+              <span>0/1 Spirit solver &amp; resist/attribute gap fixer</span>
+            </a>
+            <a href="/anoint/" role="menuitem">
+              <strong>Anoint Recipe Finder</strong>
+              <span>959 Liquid Emotion recipes &amp; live cost ranker</span>
+            </a>
+            <a href="/spectres/" role="menuitem">
+              <strong>Bind Spectre Database</strong>
+              <span>642 Spectres &amp; Spirit pool count calculator</span>
+            </a>
+            <a href="/armour/" role="menuitem">
+              <strong>Armour DR Calculator</strong>
+              <span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>1.0 Loot Filter Healer</strong>
+              <span>Fix legacy EA/PoE 1 filter breaks in-browser</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>113/113 Universal · 65/65 Player · 20/20 H2H</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">
+            Discord
+          </a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </div>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">
+          Discord
+        </a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">
+          Menu
+        </button>
+      </div>
+    </div>
+  </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => {
+          nav.classList.remove('open');
+          toggle.setAttribute('aria-expanded', 'false');
+        };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) {
+            closeNav();
+          }
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) {
+            closeNav();
+            toggle.focus();
+          }
+        });
+      }
+    })();
+  </script>
+
+  <main id="main" class="tm-page">
+    <div class="wrap">
+      <div class="tm-hero">
+        <div class="tm-hero-copy">
+          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · Patch 1.0.1 · Conquerors of Wraeclast</p>
+          <h1><span class="accent-gold">Heroic Tragedy</span> &amp; Undying Hate Seed Solver</h1>
+          <p class="tm-sub">Inspect PoE 2 1.0.1 Historic Timeless Jewels with exact swapped-x/y <code>TinyMT32</code> seed derivation, verify all 8 leaders and keystones, catch Sinister Jewel Socket and Abyssal Desecration traps, and build chunked zero-API-quota Trade2 search URLs (up to 30 seeds per link).</p>
+        </div>
+      </div>
+
+      <div class="tm-action-bar">
+        <button type="button" class="tm-btn tm-btn-primary" id="btn-run-sweep">Run TinyMT32 Sweep</button>
+        <button type="button" class="tm-btn" id="btn-load-to-trade">Send Matched Seeds to Trade2</button>
+        <button type="button" class="tm-btn" id="btn-copy-share">Copy Share Link</button>
+        <button type="button" class="tm-btn" id="btn-copy-md">Copy for Reddit / Discord</button>
+        <div class="tm-status-strip">
+          <span class="tm-badge tm-badge-gold">stat_3418580811|21..28</span>
+          <span class="tm-badge tm-badge-safe">Very Large · 1260u (1.0)</span>
+          <span class="tm-badge">Zero Backend · Local PRNG</span>
+        </div>
+      </div>
+
+      <!-- STEP 1: Jewel & Leader Selector -->
+      <section class="tm-panel tm-panel-gold" aria-labelledby="step1-heading">
+        <div class="tm-step-head">
+          <div class="tm-step-title">
+            <span class="tm-step-num">1</span>
+            <h2 id="step1-heading">Select Historic Jewel &amp; Leader</h2>
+          </div>
+          <span class="tm-step-hint" id="active-stat-hint">explicit.stat_3418580811|21 · Limit: 1 Historic</span>
+        </div>
+
+        <div class="tm-jewel-grid" id="jewel-cards" role="group" aria-label="Timeless Jewel selector"></div>
+
+        <p class="tm-leader-label" id="leader-grid-label">Kalguur Leaders &amp; Keystones</p>
+        <div class="tm-leader-grid" id="leader-cards" role="group" aria-label="Leader and keystone selector"></div>
+
+        <div class="tm-alert" id="desecration-alert" hidden role="alert">
+          <span class="tm-alert-icon" aria-hidden="true">&#9888;</span>
+          <div>
+            <strong>Abyssal Desecration Warning:</strong>
+            <span id="desecration-alert-text">Desecration makes Undying Hate unstable (official Trade2 explicit modifier text) — verify before desecrating a rolled seed.</span>
+          </div>
+        </div>
+
+        <div class="tm-alert tm-alert-danger" id="desecrated-mod-alert" hidden role="alert">
+          <span class="tm-alert-icon" aria-hidden="true">&#9940;</span>
+          <div>
+            <strong>Flagged: <code>undying_hate_desecrated_unstable_variance</code></strong> —
+            This Undying Hate item carries <code>{desecrated}</code> modifiers. Do not pay full price (e.g. 12 div) assuming unmodified deterministic seed outcomes without confirming the exact in-game passive tree effect first.
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2: Socket, Seed Range, Priority Tags & Single-Seed Inspector -->
+      <section class="tm-panel" aria-labelledby="step2-heading">
+        <div class="tm-step-head">
+          <div class="tm-step-title">
+            <span class="tm-step-num">2</span>
+            <h2 id="step2-heading">Socket, Seed Range &amp; Specific Seed Inspector</h2>
+          </div>
+          <span class="tm-step-hint" id="range-hint">Valid range: 100 – 8,000 (max 2,000 seeds per sweep)</span>
+        </div>
+
+        <div class="tm-controls-grid">
+          <div class="tm-field tm-col-4">
+            <label for="socket-preset">Passive Tree Socket</label>
+            <select class="tm-select" id="socket-preset">
+              <option value="26725:0">Socket #26725 (Slot Index 0 · Verified PR #3194)</option>
+              <option value="60735:4" selected>Socket #60735 (Slot Index 4 · Verified PR #3194)</option>
+              <option value="61834:5">Socket #61834 (Slot Index 5 · Verified PR #3194)</option>
+              <option value="7960:11">Socket #7960 (Slot Index 11 · Verified PR #3194)</option>
+              <option value="55190:13">Socket #55190 (Slot Index 13 · Verified PR #3194)</option>
+              <option value="26196:18">Socket #26196 (Slot Index 18 · Verified PR #3194)</option>
+              <option value="11184:0:sinister">Zarokh's Gift #11184 (Sinister Socket — Trap Test)</option>
+              <option value="custom">Custom Socket Index...</option>
+            </select>
+          </div>
+          <div class="tm-field tm-col-2">
+            <label for="socket-index">Socket Index</label>
+            <input class="tm-input" id="socket-index" type="number" min="0" max="127" value="4">
+          </div>
+          <div class="tm-field tm-col-2">
+            <label for="seed-start">Seed Start</label>
+            <input class="tm-input" id="seed-start" type="number" min="79" max="30977" value="5900">
+          </div>
+          <div class="tm-field tm-col-2">
+            <label for="seed-end">Seed End</label>
+            <input class="tm-input" id="seed-end" type="number" min="79" max="30977" value="6155">
+          </div>
+          <div class="tm-field tm-col-2">
+            <label for="sweep-goal">Sort Goal</label>
+            <select class="tm-select" id="sweep-goal">
+              <option value="balanced" selected>Balanced</option>
+              <option value="dps">Max DPS</option>
+              <option value="ehp">Max EHP</option>
+              <option value="notables">Priority Tags</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="tm-alert tm-alert-danger" id="sinister-alert" hidden role="alert">
+          <span class="tm-alert-icon" aria-hidden="true">&#9940;</span>
+          <div>
+            <strong>Sinister Jewel Socket Rejected (<code>#11184</code> Zarokh's Gift):</strong>
+            Sinister Jewel Sockets have no radius and reject Unique / Historic jewels (<code>Heroic Tragedy</code> and <code>Undying Hate</code>). Socket a Rare jewel here and move your Timeless Jewel to a normal Jewel Socket.
+          </div>
+        </div>
+
+        <div class="tm-tags-wrap">
+          <div class="tm-tags-head">
+            <div class="tm-tags-head-left">
+              <span class="tm-leader-label" style="margin:0;">Desired Stat Priority Tags</span>
+              <span class="tm-badge" id="tag-match-badge">Any seed (0 tags active)</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;">
+              <label class="tm-checkbox-row" for="min-match-select" style="font-family:var(--font-mono);font-size:0.72rem;">
+                Min Match:
+                <select class="tm-select" id="min-match-select" style="width:auto;padding:0.25rem 0.5rem;font-size:0.74rem;">
+                  <option value="1">1 of N</option>
+                  <option value="2">2 of N</option>
+                  <option value="3">3 of N</option>
+                  <option value="all">All N</option>
+                </select>
+              </label>
+              <label class="tm-checkbox-row" id="desecrated-check-wrap" for="has-desecrated-mod">
+                <input type="checkbox" id="has-desecrated-mod">
+                <span>Check <code>{desecrated}</code> mod flag</span>
+              </label>
+              <button type="button" class="tm-btn tm-btn-sm" id="btn-clear-tags">Clear Tags</button>
+            </div>
+          </div>
+          <div class="tm-chip-grid" id="priority-tags" role="group" aria-label="Desired stat priority tags"></div>
+        </div>
+
+        <!-- Single Seed Inspector -->
+        <div class="tm-inspector-grid">
+          <div>
+            <div class="tm-controls-grid" style="align-items:end;">
+              <div class="tm-field tm-col-6">
+                <label for="inspect-seed">Inspect Specific Seed</label>
+                <input class="tm-input" id="inspect-seed" type="number" min="79" max="30977" value="5998">
+              </div>
+              <div class="tm-field tm-col-6" style="flex-direction:row;flex-wrap:wrap;gap:0.42rem;">
+                <button type="button" class="tm-btn tm-btn-sm" id="btn-inspect-add-trade">+ Add to Trade2 List</button>
+                <a class="tm-btn tm-btn-sm tm-btn-primary" id="btn-inspect-open-trade" href="#" target="_blank" rel="noopener noreferrer">Trade2 This Seed &#8599;</a>
+              </div>
+            </div>
+
+            <div class="tm-kv-grid">
+              <div class="tm-kv">
+                <span class="tm-kv-label">Hidden Seed (uint16 / hex)</span>
+                <span class="tm-kv-val is-kalguur" id="kv-hidden-seed">—</span>
+              </div>
+              <div class="tm-kv">
+                <span class="tm-kv-label">Signed 16-bit Break Value</span>
+                <span class="tm-kv-val is-gold" id="kv-break-val">—</span>
+              </div>
+              <div class="tm-kv">
+                <span class="tm-kv-label">TinyMT32 Key Vector</span>
+                <span class="tm-kv-val" id="kv-key-vec" style="font-size:0.74rem;">—</span>
+              </div>
+              <div class="tm-kv">
+                <span class="tm-kv-label">Radius &amp; Compatibility</span>
+                <span class="tm-kv-val" id="kv-compat" style="font-size:0.76rem;">—</span>
+              </div>
+            </div>
+            <p class="tm-help" style="margin:0.55rem 0 0;">Matches upstream <code>PathOfBuilding-PoE2</code> PR #3194 in-game break values: e.g., <code>Heroic Tragedy</code> seed <code>5998</code> at slot <code>4</code> (<code>#60735</code>) yields break <code>32675</code>; <code>Undying Hate</code> seed <code>20173</code> at slot <code>4</code> yields <code>29315</code>.</p>
+          </div>
+
+          <div class="tm-pob-box">
+            <div class="tm-pob-head">
+              <span id="pob-box-title">PoB2 Item Block</span>
+              <button type="button" class="tm-btn tm-btn-sm" id="btn-copy-pob">Copy Item</button>
+            </div>
+            <pre class="tm-pob-pre" id="pob-item-preview"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 3: TinyMT32 Clean-Room Sweep & Pareto Frontier -->
+      <section class="tm-panel" aria-labelledby="step3-heading">
+        <div class="tm-step-head">
+          <div class="tm-step-title">
+            <span class="tm-step-num">3</span>
+            <h2 id="step3-heading">Clean-Room TinyMT32 Sweep &amp; DPS / EHP Pareto Frontier</h2>
+          </div>
+          <span class="tm-step-hint" id="sweep-timing">Ready</span>
+        </div>
+
+        <div class="tm-kpi-row">
+          <div class="tm-kpi">
+            <span class="tm-kpi-label">Seeds Evaluated</span>
+            <span class="tm-kpi-val" id="kpi-evaluated">0</span>
+          </div>
+          <div class="tm-kpi">
+            <span class="tm-kpi-label">Matched Criteria</span>
+            <span class="tm-kpi-val" id="kpi-matched">0</span>
+          </div>
+          <div class="tm-kpi">
+            <span class="tm-kpi-label">Pareto Frontier</span>
+            <span class="tm-kpi-val" id="kpi-pareto">0</span>
+          </div>
+          <div class="tm-kpi">
+            <span class="tm-kpi-label">Trade2 Chunks (&le;30)</span>
+            <span class="tm-kpi-val" id="kpi-chunks">0</span>
+          </div>
+        </div>
+
+        <div class="tm-sweep-grid">
+          <div class="tm-table-wrap">
+            <table class="tm-table" aria-label="Ranked candidate seeds">
+              <thead>
+                <tr>
+                  <th style="width:2.2rem;">Sel</th>
+                  <th>Seed</th>
+                  <th>Break</th>
+                  <th>DPS</th>
+                  <th>EHP</th>
+                  <th>Util</th>
+                  <th>Tags / Frontier</th>
+                </tr>
+              </thead>
+              <tbody id="sweep-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="tm-pareto-card">
+            <div class="tm-pareto-head">
+              <strong>DPS vs. EHP Frontier</strong>
+              <span class="tm-badge tm-badge-kalguur">Click dot to inspect</span>
+            </div>
+            <svg class="tm-pareto-svg" id="pareto-svg" viewBox="0 0 380 250" role="img" aria-label="Scatter plot showing DPS versus EHP score for evaluated seeds and the non-dominated Pareto frontier"></svg>
+            <div class="tm-pareto-legend">
+              <span><span class="tm-legend-dot" style="background:var(--tm-gold-bright);"></span>Pareto Frontier</span>
+              <span><span class="tm-legend-dot" style="background:var(--tm-kalguur);"></span>Inspected Seed</span>
+              <span><span class="tm-legend-dot" style="background:#565a73;"></span>Other Matched</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="tm-alert tm-alert-info" role="note">
+          <span class="tm-alert-icon" aria-hidden="true">&#9432;</span>
+          <div>
+            <strong>Clean-Room Scoring Notice:</strong> <code>TinyMT32</code> hidden-seed and signed 16-bit break derivation in this tool is exact and deterministic for PoE 2 1.0.1. Because full PoE 2 1.0.1 notable-replacement tables are not yet published in upstream <code>PathOfBuilding-PoE2</code>, per-node archetype scores rank candidate seeds across 12 virtual notable slots for fast shortlisting. Cross-check final notable replacements in-game or via <a href="https://app.solvedexile.com" target="_blank" rel="noopener noreferrer">app.solvedexile.com</a> before buying a jewel worth 12 div or more.
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 4: Chunked Trade2 Search URL Builder -->
+      <section class="tm-panel tm-panel-gold" aria-labelledby="step4-heading">
+        <div class="tm-step-head">
+          <div class="tm-step-title">
+            <span class="tm-step-num">4</span>
+            <h2 id="step4-heading">Chunked Trade2 Search URL Builder</h2>
+          </div>
+          <span class="tm-step-hint">Zero API quota · type: "count" (min: 1) · sorted price asc</span>
+        </div>
+
+        <div class="tm-controls-grid">
+          <div class="tm-field tm-col-4">
+            <label for="trade-league">League</label>
+            <input class="tm-input" id="trade-league" type="text" list="league-presets" value="Conquerors of Wraeclast">
+            <datalist id="league-presets">
+              <option value="Conquerors of Wraeclast"></option>
+              <option value="HC Conquerors of Wraeclast"></option>
+              <option value="Standard"></option>
+              <option value="Hardcore"></option>
+            </datalist>
+          </div>
+          <div class="tm-field tm-col-3">
+            <label for="trade-max-div">Max Price (div)</label>
+            <input class="tm-input" id="trade-max-div" type="number" min="0" step="0.5" placeholder="Optional (e.g. 12)">
+          </div>
+          <div class="tm-field tm-col-2">
+            <label for="trade-chunk-size">Chunk Size (1–30)</label>
+            <input class="tm-input" id="trade-chunk-size" type="number" min="1" max="30" value="30">
+          </div>
+          <div class="tm-field tm-col-3" style="flex-direction:row;align-items:flex-end;gap:0.42rem;">
+            <button type="button" class="tm-btn tm-btn-primary" id="btn-copy-all-urls" style="flex:1;">Copy All URLs</button>
+          </div>
+          <div class="tm-field tm-col-12">
+            <label for="trade-seeds-input">Candidate Seeds (comma, space, or newline separated — paste from in-game or sweep)</label>
+            <textarea class="tm-textarea" id="trade-seeds-input" placeholder="5998, 6012, 6044..."></textarea>
+            <span class="tm-help" id="trade-seeds-summary">0 valid unique seeds ready for chunking.</span>
+          </div>
+        </div>
+
+        <div class="tm-chunks-list" id="trade-chunks-list"></div>
+
+        <details class="tm-json-details">
+          <summary>Inspect Chunk #1 Trade2 <code>?q=</code> JSON Payload (verified against <code>src/trade/url.ts</code>)</summary>
+          <pre class="tm-json-pre" id="trade-json-preview"></pre>
+        </details>
+      </section>
+
+      <!-- MCP CTA -->
+      <section class="tm-mcp-cta" aria-labelledby="mcp-cta-heading">
+        <div class="tm-step-head" style="margin-bottom:0.3rem;">
+          <div class="tm-step-title">
+            <span class="tm-badge tm-badge-gold">FULL-TREE AUTOMATION</span>
+            <h2 id="mcp-cta-heading" style="font-family:var(--font-display);font-size:1.12rem;color:var(--tm-gold-bright);">Run Exact Full-Tree <code>TinyMT32</code> Pareto Sweeps via exile-mcp</h2>
+          </div>
+        </div>
+        <p style="margin:0;color:var(--tm-dim);font-size:0.88rem;line-height:1.58;max-width:60rem;">Connect your AI assistant (Claude Desktop, Cursor, or VS Code) to the full bundled PoE 2 1.0 passive tree (<code>tree-1.0.json.gz</code>) with real coordinate-based radius lookup, <code>keep_original_node_ids</code>, &ldquo;at least K of N&rdquo; matching, Sinister socket detection, and live 356 ex per div economy checks.</p>
+
+        <div class="tm-mcp-grid">
+          <div class="tm-code-card">
+            <div class="tm-code-head">
+              <span>Local npx or Hosted MCP Endpoint</span>
+              <button type="button" class="tm-btn tm-btn-sm" id="btn-copy-mcp-cmd">Copy npx</button>
+            </div>
+            <pre class="tm-code-body"># Local stdio (no API key needed)
+npx -y exile-mcp@latest
+
+# Hosted HTTP MCP endpoint
+https://exilemcp.com/mcp</pre>
+          </div>
+          <div class="tm-code-card">
+            <div class="tm-code-head">
+              <span><code>poe2_jewel_recommend</code> + <code>historic_jewel</code></span>
+              <button type="button" class="tm-btn tm-btn-sm" id="btn-copy-mcp-json">Copy Payload</button>
+            </div>
+            <pre class="tm-code-body" id="mcp-json-example"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- Cross-links -->
+      <div class="tm-cross-grid" aria-label="Related PoE 2 1.0.1 tools">
+        <a class="tm-cross-card" href="/spirit/">
+          <strong>Spirit Knapsack &amp; Runes</strong>
+          <p>Solve 0/1 Spirit breakpoints and fill resist or attribute gaps on PoE 2 1.0.1 builds.</p>
+          <span class="tm-cross-cta">Open Spirit Solver &#8594;</span>
+        </a>
+        <a class="tm-cross-card" href="/prices/">
+          <strong>Live Market Prices</strong>
+          <p>Check 15-minute cached ex per div rates (approx. 356 ex per div), Omen of Whittling, and Fracturing Orb prices.</p>
+          <span class="tm-cross-cta">Open Prices &#8594;</span>
+        </a>
+        <a class="tm-cross-card" href="/anoint/">
+          <strong>Anoint Recipe Finder</strong>
+          <p>Rank all 959 Liquid Emotion amulet anoint recipes by total live currency cost in ex and div.</p>
+          <span class="tm-cross-cta">Open Anoint Finder &#8594;</span>
+        </a>
+        <a class="tm-cross-card" href="/forgemark/">
+          <strong>Forgemark &amp; Rune Matrix</strong>
+          <p>Verify slot legality for 13 Forgemarks, 4 Bloodvials, 13 Alloys, and 15 Crafting Runes.</p>
+          <span class="tm-cross-cta">Open Forgemark Planner &#8594;</span>
+        </a>
+      </div>
+
+      <!-- FAQ -->
+      <section class="faq-section" aria-labelledby="faq-heading">
+        <h2 id="faq-heading">Frequently Asked Questions (PoE 2 1.0.1)</h2>
+        <div class="faq-grid">
+          <article class="faq-card">
+            <h3>What are the valid seed ranges and leaders for Heroic Tragedy and Undying Hate in PoE 2 (1.0.1)?</h3>
+            <p>Heroic Tragedy (Kalguur faction, jewel type 6) rolls seeds from 100 to 8000 across three leaders: Vorana (Black Scythe Training), Medved (Circular Teachings), and Olroth (Knightly Tenets). Undying Hate (Abyssals faction, jewel type 7) rolls seeds from 79 to 30977 across five leaders: Amanamu (Sacrifice of Flesh), Kulemak (Sacrifice of Loyalty), Kurgal (Sacrifice of Mind), Tecrod (Sacrifice of Blood), and Ulaman (Sacrifice of Sight).</p>
+          </article>
+          <article class="faq-card">
+            <h3>Why can't you socket Heroic Tragedy or Undying Hate into a Sinister Jewel Socket?</h3>
+            <p>Sinister Jewel Sockets (such as Zarokh's Gift, passive node #11184) have no radius and reject Unique and Historic jewels entirely. Always socket a Rare jewel in a Sinister Jewel Socket and place Heroic Tragedy or Undying Hate in a normal Jewel Socket with Very Large radius (1260 tree units in PoE 2 1.0, down 30% from pre-1.0's 1800).</p>
+          </article>
+          <article class="faq-card">
+            <h3>What happens if you Desecrate an Undying Hate Timeless Jewel?</h3>
+            <p>Official Trade2 modifier text explicitly warns: &ldquo;Desecration makes this item unstable.&rdquo; Adding desecrated modifiers to Undying Hate introduces unstable variance to a rolled seed, so always verify seed behavior and avoid blindly desecrating a high-value seed worth multiple div (or paying 5 chaos to test throwaway copies).</p>
+          </article>
+          <article class="faq-card">
+            <h3>How does the chunked Trade2 search URL builder search multiple Timeless Jewel seeds?</h3>
+            <p>Each leader maps to a verified Trade2 option stat ID (<code>explicit.stat_3418580811|21</code> through <code>|28</code>). The builder groups up to 30 exact seeds per query inside a single <code>count</code> filter (<code>min: 1</code>) where each entry pins <code>min === max === seed</code>, producing zero-API-quota <code>pathofexile.com/trade2/search</code> links sorted by price ascending.</p>
+          </article>
+        </div>
+      </section>
+
+      <p class="tm-disclaimer">
+        MIT clean-room implementation using standard public-domain <code>TinyMT32</code> with GGG's PoE 2 swapped-x/y transition parameters and verified Trade2 stat option IDs. No third-party seed-solving site data or proprietary tables are copied. Not affiliated with Grinding Gear Games. Always confirm final in-game passive tree overrides before spending currency.
+      </p>
+    </div>
+  </main>
+
+  <footer class="site-footer" data-pagefind-ignore>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/timeless/">Timeless Solver</a>
+        <a href="/prices/">Prices</a>
+        <a href="/war/">War Map</a>
+        <a href="/regex/">Regex Studio</a>
+        <a href="/craft/">Mid-Craft Coach</a>
+        <a href="/spirit/">Spirit Solver</a>
+        <a href="/anoint/">Anoint Finder</a>
+        <a href="/filter/">Filter Healer</a>
+        <a href="/check/">Item Checker</a>
+        <a href="/bench/">1.0.1 Bench</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="tm-toast" id="tm-toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =====================================================================
+      // 1. Canonical PoE 2 1.0.1 Historic Jewel Catalog (from src/pob/historicJewels.ts)
+      // =====================================================================
+      const HISTORIC_JEWELS = {
+        heroic_tragedy: {
+          id: 'heroic_tragedy',
+          name: 'Heroic Tragedy',
+          base_type: 'Timeless Jewel',
+          jewel_type: 6,
+          faction: 'Kalguur',
+          seed_min: 100,
+          seed_max: 8000,
+          default_radius_label: 'Very Large',
+          default_radius_units: 1260,
+          summary: 'Attribute-to-defence keystones and Kalguur notable conversions in Very Large radius (1260 units in PoE 2 1.0).',
+          leaders: {
+            vorana: {
+              id: 'vorana',
+              name: 'Vorana',
+              statId: 'explicit.stat_3418580811|21',
+              keystone: 'Black Scythe Training',
+              keystoneDesc: 'Gain no inherent bonus from Strength\n1% increased Energy Shield per 2 Strength',
+              lineTemplate: 'Remembrancing # songworthy deeds by the line of Vorana',
+              hint: 'ES / Strength stackers'
+            },
+            medved: {
+              id: 'medved',
+              name: 'Medved',
+              statId: 'explicit.stat_3418580811|22',
+              keystone: 'Circular Teachings',
+              keystoneDesc: 'Gain no inherent bonus from Dexterity\n1% increased Armour per 2 Dexterity',
+              lineTemplate: 'Remembrancing # songworthy deeds by the line of Medved',
+              hint: 'Armour / Dexterity hybrids'
+            },
+            olroth: {
+              id: 'olroth',
+              name: 'Olroth',
+              statId: 'explicit.stat_3418580811|23',
+              keystone: 'Knightly Tenets',
+              keystoneDesc: 'Gain no inherent bonus from Intelligence\n1% increased Evasion Rating per 2 Intelligence',
+              lineTemplate: 'Remembrancing # songworthy deeds by the line of Olroth',
+              hint: 'Evasion / Intelligence builds'
+            }
+          }
+        },
+        undying_hate: {
+          id: 'undying_hate',
+          name: 'Undying Hate',
+          base_type: 'Timeless Jewel',
+          jewel_type: 7,
+          faction: 'Abyssals',
+          seed_min: 79,
+          seed_max: 30977,
+          default_radius_label: 'Very Large',
+          default_radius_units: 1260,
+          desecrationWarning: 'Desecration makes Undying Hate unstable (official Trade2 explicit modifier text) — verify before desecrating a rolled seed.',
+          summary: 'Abyssal Tribute keystones covering delayed hit loss, Undead Minions, Mana overflow, Life-cost regen, and random Projectile behavior.',
+          leaders: {
+            amanamu: {
+              id: 'amanamu',
+              name: 'Amanamu',
+              statId: 'explicit.stat_3418580811|24',
+              keystone: 'Sacrifice of Flesh',
+              keystoneDesc: 'When taking damage from Hits, 20% of Life Loss is prevented, then 150% of Life Loss prevented this way is Lost over 4 seconds',
+              lineTemplate: 'Glorifying the defilement of # souls in tribute to Amanamu',
+              hint: 'Hit-mitigation / recovery tanks'
+            },
+            kulemak: {
+              id: 'kulemak',
+              name: 'Kulemak',
+              statId: 'explicit.stat_3418580811|25',
+              keystone: 'Sacrifice of Loyalty',
+              keystoneDesc: 'You deal 1% more Damage per 2 total Power of your Undead Minions\nUndead Minions have 25% less maximum Life',
+              lineTemplate: 'Glorifying the defilement of # souls in tribute to Kulemak',
+              hint: 'Undead Minion / Lich setups'
+            },
+            kurgal: {
+              id: 'kurgal',
+              name: 'Kurgal',
+              statId: 'explicit.stat_3418580811|26',
+              keystone: 'Sacrifice of Mind',
+              keystoneDesc: 'Mana Recovery from Regeneration Overflows maximum Mana\n50% less Mana Regeneration Rate',
+              lineTemplate: 'Glorifying the defilement of # souls in tribute to Kurgal',
+              hint: 'Spell / Mana-overflow casters'
+            },
+            tecrod: {
+              id: 'tecrod',
+              name: 'Tecrod',
+              statId: 'explicit.stat_3418580811|27',
+              keystone: 'Sacrifice of Blood',
+              keystoneDesc: 'Regenerate 1 Life per second per 16 Life spent in the past 4 seconds\n20% more Life Cost of Skills',
+              lineTemplate: 'Glorifying the defilement of # souls in tribute to Tecrod',
+              hint: 'Life-cost melee / slams'
+            },
+            ulaman: {
+              id: 'ulaman',
+              name: 'Ulaman',
+              statId: 'explicit.stat_3418580811|28',
+              keystone: 'Sacrifice of Sight',
+              keystoneDesc: 'Projectiles do one of the following at random:\nFork an additional time\nChain an additional time\nChain from Terrain an additional time\nCannot collide with targets',
+              lineTemplate: 'Glorifying the defilement of # souls in tribute to Ulaman',
+              hint: 'Bow / Projectile clear builds'
+            }
+          }
+        }
+      };
+
+      const PRIORITY_TAGS = [
+        { id: 'damage', label: 'Damage' },
+        { id: 'attack', label: 'Attack' },
+        { id: 'spell', label: 'Spell' },
+        { id: 'crit', label: 'Crit' },
+        { id: 'elemental', label: 'Elemental' },
+        { id: 'chaos', label: 'Chaos' },
+        { id: 'minion', label: 'Minion' },
+        { id: 'speed', label: 'Speed' },
+        { id: 'life', label: 'Life' },
+        { id: 'es', label: 'Energy Shield' },
+        { id: 'armour', label: 'Armour' },
+        { id: 'evasion', label: 'Evasion' },
+        { id: 'resistance', label: 'Resistances' },
+        { id: 'block', label: 'Block' },
+        { id: 'spirit', label: 'Spirit' },
+        { id: 'movement', label: 'Movement' }
+      ];
+
+      // Clean-room archetype pool (matches src/pob/historicJewels.ts)
+      const ARCHETYPES = [
+        { id: 'attack_damage', label: 'Attack Damage', tags: ['attack', 'damage', 'dps'], dps: 16, ehp: 0, utility: 2 },
+        { id: 'spell_damage', label: 'Spell Damage', tags: ['spell', 'damage', 'dps'], dps: 16, ehp: 0, utility: 2 },
+        { id: 'crit_chance', label: 'Critical Hit Chance', tags: ['crit', 'critical', 'dps'], dps: 18, ehp: 0, utility: 1 },
+        { id: 'crit_bonus', label: 'Critical Damage Bonus', tags: ['crit', 'critical', 'bonus', 'dps'], dps: 20, ehp: 0, utility: 0 },
+        { id: 'elemental_damage', label: 'Elemental Damage', tags: ['elemental', 'fire', 'cold', 'lightning', 'damage', 'dps'], dps: 15, ehp: 0, utility: 1 },
+        { id: 'chaos_damage', label: 'Chaos Damage', tags: ['chaos', 'dot', 'damage', 'dps'], dps: 15, ehp: 2, utility: 1 },
+        { id: 'minion_damage', label: 'Minion Damage', tags: ['minion', 'ally', 'damage', 'dps'], dps: 15, ehp: 2, utility: 1 },
+        { id: 'attack_cast_speed', label: 'Attack and Cast Speed', tags: ['speed', 'attack', 'cast', 'dps'], dps: 14, ehp: 0, utility: 8 },
+        { id: 'max_life', label: 'Maximum Life', tags: ['life', 'ehp', 'defence', 'survival'], dps: 0, ehp: 18, utility: 2 },
+        { id: 'energy_shield', label: 'Maximum Energy Shield', tags: ['es', 'energy shield', 'ehp', 'defence'], dps: 0, ehp: 18, utility: 2 },
+        { id: 'armour', label: 'Armour', tags: ['armour', 'armor', 'ehp', 'defence'], dps: 0, ehp: 14, utility: 2 },
+        { id: 'evasion', label: 'Evasion Rating', tags: ['evasion', 'ehp', 'defence'], dps: 0, ehp: 14, utility: 2 },
+        { id: 'ele_res', label: 'Elemental Resistances', tags: ['resistance', 'resistances', 'res', 'ehp', 'elemental'], dps: 0, ehp: 16, utility: 6 },
+        { id: 'block_chance', label: 'Block Chance', tags: ['block', 'shield', 'ehp', 'defence'], dps: 0, ehp: 15, utility: 3 },
+        { id: 'hybrid_off_def', label: 'Hybrid Damage and Life', tags: ['hybrid', 'damage', 'life', 'balanced'], dps: 11, ehp: 11, utility: 3 },
+        { id: 'spirit_utility', label: 'Spirit and Reservation', tags: ['spirit', 'reservation', 'utility'], dps: 6, ehp: 6, utility: 16 },
+        { id: 'attributes_utility', label: 'Attributes and Mana', tags: ['attributes', 'strength', 'dexterity', 'intelligence', 'mana', 'utility'], dps: 5, ehp: 5, utility: 14 },
+        { id: 'movement_speed', label: 'Movement Speed', tags: ['movement', 'speed', 'utility'], dps: 3, ehp: 5, utility: 16 }
+      ];
+
+      // 12 deterministic virtual notable slots used only for browser-side clean-room ranking
+      const VIRTUAL_NOTABLE_IDS = [10421, 14802, 19311, 22650, 27290, 31408, 35920, 41205, 46565, 51332, 56814, 62091];
+      const MAX_SWEEP_RANGE = 2000;
+
+      // =====================================================================
+      // 2. Exact PoE 2 TinyMT32 PRNG (swapped x/y variant from src/pob/historicJewels.ts)
+      // =====================================================================
+      const MAT1 = 0x8f7011ee;
+      const MAT2 = 0xfc78ff1f;
+      const TMAT = 0x3793fdff;
+      const TINYMT32_MASK = 0x7fffffff;
+
+      function iniFunc1(x) {
+        const v = x >>> 0;
+        return Math.imul(v ^ (v >>> 27), 1664525) >>> 0;
+      }
+
+      function iniFunc2(x) {
+        const v = x >>> 0;
+        return Math.imul(v ^ (v >>> 27), 1566083941) >>> 0;
+      }
+
+      function createTinyMT32(initKey) {
+        const st = new Uint32Array([0, MAT1, MAT2, TMAT]);
+        const keyLen = initKey.length;
+        const count = keyLen + 1 > 8 ? keyLen + 1 : 8;
+
+        let r = iniFunc1(st[0] ^ st[1] ^ st[3]);
+        st[1] = (st[1] + r) >>> 0;
+        r = (r + keyLen) >>> 0;
+        st[2] = (st[2] + r) >>> 0;
+        st[0] = r;
+
+        const loopCount = count - 1;
+        let i = 1;
+        let j = 0;
+        for (; j < loopCount && j < keyLen; j++) {
+          r = iniFunc1(st[i] ^ st[(i + 1) & 3] ^ st[(i + 3) & 3]);
+          st[(i + 1) & 3] = (st[(i + 1) & 3] + r) >>> 0;
+          r = (r + ((initKey[j] >>> 0) + i)) >>> 0;
+          st[(i + 2) & 3] = (st[(i + 2) & 3] + r) >>> 0;
+          st[i] = r;
+          i = (i + 1) & 3;
+        }
+        for (; j < loopCount; j++) {
+          r = iniFunc1(st[i] ^ st[(i + 1) & 3] ^ st[(i + 3) & 3]);
+          st[(i + 1) & 3] = (st[(i + 1) & 3] + r) >>> 0;
+          r = (r + i) >>> 0;
+          st[(i + 2) & 3] = (st[(i + 2) & 3] + r) >>> 0;
+          st[i] = r;
+          i = (i + 1) & 3;
+        }
+        for (j = 0; j < 4; j++) {
+          r = iniFunc2((st[i] + st[(i + 1) & 3] + st[(i + 3) & 3]) >>> 0);
+          st[(i + 1) & 3] = (st[(i + 1) & 3] ^ r) >>> 0;
+          r = (r - i) >>> 0;
+          st[(i + 2) & 3] = (st[(i + 2) & 3] ^ r) >>> 0;
+          st[i] = r;
+          i = (i + 1) & 3;
+        }
+
+        if ((st[0] & TINYMT32_MASK) === 0 && st[1] === 0 && st[2] === 0 && st[3] === 0) {
+          st[0] = 0x54;
+          st[1] = 0x49;
+          st[2] = 0x4e;
+          st[3] = 0x59;
+        }
+
+        function nextState() {
+          const a = (st[3] ^ (st[3] << 1)) >>> 0;
+          let b = ((st[0] & TINYMT32_MASK) ^ st[1] ^ st[2]) >>> 0;
+          b = (b ^ (b >>> 1) ^ a) >>> 0;
+          const odd = (b & 1) !== 0;
+          st[0] = st[1];
+          st[1] = (st[2] ^ (odd ? MAT1 : 0)) >>> 0;
+          st[2] = (a ^ (b << 10) ^ (odd ? MAT2 : 0)) >>> 0;
+          st[3] = b;
+        }
+
+        function nextUint32() {
+          nextState();
+          let t0 = st[3] >>> 0;
+          const t1 = (st[0] + (st[2] >>> 8)) >>> 0;
+          t0 = (t0 ^ t1) >>> 0;
+          if ((t1 & 1) !== 0) {
+            t0 = (t0 ^ TMAT) >>> 0;
+          }
+          return t0 >>> 0;
+        }
+
+        for (let k = 0; k < 8; k++) nextState();
+        return { nextUint32 };
+      }
+
+      function deriveHiddenSeed(printedSeed, jewelType, socketIndex) {
+        const rng = createTinyMT32([printedSeed >>> 0, jewelType >>> 0, 1, socketIndex >>> 0, 0]);
+        return ((rng.nextUint32() & 0xffff) ^ 0x8000) >>> 0;
+      }
+
+      function toSigned16(u16) {
+        return (u16 << 16) >> 16;
+      }
+
+      // =====================================================================
+      // 3. State & Helpers
+      // =====================================================================
+      const state = {
+        jewel: 'heroic_tragedy',
+        leader: 'vorana',
+        socketNodeId: 60735,
+        socketIndex: 4,
+        sinister: false,
+        seedStart: 5900,
+        seedEnd: 6155,
+        inspectSeed: 5998,
+        goal: 'balanced',
+        tags: [],
+        minMatchMode: 'all',
+        hasDesecratedMod: false,
+        league: 'Conquerors of Wraeclast',
+        maxDiv: '',
+        chunkSize: 30,
+        tradeSeedsText: '5998',
+        lastEvaluations: [],
+        lastMatched: [],
+        lastFrontierSet: new Set()
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, (ch) => ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;'
+        }[ch]));
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = $('tm-toast');
+        el.textContent = msg;
+        el.classList.add('is-visible');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('is-visible'), 2200);
+      }
+
+      async function copyText(text, label, btn) {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          if (btn) {
+            const prev = btn.textContent;
+            btn.classList.add('is-copied');
+            btn.textContent = 'Copied!';
+            setTimeout(() => {
+              btn.classList.remove('is-copied');
+              btn.textContent = prev;
+            }, 1400);
+          }
+          showToast(label || 'Copied to clipboard');
+        } catch {
+          showToast('Copy failed — select manually');
+        }
+      }
+
+      function clampSeed(n, jewel) {
+        const v = Math.trunc(Number(n));
+        if (!Number.isFinite(v)) return jewel.seed_min;
+        return Math.max(jewel.seed_min, Math.min(jewel.seed_max, v));
+      }
+
+      function parseSeedList(raw, jewel) {
+        const tokens = String(raw || '').split(/[\s,;]+/).filter(Boolean);
+        const set = new Set();
+        let ignored = 0;
+        for (const tok of tokens) {
+          const n = Number(tok);
+          if (!Number.isInteger(n) || n < 1) {
+            ignored++;
+            continue;
+          }
+          if (jewel && (n < jewel.seed_min || n > jewel.seed_max)) {
+            ignored++;
+            continue;
+          }
+          set.add(n);
+        }
+        return { seeds: [...set].sort((a, b) => a - b), ignored };
+      }
+
+      function buildTrade2UrlForSeeds(jewel, leader, seeds, league, maxDiv) {
+        const cleanLeague = (league || 'Conquerors of Wraeclast').trim() || 'Conquerors of Wraeclast';
+        const filters = {
+          type_filters: {
+            filters: {
+              category: { option: 'jewel' },
+              rarity: { option: 'unique' }
+            }
+          }
+        };
+        const maxNum = Number(maxDiv);
+        if (maxDiv !== '' && Number.isFinite(maxNum) && maxNum > 0) {
+          filters.trade_filters = {
+            filters: {
+              price: { max: maxNum, option: 'divine' }
+            }
+          };
+        }
+        const payload = {
+          query: {
+            name: jewel.name,
+            stats: [
+              {
+                type: 'count',
+                value: { min: 1 },
+                filters: seeds.map((seed) => ({
+                  id: leader.statId,
+                  value: { min: seed, max: seed }
+                }))
+              }
+            ],
+            filters
+          },
+          sort: { price: 'asc' }
+        };
+        const encoded = encodeURIComponent(JSON.stringify(payload));
+        return {
+          url: `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(cleanLeague)}?q=${encoded}`,
+          payload
+        };
+      }
+
+      function formatPob2ItemText(jewel, leader, seed, includeDesecratedSample) {
+        const lines = [
+          'Rarity: UNIQUE',
+          jewel.name,
+          jewel.base_type,
+          `Unique ID: historic_${jewel.id}_${leader.id}_${seed}`,
+          'Item Level: 82',
+          'Limited to: 1 Historic',
+          `Radius: ${jewel.default_radius_label}`,
+          'Implicits: 0',
+          leader.lineTemplate.replace('#', String(seed)),
+          `Passives in radius are Conquered by the ${jewel.faction}`
+        ];
+        if (jewel.id === 'undying_hate') {
+          lines.push('Desecration makes this item unstable');
+          if (includeDesecratedSample) {
+            lines.push('{desecrated}12% increased Chaos Damage');
+          }
+        }
+        return lines.join('\n');
+      }
+
+      // =====================================================================
+      // 4. Clean-Room Seed Scoring & Pareto Frontier
+      // =====================================================================
+      function goalScore(goal, dps, ehp, util, matchCount) {
+        switch (goal) {
+          case 'dps': return dps + ehp * 0.2 + util * 0.1 + matchCount * 25;
+          case 'ehp': return ehp + dps * 0.2 + util * 0.1 + matchCount * 25;
+          case 'notables': return matchCount * 100 + dps * 0.5 + ehp * 0.5 + util * 0.3;
+          default: return dps * 0.5 + ehp * 0.5 + util * 0.25 + matchCount * 25;
+        }
+      }
+
+      function computePareto(evals) {
+        if (!evals.length) return [];
+        const sorted = [...evals].sort((a, b) => b.dps - a.dps || b.ehp - a.ehp || a.seed - b.seed);
+        const frontier = [];
+        let maxEhp = -Infinity;
+        for (const c of sorted) {
+          if (c.ehp > maxEhp) {
+            frontier.push(c);
+            maxEhp = c.ehp;
+          } else if (frontier.length && c.dps === frontier[frontier.length - 1].dps && c.ehp === frontier[frontier.length - 1].ehp) {
+            frontier.push(c);
+          }
+        }
+        return frontier;
+      }
+
+      function runSweep() {
+        const jewel = HISTORIC_JEWELS[state.jewel];
+        if (state.sinister) {
+          state.lastEvaluations = [];
+          state.lastMatched = [];
+          state.lastFrontierSet = new Set();
+          renderSweepResults(0);
+          return;
+        }
+
+        const start = clampSeed(state.seedStart, jewel);
+        let end = clampSeed(state.seedEnd, jewel);
+        if (end < start) end = Math.min(jewel.seed_max, start + 255);
+        if (end - start + 1 > MAX_SWEEP_RANGE) {
+          end = start + MAX_SWEEP_RANGE - 1;
+          showToast(`Capped sweep window to ${MAX_SWEEP_RANGE} seeds (${start}–${end})`);
+        }
+        state.seedStart = start;
+        state.seedEnd = end;
+        $('seed-start').value = start;
+        $('seed-end').value = end;
+
+        const t0 = performance.now();
+        const activeTags = state.tags;
+        const minReq = activeTags.length === 0
+          ? 0
+          : (state.minMatchMode === 'all' ? activeTags.length : Math.min(activeTags.length, Math.max(1, Number(state.minMatchMode) || 1)));
+
+        const all = [];
+        const matched = [];
+        for (let seed = start; seed <= end; seed++) {
+          const hidden = deriveHiddenSeed(seed, jewel.jewel_type, state.socketIndex);
+          let dps = 0;
+          let ehp = 0;
+          let util = 0;
+          const seenTagSet = new Set();
+          for (let n = 0; n < VIRTUAL_NOTABLE_IDS.length; n++) {
+            const nodeRng = createTinyMT32([VIRTUAL_NOTABLE_IDS[n] >>> 0, hidden >>> 0, 12345]);
+            const rollHash = nodeRng.nextUint32();
+            const arch = ARCHETYPES[rollHash % ARCHETYPES.length];
+            const scale = 1 + ((nodeRng.nextUint32() % 21) / 100);
+            dps += arch.dps * scale;
+            ehp += arch.ehp * scale;
+            util += arch.utility * scale;
+            for (const tag of arch.tags) seenTagSet.add(tag);
+          }
+
+          const matches = [];
+          for (const req of activeTags) {
+            if (seenTagSet.has(req)) matches.push(req);
+          }
+          dps = Math.round(dps * 10) / 10;
+          ehp = Math.round(ehp * 10) / 10;
+          util = Math.round(util * 10) / 10;
+          const combined = Math.round(goalScore(state.goal, dps, ehp, util, matches.length) * 10) / 10;
+
+          const item = {
+            seed,
+            hidden,
+            brk: toSigned16(hidden),
+            dps,
+            ehp,
+            util,
+            combined,
+            matches
+          };
+          all.push(item);
+          if (matches.length >= minReq) matched.push(item);
+        }
+
+        matched.sort((a, b) => b.combined - a.combined || b.matches.length - a.matches.length || b.dps - a.dps || b.ehp - a.ehp || a.seed - b.seed);
+        const source = matched.length ? matched : all;
+        const frontier = computePareto(source);
+        state.lastEvaluations = all;
+        state.lastMatched = matched;
+        state.lastFrontierSet = new Set(frontier.map((f) => f.seed));
+
+        const ms = Math.round((performance.now() - t0) * 10) / 10;
+        renderSweepResults(ms);
+      }
+
+      // =====================================================================
+      // 5. Render Functions
+      // =====================================================================
+      function renderJewelAndLeaderCards() {
+        const jewelWrap = $('jewel-cards');
+        jewelWrap.innerHTML = Object.values(HISTORIC_JEWELS).map((j) => {
+          const selected = j.id === state.jewel;
+          const factionBadge = j.id === 'heroic_tragedy' ? 'tm-badge-kalguur' : 'tm-badge-abyss';
+          return `
+            <button type="button" class="tm-jewel-card${selected ? ' is-selected' : ''}" data-jewel="${j.id}" aria-pressed="${selected}">
+              <div class="tm-jewel-top">
+                <span class="tm-jewel-name">${escapeHtml(j.name)}</span>
+                <span class="tm-badge ${factionBadge}">${escapeHtml(j.faction)} · Type ${j.jewel_type}</span>
+              </div>
+              <div class="tm-jewel-meta">
+                <span>Seeds: ${j.seed_min.toLocaleString()}–${j.seed_max.toLocaleString()}</span>
+                <span>Leaders: ${Object.keys(j.leaders).length}</span>
+                <span>Radius: ${j.default_radius_units}u</span>
+              </div>
+              <p class="tm-jewel-desc">${escapeHtml(j.summary)}</p>
+            </button>
+          `;
+        }).join('');
+
+        jewelWrap.querySelectorAll('[data-jewel]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const nextId = btn.dataset.jewel;
+            if (nextId === state.jewel) return;
+            state.jewel = nextId;
+            const j = HISTORIC_JEWELS[nextId];
+            state.leader = Object.keys(j.leaders)[0];
+            if (nextId === 'heroic_tragedy') {
+              state.seedStart = 5900;
+              state.seedEnd = 6155;
+              state.inspectSeed = 5998;
+              state.hasDesecratedMod = false;
+              $('has-desecrated-mod').checked = false;
+            } else {
+              state.seedStart = 20050;
+              state.seedEnd = 20305;
+              state.inspectSeed = 20173;
+            }
+            $('seed-start').min = j.seed_min;
+            $('seed-start').max = j.seed_max;
+            $('seed-end').min = j.seed_min;
+            $('seed-end').max = j.seed_max;
+            $('inspect-seed').min = j.seed_min;
+            $('inspect-seed').max = j.seed_max;
+            $('seed-start').value = state.seedStart;
+            $('seed-end').value = state.seedEnd;
+            $('inspect-seed').value = state.inspectSeed;
+            state.tradeSeedsText = String(state.inspectSeed);
+            $('trade-seeds-input').value = state.tradeSeedsText;
+            renderAll();
+            runSweep();
+          });
+        });
+
+        const jewel = HISTORIC_JEWELS[state.jewel];
+        $('leader-grid-label').textContent = `${jewel.faction} Leaders & Verified Keystones`;
+        const leaderWrap = $('leader-cards');
+        leaderWrap.innerHTML = Object.values(jewel.leaders).map((l) => {
+          const selected = l.id === state.leader;
+          return `
+            <button type="button" class="tm-leader-card${selected ? ' is-selected' : ''}" data-leader="${l.id}" aria-pressed="${selected}">
+              <div class="tm-leader-top">
+                <span class="tm-leader-name">${escapeHtml(l.name)}</span>
+                <span class="tm-badge">${escapeHtml(l.hint)}</span>
+              </div>
+              <span class="tm-leader-keystone">${escapeHtml(l.keystone)}</span>
+              <p class="tm-leader-desc">${escapeHtml(l.keystoneDesc)}</p>
+              <span class="tm-leader-stat">${escapeHtml(l.statId)}</span>
+            </button>
+          `;
+        }).join('');
+
+        leaderWrap.querySelectorAll('[data-leader]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.leader = btn.dataset.leader;
+            renderAll();
+          });
+        });
+
+        const activeLeader = jewel.leaders[state.leader];
+        $('active-stat-hint').textContent = `${activeLeader.statId} · Limit: 1 Historic`;
+        $('range-hint').textContent = `Valid range: ${jewel.seed_min.toLocaleString()} – ${jewel.seed_max.toLocaleString()} (max ${MAX_SWEEP_RANGE.toLocaleString()} seeds per sweep)`;
+
+        const isUndying = jewel.id === 'undying_hate';
+        $('desecration-alert').hidden = !isUndying;
+        $('desecrated-check-wrap').style.display = isUndying ? 'inline-flex' : 'none';
+        $('desecrated-mod-alert').hidden = !(isUndying && state.hasDesecratedMod);
+        $('sinister-alert').hidden = !state.sinister;
+      }
+
+      function renderPriorityTags() {
+        const wrap = $('priority-tags');
+        wrap.innerHTML = PRIORITY_TAGS.map((t) => {
+          const active = state.tags.includes(t.id);
+          return `<button type="button" class="tm-chip${active ? ' is-active' : ''}" data-tag="${t.id}" aria-pressed="${active}">${escapeHtml(t.label)}</button>`;
+        }).join('');
+        wrap.querySelectorAll('[data-tag]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const tag = btn.dataset.tag;
+            if (state.tags.includes(tag)) {
+              state.tags = state.tags.filter((x) => x !== tag);
+            } else {
+              state.tags = [...state.tags, tag];
+            }
+            renderPriorityTags();
+            runSweep();
+          });
+        });
+
+        const n = state.tags.length;
+        if (n === 0) {
+          $('tag-match-badge').textContent = 'Any seed (0 tags active)';
+          $('tag-match-badge').className = 'tm-badge';
+        } else {
+          const k = state.minMatchMode === 'all' ? n : Math.min(n, Math.max(1, Number(state.minMatchMode) || 1));
+          $('tag-match-badge').textContent = `Matching at least ${k} of ${n} tag${n === 1 ? '' : 's'}`;
+          $('tag-match-badge').className = 'tm-badge tm-badge-gold';
+        }
+      }
+
+      function renderInspector() {
+        const jewel = HISTORIC_JEWELS[state.jewel];
+        const leader = jewel.leaders[state.leader];
+        const seed = clampSeed(state.inspectSeed, jewel);
+        state.inspectSeed = seed;
+
+        const hidden = deriveHiddenSeed(seed, jewel.jewel_type, state.socketIndex);
+        const brk = toSigned16(hidden);
+        const hex = '0x' + hidden.toString(16).toUpperCase().padStart(4, '0');
+
+        $('kv-hidden-seed').textContent = `${hidden} (${hex})`;
+        $('kv-break-val').textContent = String(brk);
+        $('kv-key-vec').textContent = `[${seed}, ${jewel.jewel_type}, 1, ${state.socketIndex}, 0]`;
+        $('kv-compat').textContent = state.sinister
+          ? 'REJECTED (Sinister Socket)'
+          : `${jewel.default_radius_label} (${jewel.default_radius_units}u) · OK`;
+        $('kv-compat').style.color = state.sinister ? 'var(--tm-danger)' : 'var(--tm-safe)';
+
+        const singleTrade = buildTrade2UrlForSeeds(jewel, leader, [seed], state.league, state.maxDiv);
+        $('btn-inspect-open-trade').href = singleTrade.url;
+
+        $('pob-box-title').textContent = `PoB2 Item Block · ${leader.name} #${seed}`;
+        const rawText = formatPob2ItemText(jewel, leader, seed, jewel.id === 'undying_hate' && state.hasDesecratedMod);
+        $('pob-item-preview').innerHTML = rawText.split('\n').map((line) => {
+          const esc = escapeHtml(line);
+          if (line === jewel.name || line === 'Rarity: UNIQUE') return `<span class="line-unique">${esc}</span>`;
+          if (line.startsWith('{desecrated}')) return `<span class="line-desec">${esc}</span>`;
+          if (line.startsWith('Desecration makes')) return `<span class="line-warn">${esc}</span>`;
+          return esc;
+        }).join('\n');
+      }
+
+      function renderSweepResults(ms) {
+        const chunkSize = Math.max(1, Math.min(30, Math.trunc(Number(state.chunkSize) || 30)));
+        $('kpi-evaluated').textContent = state.lastEvaluations.length.toLocaleString();
+        $('kpi-matched').textContent = state.lastMatched.length.toLocaleString();
+        $('kpi-pareto').textContent = state.lastFrontierSet.size.toLocaleString();
+        $('kpi-chunks').textContent = String(Math.ceil((state.lastMatched.length || 0) / chunkSize));
+        $('sweep-timing').textContent = state.sinister
+          ? 'Blocked: Sinister Jewel Socket'
+          : `Swept in ${ms} ms · ${VIRTUAL_NOTABLE_IDS.length} virtual notables`;
+
+        const tbody = $('sweep-tbody');
+        if (state.sinister) {
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--tm-danger);padding:1.2rem;">Choose a normal Jewel Socket — Sinister Jewel Sockets reject Historic jewels.</td></tr>';
+          renderParetoSvg([]);
+          return;
+        }
+        const rows = state.lastMatched.slice(0, 25);
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--tm-ash);padding:1.2rem;">No seeds matched those tags in this window. Lower Min Match, widen Seed End, or clear tags.</td></tr>';
+          renderParetoSvg([]);
+          return;
+        }
+
+        const currentTradeSet = new Set(parseSeedList(state.tradeSeedsText, HISTORIC_JEWELS[state.jewel]).seeds);
+        tbody.innerHTML = rows.map((r) => {
+          const isPareto = state.lastFrontierSet.has(r.seed);
+          const isActive = r.seed === state.inspectSeed;
+          const isSelected = currentTradeSet.has(r.seed);
+          const tagSummary = r.matches.length ? r.matches.slice(0, 3).join(', ') : '—';
+          return `
+            <tr data-seed="${r.seed}" class="${isActive ? 'is-active' : ''}">
+              <td><input type="checkbox" class="tm-row-chk" data-chk-seed="${r.seed}" ${isSelected ? 'checked' : ''} aria-label="Include seed ${r.seed} in Trade2 builder"></td>
+              <td style="color:var(--tm-gold-bright);font-weight:700;">#${r.seed}</td>
+              <td>${r.brk}</td>
+              <td>${r.dps.toFixed(1)}</td>
+              <td>${r.ehp.toFixed(1)}</td>
+              <td>${r.util.toFixed(1)}</td>
+              <td>
+                ${isPareto ? '<span class="tm-badge tm-badge-gold" style="margin-right:0.35rem;">Pareto</span>' : ''}
+                <span>${escapeHtml(tagSummary)}</span>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        tbody.querySelectorAll('tr[data-seed]').forEach((tr) => {
+          tr.addEventListener('click', (e) => {
+            if (e.target && e.target.classList && e.target.classList.contains('tm-row-chk')) return;
+            const seed = Number(tr.dataset.seed);
+            state.inspectSeed = seed;
+            $('inspect-seed').value = seed;
+            renderInspector();
+            tbody.querySelectorAll('tr').forEach((row) => row.classList.toggle('is-active', Number(row.dataset.seed) === seed));
+            renderParetoSvg(state.lastMatched.length ? state.lastMatched : state.lastEvaluations);
+          });
+        });
+
+        tbody.querySelectorAll('.tm-row-chk').forEach((chk) => {
+          chk.addEventListener('change', (e) => {
+            e.stopPropagation();
+            const seed = Number(chk.dataset.chkSeed);
+            const jewel = HISTORIC_JEWELS[state.jewel];
+            const set = new Set(parseSeedList(state.tradeSeedsText, jewel).seeds);
+            if (chk.checked) set.add(seed);
+            else set.delete(seed);
+            state.tradeSeedsText = [...set].sort((a, b) => a - b).join(', ');
+            $('trade-seeds-input').value = state.tradeSeedsText;
+            renderTradeChunks();
+          });
+        });
+
+        renderParetoSvg(state.lastMatched.length ? state.lastMatched : state.lastEvaluations);
+      }
+
+      function renderParetoSvg(points) {
+        const svg = $('pareto-svg');
+        const W = 380;
+        const H = 250;
+        const padL = 42;
+        const padR = 16;
+        const padT = 14;
+        const padB = 34;
+
+        if (!points.length) {
+          svg.innerHTML = `<rect x="0" y="0" width="${W}" height="${H}" fill="#080910"/><text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#8f90a6" font-family="JetBrains Mono, monospace" font-size="11">No matched seeds to plot</text>`;
+          return;
+        }
+
+        const plotPoints = points.slice(0, 260);
+        const minDps = Math.min(...plotPoints.map((p) => p.dps));
+        const maxDps = Math.max(...plotPoints.map((p) => p.dps));
+        const minEhp = Math.min(...plotPoints.map((p) => p.ehp));
+        const maxEhp = Math.max(...plotPoints.map((p) => p.ehp));
+        const dSpan = Math.max(10, maxDps - minDps);
+        const eSpan = Math.max(10, maxEhp - minEhp);
+
+        const sx = (v) => padL + ((v - minDps) / dSpan) * (W - padL - padR);
+        const sy = (v) => H - padB - ((v - minEhp) / eSpan) * (H - padT - padB);
+
+        const gridLines = [];
+        for (let i = 0; i <= 4; i++) {
+          const gy = padT + (i / 4) * (H - padT - padB);
+          const gx = padL + (i / 4) * (W - padL - padR);
+          gridLines.push(`<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W - padR}" y2="${gy.toFixed(1)}" stroke="rgba(243,236,221,0.06)"/>`);
+          gridLines.push(`<line x1="${gx.toFixed(1)}" y1="${padT}" x2="${gx.toFixed(1)}" y2="${H - padB}" stroke="rgba(243,236,221,0.06)"/>`);
+        }
+
+        const frontierPts = plotPoints
+          .filter((p) => state.lastFrontierSet.has(p.seed))
+          .sort((a, b) => a.dps - b.dps || b.ehp - a.ehp);
+        const poly = frontierPts.map((p) => `${sx(p.dps).toFixed(1)},${sy(p.ehp).toFixed(1)}`).join(' ');
+
+        const dots = plotPoints.map((p) => {
+          const isInspected = p.seed === state.inspectSeed;
+          const isFrontier = state.lastFrontierSet.has(p.seed);
+          const fill = isInspected ? '#5ad2c5' : (isFrontier ? '#f2c977' : '#565a73');
+          const r = isInspected ? 5.2 : (isFrontier ? 3.8 : 2.5);
+          const op = isInspected ? 1 : (isFrontier ? 0.95 : 0.62);
+          return `<circle class="tm-pareto-dot" data-dot-seed="${p.seed}" cx="${sx(p.dps).toFixed(1)}" cy="${sy(p.ehp).toFixed(1)}" r="${r}" fill="${fill}" fill-opacity="${op}" stroke="${isInspected ? '#f3ecdd' : 'none'}" stroke-width="1.2"><title>Seed #${p.seed} · DPS ${p.dps} · EHP ${p.ehp} · Break ${p.brk}</title></circle>`;
+        }).join('');
+
+        svg.innerHTML = `
+          ${gridLines.join('')}
+          <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="rgba(243,236,221,0.2)"/>
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="rgba(243,236,221,0.2)"/>
+          ${frontierPts.length > 1 ? `<polyline points="${poly}" fill="none" stroke="rgba(242,201,119,0.58)" stroke-width="1.5" stroke-dasharray="4 3"/>` : ''}
+          ${dots}
+          <text x="${(padL + W - padR) / 2}" y="${H - 8}" text-anchor="middle" fill="#8f90a6" font-family="JetBrains Mono, monospace" font-size="10">DPS Score (${minDps.toFixed(0)}–${maxDps.toFixed(0)})</text>
+          <text x="12" y="${(padT + H - padB) / 2}" text-anchor="middle" fill="#8f90a6" font-family="JetBrains Mono, monospace" font-size="10" transform="rotate(-90 12 ${(padT + H - padB) / 2})">EHP (${minEhp.toFixed(0)}–${maxEhp.toFixed(0)})</text>
+        `;
+
+        svg.querySelectorAll('[data-dot-seed]').forEach((dot) => {
+          dot.addEventListener('click', () => {
+            const seed = Number(dot.dataset.dotSeed);
+            state.inspectSeed = seed;
+            $('inspect-seed').value = seed;
+            renderInspector();
+            renderParetoSvg(points);
+            document.querySelectorAll('#sweep-tbody tr').forEach((row) => {
+              row.classList.toggle('is-active', Number(row.dataset.seed) === seed);
+            });
+          });
+        });
+      }
+
+      function renderTradeChunks() {
+        const jewel = HISTORIC_JEWELS[state.jewel];
+        const leader = jewel.leaders[state.leader];
+        const chunkSize = Math.max(1, Math.min(30, Math.trunc(Number(state.chunkSize) || 30)));
+        const { seeds, ignored } = parseSeedList(state.tradeSeedsText, jewel);
+
+        const summaryEl = $('trade-seeds-summary');
+        summaryEl.textContent = `${seeds.length} valid unique seed${seeds.length === 1 ? '' : 's'} ready (${Math.ceil(seeds.length / chunkSize)} Trade2 chunk${Math.ceil(seeds.length / chunkSize) === 1 ? '' : 's'} at ${chunkSize}/URL)${ignored ? ` · ignored ${ignored} out-of-range/invalid token(s)` : ''}.`;
+
+        const listEl = $('trade-chunks-list');
+        if (!seeds.length) {
+          listEl.innerHTML = `<div class="tm-chunk-row"><div class="tm-chunk-info"><div class="tm-chunk-title" style="color:var(--tm-ash);">No valid seeds entered yet</div><div class="tm-chunk-seeds">Enter seeds in ${jewel.seed_min}–${jewel.seed_max} or click "Send Matched Seeds to Trade2".</div></div></div>`;
+          const fallback = buildTrade2UrlForSeeds(jewel, leader, [clampSeed(state.inspectSeed, jewel)], state.league, state.maxDiv);
+          $('trade-json-preview').textContent = JSON.stringify(fallback.payload, null, 2);
+          return;
+        }
+
+        const chunks = [];
+        for (let i = 0; i < seeds.length; i += chunkSize) {
+          const slice = seeds.slice(i, i + chunkSize);
+          const built = buildTrade2UrlForSeeds(jewel, leader, slice, state.league, state.maxDiv);
+          chunks.push({ index: chunks.length + 1, seeds: slice, url: built.url, payload: built.payload });
+        }
+
+        listEl.innerHTML = chunks.map((c) => `
+          <div class="tm-chunk-row">
+            <div class="tm-chunk-info">
+              <div class="tm-chunk-title">
+                <span>Chunk #${c.index}</span>
+                <span class="tm-badge tm-badge-gold">${c.seeds.length} seed${c.seeds.length === 1 ? '' : 's'} (${c.seeds[0]}–${c.seeds[c.seeds.length - 1]})</span>
+                ${state.maxDiv ? `<span class="tm-badge">&le; ${escapeHtml(state.maxDiv)} div</span>` : ''}
+              </div>
+              <div class="tm-chunk-seeds">${c.seeds.join(', ')}</div>
+            </div>
+            <div class="tm-chunk-actions">
+              <button type="button" class="tm-btn tm-btn-sm" data-copy-chunk="${c.index - 1}">Copy URL</button>
+              <a class="tm-btn tm-btn-sm tm-btn-primary" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">Open Trade2 &#8599;</a>
+            </div>
+          </div>
+        `).join('');
+
+        listEl.querySelectorAll('[data-copy-chunk]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const c = chunks[Number(btn.dataset.copyChunk)];
+            copyText(c.url, `Copied Trade2 Chunk #${c.index}`, btn);
+          });
+        });
+
+        $('trade-json-preview').textContent = JSON.stringify(chunks[0].payload, null, 2);
+        return chunks;
+      }
+
+      function renderMcpExample() {
+        const jewel = HISTORIC_JEWELS[state.jewel];
+        const leader = jewel.leaders[state.leader];
+        const obj = {
+          tool: 'poe2_jewel_recommend',
+          arguments: {
+            league: state.league || 'Conquerors of Wraeclast',
+            historic_jewel: {
+              jewel: jewel.id,
+              leader: leader.id,
+              socket_node_id: state.socketNodeId,
+              seed_start: state.seedStart,
+              seed_end: state.seedEnd,
+              goal: state.goal,
+              desired_notables: state.tags.length ? state.tags : ['crit', 'life']
+            }
+          }
+        };
+        $('mcp-json-example').textContent = JSON.stringify(obj, null, 2);
+      }
+
+      function renderAll() {
+        renderJewelAndLeaderCards();
+        renderPriorityTags();
+        renderInspector();
+        renderTradeChunks();
+        renderMcpExample();
+      }
+
+      // =====================================================================
+      // 6. Share Link & Reddit/Discord Markdown Export
+      // =====================================================================
+      function buildShareUrl() {
+        const params = new URLSearchParams();
+        params.set('jewel', state.jewel);
+        params.set('leader', state.leader);
+        params.set('sock', `${state.socketNodeId}:${state.socketIndex}${state.sinister ? ':sinister' : ''}`);
+        params.set('start', String(state.seedStart));
+        params.set('end', String(state.seedEnd));
+        params.set('seed', String(state.inspectSeed));
+        params.set('goal', state.goal);
+        if (state.tags.length) params.set('tags', state.tags.join(','));
+        if (state.minMatchMode !== 'all') params.set('minm', state.minMatchMode);
+        if (state.league && state.league !== 'Conquerors of Wraeclast') params.set('league', state.league);
+        if (state.maxDiv) params.set('maxdiv', state.maxDiv);
+        if (state.chunkSize !== 30) params.set('chunk', String(state.chunkSize));
+        if (state.hasDesecratedMod) params.set('desec', '1');
+        const jewel = HISTORIC_JEWELS[state.jewel];
+        const seeds = parseSeedList(state.tradeSeedsText, jewel).seeds;
+        if (seeds.length && seeds.length <= 60) {
+          params.set('seeds', seeds.join(','));
+        }
+        return `${location.origin}/timeless/?${params.toString()}`;
+      }
+
+      function loadStateFromUrl() {
+        const sp = new URLSearchParams(location.search);
+        const jId = sp.get('jewel');
+        if (jId && HISTORIC_JEWELS[jId]) {
+          state.jewel = jId;
+          state.leader = Object.keys(HISTORIC_JEWELS[jId].leaders)[0];
+        }
+        const j = HISTORIC_JEWELS[state.jewel];
+        const lId = sp.get('leader');
+        if (lId && j.leaders[lId]) state.leader = lId;
+        const sock = sp.get('sock');
+        if (sock) {
+          const parts = sock.split(':');
+          state.socketNodeId = Math.max(0, Math.trunc(Number(parts[0]) || 60735));
+          state.socketIndex = Math.max(0, Math.min(127, Math.trunc(Number(parts[1]) || 0)));
+          state.sinister = parts[2] === 'sinister' || state.socketNodeId === 11184;
+          const presetEl = $('socket-preset');
+          const matchVal = [...presetEl.options].some((o) => o.value === sock) ? sock : 'custom';
+          presetEl.value = matchVal;
+        }
+        if (sp.has('start')) state.seedStart = clampSeed(sp.get('start'), j);
+        if (sp.has('end')) state.seedEnd = clampSeed(sp.get('end'), j);
+        if (sp.has('seed')) state.inspectSeed = clampSeed(sp.get('seed'), j);
+        const g = sp.get('goal');
+        if (g && ['balanced', 'dps', 'ehp', 'notables'].includes(g)) state.goal = g;
+        const tagsRaw = sp.get('tags');
+        if (tagsRaw) {
+          const valid = new Set(PRIORITY_TAGS.map((t) => t.id));
+          state.tags = tagsRaw.split(',').filter((t) => valid.has(t));
+        }
+        const minm = sp.get('minm');
+        if (minm && ['1', '2', '3', 'all'].includes(minm)) state.minMatchMode = minm;
+        if (sp.get('league')) state.league = sp.get('league');
+        if (sp.get('maxdiv')) state.maxDiv = sp.get('maxdiv');
+        if (sp.get('chunk')) state.chunkSize = Math.max(1, Math.min(30, Math.trunc(Number(sp.get('chunk')) || 30)));
+        if (sp.get('desec') === '1' && j.id === 'undying_hate') state.hasDesecratedMod = true;
+        if (sp.get('seeds')) {
+          state.tradeSeedsText = sp.get('seeds');
+        } else {
+          state.tradeSeedsText = String(state.inspectSeed);
+        }
+
+        // Sync inputs
+        $('seed-start').min = j.seed_min;
+        $('seed-start').max = j.seed_max;
+        $('seed-end').min = j.seed_min;
+        $('seed-end').max = j.seed_max;
+        $('inspect-seed').min = j.seed_min;
+        $('inspect-seed').max = j.seed_max;
+        $('socket-index').value = state.socketIndex;
+        $('seed-start').value = state.seedStart;
+        $('seed-end').value = state.seedEnd;
+        $('inspect-seed').value = state.inspectSeed;
+        $('sweep-goal').value = state.goal;
+        $('min-match-select').value = state.minMatchMode;
+        $('has-desecrated-mod').checked = state.hasDesecratedMod;
+        $('trade-league').value = state.league;
+        $('trade-max-div').value = state.maxDiv;
+        $('trade-chunk-size').value = state.chunkSize;
+        $('trade-seeds-input').value = state.tradeSeedsText;
+      }
+
+      function buildMarkdownSummary() {
+        const jewel = HISTORIC_JEWELS[state.jewel];
+        const leader = jewel.leaders[state.leader];
+        const hidden = deriveHiddenSeed(state.inspectSeed, jewel.jewel_type, state.socketIndex);
+        const brk = toSigned16(hidden);
+        const { seeds } = parseSeedList(state.tradeSeedsText, jewel);
+        const activeSeeds = seeds.length ? seeds : [state.inspectSeed];
+        const chunkSize = Math.max(1, Math.min(30, Math.trunc(Number(state.chunkSize) || 30)));
+        const lines = [
+          `### PoE 2 (1.0.1) ${jewel.name} — ${leader.name} (${leader.keystone})`,
+          `- **Faction / Type:** ${jewel.faction} (jewel_type \`${jewel.jewel_type}\`, radius ${jewel.default_radius_units}u)`,
+          `- **Trade2 Stat ID:** \`${leader.statId}\``,
+          `- **Inspected Seed:** \`#${state.inspectSeed}\` (slot index \`${state.socketIndex}\` → hidden \`${hidden}\`, break \`${brk}\`)`,
+          `- **Range Swept:** \`${state.seedStart}\`–\`${state.seedEnd}\` (${state.goal} goal${state.tags.length ? `, tags: ${state.tags.join(', ')}` : ''})`
+        ];
+        if (jewel.id === 'undying_hate') {
+          lines.push(`- **Desecration Warning:** ${jewel.desecrationWarning}`);
+        }
+        if (state.sinister) {
+          lines.push(`- **Socket Warning:** Sinister Jewel Socket (#${state.socketNodeId}) rejects Historic jewels.`);
+        }
+        lines.push('', '**Trade2 Search Links (sorted price asc, zero API quota):**');
+        for (let i = 0; i < activeSeeds.length; i += chunkSize) {
+          const slice = activeSeeds.slice(i, i + chunkSize);
+          const built = buildTrade2UrlForSeeds(jewel, leader, slice, state.league, state.maxDiv);
+          const idx = Math.floor(i / chunkSize) + 1;
+          lines.push(`- [Chunk #${idx}: ${slice.length} seed${slice.length === 1 ? '' : 's'} (${slice[0]}–${slice[slice.length - 1]})](${built.url})`);
+        }
+        lines.push('', `Built with [exile-mcp Timeless Jewel Seed Solver](https://exilemcp.com/timeless/) · Full-tree sweeps: \`npx -y exile-mcp@latest\``);
+        return lines.join('\n');
+      }
+
+      // =====================================================================
+      // 7. Wire Events & Boot
+      // =====================================================================
+      $('socket-preset').addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (val === 'custom') {
+          state.sinister = false;
+        } else {
+          const parts = val.split(':');
+          state.socketNodeId = Number(parts[0]) || 0;
+          state.socketIndex = Number(parts[1]) || 0;
+          state.sinister = parts[2] === 'sinister';
+          $('socket-index').value = state.socketIndex;
+        }
+        renderJewelAndLeaderCards();
+        renderInspector();
+        renderMcpExample();
+        runSweep();
+      });
+
+      $('socket-index').addEventListener('input', (e) => {
+        const idx = Math.max(0, Math.min(127, Math.trunc(Number(e.target.value) || 0)));
+        state.socketIndex = idx;
+        state.sinister = false;
+        $('socket-preset').value = 'custom';
+        renderJewelAndLeaderCards();
+        renderInspector();
+        runSweep();
+      });
+
+      $('seed-start').addEventListener('change', (e) => {
+        state.seedStart = clampSeed(e.target.value, HISTORIC_JEWELS[state.jewel]);
+        e.target.value = state.seedStart;
+        renderMcpExample();
+      });
+
+      $('seed-end').addEventListener('change', (e) => {
+        state.seedEnd = clampSeed(e.target.value, HISTORIC_JEWELS[state.jewel]);
+        e.target.value = state.seedEnd;
+        renderMcpExample();
+      });
+
+      $('sweep-goal').addEventListener('change', (e) => {
+        state.goal = e.target.value;
+        renderMcpExample();
+        runSweep();
+      });
+
+      $('min-match-select').addEventListener('change', (e) => {
+        state.minMatchMode = e.target.value;
+        renderPriorityTags();
+        runSweep();
+      });
+
+      $('has-desecrated-mod').addEventListener('change', (e) => {
+        state.hasDesecratedMod = e.target.checked;
+        renderJewelAndLeaderCards();
+        renderInspector();
+      });
+
+      $('btn-clear-tags').addEventListener('click', () => {
+        state.tags = [];
+        renderPriorityTags();
+        runSweep();
+      });
+
+      $('inspect-seed').addEventListener('input', (e) => {
+        const raw = Math.trunc(Number(e.target.value));
+        if (Number.isFinite(raw) && raw > 0) {
+          state.inspectSeed = raw;
+          renderInspector();
+          renderParetoSvg(state.lastMatched.length ? state.lastMatched : state.lastEvaluations);
+        }
+      });
+
+      $('inspect-seed').addEventListener('change', (e) => {
+        state.inspectSeed = clampSeed(e.target.value, HISTORIC_JEWELS[state.jewel]);
+        e.target.value = state.inspectSeed;
+        renderInspector();
+      });
+
+      $('btn-inspect-add-trade').addEventListener('click', () => {
+        const jewel = HISTORIC_JEWELS[state.jewel];
+        const set = new Set(parseSeedList(state.tradeSeedsText, jewel).seeds);
+        set.add(clampSeed(state.inspectSeed, jewel));
+        state.tradeSeedsText = [...set].sort((a, b) => a - b).join(', ');
+        $('trade-seeds-input').value = state.tradeSeedsText;
+        renderTradeChunks();
+        renderSweepResults(0);
+        showToast(`Added seed #${state.inspectSeed} to Trade2 list`);
+      });
+
+      $('btn-run-sweep').addEventListener('click', () => {
+        runSweep();
+        showToast(`Swept ${state.lastEvaluations.length} seeds`);
+      });
+
+      $('btn-load-to-trade').addEventListener('click', () => {
+        const top = (state.lastMatched.length ? state.lastMatched : state.lastEvaluations).slice(0, 60).map((r) => r.seed);
+        if (!top.length) {
+          showToast('No matched seeds to send');
+          return;
+        }
+        state.tradeSeedsText = top.join(', ');
+        $('trade-seeds-input').value = state.tradeSeedsText;
+        renderTradeChunks();
+        renderSweepResults(0);
+        showToast(`Loaded ${top.length} seed(s) into Trade2 builder`);
+      });
+
+      $('trade-league').addEventListener('input', (e) => {
+        state.league = e.target.value;
+        renderInspector();
+        renderTradeChunks();
+        renderMcpExample();
+      });
+
+      $('trade-max-div').addEventListener('input', (e) => {
+        state.maxDiv = e.target.value.trim();
+        renderInspector();
+        renderTradeChunks();
+      });
+
+      $('trade-chunk-size').addEventListener('input', (e) => {
+        const n = Math.max(1, Math.min(30, Math.trunc(Number(e.target.value) || 30)));
+        state.chunkSize = n;
+        renderTradeChunks();
+        $('kpi-chunks').textContent = String(Math.ceil((state.lastMatched.length || 0) / n));
+      });
+
+      $('trade-seeds-input').addEventListener('input', (e) => {
+        state.tradeSeedsText = e.target.value;
+        renderTradeChunks();
+      });
+
+      $('btn-copy-all-urls').addEventListener('click', (e) => {
+        const jewel = HISTORIC_JEWELS[state.jewel];
+        const leader = jewel.leaders[state.leader];
+        const { seeds } = parseSeedList(state.tradeSeedsText, jewel);
+        if (!seeds.length) {
+          showToast('Enter at least one valid seed first');
+          return;
+        }
+        const chunkSize = Math.max(1, Math.min(30, Math.trunc(Number(state.chunkSize) || 30)));
+        const urls = [];
+        for (let i = 0; i < seeds.length; i += chunkSize) {
+          urls.push(buildTrade2UrlForSeeds(jewel, leader, seeds.slice(i, i + chunkSize), state.league, state.maxDiv).url);
+        }
+        copyText(urls.join('\n'), `Copied ${urls.length} Trade2 URL(s)`, e.currentTarget);
+      });
+
+      $('btn-copy-pob').addEventListener('click', (e) => {
+        const jewel = HISTORIC_JEWELS[state.jewel];
+        const leader = jewel.leaders[state.leader];
+        const text = formatPob2ItemText(jewel, leader, clampSeed(state.inspectSeed, jewel), jewel.id === 'undying_hate' && state.hasDesecratedMod);
+        copyText(text, 'Copied PoB2 item block', e.currentTarget);
+      });
+
+      $('btn-copy-share').addEventListener('click', (e) => {
+        copyText(buildShareUrl(), 'Copied shareable URL', e.currentTarget);
+      });
+
+      $('btn-copy-md').addEventListener('click', (e) => {
+        copyText(buildMarkdownSummary(), 'Copied Reddit / Discord Markdown', e.currentTarget);
+      });
+
+      $('btn-copy-mcp-cmd').addEventListener('click', (e) => {
+        copyText('npx -y exile-mcp@latest', 'Copied npx command', e.currentTarget);
+      });
+
+      $('btn-copy-mcp-json').addEventListener('click', (e) => {
+        copyText($('mcp-json-example').textContent, 'Copied MCP tool payload', e.currentTarget);
+      });
+
+      loadStateFromUrl();
+      renderAll();
+      runSweep();
+    })();
+  </script>
+</body>
+</html>
