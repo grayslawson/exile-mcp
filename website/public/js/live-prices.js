@@ -42,19 +42,131 @@
     return unit ? formatted + " " + unit : formatted;
   }
 
+  function roundRate(value) {
+    if (typeof value !== "number" || !isFinite(value) || value <= 0) return null;
+    if (value >= 100) return Math.round(value);
+    if (value >= 10) return Math.round(value * 10) / 10;
+    return Math.round(value * 100) / 100;
+  }
+
+  function getTimestamp(data) {
+    if (!data || typeof data !== "object") return "";
+    return data.fetchedAt || data.generatedAt || data.catalogFetchedAt || "";
+  }
+
+  function formatDate(data) {
+    var ts = getTimestamp(data);
+    if (!ts || typeof ts !== "string") return "";
+    var m = ts.match(/^\d{4}-\d{2}-\d{2}/);
+    return m ? m[0] : ts;
+  }
+
+  function isLive(data) {
+    return Boolean(data && typeof data.source === "string" && data.source.indexOf("poe2scout") === 0);
+  }
+
+  function getSourceLabel(data) {
+    if (!data || typeof data !== "object") return "Offline snapshot";
+    if (data.source === "poe2scout") return "Live poe2scout";
+    if (data.source === "poe2scout-partial") return "Live poe2scout (partial)";
+    return "Offline snapshot";
+  }
+
+  function getPriceEx(data, itemName) {
+    if (!data || !data.prices || typeof data.prices !== "object") return null;
+    if (!itemName || !Object.prototype.hasOwnProperty.call(data.prices, itemName)) return null;
+    var entry = data.prices[itemName];
+    var val = typeof entry === "number" ? entry : entry && typeof entry === "object" ? entry.ex : null;
+    return typeof val === "number" && isFinite(val) && val > 0 ? val : null;
+  }
+
+  function getPriceDiv(data, itemName) {
+    if (!data || !data.prices || typeof data.prices !== "object") return null;
+    if (!itemName || !Object.prototype.hasOwnProperty.call(data.prices, itemName)) return null;
+    var entry = data.prices[itemName];
+    if (entry && typeof entry === "object" && typeof entry.div === "number" && isFinite(entry.div) && entry.div > 0) {
+      return entry.div;
+    }
+    var ex = getPriceEx(data, itemName);
+    if (ex !== null && typeof data.exPerDiv === "number" && isFinite(data.exPerDiv) && data.exPerDiv > 0) {
+      return ex / data.exPerDiv;
+    }
+    return null;
+  }
+
+  function getChaosPerDiv(data) {
+    if (!data || typeof data.exPerDiv !== "number" || !isFinite(data.exPerDiv) || data.exPerDiv <= 0) {
+      return null;
+    }
+    var chaosEx = getPriceEx(data, "Chaos Orb");
+    if (chaosEx === null || chaosEx <= 0) return null;
+    return Math.round((data.exPerDiv / chaosEx) * 10) / 10;
+  }
+
+  function trackUserEdit(el) {
+    if (!el || el.dataset.liveEditTracked === "1") return;
+    el.dataset.liveEditTracked = "1";
+    el.addEventListener("input", function (ev) {
+      if (ev && ev.isTrusted) {
+        el.dataset.userEdited = "1";
+      }
+    });
+  }
+
+  window.ExileLivePrices = {
+    ENDPOINT: ENDPOINT,
+    formatAmount: formatAmount,
+    roundRate: roundRate,
+    getTimestamp: getTimestamp,
+    formatDate: formatDate,
+    isLive: isLive,
+    getSourceLabel: getSourceLabel,
+    getPriceEx: getPriceEx,
+    getPriceDiv: getPriceDiv,
+    getChaosPerDiv: getChaosPerDiv,
+    trackUserEdit: trackUserEdit,
+  };
+
   function applyPrices(data) {
     if (!data || typeof data !== "object") return;
     window.EXILE_LIVE_PRICES = data;
+    window.EXILE_LIVE_PRICES_STATUS = isLive(data) ? "live" : "snapshot";
 
     if (typeof data.exPerDiv === "number" && isFinite(data.exPerDiv) && data.exPerDiv > 0) {
       var input = document.getElementById("exDivRate");
       if (input && "value" in input) {
-        var nextValue = String(Math.round(data.exPerDiv * 100) / 100);
-        if (input.value !== nextValue) {
-          input.value = nextValue;
-          input.dispatchEvent(new Event("input", { bubbles: true }));
+        trackUserEdit(input);
+        if (input.dataset.userEdited !== "1") {
+          var nextValue = String(Math.round(data.exPerDiv * 100) / 100);
+          if (input.value !== nextValue) {
+            input.value = nextValue;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+          }
         }
       }
+    }
+
+    var exPerDivText = formatAmount(data.exPerDiv, "ex");
+    if (exPerDivText) {
+      var fxNodes = document.querySelectorAll("[data-live-ex-per-div]");
+      for (var f = 0; f < fxNodes.length; f++) {
+        fxNodes[f].textContent = exPerDivText;
+      }
+    }
+
+    var dateText = formatDate(data);
+    if (dateText) {
+      var dateNodes = document.querySelectorAll("[data-live-date]");
+      for (var d = 0; d < dateNodes.length; d++) {
+        dateNodes[d].textContent = dateText;
+      }
+    }
+
+    var badgeText = getSourceLabel(data);
+    var badgeNodes = document.querySelectorAll("[data-live-badge]");
+    for (var b = 0; b < badgeNodes.length; b++) {
+      badgeNodes[b].textContent = badgeText;
+      badgeNodes[b].setAttribute("data-live-state", isLive(data) ? "live" : "snapshot");
     }
 
     var prices = data.prices;
@@ -94,6 +206,20 @@
     }
   }
 
+  function dispatchOffline() {
+    window.EXILE_LIVE_PRICES_STATUS = "offline";
+    var badgeNodes = document.querySelectorAll("[data-live-badge]");
+    for (var b = 0; b < badgeNodes.length; b++) {
+      badgeNodes[b].textContent = "Offline snapshot";
+      badgeNodes[b].setAttribute("data-live-state", "offline");
+    }
+    try {
+      window.dispatchEvent(new CustomEvent("exile:live-prices-error"));
+    } catch (_err) {
+      // Ignore environments without CustomEvent.
+    }
+  }
+
   function hydrate() {
     var cached = readCache();
     if (cached) {
@@ -101,12 +227,18 @@
       return;
     }
 
-    if (typeof window.fetch !== "function") return;
+    if (typeof window.fetch !== "function") {
+      dispatchOffline();
+      return;
+    }
 
     window
-      .fetch(ENDPOINT, { headers: { Accept: "application/json" } })
+      .fetch(ENDPOINT, { cache: "no-cache", headers: { Accept: "application/json" } })
       .then(function (res) {
-        if (!res || !res.ok) return null;
+        if (!res || !res.ok) {
+          dispatchOffline();
+          return null;
+        }
         return res.json();
       })
       .then(function (data) {
@@ -115,7 +247,7 @@
         applyPrices(data);
       })
       .catch(function () {
-        // Fail silently when offline or unavailable.
+        dispatchOffline();
       });
   }
 

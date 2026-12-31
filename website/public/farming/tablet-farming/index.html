@@ -891,7 +891,7 @@
             Model your real net <strong>div/hr</strong> and tablet sustain ratio after blank acquisition, bulk orb costs, jackpot resale, and map clear pace. All prices default to live Conquerors of Wraeclast asking floors and can be edited freely.
           </p>
         </div>
-        <span class="prov prov-gold">Live Formula · Editable</span>
+        <span class="prov prov-gold" id="evLiveBadge" data-live-badge data-live-state="offline">Offline snapshot</span>
       </div>
 
       <div class="preset-row" aria-label="Strategy presets">
@@ -907,7 +907,7 @@
             <div class="field">
               <label for="evDivEx">Ex per div (rate)</label>
               <input id="evDivEx" type="number" min="1" step="1" value="315" />
-              <small>Trade2 snapshot: ~315 ex per div</small>
+              <small id="evDivExNote">Offline fallback — edit to match Currency Exchange</small>
             </div>
             <div class="field">
               <label for="evBlankPrice">Blank tablet price (ex)</label>
@@ -1318,6 +1318,9 @@
       abyss_volume:    { divEx: 315, blank: 52, roll: 2.5, hit: 16, jackpot: 220, junk: 38, mapsHr: 20, drops: 6.0, uses: 3, waystone: 25 }
     };
 
+    let evLiveExPerDiv = null;
+    let evDivExUserEdited = false;
+
     const calcIds = ['evDivEx','evBlankPrice','evRollCost','evHitRate','evJackpotVal','evJunkVal','evMapsHr','evDropsPerMap','evUsesBurn','evWaystoneCost'];
     function val(id) { return Math.max(0, parseFloat(document.getElementById(id).value) || 0); }
 
@@ -1367,13 +1370,20 @@
         : `Shortfall of ${(tabletsNeededHr - dropHr).toFixed(1)} tablets/hr — factor in blank buy-in (${blank} ex each).`;
     }
 
-    calcIds.forEach(id => document.getElementById(id).addEventListener('input', updateEV));
+    calcIds.forEach(id => document.getElementById(id).addEventListener('input', (ev) => {
+      if (id === 'evDivEx' && ev && ev.isTrusted) evDivExUserEdited = true;
+      updateEV();
+    }));
     document.querySelectorAll('.preset-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         const p = PRESETS[btn.dataset.preset];
-        document.getElementById('evDivEx').value = p.divEx;
+        if (!evDivExUserEdited && evLiveExPerDiv > 0) {
+          document.getElementById('evDivEx').value = String(Math.round(evLiveExPerDiv * 100) / 100);
+        } else {
+          document.getElementById('evDivEx').value = p.divEx;
+        }
         document.getElementById('evBlankPrice').value = p.blank;
         document.getElementById('evRollCost').value = p.roll;
         document.getElementById('evHitRate').value = p.hit;
@@ -1519,7 +1529,7 @@
       { title: 'Orb of Alchemy ↔ ex', desc: 'Bulk ~1.3 ex each', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22alchemy%22%5D%2C%22have%22%3A%5B%22exalted%22%5D%7D%7D' },
       { title: 'Regal Orb ↔ ex', desc: 'Bulk ~0.9 ex each', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22regal%22%5D%2C%22have%22%3A%5B%22exalted%22%5D%7D%7D' },
       { title: 'Vaal Orb ↔ ex', desc: 'Bulk ~4 ex each', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22vaal%22%5D%2C%22have%22%3A%5B%22exalted%22%5D%7D%7D' },
-      { title: 'Exalted Orb ↔ div', desc: 'Ref ~315 ex per div', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22exalted%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' }
+      { title: 'Exalted Orb ↔ div', desc: 'Ref ex per div (updates live)', url: 'https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22exalted%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D' }
     ];
 
     function renderTradeCards(id, items, cls) {
@@ -1606,6 +1616,72 @@
       renderChecklist();
     });
 
+    function applyLivePricesToTabletFarm(data) {
+      if (!data || typeof data !== 'object' || typeof data.exPerDiv !== 'number' || !isFinite(data.exPerDiv) || data.exPerDiv <= 0) {
+        return;
+      }
+      evLiveExPerDiv = data.exPerDiv;
+      const isLive = typeof data.source === 'string' && data.source.indexOf('poe2scout') === 0;
+      const rawTs = data.fetchedAt || data.generatedAt || data.catalogFetchedAt || '';
+      const dateMatch = String(rawTs).match(/^\d{4}-\d{2}-\d{2}/);
+      const dateStr = dateMatch ? dateMatch[0] : '';
+      const exDisplay = data.exPerDiv >= 10 ? Math.round(data.exPerDiv) : Math.round(data.exPerDiv * 100) / 100;
+      const label = isLive ? 'Live poe2scout' : 'Offline snapshot';
+
+      const badge = document.getElementById('evLiveBadge');
+      if (badge) {
+        badge.textContent = `${label}: ${exDisplay} ex per div${dateStr ? ` · Updated ${dateStr}` : ''}`;
+        badge.className = isLive ? 'prov prov-live' : 'prov prov-gold';
+      }
+
+      if (!evDivExUserEdited) {
+        document.getElementById('evDivEx').value = String(Math.round(data.exPerDiv * 100) / 100);
+      }
+
+      const prices = data.prices || {};
+      const getEx = (name) => {
+        const entry = prices[name];
+        const v = typeof entry === 'number' ? entry : (entry && typeof entry.ex === 'number' ? entry.ex : null);
+        return typeof v === 'number' && isFinite(v) && v > 0 ? v : null;
+      };
+      const chaosEx = getEx('Chaos Orb');
+      const regalEx = getEx('Regal Orb');
+      const alchEx = getEx('Orb of Alchemy');
+      const vaalEx = getEx('Vaal Orb');
+
+      const noteEl = document.getElementById('evDivExNote');
+      if (noteEl) {
+        const parts = [`${label}: ${exDisplay} ex per div${dateStr ? ` (${dateStr})` : ''}`];
+        if (chaosEx !== null) parts.push(`${(data.exPerDiv / chaosEx).toFixed(1)} chaos per div`);
+        if (regalEx !== null) parts.push(`Regal ${regalEx} ex`);
+        if (alchEx !== null) parts.push(`Alch ${alchEx} ex`);
+        noteEl.textContent = parts.join(' · ');
+      }
+
+      const tag = isLive ? 'live' : 'snapshot';
+      for (const it of TRADE_BASE_LINKS) {
+        if (it.title === 'Orb of Alchemy ↔ ex' && alchEx !== null) {
+          it.desc = `${alchEx} ex each (${tag})`;
+        } else if (it.title === 'Regal Orb ↔ ex' && regalEx !== null) {
+          it.desc = `${regalEx} ex each (${tag})`;
+        } else if (it.title === 'Vaal Orb ↔ ex' && vaalEx !== null) {
+          it.desc = `${vaalEx} ex each (${tag})`;
+        } else if (it.title === 'Exalted Orb ↔ div') {
+          it.desc = `${exDisplay} ex per div (${tag})`;
+        }
+      }
+      renderTradeCards('tradeBaseCards', TRADE_BASE_LINKS, 'teal');
+      updateEV();
+    }
+
+    function applyTabletFarmOffline() {
+      const badge = document.getElementById('evLiveBadge');
+      if (badge) {
+        badge.textContent = 'Offline snapshot';
+        badge.className = 'prov prov-warn';
+      }
+    }
+
     // Boot
     updateEV();
     renderMatrix('all');
@@ -1613,8 +1689,15 @@
     renderTradeCards('tradeModCards', TRADE_MOD_LINKS, '');
     renderTradeCards('tradeBaseCards', TRADE_BASE_LINKS, 'teal');
     renderChecklist();
+
+    window.addEventListener('exile:live-prices', (ev) => applyLivePricesToTabletFarm(ev.detail));
+    window.addEventListener('exile:live-prices-error', applyTabletFarmOffline);
+    if (window.EXILE_LIVE_PRICES) {
+      applyLivePricesToTabletFarm(window.EXILE_LIVE_PRICES);
+    }
   </script>
 
+  <script src="/js/live-prices.js" defer></script>
   <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

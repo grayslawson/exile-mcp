@@ -1253,7 +1253,10 @@
     <!-- Section 06: Interactive Tablet Printer ROI Calculator -->
     <section class="sec" id="roi">
       <div class="sec-head">
-        <div class="sec-kicker">Section 06 · Break-Even &amp; Profit Model</div>
+        <div class="sec-kicker" style="display:flex;flex-wrap:wrap;align-items:center;gap:0.55rem;">
+          <span>Section 06 · Break-Even &amp; Profit Model</span>
+          <span class="badge badge-amber" id="roiLiveBadge" data-live-badge data-live-state="offline">Offline snapshot</span>
+        </div>
         <h2>Interactive Tablet Printer ROI Calculator</h2>
         <p class="sec-sub">
           Model your hourly profit in both <code>ex</code> and <code>div</code> terms using your current league exchange rate.
@@ -1304,9 +1307,10 @@
             <div class="slider-head"><span>Prep Cost / Map (ex — 3 tablets/10 + Waystone)</span><span class="val" id="vPrepCost">65 ex</span></div>
             <input type="range" id="roiPrepCost" min="10" max="350" step="5" value="65" oninput="updateRoi()" />
           </div>
-          <div style="max-width:260px;">
+          <div style="max-width:340px;">
             <label for="roiExPerDiv" style="display:block;font-size:0.79rem;color:var(--muted);margin-bottom:0.26rem;">Live Rate (<code>ex per div</code>)</label>
             <input type="number" id="roiExPerDiv" min="10" max="2000" step="1" value="180" oninput="updateRoi()" />
+            <div id="roiLiveNote" style="font-size:0.72rem;color:var(--dim);margin-top:0.26rem;">Offline fallback — edit to match your current Currency Exchange rate.</div>
           </div>
         </div>
 
@@ -1747,6 +1751,13 @@
       document.getElementById('evalNotes').innerHTML = notes.map((n) => `<li>${n}</li>`).join('');
     }
 
+    let roiLiveExPerDiv = null;
+    let roiExUserEdited = false;
+
+    document.getElementById('roiExPerDiv').addEventListener('input', (ev) => {
+      if (ev && ev.isTrusted) roiExUserEdited = true;
+    });
+
     function updateRoi() {
       const mtn = document.getElementById('roiMountain').checked;
       const jado = document.getElementById('roiJado').checked;
@@ -1757,7 +1768,7 @@
       const tabVal = +document.getElementById('roiTabVal').value;
       const sideLoot = +document.getElementById('roiSideLoot').value;
       const prepCost = +document.getElementById('roiPrepCost').value;
-      const exPerDiv = Math.max(1, +document.getElementById('roiExPerDiv').value || 180);
+      const exPerDiv = Math.max(1, +document.getElementById('roiExPerDiv').value || roiLiveExPerDiv || 180);
 
       document.getElementById('jadoSliderWrap').style.opacity = jado ? '1' : '0.45';
       document.getElementById('roiJadoPct').disabled = !jado;
@@ -1874,6 +1885,52 @@
       renderChecklist();
     }
 
+    function applyLivePricesToRoi(data) {
+      if (!data || typeof data !== 'object' || typeof data.exPerDiv !== 'number' || !isFinite(data.exPerDiv) || data.exPerDiv <= 0) {
+        return;
+      }
+      roiLiveExPerDiv = data.exPerDiv;
+      const isLive = typeof data.source === 'string' && data.source.indexOf('poe2scout') === 0;
+      const rawTs = data.fetchedAt || data.generatedAt || data.catalogFetchedAt || '';
+      const dateMatch = String(rawTs).match(/^\d{4}-\d{2}-\d{2}/);
+      const dateStr = dateMatch ? dateMatch[0] : '';
+      const exDisplay = data.exPerDiv >= 10 ? Math.round(data.exPerDiv) : Math.round(data.exPerDiv * 100) / 100;
+      const label = isLive ? 'Live poe2scout' : 'Offline snapshot';
+
+      const badge = document.getElementById('roiLiveBadge');
+      if (badge) {
+        badge.textContent = `${label}: ${exDisplay} ex per div${dateStr ? ` · Updated ${dateStr}` : ''}`;
+        badge.className = isLive ? 'badge badge-jade' : 'badge badge-amber';
+      }
+
+      if (!roiExUserEdited) {
+        document.getElementById('roiExPerDiv').value = String(Math.round(data.exPerDiv * 100) / 100);
+      }
+
+      const noteEl = document.getElementById('roiLiveNote');
+      if (noteEl) {
+        const parts = [`${label}: ${exDisplay} ex per div${dateStr ? ` (${dateStr})` : ''}`];
+        const prices = data.prices || {};
+        const chaosEx = typeof prices['Chaos Orb'] === 'number' ? prices['Chaos Orb'] : prices['Chaos Orb']?.ex;
+        const regalEx = typeof prices['Regal Orb'] === 'number' ? prices['Regal Orb'] : prices['Regal Orb']?.ex;
+        const alchEx = typeof prices['Orb of Alchemy'] === 'number' ? prices['Orb of Alchemy'] : prices['Orb of Alchemy']?.ex;
+        if (chaosEx > 0) parts.push(`${(data.exPerDiv / chaosEx).toFixed(1)} chaos per div`);
+        if (regalEx > 0) parts.push(`Regal Orb ${regalEx} ex`);
+        if (alchEx > 0) parts.push(`Orb of Alchemy ${alchEx} ex`);
+        noteEl.textContent = parts.join(' · ');
+      }
+
+      updateRoi();
+    }
+
+    function applyRoiOffline() {
+      const badge = document.getElementById('roiLiveBadge');
+      if (badge) {
+        badge.textContent = 'Offline snapshot';
+        badge.className = 'badge badge-ember';
+      }
+    }
+
     renderEvaluatorMods();
     applyEvalPreset('jackpot');
     updateRoi();
@@ -1883,7 +1940,14 @@
     document.getElementById('len-irr').textContent = document.getElementById('rx-irr').textContent.length + ' chars';
     document.getElementById('len-exp').textContent = document.getElementById('rx-exp').textContent.length + ' chars';
     document.getElementById('len-ice').textContent = document.getElementById('rx-ice').textContent.length + ' chars';
+
+    window.addEventListener('exile:live-prices', (ev) => applyLivePricesToRoi(ev.detail));
+    window.addEventListener('exile:live-prices-error', applyRoiOffline);
+    if (window.EXILE_LIVE_PRICES) {
+      applyLivePricesToRoi(window.EXILE_LIVE_PRICES);
+    }
   </script>
+  <script src="/js/live-prices.js" defer></script>
   <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>
