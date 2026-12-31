@@ -1,0 +1,3130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoB2 Paste Auditor &amp; DPS-Inflation Checker (1.0.1) | exile-mcp</title>
+  <meta name="description" content="Zero-upload Path of Exile 2 (1.0.1) Path of Building 2 paste auditor. Decode PoB2 Base64 codes or XML 100% locally to catch fake Pinnacle Boss DPS, Weapon Set Block desync, 10x Armour slam traps, duplicate Lineage supports, and Spirit deficits.">
+  <meta name="theme-color" content="#08080e">
+  <link rel="canonical" href="https://exilemcp.com/pob/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/pob/">
+  <meta property="og:title" content="PoB2 Paste Auditor &amp; DPS-Inflation Checker (1.0.1) | exile-mcp">
+  <meta property="og:description" content="Decode any PoB2 export code or XML 100% in your browser. Spot non-Pinnacle boss configs, Weapon Set Block desync, 10x Armour slam failures, illegal Lineage duplicates, and Spirit deficits before spending currency.">
+  <meta property="og:image" content="https://exilemcp.com/og/pob.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PoB2 Paste Auditor &amp; DPS-Inflation Checker (1.0.1)">
+  <meta name="twitter:description" content="Zero-upload browser PoB2 auditor for Path of Exile 2 (1.0.1): catch inflated DPS toggles, Block cap errors, 10x Armour slam traps, duplicate Lineage gems, and Spirit over-reservation.">
+  <meta name="twitter:image" content="https://exilemcp.com/og/pob.png">
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "PoB2 Paste Auditor & DPS-Inflation Checker (1.0.1)",
+        "url": "https://exilemcp.com/pob/",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Web",
+        "isAccessibleForFree": true,
+        "dateModified": "2026-12-31",
+        "description": "Zero-upload client-side Path of Building 2 (PoB2) export code and XML auditor for Path of Exile 2 Patch 1.0.1. Uses native DecompressionStream and DOMParser to check Pinnacle Boss configs, Weapon Set Block desync around the 50% cap, PoE 2 10x Armour slam mitigation, Lineage 1-copy support caps, Spirit reservation, and sockets.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does this PoB2 auditor upload my build code to a server?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Decoding and auditing run 100% locally in your browser using the native Web Streams DecompressionStream API and DOMParser. Your PoB2 export code or XML never leaves your device."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why does PoE 2 Armour look strong on the sheet but fail against Pinnacle slams?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Path of Exile 2 calculates Physical Damage Reduction from Armour as Armour / (Armour + 10 * Hit), hard-capped at 90%. Small white-mob hits make modest Armour display high tooltip PDR, whereas a 5,000-damage Pinnacle slam needs 50,000 Armour just to reach 50% reduction. Bleeding and Physical DoTs bypass Armour entirely."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does the 50% unified Block cap create Weapon Set EHP desync in PoB2?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "In Path of Exile 2 (1.0.1), Block is unified across Attack and Spell hits and capped at 50% by default. Reaching 50% Block doubles displayed EHP without raising single-hit Max Hit. Builds parked on a shield in Weapon Set I look twice as tanky as they really are when swapping to a two-hander or dual-wield Weapon Set II with 0% Block."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What support gem rules does the PoB2 auditor enforce for Patch 1.0.1?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Standard tiered Support Gems may be used across different skills in PoE 2 1.0.1, but never twice or from two tiers of the same family on one skill. Every Lineage Support Gem is hard-capped at 1 copy per character globally. The auditor also catches removed Early Access gems and stale removed skill groups still present in PoB2 XML."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --bg-obsidian: #08080e;
+      --bg-panel: #10111a;
+      --bg-surface-2: #151724;
+      --bg-card: #0c0d15;
+      --brass: #d6ad60;
+      --brass-bright: #f2c977;
+      --teal: #5ad2c5;
+      --safe: #58d6a3;
+      --safe-soft: rgba(88, 214, 163, 0.11);
+      --safe-line: rgba(88, 214, 163, 0.4);
+      --warn: #f0c96e;
+      --warn-soft: rgba(240, 201, 110, 0.11);
+      --warn-line: rgba(240, 201, 110, 0.42);
+      --crit: #ff7b7b;
+      --crit-soft: rgba(224, 79, 127, 0.14);
+      --crit-line: rgba(248, 113, 113, 0.46);
+      --violet: #b098ff;
+      --violet-soft: rgba(176, 152, 255, 0.12);
+      --violet-line: rgba(176, 152, 255, 0.36);
+    }
+
+    body {
+      background:
+        radial-gradient(ellipse 74% 42% at 74% 2%, rgba(214, 173, 96, 0.095), transparent 62%),
+        radial-gradient(ellipse 56% 36% at 12% 30%, rgba(90, 210, 197, 0.05), transparent 64%),
+        var(--bg-obsidian);
+      color: var(--parchment);
+    }
+
+    .pob-page { padding-block: 6.2rem 4rem; }
+
+    .pob-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1.1rem 1.8rem;
+      margin-bottom: 1.35rem;
+    }
+    .pob-head-copy { max-width: 54rem; }
+    .pob-sub {
+      color: var(--parchment-dim);
+      font-size: 0.99rem;
+      line-height: 1.62;
+      margin: 0.72rem 0 0;
+    }
+    .privacy-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.46rem;
+      padding: 0.44rem 0.88rem;
+      border-radius: 999px;
+      border: 1px solid var(--safe-line);
+      background: var(--safe-soft);
+      color: var(--safe);
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .privacy-dot {
+      width: 0.48rem;
+      height: 0.48rem;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 8px currentColor;
+    }
+
+    /* Panels */
+    .pob-panel {
+      border-radius: 1.05rem;
+      border: 1px solid var(--hairline-strong);
+      background: linear-gradient(180deg, rgba(21, 23, 36, 0.92), rgba(13, 14, 22, 0.97));
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.38);
+      padding: 1.25rem 1.35rem;
+      margin-bottom: 1.25rem;
+    }
+    .pob-panel-gold { border-color: var(--gold-line); }
+
+    .panel-kicker {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .panel-kicker h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(1.02rem, 1.8vw, 1.22rem);
+      color: var(--brass-bright);
+      letter-spacing: 0.03em;
+    }
+    .panel-meta {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--stone);
+    }
+
+    /* Input Area */
+    .pob-textarea {
+      width: 100%;
+      min-height: 9.2rem;
+      resize: vertical;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline-strong);
+      background: #07080f;
+      color: var(--parchment);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      line-height: 1.5;
+      padding: 0.85rem 0.95rem;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .pob-textarea:focus {
+      outline: none;
+      border-color: var(--brass);
+      box-shadow: 0 0 0 2px rgba(214, 173, 96, 0.22);
+    }
+    .pob-textarea::placeholder { color: var(--stone-dim); }
+
+    .pob-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.7rem 1rem;
+      margin-top: 0.88rem;
+    }
+    .pob-btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .pob-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.42rem;
+      padding: 0.58rem 1rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: #0a0b12;
+      color: var(--parchment-dim);
+      font-family: var(--font-body);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease, transform 0.12s ease;
+    }
+    .pob-btn:hover { border-color: var(--gold-line-strong); color: var(--parchment); transform: translateY(-1px); }
+    .pob-btn-primary {
+      border-color: var(--brass);
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.28), rgba(242, 201, 119, 0.12));
+      color: var(--brass-bright);
+      padding-inline: 1.25rem;
+    }
+    .pob-btn-primary:hover {
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.38), rgba(242, 201, 119, 0.2));
+      color: #ffe4a8;
+    }
+    .pob-btn-danger {
+      border-color: var(--crit-line);
+      background: var(--crit-soft);
+      color: #ffb0b0;
+    }
+    .pob-btn-danger:hover { border-color: var(--crit); color: #ffd4d4; }
+    .pob-btn-safe {
+      border-color: var(--safe-line);
+      background: var(--safe-soft);
+      color: #9df0ce;
+    }
+    .pob-btn-safe:hover { border-color: var(--safe); color: #d0fae8; }
+    .pob-btn.is-copied {
+      border-color: var(--safe-line);
+      background: var(--safe-soft);
+      color: var(--safe);
+    }
+
+    .sample-hint {
+      margin-top: 0.65rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--stone);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem 0.9rem;
+    }
+    .sample-hint strong { color: var(--parchment-dim); }
+
+    .pob-error {
+      display: none;
+      margin-top: 0.85rem;
+      padding: 0.8rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--crit-line);
+      background: var(--crit-soft);
+      color: #ffc2c2;
+      font-size: 0.87rem;
+      line-height: 1.5;
+    }
+    .pob-error.is-visible { display: block; }
+    .pob-error strong { color: #ffe0e0; }
+
+    /* Empty state */
+    .pob-empty {
+      text-align: center;
+      padding: 2.3rem 1.25rem;
+      border-radius: 1.05rem;
+      border: 1px dashed var(--gold-line);
+      background: rgba(16, 17, 26, 0.55);
+      margin-bottom: 1.25rem;
+    }
+    .pob-empty h3 {
+      margin: 0 0 0.45rem;
+      font-family: var(--font-display);
+      font-size: 1.15rem;
+      color: var(--parchment);
+    }
+    .pob-empty p {
+      margin: 0 auto 1.1rem;
+      max-width: 44rem;
+      font-size: 0.9rem;
+      color: var(--parchment-dim);
+    }
+
+    /* Results wrapper */
+    #results-shell { display: none; }
+    #results-shell.is-visible { display: block; }
+
+    /* Verdict Banner */
+    .verdict-banner {
+      border-radius: 1.1rem;
+      border: 1px solid var(--hairline-strong);
+      padding: 1.25rem 1.4rem;
+      margin-bottom: 1.15rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem 1.5rem;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.4);
+    }
+    .verdict-banner.is-clean {
+      border-color: var(--safe-line);
+      background: linear-gradient(125deg, rgba(88, 214, 163, 0.14), rgba(16, 17, 26, 0.96) 55%);
+    }
+    .verdict-banner.is-warning {
+      border-color: var(--warn-line);
+      background: linear-gradient(125deg, rgba(240, 201, 110, 0.14), rgba(16, 17, 26, 0.96) 55%);
+    }
+    .verdict-banner.is-inflated {
+      border-color: var(--crit-line);
+      background: linear-gradient(125deg, rgba(224, 79, 127, 0.18), rgba(16, 17, 26, 0.96) 55%);
+    }
+
+    .verdict-left { min-width: min(100%, 18rem); flex: 1; }
+    .verdict-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--stone);
+      margin-bottom: 0.35rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem;
+    }
+    .verdict-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.18rem 0.65rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+    }
+    .is-clean .verdict-badge { background: var(--safe-soft); border: 1px solid var(--safe-line); color: var(--safe); }
+    .is-warning .verdict-badge { background: var(--warn-soft); border: 1px solid var(--warn-line); color: var(--warn); }
+    .is-inflated .verdict-badge { background: var(--crit-soft); border: 1px solid var(--crit-line); color: var(--crit); }
+
+    .verdict-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(1.38rem, 2.5vw, 1.9rem);
+      line-height: 1.15;
+      color: var(--parchment);
+    }
+    .verdict-desc {
+      margin: 0.42rem 0 0;
+      font-size: 0.9rem;
+      line-height: 1.52;
+      color: var(--parchment-dim);
+      max-width: 52rem;
+    }
+
+    .verdict-counts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+    }
+    .count-chip {
+      min-width: 5.1rem;
+      padding: 0.58rem 0.85rem;
+      border-radius: var(--radius-md);
+      background: rgba(7, 8, 15, 0.78);
+      border: 1px solid var(--hairline-strong);
+      text-align: center;
+    }
+    .count-chip strong {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 1.38rem;
+      line-height: 1.1;
+    }
+    .count-chip span {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--stone);
+      margin-top: 0.22rem;
+    }
+    .count-chip.is-crit { border-color: var(--crit-line); }
+    .count-chip.is-crit strong { color: var(--crit); }
+    .count-chip.is-warn { border-color: var(--warn-line); }
+    .count-chip.is-warn strong { color: var(--warn); }
+    .count-chip.is-pass { border-color: var(--safe-line); }
+    .count-chip.is-pass strong { color: var(--safe); }
+
+    /* Build Snapshot KPI Grid */
+    .snap-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.6rem), 1fr));
+      gap: 0.7rem;
+      margin-bottom: 1.15rem;
+    }
+    .snap-card {
+      padding: 0.82rem 0.96rem;
+      border-radius: 0.82rem;
+      background: var(--bg-panel);
+      border: 1px solid var(--hairline-strong);
+      border-top: 2px solid var(--brass);
+    }
+    .snap-card.is-bad { border-top-color: var(--crit); }
+    .snap-card.is-warn { border-top-color: var(--warn); }
+    .snap-card.is-ok { border-top-color: var(--safe); }
+    .snap-card.is-teal { border-top-color: var(--teal); }
+    .snap-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--stone);
+      margin-bottom: 0.24rem;
+    }
+    .snap-val {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 1.06rem;
+      font-weight: 700;
+      color: var(--parchment);
+      line-height: 1.2;
+      word-break: break-word;
+    }
+    .snap-sub {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      color: var(--stone);
+      margin-top: 0.2rem;
+      line-height: 1.35;
+    }
+
+    /* 5 Pillar Strip */
+    .pillar-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.65rem;
+      margin-bottom: 1.2rem;
+    }
+    @media (max-width: 1020px) { .pillar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .pillar-grid { grid-template-columns: 1fr; } }
+
+    .pillar-card {
+      padding: 0.85rem 0.95rem;
+      border-radius: 0.82rem;
+      background: var(--bg-card);
+      border: 1px solid var(--hairline-strong);
+      display: flex;
+      flex-direction: column;
+      gap: 0.34rem;
+    }
+    .pillar-card.is-crit { border-color: var(--crit-line); background: rgba(224, 79, 127, 0.06); }
+    .pillar-card.is-warn { border-color: var(--warn-line); background: rgba(240, 201, 110, 0.055); }
+    .pillar-card.is-pass { border-color: var(--safe-line); background: rgba(88, 214, 163, 0.05); }
+    .pillar-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+    }
+    .pillar-num {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      letter-spacing: 0.08em;
+      color: var(--stone);
+    }
+    .pillar-title {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--parchment);
+      line-height: 1.28;
+    }
+    .pillar-note {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--parchment-dim);
+      line-height: 1.38;
+    }
+
+    /* Severity Pills */
+    .sev-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.14rem 0.52rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 800;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .sev-pill.is-crit { background: var(--crit-soft); border: 1px solid var(--crit-line); color: var(--crit); }
+    .sev-pill.is-warn { background: var(--warn-soft); border: 1px solid var(--warn-line); color: var(--warn); }
+    .sev-pill.is-pass { background: var(--safe-soft); border: 1px solid var(--safe-line); color: var(--safe); }
+
+    .cat-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.14rem 0.5rem;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 600;
+      color: var(--brass-bright);
+      background: rgba(214, 173, 96, 0.1);
+      border: 1px solid var(--gold-line);
+      white-space: nowrap;
+    }
+
+    /* Filter Bar */
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1rem;
+      margin-bottom: 0.9rem;
+    }
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.42rem;
+    }
+    .f-pill {
+      padding: 0.34rem 0.76rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: #080910;
+      color: var(--stone);
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .f-pill:hover { border-color: var(--gold-line); color: var(--parchment); }
+    .f-pill.is-active {
+      border-color: var(--brass);
+      background: var(--gold-soft);
+      color: var(--brass-bright);
+    }
+
+    /* Findings List */
+    .findings-list {
+      display: grid;
+      gap: 0.68rem;
+    }
+    .finding-item {
+      border-radius: 0.85rem;
+      border: 1px solid var(--hairline-strong);
+      background: var(--bg-card);
+      padding: 0.92rem 1.05rem;
+      border-left: 3px solid var(--hairline-strong);
+    }
+    .finding-item.is-crit { border-left-color: var(--crit); background: rgba(224, 79, 127, 0.055); }
+    .finding-item.is-warn { border-left-color: var(--warn); background: rgba(240, 201, 110, 0.045); }
+    .finding-item.is-pass { border-left-color: var(--safe); background: rgba(88, 214, 163, 0.035); }
+    .finding-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem 0.62rem;
+      margin-bottom: 0.36rem;
+    }
+    .finding-title {
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: var(--parchment);
+      margin: 0;
+    }
+    .finding-detail {
+      margin: 0;
+      font-size: 0.87rem;
+      line-height: 1.54;
+      color: var(--parchment-dim);
+    }
+    .finding-fix {
+      margin-top: 0.48rem;
+      padding: 0.48rem 0.72rem;
+      border-radius: 0.5rem;
+      background: rgba(7, 8, 15, 0.72);
+      border: 1px solid var(--hairline);
+      font-size: 0.82rem;
+      line-height: 1.46;
+      color: var(--parchment-dim);
+    }
+    .finding-fix strong {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--teal);
+      margin-right: 0.35rem;
+    }
+
+    /* Slam Table & Skills Table */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline-strong);
+      background: var(--bg-card);
+      -webkit-overflow-scrolling: touch;
+    }
+    .audit-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      min-width: 39rem;
+    }
+    .audit-table thead th {
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--stone);
+      background: #0d0f18;
+      padding: 0.66rem 0.82rem;
+      border-bottom: 1px solid var(--hairline-strong);
+      white-space: nowrap;
+    }
+    .audit-table tbody td {
+      padding: 0.62rem 0.82rem;
+      border-bottom: 1px solid var(--hairline);
+      color: var(--parchment-dim);
+      vertical-align: top;
+      line-height: 1.45;
+    }
+    .audit-table tbody tr:last-child td { border-bottom: 0; }
+    .mono { font-family: var(--font-mono); white-space: nowrap; }
+    .val-crit { color: var(--crit); font-family: var(--font-mono); font-weight: 700; }
+    .val-warn { color: var(--warn); font-family: var(--font-mono); font-weight: 700; }
+    .val-pass { color: var(--safe); font-family: var(--font-mono); font-weight: 700; }
+    .val-gold { color: var(--brass-bright); font-family: var(--font-mono); font-weight: 700; }
+
+    .formula-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem 1rem;
+      padding: 0.72rem 0.96rem;
+      border-radius: var(--radius-sm);
+      background: #080910;
+      border: 1px solid var(--gold-line);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--brass-bright);
+      margin-bottom: 0.9rem;
+    }
+    .formula-note { font-size: 0.72rem; color: var(--stone); }
+
+    .slam-custom {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 0.75rem;
+      margin-top: 0.85rem;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--parchment-dim);
+    }
+    .slam-input {
+      width: 6.5rem;
+      padding: 0.34rem 0.56rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--gold-line-strong);
+      background: #06070c;
+      color: var(--brass-bright);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    /* Skill Chips */
+    .gem-chip-list { display: flex; flex-wrap: wrap; gap: 0.32rem; }
+    .gem-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.16rem 0.5rem;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      border: 1px solid var(--hairline-strong);
+      background: #0a0b12;
+      color: var(--parchment-dim);
+    }
+    .gem-chip.is-lineage {
+      border-color: var(--violet-line);
+      background: var(--violet-soft);
+      color: #d7cbff;
+    }
+    .gem-chip.is-illegal {
+      border-color: var(--crit-line);
+      background: var(--crit-soft);
+      color: #ffc2c2;
+      font-weight: 700;
+    }
+    .gem-chip.is-warn {
+      border-color: var(--warn-line);
+      background: var(--warn-soft);
+      color: #ffe39e;
+    }
+
+    /* Export & CTA */
+    .md-preview {
+      margin: 0.85rem 0 0;
+      padding: 0.85rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #06070c;
+      color: var(--parchment-dim);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      line-height: 1.5;
+      max-height: 14rem;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .mcp-cta {
+      border-radius: 1.05rem;
+      border: 1px solid var(--gold-line-strong);
+      background: linear-gradient(125deg, rgba(214, 173, 96, 0.12), rgba(16, 17, 26, 0.96) 58%);
+      padding: 1.3rem 1.45rem;
+      margin: 1.35rem 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem 1.6rem;
+    }
+    .mcp-cta-copy { flex: 1; min-width: min(100%, 18rem); }
+    .mcp-cta h3 {
+      margin: 0 0 0.35rem;
+      font-family: var(--font-display);
+      font-size: 1.18rem;
+      color: var(--brass-bright);
+    }
+    .mcp-cta p {
+      margin: 0;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: var(--parchment-dim);
+    }
+    .cmd-box {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      padding: 0.5rem 0.65rem 0.5rem 0.92rem;
+      border-radius: 0.72rem;
+      border: 1px solid var(--gold-line-strong);
+      background: #06070c;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--brass-bright);
+      flex-wrap: wrap;
+    }
+
+    /* Quick Links & FAQ */
+    .related-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+      gap: 0.75rem;
+      margin: 1.25rem 0 2rem;
+    }
+    .related-card {
+      display: block;
+      padding: 0.95rem 1.05rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-panel);
+      border: 1px solid var(--gold-line);
+      text-decoration: none;
+      transition: transform 0.14s ease, border-color 0.16s ease;
+    }
+    .related-card:hover { transform: translateY(-2px); border-color: var(--brass-bright); }
+    .related-card strong {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--brass-bright);
+      margin-bottom: 0.24rem;
+    }
+    .related-card span {
+      display: block;
+      font-size: 0.81rem;
+      color: var(--parchment-dim);
+      line-height: 1.45;
+    }
+
+    .faq-section { margin-top: 2.2rem; }
+    .faq-section h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.22rem, 2.2vw, 1.5rem);
+      color: var(--parchment);
+      margin: 0 0 0.95rem;
+    }
+    .faq-list { display: grid; gap: 0.62rem; }
+    .faq-item {
+      border-radius: var(--radius-md);
+      background: var(--bg-panel);
+      border: 1px solid var(--hairline-strong);
+      padding: 0.88rem 1.1rem;
+    }
+    .faq-item summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--parchment);
+      font-size: 0.94rem;
+      list-style: none;
+    }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::before {
+      content: "+ ";
+      font-family: var(--font-mono);
+      color: var(--brass-bright);
+    }
+    .faq-item[open] summary::before { content: "- "; }
+    .faq-item p {
+      margin: 0.6rem 0 0;
+      font-size: 0.88rem;
+      line-height: 1.58;
+      color: var(--parchment-dim);
+    }
+
+    @media (max-width: 640px) {
+      .pob-page { padding-top: 5.2rem; }
+      .pob-panel { padding: 1rem; }
+      .verdict-banner { padding: 1.05rem; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to PoB2 auditor</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/pob/" role="menuitem" class="active" aria-current="page">
+              <strong>PoB2 Paste Auditor</strong>
+              <span>Zero-upload DPS inflation &amp; 1.0.1 legality checker</span>
+            </a>
+            <a href="/prices/" role="menuitem">
+              <strong>Live Market Prices</strong>
+              <span>15m cached 1.0.1 ex per div &amp; 93 items</span>
+            </a>
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/regex/" role="menuitem">
+              <strong>PoE 2 Regex Studio</strong>
+              <span>0-FP Waystone, Tablet &amp; Vendor regex</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Paste Ctrl+C items for dilution &amp; EV checks</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit Knapsack &amp; Runes</strong>
+              <span>0/1 Spirit solver &amp; resist/attribute gap fixer</span>
+            </a>
+            <a href="/anoint/" role="menuitem">
+              <strong>Anoint Recipe Finder</strong>
+              <span>959 Liquid Emotion recipes &amp; live cost ranker</span>
+            </a>
+            <a href="/spectres/" role="menuitem">
+              <strong>Bind Spectre Database</strong>
+              <span>642 Spectres &amp; Spirit pool count calculator</span>
+            </a>
+            <a href="/armour/" role="menuitem">
+              <strong>Armour DR Calculator</strong>
+              <span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>1.0 Loot Filter Healer</strong>
+              <span>Fix legacy EA/PoE 1 filter breaks in-browser</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>Verified scores &amp; tradeoffs</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">Discord</a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="pob-page">
+    <div class="wrap">
+      <div class="pob-head">
+        <div class="pob-head-copy">
+          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · Patch 1.0.1 · Client-Side PoB2 Audit</p>
+          <h1>PoB2 <span class="accent-gold">Paste Auditor</span> &amp; DPS-Inflation Checker</h1>
+          <p class="pob-sub">Paste a standard Path of Building 2 Base64 export code or raw XML to strip out fake Pinnacle Boss DPS, Weapon Set Block desync, paper-thin 10× Armour tooltip PDR, duplicate Lineage supports, and Spirit deficits before spending currency on a bait build.</p>
+        </div>
+        <span class="privacy-pill" title="Decodes with native DecompressionStream + DOMParser inside your browser tab">
+          <span class="privacy-dot" aria-hidden="true"></span>
+          100% Local · Zero Upload
+        </span>
+      </div>
+
+      <!-- Decoder Input Panel -->
+      <section class="pob-panel pob-panel-gold" aria-label="PoB2 Build Decoder">
+        <div class="panel-kicker">
+          <h2>1. Paste PoB2 Code or XML</h2>
+          <span class="panel-meta">Native <code>DecompressionStream('deflate')</code> + <code>DOMParser</code> · Never sent to a server</span>
+        </div>
+
+        <label for="pob-input" class="sr-only">PoB2 Base64 export code or raw XML</label>
+        <textarea
+          id="pob-input"
+          class="pob-textarea"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="Paste a PoB2 Base64+zlib export code (e.g. eNrsv...) OR raw <PathOfBuilding2> / <PathOfBuilding> XML here..."
+        ></textarea>
+
+        <div class="pob-controls">
+          <div class="pob-btn-group">
+            <button type="button" class="pob-btn pob-btn-primary" id="btn-audit">Run 1.0.1 Audit</button>
+            <button type="button" class="pob-btn pob-btn-danger" id="btn-sample-inflated">Try: Inflated YouTube Showcase</button>
+            <button type="button" class="pob-btn pob-btn-safe" id="btn-sample-clean">Try: Clean Pinnacle-Ready Master at Arms</button>
+            <button type="button" class="pob-btn" id="btn-clear">Clear</button>
+          </div>
+          <div class="pob-btn-group">
+            <button type="button" class="pob-btn" id="btn-copy-share">Copy Share Link</button>
+            <button type="button" class="pob-btn" id="btn-copy-md">Copy for Reddit / Discord</button>
+          </div>
+        </div>
+
+        <div class="sample-hint">
+          <span><strong>5 Automated Checks:</strong></span>
+          <span>1. Pinnacle Boss Config</span>
+          <span>2. Weapon Set Block Desync</span>
+          <span>3. Support Legality &amp; 1-Copy Lineage Cap</span>
+          <span>4. PoE 2 10× Armour Slam Verdict</span>
+          <span>5. Spirit &amp; Socket Audit</span>
+        </div>
+
+        <div class="pob-error" id="pob-error" role="alert"></div>
+      </section>
+
+      <!-- Empty State -->
+      <div class="pob-empty" id="empty-state">
+        <h3>Ready to dewater a PoB2 export</h3>
+        <p>Load one of the two instant Patch 1.0.1 sample builds above to see the full scorecard in action, or paste your own PoB2 export code / XML (export directly from Path of Building 2 &rarr; Import/Export &rarr; Share &rarr; Copy).</p>
+        <div class="pob-btn-group" style="justify-content:center;">
+          <button type="button" class="pob-btn pob-btn-danger" id="btn-empty-inflated">Load Inflated Showcase PoB2</button>
+          <button type="button" class="pob-btn pob-btn-safe" id="btn-empty-clean">Load Clean Master at Arms</button>
+        </div>
+      </div>
+
+      <!-- Results Shell -->
+      <div id="results-shell" aria-live="polite">
+        <!-- Overall Verdict Banner -->
+        <section class="verdict-banner" id="verdict-banner" aria-label="Overall Dewatered Verdict">
+          <div class="verdict-left">
+            <div class="verdict-eyebrow">
+              <span>Dewatered 1.0.1 Verdict</span>
+              <span class="verdict-badge" id="verdict-badge">CLEAN</span>
+              <span id="verdict-source-tag"></span>
+            </div>
+            <h2 class="verdict-title" id="verdict-title">Build passed all 5 checks</h2>
+            <p class="verdict-desc" id="verdict-desc"></p>
+          </div>
+          <div class="verdict-counts">
+            <div class="count-chip is-crit">
+              <strong id="count-crit">0</strong>
+              <span>Critical</span>
+            </div>
+            <div class="count-chip is-warn">
+              <strong id="count-warn">0</strong>
+              <span>Warn</span>
+            </div>
+            <div class="count-chip is-pass">
+              <strong id="count-pass">0</strong>
+              <span>Pass</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Build Snapshot KPI Strip -->
+        <section class="snap-grid" id="snap-grid" aria-label="Parsed build metrics"></section>
+
+        <!-- 5 Pillar Cards -->
+        <section class="pillar-grid" id="pillar-grid" aria-label="Five audit pillars"></section>
+
+        <!-- Itemized Findings -->
+        <section class="pob-panel" aria-label="Itemized audit findings">
+          <div class="panel-kicker">
+            <h2>2. Itemized Audit Findings &amp; Fix Steps</h2>
+            <span class="panel-meta" id="findings-meta">0 findings</span>
+          </div>
+          <div class="filter-row">
+            <div class="filter-pills" id="filter-pills" role="group" aria-label="Filter findings by severity">
+              <button type="button" class="f-pill is-active" data-filter="all">All</button>
+              <button type="button" class="f-pill" data-filter="crit">CRITICAL</button>
+              <button type="button" class="f-pill" data-filter="warn">WARN</button>
+              <button type="button" class="f-pill" data-filter="pass">PASS</button>
+            </div>
+            <div class="pob-btn-group">
+              <button type="button" class="pob-btn" id="btn-copy-share-2">Copy Share Link</button>
+              <button type="button" class="pob-btn" id="btn-copy-md-2">Copy Markdown Summary</button>
+            </div>
+          </div>
+          <div class="findings-list" id="findings-list"></div>
+        </section>
+
+        <!-- PoE 2 10x Armour Slam Verdict -->
+        <section class="pob-panel" aria-label="PoE 2 10x Armour Slam Survival Table">
+          <div class="panel-kicker">
+            <h2>3. PoE 2 10× Armour Slam Verdict</h2>
+            <span class="panel-meta" id="armour-meta"></span>
+          </div>
+          <div class="formula-bar">
+            <span>DR = min(90%, Armour / (Armour + 10 &middot; HitDamage))</span>
+            <span class="formula-note">PoE 2 1.0.1 hits only &middot; Bleed &amp; Phys DoTs bypass Armour</span>
+          </div>
+          <div class="table-wrap">
+            <table class="audit-table">
+              <thead>
+                <tr>
+                  <th>Physical Hit Tier</th>
+                  <th>Incoming Slam</th>
+                  <th>Real Armour DR</th>
+                  <th>Damage Taken</th>
+                  <th>Pool Used (Life + ES)</th>
+                  <th>Armour for 50% / 90%</th>
+                  <th>Verdict</th>
+                </tr>
+              </thead>
+              <tbody id="slam-tbody"></tbody>
+            </table>
+          </div>
+          <div class="slam-custom">
+            <label for="custom-slam-input">Test custom Physical hit:</label>
+            <input type="number" id="custom-slam-input" class="slam-input" min="100" max="100000" step="100" value="6500">
+            <span id="custom-slam-readout"></span>
+          </div>
+        </section>
+
+        <!-- Support Gems & Active Skill Groups Inspector -->
+        <section class="pob-panel" aria-label="Support Gem and Skill Groups Inspector">
+          <div class="panel-kicker">
+            <h2>4. Skill Groups &amp; Lineage Support Audit</h2>
+            <span class="panel-meta" id="skills-meta"></span>
+          </div>
+          <div class="table-wrap">
+            <table class="audit-table">
+              <thead>
+                <tr>
+                  <th>Skill Group</th>
+                  <th>Weapon Set / Source</th>
+                  <th>Active Skill</th>
+                  <th>Linked Supports (Lineage = Purple · Illegal = Red)</th>
+                </tr>
+              </thead>
+              <tbody id="skills-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Shareable Markdown Export -->
+        <section class="pob-panel" aria-label="Reddit and Discord Markdown Export">
+          <div class="panel-kicker">
+            <h2>5. Reddit / Discord Markdown Summary</h2>
+            <button type="button" class="pob-btn pob-btn-primary" id="btn-copy-md-3">Copy Markdown</button>
+          </div>
+          <pre class="md-preview" id="md-preview"></pre>
+        </section>
+      </div>
+
+      <!-- MCP LuaJIT CTA -->
+      <section class="mcp-cta" aria-label="Full LuaJIT DPS Simulation CTA">
+        <div class="mcp-cta-copy">
+          <h3>Want exact LuaJIT Pinnacle Boss DPS &amp; swap simulations?</h3>
+          <p>Static XML auditing catches every inflated checkbox, illegal gem, Block desync, Armour trap, and Spirit overflow in milliseconds. For full headless Path of Building 2 LuaJIT DPS recalculation, support gem sweeps, and ranked gear-swap deltas, run <code>poe2_pob_audit</code> locally via <strong>exile-mcp</strong>.</p>
+        </div>
+        <div class="cmd-box">
+          <code>npx -y exile-mcp@latest</code>
+          <button type="button" class="pob-btn pob-btn-primary" id="btn-copy-cmd">Copy</button>
+        </div>
+      </section>
+
+      <!-- Companion Tools -->
+      <section class="related-grid" aria-label="Related PoE 2 tools">
+        <a class="related-card" href="/armour/">
+          <strong>Armour DR Calculator &rarr;</strong>
+          <span>Interactive curve for PoE 2's 10× hit denominator and Armour-to-Elemental mitigation.</span>
+        </a>
+        <a class="related-card" href="/spirit/">
+          <strong>Spirit Knapsack &amp; Runes &rarr;</strong>
+          <span>Solve exact 0/1 Spirit reservation breakpoints and fix resist/attribute gaps with legal runes.</span>
+        </a>
+        <a class="related-card" href="/blog/pob2-dps-inflation-traps-1-0-1/">
+          <strong>5 PoB2 Inflation Traps Guide &rarr;</strong>
+          <span>Deep dive into why showcase sheets lie in Patch 1.0.1 and how to verify T16 survivability.</span>
+        </a>
+        <a class="related-card" href="/docs/pob2-setup/">
+          <strong>Headless PoB2 LuaJIT Setup &rarr;</strong>
+          <span>Connect exile-mcp to a local PoB2 engine for simulated Pinnacle DPS &amp; exact support swaps.</span>
+        </a>
+      </section>
+
+      <!-- FAQ -->
+      <section class="faq-section" aria-label="Frequently Asked Questions">
+        <h2>Frequently Asked Questions</h2>
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>Does this PoB2 auditor upload my build code to a server?</summary>
+            <p>No. Decoding and auditing run 100% locally in your browser using the native Web Streams <code>DecompressionStream</code> API and <code>DOMParser</code>. Your PoB2 export code or XML never leaves your device.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Why does PoE 2 Armour look strong on the sheet but fail against Pinnacle slams?</summary>
+            <p>Path of Exile 2 calculates Physical Damage Reduction from Armour as <code>Armour / (Armour + 10 * Hit)</code>, hard-capped at 90%. Small white-mob hits make modest Armour display high tooltip PDR, whereas a 5,000-damage Pinnacle slam needs 50,000 Armour just to reach 50% reduction. Bleeding and Physical DoTs bypass Armour entirely.</p>
+          </details>
+          <details class="faq-item">
+            <summary>How does the 50% unified Block cap create Weapon Set EHP desync in PoB2?</summary>
+            <p>In Path of Exile 2 (1.0.1), Block is unified across Attack and Spell hits and capped at 50% by default. Reaching 50% Block doubles displayed EHP without raising single-hit Max Hit. Builds parked on a shield in Weapon Set I look twice as tanky as they really are when swapping to a two-hander or dual-wield Weapon Set II with 0% Block.</p>
+          </details>
+          <details class="faq-item">
+            <summary>What support gem rules does the PoB2 auditor enforce for Patch 1.0.1?</summary>
+            <p>Standard tiered Support Gems may be used across different skills in PoE 2 1.0.1, but never twice or from two tiers of the same family on one skill. Every Lineage Support Gem is hard-capped at 1 copy per character globally. The auditor also catches removed Early Access gems and stale <code>removed="true"</code> skill groups still present in PoB2 XML.</p>
+          </details>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer" data-pagefind-ignore>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/pob/">PoB2 Auditor</a>
+        <a href="/prices/">Prices</a>
+        <a href="/war/">War Map</a>
+        <a href="/regex/">Regex Studio</a>
+        <a href="/craft/">Mid-Craft Coach</a>
+        <a href="/spirit/">Spirit Solver</a>
+        <a href="/armour/">Armour Calc</a>
+        <a href="/blog/">Blog</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      // Mobile nav drawer
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => {
+          nav.classList.remove('open');
+          toggle.setAttribute('aria-expanded', 'false');
+        };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) closeNav();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) { closeNav(); toggle.focus(); }
+        });
+      }
+    })();
+  </script>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // Canonical PoE 2 1.0.1 rule tables mirrored from src/pob/audit.ts, buildVerifier.ts, supports.ts, runes.ts, spirit.ts
+      const LINEAGE_SUPPORTS = new Set([
+        "rakiata's flow",
+        "tasalio's rhythm",
+        "vorana's siege",
+        "sin's lament",
+        "solerai's spite",
+        "greatwolf's bane",
+        "hyrri's draw",
+        "innocence's ambition",
+        "ngamahu's fire",
+        "meginord's pride",
+        "atalui's bloodletting",
+      ]);
+
+      const REMOVED_SUPPORTS_1_0 = new Map([
+        ["volatility", "Volatility"],
+        ["catharsis", "Catharsis"],
+        ["armour break", "Armour Break"],
+        ["armour break i", "Armour Break I"],
+        ["armour break ii", "Armour Break II"],
+        ["armour break iii", "Armour Break III"],
+        ["bleed i", "Bleed I"],
+        ["bleed ii", "Bleed II"],
+        ["bleed iii", "Bleed III"],
+        ["bleed iv", "Bleed IV"],
+        ["poison i", "Poison I"],
+        ["poison ii", "Poison II"],
+        ["poison iii", "Poison III"],
+        ["cold penetration", "Cold Penetration"],
+        ["fire penetration", "Fire Penetration"],
+        ["fire penetration ii", "Fire Penetration II"],
+        ["lightning penetration", "Lightning Penetration"],
+        ["glaciation", "Glaciation"],
+        ["inexorable critical", "Inexorable Critical"],
+        ["inexorable critical i", "Inexorable Critical I"],
+        ["inexorable critical ii", "Inexorable Critical II"],
+        ["pinpoint critical", "Pinpoint Critical"],
+        ["alignment i", "Alignment I"],
+        ["alignment ii", "Alignment II"],
+        ["alignment iii", "Alignment III"],
+        ["admixture", "Admixture"],
+        ["brutus' brain", "Brutus' Brain"],
+        ["catha's brilliance", "Catha's Brilliance"],
+        ["syzygy", "Syzygy"],
+        ["blindside", "Blindside"],
+        ["branching fissures", "Branching Fissures"],
+        ["bounty ii", "Bounty II"],
+        ["barbs iii", "Barbs III"],
+        ["commiserate", "Commiserate"],
+        ["crackling barrier", "Crackling Barrier"],
+        ["excise", "Excise"],
+        ["execrate", "Execrate"],
+        ["incision", "Incision"],
+        ["overreach", "Overreach"],
+        ["persistent ground iii", "Persistent Ground III"],
+        ["pin ii", "Pin II"],
+        ["pin iii", "Pin III"],
+        ["practical magic ii", "Practical Magic II"],
+        ["projectile acceleration iii", "Projectile Acceleration III"],
+        ["ballistics", "Ballistics"],
+        ["reinforced totems i", "Reinforced Totems I"],
+        ["reinforced totems ii", "Reinforced Totems II"],
+        ["remnant potency iii", "Remnant Potency III"],
+        ["rending apex", "Rending Apex"],
+        ["upwelling i", "Upwelling I"],
+        ["upwelling ii", "Upwelling II"],
+        ["urgent totems iii", "Urgent Totems III"],
+        ["rapid attacks iii", "Rapid Attacks III"],
+      ]);
+
+      const RENAMED_GEMS_1_0 = new Map([
+        ["mirage archer", { to: "Projected Mirage", note: "renamed in 1.0.0; 20% increased Reservation Efficiency quality" }],
+        ["galvanic shards", { to: "Shockburst Shards", note: "renamed in 1.0.0; pulses on shocked enemies" }],
+        ["shockburst rounds", { to: "Galvanic Rounds", note: "renamed in 1.0.0; chains Lightning beams" }],
+        ["ruzhan's trap", { to: "Ruzhan's Gambit", note: "renamed in 1.0.0" }],
+        ["ambush", { to: "Find Weakness", note: "renamed in 1.0.0; inflicts Critical Weakness on Full Life hits" }],
+        ["elemental armament iii", { to: "Elemental Conflux", note: "reworked in 1.0.0" }],
+        ["projectile deceleration", { to: "Heavy Projectiles I/II", note: "renamed in 1.0.0" }],
+        ["projectile deceleration i", { to: "Heavy Projectiles I", note: "renamed in 1.0.0" }],
+        ["projectile deceleration ii", { to: "Heavy Projectiles II", note: "renamed in 1.0.0" }],
+        ["martial tempo", { to: "Rapid Attacks II", note: "replaces Martial Tempo in 1.0.0" }],
+        ["arcane tempo", { to: "Rapid Casting II", note: "replaces Arcane Tempo in 1.0.0" }],
+        ["concentrated effect", { to: "Concentrated Area", note: "renamed in 1.0.0" }],
+        ["primal armament", { to: "Elemental Armament II", note: "replaces Primal Armament in 1.0.0" }],
+      ]);
+
+      const KNOWN_SUPPORT_NAMES = new Set([
+        ...LINEAGE_SUPPORTS,
+        ...REMOVED_SUPPORTS_1_0.keys(),
+        "concentrated area", "elemental focus", "rapid attacks i", "rapid attacks ii",
+        "rapid casting i", "rapid casting ii", "elemental armament i", "elemental armament ii",
+        "window of opportunity i", "window of opportunity ii", "cold attunement", "fire attunement",
+        "lightning attunement", "chaos attunement", "ice bite i", "ice bite ii", "freeze",
+        "magnified area i", "magnified area ii", "fork", "controlled destruction", "supercritical",
+        "deadly poison", "swift affliction", "acute affliction", "brutality", "pure brutality",
+        "heft", "elemental penetration", "searing flame", "elemental conflux", "rising tempest",
+        "derange", "acrimony", "combo finisher i", "combo finisher ii", "heavy projectiles i",
+        "heavy projectiles ii", "find weakness", "feeding frenzy i", "feeding frenzy ii",
+        "withering touch", "chain i", "chain ii", "chain iii", "combustion", "decay",
+        "decaying hex", "sand and death", "blood reave", "gouge", "open wound", "open wound ii",
+        "first blood", "impaling blade", "rearm i", "rearm ii", "calculated traps", "multitrap",
+        "planned fuse", "conceal", "rageforged i", "rageforged ii", "rageforged iii",
+        "minion pact i", "minion pact ii", "execute", "execute i", "execute ii", "hourglass",
+        "exploit weakness", "close combat", "close combat i", "close combat ii",
+        "martial tempo", "arcane tempo", "concentrated effect", "primal armament",
+      ]);
+
+      const REMOVED_RUNES_1_0 = new Set([
+        "vision rune",
+        "legacy of kingsguard rune",
+        "rune of the ancients",
+      ]);
+
+      const SOCKETABLE_LIMITS_1_0 = new Map([
+        ["soul core of quipolatl", { canonical: "Soul Core of Quipolatl", limit: 1 }],
+        ["aldur's legacy", { canonical: "Aldur's Legacy", limit: 1 }],
+        ["astrid's creativity", { canonical: "Astrid's Creativity", limit: 1 }],
+        ["serle's triumph", { canonical: "Serle's Triumph", limit: 1 }],
+      ]);
+
+      const SPIRIT_SKILL_COSTS = new Map([
+        ["raging spirits", 30],
+        ["skeletal warriors", 30],
+        ["skeletal arsonists", 39],
+        ["skeletal cleric", 28],
+        ["spirits of solerai", 30],
+        ["ravenous swarm", 30],
+        ["cast on minion death", 60],
+        ["grim feast", 30],
+        ["ghost dance", 30],
+        ["wind dancer", 30],
+        ["arctic armour", 30],
+        ["scavenged plating", 30],
+        ["overwhelming presence", 30],
+        ["time of need", 30],
+        ["lingering illusion", 30],
+        ["alchemist's boon", 30],
+        ["combat frenzy", 30],
+        ["berserk", 30],
+        ["herald of thunder", 30],
+        ["herald of ice", 30],
+        ["herald of ash", 30],
+        ["herald of plague", 30],
+        ["herald of blood", 30],
+        ["herald of chayula", 30],
+        ["herald of the dreamer", 30],
+        ["blink", 60],
+        ["projected mirage", 60],
+        ["mirage archer", 60],
+        ["cast on elemental ailment", 60],
+        ["cast on ignite", 60],
+        ["cast on shock", 60],
+        ["cast on freeze", 60],
+        ["cast on critical", 60],
+        ["blasphemy", 60],
+        ["archmage", 100],
+      ]);
+
+      const NUMERIC_BOUNDS = {
+        multiplierRage: 100,
+        multiplierWitheredStackCount: 10,
+        multiplierWitheredStackCountSelf: 10,
+        powerCharges: 10,
+        frenzyCharges: 10,
+        enduranceCharges: 10,
+        multiplierPowerCharges: 10,
+        multiplierFrenzyCharges: 10,
+        multiplierEnduranceCharges: 10,
+        conditionShockEffect: 100,
+        ShockStacks: 10,
+        sigilOfPowerStages: 5,
+        windDancerStacks: 5,
+        scavengedPlatingStacks: 20,
+      };
+
+      const CORE_SLOTS = [
+        "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots",
+        "Amulet", "Ring 1", "Ring 2", "Belt",
+      ];
+
+      const SLAM_TIERS = [
+        { label: "T16 Heavy Rare / Mini-Boss", hit: 2500 },
+        { label: "Pinnacle Boss Slam", hit: 5000 },
+        { label: "Uber / Empowered Slam", hit: 8000 },
+        { label: "Telegraphed One-Shot Slam", hit: 12000 },
+      ];
+
+      const SHIELD_RE = /\b(?:tower\s+shield|crest\s+shield|targe|buckler|shield)\b/i;
+      const TWO_HAND_RE = /\b(?:bow|crossbow|quarterstaff|staff|warstaff|two[- ]?hand|maul|great(?:hammer|blade|sword|axe)|claymore|zweihander)\b/i;
+      const CUSTOM_MOD_RE = /\b(?:more|increased|less|reduced|added|extra|gain|critical|crit|level|maximum|energy shield|life|armour|evasion|resistance|damage|speed|penetration|impale|bleed|ignite|poison|shock|rage)\b|[+-]\s*\d+%?/i;
+      const SOCKET_BOUND_RE = /^(?:astrid's creativity|serle's triumph|aldur's legacy|cadigan's epiphany|raven-touched shard|legacy of )/i;
+      const SOCKET_BOUND_MOD_RE = /can\s+roll\s+.+\s+modifiers/i;
+      const BONDED_MOD_RE = /\bbonded\s*:/i;
+
+      // Sample PoB2 XMLs
+      const SAMPLE_INFLATED_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build className="Ranger" ascendClassName="Deadeye" level="95" mainSocketGroup="1">
+    <PlayerStat stat="CombinedDPS" value="41250000"/>
+    <PlayerStat stat="TotalEHP" value="94800"/>
+    <PlayerStat stat="Life" value="2450"/>
+    <PlayerStat stat="EnergyShield" value="0"/>
+    <PlayerStat stat="Armour" value="18500"/>
+    <PlayerStat stat="Evasion" value="14200"/>
+    <PlayerStat stat="PhysicalDamageReduction" value="75"/>
+    <PlayerStat stat="BlockChance" value="54"/>
+    <PlayerStat stat="PhysicalMaximumHitTaken" value="9200"/>
+    <PlayerStat stat="FireMaximumHitTaken" value="18400"/>
+    <PlayerStat stat="Spirit" value="120"/>
+    <PlayerStat stat="SpiritReserved" value="160"/>
+    <PlayerStat stat="SpiritUnreserved" value="-40"/>
+    <PlayerStat stat="FireResist" value="75"/>
+    <PlayerStat stat="FireResistOverCap" value="0"/>
+    <PlayerStat stat="ColdResist" value="75"/>
+    <PlayerStat stat="ColdResistOverCap" value="4"/>
+    <PlayerStat stat="LightningResist" value="75"/>
+    <PlayerStat stat="LightningResistOverCap" value="0"/>
+    <PlayerStat stat="ChaosResist" value="18"/>
+  </Build>
+  <Config activeConfigSet="1">
+    <ConfigSet id="1" title="Showcase Padding">
+      <Input name="enemyIsBoss" string="None"/>
+      <Input name="conditionEnemyShocked" boolean="true"/>
+      <Input name="conditionShockEffect" number="65"/>
+      <Input name="multiplierWitheredStackCount" number="15"/>
+      <Input name="useFrenzyCharges" boolean="true"/>
+      <Input name="usePowerCharges" boolean="true"/>
+      <Input name="conditionKilledRecently" boolean="true"/>
+      <Input name="conditionFullLife" boolean="true"/>
+      <Input name="conditionLowLife" boolean="true"/>
+      <Input name="conditionEnemyFrozen" boolean="true"/>
+      <Input name="conditionEnemyChilled" boolean="true"/>
+      <Input name="buffUnholyMight" boolean="true"/>
+      <Input name="useFlasks" boolean="true"/>
+      <Input name="customMods" string="40% more Damage&#10;+50% Critical Damage Bonus"/>
+    </ConfigSet>
+  </Config>
+  <Skills activeSkillSet="1">
+    <SkillSet id="1">
+      <Skill label="Main Bossing" enabled="true" slot="Weapon 1" weaponSet="2">
+        <Gem nameSpec="Shockburst Shards" level="20" quality="20" enabled="true" skillId="ShockburstShards"/>
+        <Gem nameSpec="Rakiata's Flow" level="20" quality="0" enabled="true" skillId="SupportRakiatasFlow"/>
+        <Gem nameSpec="Elemental Armament I" level="20" quality="0" enabled="true" skillId="SupportElementalArmamentI"/>
+        <Gem nameSpec="Elemental Armament II" level="20" quality="0" enabled="true" skillId="SupportElementalArmamentII"/>
+        <Gem nameSpec="Cold Penetration" level="20" quality="0" enabled="true" skillId="SupportColdPenetration"/>
+        <Gem nameSpec="Rapid Attacks II" level="20" quality="0" enabled="true" skillId="SupportRapidAttacksII"/>
+      </Skill>
+      <Skill label="Clear Setup" enabled="true" slot="Weapon 1" weaponSet="1">
+        <Gem nameSpec="Lightning Arrow" level="20" quality="20" enabled="true" skillId="LightningArrow"/>
+        <Gem nameSpec="Rakiata's Flow" level="20" quality="0" enabled="true" skillId="SupportRakiatasFlow"/>
+        <Gem nameSpec="Fork" level="20" quality="0" enabled="true" skillId="SupportFork"/>
+        <Gem nameSpec="Mirage Archer" level="20" quality="0" enabled="true" skillId="MirageArcher"/>
+      </Skill>
+      <Skill label="Persistent Buffs" enabled="true">
+        <Gem nameSpec="Herald of Thunder" level="20" quality="0" enabled="true" skillId="HeraldOfThunder"/>
+        <Gem nameSpec="Herald of Ice" level="20" quality="0" enabled="true" skillId="HeraldOfIce"/>
+        <Gem nameSpec="Cast on Critical" level="20" quality="0" enabled="true" skillId="CastOnCritical"/>
+        <Gem nameSpec="Wind Dancer" level="20" quality="0" enabled="true" skillId="WindDancer"/>
+      </Skill>
+      <Skill label="Old EA Ghost Group" enabled="true" removed="true">
+        <Gem nameSpec="Volatility" level="20" quality="0" enabled="true" skillId="SupportVolatility"/>
+      </Skill>
+    </SkillSet>
+  </Skills>
+  <Items activeItemSet="1" useSecondWeaponSet="false">
+    <Item id="1">Rarity: RARE
+Storm Spike
+One Hand Sword
+Sockets: S
+Runes: Vision Rune
++120% increased Physical Damage</Item>
+    <Item id="2">Rarity: RARE
+Aegis Bastion
+Tower Shield
+Sockets: S
+Runes: Soul Core of Quipolatl
++14% Chance to Block</Item>
+    <Item id="3">Rarity: RARE
+Doomdraw
+Warmonger Bow
+Sockets: S S
++160% increased Physical Damage</Item>
+    <Item id="4">Rarity: RARE
+Crown of Gale
+Lace Hood
+Sockets: S
+Runes: Soul Core of Quipolatl
+Bonded: +18% to Cold Resistance</Item>
+    <Item id="5">Rarity: RARE
+Phantom Plate
+Scale Mail
++95 to maximum Life</Item>
+    <Item id="6">Rarity: RARE
+Grip of Speed
+Wrapped Gloves
++28% to Fire Resistance</Item>
+    <Item id="7">Rarity: RARE
+Strider Boots
+Velvet Slippers
++30% increased Movement Speed</Item>
+    <Item id="8">Rarity: RARE
+Gale Talisman
+Solar Amulet
++32 to Spirit</Item>
+    <Item id="9">Rarity: RARE
+Loop One
+Gold Ring
++24% to Lightning Resistance</Item>
+    <Item id="10">Rarity: RARE
+Loop Two
+Amethyst Ring
++18% to Chaos Resistance</Item>
+    <Item id="11">Rarity: RARE
+Heavy Sash
+Fine Belt
++78 to maximum Life</Item>
+    <ItemSet id="1">
+      <Slot name="Weapon 1" itemId="1"/>
+      <Slot name="Weapon 2" itemId="2"/>
+      <Slot name="Weapon 1 Swap" itemId="3"/>
+      <Slot name="Weapon 2 Swap" itemId="0"/>
+      <Slot name="Helmet" itemId="4"/>
+      <Slot name="Body Armour" itemId="5"/>
+      <Slot name="Gloves" itemId="6"/>
+      <Slot name="Boots" itemId="7"/>
+      <Slot name="Amulet" itemId="8"/>
+      <Slot name="Ring 1" itemId="9"/>
+      <Slot name="Ring 2" itemId="10"/>
+      <Slot name="Belt" itemId="11"/>
+    </ItemSet>
+  </Items>
+  <Tree activeSpec="1">
+    <Spec id="1" title="Showcase Tree">
+      <WeaponSet1 nodes="101,102,103,104,105,106,107,108"/>
+      <WeaponSet2 nodes="201,202,203,204,205,206,207,208"/>
+      <Sockets>
+        <Socket nodeId="26725" itemId="12"/>
+        <Socket nodeId="41263" itemId="0"/>
+      </Sockets>
+    </Spec>
+  </Tree>
+</PathOfBuilding2>`;
+
+      const SAMPLE_CLEAN_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build className="Duelist" ascendClassName="Master at Arms" level="96" mainSocketGroup="1">
+    <PlayerStat stat="CombinedDPS" value="14850000"/>
+    <PlayerStat stat="TotalEHP" value="88400"/>
+    <PlayerStat stat="Life" value="4280"/>
+    <PlayerStat stat="EnergyShield" value="1120"/>
+    <PlayerStat stat="Armour" value="54000"/>
+    <PlayerStat stat="Evasion" value="6400"/>
+    <PlayerStat stat="PhysicalDamageReduction" value="52"/>
+    <PlayerStat stat="BlockChance" value="48"/>
+    <PlayerStat stat="PhysicalMaximumHitTaken" value="17600"/>
+    <PlayerStat stat="FireMaximumHitTaken" value="23400"/>
+    <PlayerStat stat="ColdMaximumHitTaken" value="23400"/>
+    <PlayerStat stat="LightningMaximumHitTaken" value="23400"/>
+    <PlayerStat stat="ChaosMaximumHitTaken" value="21800"/>
+    <PlayerStat stat="Spirit" value="150"/>
+    <PlayerStat stat="SpiritReserved" value="120"/>
+    <PlayerStat stat="SpiritUnreserved" value="30"/>
+    <PlayerStat stat="FireResist" value="75"/>
+    <PlayerStat stat="FireResistOverCap" value="37"/>
+    <PlayerStat stat="ColdResist" value="75"/>
+    <PlayerStat stat="ColdResistOverCap" value="34"/>
+    <PlayerStat stat="LightningResist" value="75"/>
+    <PlayerStat stat="LightningResistOverCap" value="36"/>
+    <PlayerStat stat="ChaosResist" value="75"/>
+    <PlayerStat stat="ChaosResistOverCap" value="12"/>
+  </Build>
+  <Config activeConfigSet="1">
+    <ConfigSet id="1" title="Pinnacle Boss Clean">
+      <Input name="enemyIsBoss" string="Pinnacle"/>
+      <Input name="enemyLevel" number="82"/>
+      <Input name="conditionEnemyShocked" boolean="false"/>
+      <Input name="conditionKilledRecently" boolean="false"/>
+      <Input name="useFrenzyCharges" boolean="false"/>
+      <Input name="usePowerCharges" boolean="false"/>
+      <Input name="useEnduranceCharges" boolean="false"/>
+    </ConfigSet>
+  </Config>
+  <Skills activeSkillSet="1">
+    <SkillSet id="1">
+      <Skill label="Main Bossing" enabled="true" slot="Weapon 1">
+        <Gem nameSpec="Perforate" level="20" quality="20" enabled="true" skillId="Perforate"/>
+        <Gem nameSpec="Meginord's Pride" level="20" quality="0" enabled="true" skillId="SupportMeginordsPride"/>
+        <Gem nameSpec="Brutality" level="20" quality="0" enabled="true" skillId="SupportBrutality"/>
+        <Gem nameSpec="Heft" level="20" quality="0" enabled="true" skillId="SupportHeft"/>
+        <Gem nameSpec="Rapid Attacks II" level="20" quality="0" enabled="true" skillId="SupportRapidAttacksII"/>
+        <Gem nameSpec="Concentrated Area" level="20" quality="0" enabled="true" skillId="SupportConcentratedArea"/>
+      </Skill>
+      <Skill label="Utility Bleed" enabled="true" slot="Body Armour">
+        <Gem nameSpec="Rake" level="20" quality="20" enabled="true" skillId="Rake"/>
+        <Gem nameSpec="Open Wound" level="20" quality="0" enabled="true" skillId="SupportOpenWound"/>
+        <Gem nameSpec="Swift Affliction" level="20" quality="0" enabled="true" skillId="SupportSwiftAffliction"/>
+        <Gem nameSpec="Rapid Attacks II" level="20" quality="0" enabled="true" skillId="SupportRapidAttacksII"/>
+      </Skill>
+      <Skill label="Persistent Buffs" enabled="true">
+        <Gem nameSpec="Herald of Blood" level="20" quality="20" enabled="true" skillId="HeraldOfBlood"/>
+        <Gem nameSpec="Scavenged Plating" level="20" quality="0" enabled="true" skillId="ScavengedPlating"/>
+        <Gem nameSpec="Time of Need" level="20" quality="0" enabled="true" skillId="TimeOfNeed"/>
+        <Gem nameSpec="Arctic Armour" level="20" quality="0" enabled="true" skillId="ArcticArmour"/>
+      </Skill>
+    </SkillSet>
+  </Skills>
+  <Items activeItemSet="1" useSecondWeaponSet="false">
+    <Item id="1">Rarity: RARE
+Ironedge
+One Hand Sword
+Sockets: S
+Runes: Iron Rune
++145% increased Physical Damage</Item>
+    <Item id="2">Rarity: RARE
+Citadel Bulwark
+Tower Shield
+Sockets: S
+Runes: Desert Rune
++15% Chance to Block
++110 to maximum Life</Item>
+    <Item id="3">Rarity: RARE
+Vanguard Crown
+Greathelm
+Sockets: S
+Runes: Glacial Rune
++118 to maximum Life</Item>
+    <Item id="4">Rarity: RARE
+Bastion Plate
+Full Plate
+Sockets: S S
+Runes: Iron Rune, Storm Rune
++182 to maximum Life
++42 to Spirit</Item>
+    <Item id="5">Rarity: RARE
+Warlord Gauntlets
+Plate Gauntlets
++94 to maximum Life
++38% to Fire Resistance</Item>
+    <Item id="6">Rarity: RARE
+Ironclad Greaves
+Plate Greaves
++30% increased Movement Speed
++35% to Cold Resistance</Item>
+    <Item id="7">Rarity: RARE
+Commander Medallion
+Solar Amulet
++48 to Spirit
++92 to maximum Life</Item>
+    <Item id="8">Rarity: RARE
+Iron Band
+Amethyst Ring
++36% to Chaos Resistance
++84 to maximum Life</Item>
+    <Item id="9">Rarity: RARE
+Warden Signet
+Ruby Ring
++42% to Fire Resistance
++40% to Lightning Resistance</Item>
+    <Item id="10">Rarity: RARE
+Stalwart Girdle
+Heavy Belt
++112 to maximum Life
++35% to Chaos Resistance</Item>
+    <Item id="11">Rarity: RARE
+Duelist Jewel
+Ruby
++12% to Maximum Life</Item>
+    <ItemSet id="1">
+      <Slot name="Weapon 1" itemId="1"/>
+      <Slot name="Weapon 2" itemId="2"/>
+      <Slot name="Helmet" itemId="3"/>
+      <Slot name="Body Armour" itemId="4"/>
+      <Slot name="Gloves" itemId="5"/>
+      <Slot name="Boots" itemId="6"/>
+      <Slot name="Amulet" itemId="7"/>
+      <Slot name="Ring 1" itemId="8"/>
+      <Slot name="Ring 2" itemId="9"/>
+      <Slot name="Belt" itemId="10"/>
+    </ItemSet>
+  </Items>
+  <Tree activeSpec="1">
+    <Spec id="1" title="Pinnacle Master at Arms">
+      <Sockets>
+        <Socket nodeId="26725" itemId="11"/>
+      </Sockets>
+    </Spec>
+  </Tree>
+</PathOfBuilding2>`;
+
+      // DOM refs
+      const el = {
+        input: document.getElementById('pob-input'),
+        btnAudit: document.getElementById('btn-audit'),
+        btnSampleInflated: document.getElementById('btn-sample-inflated'),
+        btnSampleClean: document.getElementById('btn-sample-clean'),
+        btnEmptyInflated: document.getElementById('btn-empty-inflated'),
+        btnEmptyClean: document.getElementById('btn-empty-clean'),
+        btnClear: document.getElementById('btn-clear'),
+        btnCopyShare: document.getElementById('btn-copy-share'),
+        btnCopyShare2: document.getElementById('btn-copy-share-2'),
+        btnCopyMd: document.getElementById('btn-copy-md'),
+        btnCopyMd2: document.getElementById('btn-copy-md-2'),
+        btnCopyMd3: document.getElementById('btn-copy-md-3'),
+        btnCopyCmd: document.getElementById('btn-copy-cmd'),
+        error: document.getElementById('pob-error'),
+        empty: document.getElementById('empty-state'),
+        results: document.getElementById('results-shell'),
+        verdictBanner: document.getElementById('verdict-banner'),
+        verdictBadge: document.getElementById('verdict-badge'),
+        verdictSourceTag: document.getElementById('verdict-source-tag'),
+        verdictTitle: document.getElementById('verdict-title'),
+        verdictDesc: document.getElementById('verdict-desc'),
+        countCrit: document.getElementById('count-crit'),
+        countWarn: document.getElementById('count-warn'),
+        countPass: document.getElementById('count-pass'),
+        snapGrid: document.getElementById('snap-grid'),
+        pillarGrid: document.getElementById('pillar-grid'),
+        findingsMeta: document.getElementById('findings-meta'),
+        filterPills: document.getElementById('filter-pills'),
+        findingsList: document.getElementById('findings-list'),
+        armourMeta: document.getElementById('armour-meta'),
+        slamTbody: document.getElementById('slam-tbody'),
+        customSlamInput: document.getElementById('custom-slam-input'),
+        customSlamReadout: document.getElementById('custom-slam-readout'),
+        skillsMeta: document.getElementById('skills-meta'),
+        skillsTbody: document.getElementById('skills-tbody'),
+        mdPreview: document.getElementById('md-preview'),
+      };
+
+      const state = {
+        lastReport: null,
+        lastRawXml: '',
+        activeFilter: 'all',
+        sampleLabel: '',
+      };
+
+      // Helpers
+      function esc(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function fmtNum(n) {
+        const v = Number(n);
+        if (!Number.isFinite(v)) return '0';
+        return Math.round(v).toLocaleString('en-US');
+      }
+
+      function fmtCompact(n) {
+        const v = Number(n);
+        if (!Number.isFinite(v) || v === 0) return '0';
+        if (Math.abs(v) >= 1e6) return (v / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M';
+        if (Math.abs(v) >= 1e3) return (v / 1e3).toFixed(1).replace(/\.0$/, '') + 'k';
+        return Math.round(v).toString();
+      }
+
+      function fmtPct(ratio) {
+        return (ratio * 100).toFixed(1) + '%';
+      }
+
+      function showError(htmlMsg) {
+        el.error.innerHTML = htmlMsg;
+        el.error.classList.add('is-visible');
+      }
+
+      function clearError() {
+        el.error.innerHTML = '';
+        el.error.classList.remove('is-visible');
+      }
+
+      function stripSupportSuffix(name) {
+        return String(name || '').trim().replace(/\s+support$/i, '').trim();
+      }
+
+      function normalizeSupportFamily(name) {
+        const s = stripSupportSuffix(name).toLowerCase();
+        const renamed = RENAMED_GEMS_1_0.get(s);
+        const base = renamed ? renamed.to.toLowerCase() : s;
+        return base.replace(/\s+(?:i|ii|iii|iv|v)$/i, '').trim();
+      }
+
+      function isSupportGem(name, skillId) {
+        const clean = stripSupportSuffix(name).toLowerCase();
+        const sid = String(skillId || '');
+        if (/support/i.test(sid) || /\bsupport$/i.test(String(name || '').trim())) return true;
+        if (KNOWN_SUPPORT_NAMES.has(clean)) return true;
+        const baseNoTier = clean.replace(/\s+(?:i|ii|iii|iv|v)$/i, '').trim();
+        if (KNOWN_SUPPORT_NAMES.has(baseNoTier)) return true;
+        return false;
+      }
+
+      // Base64 + DecompressionStream utilities (100% client-side)
+      function cleanInputString(raw) {
+        let s = String(raw || '').replace(/^\uFEFF+/, '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+        const fence = s.match(/^```[a-zA-Z]*\s*([\s\S]*?)\s*```$/);
+        if (fence) s = fence[1].trim();
+        return s;
+      }
+
+      function decodeBase64ToBytes(b64Input) {
+        let b64 = b64Input.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+        if (!b64 || !/^[A-Za-z0-9+/=]+$/.test(b64)) {
+          throw new Error('Input is not valid PoB2 Base64 or XML.');
+        }
+        const pad = b64.length % 4;
+        if (pad === 2) b64 += '==';
+        else if (pad === 3) b64 += '=';
+        else if (pad === 1) throw new Error('Invalid Base64 length — make sure the entire PoB2 export code was copied.');
+        const binary = atob(b64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes;
+      }
+
+      async function decompressBytes(bytes, format) {
+        const ds = new DecompressionStream(format);
+        const writer = ds.writable.getWriter();
+        const writePromise = writer.write(bytes).then(() => writer.close());
+        const response = new Response(ds.readable);
+        const [text] = await Promise.all([response.text(), writePromise]);
+        return text;
+      }
+
+      async function compressStringToBase64Url(str) {
+        if (typeof CompressionStream === 'undefined') return null;
+        const cs = new CompressionStream('deflate');
+        const writer = cs.writable.getWriter();
+        const bytes = new TextEncoder().encode(str);
+        const writePromise = writer.write(bytes).then(() => writer.close());
+        const buf = await new Response(cs.readable).arrayBuffer();
+        await writePromise;
+        const out = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < out.length; i++) bin += String.fromCharCode(out[i]);
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+
+      async function decodePobInputToXml(raw) {
+        const s = cleanInputString(raw);
+        if (!s) throw new Error('Paste a PoB2 export code or raw XML first.');
+
+        if (/^https?:\/\//i.test(s) || /(?:pobb\.in|poe\.ninja|mobalytics\.gg|maxroll\.gg)/i.test(s.split(/\s/)[0])) {
+          throw new Error(
+            'This auditor runs 100% locally with zero uploads or proxy requests, so it does not fetch external URLs. Open the build in PoB2 (or pobb.in), copy the Base64 export code or XML, and paste it here.'
+          );
+        }
+
+        if (/^(?:<\?xml|<PathOfBuilding)/i.test(s)) {
+          return s;
+        }
+
+        if (typeof DecompressionStream === 'undefined') {
+          throw new Error('Your browser does not support native DecompressionStream. Please paste raw PoB2 XML directly or use a modern Chromium, Firefox, or Safari browser.');
+        }
+
+        const bytes = decodeBase64ToBytes(s);
+        const formats = ['deflate', 'deflate-raw', 'gzip'];
+        let lastErr = null;
+        for (const fmt of formats) {
+          try {
+            const xml = await decompressBytes(bytes, fmt);
+            if (xml && /<PathOfBuilding|<Build\b|<PlayerStat\b|<Skills\b/i.test(xml)) {
+              return xml;
+            }
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        throw new Error(
+          'Could not inflate that PoB2 Base64 code (' + (lastErr ? lastErr.message : 'unexpected payload') + '). Verify you copied the full export code or paste raw PoB2 XML.'
+        );
+      }
+
+      // Parse PoB2 XML with DOMParser
+      function parsePobXml(xmlText) {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(xmlText, 'application/xml');
+        const parseErr = doc.querySelector('parsererror');
+        if (parseErr) {
+          throw new Error('XML syntax error: ' + (parseErr.textContent || 'malformed XML').slice(0, 180));
+        }
+
+        const root = doc.documentElement;
+        if (!root || !/PathOfBuilding/i.test(root.tagName)) {
+          throw new Error('Expected a <PathOfBuilding2> or <PathOfBuilding> XML document.');
+        }
+
+        const buildEl = doc.querySelector('Build');
+        const className = buildEl?.getAttribute('className') || 'Unknown';
+        const ascendancy = buildEl?.getAttribute('ascendClassName') || 'None';
+        const level = Number(buildEl?.getAttribute('level') || 0) || 0;
+        const mainSocketGroup = Number(buildEl?.getAttribute('mainSocketGroup') || 1) || 1;
+
+        const stats = {};
+        doc.querySelectorAll('Build > PlayerStat').forEach((ps) => {
+          const k = ps.getAttribute('stat');
+          const v = Number(ps.getAttribute('value'));
+          if (k && Number.isFinite(v)) stats[k] = v;
+        });
+
+        // Config
+        const configRoot = doc.querySelector('Config');
+        const activeCfgId = configRoot?.getAttribute('activeConfigSet') || '1';
+        let cfgSet = configRoot?.querySelector(`ConfigSet[id="${CSS.escape ? CSS.escape(activeCfgId) : activeCfgId}"]`);
+        if (!cfgSet) cfgSet = configRoot?.querySelector('ConfigSet') || configRoot;
+        const config = {};
+        const placeholders = {};
+        if (cfgSet) {
+          cfgSet.querySelectorAll('Input').forEach((inp) => {
+            const name = inp.getAttribute('name');
+            if (!name) return;
+            if (inp.hasAttribute('boolean')) config[name] = inp.getAttribute('boolean') === 'true';
+            else if (inp.hasAttribute('number')) config[name] = Number(inp.getAttribute('number'));
+            else if (inp.hasAttribute('string')) config[name] = inp.getAttribute('string') || '';
+          });
+          cfgSet.querySelectorAll('Placeholder').forEach((ph) => {
+            const name = ph.getAttribute('name');
+            if (!name) return;
+            if (ph.hasAttribute('number')) placeholders[name] = Number(ph.getAttribute('number'));
+            else if (ph.hasAttribute('string')) placeholders[name] = ph.getAttribute('string') || '';
+          });
+        }
+
+        // Skills
+        const skillsRoot = doc.querySelector('Skills');
+        const activeSkillSetId = skillsRoot?.getAttribute('activeSkillSet') || '1';
+        let skillSet = skillsRoot?.querySelector(`SkillSet[id="${CSS.escape ? CSS.escape(activeSkillSetId) : activeSkillSetId}"]`);
+        if (!skillSet) skillSet = skillsRoot?.querySelector('SkillSet') || skillsRoot;
+        const skillGroups = [];
+        const removedSkillGroups = [];
+        if (skillSet) {
+          skillSet.querySelectorAll(':scope > Skill').forEach((sk) => {
+            const label = sk.getAttribute('label') || '';
+            const enabled = sk.getAttribute('enabled') !== 'false';
+            const removed = sk.getAttribute('removed') === 'true';
+            const slot = sk.getAttribute('slot') || '';
+            const source = sk.getAttribute('source') || '';
+            const wsAttr = sk.getAttribute('weaponSet') || '';
+            const set1 = sk.getAttribute('set1') === 'true';
+            const set2 = sk.getAttribute('set2') === 'true';
+            const weaponSets = [];
+            if (wsAttr === '1' || wsAttr === '2' || wsAttr === '3') weaponSets.push(Number(wsAttr));
+            else {
+              if (set1) weaponSets.push(1);
+              if (set2) weaponSets.push(2);
+            }
+            const gems = [];
+            sk.querySelectorAll(':scope > Gem').forEach((g) => {
+              const name = (g.getAttribute('nameSpec') || g.getAttribute('gemId') || g.getAttribute('skillId') || '').trim();
+              if (!name) return;
+              const skillId = g.getAttribute('skillId') || '';
+              gems.push({
+                name,
+                skillId,
+                level: Number(g.getAttribute('level') || 0) || 0,
+                quality: Number(g.getAttribute('quality') || 0) || 0,
+                enabled: g.getAttribute('enabled') !== 'false',
+                isSupport: isSupportGem(name, skillId),
+              });
+            });
+            const obj = { label, enabled, removed, slot, source, weaponSets, gems };
+            if (removed) removedSkillGroups.push(obj);
+            else skillGroups.push(obj);
+          });
+        }
+
+        // Items
+        const itemsRoot = doc.querySelector('Items');
+        const useSecondWeaponSet = itemsRoot?.getAttribute('useSecondWeaponSet') === 'true';
+        const activeItemSetId = itemsRoot?.getAttribute('activeItemSet') || '1';
+        const itemMap = new Map();
+        if (itemsRoot) {
+          itemsRoot.querySelectorAll(':scope > Item').forEach((it) => {
+            const id = it.getAttribute('id');
+            if (!id) return;
+            const raw = (it.textContent || '').trim();
+            const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+            let rarity = 'NORMAL';
+            let name = '';
+            let base = '';
+            let idx = 0;
+            if (lines[0] && /^Rarity:/i.test(lines[0])) {
+              rarity = lines[0].replace(/^Rarity:\s*/i, '').trim().toUpperCase();
+              idx = 1;
+            }
+            if (lines[idx]) { name = lines[idx]; idx += 1; }
+            if (lines[idx] && !/^(?:Sockets|Runes|Armour|Evasion|Energy Shield|Requirements|Item Level|Quality|Implicits|Unique ID):/i.test(lines[idx])) {
+              base = lines[idx];
+            } else {
+              base = name;
+            }
+            const runes = [];
+            const socketsMatch = raw.match(/^Sockets:\s*(.+)$/im);
+            const socketCount = socketsMatch ? (socketsMatch[1].match(/[SRBGWA]/gi) || []).length : 0;
+            lines.forEach((line) => {
+              const rm = line.match(/^Runes?:\s*(.+)$/i);
+              if (rm) {
+                rm[1].split(/[,;]/).map((r) => r.trim()).filter(Boolean).forEach((r) => runes.push(r));
+              }
+            });
+            itemMap.set(id, { id, rarity, name, base, raw, runes, socketCount });
+          });
+        }
+
+        let itemSet = itemsRoot?.querySelector(`ItemSet[id="${CSS.escape ? CSS.escape(activeItemSetId) : activeItemSetId}"]`);
+        if (!itemSet) itemSet = itemsRoot?.querySelector('ItemSet') || itemsRoot;
+        const slots = {};
+        const emptyCoreSlots = [];
+        if (itemSet) {
+          itemSet.querySelectorAll(':scope > Slot').forEach((sl) => {
+            const sName = sl.getAttribute('name') || '';
+            const itemId = sl.getAttribute('itemId') || '0';
+            if (!sName) return;
+            slots[sName] = itemId && itemId !== '0' ? itemMap.get(itemId) || null : null;
+          });
+        }
+        CORE_SLOTS.forEach((s) => {
+          if (Object.prototype.hasOwnProperty.call(slots, s) && slots[s] === null) {
+            emptyCoreSlots.push(s);
+          }
+        });
+
+        // Tree
+        const treeRoot = doc.querySelector('Tree');
+        const activeSpecId = treeRoot?.getAttribute('activeSpec') || '1';
+        let spec = treeRoot?.querySelector(`Spec[id="${CSS.escape ? CSS.escape(activeSpecId) : activeSpecId}"]`);
+        if (!spec) spec = treeRoot?.querySelector('Spec');
+        const emptyJewelSockets = [];
+        const ws1Nodes = [];
+        const ws2Nodes = [];
+        const ws3Nodes = [];
+        if (spec) {
+          spec.querySelectorAll('Sockets > Socket').forEach((sk) => {
+            const itemId = sk.getAttribute('itemId') || '0';
+            if (!itemId || itemId === '0') {
+              emptyJewelSockets.push(sk.getAttribute('nodeId') || 'unknown');
+            }
+          });
+          const parseNodes = (sel, target) => {
+            const nodeEl = spec.querySelector(sel);
+            const rawNodes = nodeEl?.getAttribute('nodes') || '';
+            rawNodes.split(',').map((n) => n.trim()).filter(Boolean).forEach((n) => target.push(n));
+          };
+          parseNodes('WeaponSet1', ws1Nodes);
+          parseNodes('WeaponSet2', ws2Nodes);
+          parseNodes('WeaponSet3', ws3Nodes);
+        }
+
+        const activeGroup = skillGroups[mainSocketGroup - 1] || skillGroups.find((g) => g.enabled) || null;
+        const mainSkill = activeGroup?.gems.find((g) => g.enabled && !g.isSupport)?.name || activeGroup?.label || 'Unset';
+
+        return {
+          className,
+          ascendancy,
+          level,
+          mainSkill,
+          stats,
+          config,
+          placeholders,
+          skillGroups,
+          removedSkillGroups,
+          slots,
+          items: Array.from(itemMap.values()),
+          emptyCoreSlots,
+          emptyJewelSockets,
+          useSecondWeaponSet,
+          ws1Nodes,
+          ws2Nodes,
+          ws3Nodes,
+        };
+      }
+
+      // 5-Pillar PoE 2 1.0.1 Structural Audit
+      function auditBuild(build) {
+        const s = build.stats;
+        const c = build.config;
+        const findings = [];
+        const addFinding = (pillar, severity, category, title, detail, fix) => {
+          findings.push({ pillar, severity, category, title, detail, fix });
+        };
+
+        // ---- PILLAR 1: Pinnacle Boss Config Check ----
+        const enemyIsBoss = typeof c.enemyIsBoss === 'string' && c.enemyIsBoss.trim()
+          ? c.enemyIsBoss.trim()
+          : 'Pinnacle';
+
+        if (enemyIsBoss === 'None' || /^standard$/i.test(enemyIsBoss)) {
+          addFinding(
+            1,
+            'crit',
+            'Boss Config',
+            `Non-Pinnacle target enemy ("${enemyIsBoss}") inflates DPS 2x–4x`,
+            `Config input enemyIsBoss is set to "${enemyIsBoss}" instead of "Pinnacle". Standard map mobs lack 75% Pinnacle elemental resistance, higher Armour, and boss ailment thresholds.`,
+            'Open PoB2 Configuration -> General -> set "Is the enemy a Boss?" to "Standard Pinnacle Boss".'
+          );
+        } else if (enemyIsBoss === 'Boss') {
+          addFinding(
+            1,
+            'warn',
+            'Boss Config',
+            'Map Boss preset used instead of Pinnacle Boss',
+            'Config input enemyIsBoss is set to "Boss" (non-Pinnacle). Pinnacle encounters apply harsher resistances, Armour, and ailment thresholds.',
+            'Switch enemyIsBoss to "Standard Pinnacle Boss" to measure true endgame boss DPS.'
+          );
+        }
+
+        if (c.conditionEnemyShocked === true) {
+          const shockPct = Number(c.conditionShockEffect ?? 20);
+          if (shockPct > 25) {
+            addFinding(
+              1,
+              'crit',
+              'Boss Config',
+              `Inflated manual Shock override (${shockPct}%)`,
+              `PoE 2 base Shock is 20%. Manually ticking Shock at ${shockPct}% multiplies hit DPS without verifying boss Ailment Threshold or Shock Magnitude scaling.`,
+              'Clear manual conditionShockEffect or lower it to 20% unless you have verified Pinnacle Shock Magnitude.'
+            );
+          } else {
+            addFinding(
+              1,
+              'warn',
+              'Boss Config',
+              `Manual Shock toggle active (${shockPct}%)`,
+              'conditionEnemyShocked is manually ticked. Confirm your main rotation consistently inflicts Shock on Pinnacle Bosses.',
+              'Untick conditionEnemyShocked to check your unshocked boss floor.'
+            );
+          }
+        }
+
+        const witherCount = Number(c.multiplierWitheredStackCount ?? c.multiplierWitheredStackCountSelf ?? 0);
+        if (witherCount > 10) {
+          addFinding(
+            1,
+            'crit',
+            'Boss Config',
+            `Withered stacks exceed PoE 2 cap (${witherCount} > 10)`,
+            `Configured Withered stacks (${witherCount}) exceed the PoE 2 maximum of 10 stacks.`,
+            'Clamp Withered stacks to 10 (or lower to sustainable single-target uptime).'
+          );
+        }
+
+        const chargeKeys = ['useFrenzyCharges', 'usePowerCharges', 'useEnduranceCharges'].filter((k) => c[k] === true);
+        if (chargeKeys.length > 0) {
+          const labels = chargeKeys.map((k) => k.replace(/^use|Charges$/g, '')).join(', ');
+          addFinding(
+            1,
+            'warn',
+            'Boss Config',
+            `Always-on Charges assumed (${labels})`,
+            `PoB2 assumes maximum ${labels} charges are permanently active. On-kill charge generators dry up quickly in single-target Pinnacle phases.`,
+            'Verify a boss-viable charge generator or untick assumed charges to see your sustained DPS floor.'
+          );
+        }
+
+        if (c.conditionFullLife === true && c.conditionLowLife === true) {
+          addFinding(
+            1,
+            'crit',
+            'Boss Config',
+            'Contradictory enemy/player life states checked together',
+            'Both conditionFullLife and conditionLowLife are enabled simultaneously, stacking mutually exclusive damage multipliers.',
+            'Untick either Full Life or Low Life in the Configuration tab.'
+          );
+        }
+
+        const onKillKeys = ['conditionKilledRecently', 'conditionKilledAffectedByDoT', 'conditionKilledWithHitsRecently'].filter((k) => c[k] === true);
+        if (onKillKeys.length > 0) {
+          addFinding(
+            1,
+            'crit',
+            'Boss Config',
+            `On-kill conditions enabled (${onKillKeys.join(', ')})`,
+            'On-kill buffs do not stay active during clean single-target Pinnacle Boss arenas.',
+            'Disable all "Killed Recently" toggles before comparing bossing DPS.'
+          );
+        }
+
+        const extraToggles = [];
+        if (c.useFlasks === true) extraToggles.push('useFlasks');
+        if (c.buffUnholyMight === true) extraToggles.push('buffUnholyMight');
+        if (c.conditionCritRecently === true) extraToggles.push('conditionCritRecently');
+        if (c.conditionBeenHitRecently === true) extraToggles.push('conditionBeenHitRecently');
+        const enemyAilments = ['conditionEnemyFrozen', 'conditionEnemyChilled', 'conditionEnemyIgnited', 'conditionEnemyScorched', 'conditionEnemyBrittle', 'conditionEnemySapped', 'conditionEnemyElectrocute'].filter((k) => c[k] === true);
+        if (extraToggles.length > 0 || enemyAilments.length >= 2 || enemyAilments.includes('conditionEnemyFrozen')) {
+          const parts = [...extraToggles, ...enemyAilments];
+          addFinding(
+            1,
+            'warn',
+            'Boss Config',
+            `Situational buff/flask/ailment toggles ticked (${parts.length})`,
+            `Active toggles: ${parts.join(', ')}. Permanent flasks, Frozen bosses, or stacked debuffs inflate sheet DPS beyond reliable Pinnacle uptime.`,
+            'Untick temporary flasks and conditional boss ailments unless uptime is guaranteed in your build.'
+          );
+        }
+
+        const customModRaw = typeof c.customMods === 'string' ? c.customMods : '';
+        const customLines = customModRaw
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter((l) => l && !l.startsWith('#') && !l.startsWith('//') && CUSTOM_MOD_RE.test(l));
+        if (customLines.length > 0) {
+          addFinding(
+            1,
+            'crit',
+            'Boss Config',
+            `Custom Modifiers inject ${customLines.length} unverified stat line(s)`,
+            `PoB2 Custom Mods: ${customLines.slice(0, 4).map((l) => `"${l}"`).join(', ')}${customLines.length > 4 ? ' ...' : ''}.`,
+            'Remove unverified DPS lines from Configuration -> Custom Modifiers, or verify they match a real 1.0.1 mechanic PoB2 lacks.'
+          );
+        }
+
+        Object.entries(NUMERIC_BOUNDS).forEach(([k, max]) => {
+          if (
+            typeof c[k] === 'number' &&
+            (c[k] > max || c[k] < 0) &&
+            k !== 'multiplierWitheredStackCount' &&
+            k !== 'multiplierWitheredStackCountSelf'
+          ) {
+            addFinding(
+              1,
+              'crit',
+              'Boss Config',
+              `Out-of-bounds config value: ${k} = ${c[k]}`,
+              `Sanity bound in PoE 2 1.0.1 is 0–${max}.`,
+              `Reset ${k} to a legal value <= ${max}.`
+            );
+          }
+        });
+
+        if (!findings.some((f) => f.pillar === 1)) {
+          addFinding(
+            1,
+            'pass',
+            'Boss Config',
+            'Pinnacle Boss config is clean',
+            `Target is set to "${enemyIsBoss}" with zero inflated Shock/Wither overrides, no on-kill toggles, no assumed charges, and no unverified Custom Modifiers.`,
+            'Run exile-mcp locally with LuaJIT to compute exact simulated Pinnacle DPS.'
+          );
+        }
+
+        // ---- PILLAR 2: Weapon Set Block Desync ----
+        const blockChance = Number(s.BlockChance ?? 0);
+        const ehp = Number(s.TotalEHP ?? 0);
+        const physMaxHit = Number(s.PhysicalMaximumHitTaken ?? 0);
+        const w1 = build.slots['Weapon 1'] || null;
+        const w2 = build.slots['Weapon 2'] || null;
+        const w1Swap = build.slots['Weapon 1 Swap'] || null;
+        const w2Swap = build.slots['Weapon 2 Swap'] || null;
+        const hasSwapGear = Boolean(w1Swap || w2Swap);
+        const hasWsPassives = build.ws1Nodes.length > 0 || build.ws2Nodes.length > 0 || build.ws3Nodes.length > 0;
+        const set1HasShield = Boolean(w2 && SHIELD_RE.test(w2.base + ' ' + w2.name));
+        const set2HasShield = Boolean(w2Swap && SHIELD_RE.test(w2Swap.base + ' ' + w2Swap.name));
+        const set2IsTwoHand = Boolean(w1Swap && TWO_HAND_RE.test(w1Swap.base + ' ' + w1Swap.name));
+
+        if (blockChance > 50) {
+          addFinding(
+            2,
+            'crit',
+            'Block / Weapon Set',
+            `Block Chance (${blockChance}%) exceeds PoE 2's 50% default cap`,
+            `PoE 2 (1.0.1) unifies Attack and Spell Block under a 50% default cap — NOT PoE 1's 75% Attack Block / separate Spell Block. Any Block above 50% requires explicit maximum Block investment.`,
+            'Verify whether you have real +max Block chance from tree/gear (e.g. Carved Mischief); otherwise drop excess Block investment and check single-hit Max Hit.'
+          );
+        }
+
+        if (hasSwapGear && (set1HasShield !== set2HasShield)) {
+          const shieldSide = set1HasShield ? 'Weapon Set I' : 'Weapon Set II';
+          const nonShieldSide = set1HasShield ? 'Weapon Set II' : 'Weapon Set I';
+          const swapDesc = set2IsTwoHand && w1Swap ? ` (${w1Swap.base})` : '';
+          addFinding(
+            2,
+            'crit',
+            'Block / Weapon Set',
+            `Weapon Set Block Desync: shield on ${shieldSide}, none on ${nonShieldSide}${swapDesc}`,
+            `Up to 50% unified Block doubles displayed EHP (1 / (1 - Block)) on ${shieldSide} without raising single-hit Max Hit. Swapping to ${nonShieldSide} drops Block to 0% right during your animation-locked DPS window.`,
+            `Toggle Weapon Set II in PoB2 and confirm Physical Max Hit (${fmtNum(physMaxHit)}) and Elemental Max Hit survive slams without the shield.`
+          );
+        } else if (hasSwapGear || hasWsPassives) {
+          addFinding(
+            2,
+            'warn',
+            'Block / Weapon Set',
+            'Active Weapon Set swap detected — inspect weakest set Max Hit',
+            `Build uses ${hasSwapGear ? 'swap weapons' : ''}${hasSwapGear && hasWsPassives ? ' and ' : ''}${hasWsPassives ? `WS1 (${build.ws1Nodes.length}) / WS2 (${build.ws2Nodes.length}) passives` : ''}. Single-panel EHP only reflects the currently selected set.`,
+            'Toggle between Weapon Set I and II in PoB2 to compare both Physical Max Hit and Spirit reservations.'
+          );
+        }
+
+        if (blockChance >= 40 && ehp > 0 && physMaxHit > 0 && ehp / physMaxHit >= 7.5) {
+          addFinding(
+            2,
+            'warn',
+            'Block / Weapon Set',
+            `Block-inflated EHP ratio (${(ehp / physMaxHit).toFixed(1)}× Phys Max Hit)`,
+            `Displayed EHP (${fmtNum(ehp)}) is ${(ehp / physMaxHit).toFixed(1)}× larger than single-hit Physical Max Hit (${fmtNum(physMaxHit)}). Block protects average hit streams, not single telegraphed slams.`,
+            'Judge Pinnacle survivability by Physical Max Hit and Life + ES pool rather than headline EHP.'
+          );
+        }
+
+        if (!findings.some((f) => f.pillar === 2)) {
+          addFinding(
+            2,
+            'pass',
+            'Block / Weapon Set',
+            'Weapon Set & Block cap clean',
+            `Block Chance is ${blockChance}% (within PoE 2's 50% unified default cap) with no mismatched shield-to-2H swap desync detected.`,
+            'Keep checking single-hit Max Hit whenever upgrading Weapon Set gear.'
+          );
+        }
+
+        // ---- PILLAR 3: Support Gem Legality & 1-Copy Lineage Cap ----
+        const lineageMap = new Map();
+        const removedFound = [];
+        const renamedFound = [];
+        const dupPerSkill = [];
+        const skillTableRows = [];
+
+        build.skillGroups.forEach((group, gIdx) => {
+          const groupLabel = group.label || `Group ${gIdx + 1}`;
+          const activeGems = group.gems.filter((g) => g.enabled && !g.isSupport);
+          const supportGems = group.gems.filter((g) => g.enabled && g.isSupport);
+          const activeName = activeGems[0]?.name || groupLabel;
+          const seenFamilies = new Map();
+          const rowChips = [];
+
+          supportGems.forEach((gm) => {
+            const stripped = stripSupportSuffix(gm.name);
+            const lower = stripped.toLowerCase();
+            const family = normalizeSupportFamily(gm.name);
+            let status = 'ok';
+            let tag = '';
+
+            if (group.enabled) {
+              if (REMOVED_SUPPORTS_1_0.has(lower)) {
+                status = 'illegal';
+                tag = 'REMOVED 1.0';
+                removedFound.push({ name: gm.name, group: groupLabel });
+              }
+              if (LINEAGE_SUPPORTS.has(lower)) {
+                const entry = lineageMap.get(lower) || { name: stripped, count: 0, groups: [] };
+                entry.count += 1;
+                entry.groups.push(groupLabel);
+                lineageMap.set(lower, entry);
+                if (status === 'ok') { status = 'lineage'; tag = 'LINEAGE'; }
+              }
+              const prev = seenFamilies.get(family);
+              if (prev) {
+                status = 'illegal';
+                tag = 'DUP';
+                dupPerSkill.push({ group: groupLabel, first: prev, second: gm.name });
+              } else {
+                seenFamilies.set(family, gm.name);
+              }
+            }
+            if (RENAMED_GEMS_1_0.has(lower) && status === 'ok') {
+              const ren = RENAMED_GEMS_1_0.get(lower);
+              status = 'warn';
+              tag = `→ ${ren.to}`;
+              renamedFound.push({ name: gm.name, to: ren.to, note: ren.note, group: groupLabel });
+            }
+            rowChips.push({ name: gm.name, status, tag });
+          });
+
+          // Also check active gems for renamed 1.0 gems
+          activeGems.forEach((gm) => {
+            const lower = gm.name.trim().toLowerCase();
+            if (group.enabled && RENAMED_GEMS_1_0.has(lower)) {
+              const ren = RENAMED_GEMS_1_0.get(lower);
+              renamedFound.push({ name: gm.name, to: ren.to, note: ren.note, group: groupLabel });
+            }
+          });
+
+          if (group.enabled) {
+            skillTableRows.push({
+              groupLabel,
+              wsSource: group.weaponSets.length
+                ? `WS${group.weaponSets.join('/')}`
+                : (group.slot || group.source || 'All Sets'),
+              activeName,
+              chips: rowChips,
+            });
+          }
+        });
+
+        lineageMap.forEach((entry) => {
+          if (entry.count > 1) {
+            addFinding(
+              3,
+              'crit',
+              'Support Legality',
+              `Illegal duplicate Lineage Support: ${entry.name} (${entry.count} copies)`,
+              `PoE 2 (1.0.1) hard-caps every Lineage Support Gem at 1 copy per character globally. Found across: ${entry.groups.join(', ')}. PoB2 sums both, but the live client refuses the second copy.`,
+              `Remove ${entry.count - 1} duplicate cop${entry.count - 1 === 1 ? 'y' : 'ies'} of ${entry.name} and swap in a legal Tier 1–5 support.`
+            );
+          }
+        });
+
+        dupPerSkill.forEach((d) => {
+          addFinding(
+            3,
+            'crit',
+            'Support Legality',
+            `Duplicate / same-family support on "${d.group}"`,
+            `"${d.first}" and "${d.second}" share the same support family inside one active skill link — illegal in PoE 2 1.0.1.`,
+            `Keep only one tier of that support family on "${d.group}" (standard tiered supports can be reused on DIFFERENT skills).`
+          );
+        });
+
+        if (removedFound.length > 0) {
+          const listStr = removedFound.map((r) => `${r.name} (${r.group})`).join(', ');
+          addFinding(
+            3,
+            'crit',
+            'Support Legality',
+            `Removed Early Access / pre-1.0 support gem(s) detected (${removedFound.length})`,
+            `PoB2 retains legacy gems in Data/Gems.lua so old imports do not crash, but these do not exist in Patch 1.0.1: ${listStr}.`,
+            'Replace Fire/Cold/Lightning Penetration with unified Elemental Penetration, and replace Volatility/Catharsis/other removed gems with live 1.0.1 supports.'
+          );
+        }
+
+        if (renamedFound.length > 0) {
+          const listStr = renamedFound.map((r) => `"${r.name}" → "${r.to}"`).join(', ');
+          addFinding(
+            3,
+            'warn',
+            'Support Legality',
+            `Legacy renamed 1.0 gem name(s) (${renamedFound.length})`,
+            `Renamed or reworked gems present: ${listStr}.`,
+            'Update the gem selections in PoB2 to their current 1.0.1 names so mechanics match live gameplay.'
+          );
+        }
+
+        if (build.removedSkillGroups.length > 0) {
+          addFinding(
+            3,
+            'warn',
+            'Support Legality',
+            `${build.removedSkillGroups.length} stale removed="true" skill group(s) in XML`,
+            `Ghost groups left in XML: ${build.removedSkillGroups.map((g) => g.label || 'Unnamed').join(', ')}.`,
+            'Delete stale removed skill groups in PoB2 Skills tab and re-export.'
+          );
+        }
+
+        if (!findings.some((f) => f.pillar === 3)) {
+          addFinding(
+            3,
+            'pass',
+            'Support Legality',
+            'Support gems & Lineage caps are legal for 1.0.1',
+            `Checked ${skillTableRows.length} active skill group(s): zero per-skill duplicates, all Lineage supports within the 1-copy character cap, zero removed EA gems.`,
+            'Remember: each socketed support gem adds +5 Str/Dex/Int attribute cost of its colour.'
+          );
+        }
+
+        // ---- PILLAR 4: PoE 2 10x Armour Slam Verdict ----
+        const armour = Number(s.Armour ?? 0);
+        const tooltipPdr = Number(s.PhysicalDamageReduction ?? 0);
+        const life = Number(s.Life ?? 0);
+        const es = Number(s.EnergyShield ?? 0);
+        const ehpPool = life + es;
+        const slamResults = SLAM_TIERS.map((tier) => {
+          const dr = armour > 0 ? Math.min(0.9, armour / (armour + 10 * tier.hit)) : 0;
+          const taken = Math.round(tier.hit * (1 - dr));
+          const poolPct = ehpPool > 0 ? (taken / ehpPool) * 100 : null;
+          const survives = ehpPool > 0 ? taken < ehpPool : null;
+          return {
+            ...tier,
+            dr,
+            taken,
+            poolPct,
+            survives,
+            armour50: tier.hit * 10,
+            armour90: tier.hit * 90,
+          };
+        });
+
+        const slam5k = slamResults[1];
+        if (tooltipPdr >= 60 && slam5k.dr < 0.45) {
+          addFinding(
+            4,
+            'crit',
+            '10× Armour Math',
+            `Paper-thin "tooltip ${tooltipPdr}% PDR" trap — only ${fmtPct(slam5k.dr)} DR vs 5,000 slam`,
+            `With ${fmtNum(armour)} Armour, PoE 2's Armour / (Armour + 10 * Hit) formula reduces a 5,000 Pinnacle slam by only ${fmtPct(slam5k.dr)}, letting ${fmtNum(slam5k.taken)} Physical damage through (vs ${fmtNum(ehpPool)} Life + ES pool).`,
+            `You need ${fmtNum(50000)} Armour for 50% DR vs a 5,000 slam — or stack flat PDR, higher Life/ES, and Dodge/Avoidance. Bleeding bypasses Armour completely.`
+          );
+        }
+
+        if (ehpPool > 0 && slam5k.taken >= ehpPool) {
+          addFinding(
+            4,
+            'crit',
+            '10× Armour Math',
+            `5,000-damage Pinnacle slam ONE-SHOTS your ${fmtNum(ehpPool)} Life + ES pool`,
+            `At ${fmtNum(armour)} Armour (${fmtPct(slam5k.dr)} DR), a 5,000 Physical slam deals ${fmtNum(slam5k.taken)} unblocked damage (${slam5k.poolPct.toFixed(0)}% of your pool).`,
+            'Raise flat Life/ES, add flat PDR / Guard, or reach 50,000+ Armour before entering T16 Pinnacle encounters.'
+          );
+        } else if (ehpPool > 0 && slam5k.poolPct !== null && slam5k.poolPct >= 65) {
+          addFinding(
+            4,
+            'warn',
+            '10× Armour Math',
+            `5,000-damage slam chunks ${slam5k.poolPct.toFixed(0)}% of your Life + ES pool`,
+            `At ${fmtNum(armour)} Armour (${fmtPct(slam5k.dr)} DR), a 5,000 slam leaves little margin for follow-up hits or Bleed (30% of pre-mitigation Phys, ignores Armour).`,
+            'Push Life + ES above 5,000 or raise Armour/flat PDR for safer recovery windows.'
+          );
+        }
+
+        // Resist overcap check (PoE 2 Exposure = -30% res)
+        const resDefs = [
+          { label: 'Fire', val: s.FireResist, over: s.FireResistOverCap },
+          { label: 'Cold', val: s.ColdResist, over: s.ColdResistOverCap },
+          { label: 'Lightning', val: s.LightningResist, over: s.LightningResistOverCap },
+        ];
+        const lowOvercaps = resDefs.filter((r) => typeof r.val === 'number' && typeof r.over === 'number' && r.over < 30);
+        if (lowOvercaps.length > 0) {
+          addFinding(
+            4,
+            'warn',
+            'Resist Overcap',
+            `Low Elemental overcap vs -30% Exposure (${lowOvercaps.map((r) => `${r.label} +${r.over}%`).join(', ')})`,
+            'PoE 2 1.0.1 Exposure applies -30% Resistance. Sitting at 75% with 0% overcap drops you to 45% Resistance (2.2× incoming Elemental damage).',
+            'Carry at least +30% overcap (105% uncapped) and filter Penetration / -max res mods out of Waystones with /regex/.'
+          );
+        }
+
+        if (typeof s.ChaosResist === 'number' && s.ChaosResist < 75 && !(life === 1 && es >= 500)) {
+          addFinding(
+            4,
+            'warn',
+            'Resist Overcap',
+            `Chaos Resistance uncapped (${s.ChaosResist}% / 75%)`,
+            'Chaos hits and Chaos DoTs punish low Chaos Resistance heavily in T16s and Endgame bosses.',
+            'Add Chaos Resistance suffixes or socket Soul Core of Tacati (+13% Chaos Res) into spare sockets.'
+          );
+        }
+
+        if (!findings.some((f) => f.pillar === 4)) {
+          addFinding(
+            4,
+            'pass',
+            '10× Armour Math',
+            `Armour & resists hold up vs 5,000 slam (${fmtPct(slam5k.dr)} DR)`,
+            `${fmtNum(armour)} Armour reduces a 5,000 slam to ${fmtNum(slam5k.taken)} damage (${slam5k.poolPct !== null ? slam5k.poolPct.toFixed(0) + '% of ' + fmtNum(ehpPool) + ' Life + ES' : 'pool unknown'}), with 30%+ elemental overcap and 75% Chaos Res.`,
+            'Watch out for Bleed and Physical DoTs, which bypass Armour completely.'
+          );
+        }
+
+        // ---- PILLAR 5: Spirit Reservation & Socket Audit ----
+        const spiritTotal = Number(s.Spirit ?? 0);
+        let spiritReserved = typeof s.SpiritReserved === 'number' ? s.SpiritReserved : null;
+        let spiritEstimated = false;
+        if (spiritReserved === null) {
+          let est = 0;
+          build.skillGroups.forEach((g) => {
+            if (!g.enabled) return;
+            g.gems.forEach((gm) => {
+              if (!gm.enabled || gm.isSupport) return;
+              const cost = SPIRIT_SKILL_COSTS.get(gm.name.trim().toLowerCase());
+              if (cost) est += cost;
+            });
+          });
+          spiritReserved = est;
+          spiritEstimated = true;
+        }
+        const spiritUnreserved = typeof s.SpiritUnreserved === 'number'
+          ? s.SpiritUnreserved
+          : (spiritTotal > 0 ? spiritTotal - spiritReserved : null);
+
+        if (spiritUnreserved !== null && spiritUnreserved < 0) {
+          const deficit = Math.abs(spiritUnreserved);
+          addFinding(
+            5,
+            'crit',
+            'Spirit / Sockets',
+            `Over-reserved Spirit: ${spiritReserved}/${spiritTotal} (-${deficit} deficit)`,
+            `Your active persistent buffs require ${deficit} more Spirit than your pool provides. PoB2 displays full aura upside, but the live client disables a reserved skill when you zone in.`,
+            `Add +${deficit} Spirit on Amulet, Body Armour, or Sceptre — or disable/optimize a buff with the /spirit/ 0/1 Knapsack Solver.`
+          );
+        }
+
+        if (build.emptyJewelSockets.length > 0) {
+          addFinding(
+            5,
+            'warn',
+            'Spirit / Sockets',
+            `${build.emptyJewelSockets.length} empty Jewel Socket(s) on tree`,
+            `Allocated socket node(s) without a jewel: ${build.emptyJewelSockets.join(', ')}.`,
+            'Socket a jewel in PoB2 or unallocate unused socket branches to reclaim passive points.'
+          );
+        }
+
+        if (build.emptyCoreSlots.length > 0) {
+          addFinding(
+            5,
+            'warn',
+            'Spirit / Sockets',
+            `${build.emptyCoreSlots.length} empty core gear slot(s)`,
+            `Empty slots detected: ${build.emptyCoreSlots.join(', ')}.`,
+            'Equip items in every active slot before comparing stats.'
+          );
+        }
+
+        // Runes, socket-bound, legacy, limits, Shaman-only Bonded
+        const limitedCounts = new Map();
+        const removedRunesFound = [];
+        const socketBoundFound = [];
+        const bondedOnNonShaman = [];
+        const isShaman = /shaman/i.test(build.ascendancy);
+
+        build.items.forEach((it) => {
+          it.runes.forEach((rawRune) => {
+            const clean = rawRune.replace(/^Rune:\s*/i, '').trim();
+            const lower = clean.toLowerCase();
+            if (REMOVED_RUNES_1_0.has(lower)) {
+              removedRunesFound.push(`${clean} (${it.name})`);
+            }
+            const lim = SOCKETABLE_LIMITS_1_0.get(lower);
+            if (lim) {
+              const e = limitedCounts.get(lower) || { canonical: lim.canonical, limit: lim.limit, count: 0 };
+              e.count += 1;
+              limitedCounts.set(lower, e);
+            }
+            if (SOCKET_BOUND_RE.test(lower)) {
+              socketBoundFound.push(`${clean} (${it.name})`);
+            }
+          });
+          if (SOCKET_BOUND_MOD_RE.test(it.raw)) {
+            socketBoundFound.push(`"Can roll ... modifiers" rune (${it.name})`);
+          }
+          if (!isShaman && BONDED_MOD_RE.test(it.raw)) {
+            bondedOnNonShaman.push(it.name);
+          }
+        });
+
+        if (removedRunesFound.length > 0) {
+          addFinding(
+            5,
+            'crit',
+            'Spirit / Sockets',
+            `Removed / legacy rune(s) socketed (${removedRunesFound.length})`,
+            `Not obtainable in PoE 2 1.0.1: ${removedRunesFound.join(', ')}.`,
+            'Replace legacy Vision Runes / removed runes with live 1.0.1 Runes or Soul Cores.'
+          );
+        }
+
+        limitedCounts.forEach((entry) => {
+          if (entry.count > entry.limit) {
+            addFinding(
+              5,
+              'crit',
+              'Spirit / Sockets',
+              `Limit-1 socketable exceeded: ${entry.canonical} (${entry.count}/${entry.limit})`,
+              `Only ${entry.limit} copy of ${entry.canonical} may be socketed per character.`,
+              `Remove ${entry.count - entry.limit} duplicate cop${entry.count - entry.limit === 1 ? 'y' : 'ies'} of ${entry.canonical}.`
+            );
+          }
+        });
+
+        if (bondedOnNonShaman.length > 0) {
+          addFinding(
+            5,
+            'warn',
+            'Spirit / Sockets',
+            `Shaman-only "Bonded:" mod on non-Shaman (${build.ascendancy})`,
+            `Found Bonded modifier line on: ${bondedOnNonShaman.join(', ')}. Bonded bonuses only activate via Shaman's Wisdom of the Maji.`,
+            'Zero out Bonded stats when playing non-Shaman ascendancies so you do not count phantom resistances or damage.'
+          );
+        }
+
+        if (socketBoundFound.length > 0) {
+          addFinding(
+            5,
+            'warn',
+            'Spirit / Sockets',
+            `Permanently socket-bound rune(s) detected (${socketBoundFound.length})`,
+            `Locked sockets cannot be overwritten: ${socketBoundFound.join(', ')}.`,
+            'Subtract locked sockets from your replaceable Rune budget before planning resist or attribute fixes.'
+          );
+        }
+
+        if (!findings.some((f) => f.pillar === 5)) {
+          addFinding(
+            5,
+            'pass',
+            'Spirit / Sockets',
+            `Spirit (${spiritReserved}/${spiritTotal || '?'})${spiritEstimated ? ' est.' : ''} & sockets clean`,
+            'Unreserved Spirit is non-negative, all jewel sockets are occupied, zero legacy/removed runes, and no over-limit socketables.',
+            'Double-check per-Weapon-Set Spirit if using a Sceptre on Weapon Set I only.'
+          );
+        }
+
+        // Summarize pillars
+        const pillars = [
+          { id: 1, title: 'Pinnacle Boss Config' },
+          { id: 2, title: 'Weapon Set Block Desync' },
+          { id: 3, title: 'Supports & Lineage Cap' },
+          { id: 4, title: '10× Armour Slam Verdict' },
+          { id: 5, title: 'Spirit & Socket Audit' },
+        ].map((p) => {
+          const pf = findings.filter((f) => f.pillar === p.id);
+          const hasCrit = pf.some((f) => f.severity === 'crit');
+          const hasWarn = pf.some((f) => f.severity === 'warn');
+          const status = hasCrit ? 'crit' : (hasWarn ? 'warn' : 'pass');
+          const note = pf[0]?.title || 'All clear';
+          return { ...p, status, note, count: pf.length };
+        });
+
+        const critCount = findings.filter((f) => f.severity === 'crit').length;
+        const warnCount = findings.filter((f) => f.severity === 'warn').length;
+        const passCount = findings.filter((f) => f.severity === 'pass').length;
+        const verdict = critCount > 0 ? 'INFLATED' : (warnCount > 0 ? 'WARNING' : 'CLEAN');
+
+        const dps = Number(s.CombinedDPS ?? s.FullDPS ?? s.TotalDPS ?? s.AverageDamage ?? 0);
+
+        return {
+          verdict,
+          critCount,
+          warnCount,
+          passCount,
+          build,
+          dps,
+          ehp,
+          armour,
+          tooltipPdr,
+          life,
+          es,
+          ehpPool,
+          blockChance,
+          physMaxHit,
+          enemyIsBoss,
+          spiritTotal,
+          spiritReserved,
+          spiritUnreserved,
+          spiritEstimated,
+          findings,
+          pillars,
+          slamResults,
+          skillTableRows,
+        };
+      }
+
+      // Render helpers
+      function renderSlamRows(report) {
+        el.slamTbody.innerHTML = report.slamResults.map((r) => {
+          const verdictHtml = r.survives === null
+            ? '<span class="mono">—</span>'
+            : (r.survives
+              ? (r.poolPct >= 75
+                ? '<span class="val-warn">BARELY LIVES</span>'
+                : '<span class="val-pass">SURVIVES</span>')
+              : '<span class="val-crit">ONE-SHOT</span>');
+          const poolStr = r.poolPct !== null ? `${r.poolPct.toFixed(0)}%` : '—';
+          return `<tr>
+            <td><strong>${esc(r.label)}</strong></td>
+            <td class="mono">${fmtNum(r.hit)}</td>
+            <td class="${r.dr < 0.35 ? 'val-crit' : (r.dr < 0.5 ? 'val-warn' : 'val-pass')}">${fmtPct(r.dr)}</td>
+            <td class="mono">${fmtNum(r.taken)}</td>
+            <td class="mono">${poolStr}</td>
+            <td class="mono">${fmtCompact(r.armour50)} / ${fmtCompact(r.armour90)}</td>
+            <td>${verdictHtml}</td>
+          </tr>`;
+        }).join('');
+        updateCustomSlam();
+      }
+
+      function updateCustomSlam() {
+        const report = state.lastReport;
+        if (!report) return;
+        const hit = Math.max(100, Number(el.customSlamInput.value) || 0);
+        const dr = report.armour > 0 ? Math.min(0.9, report.armour / (report.armour + 10 * hit)) : 0;
+        const taken = Math.round(hit * (1 - dr));
+        const verdict = report.ehpPool > 0
+          ? (taken >= report.ehpPool ? 'ONE-SHOT' : (taken / report.ehpPool >= 0.75 ? 'BARELY LIVES' : 'SURVIVES'))
+          : 'NO POOL DATA';
+        el.customSlamReadout.innerHTML = `DR: <strong class="val-gold">${fmtPct(dr)}</strong> · Taken: <strong>${fmtNum(taken)}</strong> · Need <strong>${fmtNum(hit * 10)}</strong> Armour for 50% DR · <strong>${verdict}</strong>`;
+      }
+
+      function renderFindings(report) {
+        const f = state.activeFilter;
+        const filtered = f === 'all' ? report.findings : report.findings.filter((x) => x.severity === f);
+        el.findingsMeta.textContent = `${filtered.length} shown · ${report.findings.length} total`;
+        if (!filtered.length) {
+          el.findingsList.innerHTML = `<div class="finding-item"><p class="finding-detail">No findings match the "${esc(f.toUpperCase())}" filter.</p></div>`;
+          return;
+        }
+        el.findingsList.innerHTML = filtered.map((item) => {
+          const sevCls = item.severity === 'crit' ? 'is-crit' : (item.severity === 'warn' ? 'is-warn' : 'is-pass');
+          const sevLabel = item.severity === 'crit' ? 'CRITICAL' : (item.severity === 'warn' ? 'WARN' : 'PASS');
+          return `<article class="finding-item ${sevCls}">
+            <div class="finding-head">
+              <span class="sev-pill ${sevCls}">${sevLabel}</span>
+              <span class="cat-pill">${esc(item.category)}</span>
+              <h3 class="finding-title">${esc(item.title)}</h3>
+            </div>
+            <p class="finding-detail">${esc(item.detail)}</p>
+            <div class="finding-fix"><strong>Fix Step:</strong>${esc(item.fix)}</div>
+          </article>`;
+        }).join('');
+      }
+
+      function buildMarkdownSummary(report) {
+        const b = report.build;
+        const lines = [
+          `### PoB2 1.0.1 Audit Verdict: **${report.verdict}** (${report.critCount} Critical · ${report.warnCount} Warn · ${report.passCount} Pass)`,
+          `**Build:** Lv ${b.level || '?'} ${b.className} / ${b.ascendancy} — Main Skill: \`${b.mainSkill}\``,
+          `**Snapshot:** Sheet DPS \`${fmtCompact(report.dps)}\` | EHP \`${fmtCompact(report.ehp)}\` | Phys Max Hit \`${fmtNum(report.physMaxHit)}\` | Armour \`${fmtNum(report.armour)}\` | Block \`${report.blockChance}%\` | Spirit \`${report.spiritReserved}/${report.spiritTotal}\` | Boss: \`${report.enemyIsBoss}\``,
+          '',
+        ];
+        const slam5k = report.slamResults[1];
+        lines.push(`**PoE 2 10× Armour vs 5,000 Pinnacle Slam:** ${fmtPct(slam5k.dr)} DR (${fmtNum(slam5k.taken)} taken vs ${fmtNum(report.ehpPool)} Life + ES)`);
+        lines.push('');
+        lines.push('**Key Findings:**');
+        report.findings.forEach((f) => {
+          const icon = f.severity === 'crit' ? '[CRITICAL]' : (f.severity === 'warn' ? '[WARN]' : '[PASS]');
+          lines.push(`- **${icon} ${f.category}:** ${f.title} — *Fix:* ${f.fix}`);
+        });
+        lines.push('');
+        lines.push('Audited 100% locally at https://exilemcp.com/pob/ · Run `npx -y exile-mcp@latest` for full LuaJIT Pinnacle Boss DPS & swap sims.');
+        return lines.join('\n');
+      }
+
+      function renderReport(report) {
+        state.lastReport = report;
+        el.empty.style.display = 'none';
+        el.results.classList.add('is-visible');
+
+        // Verdict banner
+        const vCls = report.verdict === 'INFLATED' ? 'is-inflated' : (report.verdict === 'WARNING' ? 'is-warning' : 'is-clean');
+        el.verdictBanner.className = 'verdict-banner ' + vCls;
+        el.verdictBadge.textContent = report.verdict;
+        el.verdictSourceTag.textContent = state.sampleLabel ? `· ${state.sampleLabel}` : '· Local Decoded XML';
+        el.verdictTitle.textContent =
+          report.verdict === 'INFLATED'
+            ? `${report.critCount} critical inflation / legality issue${report.critCount === 1 ? '' : 's'} detected`
+            : report.verdict === 'WARNING'
+              ? `No critical blocks, ${report.warnCount} warning${report.warnCount === 1 ? '' : 's'} to verify`
+              : 'Clean Pinnacle-ready build — all 5 structural checks passed';
+        el.verdictDesc.textContent =
+          report.verdict === 'INFLATED'
+            ? 'Do not trust the headline DPS or EHP number as-is. Fix every CRITICAL finding below before buying upgrades or copying this tree.'
+            : report.verdict === 'WARNING'
+              ? 'Core PoB2 config and legality rules pass, though conditional toggles or survivability margins deserve a quick check.'
+              : 'No non-Pinnacle boss padding, Block desync, duplicate Lineage gems, paper-thin Armour traps, or Spirit deficits found.';
+        el.countCrit.textContent = String(report.critCount);
+        el.countWarn.textContent = String(report.warnCount);
+        el.countPass.textContent = String(report.passCount);
+
+        // Snapshot cards
+        const b = report.build;
+        const bossCls = report.enemyIsBoss === 'Pinnacle' ? 'is-ok' : 'is-bad';
+        const blockCls = report.blockChance > 50 ? 'is-bad' : 'is-teal';
+        const spiritCls = (report.spiritUnreserved !== null && report.spiritUnreserved < 0) ? 'is-bad' : 'is-ok';
+        const slam5k = report.slamResults[1];
+        const armourCls = report.tooltipPdr >= 60 && slam5k.dr < 0.45 ? 'is-bad' : (slam5k.dr < 0.35 ? 'is-warn' : 'is-ok');
+
+        el.snapGrid.innerHTML = [
+          { cls: '', label: 'Class / Ascendancy', val: `${b.ascendancy}`, sub: `Lv ${b.level || '?'} ${b.className} · ${b.mainSkill}` },
+          { cls: report.verdict === 'INFLATED' ? 'is-bad' : '', label: 'Raw Sheet DPS', val: fmtCompact(report.dps), sub: report.verdict === 'INFLATED' ? 'Likely inflated — dewater first' : 'Snapshot XML value' },
+          { cls: '', label: 'EHP / Phys Max Hit', val: `${fmtCompact(report.ehp)} / ${fmtCompact(report.physMaxHit)}`, sub: `Life ${fmtNum(report.life)} + ES ${fmtNum(report.es)}` },
+          { cls: bossCls, label: 'Enemy Preset', val: report.enemyIsBoss, sub: report.enemyIsBoss === 'Pinnacle' ? 'Calibrated for Endgame' : 'Inflates DPS 2x–4x' },
+          { cls: armourCls, label: 'Armour (vs 5k Slam)', val: fmtNum(report.armour), sub: `Real DR ${fmtPct(slam5k.dr)} (Tooltip ${report.tooltipPdr}%)` },
+          { cls: blockCls, label: 'Unified Block', val: `${report.blockChance}%`, sub: report.blockChance > 50 ? 'Exceeds 50% default cap!' : 'PoE 2 default cap: 50%' },
+          { cls: spiritCls, label: 'Spirit Pool', val: `${report.spiritReserved} / ${report.spiritTotal}`, sub: report.spiritUnreserved !== null ? `${report.spiritUnreserved >= 0 ? report.spiritUnreserved + ' free' : report.spiritUnreserved + ' DEFICIT'}` : 'Check in-game' },
+        ].map((c) => `<div class="snap-card ${c.cls}">
+          <span class="snap-label">${esc(c.label)}</span>
+          <span class="snap-val">${esc(c.val)}</span>
+          <span class="snap-sub">${esc(c.sub)}</span>
+        </div>`).join('');
+
+        // 5 Pillar cards
+        el.pillarGrid.innerHTML = report.pillars.map((p) => {
+          const cls = p.status === 'crit' ? 'is-crit' : (p.status === 'warn' ? 'is-warn' : 'is-pass');
+          const lbl = p.status === 'crit' ? 'CRITICAL' : (p.status === 'warn' ? 'WARN' : 'PASS');
+          return `<div class="pillar-card ${cls}">
+            <div class="pillar-top">
+              <span class="pillar-num">PILLAR 0${p.id}</span>
+              <span class="sev-pill ${cls}">${lbl}</span>
+            </div>
+            <div class="pillar-title">${esc(p.title)}</div>
+            <div class="pillar-note">${esc(p.note)}</div>
+          </div>`;
+        }).join('');
+
+        renderFindings(report);
+        el.armourMeta.textContent = `${fmtNum(report.armour)} Armour · ${fmtNum(report.ehpPool)} Life + ES Pool`;
+        renderSlamRows(report);
+
+        // Skills table
+        el.skillsMeta.textContent = `${report.skillTableRows.length} enabled group(s)${b.removedSkillGroups.length ? ` · ${b.removedSkillGroups.length} stale removed` : ''}`;
+        el.skillsTbody.innerHTML = report.skillTableRows.length
+          ? report.skillTableRows.map((row) => `<tr>
+              <td><strong>${esc(row.groupLabel)}</strong></td>
+              <td class="mono">${esc(row.wsSource)}</td>
+              <td><strong>${esc(row.activeName)}</strong></td>
+              <td><div class="gem-chip-list">${
+                row.chips.length
+                  ? row.chips.map((ch) => {
+                    const cCls = ch.status === 'illegal' ? 'is-illegal' : (ch.status === 'lineage' ? 'is-lineage' : (ch.status === 'warn' ? 'is-warn' : ''));
+                    return `<span class="gem-chip ${cCls}">${esc(ch.name)}${ch.tag ? ` · ${esc(ch.tag)}` : ''}</span>`;
+                  }).join('')
+                  : '<span class="mono" style="color:var(--stone)">No supports</span>'
+              }</div></td>
+            </tr>`).join('')
+          : '<tr><td colspan="4" style="color:var(--stone)">No enabled skill groups found in XML.</td></tr>';
+
+        // Markdown summary
+        el.mdPreview.textContent = buildMarkdownSummary(report);
+      }
+
+      async function runAudit(rawInput, label) {
+        clearError();
+        state.sampleLabel = label || '';
+        try {
+          const xml = await decodePobInputToXml(rawInput);
+          const build = parsePobXml(xml);
+          const report = auditBuild(build);
+          state.lastRawXml = xml;
+          renderReport(report);
+        } catch (err) {
+          el.results.classList.remove('is-visible');
+          el.empty.style.display = 'block';
+          showError(`<strong>Decode / Audit Error:</strong> ${esc(err && err.message ? err.message : String(err))}`);
+        }
+      }
+
+      function flashBtn(btn, msg) {
+        if (!btn) return;
+        if (!btn.dataset.orig) btn.dataset.orig = btn.textContent;
+        btn.textContent = msg;
+        btn.classList.add('is-copied');
+        window.clearTimeout(btn._t);
+        btn._t = window.setTimeout(() => {
+          btn.textContent = btn.dataset.orig;
+          btn.classList.remove('is-copied');
+        }, 1500);
+      }
+
+      function copyText(text, btn, okLabel) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => flashBtn(btn, okLabel),
+            () => fallbackCopy(text, btn, okLabel)
+          );
+        } else {
+          fallbackCopy(text, btn, okLabel);
+        }
+      }
+
+      function fallbackCopy(text, btn, okLabel) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          flashBtn(btn, okLabel);
+        } catch (_) {
+          flashBtn(btn, 'Copy failed');
+        }
+        document.body.removeChild(ta);
+      }
+
+      async function handleShare(btn) {
+        const base = 'https://exilemcp.com/pob/';
+        if (state.sampleLabel === 'Sample: Inflated Showcase') {
+          copyText(`${base}#sample=inflated`, btn, 'Link Copied!');
+          return;
+        }
+        if (state.sampleLabel === 'Sample: Clean Master at Arms') {
+          copyText(`${base}#sample=clean`, btn, 'Link Copied!');
+          return;
+        }
+        if (state.lastRawXml) {
+          try {
+            const compressed = await compressStringToBase64Url(state.lastRawXml);
+            if (compressed && compressed.length < 14000) {
+              copyText(`${base}#code=${compressed}`, btn, 'Share Link Copied!');
+              return;
+            }
+          } catch (_) {
+            // Fall through to base link
+          }
+        }
+        copyText(base, btn, 'Tool Link Copied');
+      }
+
+      function handleMarkdown(btn) {
+        if (!state.lastReport) {
+          flashBtn(btn, 'Run audit first');
+          return;
+        }
+        copyText(buildMarkdownSummary(state.lastReport), btn, 'Markdown Copied!');
+      }
+
+      function loadSample(which) {
+        const xml = which === 'inflated' ? SAMPLE_INFLATED_XML : SAMPLE_CLEAN_XML;
+        const label = which === 'inflated' ? 'Sample: Inflated Showcase' : 'Sample: Clean Master at Arms';
+        el.input.value = xml;
+        runAudit(xml, label);
+        el.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      // Events
+      el.btnAudit.addEventListener('click', () => runAudit(el.input.value, ''));
+      el.btnSampleInflated.addEventListener('click', () => loadSample('inflated'));
+      el.btnEmptyInflated.addEventListener('click', () => loadSample('inflated'));
+      el.btnSampleClean.addEventListener('click', () => loadSample('clean'));
+      el.btnEmptyClean.addEventListener('click', () => loadSample('clean'));
+
+      el.btnClear.addEventListener('click', () => {
+        el.input.value = '';
+        clearError();
+        state.lastReport = null;
+        state.lastRawXml = '';
+        state.sampleLabel = '';
+        el.results.classList.remove('is-visible');
+        el.empty.style.display = 'block';
+        if (window.location.hash) {
+          history.replaceState(null, '', window.location.pathname);
+        }
+      });
+
+      el.filterPills.addEventListener('click', (e) => {
+        const btn = e.target.closest('.f-pill');
+        if (!btn) return;
+        state.activeFilter = btn.dataset.filter || 'all';
+        el.filterPills.querySelectorAll('.f-pill').forEach((p) => {
+          p.classList.toggle('is-active', p === btn);
+        });
+        if (state.lastReport) renderFindings(state.lastReport);
+      });
+
+      el.customSlamInput.addEventListener('input', updateCustomSlam);
+      el.btnCopyShare.addEventListener('click', () => handleShare(el.btnCopyShare));
+      el.btnCopyShare2.addEventListener('click', () => handleShare(el.btnCopyShare2));
+      el.btnCopyMd.addEventListener('click', () => handleMarkdown(el.btnCopyMd));
+      el.btnCopyMd2.addEventListener('click', () => handleMarkdown(el.btnCopyMd2));
+      el.btnCopyMd3.addEventListener('click', () => handleMarkdown(el.btnCopyMd3));
+      el.btnCopyCmd.addEventListener('click', () => copyText('npx -y exile-mcp@latest', el.btnCopyCmd, 'Copied!'));
+
+      // Boot from URL hash
+      const hash = window.location.hash || '';
+      if (hash === '#sample=inflated') {
+        loadSample('inflated');
+      } else if (hash === '#sample=clean') {
+        loadSample('clean');
+      } else if (hash.startsWith('#code=')) {
+        const code = hash.slice(6);
+        el.input.value = code;
+        runAudit(code, 'Shared Link');
+      }
+    })();
+  </script>
+</body>
+</html>

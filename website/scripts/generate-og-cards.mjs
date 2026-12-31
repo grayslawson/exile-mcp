@@ -652,6 +652,201 @@ function renderArtworkChecklist() {
   </g>`;
 }
 
+function renderArtworkTimeless() {
+  return `
+  <g transform="translate(806, 82)">
+    <rect width="322" height="406" rx="16" fill="#0c0e17" stroke="rgba(90,210,197,0.36)" stroke-width="1.5"/>
+    ${cornerTicks(10, 10, 302, 386, 'rgba(90,210,197,0.55)', 12)}
+
+    <rect x="20" y="20" width="282" height="28" rx="7" fill="#141725" stroke="rgba(214,173,96,0.36)"/>
+    <circle cx="36" cy="34" r="4.5" fill="#5ad2c5"/>
+    <text x="48" y="38" fill="#5ad2c5" font-family="'Cascadia Mono', Consolas, monospace" font-size="10.8" font-weight="700" letter-spacing="1">TINYMT32 · RADIUS 1260</text>
+
+    <g transform="translate(161, 178)">
+      <circle r="102" fill="rgba(90,210,197,0.04)" stroke="rgba(90,210,197,0.28)" stroke-width="1.4" stroke-dasharray="6 5"/>
+      <circle r="72" fill="none" stroke="rgba(214,173,96,0.28)" stroke-width="1.2"/>
+      <circle r="40" fill="rgba(224,79,127,0.08)" stroke="rgba(224,79,127,0.42)" stroke-width="1.3"/>
+
+      <line x1="-102" y1="0" x2="102" y2="0" stroke="rgba(243,236,221,0.08)"/>
+      <line x1="0" y1="-102" x2="0" y2="102" stroke="rgba(243,236,221,0.08)"/>
+
+      <!-- 3 Heroic Tragedy (Kalguur) nodes -->
+      <circle cx="-62" cy="-36" r="10" fill="#101320" stroke="#5ad2c5" stroke-width="2.2"/>
+      <circle cx="62" cy="-36" r="10" fill="#101320" stroke="#5ad2c5" stroke-width="2.2"/>
+      <circle cx="0" cy="-72" r="10" fill="#101320" stroke="#5ad2c5" stroke-width="2.2"/>
+
+      <!-- 5 Undying Hate (Abyssal) nodes -->
+      <circle cx="-70" cy="24" r="8.5" fill="#101320" stroke="#e04f7f" stroke-width="2"/>
+      <circle cx="-36" cy="64" r="8.5" fill="#101320" stroke="#e04f7f" stroke-width="2"/>
+      <circle cx="0" cy="72" r="8.5" fill="#101320" stroke="#f2c977" stroke-width="2"/>
+      <circle cx="36" cy="64" r="8.5" fill="#101320" stroke="#e04f7f" stroke-width="2"/>
+      <circle cx="70" cy="24" r="8.5" fill="#101320" stroke="#e04f7f" stroke-width="2"/>
+
+      <!-- Center socket jewel -->
+      <polygon points="0,-24 22,0 0,24 -22,0" fill="rgba(242,201,119,0.2)" stroke="#f2c977" stroke-width="2"/>
+      <polygon points="0,-10 9,0 0,10 -9,0" fill="#f2c977"/>
+    </g>
+
+    <g transform="translate(22, 298)">
+      <rect width="134" height="40" rx="8" fill="#121524" stroke="rgba(90,210,197,0.4)"/>
+      <text x="12" y="17" fill="#5ad2c5" font-family="'Cascadia Mono', Consolas, monospace" font-size="9.5" font-weight="700">HEROIC TRAGEDY</text>
+      <text x="12" y="32" fill="#f3ecdd" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">100–8,000</text>
+
+      <rect x="144" width="134" height="40" rx="8" fill="#121524" stroke="rgba(224,79,127,0.4)"/>
+      <text x="156" y="17" fill="#e04f7f" font-family="'Cascadia Mono', Consolas, monospace" font-size="9.5" font-weight="700">UNDYING HATE</text>
+      <text x="156" y="32" fill="#f3ecdd" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">79–30,977</text>
+    </g>
+
+    <rect x="22" y="348" width="278" height="38" rx="9" fill="rgba(88,214,163,0.1)" stroke="rgba(88,214,163,0.46)"/>
+    <text x="161" y="371" text-anchor="middle" fill="#58d6a3" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">TRADE2 CHUNKS · 30 SEEDS/URL</text>
+  </g>`;
+}
+
+function renderArtworkCommanders() {
+  const frontRow = [
+    { lbl: 'EZO', c: '#5ad2c5', bg: 'rgba(90,210,197,0.14)' },
+    { lbl: 'EZO', c: '#5ad2c5', bg: 'rgba(90,210,197,0.14)' },
+    { lbl: 'KAR', c: '#e04f7f', bg: 'rgba(224,79,127,0.14)' },
+    { lbl: 'EMPTY', c: '#5a5b70', bg: 'rgba(255,255,255,0.03)' },
+  ];
+  const backRow = [
+    { lbl: 'MRK', c: '#f2c977', bg: 'rgba(242,201,119,0.14)' },
+    { lbl: 'SRPH', c: '#58d6a3', bg: 'rgba(88,214,163,0.14)' },
+    { lbl: 'EMPTY', c: '#5a5b70', bg: 'rgba(255,255,255,0.03)' },
+    { lbl: 'EMPTY', c: '#5a5b70', bg: 'rgba(255,255,255,0.03)' },
+  ];
+  const drawRow = (row, y) =>
+    row
+      .map((s, i) => {
+        const x = 22 + i * 71;
+        return `
+      <g transform="translate(${x}, ${y})">
+        <rect width="65" height="58" rx="9" fill="${s.bg}" stroke="${s.c}" stroke-opacity="${s.lbl === 'EMPTY' ? '0.35' : '0.68'}" stroke-dasharray="${s.lbl === 'EMPTY' ? '4 3' : 'none'}" stroke-width="1.4"/>
+        <circle cx="32.5" cy="22" r="8" fill="none" stroke="${s.c}" stroke-width="1.6"/>
+        <text x="32.5" y="45" text-anchor="middle" fill="${s.lbl === 'EMPTY' ? '#8d8ea3' : s.c}" font-family="'Cascadia Mono', Consolas, monospace" font-size="10.5" font-weight="700">${s.lbl}</text>
+      </g>`;
+      })
+      .join('');
+
+  return `
+  <g transform="translate(806, 82)">
+    <rect width="322" height="406" rx="16" fill="#0c0e17" stroke="rgba(214,173,96,0.36)" stroke-width="1.5"/>
+    ${cornerTicks(10, 10, 302, 386, 'rgba(214,173,96,0.55)', 12)}
+
+    <text x="161" y="34" text-anchor="middle" fill="#f2c977" font-family="'Cascadia Mono', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.4">2-ROW ARMY DEPLOYMENT</text>
+
+    <text x="24" y="60" fill="#8d8ea3" font-family="'Cascadia Mono', Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1.1">FRONT ROW · TANKS &amp; SUSTAIN</text>
+    ${drawRow(frontRow, 68)}
+
+    <text x="24" y="148" fill="#8d8ea3" font-family="'Cascadia Mono', Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1.1">BACK ROW · RANGED &amp; ELITES</text>
+    ${drawRow(backRow, 156)}
+
+    <g transform="translate(22, 234)">
+      <rect width="278" height="72" rx="10" fill="#090b13" stroke="rgba(90,210,197,0.32)"/>
+      <text x="14" y="21" fill="#8d8ea3" font-family="'Cascadia Mono', Consolas, monospace" font-size="10" font-weight="700" letter-spacing="0.9">ENEMY DE-SCALING METER</text>
+      <text x="14" y="42" fill="#5ad2c5" font-family="'Cascadia Mono', Consolas, monospace" font-size="12" font-weight="700">NORM ~50%</text>
+      <text x="264" y="42" text-anchor="end" fill="#e04f7f" font-family="'Cascadia Mono', Consolas, monospace" font-size="12" font-weight="700">FIRE ~75%</text>
+      <rect x="14" y="51" width="250" height="8" rx="4" fill="#181c2e"/>
+      <rect x="14" y="51" width="128" height="8" rx="4" fill="#5ad2c5"/>
+      <rect x="142" y="51" width="60" height="8" rx="4" fill="#e04f7f" opacity="0.8"/>
+    </g>
+
+    <g transform="translate(22, 318)">
+      <rect width="278" height="66" rx="10" fill="rgba(214,173,96,0.08)" stroke="rgba(214,173,96,0.4)"/>
+      <text x="14" y="22" fill="#f2c977" font-family="'Cascadia Mono', Consolas, monospace" font-size="10.5" font-weight="700">RECRUITMENT CAP BREAKPOINT</text>
+      <text x="14" y="48" fill="#f3ecdd" font-family="'Cascadia Mono', Consolas, monospace" font-size="18" font-weight="800">3,031 → 1,000</text>
+      <text x="264" y="48" text-anchor="end" fill="#58d6a3" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">MAX CAP</text>
+    </g>
+  </g>`;
+}
+
+function renderArtworkPob() {
+  const checks = [
+    { name: 'Pinnacle Boss Config', tag: 'FLAGGED', color: '#f2c977', bg: 'rgba(214,173,96,0.14)' },
+    { name: 'Weapon Set Block (50%)', tag: 'DESYNC', color: '#e04f7f', bg: 'rgba(224,79,127,0.14)' },
+    { name: '10× Armour Slam Rule', tag: 'AUDITED', color: '#5ad2c5', bg: 'rgba(90,210,197,0.13)' },
+    { name: 'Lineage 1-Copy Cap', tag: 'PASS', color: '#58d6a3', bg: 'rgba(88,214,163,0.13)' },
+  ];
+  const rows = checks
+    .map(
+      (c, i) => `
+    <g transform="translate(22, ${172 + i * 42})">
+      <rect width="278" height="34" rx="8" fill="#121524" stroke="${c.color}" stroke-opacity="0.42"/>
+      <text x="12" y="21.5" fill="#f3ecdd" font-family="'Segoe UI', Arial, sans-serif" font-size="11.8" font-weight="600">${esc(c.name)}</text>
+      <rect x="200" y="7" width="68" height="20" rx="10" fill="${c.bg}" stroke="${c.color}" stroke-opacity="0.55"/>
+      <text x="234" y="20.5" text-anchor="middle" fill="${c.color}" font-family="'Cascadia Mono', Consolas, monospace" font-size="9.2" font-weight="700">${esc(c.tag)}</text>
+    </g>`,
+    )
+    .join('');
+
+  return `
+  <g transform="translate(806, 82)">
+    <rect width="322" height="406" rx="16" fill="#0c0e17" stroke="rgba(90,210,197,0.36)" stroke-width="1.5"/>
+    ${cornerTicks(10, 10, 302, 386, 'rgba(90,210,197,0.52)', 12)}
+
+    <rect x="22" y="20" width="278" height="28" rx="7" fill="#141725" stroke="rgba(88,214,163,0.38)"/>
+    <circle cx="38" cy="34" r="4.5" fill="#58d6a3"/>
+    <text x="50" y="38" fill="#58d6a3" font-family="'Cascadia Mono', Consolas, monospace" font-size="10.8" font-weight="700" letter-spacing="1">100% LOCAL · ZERO UPLOAD</text>
+
+    <g transform="translate(22, 62)">
+      <rect width="278" height="96" rx="10" fill="#090b13" stroke="rgba(214,173,96,0.38)"/>
+      <text x="14" y="22" fill="#8d8ea3" font-family="'Cascadia Mono', Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1">PINNACLE DPS DEWATER</text>
+      <text x="14" y="42" fill="#e04f7f" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">SHEET INFLATED</text>
+      <rect x="14" y="48" width="250" height="8" rx="4" fill="#181c2e"/>
+      <rect x="14" y="48" width="232" height="8" rx="4" fill="#e04f7f" opacity="0.78"/>
+      <text x="14" y="72" fill="#58d6a3" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">TRUE PINNACLE</text>
+      <rect x="14" y="78" width="250" height="8" rx="4" fill="#181c2e"/>
+      <rect x="14" y="78" width="136" height="8" rx="4" fill="url(#tealGoldBar)"/>
+    </g>
+
+    ${rows}
+
+    <rect x="22" y="348" width="278" height="38" rx="9" fill="rgba(214,173,96,0.09)" stroke="rgba(214,173,96,0.44)"/>
+    <text x="161" y="371" text-anchor="middle" fill="#f2c977" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.2" font-weight="700">BASE64 &amp; XML · DECOMPRESSIONSTREAM</text>
+  </g>`;
+}
+
+function renderArtworkBosses() {
+  const bosses = [
+    { name: 'Arbiter of Ash', verdict: 'RUN', color: '#58d6a3', bg: 'rgba(88,214,163,0.13)' },
+    { name: 'King in the Mists', verdict: 'RUN', color: '#58d6a3', bg: 'rgba(88,214,163,0.13)' },
+    { name: 'Olroth (Aberration)', verdict: 'VAR', color: '#f2c977', bg: 'rgba(214,173,96,0.14)' },
+    { name: 'Xesht / Simulacrum', verdict: 'VAR', color: '#5ad2c5', bg: 'rgba(90,210,197,0.13)' },
+    { name: 'Vessel of Kulemak', verdict: 'SELL', color: '#e04f7f', bg: 'rgba(224,79,127,0.14)' },
+  ];
+  const rows = bosses
+    .map(
+      (b, i) => `
+    <g transform="translate(22, ${62 + i * 48})">
+      <rect width="278" height="40" rx="8" fill="#121524" stroke="${b.color}" stroke-opacity="0.4"/>
+      <circle cx="15" cy="20" r="4" fill="${b.color}"/>
+      <text x="27" y="24" fill="#f3ecdd" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="600">${esc(b.name)}</text>
+      <rect x="210" y="9" width="58" height="22" rx="11" fill="${b.bg}" stroke="${b.color}" stroke-opacity="0.55"/>
+      <text x="239" y="24" text-anchor="middle" fill="${b.color}" font-family="'Cascadia Mono', Consolas, monospace" font-size="10" font-weight="700">${b.verdict}</text>
+    </g>`,
+    )
+    .join('');
+
+  return `
+  <g transform="translate(806, 82)">
+    <rect width="322" height="406" rx="16" fill="#0c0e17" stroke="rgba(214,173,96,0.38)" stroke-width="1.5"/>
+    ${cornerTicks(10, 10, 302, 386, 'rgba(214,173,96,0.55)', 12)}
+
+    <rect x="22" y="20" width="278" height="28" rx="7" fill="#141725" stroke="rgba(88,214,163,0.38)"/>
+    <circle cx="38" cy="34" r="4.5" fill="#58d6a3"/>
+    <text x="50" y="38" fill="#58d6a3" font-family="'Cascadia Mono', Consolas, monospace" font-size="10.8" font-weight="700" letter-spacing="1">8 BOSSES · 15M LIVE KEYS</text>
+
+    ${rows}
+
+    <g transform="translate(22, 312)">
+      <rect width="278" height="72" rx="10" fill="#090b13" stroke="rgba(90,210,197,0.35)"/>
+      <text x="14" y="22" fill="#f2c977" font-family="'Cascadia Mono', Consolas, monospace" font-size="10.5" font-weight="700">MAX-HIT SURVIVAL MATRIX</text>
+      <text x="14" y="42" fill="#d4cab5" font-family="'Cascadia Mono', Consolas, monospace" font-size="11">Phys: A / (A + 10·Hit) ≤ 90%</text>
+      <text x="14" y="59" fill="#5ad2c5" font-family="'Cascadia Mono', Consolas, monospace" font-size="11">Chaos: 2× ES Overflow Check</text>
+    </g>
+  </g>`;
+}
+
 const CARDS = [
   {
     slug: 'regex',
@@ -844,6 +1039,70 @@ const CARDS = [
     ],
     footerRight: 'FREE · LOCALSTORAGE · POE 2 1.0.1',
     artwork: renderArtworkChecklist,
+  },
+  {
+    slug: 'timeless',
+    route: 'timeless/',
+    badge: 'SOLVER · TINYMT32 SEEDS',
+    accent: COLORS.teal,
+    titleLines: ['Timeless Jewel', 'Seed Solver'],
+    titleSize: 54,
+    subtitle: 'Heroic Tragedy · Undying Hate · Trade2 Links',
+    pills: [
+      { label: 'Leaders', value: '8 Keystones', tone: 'teal' },
+      { label: 'Radius', value: '1260 Units', tone: 'gold' },
+      { label: 'Queries', value: '30/Chunk', tone: 'emerald' },
+    ],
+    footerRight: 'FREE · ZERO-API-QUOTA · POE 2 1.0.1',
+    artwork: renderArtworkTimeless,
+  },
+  {
+    slug: 'commanders',
+    route: 'commanders/',
+    badge: 'PLANNER · CONQUERORS 1.0.1',
+    accent: COLORS.goldBright,
+    titleLines: ['Army & Commander', 'ROI Planner'],
+    titleSize: 52,
+    subtitle: '2-Row Front/Back Grid · Enemy De-Scaling',
+    pills: [
+      { label: 'Grid', value: '2×4 Slots', tone: 'gold' },
+      { label: 'Scaling', value: '~50% / ~75%', tone: 'teal' },
+      { label: 'Cap', value: '3,031 Power', tone: 'emerald' },
+    ],
+    footerRight: 'FREE · OFFLINE WAYSTONE ROI · 1.0.1',
+    artwork: renderArtworkCommanders,
+  },
+  {
+    slug: 'pob',
+    route: 'pob/',
+    badge: 'AUDITOR · ZERO UPLOAD',
+    accent: COLORS.teal,
+    titleLines: ['PoB2 Paste Auditor', '& DPS Dewaterer'],
+    titleSize: 52,
+    subtitle: 'Pinnacle Config · Block Desync · Lineage Cap',
+    pills: [
+      { label: 'Privacy', value: '100% Local', tone: 'emerald' },
+      { label: 'Armour', value: '10× Slam', tone: 'gold' },
+      { label: 'Lineage', value: '1-Copy Cap', tone: 'teal' },
+    ],
+    footerRight: 'FREE · CLIENT-SIDE XML · POE 2 1.0.1',
+    artwork: renderArtworkPob,
+  },
+  {
+    slug: 'bosses',
+    route: 'bosses/',
+    badge: 'MATRIX · LIVE 15M CACHE',
+    accent: COLORS.goldBright,
+    titleLines: ['Pinnacle Boss', 'Run vs Sell EV'],
+    titleSize: 53,
+    subtitle: '8 Bosses · Live Key Costs · Max-Hit Checks',
+    pills: [
+      { label: 'Cache', value: '15m Live', tone: 'emerald' },
+      { label: 'Verdicts', value: 'Run / Sell', tone: 'gold' },
+      { label: 'Chaos ES', value: '2× Rule', tone: 'teal' },
+    ],
+    footerRight: 'LIVE · POE2SCOUT KEYS · POE 2 1.0.1',
+    artwork: renderArtworkBosses,
   },
 ];
 

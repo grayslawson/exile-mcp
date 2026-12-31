@@ -1,0 +1,3119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 Pinnacle Boss Run vs Sell EV &amp; Survival Matrix (1.0.1) | exile-mcp</title>
+  <meta name="description" content="Live Path of Exile 2 (1.0.1) Pinnacle Boss Run vs Sell EV calculator and Max-Hit Survival Readiness checker. Hydrates live entry key prices for Arbiter of Ash, Olroth (The Aberration), King in the Mists, Xesht, Vessel of Kulemak, Zarokh, Trialmaster, and Simulacrum, with PoE 2 Armour 10x hit DR and 2x Chaos-to-ES formulas.">
+  <meta name="theme-color" content="#08080e">
+  <link rel="canonical" href="https://exilemcp.com/bosses/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/bosses/">
+  <meta property="og:title" content="PoE 2 Pinnacle Boss Run vs Sell EV &amp; Survival Matrix (1.0.1) | exile-mcp">
+  <meta property="og:description" content="Compare live entry key costs against expected drop return for every PoE 2 1.0.1 Pinnacle Boss, check div per hour profit, and verify whether your build survives each boss slam.">
+  <meta property="og:image" content="https://exilemcp.com/og/bosses.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PoE 2 Pinnacle Boss Run vs Sell EV &amp; Survival Matrix (1.0.1)">
+  <meta name="twitter:description" content="Live 15-minute cached boss key costs, RUN / SELL / VARIANCE verdicts, editable drop EV math, and PoE 2 Max-Hit survival checks using Armour / (Armour + 10 * Hit) and 2x Chaos-to-ES.">
+  <meta name="twitter:image" content="https://exilemcp.com/og/bosses.png">
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "PoE 2 Pinnacle Boss Run vs Sell EV & Survival Matrix (1.0.1)",
+        "url": "https://exilemcp.com/bosses/",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Web",
+        "isAccessibleForFree": true,
+        "dateModified": "2026-12-31",
+        "description": "Interactive Path of Exile 2 (1.0.1) Conquerors of Wraeclast Pinnacle Boss Run vs Sell EV matrix and Survival Readiness checker. Uses 15-minute edge-cached poe2scout prices for boss keys, editable drop tables, Difficulty Tier scaling, and exact PoE 2 Armour / (Armour + 10 * Hit) and 2x Chaos-to-ES max-hit formulas.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Should you run or sell Pinnacle Boss keys in Path of Exile 2 (1.0.1)?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Compare live entry key cost on the Currency Exchange against expected drop return. This matrix flags RUN when net EV exceeds +15% ROI, VARIANCE when ROI sits between -15% and +15% (roll-dependent drops or thin edge), and SELL when ROI drops below -15%. Always expand a boss row and override jackpot unique prices for high-roll variants before bulk-buying invitations."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How are live Pinnacle Boss key prices updated on this page?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The page hydrates from /data/live-prices.json via /js/live-prices.js (a 15-minute edge-cached poe2scout snapshot) with local session caching. It automatically updates An Audience with the King, Simulacrum, Breachstone, Breachlord Sac, Kulemak's Invitation, Origin Core, Ancient/Faded/Weathered Crisis Fragments, Cowardly/Deadly/Victorious Fate, and the live ex per div rate. Keys not traded on the Currency Exchange can be edited manually."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which PoE 2 formulas power the Survival Readiness Max-Hit Checker?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Physical hit reduction uses PoE 2's Armour / (Armour + 10 * HitDamage) formula hard-capped at 90% total Physical Damage Reduction. Chaos hits apply the PoE 2 2x Chaos-to-Energy-Shield rule: Chaos damage removes twice as much Energy Shield before overflowing onto Life at 1x. Block % is reported separately as average hit avoidance because an unblocked slam still tests your true max-hit pool."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Where do the boss HP, drop weights, and slam damage numbers come from?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Boss area levels, base HP, and resistances follow exile-mcp's verified PoE2DB and entities-1.0.json.gz profiles (29x unique scaling). Vessel of Kulemak drop rates come from a 100-run Farm of Exile community sample, while the other bosses use clearly tagged provisional or community-estimated drop weights and slam profiles that you can override inline."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --bx-bg: #08080e;
+      --bx-surface: #10111a;
+      --bx-surface-2: #151724;
+      --bx-card: #0c0d15;
+      --bx-gold: #d6ad60;
+      --bx-gold-bright: #f2c977;
+      --bx-teal: #5ad2c5;
+      --bx-teal-soft: #8eece2;
+      --bx-emerald: #58d6a3;
+      --bx-crimson: #e04f7f;
+      --bx-amethyst: #b098ff;
+      --bx-amber: #f0b955;
+      --bx-text: #f3ecdd;
+      --bx-dim: #cfc5b0;
+      --bx-ash: #8f90a6;
+      --bx-line: rgba(243, 236, 221, 0.09);
+      --bx-line-strong: rgba(243, 236, 221, 0.17);
+      --bx-gold-line: rgba(214, 173, 96, 0.28);
+      --bx-gold-line-strong: rgba(214, 173, 96, 0.52);
+    }
+
+    body {
+      background:
+        radial-gradient(ellipse 76% 42% at 76% 2%, rgba(214, 173, 96, 0.105), transparent 62%),
+        radial-gradient(ellipse 56% 36% at 12% 30%, rgba(224, 79, 127, 0.05), transparent 62%),
+        radial-gradient(ellipse 54% 38% at 88% 72%, rgba(90, 210, 197, 0.05), transparent 64%),
+        var(--bx-bg);
+      color: var(--bx-text);
+    }
+
+    .boss-page {
+      padding-block: 6.2rem 4.2rem;
+    }
+
+    .boss-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1.2rem 2rem;
+      margin-bottom: 1.35rem;
+    }
+
+    .boss-head-copy {
+      max-width: 54rem;
+    }
+
+    .boss-sub {
+      color: var(--bx-dim);
+      font-size: 1rem;
+      line-height: 1.62;
+      margin: 0.72rem 0 0;
+    }
+
+    /* Freshness Bar */
+    .freshness-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.7rem 1.2rem;
+      padding: 0.72rem 1rem;
+      border-radius: 0.9rem;
+      border: 1px solid var(--bx-gold-line);
+      background: linear-gradient(90deg, rgba(16, 17, 26, 0.95), rgba(21, 23, 36, 0.9));
+      margin-bottom: 1.15rem;
+    }
+
+    .freshness-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem 0.9rem;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.44rem;
+      padding: 0.28rem 0.72rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      border: 1px solid rgba(214, 173, 96, 0.42);
+      background: rgba(214, 173, 96, 0.12);
+      color: var(--bx-gold-bright);
+    }
+
+    .status-pill.is-live {
+      border-color: rgba(88, 214, 163, 0.48);
+      background: rgba(88, 214, 163, 0.12);
+      color: var(--bx-emerald);
+    }
+
+    .status-pill.is-offline {
+      border-color: rgba(240, 185, 85, 0.45);
+      background: rgba(240, 185, 85, 0.11);
+      color: var(--bx-amber);
+    }
+
+    .status-dot {
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 8px currentColor;
+      flex: none;
+    }
+
+    .status-pill.is-live .status-dot {
+      animation: bx-pulse 2.1s ease-in-out infinite;
+    }
+
+    @keyframes bx-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.82); }
+    }
+
+    .meta-kv {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--bx-ash);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.32rem;
+    }
+
+    .meta-kv strong {
+      color: var(--bx-text);
+      font-weight: 600;
+    }
+
+    .freshness-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.38rem;
+      padding: 0.34rem 0.78rem;
+      border-radius: 999px;
+      border: 1px solid var(--bx-line-strong);
+      background: rgba(8, 8, 14, 0.75);
+      color: var(--bx-dim);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--bx-gold-line-strong);
+      color: var(--bx-gold-bright);
+      background: rgba(214, 173, 96, 0.08);
+    }
+
+    .btn-ghost.is-gold {
+      border-color: rgba(214, 173, 96, 0.44);
+      background: rgba(214, 173, 96, 0.11);
+      color: var(--bx-gold-bright);
+    }
+
+    .btn-ghost.is-gold:hover {
+      background: rgba(214, 173, 96, 0.2);
+      border-color: var(--bx-gold-line-strong);
+    }
+
+    .btn-ghost.is-teal {
+      border-color: rgba(90, 210, 197, 0.42);
+      background: rgba(90, 210, 197, 0.09);
+      color: var(--bx-teal-soft);
+    }
+
+    .btn-ghost.is-teal:hover {
+      background: rgba(90, 210, 197, 0.18);
+      border-color: rgba(90, 210, 197, 0.7);
+    }
+
+    .btn-ghost.is-copied {
+      border-color: rgba(88, 214, 163, 0.6);
+      background: rgba(88, 214, 163, 0.16);
+      color: var(--bx-emerald);
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.85rem;
+      margin-bottom: 1.25rem;
+    }
+
+    @media (max-width: 980px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 520px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+
+    .kpi-card {
+      position: relative;
+      padding: 1rem 1.12rem;
+      border-radius: 0.9rem;
+      border: 1px solid var(--bx-line-strong);
+      background: linear-gradient(180deg, rgba(16, 17, 26, 0.95), rgba(10, 11, 17, 0.98));
+      overflow: hidden;
+    }
+
+    .kpi-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--bx-gold), transparent);
+    }
+
+    .kpi-card.is-emerald::before { background: linear-gradient(90deg, var(--bx-emerald), transparent); }
+    .kpi-card.is-teal::before { background: linear-gradient(90deg, var(--bx-teal), transparent); }
+    .kpi-card.is-crimson::before { background: linear-gradient(90deg, var(--bx-crimson), transparent); }
+
+    .kpi-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--bx-ash);
+      margin-bottom: 0.35rem;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 1.38rem;
+      font-weight: 700;
+      color: var(--bx-text);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.25;
+    }
+
+    .kpi-unit {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--bx-gold-bright);
+      margin-left: 0.32rem;
+    }
+
+    .kpi-card.is-emerald .kpi-unit { color: var(--bx-emerald); }
+    .kpi-card.is-teal .kpi-unit { color: var(--bx-teal-soft); }
+    .kpi-card.is-crimson .kpi-unit { color: #ff9abb; }
+
+    .kpi-note {
+      margin-top: 0.3rem;
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--bx-ash);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Section Panels */
+    .panel {
+      background: linear-gradient(180deg, rgba(16, 17, 26, 0.96), rgba(10, 11, 17, 0.98));
+      border: 1px solid var(--bx-line-strong);
+      border-radius: 1rem;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .panel-gold {
+      border-color: var(--bx-gold-line);
+    }
+
+    .panel-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 0.8rem 1.2rem;
+      margin-bottom: 1rem;
+    }
+
+    .section-title {
+      font-family: var(--font-display);
+      font-size: 1.24rem;
+      color: var(--bx-gold-bright);
+      margin: 0;
+    }
+
+    .section-desc {
+      margin: 0.25rem 0 0;
+      font-size: 0.88rem;
+      color: var(--bx-ash);
+      line-height: 1.5;
+    }
+
+    .action-cluster {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.48rem;
+    }
+
+    /* Controls Toolbar */
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr 0.75fr;
+      gap: 0.85rem;
+      margin-bottom: 1rem;
+      padding: 0.9rem;
+      border-radius: 0.85rem;
+      background: rgba(6, 7, 12, 0.72);
+      border: 1px solid var(--bx-line);
+    }
+
+    @media (max-width: 960px) {
+      .controls-grid { grid-template-columns: 1fr; }
+    }
+
+    .ctrl-box {
+      display: flex;
+      flex-direction: column;
+      gap: 0.42rem;
+      min-width: 0;
+    }
+
+    .ctrl-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--bx-ash);
+    }
+
+    .ctrl-label-row strong {
+      color: var(--bx-gold-bright);
+      font-size: 0.76rem;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #06070c;
+      border: 1px solid var(--bx-line-strong);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #f2c977, #c29542);
+      border: 2px solid #08080e;
+      box-shadow: 0 0 0 1px rgba(242, 201, 119, 0.55), 0 3px 8px rgba(0, 0, 0, 0.6);
+      cursor: grab;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #f2c977, #c29542);
+      border: 2px solid #08080e;
+      box-shadow: 0 0 0 1px rgba(242, 201, 119, 0.55), 0 3px 8px rgba(0, 0, 0, 0.6);
+      cursor: grab;
+    }
+
+    .tier-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      color: var(--bx-ash);
+    }
+
+    .fx-inline-row {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .num-input {
+      width: 100%;
+      padding: 0.42rem 0.6rem;
+      border-radius: 0.52rem;
+      border: 1px solid var(--bx-line-strong);
+      background: #06070c;
+      color: var(--bx-text);
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      font-variant-numeric: tabular-nums;
+      transition: border-color 0.14s, box-shadow 0.14s;
+    }
+
+    .num-input:focus {
+      outline: none;
+      border-color: var(--bx-gold-bright);
+      box-shadow: 0 0 0 2px rgba(214, 173, 96, 0.2);
+    }
+
+    .num-input.is-overridden {
+      border-color: rgba(90, 210, 197, 0.6);
+      color: var(--bx-teal-soft);
+    }
+
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem 1rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .pill-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.42rem;
+    }
+
+    .filter-pill {
+      padding: 0.3rem 0.72rem;
+      border-radius: 999px;
+      border: 1px solid var(--bx-line-strong);
+      background: rgba(8, 8, 14, 0.78);
+      color: var(--bx-dim);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+    }
+
+    .filter-pill:hover {
+      border-color: var(--bx-gold-line-strong);
+      color: var(--bx-text);
+    }
+
+    .filter-pill.is-active {
+      border-color: var(--bx-gold-line-strong);
+      background: rgba(214, 173, 96, 0.16);
+      color: var(--bx-gold-bright);
+    }
+
+    .sort-select {
+      padding: 0.32rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--bx-line-strong);
+      background: #06070c;
+      color: var(--bx-dim);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      cursor: pointer;
+    }
+
+    /* Main EV Table */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--bx-line-strong);
+      border-radius: 0.88rem;
+      background: rgba(9, 10, 16, 0.92);
+    }
+
+    table.boss-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 820px;
+      font-size: 0.86rem;
+    }
+
+    table.boss-table thead th {
+      text-align: left;
+      padding: 0.76rem 0.85rem;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 600;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--bx-ash);
+      background: rgba(16, 17, 26, 0.98);
+      border-bottom: 1px solid var(--bx-line-strong);
+      white-space: nowrap;
+    }
+
+    table.boss-table thead th.is-num { text-align: right; }
+    table.boss-table thead th.is-center { text-align: center; }
+
+    table.boss-table tbody tr.boss-row {
+      border-bottom: 1px solid rgba(243, 236, 221, 0.065);
+      transition: background-color 0.12s ease;
+    }
+
+    table.boss-table tbody tr.boss-row:hover {
+      background: rgba(214, 173, 96, 0.05);
+    }
+
+    table.boss-table tbody tr.boss-row.is-expanded {
+      background: rgba(214, 173, 96, 0.065);
+      border-bottom-color: rgba(214, 173, 96, 0.24);
+    }
+
+    table.boss-table td {
+      padding: 0.72rem 0.85rem;
+      vertical-align: middle;
+    }
+
+    .boss-name-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 0.18rem;
+    }
+
+    .boss-name-top {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.42rem;
+    }
+
+    .boss-title {
+      font-weight: 700;
+      color: var(--bx-text);
+      font-size: 0.92rem;
+    }
+
+    .boss-submeta {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--bx-ash);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      align-items: center;
+    }
+
+    .prov-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.1rem 0.44rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.61rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+      border: 1px solid var(--bx-line-strong);
+    }
+
+    .prov-live { color: var(--bx-emerald); border-color: rgba(88, 214, 163, 0.4); background: rgba(88, 214, 163, 0.1); }
+    .prov-sample { color: var(--bx-teal-soft); border-color: rgba(90, 210, 197, 0.42); background: rgba(90, 210, 197, 0.1); }
+    .prov-est { color: var(--bx-amber); border-color: rgba(240, 185, 85, 0.36); background: rgba(240, 185, 85, 0.08); }
+    .prov-manual { color: #d5c7ff; border-color: rgba(176, 152, 255, 0.4); background: rgba(176, 152, 255, 0.1); }
+
+    .val-cell {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .val-primary {
+      font-weight: 700;
+      color: var(--bx-gold-bright);
+      font-size: 0.88rem;
+    }
+
+    .val-secondary {
+      display: block;
+      font-size: 0.7rem;
+      color: var(--bx-ash);
+      margin-top: 0.12rem;
+    }
+
+    .val-pos { color: var(--bx-emerald) !important; }
+    .val-neg { color: #ff8fb3 !important; }
+    .val-warn { color: var(--bx-amber) !important; }
+
+    .entry-key-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 0.18rem;
+    }
+
+    .entry-key-name {
+      font-weight: 600;
+      color: var(--bx-dim);
+      font-size: 0.82rem;
+    }
+
+    .verdict-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 5.5rem;
+      padding: 0.24rem 0.62rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+
+    .verdict-run {
+      color: var(--bx-emerald);
+      background: rgba(88, 214, 163, 0.13);
+      border-color: rgba(88, 214, 163, 0.48);
+    }
+
+    .verdict-variance {
+      color: var(--bx-amber);
+      background: rgba(240, 185, 85, 0.12);
+      border-color: rgba(240, 185, 85, 0.46);
+    }
+
+    .verdict-sell {
+      color: #ff9abb;
+      background: rgba(224, 79, 127, 0.13);
+      border-color: rgba(224, 79, 127, 0.48);
+    }
+
+    .pace-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.3rem;
+    }
+
+    .pace-input {
+      width: 3.3rem;
+      padding: 0.22rem 0.35rem;
+      border-radius: 0.4rem;
+      border: 1px solid var(--bx-line-strong);
+      background: #06070c;
+      color: var(--bx-text);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      text-align: right;
+    }
+
+    .pace-input:focus {
+      outline: none;
+      border-color: var(--bx-gold-bright);
+    }
+
+    .expand-btn {
+      padding: 0.28rem 0.62rem;
+      border-radius: 999px;
+      border: 1px solid rgba(214, 173, 96, 0.36);
+      background: rgba(214, 173, 96, 0.08);
+      color: var(--bx-gold-bright);
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s, border-color 0.14s;
+    }
+
+    .expand-btn:hover {
+      background: rgba(214, 173, 96, 0.18);
+      border-color: var(--bx-gold-line-strong);
+    }
+
+    /* Drawer Row */
+    tr.drawer-row td {
+      padding: 0;
+      background: #070810;
+      border-bottom: 1px solid rgba(214, 173, 96, 0.26);
+    }
+
+    .drawer-inner {
+      padding: 1rem 1.15rem 1.1rem;
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 1.1rem;
+    }
+
+    @media (max-width: 900px) {
+      .drawer-inner { grid-template-columns: 1fr; }
+    }
+
+    .drawer-box {
+      padding: 0.85rem 0.95rem;
+      border-radius: 0.72rem;
+      border: 1px solid var(--bx-line);
+      background: rgba(16, 17, 26, 0.72);
+    }
+
+    .drawer-box h4 {
+      margin: 0 0 0.55rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--bx-gold-bright);
+    }
+
+    .drop-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+    }
+
+    .drop-table th {
+      text-align: left;
+      padding: 0.34rem 0.4rem;
+      color: var(--bx-ash);
+      border-bottom: 1px solid var(--bx-line);
+      font-size: 0.65rem;
+      text-transform: uppercase;
+    }
+
+    .drop-table th.is-num,
+    .drop-table td.is-num { text-align: right; }
+
+    .drop-table td {
+      padding: 0.38rem 0.4rem;
+      border-bottom: 1px solid rgba(243, 236, 221, 0.045);
+      color: var(--bx-dim);
+    }
+
+    .drop-table tr:last-child td { border-bottom: none; }
+
+    .mini-input {
+      width: 5.1rem;
+      padding: 0.22rem 0.4rem;
+      border-radius: 0.38rem;
+      border: 1px solid var(--bx-line-strong);
+      background: #06070c;
+      color: var(--bx-gold-bright);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      text-align: right;
+    }
+
+    .mini-input:focus {
+      outline: none;
+      border-color: var(--bx-teal);
+    }
+
+    .mini-input.is-overridden {
+      border-color: rgba(90, 210, 197, 0.68);
+      color: var(--bx-teal-soft);
+    }
+
+    .key-override-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      margin-bottom: 0.65rem;
+      padding-bottom: 0.65rem;
+      border-bottom: 1px solid var(--bx-line);
+    }
+
+    .key-toggle-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.38rem;
+      margin-bottom: 0.65rem;
+    }
+
+    .boss-notes-list {
+      margin: 0.45rem 0 0;
+      padding-left: 1.05rem;
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: var(--bx-dim);
+    }
+
+    .boss-notes-list li { margin-bottom: 0.28rem; }
+
+    .boss-notes-list a {
+      color: var(--bx-teal-soft);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    /* Live Key Reference Ticker */
+    .key-ticker {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.6rem;
+      margin-top: 0.9rem;
+    }
+
+    @media (max-width: 1024px) {
+      .key-ticker { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 600px) {
+      .key-ticker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .ticker-card {
+      padding: 0.6rem 0.78rem;
+      border-radius: 0.7rem;
+      border: 1px solid var(--bx-line);
+      background: rgba(6, 7, 12, 0.75);
+      display: flex;
+      flex-direction: column;
+      gap: 0.14rem;
+    }
+
+    .ticker-name {
+      font-size: 0.74rem;
+      color: var(--bx-ash);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ticker-val {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--bx-gold-bright);
+    }
+
+    .ticker-sub {
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      color: var(--bx-ash);
+    }
+
+    /* Survival Readiness Checker */
+    .defense-layout {
+      display: grid;
+      grid-template-columns: 1fr 1.6fr;
+      gap: 1.1rem;
+      align-items: start;
+    }
+
+    @media (max-width: 1020px) {
+      .defense-layout { grid-template-columns: 1fr; }
+    }
+
+    .defense-card {
+      padding: 1rem;
+      border-radius: 0.85rem;
+      border: 1px solid var(--bx-line-strong);
+      background: rgba(7, 8, 14, 0.82);
+    }
+
+    .defense-inputs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.68rem;
+    }
+
+    .def-field label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--bx-ash);
+      margin-bottom: 0.24rem;
+    }
+
+    .def-field label span.dot {
+      width: 0.45rem;
+      height: 0.45rem;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .dot-life { background: #e04f7f; }
+    .dot-es { background: #5ad2c5; }
+    .dot-arm { background: #d6ad60; }
+    .dot-fire { background: #ff7a52; }
+    .dot-cold { background: #77c6ff; }
+    .dot-light { background: #f2d56a; }
+    .dot-chaos { background: #b098ff; }
+    .dot-block { background: #58d6a3; }
+
+    .preset-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.38rem;
+      margin: 0.85rem 0 0;
+      padding-top: 0.8rem;
+      border-top: 1px solid var(--bx-line);
+    }
+
+    .adv-toggle {
+      margin-top: 0.72rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: var(--bx-teal-soft);
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      cursor: pointer;
+    }
+
+    .adv-drawer {
+      display: none;
+      margin-top: 0.6rem;
+      padding-top: 0.6rem;
+      border-top: 1px dashed var(--bx-line-strong);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.68rem;
+    }
+
+    .adv-drawer.is-open { display: grid; }
+
+    .maxhit-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.55rem;
+      margin-bottom: 0.9rem;
+    }
+
+    @media (max-width: 720px) {
+      .maxhit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .mh-box {
+      padding: 0.62rem 0.7rem;
+      border-radius: 0.7rem;
+      border: 1px solid var(--bx-line);
+      background: rgba(16, 17, 26, 0.86);
+    }
+
+    .mh-label {
+      font-family: var(--font-mono);
+      font-size: 0.63rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--bx-ash);
+    }
+
+    .mh-val {
+      font-family: var(--font-mono);
+      font-size: 1.04rem;
+      font-weight: 700;
+      margin-top: 0.14rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mh-phys { color: var(--bx-gold-bright); }
+    .mh-fire { color: #ff916e; }
+    .mh-cold { color: #8ad2ff; }
+    .mh-light { color: #ffe285; }
+    .mh-chaos { color: #c7b4ff; }
+
+    .mh-sub {
+      font-family: var(--font-mono);
+      font-size: 0.63rem;
+      color: var(--bx-ash);
+      margin-top: 0.1rem;
+    }
+
+    table.surv-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 640px;
+      font-size: 0.82rem;
+    }
+
+    table.surv-table thead th {
+      text-align: left;
+      padding: 0.62rem 0.7rem;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--bx-ash);
+      background: rgba(16, 17, 26, 0.98);
+      border-bottom: 1px solid var(--bx-line-strong);
+      white-space: nowrap;
+    }
+
+    table.surv-table thead th.is-num { text-align: right; }
+    table.surv-table thead th.is-center { text-align: center; }
+
+    table.surv-table tbody td {
+      padding: 0.58rem 0.7rem;
+      border-bottom: 1px solid rgba(243, 236, 221, 0.055);
+      vertical-align: middle;
+    }
+
+    table.surv-table tbody tr:last-child td { border-bottom: none; }
+
+    .hp-bar-track {
+      width: 100%;
+      min-width: 90px;
+      height: 7px;
+      border-radius: 999px;
+      background: #06070c;
+      border: 1px solid var(--bx-line);
+      overflow: hidden;
+      margin-top: 0.25rem;
+    }
+
+    .hp-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.18s ease, background-color 0.18s ease;
+    }
+
+    .formula-callout {
+      margin-top: 0.95rem;
+      padding: 0.78rem 0.95rem;
+      border-radius: 0.75rem;
+      border: 1px solid var(--bx-gold-line);
+      background: rgba(214, 173, 96, 0.06);
+      font-size: 0.82rem;
+      line-height: 1.55;
+      color: var(--bx-dim);
+    }
+
+    .formula-callout code {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--bx-gold-bright);
+      background: rgba(8, 8, 14, 0.7);
+      padding: 0.1rem 0.34rem;
+      border-radius: 0.3rem;
+    }
+
+    /* Cross-Links & FAQ */
+    .cross-section, .faq-section { margin-top: 2rem; }
+    .cross-head { margin-bottom: 0.9rem; }
+    .cross-head h2 {
+      font-family: var(--font-display);
+      font-size: 1.24rem;
+      color: var(--bx-gold-bright);
+      margin: 0;
+    }
+    .cross-head p {
+      margin: 0.22rem 0 0;
+      font-size: 0.86rem;
+      color: var(--bx-ash);
+    }
+
+    .cross-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.85rem;
+    }
+
+    @media (max-width: 960px) { .cross-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 580px) { .cross-grid { grid-template-columns: 1fr; } }
+
+    .cross-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.45rem;
+      padding: 1rem 1.1rem;
+      border-radius: 0.88rem;
+      border: 1px solid var(--bx-line-strong);
+      background: linear-gradient(180deg, rgba(16, 17, 26, 0.95), rgba(10, 11, 17, 0.98));
+      text-decoration: none;
+      transition: border-color 0.16s, transform 0.14s, background 0.16s;
+    }
+
+    .cross-card:hover {
+      border-color: var(--bx-gold-line-strong);
+      background: rgba(21, 23, 36, 0.98);
+      transform: translateY(-2px);
+    }
+
+    .cross-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--bx-teal-soft);
+    }
+
+    .cross-card strong {
+      font-family: var(--font-display);
+      font-size: 0.98rem;
+      color: var(--bx-text);
+    }
+
+    .cross-card span {
+      font-size: 0.82rem;
+      color: var(--bx-ash);
+      line-height: 1.45;
+    }
+
+    .faq-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.85rem;
+    }
+
+    @media (max-width: 820px) { .faq-grid { grid-template-columns: 1fr; } }
+
+    .faq-card {
+      padding: 1rem 1.12rem;
+      border-radius: 0.88rem;
+      border: 1px solid var(--bx-line-strong);
+      background: rgba(12, 13, 21, 0.92);
+    }
+
+    .faq-card h3 {
+      font-family: var(--font-display);
+      font-size: 0.96rem;
+      color: var(--bx-gold-bright);
+      margin: 0 0 0.45rem;
+      line-height: 1.38;
+    }
+
+    .faq-card p {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--bx-dim);
+      line-height: 1.58;
+    }
+
+    .faq-card a {
+      color: var(--bx-teal-soft);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .provenance-note {
+      margin-top: 0.85rem;
+      padding: 0.68rem 0.9rem;
+      border-radius: 0.68rem;
+      border: 1px solid var(--bx-line);
+      background: rgba(6, 7, 12, 0.6);
+      font-size: 0.78rem;
+      line-height: 1.52;
+      color: var(--bx-ash);
+    }
+
+    .provenance-note strong { color: var(--bx-dim); }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#main">Skip to Pinnacle Boss EV matrix</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/bosses/" role="menuitem" class="active" aria-current="page">
+              <strong>Pinnacle Boss EV Matrix</strong>
+              <span>Live Run vs Sell EV &amp; slam survival checker</span>
+            </a>
+            <a href="/prices/" role="menuitem">
+              <strong>Live Market Prices</strong>
+              <span>15m cached 1.0.1 ex per div &amp; 93 items</span>
+            </a>
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/regex/" role="menuitem">
+              <strong>PoE 2 Regex Studio</strong>
+              <span>poe2.re parity+ Waystone/Vendor/Tablet/Relic</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Paste Ctrl+C items for dilution &amp; EV checks</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit Knapsack &amp; Runes</strong>
+              <span>0/1 Spirit solver &amp; resist/attribute gap fixer</span>
+            </a>
+            <a href="/anoint/" role="menuitem">
+              <strong>Anoint Recipe Finder</strong>
+              <span>959 Liquid Emotion recipes &amp; live cost ranker</span>
+            </a>
+            <a href="/spectres/" role="menuitem">
+              <strong>Bind Spectre Database</strong>
+              <span>642 Spectres &amp; Spirit pool count calculator</span>
+            </a>
+            <a href="/armour/" role="menuitem">
+              <strong>Armour DR Calculator</strong>
+              <span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>1.0 Loot Filter Healer</strong>
+              <span>Fix legacy EA/PoE 1 filter breaks in-browser</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>113/113 Universal · 65/65 Player · 20/20 H2H</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">
+            Discord
+          </a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </div>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">
+          Discord
+        </a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">
+          Menu
+        </button>
+      </div>
+    </div>
+  </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => {
+          nav.classList.remove('open');
+          toggle.setAttribute('aria-expanded', 'false');
+        };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) {
+            closeNav();
+          }
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) {
+            closeNav();
+            toggle.focus();
+          }
+        });
+      }
+    })();
+  </script>
+
+  <main id="main" class="boss-page">
+    <div class="wrap">
+      <div class="boss-head">
+        <div class="boss-head-copy">
+          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · Patch 1.0.1 · Conquerors of Wraeclast</p>
+          <h1>PoE 2 Pinnacle Boss <span class="accent-gold">Run vs Sell</span> EV &amp; Survival Matrix</h1>
+          <p class="boss-sub">Compare live entry key costs against expected drop return for Arbiter of Ash, Olroth (The Aberration), King in the Mists, Xesht, Vessel of Kulemak, Zarokh, Trialmaster, and Simulacrum — then test whether your build survives each boss slam using PoE 2's exact <code>Armour / (Armour + 10 · Hit)</code> and 2× Chaos-to-ES rules.</p>
+        </div>
+      </div>
+
+      <!-- Live Freshness Bar -->
+      <div class="freshness-bar" role="status" aria-live="polite">
+        <div class="freshness-left">
+          <span class="status-pill is-offline" id="freshness-badge" data-live-badge data-live-state="offline">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="freshness-label">Offline snapshot</span>
+          </span>
+          <span class="meta-kv">League: <strong id="meta-league">Conquerors of Wraeclast</strong></span>
+          <span class="meta-kv">Patch: <strong id="meta-patch">1.0.1</strong></span>
+          <span class="meta-kv">FX: <strong id="meta-fx">356.5 ex per div</strong></span>
+          <span class="meta-kv">Updated: <strong id="meta-timestamp">2026-12-31 18:28 UTC</strong></span>
+        </div>
+        <div class="freshness-actions">
+          <a class="btn-ghost" href="https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast" target="_blank" rel="noopener noreferrer">Trade2 Exchange ↗</a>
+          <button type="button" class="btn-ghost" id="btn-refresh-prices">↻ Refresh Live</button>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <section class="kpi-grid" aria-label="Pinnacle boss summary metrics">
+        <div class="kpi-card is-emerald">
+          <div class="kpi-label"><span>Top Net EV / Run</span><span>Run</span></div>
+          <div class="kpi-value" id="kpi-best-ev">—</div>
+          <div class="kpi-note" id="kpi-best-ev-note">Calculating live EV...</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Best Profit / Hour</span><span>Pace</span></div>
+          <div class="kpi-value" id="kpi-best-hr">—</div>
+          <div class="kpi-note" id="kpi-best-hr-note">Based on your Runs/hr pace</div>
+        </div>
+        <div class="kpi-card is-teal">
+          <div class="kpi-label"><span>Live Exchange Rate</span><span>FX</span></div>
+          <div class="kpi-value"><span id="kpi-ex-per-div">356.5</span><span class="kpi-unit">ex per div</span></div>
+          <div class="kpi-note" id="kpi-chaos-note">18.3 chaos per div · 19.4 ex per chaos</div>
+        </div>
+        <div class="kpi-card is-crimson">
+          <div class="kpi-label"><span>Slam Survival Score</span><span>Max-Hit</span></div>
+          <div class="kpi-value" id="kpi-survival">—</div>
+          <div class="kpi-note" id="kpi-survival-note">Unblocked slam test at T0</div>
+        </div>
+      </section>
+
+      <!-- Section 1: Run vs Sell EV Matrix -->
+      <section class="panel panel-gold" aria-label="Pinnacle Boss Run vs Sell EV Matrix">
+        <div class="panel-top">
+          <div>
+            <h2 class="section-title">1. Pinnacle Boss &ldquo;Run vs Sell&rdquo; Live EV Table</h2>
+            <p class="section-desc">Click any row&rsquo;s <strong>Drops / Edit</strong> button to inspect drop weights and override entry key or unique prices. Verdicts: <strong>RUN</strong> (&ge; +15% ROI), <strong>VARIANCE</strong> (&minus;15% to +15%), <strong>SELL</strong> (&lt; &minus;15%).</p>
+          </div>
+          <div class="action-cluster">
+            <button type="button" class="btn-ghost is-gold" id="btn-copy-link">Copy Share Link</button>
+            <button type="button" class="btn-ghost is-teal" id="btn-copy-markdown">Copy for Reddit / Discord</button>
+            <button type="button" class="btn-ghost" id="btn-reset-overrides">Reset Overrides</button>
+          </div>
+        </div>
+
+        <div class="controls-grid">
+          <div class="ctrl-box">
+            <div class="ctrl-label-row">
+              <label for="tier-slider">Difficulty Tier</label>
+              <strong id="tier-readout">T0 · Base (1.0× HP · 1.0× Slam)</strong>
+            </div>
+            <input type="range" id="tier-slider" min="0" max="4" step="1" value="0">
+            <div class="tier-ticks">
+              <span>T0 Base</span>
+              <span>T1</span>
+              <span>T2</span>
+              <span>T3</span>
+              <span>T4 Max</span>
+            </div>
+          </div>
+
+          <div class="ctrl-box">
+            <div class="ctrl-label-row">
+              <label for="pace-slider">Default Runs / Hour Multiplier</label>
+              <strong id="pace-readout">1.0× preset pace</strong>
+            </div>
+            <input type="range" id="pace-slider" min="0.5" max="2.5" step="0.1" value="1">
+            <div class="tier-ticks">
+              <span>0.5× slow</span>
+              <span>1.0× avg</span>
+              <span>1.5× fast</span>
+              <span>2.0× blaster</span>
+              <span>2.5×</span>
+            </div>
+          </div>
+
+          <div class="ctrl-box">
+            <div class="ctrl-label-row">
+              <label for="exDivRate">FX Rate (ex per div)</label>
+              <strong id="fx-mode-label">Live</strong>
+            </div>
+            <div class="fx-inline-row">
+              <input type="number" class="num-input" id="exDivRate" min="1" step="0.5" value="356.5" aria-label="Exalted orbs per divine orb override">
+              <button type="button" class="btn-ghost" id="btn-reset-fx" title="Reset to live ex per div">Live</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="filter-row">
+          <div class="pill-group" id="verdict-filters" role="tablist" aria-label="Filter bosses by verdict">
+            <button type="button" class="filter-pill is-active" data-filter="all">All (8)</button>
+            <button type="button" class="filter-pill" data-filter="RUN">RUN</button>
+            <button type="button" class="filter-pill" data-filter="VARIANCE">VARIANCE</button>
+            <button type="button" class="filter-pill" data-filter="SELL">SELL</button>
+            <button type="button" class="filter-pill" data-filter="live-key">Live Key Prices</button>
+          </div>
+          <label class="meta-kv" for="sort-select">
+            Sort:
+            <select id="sort-select" class="sort-select">
+              <option value="profit-hr-desc">Profit / hr (High → Low)</option>
+              <option value="ev-desc">Net EV / run (High → Low)</option>
+              <option value="roi-desc">ROI % (High → Low)</option>
+              <option value="entry-asc">Entry Cost (Low → High)</option>
+              <option value="name-asc">Boss Name (A → Z)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="table-wrap">
+          <table class="boss-table" id="boss-ev-table">
+            <thead>
+              <tr>
+                <th>Boss &amp; Arena</th>
+                <th>Entry Key &amp; Live Cost</th>
+                <th class="is-num">Gross Return</th>
+                <th class="is-num">Net EV / Run</th>
+                <th class="is-center">Verdict</th>
+                <th class="is-num">Runs/hr &amp; Profit</th>
+                <th class="is-num">Drops</th>
+              </tr>
+            </thead>
+            <tbody id="boss-ev-tbody"></tbody>
+          </table>
+        </div>
+
+        <!-- Live Reference Keys Ticker -->
+        <div class="key-ticker" aria-label="Live hydrated boss key prices">
+          <div class="ticker-card">
+            <span class="ticker-name">An Audience with the King</span>
+            <span class="ticker-val" id="tick-audience-div">0.46 div</span>
+            <span class="ticker-sub" id="tick-audience-ex">164 ex</span>
+          </div>
+          <div class="ticker-card">
+            <span class="ticker-name">Simulacrum</span>
+            <span class="ticker-val" id="tick-sim-div">12.35 div</span>
+            <span class="ticker-sub" id="tick-sim-ex">4,402 ex</span>
+          </div>
+          <div class="ticker-card">
+            <span class="ticker-name">Kulemak&rsquo;s Invitation</span>
+            <span class="ticker-val" id="tick-kulemak-div">3.79 div</span>
+            <span class="ticker-sub" id="tick-kulemak-ex">1,352 ex</span>
+          </div>
+          <div class="ticker-card">
+            <span class="ticker-name">Crisis Fragment Set (3x)</span>
+            <span class="ticker-val" id="tick-crisis-div">11.47 div</span>
+            <span class="ticker-sub" id="tick-crisis-ex">4,089 ex</span>
+          </div>
+          <div class="ticker-card">
+            <span class="ticker-name">Origin Core (Arbiter of Div.)</span>
+            <span class="ticker-val" id="tick-origin-div">4.46 div</span>
+            <span class="ticker-sub" id="tick-origin-ex">1,591 ex</span>
+          </div>
+        </div>
+
+        <div class="provenance-note">
+          <strong>Provenance &amp; Honesty Note:</strong> Live entry key costs hydrate directly from poe2scout (<code>/data/live-prices.json</code>, Conquerors of Wraeclast <code>1.0.1</code>). <strong>Vessel of Kulemak (Empowered)</strong> uses a <strong>100-run community sample</strong> (Farm of Exile); its guaranteed <em>Grip of Kulemak</em> ring is excluded because value depends on desecrated mod rolls, and its <code>div</code>/<code>chaos</code> drop quotes dynamically scale with live rates. All other drop weights and default prices are <strong>provisional / community estimates</strong> — override any price inline to reflect your league&rsquo;s current high-roll unique market (e.g. <em>Prism of Belief</em>, <em>Sacred Flame</em>, <em>Morior Invictus</em>). Boss base HP and resistances follow PoE2DB + <code>entities-1.0.json.gz</code> (29× unique scaling). Note: defeating the <strong>Arbiter of Divinity</strong> (Origin Core, lv 79, 7.85M base HP) with a repeat core does not auto-complete the Precursor Fortress in 1.0+.
+        </div>
+      </section>
+
+      <!-- Section 2: Survival Readiness (Max-Hit) Checker -->
+      <section class="panel" id="survival" aria-label="Pinnacle Boss Survival Readiness Max-Hit Checker">
+        <div class="panel-top">
+          <div>
+            <h2 class="section-title">2. Survival Readiness (Max-Hit) Checker</h2>
+            <p class="section-desc">Enter your defenses to check every boss&rsquo;s signature slam at the selected Difficulty Tier (<strong id="surv-tier-label">T0 Base</strong>). Uses PoE 2&rsquo;s <code>Armour / (Armour + 10 · Hit)</code> formula (90% cap) and <strong>2× Chaos damage to Energy Shield</strong> rule.</p>
+          </div>
+        </div>
+
+        <div class="defense-layout">
+          <div class="defense-card">
+            <div class="defense-inputs">
+              <div class="def-field">
+                <label for="def-life"><span>Life Pool</span><span class="dot dot-life" aria-hidden="true"></span></label>
+                <input type="number" class="num-input" id="def-life" min="1" max="50000" step="50" value="2200">
+              </div>
+              <div class="def-field">
+                <label for="def-es"><span>Energy Shield</span><span class="dot dot-es" aria-hidden="true"></span></label>
+                <input type="number" class="num-input" id="def-es" min="0" max="50000" step="50" value="1200">
+              </div>
+              <div class="def-field">
+                <label for="def-armour"><span>Armour</span><span class="dot dot-arm" aria-hidden="true"></span></label>
+                <input type="number" class="num-input" id="def-armour" min="0" max="500000" step="500" value="12000">
+              </div>
+              <div class="def-field">
+                <label for="def-block"><span>Block %</span><span class="dot dot-block" aria-hidden="true"></span></label>
+                <input type="number" class="num-input" id="def-block" min="0" max="75" step="1" value="30">
+              </div>
+              <div class="def-field">
+                <label for="def-fire"><span>Fire Res %</span><span class="dot dot-fire" aria-hidden="true"></span></label>
+                <input type="number" class="num-input" id="def-fire" min="-100" max="90" step="1" value="75">
+              </div>
+              <div class="def-field">
+                <label for="def-cold"><span>Cold Res %</span><span class="dot dot-cold" aria-hidden="true"></span></label>
+                <input type="number" class="num-input" id="def-cold" min="-100" max="90" step="1" value="75">
+              </div>
+              <div class="def-field">
+                <label for="def-light"><span>Lightning Res %</span><span class="dot dot-light" aria-hidden="true"></span></label>
+                <input type="number" class="num-input" id="def-light" min="-100" max="90" step="1" value="75">
+              </div>
+              <div class="def-field">
+                <label for="def-chaos"><span>Chaos Res %</span><span class="dot dot-chaos" aria-hidden="true"></span></label>
+                <input type="number" class="num-input" id="def-chaos" min="-100" max="90" step="1" value="25">
+              </div>
+            </div>
+
+            <button type="button" class="adv-toggle" id="btn-adv-def" aria-expanded="false" aria-controls="adv-drawer">
+              + Advanced: Flat PDR % &amp; Armour-to-Ele %
+            </button>
+            <div class="adv-drawer" id="adv-drawer">
+              <div class="def-field">
+                <label for="def-flat-pdr">Flat PDR %</label>
+                <input type="number" class="num-input" id="def-flat-pdr" min="0" max="90" step="1" value="0">
+              </div>
+              <div class="def-field">
+                <label for="def-arm-ele">Armour→Ele %</label>
+                <input type="number" class="num-input" id="def-arm-ele" min="0" max="200" step="5" value="0">
+              </div>
+            </div>
+
+            <div class="preset-chips" aria-label="Build defense presets">
+              <button type="button" class="filter-pill" data-preset="deadeye">Glass Deadeye</button>
+              <button type="button" class="filter-pill" data-preset="hybrid">Hybrid ES/Ev</button>
+              <button type="button" class="filter-pill" data-preset="warrior">Armour Warrior</button>
+              <button type="button" class="filter-pill" data-preset="ci">High ES Caster</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="maxhit-grid" aria-label="Calculated max-hit taken per damage type">
+              <div class="mh-box">
+                <div class="mh-label">Physical Max-Hit</div>
+                <div class="mh-val mh-phys" id="mh-phys">—</div>
+                <div class="mh-sub" id="mh-phys-sub">A / (A + 10·H)</div>
+              </div>
+              <div class="mh-box">
+                <div class="mh-label">Fire Max-Hit</div>
+                <div class="mh-val mh-fire" id="mh-fire">—</div>
+                <div class="mh-sub" id="mh-fire-sub">75% Res</div>
+              </div>
+              <div class="mh-box">
+                <div class="mh-label">Cold Max-Hit</div>
+                <div class="mh-val mh-cold" id="mh-cold">—</div>
+                <div class="mh-sub" id="mh-cold-sub">75% Res</div>
+              </div>
+              <div class="mh-box">
+                <div class="mh-label">Lightning Max-Hit</div>
+                <div class="mh-val mh-light" id="mh-light">—</div>
+                <div class="mh-sub" id="mh-light-sub">75% Res</div>
+              </div>
+              <div class="mh-box">
+                <div class="mh-label">Chaos Max-Hit</div>
+                <div class="mh-val mh-chaos" id="mh-chaos">—</div>
+                <div class="mh-sub" id="mh-chaos-sub">2× ES rule</div>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="surv-table" id="surv-table">
+                <thead>
+                  <tr>
+                    <th>Boss &amp; Signature Slam</th>
+                    <th class="is-num">Raw Slam</th>
+                    <th class="is-num">Taken</th>
+                    <th>Pool Left</th>
+                    <th class="is-center">Unblocked Verdict</th>
+                    <th class="is-num">Block Avg</th>
+                  </tr>
+                </thead>
+                <tbody id="surv-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="formula-callout">
+          <strong>Exact PoE 2 Formulas Used:</strong>
+          Physical DR = <code>min(0.90, Armour / (Armour + 10 × HitDamage) + FlatPDR)</code> (PoE 2 is 2× harsher against big slams than PoE 1&rsquo;s <code>5 × Hit</code>).
+          Chaos-to-ES = <code>2×</code> damage removed from Energy Shield before remaining Chaos overflows onto Life at <code>1×</code>.
+          <strong>Block % trap:</strong> Block lowers average damage taken across repeated hits, but an unblocked slam still deals full damage — always judge one-shot safety by the <strong>Unblocked Verdict</strong> column. Slam damage numbers are <em>community estimates</em> scaled by Difficulty Tier.
+        </div>
+      </section>
+
+      <!-- Cross-Links -->
+      <section class="cross-section" aria-label="Related exile-mcp tools">
+        <div class="cross-head">
+          <h2>Pair With Live Economy &amp; Defense Tools</h2>
+          <p>Verify key prices, test full Armour DR curves, and optimize boss-killing builds.</p>
+        </div>
+        <div class="cross-grid">
+          <a class="cross-card" href="/prices/">
+            <span class="cross-kicker">Live Economy</span>
+            <strong>Live Currency Prices</strong>
+            <span>Check 93 tracked PoE 2 1.0.1 items, ex per div conversion, and Trade2 Exchange links.</span>
+          </a>
+          <a class="cross-card" href="/armour/">
+            <span class="cross-kicker">Defense Math</span>
+            <strong>Armour DR Calculator</strong>
+            <span>Plot the full A / (A + 10·Hit) curve, 90% PDR cap, and Armour-to-Elemental breakpoints.</span>
+          </a>
+          <a class="cross-card" href="/farming/">
+            <span class="cross-kicker">Atlas 1.0.1</span>
+            <strong>Farming Strategy Guides</strong>
+            <span>Compare Ritual, City Expedition, Sekhemas, Trial of Chaos, and Conquerors castle loops.</span>
+          </a>
+          <a class="cross-card" href="/spirit/">
+            <span class="cross-kicker">Build Fixer</span>
+            <strong>Spirit Knapsack &amp; Runes</strong>
+            <span>Solve Spirit breakpoints and cap Chaos or Elemental resistances with Rune sockets.</span>
+          </a>
+          <a class="cross-card" href="/craft/">
+            <span class="cross-kicker">Crafting EV</span>
+            <strong>Mid-Craft Coach &amp; ilvl</strong>
+            <span>Paste Ctrl+C gear to inspect mod dilution, hit odds, and salvage vs. craft ROI.</span>
+          </a>
+          <a class="cross-card" href="/regex/">
+            <span class="cross-kicker">Fast Mapping</span>
+            <strong>PoE 2 Regex Studio</strong>
+            <span>Build zero-false-positive Waystone, Tablet, Relic, and Vendor regex strings.</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section class="faq-section" aria-label="Frequently asked questions">
+        <div class="cross-head">
+          <h2>Frequently Asked Questions</h2>
+        </div>
+        <div class="faq-grid">
+          <div class="faq-card">
+            <h3>Should you run or sell Pinnacle Boss keys in PoE 2 (1.0.1)?</h3>
+            <p>Check the <strong>Verdict</strong> badge after live hydration. <strong>RUN</strong> flags net EV &ge; +15% ROI, <strong>VARIANCE</strong> marks thin/roll-dependent spreads (&minus;15% to +15%), and <strong>SELL</strong> flags negative EV where liquidating fragments on the Currency Exchange beats running the fight.</p>
+          </div>
+          <div class="faq-card">
+            <h3>How are live Pinnacle Boss key prices updated?</h3>
+            <p>This tool loads <code>/js/live-prices.js</code> and hydrates from the 15-minute edge cache at <code>/data/live-prices.json</code> (backed by poe2scout). Hit <strong>Refresh Live</strong> anytime, or click any boss row to manually override key or drop prices.</p>
+          </div>
+          <div class="faq-card">
+            <h3>Which PoE 2 formulas power the Survival Readiness Checker?</h3>
+            <p>Physical DR uses <code>Armour / (Armour + 10 × HitDamage)</code> capped at 90% total PDR. Chaos hits apply the <strong>2× Chaos-to-ES rule</strong> (removing double ES before overflowing onto Life at 1×). Block % is tracked separately so it never masks one-shot risk.</p>
+          </div>
+          <div class="faq-card">
+            <h3>Where do the boss HP, drop weights, and slam numbers come from?</h3>
+            <p>Area levels, base HP (29× unique scaling), and resistances come from PoE2DB and <code>entities-1.0.json.gz</code>. Vessel of Kulemak uses a 100-run Farm of Exile sample; other drop tables and slam damage profiles are clearly labeled provisional estimates you can edit inline.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer" data-pagefind-ignore>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/bosses/">Boss EV</a>
+        <a href="/prices/">Prices</a>
+        <a href="/war/">War Map</a>
+        <a href="/regex/">Regex Studio</a>
+        <a href="/craft/">Mid-Craft Coach</a>
+        <a href="/spirit/">Spirit Solver</a>
+        <a href="/armour/">Armour DR</a>
+        <a href="/anoint/">Anoint Finder</a>
+        <a href="/check/">Item Checker</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/js/live-prices.js" defer></script>
+  <script>
+    (() => {
+      'use strict';
+
+      const ENDPOINT = '/data/live-prices.json';
+      const LIVE_CACHE_KEY = 'exile_live_prices_v1';
+      const SHARE_URL = 'https://exilemcp.com/bosses/';
+
+      // Offline fallback snapshot (2026-12-31, Conquerors of Wraeclast 1.0.1).
+      // Replaced immediately when /js/live-prices.js hydrates /data/live-prices.json.
+      const FALLBACK_PRICES = {
+        generatedAt: '2026-12-31T18:28:33.521Z',
+        league: 'Conquerors of Wraeclast',
+        patch: '1.0.1',
+        source: 'snapshot',
+        exPerDiv: 356.5,
+        prices: {
+          'Divine Orb': { ex: 356.5, div: 1 },
+          'Chaos Orb': { ex: 19.44, div: 0.055 },
+          'An Audience with the King': { ex: 163.7, div: 0.459 },
+          "Kulemak's Invitation": { ex: 1351.5, div: 3.79 },
+          'Simulacrum': { ex: 4401.5, div: 12.35 },
+          'Breachstone': { ex: 345.3, div: 0.969 },
+          'Breachlord Sac': { ex: 2607.6, div: 7.31 },
+          'Origin Core': { ex: 1590.8, div: 4.46 },
+          'Ancient Crisis Fragment': { ex: 1544.4, div: 4.33 },
+          'Faded Crisis Fragment': { ex: 1317.6, div: 3.7 },
+          'Weathered Crisis Fragment': { ex: 1227, div: 3.44 },
+          'Cowardly Fate': { ex: 74.46, div: 0.209 },
+          'Deadly Fate': { ex: 103, div: 0.289 },
+          'Victorious Fate': { ex: 90.35, div: 0.253 }
+        }
+      };
+
+      // Difficulty Tier scaling (community estimate model; T0 = verified baseline HP).
+      const TIERS = [
+        { tier: 0, label: 'T0 · Base', hpMult: 1.0, slamMult: 1.0, dropMult: 1.0 },
+        { tier: 1, label: 'T1 · +1', hpMult: 1.25, slamMult: 1.12, dropMult: 1.08 },
+        { tier: 2, label: 'T2 · +2', hpMult: 1.55, slamMult: 1.25, dropMult: 1.16 },
+        { tier: 3, label: 'T3 · +3', hpMult: 1.9, slamMult: 1.4, dropMult: 1.25 },
+        { tier: 4, label: 'T4 · Max', hpMult: 2.35, slamMult: 1.55, dropMult: 1.35 }
+      ];
+
+      // Canonical PoE 2 1.0.1 Pinnacle Boss definitions grounded in:
+      // - src/boss/profiles.ts (area level, base HP w/ 29x unique scaling, resistances, damage types)
+      // - src/economy/strategies.ts (drop tables, 100-run Farm of Exile Kulemak sample)
+      // - src/data/bosses-1.0.ts & data/farming-1.0.json (keys, patch notes, chase drops)
+      const BOSSES = [
+        {
+          id: 'king_in_the_mists',
+          name: 'The King in the Mists',
+          arena: 'Crux of Nothingness · Ritual',
+          level: 79,
+          baseHp: 5600000,
+          hpTag: 'est',
+          res: { fire: 0, cold: 0, lightning: 0, chaos: 0 },
+          entryItem: 'An Audience with the King',
+          entryMode: 'live',
+          liveKeyItems: ['An Audience with the King'],
+          fallbackEntryEx: 163.7,
+          defaultRunsPerHr: 12,
+          provenance: 'provisional',
+          provenanceLabel: 'Provisional Est.',
+          sourceUrl: null,
+          slam: {
+            name: 'Ritual Chaos Nova',
+            parts: { physical: 2000, chaos: 4200 }
+          },
+          drops: [
+            { item: 'Ingenuity', rate: 0.16, priceType: 'ex', basePrice: 3200 },
+            { item: 'From Nothing', rate: 0.14, priceType: 'ex', basePrice: 900 }
+          ],
+          notes: [
+            'Entry key hydrates live from An Audience with the King.',
+            'Patch 1.0.0+: First defeat grants 3 Ritual Atlas Passive Points (down from 6).',
+            'Ritual endgame also unlocks The Bodach (Caer Tarth, lv 79, 13.12M base HP).'
+          ]
+        },
+        {
+          id: 'kulemak',
+          name: 'Vessel of Kulemak (Empowered)',
+          arena: 'Well of Souls · Abyss',
+          level: 79,
+          baseHp: 2061225,
+          hpTag: 'confirmed',
+          res: { fire: 0, cold: 0, lightning: 0, chaos: 0 },
+          entryItem: "Kulemak's Invitation",
+          entryMode: 'live',
+          liveKeyItems: ["Kulemak's Invitation"],
+          fallbackEntryEx: 1351.5,
+          defaultRunsPerHr: 10,
+          provenance: 'sample',
+          provenanceLabel: '100-Run Sample',
+          sourceUrl: 'https://farmofexile.com/poe2/article/vessel-of-kulemak-empowered',
+          slam: {
+            name: 'Abyssal Soul Cleave',
+            parts: { physical: 4200, fire: 2200, lightning: 2200 }
+          },
+          drops: [
+            { item: 'Ancient Jawbone', rate: 0.36, priceType: 'div', basePrice: 6.1 },
+            { item: 'Ancient Rib', rate: 0.35, priceType: 'div', basePrice: 2.2 },
+            { item: 'Ancient Collarbone', rate: 0.29, priceType: 'div', basePrice: 2.7 },
+            { item: 'Divine Orb', rate: 0.16, priceType: 'div', basePrice: 1.0 },
+            { item: 'Undying Hate', rate: 0.03, priceType: 'div', basePrice: 1.1 },
+            { item: "Tecrod's Revenge", rate: 0.07, priceType: 'chaos', basePrice: 3.07 },
+            { item: 'Darkness Enthroned', rate: 0.59, priceType: 'chaos', basePrice: 0.3 },
+            { item: 'The Unborn Lich', rate: 0.38, priceType: 'chaos', basePrice: 0.1 }
+          ],
+          notes: [
+            'Drop rates from 100 recorded empowered runs (Farm of Exile). Div & chaos drop quotes scale live with your FX rate.',
+            'Guaranteed Grip of Kulemak ring is excluded from EV because value depends on desecrated mod rolls.',
+            'Base lv 79 HP (2.06M incl. 10% ES) from PoE2DB before empowerment scaling.'
+          ]
+        },
+        {
+          id: 'trialmaster',
+          name: 'The Trialmaster',
+          arena: 'Trial of Chaos · Ultimatum',
+          level: 79,
+          baseHp: 4900000,
+          hpTag: 'est',
+          res: { fire: 20, cold: 20, lightning: 20, chaos: 20 },
+          entryItem: '3x Fate Fragments',
+          entryMode: 'live',
+          liveKeyItems: ['Cowardly Fate', 'Deadly Fate', 'Victorious Fate'],
+          fallbackEntryEx: 267.81,
+          defaultRunsPerHr: 16,
+          provenance: 'provisional',
+          provenanceLabel: 'Provisional Est.',
+          sourceUrl: null,
+          slam: {
+            name: 'Blood Altar Heavy Slam',
+            parts: { physical: 4800, fire: 2400 }
+          },
+          drops: [
+            { item: 'The Adorned', rate: 0.06, priceType: 'ex', basePrice: 2200 },
+            { item: "Mahuxotl's Machination", rate: 0.14, priceType: 'ex', basePrice: 450 },
+            { item: 'Glimpse of Chaos', rate: 0.25, priceType: 'ex', basePrice: 110 }
+          ],
+          notes: [
+            'Entry key sums live Cowardly Fate + Deadly Fate + Victorious Fate prices.',
+            'Does not include bonus Soul Core revenue from clearing the preceding Trial of Chaos floors.',
+            'Watch Ultimatum modifiers (avoid Escalating Damage Taken for consistent clears).'
+          ]
+        },
+        {
+          id: 'xesht',
+          name: 'Xesht, We That Are One',
+          arena: 'Twisted Domain · Breach',
+          level: 79,
+          baseHp: 10378195,
+          hpTag: 'confirmed',
+          res: { fire: 30, cold: 30, lightning: 30, chaos: 0 },
+          entryItem: 'Breachstone',
+          entryMode: 'live',
+          liveKeyItems: ['Breachstone'],
+          altEntryItem: 'Breachlord Sac',
+          altLiveKeyItems: ['Breachlord Sac'],
+          fallbackEntryEx: 345.3,
+          defaultRunsPerHr: 11,
+          provenance: 'provisional',
+          provenanceLabel: 'Provisional Est.',
+          sourceUrl: 'https://poe2db.tw/us/Xesht%2C_We_That_Are_One',
+          slam: {
+            name: 'Breach Hand Slam',
+            parts: { physical: 3800, cold: 2600, lightning: 2600 }
+          },
+          drops: [
+            { item: 'Hand of Wisdom and Action', rate: 0.08, priceType: 'ex', basePrice: 1100 },
+            { item: 'Controlled Metamorphosis', rate: 0.05, priceType: 'ex', basePrice: 650 },
+            { item: 'Choir of the Storm', rate: 0.18, priceType: 'ex', basePrice: 160 },
+            { item: 'Beyond Reach', rate: 0.22, priceType: 'ex', basePrice: 70 }
+          ],
+          notes: [
+            'Toggle between Breachstone and 1.0.1 Breachlord Sac (Twisted Domain key from Tul/Esh) inside this drawer.',
+            'Verified lv 79 base HP: 24,852 × 14.4 × 29 = 10,378,195 (PoE2DB).',
+            'First defeat grants 3 Breach Atlas Passive Points in 1.0.0+ (down from 6).'
+          ]
+        },
+        {
+          id: 'zarokh',
+          name: 'Zarokh, the Temporal',
+          arena: 'Trial of the Sekhemas · Sanctum',
+          level: 80,
+          baseHp: 6200000,
+          hpTag: 'est',
+          res: { fire: 20, cold: 20, lightning: 20, chaos: 0 },
+          entryItem: 'Djinn Barya / Desp. Alliance',
+          entryMode: 'manual',
+          liveKeyItems: [],
+          fallbackEntryEx: 356,
+          defaultRunsPerHr: 5,
+          provenance: 'provisional',
+          provenanceLabel: 'Provisional Est.',
+          sourceUrl: null,
+          slam: {
+            name: 'Clockwork Time Slam',
+            parts: { physical: 3600, lightning: 3200, cold: 1800 }
+          },
+          drops: [
+            { item: 'The Last Flame (Relic)', rate: 0.04, priceType: 'ex', basePrice: 14500 },
+            { item: 'Against the Darkness', rate: 0.25, priceType: 'ex', basePrice: 1200 },
+            { item: 'Time-Lost Jewels & Spectrums', rate: 1.0, priceType: 'ex', basePrice: 420 }
+          ],
+          notes: [
+            'Zero Core Atlas points needed (farmable day 1–3). Entry key cost is manual (not on Currency Exchange).',
+            'Against the Darkness drops with The Desperate Alliance relic; 1.0 decreased unique radius jewels by 30%.',
+            '3-floor Test of Time Barya exits can outperform full Zarokh kills when clear speed lags.'
+          ]
+        },
+        {
+          id: 'olroth',
+          name: 'Olroth / The Aberration',
+          arena: 'Obscure Island & Ruins · Expedition',
+          level: 79,
+          baseHp: 7135015,
+          hpTag: 'confirmed',
+          res: { fire: 30, cold: 0, lightning: 0, chaos: 0 },
+          entryItem: 'The Triskelion Reforged',
+          entryMode: 'manual',
+          liveKeyItems: [],
+          fallbackEntryEx: 1070,
+          defaultRunsPerHr: 7,
+          provenance: 'provisional',
+          provenanceLabel: 'Provisional Est.',
+          sourceUrl: 'https://poe2db.tw/us/The_Aberration',
+          slam: {
+            name: 'Runic Cold Beam & Slam',
+            parts: { physical: 4400, cold: 4400 }
+          },
+          drops: [
+            { item: "Olroth's Resolve", rate: 0.14, priceType: 'ex', basePrice: 2800 },
+            { item: 'Shattered Triskelion / Runic Jackpot', rate: 0.22, priceType: 'ex', basePrice: 1600 },
+            { item: 'Expedition Currency & Bases', rate: 1.0, priceType: 'ex', basePrice: 380 }
+          ],
+          notes: [
+            "Olroth's Saga guarantees Olroth (Obscure Island) and Olroth's Shattered Triskelion, Runeforged into The Triskelion Reforged for The Aberration (lv 79).",
+            'Verified The Aberration base HP: 24,852 × 9.9 × 29 = 7,135,015 (PoE2DB). Fire Res 30%, Cold/Light/Chaos 0%.',
+            "Patch 1.0.0+: Olroth's Resolve converts 50% of current Runic Ward into 200% Guard for 10s when effect ends."
+          ]
+        },
+        {
+          id: 'raven_trickster',
+          name: 'The Raven Trickster (Simulacrum)',
+          arena: 'Withered Willow · Delirium',
+          level: 79,
+          baseHp: 7135015,
+          hpTag: 'confirmed',
+          res: { fire: 0, cold: 0, lightning: 0, chaos: 0 },
+          entryItem: 'Simulacrum',
+          entryMode: 'live',
+          liveKeyItems: ['Simulacrum'],
+          fallbackEntryEx: 4401.5,
+          defaultRunsPerHr: 4,
+          provenance: 'provisional',
+          provenanceLabel: 'Provisional Est.',
+          sourceUrl: 'https://poe2db.tw/us/The_Raven_Trickster',
+          slam: {
+            name: 'Delirium Tri-Element Barrage',
+            parts: { physical: 3000, fire: 2200, cold: 2200, lightning: 2200 }
+          },
+          drops: [
+            { item: 'Megalomaniac / Voices Tier Jewel', rate: 0.08, priceType: 'ex', basePrice: 9500 },
+            { item: 'Liquid Emotions Bundle', rate: 1.0, priceType: 'ex', basePrice: 680 },
+            { item: 'Delirium Uniques & Oils', rate: 0.45, priceType: 'ex', basePrice: 1200 }
+          ],
+          notes: [
+            'Simulacrum hydrates live from poe2scout (15-wave Delirium key yielding Raven\'s Reflection).',
+            'Verified lv 79 base HP: 24,852 × 9.9 × 29 = 7,135,015 (PoE2DB); 0% base resistances.',
+            'Patch 1.0.0+: Simulacrum Splinters drop mid-encounter instead of waiting until fog ends.'
+          ]
+        },
+        {
+          id: 'arbiter',
+          name: 'The Arbiter of Ash',
+          arena: 'Burning Monolith · Citadel',
+          level: 74,
+          baseHp: 4274058,
+          hpTag: 'confirmed',
+          res: { fire: 30, cold: 30, lightning: 30, chaos: 0 },
+          entryItem: 'Crisis Fragment Set (3x)',
+          entryMode: 'live',
+          liveKeyItems: ['Ancient Crisis Fragment', 'Faded Crisis Fragment', 'Weathered Crisis Fragment'],
+          fallbackEntryEx: 4089,
+          defaultRunsPerHr: 8,
+          provenance: 'provisional',
+          provenanceLabel: 'Provisional Est.',
+          sourceUrl: 'https://poe2db.tw/us/Demon_Claw',
+          slam: {
+            name: 'Monolith Flame Slam',
+            parts: { physical: 5200, fire: 5200 }
+          },
+          drops: [
+            { item: 'Morior Invictus', rate: 0.14, priceType: 'ex', basePrice: 950 },
+            { item: 'Solus Ipse', rate: 0.18, priceType: 'ex', basePrice: 240 },
+            { item: 'Sine Aequo', rate: 0.22, priceType: 'ex', basePrice: 180 },
+            { item: 'Ab Aeterno', rate: 0.28, priceType: 'ex', basePrice: 90 }
+          ],
+          notes: [
+            'Entry sums live Ancient + Faded + Weathered Crisis Fragment prices. Crisis Fragment sets are high because players rush Origin Tower unlocks.',
+            'Override Morior Invictus / add value for Prism of Belief (rolls 1.0 skills & Rhoa Mount in 1.0.0b+) and Sacred Flame (50% reduced Spirit in 1.0).',
+            'Verified lv 74 base HP: 14,887 × 9.9 × 29 = 4,274,058 (PoE2DB). Clearing unlocks Matriarch/Patriarch Halls & Arbiter of Divinity.'
+          ]
+        }
+      ];
+
+      const DEF_PRESETS = {
+        deadeye: { life: 1550, es: 950, armour: 1800, fire: 75, cold: 75, light: 75, chaos: 20, block: 0, flatPdr: 0, armEle: 0 },
+        hybrid: { life: 2200, es: 1200, armour: 12000, fire: 75, cold: 75, light: 75, chaos: 25, block: 30, flatPdr: 0, armEle: 0 },
+        warrior: { life: 3800, es: 0, armour: 48000, fire: 78, cold: 78, light: 78, chaos: 50, block: 65, flatPdr: 8, armEle: 60 },
+        ci: { life: 1, es: 9500, armour: 4000, fire: 75, cold: 75, light: 75, chaos: 75, block: 25, flatPdr: 0, armEle: 0 }
+      };
+
+      const state = {
+        priceData: FALLBACK_PRICES,
+        hydrated: false,
+        tier: 0,
+        paceMult: 1.0,
+        filter: 'all',
+        sort: 'profit-hr-desc',
+        expandedId: null,
+        fxOverride: null,
+        entryOverrides: {},   // bossId -> ex
+        dropOverrides: {},    // `${bossId}:${dropIndex}` -> ex
+        paceOverrides: {},    // bossId -> runsPerHr
+        useAltKey: {},        // bossId -> boolean (e.g. Xesht Breachlord Sac)
+        def: { life: 2200, es: 1200, armour: 12000, fire: 75, cold: 75, light: 75, chaos: 25, block: 30, flatPdr: 0, armEle: 0 }
+      };
+
+      const el = {
+        freshnessBadge: document.getElementById('freshness-badge'),
+        freshnessLabel: document.getElementById('freshness-label'),
+        metaLeague: document.getElementById('meta-league'),
+        metaPatch: document.getElementById('meta-patch'),
+        metaFx: document.getElementById('meta-fx'),
+        metaTimestamp: document.getElementById('meta-timestamp'),
+        btnRefresh: document.getElementById('btn-refresh-prices'),
+        kpiBestEv: document.getElementById('kpi-best-ev'),
+        kpiBestEvNote: document.getElementById('kpi-best-ev-note'),
+        kpiBestHr: document.getElementById('kpi-best-hr'),
+        kpiBestHrNote: document.getElementById('kpi-best-hr-note'),
+        kpiExPerDiv: document.getElementById('kpi-ex-per-div'),
+        kpiChaosNote: document.getElementById('kpi-chaos-note'),
+        kpiSurvival: document.getElementById('kpi-survival'),
+        kpiSurvivalNote: document.getElementById('kpi-survival-note'),
+        tierSlider: document.getElementById('tier-slider'),
+        tierReadout: document.getElementById('tier-readout'),
+        paceSlider: document.getElementById('pace-slider'),
+        paceReadout: document.getElementById('pace-readout'),
+        exDivRate: document.getElementById('exDivRate'),
+        fxModeLabel: document.getElementById('fx-mode-label'),
+        btnResetFx: document.getElementById('btn-reset-fx'),
+        btnCopyLink: document.getElementById('btn-copy-link'),
+        btnCopyMarkdown: document.getElementById('btn-copy-markdown'),
+        btnResetOverrides: document.getElementById('btn-reset-overrides'),
+        verdictFilters: document.getElementById('verdict-filters'),
+        sortSelect: document.getElementById('sort-select'),
+        tbody: document.getElementById('boss-ev-tbody'),
+        survTierLabel: document.getElementById('surv-tier-label'),
+        survTbody: document.getElementById('surv-tbody'),
+        btnAdvDef: document.getElementById('btn-adv-def'),
+        advDrawer: document.getElementById('adv-drawer'),
+        defLife: document.getElementById('def-life'),
+        defEs: document.getElementById('def-es'),
+        defArmour: document.getElementById('def-armour'),
+        defBlock: document.getElementById('def-block'),
+        defFire: document.getElementById('def-fire'),
+        defCold: document.getElementById('def-cold'),
+        defLight: document.getElementById('def-light'),
+        defChaos: document.getElementById('def-chaos'),
+        defFlatPdr: document.getElementById('def-flat-pdr'),
+        defArmEle: document.getElementById('def-arm-ele'),
+        mhPhys: document.getElementById('mh-phys'),
+        mhPhysSub: document.getElementById('mh-phys-sub'),
+        mhFire: document.getElementById('mh-fire'),
+        mhFireSub: document.getElementById('mh-fire-sub'),
+        mhCold: document.getElementById('mh-cold'),
+        mhColdSub: document.getElementById('mh-cold-sub'),
+        mhLight: document.getElementById('mh-light'),
+        mhLightSub: document.getElementById('mh-light-sub'),
+        mhChaos: document.getElementById('mh-chaos'),
+        mhChaosSub: document.getElementById('mh-chaos-sub')
+      };
+
+      function esc(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function clamp(val, lo, hi) {
+        return Math.max(lo, Math.min(hi, val));
+      }
+
+      function getExPerDiv() {
+        if (state.fxOverride && Number.isFinite(state.fxOverride) && state.fxOverride > 0) {
+          return state.fxOverride;
+        }
+        const live = state.priceData && Number(state.priceData.exPerDiv);
+        return Number.isFinite(live) && live > 0 ? live : 356.5;
+      }
+
+      function getLiveItemEx(itemName) {
+        const prices = state.priceData && state.priceData.prices;
+        if (!prices || !Object.prototype.hasOwnProperty.call(prices, itemName)) return null;
+        const entry = prices[itemName];
+        const val = typeof entry === 'number' ? entry : entry && typeof entry === 'object' ? entry.ex : null;
+        return typeof val === 'number' && Number.isFinite(val) && val > 0 ? val : null;
+      }
+
+      function getExPerChaos() {
+        return getLiveItemEx('Chaos Orb') || 19.44;
+      }
+
+      function fmtEx(val, signed) {
+        if (!Number.isFinite(val)) return '—';
+        const sign = signed ? (val >= 0 ? '+' : '−') : (val < 0 ? '−' : '');
+        const abs = Math.abs(val);
+        const s = abs >= 1000 ? Math.round(abs).toLocaleString('en-US') : Math.round(abs).toString();
+        return `${sign}${s} ex`;
+      }
+
+      function fmtDiv(val, signed) {
+        if (!Number.isFinite(val)) return '—';
+        const sign = signed ? (val >= 0 ? '+' : '−') : (val < 0 ? '−' : '');
+        const abs = Math.abs(val);
+        const s = abs >= 100 ? abs.toFixed(1).replace(/\.0$/, '') : abs >= 10 ? abs.toFixed(1).replace(/\.0$/, '') : abs.toFixed(2).replace(/\.?0+$/, '');
+        return `${sign}${s} div`;
+      }
+
+      function fmtHp(n) {
+        if (n >= 1000000) return `${(n / 1000000).toFixed(2)}M`;
+        if (n >= 1000) return `${Math.round(n / 1000)}k`;
+        return String(Math.round(n));
+      }
+
+      function fmtInt(n) {
+        return Math.round(n).toLocaleString('en-US');
+      }
+
+      function fmtUtc(iso) {
+        if (!iso || typeof iso !== 'string') return 'Snapshot';
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
+        const p = (x) => String(x).padStart(2, '0');
+        return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} UTC`;
+      }
+
+      function getEntryCost(boss) {
+        if (Object.prototype.hasOwnProperty.call(state.entryOverrides, boss.id)) {
+          return { ex: state.entryOverrides[boss.id], overridden: true, keyLabel: state.useAltKey[boss.id] && boss.altEntryItem ? boss.altEntryItem : boss.entryItem, isLive: false };
+        }
+        const useAlt = Boolean(state.useAltKey[boss.id] && boss.altLiveKeyItems);
+        const keyItems = useAlt ? boss.altLiveKeyItems : boss.liveKeyItems;
+        const keyLabel = useAlt ? boss.altEntryItem : boss.entryItem;
+        if (keyItems && keyItems.length > 0) {
+          let sum = 0;
+          let allFound = true;
+          for (const k of keyItems) {
+            const p = getLiveItemEx(k);
+            if (p === null) { allFound = false; break; }
+            sum += p;
+          }
+          if (allFound && sum > 0) {
+            return { ex: sum, overridden: false, keyLabel, isLive: true };
+          }
+        }
+        return { ex: boss.fallbackEntryEx, overridden: false, keyLabel, isLive: false };
+      }
+
+      function getDropPriceEx(boss, drop, idx) {
+        const key = `${boss.id}:${idx}`;
+        if (Object.prototype.hasOwnProperty.call(state.dropOverrides, key)) {
+          return { ex: state.dropOverrides[key], overridden: true };
+        }
+        const exPerDiv = getExPerDiv();
+        const exPerChaos = getExPerChaos();
+        if (drop.priceType === 'div') return { ex: drop.basePrice * exPerDiv, overridden: false };
+        if (drop.priceType === 'chaos') return { ex: drop.basePrice * exPerChaos, overridden: false };
+        return { ex: drop.basePrice, overridden: false };
+      }
+
+      function computeBossRow(boss) {
+        const exPerDiv = getExPerDiv();
+        const tierObj = TIERS[state.tier] || TIERS[0];
+        const entry = getEntryCost(boss);
+        let grossEx = 0;
+        const dropRows = boss.drops.map((d, idx) => {
+          const price = getDropPriceEx(boss, d, idx);
+          const effectiveRate = Math.min(1, d.rate * tierObj.dropMult);
+          const contribEx = effectiveRate * price.ex;
+          grossEx += contribEx;
+          return { ...d, idx, effectiveRate, priceEx: price.ex, overridden: price.overridden, contribEx };
+        });
+        const netEx = grossEx - entry.ex;
+        const roiPct = entry.ex > 0 ? (netEx / entry.ex) * 100 : 0;
+        const verdict = roiPct >= 15 ? 'RUN' : roiPct >= -15 ? 'VARIANCE' : 'SELL';
+        const runsPerHr = Object.prototype.hasOwnProperty.call(state.paceOverrides, boss.id)
+          ? state.paceOverrides[boss.id]
+          : Math.max(0.5, Math.round(boss.defaultRunsPerHr * state.paceMult * 10) / 10);
+        const profitHrEx = netEx * runsPerHr;
+        const profitHrDiv = profitHrEx / exPerDiv;
+        const scaledHp = boss.baseHp * tierObj.hpMult;
+        return {
+          boss,
+          entryEx: entry.ex,
+          entryDiv: entry.ex / exPerDiv,
+          entryOverridden: entry.overridden,
+          entryIsLive: entry.isLive,
+          keyLabel: entry.keyLabel,
+          grossEx,
+          grossDiv: grossEx / exPerDiv,
+          netEx,
+          netDiv: netEx / exPerDiv,
+          roiPct,
+          verdict,
+          runsPerHr,
+          profitHrEx,
+          profitHrDiv,
+          scaledHp,
+          dropRows
+        };
+      }
+
+      // Exact PoE 2 Armour DR: min(0.90, Armour / (Armour + 10 * Hit) + flatPdr)
+      function calcPhysDr(armour, hit, flatPdrPct) {
+        if (hit <= 0) return 0;
+        const armDr = armour > 0 ? armour / (armour + 10 * hit) : 0;
+        return clamp(armDr + (flatPdrPct || 0) / 100, 0, 0.9);
+      }
+
+      // Exact PoE 2 Elemental mitigation with optional "Armour also applies to Elemental Damage"
+      function calcEleTaken(raw, resPct, armour, armElePct) {
+        if (raw <= 0) return 0;
+        const afterRes = raw * (1 - clamp(resPct, -100, 90) / 100);
+        if (armElePct > 0 && armour > 0) {
+          const effArm = armour * (armElePct / 100);
+          const armDr = clamp(effArm / (effArm + 10 * afterRes), 0, 0.9);
+          return afterRes * (1 - armDr);
+        }
+        return afterRes;
+      }
+
+      // Exact PoE 2 Max-Hit taken per damage type
+      function computeMaxHits() {
+        const d = state.def;
+        const life = Math.max(1, d.life);
+        const es = Math.max(0, d.es);
+        const pool = life + es;
+        const armour = Math.max(0, d.armour);
+        const flatPdr = clamp(d.flatPdr || 0, 0, 90) / 100;
+
+        // Solve H * (1 - min(0.9, A/(A+10H) + flatPdr)) <= pool via binary search (handles flatPdr cleanly)
+        let lo = 0;
+        let hi = pool * 10 + 1;
+        for (let i = 0; i < 42; i++) {
+          const mid = (lo + hi) * 0.5;
+          const dr = clamp((armour > 0 ? armour / (armour + 10 * mid) : 0) + flatPdr, 0, 0.9);
+          if (mid * (1 - dr) <= pool) lo = mid;
+          else hi = mid;
+        }
+        const physMax = lo;
+
+        const solveEleMax = (resPct) => {
+          const mult = 1 - clamp(resPct, -100, 90) / 100;
+          if (d.armEle > 0 && armour > 0) {
+            let a = 0;
+            let b = (pool / Math.max(0.05, mult)) * 10 + 1;
+            for (let i = 0; i < 40; i++) {
+              const mid = (a + b) * 0.5;
+              if (calcEleTaken(mid, resPct, armour, d.armEle) <= pool) a = mid;
+              else b = mid;
+            }
+            return a;
+          }
+          return pool / mult;
+        };
+
+        // Exact 2x Chaos-to-ES rule: Chaos removes 2x ES before hitting Life at 1x
+        const chaosPool = es / 2 + life;
+        const chaosMult = 1 - clamp(d.chaos, -100, 90) / 100;
+        const chaosMax = chaosPool / chaosMult;
+
+        return {
+          pool,
+          physMax,
+          fireMax: solveEleMax(d.fire),
+          coldMax: solveEleMax(d.cold),
+          lightMax: solveEleMax(d.light),
+          chaosMax
+        };
+      }
+
+      // Simulate an unblocked boss slam through Armour DR, Elemental Res, and 2x Chaos-to-ES
+      function evaluateSlam(boss) {
+        const d = state.def;
+        const tierObj = TIERS[state.tier] || TIERS[0];
+        const parts = boss.slam.parts;
+        const rawPhys = (parts.physical || 0) * tierObj.slamMult;
+        const rawFire = (parts.fire || 0) * tierObj.slamMult;
+        const rawCold = (parts.cold || 0) * tierObj.slamMult;
+        const rawLight = (parts.lightning || 0) * tierObj.slamMult;
+        const rawChaos = (parts.chaos || 0) * tierObj.slamMult;
+        const rawTotal = rawPhys + rawFire + rawCold + rawLight + rawChaos;
+
+        const physDr = calcPhysDr(d.armour, rawPhys, d.flatPdr);
+        const takenPhys = rawPhys * (1 - physDr);
+        const takenFire = calcEleTaken(rawFire, d.fire, d.armour, d.armEle);
+        const takenCold = calcEleTaken(rawCold, d.cold, d.armour, d.armEle);
+        const takenLight = calcEleTaken(rawLight, d.light, d.armour, d.armEle);
+        const takenChaos = rawChaos * (1 - clamp(d.chaos, -100, 90) / 100);
+        const takenNonChaos = takenPhys + takenFire + takenCold + takenLight;
+
+        let remEs = Math.max(0, d.es);
+        let remLife = Math.max(1, d.life);
+
+        // Apply non-chaos damage (1x ES, then Life)
+        if (takenNonChaos <= remEs) {
+          remEs -= takenNonChaos;
+        } else {
+          const overflow = takenNonChaos - remEs;
+          remEs = 0;
+          remLife -= overflow;
+        }
+
+        // Apply chaos damage (2x ES, then remaining Chaos hits Life at 1x)
+        const esChaosDrain = takenChaos * 2;
+        if (remEs > 0) {
+          if (esChaosDrain <= remEs) {
+            remEs -= esChaosDrain;
+          } else {
+            const chaosAbsorbedByEs = remEs / 2;
+            remEs = 0;
+            remLife -= (takenChaos - chaosAbsorbedByEs);
+          }
+        } else {
+          remLife -= takenChaos;
+        }
+
+        const totalPool = Math.max(1, d.life) + Math.max(0, d.es);
+        const remPool = Math.max(0, remEs + Math.max(0, remLife));
+        const remPoolPct = clamp((remPool / totalPool) * 100, 0, 100);
+        const lifePctLeft = (remLife / Math.max(1, d.life)) * 100;
+
+        let status = 'ONE-SHOT RISK';
+        let badgeClass = 'verdict-sell';
+        if (remLife > 0 && lifePctLeft >= 20) {
+          status = 'SURVIVES';
+          badgeClass = 'verdict-run';
+        } else if (remLife > 0) {
+          status = 'CLOSE CALL';
+          badgeClass = 'verdict-variance';
+        }
+
+        const blockChance = clamp(d.block || 0, 0, 75);
+        const avgMitigated = (takenNonChaos + takenChaos) * (1 - blockChance / 100);
+
+        return {
+          rawTotal,
+          rawPhys,
+          rawFire,
+          rawCold,
+          rawLight,
+          rawChaos,
+          physDr,
+          takenTotal: takenNonChaos + takenChaos,
+          remEs,
+          remLife,
+          remPool,
+          remPoolPct,
+          status,
+          badgeClass,
+          blockChance,
+          avgMitigated
+        };
+      }
+
+      function updateFreshnessUi() {
+        const data = state.priceData;
+        const isLive = Boolean(data && typeof data.source === 'string' && data.source.indexOf('poe2scout') === 0);
+        el.freshnessBadge.classList.toggle('is-live', isLive);
+        el.freshnessBadge.classList.toggle('is-offline', !isLive);
+        el.freshnessBadge.setAttribute('data-live-state', isLive ? 'live' : 'offline');
+        el.freshnessLabel.textContent = isLive ? 'Live poe2scout' : 'Offline snapshot';
+        el.metaLeague.textContent = (data && data.league) || 'Conquerors of Wraeclast';
+        el.metaPatch.textContent = (data && data.patch) || '1.0.1';
+        el.metaTimestamp.textContent = fmtUtc(data && (data.fetchedAt || data.generatedAt));
+
+        const exPerDiv = getExPerDiv();
+        const exPerChaos = getExPerChaos();
+        const chaosPerDiv = exPerChaos > 0 ? exPerDiv / exPerChaos : 18.3;
+        el.metaFx.textContent = `${exPerDiv.toFixed(1).replace(/\.0$/, '')} ex per div`;
+        el.kpiExPerDiv.textContent = exPerDiv.toFixed(1).replace(/\.0$/, '');
+        el.kpiChaosNote.textContent = `${chaosPerDiv.toFixed(1)} chaos per div · ${exPerChaos.toFixed(1)} ex per chaos`;
+        el.fxModeLabel.textContent = state.fxOverride ? 'Override' : (isLive ? 'Live' : 'Snapshot');
+        el.exDivRate.classList.toggle('is-overridden', Boolean(state.fxOverride));
+        if (!state.fxOverride && document.activeElement !== el.exDivRate) {
+          el.exDivRate.value = String(Math.round(exPerDiv * 10) / 10);
+        }
+
+        // Hydrate live key ticker cards
+        const setTick = (divId, exId, itemNames) => {
+          let sum = 0;
+          for (const n of itemNames) {
+            const p = getLiveItemEx(n);
+            if (p !== null) sum += p;
+          }
+          const divEl = document.getElementById(divId);
+          const exEl = document.getElementById(exId);
+          if (divEl && sum > 0) divEl.textContent = fmtDiv(sum / exPerDiv);
+          if (exEl && sum > 0) exEl.textContent = fmtEx(sum);
+        };
+        setTick('tick-audience-div', 'tick-audience-ex', ['An Audience with the King']);
+        setTick('tick-sim-div', 'tick-sim-ex', ['Simulacrum']);
+        setTick('tick-kulemak-div', 'tick-kulemak-ex', ["Kulemak's Invitation"]);
+        setTick('tick-crisis-div', 'tick-crisis-ex', ['Ancient Crisis Fragment', 'Faded Crisis Fragment', 'Weathered Crisis Fragment']);
+        setTick('tick-origin-div', 'tick-origin-ex', ['Origin Core']);
+      }
+
+      function renderEvTable() {
+        const tierObj = TIERS[state.tier] || TIERS[0];
+        el.tierReadout.textContent = `${tierObj.label} (${tierObj.hpMult}× HP · ${tierObj.slamMult}× Slam)`;
+        el.paceReadout.textContent = `${state.paceMult.toFixed(1)}× preset pace`;
+        el.survTierLabel.textContent = `${tierObj.label} (${tierObj.slamMult}× Slam)`;
+
+        const allRows = BOSSES.map(computeBossRow);
+
+        // KPIs from full dataset
+        const bestEv = [...allRows].sort((a, b) => b.netEx - a.netEx)[0];
+        const bestHr = [...allRows].sort((a, b) => b.profitHrDiv - a.profitHrDiv)[0];
+        if (bestEv) {
+          el.kpiBestEv.innerHTML = `${fmtDiv(bestEv.netDiv, true)}<span class="kpi-unit">${bestEv.verdict}</span>`;
+          el.kpiBestEvNote.textContent = `${bestEv.boss.name} (${fmtEx(bestEv.netEx, true)})`;
+        }
+        if (bestHr) {
+          el.kpiBestHr.innerHTML = `${fmtDiv(bestHr.profitHrDiv, true)}<span class="kpi-unit">/hr</span>`;
+          el.kpiBestHrNote.textContent = `${bestHr.boss.name} @ ${bestHr.runsPerHr} runs/hr`;
+        }
+
+        // Filter
+        let rows = allRows.filter((r) => {
+          if (state.filter === 'all') return true;
+          if (state.filter === 'live-key') return r.boss.entryMode === 'live';
+          return r.verdict === state.filter;
+        });
+
+        // Sort
+        rows.sort((a, b) => {
+          if (state.sort === 'ev-desc') return b.netEx - a.netEx;
+          if (state.sort === 'roi-desc') return b.roiPct - a.roiPct;
+          if (state.sort === 'entry-asc') return a.entryEx - b.entryEx;
+          if (state.sort === 'name-asc') return a.boss.name.localeCompare(b.boss.name);
+          return b.profitHrDiv - a.profitHrDiv;
+        });
+
+        if (rows.length === 0) {
+          el.tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--bx-ash);">No bosses match this filter. Try switching to <strong>All (8)</strong> or overriding drop prices.</td></tr>`;
+          return;
+        }
+
+        const html = [];
+        for (const r of rows) {
+          const b = r.boss;
+          const isOpen = state.expandedId === b.id;
+          const verdictClass = r.verdict === 'RUN' ? 'verdict-run' : r.verdict === 'VARIANCE' ? 'verdict-variance' : 'verdict-sell';
+          const netClass = r.netEx > 0 ? 'val-pos' : r.netEx < 0 ? 'val-neg' : '';
+          const roiStr = `${r.roiPct >= 0 ? '+' : ''}${Math.round(r.roiPct)}% ROI`;
+          const provChip = b.provenance === 'sample'
+            ? `<span class="prov-chip prov-sample">${esc(b.provenanceLabel)}</span>`
+            : `<span class="prov-chip prov-est">${esc(b.provenanceLabel)}</span>`;
+          const keyChip = r.entryOverridden
+            ? `<span class="prov-chip prov-manual">Override</span>`
+            : r.entryIsLive
+              ? `<span class="prov-chip prov-live">Live</span>`
+              : `<span class="prov-chip prov-manual">Manual</span>`;
+
+          html.push(`
+            <tr class="boss-row${isOpen ? ' is-expanded' : ''}" data-boss-id="${esc(b.id)}">
+              <td>
+                <div class="boss-name-cell">
+                  <div class="boss-name-top">
+                    <span class="boss-title">${esc(b.name)}</span>
+                    ${provChip}
+                  </div>
+                  <div class="boss-submeta">
+                    <span>${esc(b.arena)}</span>
+                    <span>lv ${b.level} · ${fmtHp(r.scaledHp)} HP</span>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div class="entry-key-cell">
+                  <span class="entry-key-name">${esc(r.keyLabel)} ${keyChip}</span>
+                  <span class="val-secondary" style="font-family:var(--font-mono);color:var(--bx-gold-bright);">${fmtDiv(r.entryDiv)} · ${fmtEx(r.entryEx)}</span>
+                </div>
+              </td>
+              <td class="val-cell">
+                <span class="val-primary" style="color:var(--bx-text);">${fmtDiv(r.grossDiv)}</span>
+                <span class="val-secondary">${fmtEx(r.grossEx)}</span>
+              </td>
+              <td class="val-cell">
+                <span class="val-primary ${netClass}">${fmtDiv(r.netDiv, true)}</span>
+                <span class="val-secondary ${netClass}">${fmtEx(r.netEx, true)} · ${roiStr}</span>
+              </td>
+              <td class="is-center">
+                <span class="verdict-badge ${verdictClass}">${r.verdict}</span>
+              </td>
+              <td class="val-cell">
+                <div class="pace-wrap">
+                  <input type="number" class="pace-input" min="0.5" max="60" step="0.5" value="${r.runsPerHr}" data-pace-boss="${esc(b.id)}" aria-label="${esc(b.name)} runs per hour">
+                  <span style="font-size:0.68rem;color:var(--bx-ash);">/hr</span>
+                </div>
+                <span class="val-secondary ${netClass}" style="font-weight:700;">${fmtDiv(r.profitHrDiv, true)}/hr</span>
+              </td>
+              <td class="is-num">
+                <button type="button" class="expand-btn" data-expand-boss="${esc(b.id)}" aria-expanded="${isOpen}">
+                  ${isOpen ? 'Close ▲' : 'Drops / Edit ▼'}
+                </button>
+              </td>
+            </tr>
+          `);
+
+          if (isOpen) {
+            const altToggle = b.altEntryItem ? `
+              <div class="key-toggle-row">
+                <button type="button" class="filter-pill${!state.useAltKey[b.id] ? ' is-active' : ''}" data-key-mode="${esc(b.id)}:main">${esc(b.entryItem)}</button>
+                <button type="button" class="filter-pill${state.useAltKey[b.id] ? ' is-active' : ''}" data-key-mode="${esc(b.id)}:alt">${esc(b.altEntryItem)}</button>
+              </div>
+            ` : '';
+
+            const dropTrs = r.dropRows.map((d) => {
+              const ratePct = (d.effectiveRate * 100).toFixed(d.effectiveRate < 0.1 ? 1 : 0);
+              const quoteTag = d.priceType === 'div' ? `${d.basePrice} div` : d.priceType === 'chaos' ? `${d.basePrice} chaos` : 'ex';
+              return `
+                <tr>
+                  <td>${esc(d.item)}</td>
+                  <td class="is-num">${ratePct}%</td>
+                  <td class="is-num">
+                    <input type="number" class="mini-input${d.overridden ? ' is-overridden' : ''}" min="0" step="10" value="${Math.round(d.priceEx)}" data-drop-key="${esc(b.id)}:${d.idx}" aria-label="${esc(d.item)} price in ex">
+                  </td>
+                  <td class="is-num" style="color:var(--bx-ash);font-size:0.68rem;">${d.overridden ? 'edit' : quoteTag}</td>
+                  <td class="is-num" style="color:var(--bx-gold-bright);">${fmtEx(d.contribEx)}</td>
+                </tr>
+              `;
+            }).join('');
+
+            const notesLis = b.notes.map((n) => `<li>${esc(n)}</li>`).join('');
+            const srcLink = b.sourceUrl
+              ? `<li>Source: <a href="${esc(b.sourceUrl)}" target="_blank" rel="noopener noreferrer">${esc(b.sourceUrl.replace(/^https?:\/\//, ''))} ↗</a></li>`
+              : '';
+
+            html.push(`
+              <tr class="drawer-row">
+                <td colspan="7">
+                  <div class="drawer-inner">
+                    <div class="drawer-box">
+                      <h4>Drop Table &amp; Unit Price Overrides (in ex)</h4>
+                      <table class="drop-table">
+                        <thead>
+                          <tr>
+                            <th>Drop</th>
+                            <th class="is-num">Chance</th>
+                            <th class="is-num">Price (ex)</th>
+                            <th class="is-num">Base</th>
+                            <th class="is-num">EV / Run</th>
+                          </tr>
+                        </thead>
+                        <tbody>${dropTrs}</tbody>
+                      </table>
+                    </div>
+                    <div class="drawer-box">
+                      <h4>Entry Key Override &amp; 1.0.1 Notes</h4>
+                      ${altToggle}
+                      <div class="key-override-row">
+                        <label for="entry-ovr-${esc(b.id)}" style="font-size:0.78rem;color:var(--bx-dim);">Entry Cost (ex):</label>
+                        <div style="display:flex;gap:0.35rem;align-items:center;">
+                          <input id="entry-ovr-${esc(b.id)}" type="number" class="mini-input${r.entryOverridden ? ' is-overridden' : ''}" min="0" step="10" value="${Math.round(r.entryEx)}" data-entry-boss="${esc(b.id)}">
+                          ${r.entryOverridden ? `<button type="button" class="btn-ghost" data-clear-entry="${esc(b.id)}">Live</button>` : ''}
+                        </div>
+                      </div>
+                      <ul class="boss-notes-list">
+                        ${notesLis}
+                        ${srcLink}
+                      </ul>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            `);
+          }
+        }
+
+        el.tbody.innerHTML = html.join('');
+      }
+
+      function renderSurvival() {
+        const mh = computeMaxHits();
+        el.mhPhys.textContent = fmtInt(mh.physMax);
+        el.mhPhysSub.textContent = `${fmtInt(state.def.armour)} Arm · 90% cap`;
+        el.mhFire.textContent = fmtInt(mh.fireMax);
+        el.mhFireSub.textContent = `${clamp(state.def.fire, -100, 90)}% Fire Res`;
+        el.mhCold.textContent = fmtInt(mh.coldMax);
+        el.mhColdSub.textContent = `${clamp(state.def.cold, -100, 90)}% Cold Res`;
+        el.mhLight.textContent = fmtInt(mh.lightMax);
+        el.mhLightSub.textContent = `${clamp(state.def.light, -100, 90)}% Light Res`;
+        el.mhChaos.textContent = fmtInt(mh.chaosMax);
+        el.mhChaosSub.textContent = `${clamp(state.def.chaos, -100, 90)}% Res · 2× ES`;
+
+        let survivedCount = 0;
+        const rowsHtml = BOSSES.map((b) => {
+          const ev = evaluateSlam(b);
+          if (ev.status !== 'ONE-SHOT RISK') survivedCount++;
+          const partsText = [
+            ev.rawPhys > 0 ? `${fmtInt(ev.rawPhys)} Phys` : '',
+            ev.rawFire > 0 ? `${fmtInt(ev.rawFire)} Fire` : '',
+            ev.rawCold > 0 ? `${fmtInt(ev.rawCold)} Cold` : '',
+            ev.rawLight > 0 ? `${fmtInt(ev.rawLight)} Light` : '',
+            ev.rawChaos > 0 ? `${fmtInt(ev.rawChaos)} Chaos` : ''
+          ].filter(Boolean).join(' + ');
+
+          const barColor = ev.status === 'SURVIVES' ? 'var(--bx-emerald)' : ev.status === 'CLOSE CALL' ? 'var(--bx-amber)' : 'var(--bx-crimson)';
+          const poolLabel = ev.remLife <= 0
+            ? `Dead (${fmtInt(ev.remLife)} Life)`
+            : `${fmtInt(ev.remPool)} left (${Math.round(ev.remPoolPct)}%)`;
+
+          return `
+            <tr>
+              <td>
+                <strong style="color:var(--bx-text);display:block;">${esc(b.name)}</strong>
+                <span style="font-family:var(--font-mono);font-size:0.68rem;color:var(--bx-ash);">${esc(b.slam.name)}</span>
+              </td>
+              <td class="val-cell">
+                <span style="color:var(--bx-dim);font-weight:600;">${fmtInt(ev.rawTotal)}</span>
+                <span class="val-secondary">${partsText}</span>
+              </td>
+              <td class="val-cell">
+                <span style="color:${ev.remLife <= 0 ? '#ff9abb' : 'var(--bx-text)'};font-weight:700;">${fmtInt(ev.takenTotal)}</span>
+                ${ev.rawPhys > 0 ? `<span class="val-secondary">${Math.round(ev.physDr * 100)}% Phys DR</span>` : '<span class="val-secondary">No Phys</span>'}
+              </td>
+              <td style="min-width:126px;">
+                <span style="font-family:var(--font-mono);font-size:0.7rem;color:${ev.remLife <= 0 ? '#ff9abb' : 'var(--bx-dim)'};">${poolLabel}</span>
+                <div class="hp-bar-track">
+                  <div class="hp-bar-fill" style="width:${ev.remPoolPct.toFixed(1)}%;background:${barColor};"></div>
+                </div>
+              </td>
+              <td class="is-center">
+                <span class="verdict-badge ${ev.badgeClass}">${ev.status}</span>
+              </td>
+              <td class="val-cell">
+                <span style="color:var(--bx-teal-soft);font-size:0.76rem;">${fmtInt(ev.avgMitigated)}</span>
+                <span class="val-secondary">${ev.blockChance}% Block</span>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        el.survTbody.innerHTML = rowsHtml;
+        el.kpiSurvival.innerHTML = `${survivedCount} / ${BOSSES.length}<span class="kpi-unit">Survived</span>`;
+        el.kpiSurvivalNote.textContent = `Unblocked slam @ ${TIERS[state.tier].label} · ${fmtInt(mh.pool)} Life+ES`;
+      }
+
+      function renderAll() {
+        updateFreshnessUi();
+        renderEvTable();
+        renderSurvival();
+      }
+
+      function syncDefInputs() {
+        el.defLife.value = state.def.life;
+        el.defEs.value = state.def.es;
+        el.defArmour.value = state.def.armour;
+        el.defBlock.value = state.def.block;
+        el.defFire.value = state.def.fire;
+        el.defCold.value = state.def.cold;
+        el.defLight.value = state.def.light;
+        el.defChaos.value = state.def.chaos;
+        el.defFlatPdr.value = state.def.flatPdr;
+        el.defArmEle.value = state.def.armEle;
+      }
+
+      function buildShareUrl() {
+        const u = new URL(SHARE_URL);
+        if (state.tier > 0) u.searchParams.set('tier', String(state.tier));
+        if (state.paceMult !== 1) u.searchParams.set('pace', String(state.paceMult));
+        if (state.fxOverride) u.searchParams.set('fx', String(state.fxOverride));
+        u.searchParams.set('life', String(state.def.life));
+        u.searchParams.set('es', String(state.def.es));
+        u.searchParams.set('arm', String(state.def.armour));
+        u.searchParams.set('res', `${state.def.fire},${state.def.cold},${state.def.light},${state.def.chaos}`);
+        if (state.def.block > 0) u.searchParams.set('blk', String(state.def.block));
+        if (state.def.flatPdr > 0) u.searchParams.set('pdr', String(state.def.flatPdr));
+        if (state.def.armEle > 0) u.searchParams.set('aele', String(state.def.armEle));
+        return u.toString();
+      }
+
+      function readUrlParams() {
+        const p = new URLSearchParams(window.location.search);
+        const t = parseInt(p.get('tier') || '', 10);
+        if (Number.isFinite(t) && t >= 0 && t <= 4) { state.tier = t; el.tierSlider.value = String(t); }
+        const pace = parseFloat(p.get('pace') || '');
+        if (Number.isFinite(pace) && pace >= 0.5 && pace <= 2.5) { state.paceMult = pace; el.paceSlider.value = String(pace); }
+        const fx = parseFloat(p.get('fx') || '');
+        if (Number.isFinite(fx) && fx > 0) { state.fxOverride = fx; el.exDivRate.value = String(fx); }
+        const life = parseInt(p.get('life') || '', 10);
+        if (Number.isFinite(life) && life >= 1) state.def.life = life;
+        const es = parseInt(p.get('es') || '', 10);
+        if (Number.isFinite(es) && es >= 0) state.def.es = es;
+        const arm = parseInt(p.get('arm') || '', 10);
+        if (Number.isFinite(arm) && arm >= 0) state.def.armour = arm;
+        const blk = parseInt(p.get('blk') || '', 10);
+        if (Number.isFinite(blk) && blk >= 0 && blk <= 75) state.def.block = blk;
+        const pdr = parseInt(p.get('pdr') || '', 10);
+        if (Number.isFinite(pdr) && pdr >= 0 && pdr <= 90) state.def.flatPdr = pdr;
+        const aele = parseInt(p.get('aele') || '', 10);
+        if (Number.isFinite(aele) && aele >= 0 && aele <= 200) state.def.armEle = aele;
+        const res = (p.get('res') || '').split(',').map((v) => parseInt(v, 10));
+        if (res.length === 4 && res.every((v) => Number.isFinite(v))) {
+          state.def.fire = clamp(res[0], -100, 90);
+          state.def.cold = clamp(res[1], -100, 90);
+          state.def.light = clamp(res[2], -100, 90);
+          state.def.chaos = clamp(res[3], -100, 90);
+        }
+        syncDefInputs();
+      }
+
+      function buildMarkdown() {
+        const rows = BOSSES.map(computeBossRow).sort((a, b) => b.profitHrDiv - a.profitHrDiv);
+        const exPerDiv = getExPerDiv();
+        const tierLabel = TIERS[state.tier].label;
+        const lines = [
+          `**PoE 2 (1.0.1) Pinnacle Boss Run vs Sell EV — ${tierLabel} (${exPerDiv.toFixed(1).replace(/\.0$/, '')} ex per div)**`,
+          '',
+          '| Boss | Entry Key | Entry Cost | Gross Return | Net EV / Run | Verdict | Profit / hr | Slam Test |',
+          '|---|---|---:|---:|---:|:---:|---:|:---:|'
+        ];
+        for (const r of rows) {
+          const ev = evaluateSlam(r.boss);
+          lines.push(
+            `| ${r.boss.name} | ${r.keyLabel} | ${fmtDiv(r.entryDiv)} (${fmtEx(r.entryEx)}) | ${fmtDiv(r.grossDiv)} | ${fmtDiv(r.netDiv, true)} | **${r.verdict}** | ${fmtDiv(r.profitHrDiv, true)}/hr | ${ev.status} |`
+          );
+        }
+        lines.push('');
+        lines.push(`*Live key prices & survival check (${fmtInt(state.def.life)} Life / ${fmtInt(state.def.es)} ES / ${fmtInt(state.def.armour)} Armour / ${state.def.chaos}% Chaos Res): ${SHARE_URL}*`);
+        return lines.join('\n');
+      }
+
+      function copyWithFeedback(text, btn, okLabel) {
+        const orig = btn.textContent;
+        const done = () => {
+          btn.textContent = okLabel;
+          btn.classList.add('is-copied');
+          window.setTimeout(() => {
+            btn.textContent = orig;
+            btn.classList.remove('is-copied');
+          }, 1800);
+        };
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(text).then(done).catch(() => {
+            window.prompt('Copy this text:', text);
+          });
+        } else {
+          window.prompt('Copy this text:', text);
+        }
+      }
+
+      function applyDataset(data, fromLive) {
+        if (!data || typeof data !== 'object' || !data.prices) return;
+        state.priceData = data;
+        if (fromLive) state.hydrated = true;
+        renderAll();
+      }
+
+      function fetchDirectPrices(forceRefresh) {
+        if (forceRefresh) {
+          try { window.sessionStorage.removeItem(LIVE_CACHE_KEY); } catch (_e) {}
+        }
+        if (typeof window.fetch !== 'function') return;
+        const url = forceRefresh ? `${ENDPOINT}?t=${Date.now()}` : ENDPOINT;
+        window.fetch(url, { cache: 'no-cache', headers: { Accept: 'application/json' } })
+          .then((res) => (res && res.ok ? res.json() : null))
+          .then((json) => {
+            if (json && json.prices) {
+              try {
+                window.sessionStorage.setItem(LIVE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data: json }));
+              } catch (_e) {}
+              applyDataset(json, true);
+            }
+          })
+          .catch(() => {});
+      }
+
+      // Wire events
+      el.tierSlider.addEventListener('input', () => {
+        state.tier = parseInt(el.tierSlider.value, 10) || 0;
+        renderEvTable();
+        renderSurvival();
+      });
+
+      el.paceSlider.addEventListener('input', () => {
+        state.paceMult = parseFloat(el.paceSlider.value) || 1;
+        state.paceOverrides = {};
+        renderEvTable();
+      });
+
+      el.exDivRate.addEventListener('input', (ev) => {
+        if (ev && !ev.isTrusted && !state.fxOverride) return;
+        const v = parseFloat(el.exDivRate.value);
+        state.fxOverride = Number.isFinite(v) && v > 0 ? v : null;
+        renderAll();
+      });
+
+      el.btnResetFx.addEventListener('click', () => {
+        state.fxOverride = null;
+        el.exDivRate.dataset.userEdited = '';
+        renderAll();
+      });
+
+      el.verdictFilters.addEventListener('click', (e) => {
+        const btn = e.target.closest('.filter-pill');
+        if (!btn) return;
+        state.filter = btn.dataset.filter || 'all';
+        el.verdictFilters.querySelectorAll('.filter-pill').forEach((b) => b.classList.toggle('is-active', b === btn));
+        renderEvTable();
+      });
+
+      el.sortSelect.addEventListener('change', () => {
+        state.sort = el.sortSelect.value;
+        renderEvTable();
+      });
+
+      el.tbody.addEventListener('click', (e) => {
+        const expBtn = e.target.closest('[data-expand-boss]');
+        if (expBtn) {
+          const id = expBtn.dataset.expandBoss;
+          state.expandedId = state.expandedId === id ? null : id;
+          renderEvTable();
+          return;
+        }
+        const clearBtn = e.target.closest('[data-clear-entry]');
+        if (clearBtn) {
+          delete state.entryOverrides[clearBtn.dataset.clearEntry];
+          renderEvTable();
+          return;
+        }
+        const keyModeBtn = e.target.closest('[data-key-mode]');
+        if (keyModeBtn) {
+          const [id, mode] = keyModeBtn.dataset.keyMode.split(':');
+          state.useAltKey[id] = mode === 'alt';
+          delete state.entryOverrides[id];
+          renderEvTable();
+        }
+      });
+
+      el.tbody.addEventListener('input', (e) => {
+        const paceInput = e.target.closest('[data-pace-boss]');
+        if (paceInput) {
+          const id = paceInput.dataset.paceBoss;
+          const v = parseFloat(paceInput.value);
+          if (Number.isFinite(v) && v >= 0.5 && v <= 60) {
+            state.paceOverrides[id] = v;
+            const row = computeBossRow(BOSSES.find((x) => x.id === id));
+            const sub = paceInput.closest('td').querySelector('.val-secondary');
+            if (sub) {
+              sub.textContent = `${fmtDiv(row.profitHrDiv, true)}/hr`;
+              sub.className = `val-secondary ${row.netEx > 0 ? 'val-pos' : row.netEx < 0 ? 'val-neg' : ''}`;
+            }
+          }
+          return;
+        }
+        const entryInput = e.target.closest('[data-entry-boss]');
+        if (entryInput) {
+          const id = entryInput.dataset.entryBoss;
+          const v = parseFloat(entryInput.value);
+          if (Number.isFinite(v) && v >= 0) {
+            state.entryOverrides[id] = v;
+            entryInput.classList.add('is-overridden');
+            updateRowLiveNumbers(id);
+          }
+          return;
+        }
+        const dropInput = e.target.closest('[data-drop-key]');
+        if (dropInput) {
+          const key = dropInput.dataset.dropKey;
+          const v = parseFloat(dropInput.value);
+          if (Number.isFinite(v) && v >= 0) {
+            state.dropOverrides[key] = v;
+            dropInput.classList.add('is-overridden');
+            updateRowLiveNumbers(key.split(':')[0]);
+          }
+        }
+      });
+
+      // Lightweight in-place update while typing in override boxes so focus is never lost
+      function updateRowLiveNumbers(bossId) {
+        const boss = BOSSES.find((b) => b.id === bossId);
+        if (!boss) return;
+        const r = computeBossRow(boss);
+        const tr = el.tbody.querySelector(`tr.boss-row[data-boss-id="${bossId}"]`);
+        if (tr) {
+          const tds = tr.querySelectorAll('td');
+          if (tds[1]) {
+            tds[1].querySelector('.val-secondary').textContent = `${fmtDiv(r.entryDiv)} · ${fmtEx(r.entryEx)}`;
+          }
+          if (tds[2]) {
+            tds[2].querySelector('.val-primary').textContent = fmtDiv(r.grossDiv);
+            tds[2].querySelector('.val-secondary').textContent = fmtEx(r.grossEx);
+          }
+          const nc = r.netEx > 0 ? 'val-pos' : r.netEx < 0 ? 'val-neg' : '';
+          if (tds[3]) {
+            tds[3].querySelector('.val-primary').textContent = fmtDiv(r.netDiv, true);
+            tds[3].querySelector('.val-primary').className = `val-primary ${nc}`;
+            tds[3].querySelector('.val-secondary').textContent = `${fmtEx(r.netEx, true)} · ${r.roiPct >= 0 ? '+' : ''}${Math.round(r.roiPct)}% ROI`;
+            tds[3].querySelector('.val-secondary').className = `val-secondary ${nc}`;
+          }
+          if (tds[4]) {
+            const vb = tds[4].querySelector('.verdict-badge');
+            vb.textContent = r.verdict;
+            vb.className = `verdict-badge ${r.verdict === 'RUN' ? 'verdict-run' : r.verdict === 'VARIANCE' ? 'verdict-variance' : 'verdict-sell'}`;
+          }
+          if (tds[5]) {
+            const pSub = tds[5].querySelector('.val-secondary');
+            pSub.textContent = `${fmtDiv(r.profitHrDiv, true)}/hr`;
+            pSub.className = `val-secondary ${nc}`;
+          }
+        }
+        // Update drop EV contrib cells in open drawer
+        for (const d of r.dropRows) {
+          const inp = el.tbody.querySelector(`[data-drop-key="${bossId}:${d.idx}"]`);
+          if (inp) {
+            const evCell = inp.closest('tr').querySelectorAll('td')[4];
+            if (evCell) evCell.textContent = fmtEx(d.contribEx);
+          }
+        }
+        const allRows = BOSSES.map(computeBossRow);
+        const bestEv = [...allRows].sort((a, b) => b.netEx - a.netEx)[0];
+        const bestHr = [...allRows].sort((a, b) => b.profitHrDiv - a.profitHrDiv)[0];
+        if (bestEv) {
+          el.kpiBestEv.innerHTML = `${fmtDiv(bestEv.netDiv, true)}<span class="kpi-unit">${bestEv.verdict}</span>`;
+          el.kpiBestEvNote.textContent = `${bestEv.boss.name} (${fmtEx(bestEv.netEx, true)})`;
+        }
+        if (bestHr) {
+          el.kpiBestHr.innerHTML = `${fmtDiv(bestHr.profitHrDiv, true)}<span class="kpi-unit">/hr</span>`;
+          el.kpiBestHrNote.textContent = `${bestHr.boss.name} @ ${bestHr.runsPerHr} runs/hr`;
+        }
+      }
+
+      // Wire Defense inputs
+      const defMap = [
+        [el.defLife, 'life'],
+        [el.defEs, 'es'],
+        [el.defArmour, 'armour'],
+        [el.defBlock, 'block'],
+        [el.defFire, 'fire'],
+        [el.defCold, 'cold'],
+        [el.defLight, 'light'],
+        [el.defChaos, 'chaos'],
+        [el.defFlatPdr, 'flatPdr'],
+        [el.defArmEle, 'armEle']
+      ];
+      for (const [input, key] of defMap) {
+        input.addEventListener('input', () => {
+          const v = parseFloat(input.value);
+          state.def[key] = Number.isFinite(v) ? v : 0;
+          renderSurvival();
+        });
+      }
+
+      el.btnAdvDef.addEventListener('click', () => {
+        const open = el.advDrawer.classList.toggle('is-open');
+        el.btnAdvDef.setAttribute('aria-expanded', String(open));
+        el.btnAdvDef.textContent = open ? '− Advanced: Flat PDR % & Armour-to-Ele %' : '+ Advanced: Flat PDR % & Armour-to-Ele %';
+      });
+
+      document.querySelectorAll('[data-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const p = DEF_PRESETS[btn.dataset.preset];
+          if (!p) return;
+          state.def = { ...p };
+          syncDefInputs();
+          renderSurvival();
+        });
+      });
+
+      el.btnCopyLink.addEventListener('click', () => {
+        const url = buildShareUrl();
+        try { window.history.replaceState(null, '', url.replace(SHARE_URL, '/bosses/')); } catch (_e) {}
+        copyWithFeedback(url, el.btnCopyLink, 'Copied Link ✓');
+      });
+
+      el.btnCopyMarkdown.addEventListener('click', () => {
+        copyWithFeedback(buildMarkdown(), el.btnCopyMarkdown, 'Copied Markdown ✓');
+      });
+
+      el.btnResetOverrides.addEventListener('click', () => {
+        state.fxOverride = null;
+        state.entryOverrides = {};
+        state.dropOverrides = {};
+        state.paceOverrides = {};
+        state.useAltKey = {};
+        state.tier = 0;
+        state.paceMult = 1;
+        el.tierSlider.value = '0';
+        el.paceSlider.value = '1';
+        el.exDivRate.dataset.userEdited = '';
+        renderAll();
+      });
+
+      el.btnRefresh.addEventListener('click', () => fetchDirectPrices(true));
+
+      window.addEventListener('exile:live-prices', (ev) => {
+        if (ev && ev.detail) applyDataset(ev.detail, true);
+      });
+      window.addEventListener('exile:live-prices-error', () => {
+        if (!state.hydrated) fetchDirectPrices(false);
+      });
+
+      readUrlParams();
+      renderAll();
+
+      if (window.EXILE_LIVE_PRICES) {
+        applyDataset(window.EXILE_LIVE_PRICES, true);
+      } else {
+        window.setTimeout(() => {
+          if (!state.hydrated && window.EXILE_LIVE_PRICES) {
+            applyDataset(window.EXILE_LIVE_PRICES, true);
+          } else if (!state.hydrated) {
+            fetchDirectPrices(false);
+          }
+        }, 1200);
+      }
+    })();
+  </script>
+</body>
+</html>

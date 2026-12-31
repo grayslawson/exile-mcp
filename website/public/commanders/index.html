@@ -1,0 +1,2630 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 1.0.1 Conquerors Army Deployment &amp; Commander ROI Planner | exile-mcp</title>
+  <meta name="description" content="Interactive Path of Exile 2 (1.0.1) Conquerors of Wraeclast 2-row Front/Back Army Deployment grid and Offline Commander ROI calculator. Check Supply budgets, troop synergies, enemy ~50%/~75% de-scaling, Map Power recruitment cap breakpoints, and share Reddit/Discord formation tables.">
+  <meta name="theme-color" content="#08080e">
+  <link rel="canonical" href="https://exilemcp.com/commanders/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/commanders/">
+  <meta property="og:title" content="PoE 2 1.0.1 Conquerors Army Deployment &amp; Commander ROI Planner | exile-mcp">
+  <meta property="og:description" content="Build lean 2-row Front/Back formations for Ezomyte, Maraketh, and Karui armies, dodge the 50k–80k+ Castle Trap, and run exact Offline Commander Waystone &amp; Tablet ROI math.">
+  <meta property="og:image" content="https://exilemcp.com/og/commanders.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PoE 2 1.0.1 Conquerors Army Deployment &amp; Commander ROI Planner">
+  <meta name="twitter:description" content="Interactive 2-row army grid, troop synergies, enemy de-scaling meter, Map Power recruitment cap, and Offline Commander dispatch ROI calculator for PoE 2 1.0.1.">
+  <meta name="twitter:image" content="https://exilemcp.com/og/commanders.png">
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "PoE 2 1.0.1 Conquerors Army Deployment & Commander ROI Planner",
+        "url": "https://exilemcp.com/commanders/",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Web",
+        "isAccessibleForFree": true,
+        "dateModified": "2026-12-31",
+        "description": "Zero-backend Path of Exile 2 (1.0.1) Conquerors of Wraeclast 2-row Front Row and Back Row army deployment grid, troop synergy evaluator, dynamic enemy scaling meter, Map Power recruitment cap calculator, and Offline Commander Waystone & Tablet ROI planner.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How many rows and slots are in the PoE 2 Conquerors of Wraeclast army grid?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The Conquerors army deployment grid has only 2 rows — Front Row and Back Row — with 4 slots per row (8 slots maximum). There is no middle row. Place frontline tanks, shields, and sustain units in the Front Row, and ranged attackers, casters, supports, and elites such as Seraph of Blind Devotion in the Back Row."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why should I avoid stacking 50k–80k+ Army Power (the Castle Trap)?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Enemy Army Power scales dynamically against your deployed Army Power: roughly 50% on normal tiles and roughly 75% on fire tiles. Inflating your grid with filler troops to 50,000–80,000+ power spikes fire-tile enemies to roughly 37,500–60,000+, causing heavier casualties and faster Gold drain. Leaving unnecessary slots empty with a counter-matched core like Ezomyte Champions minimizes losses."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What Map Power maxes the adjacent recruitment cap in Conquerors 1.0.1?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Adjacent map recruitment cap follows min(1000, floor(mapPower * 0.33)). It hits the hard cap of 1,000 at 3,031 Map Power. Running T15 or T16 Waystones stacked with 3–4 mod rare Tablets pushes Map Power to 6,000–7,000+ for sustain and Atlas progression, though T1 vs T15 Castle Treasury reward tier scaling remains unconfirmed in PoE 2 1.0.0/1.0.0c."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "When should I dispatch Offline Commanders instead of running a Waystone manually?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Dispatch safe 4–5 mod Waystones without lethal hazards (-max res, less recovery, ele pen) when expected offline return in ex exceeds input cost in ex. Run manually if lethal hazards are present or wipeout risk is high on a 15+ ex loadout, and never risk fail-on-death maps like The Jade Isles, Sacred Reservoir, Derelict Mansion, Sealed Vault, The Patriarch Halls, or The Matriarch Halls on unprepped runs."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --cm-bg: #08080e;
+      --cm-panel: #10111a;
+      --cm-panel-raised: #151724;
+      --cm-card: #0c0d15;
+      --cm-gold: #d6ad60;
+      --cm-gold-bright: #f2c977;
+      --cm-ezomyte: #5ad2c5;
+      --cm-ezomyte-soft: rgba(90, 210, 197, 0.12);
+      --cm-ezomyte-line: rgba(90, 210, 197, 0.38);
+      --cm-maraketh: #f0c36d;
+      --cm-maraketh-soft: rgba(240, 195, 109, 0.12);
+      --cm-maraketh-line: rgba(240, 195, 109, 0.4);
+      --cm-karui: #e04f7f;
+      --cm-karui-soft: rgba(224, 79, 127, 0.12);
+      --cm-karui-line: rgba(224, 79, 127, 0.4);
+      --cm-safe: #58d6a3;
+      --cm-safe-soft: rgba(88, 214, 163, 0.11);
+      --cm-safe-line: rgba(88, 214, 163, 0.38);
+      --cm-warn: #f0c96e;
+      --cm-warn-soft: rgba(240, 201, 110, 0.11);
+      --cm-warn-line: rgba(240, 201, 110, 0.38);
+      --cm-danger: #ff7b7b;
+      --cm-danger-soft: rgba(220, 53, 69, 0.14);
+      --cm-danger-line: rgba(248, 113, 113, 0.44);
+      --cm-violet: #a991f5;
+      --cm-violet-soft: rgba(169, 145, 245, 0.12);
+      --cm-violet-line: rgba(169, 145, 245, 0.36);
+    }
+
+    body {
+      background-color: var(--cm-bg);
+      background-image:
+        radial-gradient(ellipse 75% 42% at 15% -4%, rgba(224, 79, 127, 0.08), transparent 62%),
+        radial-gradient(ellipse 75% 45% at 85% 4%, rgba(214, 173, 96, 0.1), transparent 62%),
+        radial-gradient(ellipse 55% 40% at 50% 70%, rgba(90, 210, 197, 0.04), transparent 65%);
+      font-family: var(--font-body);
+    }
+
+    .tool-page { padding-block: 4.8rem 3.8rem; }
+    .tool-head { max-width: 62rem; margin-bottom: 1.35rem; }
+    .tool-head h1 { font-family: var(--font-display); line-height: 1.12; }
+    .tool-sub {
+      color: var(--parchment-dim);
+      font-size: 0.98rem;
+      line-height: 1.62;
+      margin: 0.75rem 0 0;
+      max-width: 58rem;
+    }
+
+    /* Toolbar */
+    .cm-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.7rem;
+      margin-bottom: 1.05rem;
+    }
+    .cm-toolbar-left, .cm-toolbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.48rem;
+    }
+    .cm-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.28rem 0.68rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.035);
+      color: var(--parchment-dim);
+      white-space: nowrap;
+    }
+    .cm-pill-gold { border-color: var(--gold-line-strong); background: rgba(214, 173, 96, 0.1); color: var(--cm-gold-bright); }
+    .cm-pill-safe { border-color: var(--cm-safe-line); background: var(--cm-safe-soft); color: var(--cm-safe); }
+    .cm-pill-warn { border-color: var(--cm-warn-line); background: var(--cm-warn-soft); color: var(--cm-warn); }
+
+    .cm-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.38rem;
+      padding: 0.54rem 0.96rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: #0a0b12;
+      color: var(--parchment-dim);
+      font-family: var(--font-body);
+      font-size: 0.79rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+    }
+    .cm-btn:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .cm-btn:active { transform: translateY(1px); }
+    .cm-btn-primary {
+      border-color: var(--cm-gold);
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.24), rgba(242, 201, 119, 0.1));
+      color: var(--cm-gold-bright);
+    }
+    .cm-btn-primary:hover {
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.35), rgba(242, 201, 119, 0.18));
+      color: #ffe3a3;
+    }
+    .cm-btn-sm { padding: 0.36rem 0.72rem; font-size: 0.73rem; }
+    .cm-btn.is-copied {
+      border-color: var(--cm-safe-line);
+      background: var(--cm-safe-soft);
+      color: var(--cm-safe);
+    }
+
+    /* Panels */
+    .cm-panel {
+      background: var(--cm-panel);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius-md);
+      padding: 1.15rem 1.2rem;
+    }
+    .cm-panel-gold { border-color: var(--gold-line); }
+
+    /* Presets & Faction Strip */
+    .cm-preset-bar {
+      margin-bottom: 1.15rem;
+      display: grid;
+      gap: 0.85rem;
+    }
+    .cm-preset-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem 1rem;
+    }
+    .cm-preset-head h2,
+    .cm-panel-title {
+      font-family: var(--font-display);
+      font-size: 1rem;
+      letter-spacing: 0.04em;
+      color: var(--cm-gold-bright);
+      margin: 0;
+    }
+    .cm-preset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.65rem;
+    }
+    @media (max-width: 820px) { .cm-preset-grid { grid-template-columns: 1fr; } }
+
+    .cm-preset-card {
+      text-align: left;
+      padding: 0.78rem 0.92rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #090a11;
+      color: var(--parchment);
+      cursor: pointer;
+      display: grid;
+      gap: 0.24rem;
+      transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+    }
+    .cm-preset-card:hover { border-color: var(--gold-line-strong); background: #121421; transform: translateY(-1px); }
+    .cm-preset-card.is-active {
+      border-color: var(--cm-gold-bright);
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.16), rgba(214, 173, 96, 0.05));
+      box-shadow: 0 0 0 1px rgba(242, 201, 119, 0.18);
+    }
+    .cm-preset-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .cm-preset-name { font-weight: 700; font-size: 0.88rem; color: var(--parchment); }
+    .cm-preset-card.is-active .cm-preset-name { color: var(--cm-gold-bright); }
+    .cm-preset-tag {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      padding: 0.1rem 0.42rem;
+      border-radius: 999px;
+      border: 1px solid var(--gold-line);
+      color: var(--cm-gold-bright);
+      background: rgba(214, 173, 96, 0.09);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .cm-preset-desc { font-size: 0.76rem; color: var(--stone); line-height: 1.42; }
+
+    .cm-faction-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--hairline);
+    }
+    .cm-faction-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .cm-faction-btn {
+      padding: 0.36rem 0.72rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: #080910;
+      color: var(--stone);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .cm-faction-btn:hover { color: var(--parchment); border-color: var(--hairline-strong); background: #131522; }
+    .cm-faction-btn[data-faction="ezomyte"].is-active { border-color: var(--cm-ezomyte-line); background: var(--cm-ezomyte-soft); color: var(--cm-ezomyte); }
+    .cm-faction-btn[data-faction="maraketh"].is-active { border-color: var(--cm-maraketh-line); background: var(--cm-maraketh-soft); color: var(--cm-maraketh); }
+    .cm-faction-btn[data-faction="karui"].is-active { border-color: var(--cm-karui-line); background: var(--cm-karui-soft); color: var(--cm-karui); }
+    .cm-faction-btn[data-faction="mixed"].is-active { border-color: var(--gold-line-strong); background: rgba(214, 173, 96, 0.14); color: var(--cm-gold-bright); }
+    .cm-faction-note { font-family: var(--font-mono); font-size: 0.72rem; color: var(--parchment-dim); }
+    .cm-faction-note strong { color: var(--cm-gold-bright); }
+
+    /* Main Workspace Layout */
+    .cm-workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.52fr) minmax(330px, 1fr);
+      gap: 1.15rem;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .cm-workspace { grid-template-columns: 1fr; }
+    }
+    .cm-col-left { display: grid; gap: 1.1rem; min-width: 0; }
+    .cm-col-right {
+      position: sticky;
+      top: 5.3rem;
+      display: grid;
+      gap: 1rem;
+      min-width: 0;
+    }
+    @media (max-width: 1080px) { .cm-col-right { position: static; } }
+
+    /* Enemy Threat Header */
+    .cm-threat-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.55rem;
+      margin-bottom: 0.9rem;
+    }
+    @media (max-width: 600px) { .cm-threat-strip { grid-template-columns: 1fr; } }
+    .cm-threat-card {
+      padding: 0.62rem 0.78rem;
+      border-radius: var(--radius-sm);
+      background: #080910;
+      border: 1px solid var(--hairline-strong);
+    }
+    .cm-threat-card.is-warn { border-color: var(--cm-warn-line); background: var(--cm-warn-soft); }
+    .cm-threat-card.is-danger { border-color: var(--cm-danger-line); background: var(--cm-danger-soft); }
+    .cm-threat-card.is-safe { border-color: var(--cm-safe-line); background: var(--cm-safe-soft); }
+    .cm-threat-lbl {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--stone);
+      margin-bottom: 0.2rem;
+    }
+    .cm-threat-val {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--parchment);
+      font-variant-numeric: tabular-nums;
+    }
+    .cm-threat-sub { display: block; font-size: 0.69rem; color: var(--stone); margin-top: 0.1rem; }
+
+    /* 2-Row Army Deployment Grid */
+    .cm-row-block {
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-sm);
+      background: rgba(7, 8, 13, 0.72);
+      padding: 0.78rem;
+    }
+    .cm-row-block + .cm-row-block { margin-top: 0.7rem; }
+    .cm-row-front { border-left: 3px solid var(--cm-ezomyte); }
+    .cm-row-back { border-left: 3px solid var(--cm-gold); }
+    .cm-row-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+      margin-bottom: 0.6rem;
+    }
+    .cm-row-title {
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--parchment);
+    }
+    .cm-row-front .cm-row-title { color: var(--cm-ezomyte); }
+    .cm-row-back .cm-row-title { color: var(--cm-gold-bright); }
+    .cm-row-sub { font-size: 0.72rem; color: var(--stone); }
+
+    .cm-slots-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.55rem;
+    }
+    @media (max-width: 720px) { .cm-slots-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+    .cm-slot {
+      position: relative;
+      min-height: 126px;
+      padding: 0.62rem 0.64rem;
+      border-radius: var(--radius-sm);
+      border: 1px dashed rgba(243, 236, 221, 0.22);
+      background: #0a0b12;
+      color: var(--parchment);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.36rem;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+    }
+    .cm-slot:hover { border-color: var(--gold-line-strong); background: #121422; }
+    .cm-slot.is-selected {
+      border-style: solid;
+      border-color: var(--cm-gold-bright);
+      box-shadow: 0 0 0 2px rgba(242, 201, 119, 0.25);
+    }
+    .cm-slot.is-filled { border-style: solid; border-color: var(--hairline-strong); background: #10121d; }
+    .cm-slot.is-filled.fac-ezomyte { border-color: rgba(90, 210, 197, 0.42); background: linear-gradient(180deg, rgba(90, 210, 197, 0.08), #0e1019 65%); }
+    .cm-slot.is-filled.fac-maraketh { border-color: rgba(240, 195, 109, 0.44); background: linear-gradient(180deg, rgba(240, 195, 109, 0.08), #0e1019 65%); }
+    .cm-slot.is-filled.fac-karui { border-color: rgba(224, 79, 127, 0.44); background: linear-gradient(180deg, rgba(224, 79, 127, 0.08), #0e1019 65%); }
+
+    .cm-slot-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.3rem;
+      width: 100%;
+    }
+    .cm-slot-code {
+      font-family: var(--font-mono);
+      font-size: 0.63rem;
+      font-weight: 700;
+      color: var(--stone-dim);
+      letter-spacing: 0.06em;
+    }
+    .cm-slot-fac {
+      font-family: var(--font-mono);
+      font-size: 0.59rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 0.08rem 0.34rem;
+      border-radius: 4px;
+    }
+    .fac-pill-ezomyte { color: var(--cm-ezomyte); background: var(--cm-ezomyte-soft); border: 1px solid var(--cm-ezomyte-line); }
+    .fac-pill-maraketh { color: var(--cm-maraketh); background: var(--cm-maraketh-soft); border: 1px solid var(--cm-maraketh-line); }
+    .fac-pill-karui { color: var(--cm-karui); background: var(--cm-karui-soft); border: 1px solid var(--cm-karui-line); }
+
+    .cm-slot-empty-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 0.16rem;
+      color: var(--stone-dim);
+      font-size: 0.72rem;
+    }
+    .cm-slot-plus {
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      color: var(--stone);
+      line-height: 1;
+    }
+    .cm-slot-name { font-weight: 700; font-size: 0.79rem; line-height: 1.26; color: var(--parchment); }
+    .cm-slot-role { font-size: 0.67rem; color: var(--stone); line-height: 1.3; }
+    .cm-slot-stat {
+      font-family: var(--font-mono);
+      font-size: 0.63rem;
+      color: var(--cm-gold-bright);
+      background: rgba(214, 173, 96, 0.08);
+      border: 1px solid rgba(214, 173, 96, 0.2);
+      border-radius: 4px;
+      padding: 0.14rem 0.34rem;
+      line-height: 1.25;
+    }
+    .cm-slot-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.25rem;
+      margin-top: auto;
+      padding-top: 0.22rem;
+      border-top: 1px solid rgba(243, 236, 221, 0.06);
+      width: 100%;
+    }
+    .cm-slot-tier-btn {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      font-weight: 700;
+      padding: 0.12rem 0.38rem;
+      border-radius: 4px;
+      border: 1px solid var(--hairline-strong);
+      background: #07080d;
+      color: var(--parchment-dim);
+      cursor: pointer;
+    }
+    .cm-slot-tier-btn.tier-veteran { border-color: var(--cm-ezomyte-line); color: var(--cm-ezomyte); background: var(--cm-ezomyte-soft); }
+    .cm-slot-tier-btn.tier-elite { border-color: var(--gold-line-strong); color: var(--cm-gold-bright); background: rgba(214, 173, 96, 0.14); }
+    .cm-slot-pwr { font-family: var(--font-mono); font-size: 0.65rem; font-weight: 700; color: var(--parchment-dim); }
+    .cm-slot-clear {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      line-height: 1;
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--stone-dim);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cm-slot-clear:hover { color: var(--cm-danger); border-color: var(--cm-danger-line); background: var(--cm-danger-soft); }
+
+    .cm-grid-note {
+      margin-top: 0.65rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.74rem;
+      color: var(--stone);
+    }
+
+    /* Unit Picker Drawer */
+    .cm-picker {
+      margin-top: 0.85rem;
+      padding: 0.92rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--gold-line-strong);
+      background: #0a0b12;
+      display: none;
+    }
+    .cm-picker.is-open { display: block; }
+    .cm-picker-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.7rem;
+    }
+    .cm-picker-title {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--cm-gold-bright);
+    }
+    .cm-picker-filters {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+      margin-bottom: 0.72rem;
+    }
+    .cm-input {
+      padding: 0.36rem 0.62rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #06070c;
+      color: var(--parchment);
+      font-size: 0.78rem;
+    }
+    .cm-input:focus { outline: none; border-color: var(--cm-gold); }
+    .cm-picker-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+      gap: 0.48rem;
+      max-height: 290px;
+      overflow-y: auto;
+      padding-right: 0.2rem;
+    }
+    .cm-unit-opt {
+      text-align: left;
+      padding: 0.56rem 0.66rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #10121d;
+      color: var(--parchment);
+      cursor: pointer;
+      display: grid;
+      gap: 0.18rem;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .cm-unit-opt:hover { border-color: var(--cm-gold-bright); background: #16192a; }
+    .cm-unit-opt-top { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; }
+    .cm-unit-opt-name { font-weight: 700; font-size: 0.78rem; }
+    .cm-unit-opt-meta { font-family: var(--font-mono); font-size: 0.63rem; color: var(--stone); }
+    .cm-unit-opt-perk { font-size: 0.68rem; color: var(--cm-gold-bright); line-height: 1.3; }
+    .cm-unit-opt-offrow { font-family: var(--font-mono); font-size: 0.59rem; color: var(--cm-warn); }
+
+    /* Ratings & Synergies */
+    .cm-ratings-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.55rem;
+      margin-bottom: 0.9rem;
+    }
+    @media (max-width: 680px) { .cm-ratings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .cm-rating-box {
+      padding: 0.68rem 0.75rem;
+      border-radius: var(--radius-sm);
+      background: #080910;
+      border: 1px solid var(--hairline-strong);
+    }
+    .cm-rating-top { display: flex; align-items: baseline; justify-content: space-between; gap: 0.3rem; margin-bottom: 0.25rem; }
+    .cm-rating-lbl { font-family: var(--font-mono); font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--stone); }
+    .cm-rating-grade { font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; padding: 0.04rem 0.34rem; border-radius: 4px; background: rgba(255,255,255,0.06); }
+    .cm-rating-num { font-family: var(--font-mono); font-size: 1.18rem; font-weight: 700; color: var(--parchment); font-variant-numeric: tabular-nums; }
+    .cm-bar-track {
+      height: 0.36rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      overflow: hidden;
+      margin-top: 0.36rem;
+    }
+    .cm-bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+    .fill-gold { background: linear-gradient(90deg, #9f7932, #f2c977); }
+    .fill-teal { background: linear-gradient(90deg, #2b8f84, #5ad2c5); }
+    .fill-emerald { background: linear-gradient(90deg, #288f68, #58d6a3); }
+    .fill-crimson { background: linear-gradient(90deg, #9f2d52, #e04f7f); }
+    .fill-danger { background: linear-gradient(90deg, #a83232, #ff7b7b); }
+
+    .cm-budget-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.55rem;
+      margin-bottom: 0.85rem;
+    }
+    @media (max-width: 600px) { .cm-budget-row { grid-template-columns: 1fr; } }
+    .cm-budget-box {
+      padding: 0.58rem 0.72rem;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--hairline);
+    }
+    .cm-budget-lbl { font-family: var(--font-mono); font-size: 0.63rem; color: var(--stone); text-transform: uppercase; letter-spacing: 0.07em; }
+    .cm-budget-val { font-family: var(--font-mono); font-size: 0.94rem; font-weight: 700; color: var(--cm-gold-bright); margin-top: 0.12rem; }
+    .cm-budget-sub { font-size: 0.68rem; color: var(--stone); }
+
+    .cm-syn-list { display: grid; gap: 0.42rem; }
+    .cm-syn {
+      padding: 0.52rem 0.72rem;
+      border-radius: var(--radius-sm);
+      font-size: 0.77rem;
+      line-height: 1.44;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.025);
+      color: var(--parchment-dim);
+    }
+    .cm-syn strong { color: var(--parchment); }
+    .cm-syn.is-good { border-color: var(--cm-safe-line); background: var(--cm-safe-soft); color: #c4f7e2; }
+    .cm-syn.is-good strong { color: var(--cm-safe); }
+    .cm-syn.is-gold { border-color: var(--gold-line-strong); background: rgba(214, 173, 96, 0.08); }
+    .cm-syn.is-gold strong { color: var(--cm-gold-bright); }
+    .cm-syn.is-warn { border-color: var(--cm-warn-line); background: var(--cm-warn-soft); color: #f8e5b6; }
+    .cm-syn.is-warn strong { color: var(--cm-warn); }
+    .cm-syn.is-danger { border-color: var(--cm-danger-line); background: var(--cm-danger-soft); color: #ffd4d4; }
+    .cm-syn.is-danger strong { color: var(--cm-danger); }
+
+    /* Commander Archetypes */
+    .cm-cmdr-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.6rem;
+    }
+    @media (max-width: 720px) { .cm-cmdr-grid { grid-template-columns: 1fr; } }
+    .cm-cmdr-card {
+      padding: 0.72rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #080910;
+      display: grid;
+      gap: 0.4rem;
+    }
+    .cm-cmdr-card.is-inactive { opacity: 0.48; }
+    .cm-cmdr-head { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+    .cm-cmdr-title { font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; color: var(--cm-gold-bright); }
+    .cm-select {
+      width: 100%;
+      padding: 0.34rem 0.5rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #0f111c;
+      color: var(--parchment);
+      font-size: 0.74rem;
+      font-family: var(--font-body);
+    }
+    .cm-select:focus { outline: none; border-color: var(--cm-gold); }
+    .cm-cmdr-perk { font-size: 0.71rem; color: var(--stone); line-height: 1.38; }
+
+    /* Right Column: ROI Calculator */
+    .cm-verdict {
+      padding: 0.85rem 0.95rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--cm-safe-line);
+      background: var(--cm-safe-soft);
+      margin-bottom: 0.75rem;
+    }
+    .cm-verdict.is-manual { border-color: var(--cm-danger-line); background: var(--cm-danger-soft); }
+    .cm-verdict.is-sell { border-color: var(--cm-warn-line); background: var(--cm-warn-soft); }
+    .cm-verdict-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.28rem;
+    }
+    .cm-verdict-badge {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      color: var(--cm-safe);
+    }
+    .cm-verdict.is-manual .cm-verdict-badge { color: var(--cm-danger); }
+    .cm-verdict.is-sell .cm-verdict-badge { color: var(--cm-warn); }
+    .cm-risk-pill {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      font-weight: 700;
+      padding: 0.14rem 0.48rem;
+      border-radius: 999px;
+      text-transform: uppercase;
+      border: 1px solid currentColor;
+    }
+    .cm-verdict-text { font-size: 0.78rem; color: var(--parchment); line-height: 1.45; margin: 0; }
+
+    .cm-kpi-4 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.48rem;
+      margin-bottom: 0.85rem;
+    }
+    .cm-kpi {
+      padding: 0.58rem 0.7rem;
+      border-radius: var(--radius-sm);
+      background: #080910;
+      border: 1px solid var(--hairline-strong);
+    }
+    .cm-kpi-lbl { font-family: var(--font-mono); font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--stone); }
+    .cm-kpi-val { font-family: var(--font-mono); font-size: 1.05rem; font-weight: 700; color: var(--parchment); font-variant-numeric: tabular-nums; margin-top: 0.12rem; }
+    .cm-kpi-sub { font-family: var(--font-mono); font-size: 0.64rem; color: var(--stone); margin-top: 0.08rem; }
+
+    .cm-form-grid { display: grid; gap: 0.68rem; }
+    .cm-field label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--parchment-dim);
+      margin-bottom: 0.28rem;
+    }
+    .cm-field-val { color: var(--cm-gold-bright); font-weight: 700; }
+    .cm-slider { width: 100%; accent-color: #d6ad60; cursor: pointer; }
+    .cm-form-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.55rem; }
+    .cm-num-input {
+      width: 100%;
+      padding: 0.36rem 0.54rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #06070c;
+      color: var(--cm-gold-bright);
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      font-weight: 600;
+    }
+    .cm-num-input:focus { outline: none; border-color: var(--cm-gold); }
+
+    .cm-toggle {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.45rem;
+      padding: 0.5rem 0.62rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #080910;
+      font-size: 0.74rem;
+      color: var(--parchment-dim);
+      cursor: pointer;
+      line-height: 1.35;
+    }
+    .cm-toggle input { margin: 0.12rem 0 0; accent-color: #e04f7f; cursor: pointer; }
+    .cm-toggle.is-checked { border-color: var(--cm-danger-line); background: var(--cm-danger-soft); color: #ffd4d4; }
+
+    .cm-tier-seg {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.32rem;
+    }
+    .cm-seg-btn {
+      padding: 0.34rem 0.4rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #080910;
+      color: var(--stone);
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .cm-seg-btn.is-active {
+      border-color: var(--cm-gold-bright);
+      background: rgba(214, 173, 96, 0.14);
+      color: var(--cm-gold-bright);
+    }
+
+    /* Map Power Breakpoints */
+    .cm-mp-box {
+      padding: 0.68rem 0.78rem;
+      border-radius: var(--radius-sm);
+      background: #080910;
+      border: 1px solid var(--gold-line);
+      display: grid;
+      gap: 0.42rem;
+    }
+    .cm-mp-presets { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+    .cm-mp-chip {
+      font-family: var(--font-mono);
+      font-size: 0.63rem;
+      padding: 0.16rem 0.44rem;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: #0e1019;
+      color: var(--stone);
+      cursor: pointer;
+    }
+    .cm-mp-chip:hover, .cm-mp-chip.is-active { border-color: var(--cm-ezomyte-line); color: var(--cm-ezomyte); background: var(--cm-ezomyte-soft); }
+    .cm-mp-readout {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+    }
+    .cm-mp-ladder {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.28rem;
+      font-family: var(--font-mono);
+      font-size: 0.61rem;
+    }
+    .cm-mp-step {
+      padding: 0.22rem 0.3rem;
+      border-radius: 4px;
+      border: 1px solid var(--hairline);
+      text-align: center;
+      color: var(--stone-dim);
+      background: rgba(255,255,255,0.02);
+    }
+    .cm-mp-step.is-hit {
+      border-color: var(--cm-safe-line);
+      color: var(--cm-safe);
+      background: var(--cm-safe-soft);
+    }
+
+    .cm-rate-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      color: var(--stone);
+      padding-top: 0.45rem;
+      border-top: 1px solid var(--hairline);
+    }
+    .cm-rate-input {
+      width: 4.5rem;
+      padding: 0.16rem 0.36rem;
+      border-radius: 4px;
+      border: 1px solid var(--hairline-strong);
+      background: #06070c;
+      color: var(--cm-gold-bright);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-align: right;
+    }
+
+    .cm-tips {
+      margin: 0;
+      padding-left: 1.1rem;
+      display: grid;
+      gap: 0.36rem;
+      font-size: 0.74rem;
+      color: var(--parchment-dim);
+      line-height: 1.44;
+    }
+    .cm-tips strong { color: var(--parchment); }
+
+    .cm-export-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; }
+    .cm-md-preview {
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius-sm);
+      background: #06070c;
+      padding: 0.5rem 0.68rem;
+    }
+    .cm-md-preview summary { cursor: pointer; font-family: var(--font-mono); font-size: 0.69rem; color: var(--stone); }
+    .cm-md-preview pre {
+      margin: 0.5rem 0 0;
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      line-height: 1.45;
+      color: var(--parchment-dim);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 16rem;
+      overflow-y: auto;
+    }
+
+    /* Reference Table & Disclosures */
+    .cm-disclosure {
+      margin-top: 1.4rem;
+      padding: 0.88rem 1.05rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--gold-line);
+      background: rgba(214, 173, 96, 0.06);
+      font-size: 0.82rem;
+      line-height: 1.56;
+      color: var(--parchment-dim);
+    }
+    .cm-disclosure strong { color: var(--cm-gold-bright); }
+
+    .cm-table-wrap {
+      margin-top: 1rem;
+      overflow-x: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline-strong);
+      background: var(--cm-panel);
+    }
+    .cm-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    .cm-table th, .cm-table td {
+      padding: 0.68rem 0.85rem;
+      border-bottom: 1px solid var(--hairline);
+      text-align: left;
+      vertical-align: top;
+    }
+    .cm-table tr:last-child td { border-bottom: 0; }
+    .cm-table th {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--stone);
+      background: rgba(255, 255, 255, 0.025);
+      white-space: nowrap;
+    }
+    .cm-table td.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    .cm-section-h2 {
+      font-family: var(--font-display);
+      font-size: 1.2rem;
+      color: var(--cm-gold-bright);
+      margin: 2rem 0 0.8rem;
+    }
+
+    .faq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.75rem; }
+    .faq-card {
+      background: var(--cm-panel);
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-md);
+      padding: 0.95rem 1.05rem;
+    }
+    .faq-card h3 { font-size: 0.9rem; color: var(--parchment); margin: 0 0 0.36rem; }
+    .faq-card p { font-size: 0.81rem; color: var(--stone); margin: 0; line-height: 1.52; }
+
+    .cta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 0.7rem;
+      margin-top: 1.4rem;
+    }
+    .cta-card {
+      display: block;
+      padding: 0.9rem 1rem;
+      border-radius: var(--radius-md);
+      background: var(--cm-panel);
+      border: 1px solid var(--gold-line);
+      text-decoration: none;
+      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .cta-card:hover { transform: translateY(-2px); border-color: var(--cm-gold-bright); background: #161826; }
+    .cta-card strong { display: block; font-family: var(--font-mono); font-size: 0.8rem; color: var(--cm-gold-bright); margin-bottom: 0.2rem; }
+    .cta-card span { display: block; font-size: 0.78rem; color: var(--parchment-dim); line-height: 1.42; }
+
+    @media (max-width: 520px) {
+      .tool-page { padding-top: 4rem; }
+      .cm-export-actions { grid-template-columns: 1fr; }
+      .cm-form-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#main">Skip to Commanders Planner</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn active" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/commanders/" role="menuitem" aria-current="page">
+              <strong>Army &amp; Commander ROI</strong>
+              <span>2-row formation grid &amp; Waystone ROI planner</span>
+            </a>
+            <a href="/forgemark/" role="menuitem">
+              <strong>Forgemark &amp; Bloodvial Matrix</strong>
+              <span>13 Forgemarks, 4 Bloodvials, Alloys &amp; Runes</span>
+            </a>
+            <a href="/prices/" role="menuitem">
+              <strong>Live Currency Prices</strong>
+              <span>15-min poe2scout rates &amp; 3-way converter</span>
+            </a>
+            <a href="/regex/" role="menuitem">
+              <strong>PoE 2 Regex Studio</strong>
+              <span>poe2.re parity+ Waystone/Vendor/Tablet/Relic</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Paste Ctrl+C items for dilution &amp; EV checks</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit Knapsack &amp; Runes</strong>
+              <span>0/1 Spirit solver &amp; resist/attribute gap fixer</span>
+            </a>
+            <a href="/anoint/" role="menuitem">
+              <strong>Anoint Recipe Finder</strong>
+              <span>959 Liquid Emotion recipes &amp; live cost ranker</span>
+            </a>
+            <a href="/spectres/" role="menuitem">
+              <strong>Bind Spectre Database</strong>
+              <span>642 Spectres &amp; Spirit pool count calculator</span>
+            </a>
+            <a href="/armour/" role="menuitem">
+              <strong>Armour DR Calculator</strong>
+              <span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>1.0 Loot Filter Healer</strong>
+              <span>Fix legacy EA/PoE 1 filter breaks in-browser</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>113/113 Universal · 65/65 Player · 20/20 H2H</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">Discord</a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">Menu</button>
+      </div>
+    </div>
+  </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => {
+          nav.classList.remove('open');
+          toggle.setAttribute('aria-expanded', 'false');
+        };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) closeNav();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) {
+            closeNav();
+            toggle.focus();
+          }
+        });
+      }
+    })();
+  </script>
+
+  <main id="main" class="tool-page">
+    <div class="wrap">
+      <div class="tool-head">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0.1 Conquerors of Wraeclast · 2-Row Army &amp; Offline ROI</p>
+        <h1>Army Deployment &amp; <span class="accent-gold">Commander ROI</span></h1>
+        <p class="tool-sub">Build lean 2-row Front/Back formations across Ezomyte, Maraketh, and Karui troops, dodge the 50k–80k+ Castle Trap with live enemy scaling math (~50% normal / ~75% fire tiles), hit the 3,031 Map Power recruitment cap, and decide whether to dispatch, run manually, or sell every Waystone + Tablet loadout.</p>
+      </div>
+
+      <div class="cm-toolbar">
+        <div class="cm-toolbar-left">
+          <span class="cm-pill cm-pill-gold">2 Rows Only · 4 Front + 4 Back (8 Max)</span>
+          <span class="cm-pill cm-pill-safe">1.0.0c Gold Costs -50% · Verisium Alloys</span>
+          <span class="cm-pill cm-pill-warn">Castle Treasury Tier Scaling: Unconfirmed</span>
+        </div>
+        <div class="cm-toolbar-right">
+          <button type="button" class="cm-btn cm-btn-primary" id="btn-share-top">Copy Share Link</button>
+          <button type="button" class="cm-btn" id="btn-md-top">Copy for Reddit / Discord</button>
+          <button type="button" class="cm-btn" id="btn-reset">Reset</button>
+        </div>
+      </div>
+
+      <!-- Preset Loadouts & Active Faction -->
+      <section class="cm-panel cm-panel-gold cm-preset-bar" aria-label="Preset loadouts and faction selector">
+        <div class="cm-preset-head">
+          <h2>Verified 1.0.1 Formation Presets</h2>
+          <span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--stone);">One-click loads Army Grid + Commander ROI setup</span>
+        </div>
+
+        <div class="cm-preset-grid">
+          <button type="button" class="cm-preset-card" data-preset="siege">
+            <div class="cm-preset-top">
+              <span class="cm-preset-name">Castle Siege Boss Melter</span>
+              <span class="cm-preset-tag">8 Slots · T15</span>
+            </div>
+            <span class="cm-preset-desc">Anti-ranged Ezomyte Champion wall + Royal Knight (+100% vs Undead) guarding dual Seraph of Blind Devotion &amp; Iron Pyromancer.</span>
+          </button>
+
+          <button type="button" class="cm-preset-card" data-preset="immortal">
+            <div class="cm-preset-top">
+              <span class="cm-preset-name">Fast Clear Immortal Army</span>
+              <span class="cm-preset-tag">Lean 6 · Anti-Trap</span>
+            </div>
+            <span class="cm-preset-desc">Leaves 2 slots intentionally open for controlled enemy de-scaling (~50%/~75%). Veteran Champions + Spriggans + Sharpshooters.</span>
+          </button>
+
+          <button type="button" class="cm-preset-card" data-preset="budget">
+            <div class="cm-preset-top">
+              <span class="cm-preset-name">Budget League-Start Formation</span>
+              <span class="cm-preset-tag">Lean 3 · T4</span>
+            </div>
+            <span class="cm-preset-desc">Low-Gold Last Bastion opener with Standard troops before Sevira. Minimal enemy scaling while Supply-marked maps rush production.</span>
+          </button>
+        </div>
+
+        <div class="cm-faction-strip">
+          <div class="cm-faction-tabs" role="group" aria-label="Active stronghold faction">
+            <button type="button" class="cm-faction-btn" data-faction="ezomyte">Ezomyte</button>
+            <button type="button" class="cm-faction-btn" data-faction="maraketh">Maraketh</button>
+            <button type="button" class="cm-faction-btn" data-faction="karui">Karui</button>
+            <button type="button" class="cm-faction-btn" data-faction="mixed">Post-Sevira Mixed</button>
+          </div>
+          <div class="cm-faction-note" id="faction-summary"></div>
+        </div>
+      </section>
+
+      <div class="cm-workspace">
+        <!-- LEFT COLUMN -->
+        <div class="cm-col-left">
+          <!-- Interactive 2-Row Grid -->
+          <section class="cm-panel" aria-label="Interactive 2-row army deployment grid">
+            <div class="cm-preset-head" style="margin-bottom:0.75rem;">
+              <h2 class="cm-panel-title">2-Row Army Deployment Grid</h2>
+              <div style="display:flex;align-items:center;gap:0.4rem;">
+                <span class="cm-pill" id="slot-count-pill">0 / 8 Filled</span>
+                <button type="button" class="cm-btn cm-btn-sm" id="btn-clear-grid">Clear Grid</button>
+              </div>
+            </div>
+
+            <!-- Live Enemy Threat Strip -->
+            <div class="cm-threat-strip" aria-live="polite">
+              <div class="cm-threat-card" id="threat-normal-card">
+                <span class="cm-threat-lbl">Normal Tile Enemy (~50%)</span>
+                <span class="cm-threat-val" id="out-enemy-normal">0</span>
+                <span class="cm-threat-sub">Standard stronghold defense</span>
+              </div>
+              <div class="cm-threat-card" id="threat-fire-card">
+                <span class="cm-threat-lbl">Fire Tile Enemy (~75%)</span>
+                <span class="cm-threat-val" id="out-enemy-fire">0</span>
+                <span class="cm-threat-sub">Peak pressure tile scaling</span>
+              </div>
+              <div class="cm-threat-card" id="threat-trap-card">
+                <span class="cm-threat-lbl">De-Scaling Curve Status</span>
+                <span class="cm-threat-val" id="out-trap-status">Lean</span>
+                <span class="cm-threat-sub" id="out-trap-sub">Avoid 50k–80k+ bloat</span>
+              </div>
+            </div>
+
+            <!-- Front Row (4 Slots) -->
+            <div class="cm-row-block cm-row-front">
+              <div class="cm-row-head">
+                <span class="cm-row-title">Front Row · Slots F1–F4</span>
+                <span class="cm-row-sub">Tanks, shields &amp; sustain (Champion, Royal Knight, Spriggans)</span>
+              </div>
+              <div class="cm-slots-4" id="grid-front"></div>
+            </div>
+
+            <!-- Back Row (4 Slots) -->
+            <div class="cm-row-block cm-row-back">
+              <div class="cm-row-head">
+                <span class="cm-row-title">Back Row · Slots B1–B4</span>
+                <span class="cm-row-sub">Ranged, casters, supports &amp; elites (Sharpshooter, Seraph, Chimera)</span>
+              </div>
+              <div class="cm-slots-4" id="grid-back"></div>
+            </div>
+
+            <div class="cm-grid-note">
+              <span>Click any slot to assign or swap a troop. Click its <strong>STD / VET / ELT</strong> badge to cycle Atlas Outpost tier (+0% / +50% / +100% Power).</span>
+              <span style="font-family:var(--font-mono);color:var(--cm-gold-bright);">No middle row in PoE 2 1.0.1</span>
+            </div>
+
+            <!-- Inline Unit Picker Drawer -->
+            <div class="cm-picker" id="unit-picker" role="region" aria-label="Troop picker">
+              <div class="cm-picker-head">
+                <span class="cm-picker-title" id="picker-title">Select Troop for Slot F1</span>
+                <div style="display:flex;align-items:center;gap:0.4rem;">
+                  <button type="button" class="cm-btn cm-btn-sm" id="picker-remove">Leave Empty</button>
+                  <button type="button" class="cm-btn cm-btn-sm" id="picker-close">Close (Esc)</button>
+                </div>
+              </div>
+              <div class="cm-picker-filters">
+                <input type="search" class="cm-input" id="picker-search" placeholder="Filter troop or perk..." aria-label="Search troops">
+                <select class="cm-input" id="picker-faction" aria-label="Filter faction">
+                  <option value="all">All Factions</option>
+                  <option value="ezomyte">Ezomyte</option>
+                  <option value="maraketh">Maraketh</option>
+                  <option value="karui">Karui</option>
+                </select>
+                <select class="cm-input" id="picker-tier" aria-label="Outpost troop tier">
+                  <option value="standard">Standard (1.0×)</option>
+                  <option value="veteran">Veteran (+50% Power)</option>
+                  <option value="elite">Elite (+100% Power)</option>
+                </select>
+                <label class="cm-toggle" style="padding:0.3rem 0.55rem;font-size:0.71rem;">
+                  <input type="checkbox" id="picker-show-all-rows">
+                  <span>Show off-row troops</span>
+                </label>
+              </div>
+              <div class="cm-picker-grid" id="picker-list"></div>
+            </div>
+          </section>
+
+          <!-- Ratings, Supply Budget & Synergies -->
+          <section class="cm-panel" aria-label="Formation ratings, Supply budget, and synergies">
+            <div class="cm-preset-head" style="margin-bottom:0.75rem;">
+              <h2 class="cm-panel-title">Formation Ratings &amp; Synergies</h2>
+              <span class="cm-pill cm-pill-gold" id="castle-readiness-badge">Evaluating...</span>
+            </div>
+
+            <div class="cm-ratings-grid">
+              <div class="cm-rating-box">
+                <div class="cm-rating-top">
+                  <span class="cm-rating-lbl">Siege</span>
+                  <span class="cm-rating-grade" id="grade-siege">-</span>
+                </div>
+                <div class="cm-rating-num" id="score-siege">0</div>
+                <div class="cm-bar-track"><div class="cm-bar-fill fill-gold" id="bar-siege" style="width:0%"></div></div>
+              </div>
+              <div class="cm-rating-box">
+                <div class="cm-rating-top">
+                  <span class="cm-rating-lbl">Clear</span>
+                  <span class="cm-rating-grade" id="grade-clear">-</span>
+                </div>
+                <div class="cm-rating-num" id="score-clear">0</div>
+                <div class="cm-bar-track"><div class="cm-bar-fill fill-teal" id="bar-clear" style="width:0%"></div></div>
+              </div>
+              <div class="cm-rating-box">
+                <div class="cm-rating-top">
+                  <span class="cm-rating-lbl">Boss</span>
+                  <span class="cm-rating-grade" id="grade-boss">-</span>
+                </div>
+                <div class="cm-rating-num" id="score-boss">0</div>
+                <div class="cm-bar-track"><div class="cm-bar-fill fill-crimson" id="bar-boss" style="width:0%"></div></div>
+              </div>
+              <div class="cm-rating-box">
+                <div class="cm-rating-top">
+                  <span class="cm-rating-lbl">Castle Hop</span>
+                  <span class="cm-rating-grade" id="grade-hop">-</span>
+                </div>
+                <div class="cm-rating-num" id="score-hop">0</div>
+                <div class="cm-bar-track"><div class="cm-bar-fill fill-emerald" id="bar-hop" style="width:0%"></div></div>
+              </div>
+            </div>
+
+            <div class="cm-budget-row">
+              <div class="cm-budget-box">
+                <div class="cm-budget-lbl">Army Power (Effective)</div>
+                <div class="cm-budget-val" id="out-army-power">0</div>
+                <div class="cm-budget-sub" id="out-army-power-sub">Base × Outpost tier (provisional scale)</div>
+              </div>
+              <div class="cm-budget-box">
+                <div class="cm-budget-lbl">Supply Unlock Budget*</div>
+                <div class="cm-budget-val" id="out-supply-budget">0</div>
+                <div class="cm-budget-sub" id="out-supply-sub">Buildings cost Supplies · 1–3 caches/map</div>
+              </div>
+              <div class="cm-budget-box">
+                <div class="cm-budget-lbl">Recruit Gold Weight*</div>
+                <div class="cm-budget-val" id="out-gold-weight">Low</div>
+                <div class="cm-budget-sub">Troops cost Gold (-50% in 1.0.0c)</div>
+              </div>
+            </div>
+
+            <p style="font-family:var(--font-mono);font-size:0.67rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--stone);margin:0 0 0.42rem;">Active Synergies &amp; Counter Warnings</p>
+            <div class="cm-syn-list" id="synergy-list"></div>
+          </section>
+
+          <!-- 3 Offline Commander Archetypes -->
+          <section class="cm-panel" aria-label="Offline Commander archetype slots">
+            <div class="cm-preset-head" style="margin-bottom:0.72rem;">
+              <h2 class="cm-panel-title">Offline Commander Assignments (1–3)</h2>
+              <span style="font-family:var(--font-mono);font-size:0.69rem;color:var(--stone);">Synced with ROI calculator</span>
+            </div>
+            <div class="cm-cmdr-grid" id="commander-cards"></div>
+          </section>
+        </div>
+
+        <!-- RIGHT COLUMN: Map Power & Commander ROI Calculator -->
+        <aside class="cm-col-right" aria-label="Map Power and Commander ROI Calculator">
+          <section class="cm-panel cm-panel-gold">
+            <div class="cm-preset-head" style="margin-bottom:0.65rem;">
+              <h2 class="cm-panel-title">Commander ROI Calculator</h2>
+              <span class="cm-pill" style="font-size:0.62rem;">src/economy/commanders.ts</span>
+            </div>
+
+            <!-- Verdict Banner -->
+            <div class="cm-verdict" id="roi-verdict-box" aria-live="polite">
+              <div class="cm-verdict-top">
+                <span class="cm-verdict-badge" id="roi-verdict-label">DISPATCH OFFLINE</span>
+                <span class="cm-risk-pill" id="roi-risk-pill">LOW RISK</span>
+              </div>
+              <p class="cm-verdict-text" id="roi-rationale"></p>
+            </div>
+
+            <!-- 4 KPI Readouts -->
+            <div class="cm-kpi-4">
+              <div class="cm-kpi">
+                <div class="cm-kpi-lbl">Success Rate</div>
+                <div class="cm-kpi-val" id="roi-success">-</div>
+                <div class="cm-kpi-sub" id="roi-power-gap">Power vs Diff</div>
+              </div>
+              <div class="cm-kpi">
+                <div class="cm-kpi-lbl">Return / Map</div>
+                <div class="cm-kpi-val" id="roi-return">-</div>
+                <div class="cm-kpi-sub" id="roi-return-div">-</div>
+              </div>
+              <div class="cm-kpi">
+                <div class="cm-kpi-lbl">Net Profit / Map</div>
+                <div class="cm-kpi-val" id="roi-net">-</div>
+                <div class="cm-kpi-sub" id="roi-net-div">-</div>
+              </div>
+              <div class="cm-kpi">
+                <div class="cm-kpi-lbl">Offline Session</div>
+                <div class="cm-kpi-val" id="roi-session">-</div>
+                <div class="cm-kpi-sub" id="roi-session-sub">-</div>
+              </div>
+            </div>
+
+            <!-- Inputs -->
+            <div class="cm-form-grid">
+              <div class="cm-field">
+                <label for="inp-tier">
+                  <span>Waystone Tier</span>
+                  <span class="cm-field-val" id="lbl-tier">T15 · Area lv 79</span>
+                </label>
+                <input type="range" class="cm-slider" id="inp-tier" min="1" max="16" step="1" value="15">
+                <div style="font-size:0.67rem;color:var(--stone);margin-top:0.15rem;" id="lbl-tier-bp"></div>
+              </div>
+
+              <div class="cm-form-2">
+                <div class="cm-field">
+                  <label for="inp-mods">
+                    <span>Explicit Mods</span>
+                    <span class="cm-field-val" id="lbl-mods">4</span>
+                  </label>
+                  <input type="range" class="cm-slider" id="inp-mods" min="0" max="8" step="1" value="4">
+                </div>
+                <div class="cm-field">
+                  <label for="inp-tablets">
+                    <span>Tablets Attached</span>
+                    <span class="cm-field-val" id="lbl-tablets">2</span>
+                  </label>
+                  <input type="range" class="cm-slider" id="inp-tablets" min="0" max="3" step="1" value="2">
+                </div>
+              </div>
+
+              <label class="cm-toggle" id="wrap-lethal">
+                <input type="checkbox" id="inp-lethal">
+                <span><strong>Lethal Hazards present</strong> (-max res, less recovery, ele pen)</span>
+              </label>
+
+              <div class="cm-form-2">
+                <div class="cm-field">
+                  <label for="inp-cost"><span>Input Cost (ex)</span></label>
+                  <input type="number" class="cm-num-input" id="inp-cost" min="0" max="5000" step="0.5" value="8">
+                </div>
+                <div class="cm-field">
+                  <label for="inp-cmdr-power">
+                    <span>Cmdr Power</span>
+                    <span class="cm-field-val" id="lbl-cmdr-power">75</span>
+                  </label>
+                  <input type="range" class="cm-slider" id="inp-cmdr-power" min="1" max="100" step="1" value="75">
+                </div>
+              </div>
+
+              <div class="cm-field">
+                <label>
+                  <span>Outpost Troop Tier (ROI Calc)</span>
+                  <button type="button" class="cm-mp-chip" id="btn-sync-tier" title="Match lowest/majority tier from your 2-row grid">Sync Grid</button>
+                </label>
+                <div class="cm-tier-seg" role="group" aria-label="Commander ROI troop tier">
+                  <button type="button" class="cm-seg-btn" data-roi-tier="standard">Standard 1.0×</button>
+                  <button type="button" class="cm-seg-btn" data-roi-tier="veteran">Veteran 1.5×</button>
+                  <button type="button" class="cm-seg-btn" data-roi-tier="elite">Elite 2.0×</button>
+                </div>
+              </div>
+
+              <div class="cm-form-2">
+                <div class="cm-field">
+                  <label for="inp-hours">
+                    <span>Offline Hours</span>
+                    <span class="cm-field-val" id="lbl-hours">8h</span>
+                  </label>
+                  <input type="range" class="cm-slider" id="inp-hours" min="1" max="24" step="1" value="8">
+                </div>
+                <div class="cm-field">
+                  <label for="inp-commanders">
+                    <span>Commanders</span>
+                    <span class="cm-field-val" id="lbl-commanders">3</span>
+                  </label>
+                  <input type="range" class="cm-slider" id="inp-commanders" min="1" max="3" step="1" value="3">
+                </div>
+              </div>
+
+              <div class="cm-field">
+                <label for="inp-stage"><span>League Stage Demand Weight</span></label>
+                <select class="cm-select" id="inp-stage">
+                  <option value="day1_3">Day 1–3 (0.85× loot weight)</option>
+                  <option value="week1_2" selected>Week 1–2 (1.00× baseline)</option>
+                  <option value="mid_late">Mid–Late League (1.35× demand)</option>
+                </select>
+              </div>
+
+              <!-- Map Power Breakpoint Module -->
+              <div class="cm-mp-box">
+                <div class="cm-field">
+                  <label for="inp-mappower">
+                    <span>Adjacent Map Power</span>
+                    <span class="cm-field-val" id="lbl-mappower">6,200</span>
+                  </label>
+                  <input type="range" class="cm-slider" id="inp-mappower" min="300" max="10000" step="50" value="6200">
+                </div>
+                <div class="cm-mp-presets">
+                  <button type="button" class="cm-mp-chip" data-mp="900">T1 (900)</button>
+                  <button type="button" class="cm-mp-chip" data-mp="1800">T5 (1.8k)</button>
+                  <button type="button" class="cm-mp-chip" data-mp="3031">Cap (3,031)</button>
+                  <button type="button" class="cm-mp-chip" data-mp="6200">T15 (6.2k)</button>
+                  <button type="button" class="cm-mp-chip" data-mp="7200">T16 (7.2k)</button>
+                </div>
+                <div class="cm-mp-readout">
+                  <span style="color:var(--stone);">Recruitment Cap</span>
+                  <strong style="color:var(--cm-safe);" id="lbl-recruit-cap">1,000 / 1,000</strong>
+                </div>
+                <div class="cm-bar-track" style="margin-top:0;"><div class="cm-bar-fill fill-emerald" id="bar-recruit-cap" style="width:100%"></div></div>
+                <div class="cm-mp-ladder" id="mp-ladder">
+                  <div class="cm-mp-step" data-bp="900">900 · 297</div>
+                  <div class="cm-mp-step" data-bp="1800">1.8k · 594</div>
+                  <div class="cm-mp-step" data-bp="3031">3,031 · 1k</div>
+                  <div class="cm-mp-step" data-bp="6000">6k+ Juice</div>
+                </div>
+              </div>
+
+              <div class="cm-rate-bar">
+                <span id="rate-source-label">Ref rate (snapshot):</span>
+                <span style="display:inline-flex;align-items:center;gap:0.3rem;">
+                  <input type="number" class="cm-rate-input" id="inp-ex-per-div" min="1" max="5000" step="0.5" value="356.5" aria-label="ex per div exchange rate">
+                  <span>ex per div</span>
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Tips & Export -->
+          <section class="cm-panel">
+            <h2 class="cm-panel-title" style="margin-bottom:0.55rem;">Commander Tips &amp; Export</h2>
+            <ul class="cm-tips" id="roi-tips"></ul>
+
+            <div class="cm-export-actions" style="margin-top:0.85rem;">
+              <button type="button" class="cm-btn cm-btn-primary" id="btn-share-side">Copy Share Link</button>
+              <button type="button" class="cm-btn" id="btn-md-side">Copy Markdown</button>
+            </div>
+
+            <details class="cm-md-preview" style="margin-top:0.65rem;">
+              <summary>Preview Reddit / Discord Markdown Table</summary>
+              <pre id="md-preview"></pre>
+            </details>
+          </section>
+        </aside>
+      </div>
+
+      <!-- Data Disclosure -->
+      <div class="cm-disclosure">
+        <strong>Provenance &amp; Provisional Math Disclosure:</strong>
+        The 2-row Front/Back deployment grid (4 slots per row, 8 max, no middle row), dynamic enemy Army Power scaling (~50% normal / ~75% fire tiles), recruitment cap formula (<code>min(1000, floor(mapPower × 0.33))</code>), patch <code>1.0.0c</code> halved endgame troop Gold costs, Map Owner Gold Cache, Veteran (+50%) / Elite (+100%) Outpost troops, Verisium Alloys from Expedition Tablets, and confirmed unit perks (Ezomyte Champion 75% less Ranged Damage taken, Royal Knight +100% vs Undead, Seraph of Blind Devotion 40 Power / ~9,000 Life, Chained Chimera 31 Power / ~4,912 Life, Maraketh Trading Posts +70% Commander production speed) reflect PoE 2 1.0/1.0.1 repo truth.
+        <br><br>
+        <strong>What is heuristic / provisional:</strong> The Offline Commander ROI calculator uses <code>src/economy/commanders.ts</code> provisional heuristics (78% baseline offline EV, logistic success curve, 1.5 maps/hour/commander). Per-unit formation ratings, Supply unlock weights, and relative Gold weights marked <code>*</code> are planner estimates. Full Stronghold totals (<code>233,175</code> Ezomyte, <code>257,400</code> Maraketh, <code>258,000</code> Karui) are community-reported estimates. <strong>Castle Siege Waystone-tier reward scaling is unconfirmed</strong> in PoE 2 1.0.0/1.0.0c — Waystone tier only sets area level (<code>64 + tier</code>).
+      </div>
+
+      <!-- Faction Reference Table -->
+      <h2 class="cm-section-h2">Faction Stronghold &amp; Standout Troop Reference</h2>
+      <div class="cm-table-wrap">
+        <table class="cm-table">
+          <thead>
+            <tr>
+              <th>Faction</th>
+              <th>Community Supplies*</th>
+              <th>Verified Standout Units</th>
+              <th>Stronghold / Commander Edge</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong style="color:var(--cm-ezomyte);">Ezomyte</strong></td>
+              <td class="mono">~233,175</td>
+              <td>Ezomyte Soldier, Royal Knight (<code>+100% vs Undead</code>), Ezomyte Champion (<code>75% less Ranged Dmg, Fire vuln</code>), Druidic Spriggans, Cultist Soothsayer, Longbowman/Sharpshooter, Iron Pyromancer / Thaumaturgist, Seraph of Blind Devotion (<code>40 Pwr, ~9,000 Life</code>)</td>
+              <td>Cheapest full Stronghold completion; strongest frontline mitigation against ranged/archer volleys.</td>
+            </tr>
+            <tr>
+              <td><strong style="color:var(--cm-maraketh);">Maraketh</strong></td>
+              <td class="mono">~257,400</td>
+              <td>Faridun Javelineer, Daze Serpents / Tormentors, Chained Chimera (<code>31 Pwr, ~4,912 Life</code>)</td>
+              <td><strong>Trading Posts grant +70% production speed for Commanders</strong>, accelerating Expedition Tablet &rarr; Verisium Alloy throughput.</td>
+            </tr>
+            <tr>
+              <td><strong style="color:var(--cm-karui);">Karui</strong></td>
+              <td class="mono">~258,000</td>
+              <td>Spearfishers, Jade Spearwomen (via <code>Jade Quarry</code>), Ngamahu Devastator</td>
+              <td>High skirmish &amp; burst pressure once Jade Quarry unlocks Spearwomen; heaviest Supply total.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 4-Question FAQ matching JSON-LD -->
+      <h2 class="cm-section-h2">Frequently Asked Questions</h2>
+      <div class="faq-grid">
+        <article class="faq-card">
+          <h3>How many rows and slots are in the PoE 2 Conquerors army grid?</h3>
+          <p>Only <strong>2 rows</strong> — Front Row and Back Row — with 4 slots each (8 slots max). There is no middle row. Slot tanks, shields, and sustain in the Front Row, and ranged attackers, casters, supports, and elites in the Back Row.</p>
+        </article>
+        <article class="faq-card">
+          <h3>Why should I avoid stacking 50k–80k+ Army Power (the Castle Trap)?</h3>
+          <p>Enemies scale dynamically to ~50% of your deployed Army Power on normal tiles and ~75% on fire tiles. Padding to 50k–80k+ creates ~37.5k–60k+ fire-tile enemies that burn Gold faster than lean counter-matched formations.</p>
+        </article>
+        <article class="faq-card">
+          <h3>What Map Power maxes the adjacent recruitment cap in 1.0.1?</h3>
+          <p>The recruitment cap is <code>min(1000, floor(mapPower × 0.33))</code>, maxing at <strong>1,000</strong> at <strong>3,031 Map Power</strong>. T15/T16 maps with 3–4 mod rare Tablets hit 6,000–7,000+, though T1 vs T15 Castle Treasury drop scaling remains unconfirmed.</p>
+        </article>
+        <article class="faq-card">
+          <h3>When should I dispatch Offline Commanders vs. running manually?</h3>
+          <p>Dispatch safe 4–5 mod Waystones with positive net ex return. Run manually if lethal hazards exist or wipeout risk is high on a 15+ ex loadout, and never risk fail-on-death maps like The Jade Isles, Sacred Reservoir, Derelict Mansion, Sealed Vault, The Patriarch Halls, or The Matriarch Halls.</p>
+        </article>
+      </div>
+
+      <!-- Related Tools -->
+      <div class="cta-grid" aria-label="Related exile-mcp tools">
+        <a class="cta-card" href="/war/">
+          <strong>/war/ · Live War Map</strong>
+          <span>Real-time Maraketh, Ezomyte &amp; Karui castle control and frontline hop targets.</span>
+        </a>
+        <a class="cta-card" href="/farming/conquerors-castle-hopping/">
+          <strong>Castle Hopping Field Manual</strong>
+          <span>Warlord reset tracker (Rathmire, Lazarin, Morukoa) &amp; Sevira loop checklist.</span>
+        </a>
+        <a class="cta-card" href="/forgemark/">
+          <strong>/forgemark/ · Treasury Matrix</strong>
+          <span>Slot legality &amp; Runeforging guardrails for all 13 Forgemarks &amp; 4 Bloodvials.</span>
+        </a>
+        <a class="cta-card" href="/prices/">
+          <strong>/prices/ · Live Exchange Rates</strong>
+          <span>15-min poe2scout rates in ex and div plus instant 3-way converter.</span>
+        </a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer" data-pagefind-ignore>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/war/">War Map</a>
+        <a href="/commanders/">Commanders</a>
+        <a href="/forgemark/">Forgemark</a>
+        <a href="/prices/">Prices</a>
+        <a href="/regex/">Regex Studio</a>
+        <a href="/craft/">Mid-Craft Coach</a>
+        <a href="/spirit/">Spirit Solver</a>
+        <a href="/check/">Item Checker</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const CANONICAL_URL = 'https://exilemcp.com/commanders/';
+      const TIER_MULTS = { standard: 1.0, veteran: 1.5, elite: 2.0 };
+      const TIER_LABELS = { standard: 'STD', veteran: 'VET', elite: 'ELT' };
+      const TIER_ORDER = ['standard', 'veteran', 'elite'];
+
+      // Community-reported Stronghold building Supply totals (src/data/conquerors-1.0.ts)
+      const FACTIONS = {
+        ezomyte: {
+          name: 'Ezomyte',
+          suppliesTotal: 233175,
+          edge: 'Cheapest Stronghold finish (~233,175 Supplies*). Anti-ranged Champions + Seraph anchors.'
+        },
+        maraketh: {
+          name: 'Maraketh',
+          suppliesTotal: 257400,
+          edge: 'Trading Posts grant +70% production speed for Commanders (~257,400 Supplies*).'
+        },
+        karui: {
+          name: 'Karui',
+          suppliesTotal: 258000,
+          edge: 'Jade Quarry Spearwomen + Ngamahu Devastator burst (~258,000 Supplies*).'
+        },
+        mixed: {
+          name: 'Post-Sevira Mixed',
+          suppliesTotal: 249525,
+          edge: 'Defeating Sevira unlocks faction switching & 100+ Castle Faction War cross-picks.'
+        }
+      };
+
+      // Unit roster: verified perks come directly from src/data/mechanics-1.0.ts & Conquerors 1.0.1 guide.
+      // Base scaling weights (basePower, supplyEst, goldTier, siege/clear/boss/hop) are provisional planner estimates unless noted.
+      const UNITS = [
+        // EZOMYTE — Front Row
+        { id: 'ez-soldier', name: 'Ezomyte Soldier', faction: 'ezomyte', row: 'front', role: 'Starter Infantry', perk: 'Upgrades into Ezomyte Champion', basePower: 1400, verifiedPower: null, supplyEst: 0, goldWeight: 1, tags: ['tank', 'starter'], siege: 10, clear: 11, boss: 9, hop: 10 },
+        { id: 'ez-champion', name: 'Ezomyte Champion', faction: 'ezomyte', row: 'front', role: 'Ranged-Mitigation Tank', perk: '75% less Ranged Dmg taken · Fire vuln', basePower: 2100, verifiedPower: null, supplyEst: 18500, goldWeight: 2, tags: ['tank', 'anti_ranged', 'fire_vuln'], siege: 18, clear: 14, boss: 16, hop: 17 },
+        { id: 'ez-royal-knight', name: 'Royal Knight', faction: 'ezomyte', row: 'front', role: 'Anti-Undead Vanguard', perk: '+100% dmg vs Undead', basePower: 2250, verifiedPower: null, supplyEst: 22000, goldWeight: 2.5, tags: ['tank', 'anti_undead', 'boss'], siege: 16, clear: 13, boss: 19, hop: 15 },
+        { id: 'ez-spriggans', name: 'Druidic Spriggans', faction: 'ezomyte', row: 'front', role: 'Sustain Frontline', perk: 'Frontline sustain & regen support', basePower: 1650, verifiedPower: null, supplyEst: 14000, goldWeight: 1.5, tags: ['sustain', 'tank'], siege: 13, clear: 14, boss: 12, hop: 15 },
+        // EZOMYTE — Back Row
+        { id: 'ez-sharpshooter', name: 'Ezomyte Sharpshooter', faction: 'ezomyte', row: 'back', role: 'Longbowman / Ranged DPS', perk: 'Steady ranged volley clear', basePower: 1750, verifiedPower: null, supplyEst: 16000, goldWeight: 1.5, tags: ['ranged', 'clear'], siege: 13, clear: 19, boss: 13, hop: 16 },
+        { id: 'ez-soothsayer', name: 'Cultist Soothsayer', faction: 'ezomyte', row: 'back', role: 'Support / Caster', perk: 'Backline buff & sustain utility', basePower: 1550, verifiedPower: null, supplyEst: 15000, goldWeight: 1.5, tags: ['support', 'sustain'], siege: 12, clear: 13, boss: 13, hop: 14 },
+        { id: 'ez-pyromancer', name: 'Iron Pyromancer', faction: 'ezomyte', row: 'back', role: 'AoE Fire Caster', perk: 'Siege pack & boss fire pressure', basePower: 2350, verifiedPower: null, supplyEst: 26000, goldWeight: 2.5, tags: ['caster', 'siege', 'aoe'], siege: 19, clear: 18, boss: 16, hop: 16 },
+        { id: 'ez-thaumaturgist', name: 'Iron Thaumaturgist', faction: 'ezomyte', row: 'back', role: 'Arcane Support Caster', perk: 'Elemental backline coverage', basePower: 2100, verifiedPower: null, supplyEst: 23000, goldWeight: 2, tags: ['caster', 'support'], siege: 15, clear: 16, boss: 15, hop: 15 },
+        { id: 'ez-seraph', name: 'Seraph of Blind Devotion', faction: 'ezomyte', row: 'back', role: 'Elite Anchor', perk: 'Verified: 40 Power · ~9,000 Life', basePower: 2800, verifiedPower: 40, supplyEst: 38000, goldWeight: 3.5, tags: ['elite', 'boss', 'anchor'], siege: 22, clear: 15, boss: 23, hop: 19 },
+        // MARAKETH — Front / Back
+        { id: 'mk-tormentor', name: 'Daze Tormentor', faction: 'maraketh', row: 'front', role: 'Daze Skirmisher', perk: 'Daze serpent / Tormentor disruption', basePower: 1950, verifiedPower: null, supplyEst: 20000, goldWeight: 2, tags: ['daze', 'tank'], siege: 14, clear: 15, boss: 14, hop: 16 },
+        { id: 'mk-javelineer', name: 'Faridun Javelineer', faction: 'maraketh', row: 'back', role: 'Ranged Skirmisher', perk: 'Fast volley clear & kite', basePower: 1850, verifiedPower: null, supplyEst: 17500, goldWeight: 1.5, tags: ['ranged', 'clear'], siege: 14, clear: 18, boss: 14, hop: 17 },
+        { id: 'mk-chimera', name: 'Chained Chimera', faction: 'maraketh', row: 'back', role: 'Elite Monster', perk: 'Verified: 31 Power · ~4,912 Life', basePower: 2550, verifiedPower: 31, supplyEst: 36000, goldWeight: 3, tags: ['elite', 'siege', 'boss'], siege: 20, clear: 16, boss: 20, hop: 18 },
+        // KARUI — Front / Back
+        { id: 'kr-jade-spear', name: 'Jade Spearwoman', faction: 'karui', row: 'front', role: 'Melee Spear Core', perk: 'Unlocked via Jade Quarry', basePower: 2150, verifiedPower: null, supplyEst: 24000, goldWeight: 2, tags: ['melee', 'tank', 'clear'], siege: 16, clear: 17, boss: 15, hop: 16 },
+        { id: 'kr-spearfisher', name: 'Karui Spearfisher', faction: 'karui', row: 'back', role: 'Skirmish Ranged', perk: 'Early-to-mid skirmish DPS', basePower: 1700, verifiedPower: null, supplyEst: 15500, goldWeight: 1.5, tags: ['ranged', 'clear'], siege: 13, clear: 17, boss: 13, hop: 15 },
+        { id: 'kr-devastator', name: 'Ngamahu Devastator', faction: 'karui', row: 'back', role: 'Elite Burst Artillery', perk: 'High-impact burst siege damage', basePower: 2700, verifiedPower: null, supplyEst: 39000, goldWeight: 3.5, tags: ['elite', 'siege', 'boss'], siege: 23, clear: 17, boss: 21, hop: 17 }
+      ];
+
+      const UNIT_BY_ID = Object.fromEntries(UNITS.map((u) => [u.id, u]));
+
+      // Commander Archetypes (player focus notes for the 3 Offline Commanders)
+      const CMDR_ARCHETYPES = [
+        { id: 'alloy', name: 'Expedition Alloy Runner', perk: 'Prioritizes Expedition Tablets → Verisium Alloys (added in 1.0.0c). Best paired with Maraketh Trading Posts (+70% speed).' },
+        { id: 'siege', name: 'Castle Siege Vanguard', perk: 'Targets safe frontline captures & Warlord tiles. Avoid lethal-hazard Waystones on offline dispatches.' },
+        { id: 'sweeper', name: 'Safe Waystone Sweeper', perk: 'Chains 4–5 mod low-risk Waystones to collect Map Owner Gold Caches and sustain troop upkeep.' },
+        { id: 'scout', name: 'Castle Hopping Scout', perk: 'Supports post-Sevira Atlas launches and scouts Recruitment Outposts for Veteran (+50%) / Elite (+100%) units.' }
+      ];
+
+      // 3 One-Click Verified 1.0.1 Presets
+      const PRESETS = {
+        siege: {
+          faction: 'ezomyte',
+          front: [
+            { id: 'ez-champion', tier: 'elite' },
+            { id: 'ez-royal-knight', tier: 'elite' },
+            { id: 'ez-champion', tier: 'veteran' },
+            { id: 'ez-spriggans', tier: 'veteran' }
+          ],
+          back: [
+            { id: 'ez-seraph', tier: 'elite' },
+            { id: 'ez-seraph', tier: 'veteran' },
+            { id: 'ez-pyromancer', tier: 'elite' },
+            { id: 'ez-soothsayer', tier: 'veteran' }
+          ],
+          cmdrRoles: ['siege', 'alloy', 'sweeper'],
+          roi: { tier: 15, mods: 4, tablets: 2, lethal: false, cost: 10, cmdrPower: 85, troopTier: 'elite', hours: 8, commanders: 3, stage: 'week1_2', mapPower: 6200 }
+        },
+        immortal: {
+          faction: 'mixed',
+          front: [
+            { id: 'ez-champion', tier: 'veteran' },
+            { id: 'ez-champion', tier: 'veteran' },
+            { id: 'ez-spriggans', tier: 'veteran' },
+            null
+          ],
+          back: [
+            { id: 'ez-sharpshooter', tier: 'veteran' },
+            { id: 'mk-javelineer', tier: 'veteran' },
+            { id: 'ez-soothsayer', tier: 'standard' },
+            null
+          ],
+          cmdrRoles: ['sweeper', 'alloy', 'scout'],
+          roi: { tier: 13, mods: 4, tablets: 1, lethal: false, cost: 6, cmdrPower: 78, troopTier: 'veteran', hours: 8, commanders: 3, stage: 'week1_2', mapPower: 4200 }
+        },
+        budget: {
+          faction: 'ezomyte',
+          front: [
+            { id: 'ez-soldier', tier: 'standard' },
+            { id: 'ez-soldier', tier: 'standard' },
+            null,
+            null
+          ],
+          back: [
+            { id: 'ez-sharpshooter', tier: 'standard' },
+            null,
+            null,
+            null
+          ],
+          cmdrRoles: ['sweeper', 'scout', 'alloy'],
+          roi: { tier: 4, mods: 3, tablets: 0, lethal: false, cost: 2, cmdrPower: 55, troopTier: 'standard', hours: 6, commanders: 2, stage: 'day1_3', mapPower: 1800 }
+        }
+      };
+
+      const WAYSTONE_BREAKPOINTS = {
+        1: 'ilvl 65 unlocks: Boots 30%+ MS, Helmets +2 Minion/Crit, Gloves +2 Melee/Crit/AS.',
+        7: 'ilvl 71 unlocks: 40%+ Resistances & strong Belt/Armour/Ring defence tiers.',
+        11: 'ilvl 75 unlocks: +3 Skill Amulets & top flat damage rolls on Rings/Gloves/Weapons.',
+        16: 'Maximum Waystone tier (Area level 80); no further ilvl breakpoint.'
+      };
+
+      // State
+      const state = {
+        preset: 'immortal',
+        faction: 'mixed',
+        front: [null, null, null, null],
+        back: [null, null, null, null],
+        cmdrRoles: ['sweeper', 'alloy', 'scout'],
+        selectedSlot: null, // { row: 'front'|'back', idx: 0..3 }
+        exPerDiv: 356.5,
+        roi: {
+          tier: 15,
+          mods: 4,
+          tablets: 2,
+          lethal: false,
+          cost: 8,
+          cmdrPower: 75,
+          troopTier: 'veteran',
+          hours: 8,
+          commanders: 3,
+          stage: 'week1_2',
+          mapPower: 6200
+        }
+      };
+
+      // DOM cache
+      const $ = (id) => document.getElementById(id);
+      const el = {
+        factionSummary: $('faction-summary'),
+        slotCountPill: $('slot-count-pill'),
+        gridFront: $('grid-front'),
+        gridBack: $('grid-back'),
+        outEnemyNormal: $('out-enemy-normal'),
+        outEnemyFire: $('out-enemy-fire'),
+        outTrapStatus: $('out-trap-status'),
+        outTrapSub: $('out-trap-sub'),
+        threatNormalCard: $('threat-normal-card'),
+        threatFireCard: $('threat-fire-card'),
+        threatTrapCard: $('threat-trap-card'),
+        picker: $('unit-picker'),
+        pickerTitle: $('picker-title'),
+        pickerSearch: $('picker-search'),
+        pickerFaction: $('picker-faction'),
+        pickerTier: $('picker-tier'),
+        pickerShowAll: $('picker-show-all-rows'),
+        pickerList: $('picker-list'),
+        pickerRemove: $('picker-remove'),
+        pickerClose: $('picker-close'),
+        castleReadinessBadge: $('castle-readiness-badge'),
+        outArmyPower: $('out-army-power'),
+        outArmyPowerSub: $('out-army-power-sub'),
+        outSupplyBudget: $('out-supply-budget'),
+        outSupplySub: $('out-supply-sub'),
+        outGoldWeight: $('out-gold-weight'),
+        synergyList: $('synergy-list'),
+        commanderCards: $('commander-cards'),
+        // ROI
+        roiVerdictBox: $('roi-verdict-box'),
+        roiVerdictLabel: $('roi-verdict-label'),
+        roiRiskPill: $('roi-risk-pill'),
+        roiRationale: $('roi-rationale'),
+        roiSuccess: $('roi-success'),
+        roiPowerGap: $('roi-power-gap'),
+        roiReturn: $('roi-return'),
+        roiReturnDiv: $('roi-return-div'),
+        roiNet: $('roi-net'),
+        roiNetDiv: $('roi-net-div'),
+        roiSession: $('roi-session'),
+        roiSessionSub: $('roi-session-sub'),
+        inpTier: $('inp-tier'),
+        lblTier: $('lbl-tier'),
+        lblTierBp: $('lbl-tier-bp'),
+        inpMods: $('inp-mods'),
+        lblMods: $('lbl-mods'),
+        inpTablets: $('inp-tablets'),
+        lblTablets: $('lbl-tablets'),
+        inpLethal: $('inp-lethal'),
+        wrapLethal: $('wrap-lethal'),
+        inpCost: $('inp-cost'),
+        inpCmdrPower: $('inp-cmdr-power'),
+        lblCmdrPower: $('lbl-cmdr-power'),
+        inpHours: $('inp-hours'),
+        lblHours: $('lbl-hours'),
+        inpCommanders: $('inp-commanders'),
+        lblCommanders: $('lbl-commanders'),
+        inpStage: $('inp-stage'),
+        inpMapPower: $('inp-mappower'),
+        lblMapPower: $('lbl-mappower'),
+        lblRecruitCap: $('lbl-recruit-cap'),
+        barRecruitCap: $('bar-recruit-cap'),
+        inpExPerDiv: $('inp-ex-per-div'),
+        rateSourceLabel: $('rate-source-label'),
+        roiTips: $('roi-tips'),
+        mdPreview: $('md-preview')
+      };
+
+      const fmt = (n) => Math.round(n).toLocaleString('en-US');
+      const fmtEx = (n) => `${(Math.round(n * 10) / 10).toLocaleString('en-US')} ex`;
+      const fmtDiv = (ex) => {
+        const rate = state.exPerDiv > 0 ? state.exPerDiv : 356.5;
+        const d = ex / rate;
+        return `${d >= 0 ? '' : '-'}${Math.abs(d).toFixed(Math.abs(d) >= 10 ? 1 : 2)} div`;
+      };
+      const clamp = (v, min, max, fallback) => {
+        const num = Number(v);
+        if (!Number.isFinite(num)) return fallback;
+        return Math.max(min, Math.min(max, num));
+      };
+      const gradeFor = (score) => {
+        if (score >= 88) return { g: 'S', c: '#f2c977' };
+        if (score >= 72) return { g: 'A', c: '#58d6a3' };
+        if (score >= 54) return { g: 'B', c: '#5ad2c5' };
+        if (score >= 34) return { g: 'C', c: '#f0c96e' };
+        return { g: 'D', c: '#ff7b7b' };
+      };
+      const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+      // Exact logic mirrored from src/economy/commanders.ts
+      function computeCommanderDispatch(r) {
+        const tier = Math.max(1, Math.min(16, Math.round(clamp(r.tier, 1, 16, 1))));
+        const mods = Math.max(0, Math.min(8, Math.round(clamp(r.mods, 0, 8, 4))));
+        const tablets = Math.max(0, Math.min(3, Math.round(clamp(r.tablets, 0, 3, 1))));
+        const inputCost = Math.max(0, clamp(r.cost, 0, 100000, 0));
+        const basePower = Math.max(1, Math.min(100, Math.round(clamp(r.cmdrPower, 1, 100, 75))));
+        const troopTier = r.troopTier || 'standard';
+        const troopPowerMult = troopTier === 'elite' ? 2.0 : troopTier === 'veteran' ? 1.5 : 1.0;
+        const power = Math.round(basePower * troopPowerMult);
+        const hours = clamp(r.hours, 1, 24, 8);
+        const commanders = Math.max(1, Math.min(3, Math.round(clamp(r.commanders, 1, 3, 3))));
+        const stage = r.stage || 'week1_2';
+
+        const difficulty = tier * 4.5 + mods * 3.5 + (r.lethal ? 22 : 0) + tablets * 3;
+        const powerGap = power - difficulty;
+        const rawSuccess = 1 / (1 + Math.exp(-powerGap / 14));
+        const estimatedSuccessRate = Math.round(Math.max(0.05, Math.min(0.99, rawSuccess)) * 1000) / 1000;
+
+        const stageMult = stage === 'day1_3' ? 0.85 : stage === 'week1_2' ? 1.0 : 1.35;
+        const baseLootEx = (2.5 + tier * 1.35) * (1 + mods * 0.14) * (1 + tablets * 0.32) * stageMult;
+        const expectedReturnExPerMap = Math.round(baseLootEx * 0.78 * estimatedSuccessRate * 10) / 10;
+        const expectedNetProfitExPerMap = Math.round((expectedReturnExPerMap - inputCost) * 10) / 10;
+
+        const mapsPerCommander = Math.max(1, Math.floor(hours * 1.5));
+        const totalMapsQueued = mapsPerCommander * commanders;
+        const expectedOfflineProfitEx = Math.round(expectedNetProfitExPerMap * totalMapsQueued * 10) / 10;
+
+        const riskTier = estimatedSuccessRate >= 0.82 ? 'low' : estimatedSuccessRate >= 0.62 ? 'medium' : 'high';
+        let recommendation;
+        let rationale;
+
+        if (r.lethal || (estimatedSuccessRate < 0.65 && inputCost >= 15)) {
+          recommendation = 'RUN_MANUALLY';
+          rationale = `Commander wipeout risk is too high (${Math.round(estimatedSuccessRate * 100)}% success) for a ${inputCost} ex loadout — pilot manually or swap to a safer 4-mod Waystone.`;
+        } else if (expectedNetProfitExPerMap <= 0) {
+          recommendation = 'SELL_WAYSTONE';
+          rationale = `Input cost (${inputCost} ex) exceeds expected offline Commander return (${expectedReturnExPerMap} ex/map) — sell the Waystone and Tablets while demand is high.`;
+        } else {
+          recommendation = 'DISPATCH_OFFLINE';
+          rationale = `Positive offline ROI (+${expectedNetProfitExPerMap} ex/map at ${Math.round(estimatedSuccessRate * 100)}% success) across ${commanders} Commander${commanders === 1 ? '' : 's'} (~+${expectedOfflineProfitEx} ex over ${hours}h).`;
+        }
+
+        const tips = [
+          'Patch 1.0.0c halved Endgame troop recruitment/upgrade Gold costs and added a Map Owner Gold Cache at the end of every Endgame Conquerors Mission.',
+          'Scout Atlas Recruitment Outposts for Veteran (+50% Army Power) and Elite (+100% Army Power) troops to boost offline dispatch odds.',
+          'Attach Expedition Tablets on Commander runs when targeting Verisium Alloys (added in 1.0.0c); Boss Fragments scale only with Waystone-chance mods.',
+          'Never risk fail-on-death maps (The Jade Isles, Sacred Reservoir, Derelict Mansion, Sealed Vault, The Patriarch Halls, The Matriarch Halls) on unprepped runs.'
+        ];
+        if (tablets === 0 && tier >= 11) {
+          tips.push('Attach 1–2 mid-tier Tablets on T11+ Commander runs for Breach, Expedition (Verisium Alloys), or Ritual exposure.');
+        }
+
+        return {
+          tier, mods, tablets, inputCost, power, difficulty, powerGap,
+          estimatedSuccessRate, expectedReturnExPerMap, expectedNetProfitExPerMap,
+          expectedOfflineProfitEx, mapsPerCommander, totalMapsQueued, riskTier,
+          recommendation, rationale, tips
+        };
+      }
+
+      // Evaluate 2-row formation
+      function evaluateFormation() {
+        const frontFilled = state.front.map((s, idx) => s ? { ...s, unit: UNIT_BY_ID[s.id], row: 'front', idx } : null).filter((x) => x && x.unit);
+        const backFilled = state.back.map((s, idx) => s ? { ...s, unit: UNIT_BY_ID[s.id], row: 'back', idx } : null).filter((x) => x && x.unit);
+        const all = [...frontFilled, ...backFilled];
+        const filledCount = all.length;
+
+        let effectivePower = 0;
+        let goldWeightSum = 0;
+        let siegeRaw = 0, clearRaw = 0, bossRaw = 0, hopRaw = 0;
+        const uniqueUnits = new Set();
+        const factionCounts = { ezomyte: 0, maraketh: 0, karui: 0 };
+
+        for (const entry of all) {
+          const mult = TIER_MULTS[entry.tier] || 1.0;
+          effectivePower += Math.round(entry.unit.basePower * mult);
+          goldWeightSum += entry.unit.goldWeight * (entry.tier === 'elite' ? 1.55 : entry.tier === 'veteran' ? 1.25 : 1.0);
+          const tierBonus = entry.tier === 'elite' ? 1.22 : entry.tier === 'veteran' ? 1.11 : 1.0;
+          const offRowPenalty = entry.unit.row !== entry.row ? 0.72 : 1.0;
+
+          siegeRaw += entry.unit.siege * tierBonus * offRowPenalty;
+          clearRaw += entry.unit.clear * tierBonus * offRowPenalty;
+          bossRaw += entry.unit.boss * tierBonus * offRowPenalty;
+          hopRaw += entry.unit.hop * tierBonus * offRowPenalty;
+
+          uniqueUnits.add(entry.unit.id);
+          factionCounts[entry.unit.faction]++;
+        }
+
+        // Supply unlock budget = sum of unique unit unlock estimates (buildings are one-time Supply spends)
+        let supplyBudget = 0;
+        for (const uid of uniqueUnits) supplyBudget += UNIT_BY_ID[uid].supplyEst;
+
+        const hasChampionFront = frontFilled.some((e) => e.unit.id === 'ez-champion');
+        const hasRoyalKnightFront = frontFilled.some((e) => e.unit.id === 'ez-royal-knight');
+        const hasSpriggans = frontFilled.some((e) => e.unit.id === 'ez-spriggans');
+        const hasSoothsayer = backFilled.some((e) => e.unit.id === 'ez-soothsayer');
+        const hasSeraph = backFilled.some((e) => e.unit.id === 'ez-seraph');
+        const hasChimera = all.some((e) => e.unit.id === 'mk-chimera');
+        const hasDevastator = all.some((e) => e.unit.id === 'kr-devastator');
+        const hasJadeSpear = all.some((e) => e.unit.id === 'kr-jade-spear');
+        const hasOffRow = all.some((e) => e.unit.row !== e.row);
+
+        const synergies = [];
+
+        if (filledCount === 0) {
+          synergies.push({ tone: 'warn', title: 'Empty Grid', text: 'Click any Front Row (F1–F4) or Back Row (B1–B4) slot or load one of the 3 presets above.' });
+        }
+
+        // Front/Back line discipline
+        if (backFilled.length > 0 && frontFilled.length === 0) {
+          synergies.push({ tone: 'danger', title: 'Unprotected Back Row', text: 'You have Back Row units deployed with an empty Front Row. Add Ezomyte Champions, Royal Knights, or Jade Spearwomen to shield them.' });
+          siegeRaw *= 0.6; bossRaw *= 0.6; hopRaw *= 0.55;
+        } else if (frontFilled.length >= 2 && backFilled.length >= 2) {
+          synergies.push({ tone: 'good', title: 'Balanced 2-Row Formation', text: `${frontFilled.length} Front Row anchors shield ${backFilled.length} Back Row damage/support units.` });
+          siegeRaw += 8; clearRaw += 6; bossRaw += 8; hopRaw += 8;
+        }
+
+        if (hasOffRow) {
+          synergies.push({ tone: 'warn', title: 'Off-Row Penalty', text: 'One or more troops are placed outside their preferred row (Front vs Back). Swap them to restore full formation efficiency.' });
+        }
+
+        if (hasChampionFront) {
+          synergies.push({ tone: 'good', title: 'Anti-Ranged Shield Wall', text: 'Ezomyte Champion takes 75% less Ranged Damage in the Front Row — prime counter to archer/volley garrisons. Watch for Fire-tile vulnerability.' });
+          siegeRaw += 10; hopRaw += 9;
+        }
+        if (hasRoyalKnightFront) {
+          synergies.push({ tone: 'gold', title: 'Undead Purge', text: 'Royal Knight gains +100% damage vs Undead — ideal for Undead-heavy Castle garrisons and Boss pushes.' });
+          bossRaw += 9;
+        }
+        if (hasSpriggans || hasSoothsayer) {
+          synergies.push({ tone: 'good', title: 'Sustain Loop', text: `${[hasSpriggans ? 'Druidic Spriggans' : '', hasSoothsayer ? 'Cultist Soothsayer' : ''].filter(Boolean).join(' + ')} reduces attrition across repeated Castle hops.` });
+          hopRaw += 7;
+        }
+        if (hasSeraph) {
+          synergies.push({ tone: 'gold', title: 'Seraph Anchor Line', text: 'Seraph of Blind Devotion (40 Power, ~9,000 Life) packs massive effective HP per deployed slot for high-pressure sieges.' });
+          bossRaw += 10; siegeRaw += 8;
+        }
+        if (hasChimera) {
+          synergies.push({ tone: 'gold', title: 'Chained Chimera Pressure', text: 'Maraketh Chained Chimera (31 Power, ~4,912 Life) anchors mixed siege DPS alongside Trading Post logistics.' });
+          siegeRaw += 6; bossRaw += 6;
+        }
+        if (hasDevastator || hasJadeSpear) {
+          synergies.push({ tone: 'gold', title: 'Karui Skirmish Burst', text: `${[hasJadeSpear ? 'Jade Spearwomen (Jade Quarry)' : '', hasDevastator ? 'Ngamahu Devastator' : ''].filter(Boolean).join(' + ')} drives fast burst clears.` });
+          clearRaw += 6; siegeRaw += 6;
+        }
+
+        // Faction logistics bonus
+        const marakethActive = state.faction === 'maraketh' || state.faction === 'mixed';
+        if (marakethActive) {
+          synergies.push({ tone: 'good', title: 'Maraketh Trading Posts (+70%)', text: 'Active Trading Posts grant +70% production speed for Commanders turning Expedition Tablets into Verisium Alloys.' });
+          hopRaw += 6;
+        }
+
+        // Enemy scaling & Castle Trap check
+        const enemyNormal = Math.round(effectivePower * 0.5);
+        const enemyFire = Math.round(effectivePower * 0.75);
+        let trapLevel = 'lean';
+        if (effectivePower >= 50000) {
+          trapLevel = 'danger';
+          synergies.push({ tone: 'danger', title: 'Castle Trap Active (50k+ Power)', text: `Fire tiles scale up to ~${fmt(enemyFire)} enemy power! Trim filler troops or swap in de-scaling Warlord items.` });
+          hopRaw -= 18;
+        } else if (effectivePower >= 25000) {
+          trapLevel = 'warn';
+          synergies.push({ tone: 'warn', title: 'Elevated Enemy Scaling', text: `Fire tiles hit ~${fmt(enemyFire)} enemy power. Verify frontline counters before queuing multi-tile pushes.` });
+        } else if (filledCount > 0 && filledCount <= 6) {
+          synergies.push({ tone: 'good', title: 'Lean De-Scaling Curve', text: `Leaving ${8 - filledCount} slot${8 - filledCount === 1 ? '' : 's'} empty keeps normal tiles near ~${fmt(enemyNormal)} and fire tiles near ~${fmt(enemyFire)} enemy power.` });
+          hopRaw += 8;
+        }
+
+        const siege = filledCount === 0 ? 0 : Math.min(100, Math.round(siegeRaw / 1.45));
+        const clear = filledCount === 0 ? 0 : Math.min(100, Math.round(clearRaw / 1.35));
+        const boss = filledCount === 0 ? 0 : Math.min(100, Math.round(bossRaw / 1.42));
+        const hop = filledCount === 0 ? 0 : Math.min(100, Math.max(0, Math.round(hopRaw / 1.35)));
+
+        const goldLabel = goldWeightSum === 0 ? 'None' : goldWeightSum <= 6 ? 'Low' : goldWeightSum <= 14 ? 'Moderate' : goldWeightSum <= 24 ? 'Heavy' : 'High (Elite)';
+
+        let readiness = 'Empty';
+        let readinessClass = 'cm-pill';
+        if (trapLevel === 'danger') { readiness = 'Over-Scaled Trap'; readinessClass = 'cm-pill cm-pill-warn'; }
+        else if (hop >= 78 && frontFilled.length >= 2) { readiness = 'Ready for T15 Hops'; readinessClass = 'cm-pill cm-pill-safe'; }
+        else if (hop >= 50 && frontFilled.length >= 1) { readiness = 'Mid-Atlas Ready'; readinessClass = 'cm-pill cm-pill-gold'; }
+        else if (filledCount > 0) { readiness = 'Early Bastion Prep'; readinessClass = 'cm-pill cm-pill-warn'; }
+
+        return {
+          frontFilled, backFilled, filledCount, effectivePower, enemyNormal, enemyFire,
+          supplyBudget, goldLabel, siege, clear, boss, hop, trapLevel,
+          readiness, readinessClass, synergies, factionCounts
+        };
+      }
+
+      // Render Grid
+      function renderRow(container, rowKey, slots) {
+        const prefix = rowKey === 'front' ? 'F' : 'B';
+        container.innerHTML = slots.map((slot, idx) => {
+          const isSel = state.selectedSlot && state.selectedSlot.row === rowKey && state.selectedSlot.idx === idx;
+          if (!slot || !UNIT_BY_ID[slot.id]) {
+            return `
+              <button type="button" class="cm-slot${isSel ? ' is-selected' : ''}" data-row="${rowKey}" data-idx="${idx}" aria-label="${rowKey === 'front' ? 'Front Row' : 'Back Row'} slot ${prefix}${idx + 1}, empty">
+                <div class="cm-slot-top"><span class="cm-slot-code">${prefix}${idx + 1}</span></div>
+                <div class="cm-slot-empty-body">
+                  <span class="cm-slot-plus">+</span>
+                  <span>Empty (Anti-Bloat)</span>
+                </div>
+              </button>`;
+          }
+          const u = UNIT_BY_ID[slot.id];
+          const pwr = Math.round(u.basePower * (TIER_MULTS[slot.tier] || 1));
+          const offRow = u.row !== rowKey;
+          return `
+            <div class="cm-slot is-filled fac-${u.faction}${isSel ? ' is-selected' : ''}" data-row="${rowKey}" data-idx="${idx}" role="button" tabindex="0" aria-label="${prefix}${idx + 1}: ${escapeHtml(u.name)}, ${slot.tier} tier">
+              <div class="cm-slot-top">
+                <span class="cm-slot-code">${prefix}${idx + 1}${offRow ? ' ⚠' : ''}</span>
+                <span style="display:inline-flex;align-items:center;gap:0.2rem;">
+                  <span class="cm-slot-fac fac-pill-${u.faction}">${u.faction.slice(0, 3)}</span>
+                  <button type="button" class="cm-slot-clear" data-clear-row="${rowKey}" data-clear-idx="${idx}" aria-label="Clear slot ${prefix}${idx + 1}" title="Remove unit">×</button>
+                </span>
+              </div>
+              <div>
+                <div class="cm-slot-name">${escapeHtml(u.name)}</div>
+                <div class="cm-slot-role">${escapeHtml(u.role)}</div>
+              </div>
+              <div class="cm-slot-stat">${escapeHtml(u.perk)}</div>
+              <div class="cm-slot-foot">
+                <button type="button" class="cm-slot-tier-btn tier-${slot.tier}" data-tier-row="${rowKey}" data-tier-idx="${idx}" title="Click to cycle Outpost tier">${TIER_LABELS[slot.tier]} ${TIER_MULTS[slot.tier].toFixed(1)}×</button>
+                <span class="cm-slot-pwr">${fmt(pwr)}*</span>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      function renderPicker() {
+        if (!state.selectedSlot) {
+          el.picker.classList.remove('is-open');
+          return;
+        }
+        el.picker.classList.add('is-open');
+        const { row, idx } = state.selectedSlot;
+        const prefix = row === 'front' ? 'F' : 'B';
+        el.pickerTitle.textContent = `Assign Troop → ${row === 'front' ? 'Front Row' : 'Back Row'} Slot ${prefix}${idx + 1}`;
+        const curSlot = state[row][idx];
+        el.pickerRemove.style.display = curSlot ? 'inline-flex' : 'none';
+        if (curSlot) el.pickerTier.value = curSlot.tier;
+
+        const q = el.pickerSearch.value.trim().toLowerCase();
+        const fac = el.pickerFaction.value;
+        const showAll = el.pickerShowAll.checked;
+
+        const filtered = UNITS.filter((u) => {
+          if (!showAll && u.row !== row) return false;
+          if (fac !== 'all' && u.faction !== fac) return false;
+          if (q && !`${u.name} ${u.role} ${u.perk} ${u.faction}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        if (filtered.length === 0) {
+          el.pickerList.innerHTML = '<div style="font-size:0.78rem;color:var(--stone);padding:0.5rem;">No troops match that filter. Try checking "Show off-row troops".</div>';
+          return;
+        }
+
+        const selTier = el.pickerTier.value;
+        el.pickerList.innerHTML = filtered.map((u) => {
+          const pwr = Math.round(u.basePower * (TIER_MULTS[selTier] || 1));
+          const off = u.row !== row;
+          return `
+            <button type="button" class="cm-unit-opt" data-pick-id="${u.id}">
+              <div class="cm-unit-opt-top">
+                <span class="cm-unit-opt-name">${escapeHtml(u.name)}</span>
+                <span class="cm-slot-fac fac-pill-${u.faction}">${u.faction.slice(0, 3)}</span>
+              </div>
+              <div class="cm-unit-opt-meta">${escapeHtml(u.role)} · Est. ${fmt(pwr)}* Pwr${u.supplyEst ? ` · ~${fmt(u.supplyEst)}* Sup` : ' · Free'}</div>
+              <div class="cm-unit-opt-perk">${escapeHtml(u.perk)}</div>
+              ${off ? `<div class="cm-unit-opt-offrow">Off-row (${u.row === 'front' ? 'Front' : 'Back'} preferred · -28%)</div>` : ''}
+            </button>`;
+        }).join('');
+      }
+
+      function renderCommanders() {
+        el.commanderCards.innerHTML = [0, 1, 2].map((i) => {
+          const active = i < state.roi.commanders;
+          const archId = state.cmdrRoles[i] || 'sweeper';
+          const arch = CMDR_ARCHETYPES.find((a) => a.id === archId) || CMDR_ARCHETYPES[0];
+          return `
+            <div class="cm-cmdr-card${active ? '' : ' is-inactive'}">
+              <div class="cm-cmdr-head">
+                <span class="cm-cmdr-title">Commander ${i + 1}</span>
+                <span class="cm-pill" style="font-size:0.6rem;padding:0.1rem 0.42rem;">${active ? 'ACTIVE' : 'STANDBY'}</span>
+              </div>
+              <select class="cm-select" data-cmdr-idx="${i}" aria-label="Commander ${i + 1} archetype">
+                ${CMDR_ARCHETYPES.map((a) => `<option value="${a.id}"${a.id === archId ? ' selected' : ''}>${escapeHtml(a.name)}</option>`).join('')}
+              </select>
+              <div class="cm-cmdr-perk">${escapeHtml(arch.perk)}</div>
+            </div>`;
+        }).join('');
+      }
+
+      function renderRoi() {
+        const res = computeCommanderDispatch(state.roi);
+        const areaLevel = 64 + res.tier;
+        el.inpTier.value = String(res.tier);
+        el.lblTier.textContent = `T${res.tier} · Area lv ${areaLevel}`;
+        el.lblTierBp.textContent = WAYSTONE_BREAKPOINTS[res.tier] || 'No new ilvl affix breakpoint (Castle Treasury reward scaling unconfirmed).';
+
+        el.inpMods.value = String(res.mods);
+        el.lblMods.textContent = String(res.mods);
+        el.inpTablets.value = String(res.tablets);
+        el.lblTablets.textContent = String(res.tablets);
+        el.inpLethal.checked = Boolean(state.roi.lethal);
+        el.wrapLethal.classList.toggle('is-checked', Boolean(state.roi.lethal));
+        if (document.activeElement !== el.inpCost) el.inpCost.value = String(state.roi.cost);
+        el.inpCmdrPower.value = String(state.roi.cmdrPower);
+        el.lblCmdrPower.textContent = `${state.roi.cmdrPower} → ${res.power} eff.`;
+        el.inpHours.value = String(state.roi.hours);
+        el.lblHours.textContent = `${state.roi.hours}h`;
+        el.inpCommanders.value = String(state.roi.commanders);
+        el.lblCommanders.textContent = String(state.roi.commanders);
+        el.inpStage.value = state.roi.stage;
+
+        document.querySelectorAll('[data-roi-tier]').forEach((btn) => {
+          btn.classList.toggle('is-active', btn.dataset.roiTier === state.roi.troopTier);
+        });
+
+        // Map Power
+        const mp = clamp(state.roi.mapPower, 300, 10000, 6200);
+        const recruitCap = Math.min(1000, Math.floor(mp * 0.33));
+        el.inpMapPower.value = String(mp);
+        el.lblMapPower.textContent = fmt(mp);
+        el.lblRecruitCap.textContent = `${fmt(recruitCap)} / 1,000 (${Math.round((recruitCap / 1000) * 100)}%)`;
+        el.barRecruitCap.style.width = `${Math.min(100, (recruitCap / 1000) * 100).toFixed(1)}%`;
+        document.querySelectorAll('[data-mp]').forEach((btn) => btn.classList.toggle('is-active', Number(btn.dataset.mp) === mp));
+        document.querySelectorAll('#mp-ladder .cm-mp-step').forEach((step) => {
+          step.classList.toggle('is-hit', mp >= Number(step.dataset.bp));
+        });
+
+        // Verdict
+        el.roiVerdictBox.className = 'cm-verdict';
+        if (res.recommendation === 'RUN_MANUALLY') {
+          el.roiVerdictBox.classList.add('is-manual');
+          el.roiVerdictLabel.textContent = 'RUN MANUALLY';
+        } else if (res.recommendation === 'SELL_WAYSTONE') {
+          el.roiVerdictBox.classList.add('is-sell');
+          el.roiVerdictLabel.textContent = 'SELL WAYSTONE';
+        } else {
+          el.roiVerdictLabel.textContent = 'DISPATCH OFFLINE';
+        }
+        el.roiRiskPill.textContent = `${res.riskTier.toUpperCase()} RISK`;
+        el.roiRationale.textContent = res.rationale;
+
+        // KPIs
+        el.roiSuccess.textContent = `${Math.round(res.estimatedSuccessRate * 100)}%`;
+        el.roiPowerGap.textContent = `Power ${res.power} vs Diff ${Math.round(res.difficulty)}`;
+        el.roiReturn.textContent = fmtEx(res.expectedReturnExPerMap);
+        el.roiReturnDiv.textContent = `~${fmtDiv(res.expectedReturnExPerMap)}`;
+        el.roiNet.textContent = `${res.expectedNetProfitExPerMap >= 0 ? '+' : ''}${fmtEx(res.expectedNetProfitExPerMap)}`;
+        el.roiNet.style.color = res.expectedNetProfitExPerMap > 0 ? 'var(--cm-safe)' : res.expectedNetProfitExPerMap < 0 ? 'var(--cm-danger)' : 'var(--parchment)';
+        el.roiNetDiv.textContent = `~${res.expectedNetProfitExPerMap >= 0 ? '+' : ''}${fmtDiv(res.expectedNetProfitExPerMap)}`;
+        el.roiSession.textContent = `${res.expectedOfflineProfitEx >= 0 ? '+' : ''}${fmtEx(res.expectedOfflineProfitEx)}`;
+        el.roiSession.style.color = res.expectedOfflineProfitEx > 0 ? 'var(--cm-gold-bright)' : res.expectedOfflineProfitEx < 0 ? 'var(--cm-danger)' : 'var(--parchment)';
+        el.roiSessionSub.textContent = `${res.totalMapsQueued} maps (${res.mapsPerCommander}/Cmdr) · ~${fmtDiv(res.expectedOfflineProfitEx)}`;
+
+        el.roiTips.innerHTML = res.tips.map((t) => `<li>${escapeHtml(t)}</li>`).join('');
+        return res;
+      }
+
+      function setRating(key, score) {
+        const { g, c } = gradeFor(score);
+        $(`score-${key}`).textContent = String(score);
+        const gEl = $(`grade-${key}`);
+        gEl.textContent = g;
+        gEl.style.color = c;
+        $(`bar-${key}`).style.width = `${score}%`;
+      }
+
+      function renderAll() {
+        const fInfo = FACTIONS[state.faction] || FACTIONS.mixed;
+        document.querySelectorAll('.cm-faction-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.faction === state.faction));
+        el.factionSummary.innerHTML = `<strong>${escapeHtml(fInfo.name)}:</strong> ${escapeHtml(fInfo.edge)}`;
+
+        document.querySelectorAll('.cm-preset-card').forEach((b) => b.classList.toggle('is-active', b.dataset.preset === state.preset));
+
+        renderRow(el.gridFront, 'front', state.front);
+        renderRow(el.gridBack, 'back', state.back);
+        renderPicker();
+        renderCommanders();
+
+        const ev = evaluateFormation();
+        el.slotCountPill.textContent = `${ev.filledCount} / 8 Filled`;
+        el.outEnemyNormal.textContent = fmt(ev.enemyNormal);
+        el.outEnemyFire.textContent = fmt(ev.enemyFire);
+
+        el.threatFireCard.className = 'cm-threat-card';
+        el.threatTrapCard.className = 'cm-threat-card';
+        if (ev.trapLevel === 'danger') {
+          el.threatFireCard.classList.add('is-danger');
+          el.threatTrapCard.classList.add('is-danger');
+          el.outTrapStatus.textContent = 'Castle Trap!';
+          el.outTrapSub.textContent = '50k+ bloat spikes fire tiles';
+        } else if (ev.trapLevel === 'warn') {
+          el.threatFireCard.classList.add('is-warn');
+          el.threatTrapCard.classList.add('is-warn');
+          el.outTrapStatus.textContent = 'Elevated';
+          el.outTrapSub.textContent = 'Counter-match fire tiles';
+        } else {
+          el.threatTrapCard.classList.add('is-safe');
+          el.outTrapStatus.textContent = ev.filledCount === 0 ? 'Empty' : 'Lean';
+          el.outTrapSub.textContent = 'Controlled enemy scaling';
+        }
+
+        el.outArmyPower.textContent = fmt(ev.effectivePower);
+        el.outArmyPowerSub.textContent = `Normal ~${fmt(ev.enemyNormal)} · Fire ~${fmt(ev.enemyFire)}`;
+        el.outSupplyBudget.textContent = `~${fmt(ev.supplyBudget)}`;
+        el.outSupplySub.textContent = `Unique unlocks · Faction total ~${fmt(fInfo.suppliesTotal)}*`;
+        el.outGoldWeight.textContent = ev.goldLabel;
+
+        setRating('siege', ev.siege);
+        setRating('clear', ev.clear);
+        setRating('boss', ev.boss);
+        setRating('hop', ev.hop);
+        el.castleReadinessBadge.className = ev.readinessClass;
+        el.castleReadinessBadge.textContent = ev.readiness;
+
+        el.synergyList.innerHTML = ev.synergies.map((s) => `<div class="cm-syn is-${s.tone}"><strong>${escapeHtml(s.title)}:</strong> ${escapeHtml(s.text)}</div>`).join('');
+
+        const roiRes = renderRoi();
+        el.mdPreview.textContent = buildMarkdown(ev, roiRes);
+        syncUrl();
+      }
+
+      // Share URL encoding & decoding
+      const encodeRow = (row) => row.map((s) => s ? `${s.id}:${s.tier[0]}` : '_').join(',');
+      const decodeRow = (str) => {
+        if (!str) return [null, null, null, null];
+        const parts = str.split(',').slice(0, 4);
+        const tierMap = { s: 'standard', v: 'veteran', e: 'elite' };
+        while (parts.length < 4) parts.push('_');
+        return parts.map((p) => {
+          if (!p || p === '_') return null;
+          const [id, tc] = p.split(':');
+          if (!UNIT_BY_ID[id]) return null;
+          return { id, tier: tierMap[tc] || 'standard' };
+        });
+      };
+
+      function buildShareUrl() {
+        const params = new URLSearchParams();
+        params.set('fac', state.faction);
+        params.set('f', encodeRow(state.front));
+        params.set('b', encodeRow(state.back));
+        params.set('cr', state.cmdrRoles.join(','));
+        params.set('t', String(state.roi.tier));
+        params.set('m', String(state.roi.mods));
+        params.set('tb', String(state.roi.tablets));
+        if (state.roi.lethal) params.set('lh', '1');
+        params.set('c', String(state.roi.cost));
+        params.set('cp', String(state.roi.cmdrPower));
+        params.set('tt', state.roi.troopTier[0]);
+        params.set('h', String(state.roi.hours));
+        params.set('cn', String(state.roi.commanders));
+        params.set('st', state.roi.stage);
+        params.set('mp', String(state.roi.mapPower));
+        return `${CANONICAL_URL}?${params.toString()}`;
+      }
+
+      function syncUrl() {
+        try {
+          const url = new URL(buildShareUrl());
+          const next = `${location.pathname}${url.search}`;
+          window.history.replaceState(null, '', next);
+        } catch (_) {}
+      }
+
+      function loadFromUrlOrPreset() {
+        const p = new URLSearchParams(location.search);
+        if (!p.has('f') && !p.has('b') && !p.has('t')) {
+          applyPreset('immortal');
+          return;
+        }
+        state.preset = '';
+        if (FACTIONS[p.get('fac')]) state.faction = p.get('fac');
+        if (p.has('f')) state.front = decodeRow(p.get('f'));
+        if (p.has('b')) state.back = decodeRow(p.get('b'));
+        if (p.has('cr')) {
+          const roles = p.get('cr').split(',').slice(0, 3);
+          for (let i = 0; i < 3; i++) {
+            if (CMDR_ARCHETYPES.some((a) => a.id === roles[i])) state.cmdrRoles[i] = roles[i];
+          }
+        }
+        if (p.has('t')) state.roi.tier = clamp(p.get('t'), 1, 16, 15);
+        if (p.has('m')) state.roi.mods = clamp(p.get('m'), 0, 8, 4);
+        if (p.has('tb')) state.roi.tablets = clamp(p.get('tb'), 0, 3, 2);
+        state.roi.lethal = p.get('lh') === '1';
+        if (p.has('c')) state.roi.cost = clamp(p.get('c'), 0, 5000, 8);
+        if (p.has('cp')) state.roi.cmdrPower = clamp(p.get('cp'), 1, 100, 75);
+        const ttMap = { s: 'standard', v: 'veteran', e: 'elite' };
+        if (ttMap[p.get('tt')]) state.roi.troopTier = ttMap[p.get('tt')];
+        if (p.has('h')) state.roi.hours = clamp(p.get('h'), 1, 24, 8);
+        if (p.has('cn')) state.roi.commanders = clamp(p.get('cn'), 1, 3, 3);
+        if (['day1_3', 'week1_2', 'mid_late'].includes(p.get('st'))) state.roi.stage = p.get('st');
+        if (p.has('mp')) state.roi.mapPower = clamp(p.get('mp'), 300, 10000, 6200);
+      }
+
+      function applyPreset(key) {
+        const pr = PRESETS[key];
+        if (!pr) return;
+        state.preset = key;
+        state.faction = pr.faction;
+        state.front = pr.front.map((s) => s ? { ...s } : null);
+        state.back = pr.back.map((s) => s ? { ...s } : null);
+        state.cmdrRoles = [...pr.cmdrRoles];
+        state.roi = { ...pr.roi };
+        state.selectedSlot = null;
+      }
+
+      function buildMarkdown(ev, roiRes) {
+        const fmtSlot = (s) => {
+          if (!s || !UNIT_BY_ID[s.id]) return 'Empty';
+          return `${UNIT_BY_ID[s.id].name} (${TIER_LABELS[s.tier]})`;
+        };
+        const mp = clamp(state.roi.mapPower, 300, 10000, 6200);
+        const cap = Math.min(1000, Math.floor(mp * 0.33));
+        return [
+          `### PoE 2 1.0.1 Conquerors Army Formation (${FACTIONS[state.faction].name})`,
+          '',
+          '| Row | Slot 1 | Slot 2 | Slot 3 | Slot 4 |',
+          '| --- | --- | --- | --- | --- |',
+          `| **Front Row** | ${state.front.map(fmtSlot).join(' | ')} |`,
+          `| **Back Row** | ${state.back.map(fmtSlot).join(' | ')} |`,
+          '',
+          `- **Ratings:** Siege **${ev.siege}/100** (${gradeFor(ev.siege).g}) · Clear **${ev.clear}/100** (${gradeFor(ev.clear).g}) · Boss **${ev.boss}/100** (${gradeFor(ev.boss).g}) · Castle Hop **${ev.hop}/100** (${ev.readiness})`,
+          `- **Scaling (est.):** Army Power **${fmt(ev.effectivePower)}*** → Normal tile ~${fmt(ev.enemyNormal)} / Fire tile ~${fmt(ev.enemyFire)}`,
+          `- **Map Power & Cap:** **${fmt(mp)}** → Recruitment Cap **${fmt(cap)} / 1,000**`,
+          `- **Commander ROI (T${roiRes.tier}, ${roiRes.mods}m, ${roiRes.tablets} Tablet${roiRes.tablets === 1 ? '' : 's'}, ${roiRes.inputCost} ex):** **${roiRes.recommendation}** · ${Math.round(roiRes.estimatedSuccessRate * 100)}% success · Net **${roiRes.expectedNetProfitExPerMap >= 0 ? '+' : ''}${roiRes.expectedNetProfitExPerMap} ex/map** (~${fmtDiv(roiRes.expectedNetProfitExPerMap)}) · Session **${roiRes.expectedOfflineProfitEx >= 0 ? '+' : ''}${roiRes.expectedOfflineProfitEx} ex**`,
+          '',
+          `Built with [exile-mcp Conquerors Army & Commander ROI Planner](${CANONICAL_URL}) *(Castle Treasury tier scaling is unconfirmed in 1.0.0/1.0.0c; ROI & per-unit power weights are provisional estimates).*`
+        ].join('\n');
+      }
+
+      // Copy helpers
+      function flashBtn(btn, msg) {
+        if (!btn.dataset.orig) btn.dataset.orig = btn.textContent;
+        btn.textContent = msg;
+        btn.classList.add('is-copied');
+        clearTimeout(btn._t);
+        btn._t = setTimeout(() => {
+          btn.textContent = btn.dataset.orig;
+          btn.classList.remove('is-copied');
+        }, 1500);
+      }
+      function copyText(text, btn, ok) {
+        const fallback = () => {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); flashBtn(btn, ok); }
+          catch (_) { flashBtn(btn, 'Copy failed'); }
+          document.body.removeChild(ta);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => flashBtn(btn, ok), fallback);
+        } else {
+          fallback();
+        }
+      }
+
+      // Event Delegation — Grid
+      function handleGridClick(e) {
+        const clearBtn = e.target.closest('[data-clear-row]');
+        if (clearBtn) {
+          e.stopPropagation();
+          state.preset = '';
+          state[clearBtn.dataset.clearRow][Number(clearBtn.dataset.clearIdx)] = null;
+          renderAll();
+          return;
+        }
+        const tierBtn = e.target.closest('[data-tier-row]');
+        if (tierBtn) {
+          e.stopPropagation();
+          state.preset = '';
+          const r = tierBtn.dataset.tierRow;
+          const idx = Number(tierBtn.dataset.tierIdx);
+          const s = state[r][idx];
+          if (s) {
+            s.tier = TIER_ORDER[(TIER_ORDER.indexOf(s.tier) + 1) % TIER_ORDER.length];
+            renderAll();
+          }
+          return;
+        }
+        const slotEl = e.target.closest('.cm-slot');
+        if (slotEl) {
+          const row = slotEl.dataset.row;
+          const idx = Number(slotEl.dataset.idx);
+          const already = state.selectedSlot && state.selectedSlot.row === row && state.selectedSlot.idx === idx;
+          state.selectedSlot = already ? null : { row, idx };
+          renderAll();
+          if (state.selectedSlot) el.picker.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
+
+      el.gridFront.addEventListener('click', handleGridClick);
+      el.gridBack.addEventListener('click', handleGridClick);
+      [el.gridFront, el.gridBack].forEach((container) => {
+        container.addEventListener('keydown', (e) => {
+          if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('cm-slot')) {
+            e.preventDefault();
+            e.target.click();
+          }
+        });
+      });
+
+      // Unit Picker events
+      el.pickerList.addEventListener('click', (e) => {
+        const opt = e.target.closest('[data-pick-id]');
+        if (!opt || !state.selectedSlot) return;
+        state.preset = '';
+        state[state.selectedSlot.row][state.selectedSlot.idx] = {
+          id: opt.dataset.pickId,
+          tier: el.pickerTier.value || 'standard'
+        };
+        state.selectedSlot = null;
+        renderAll();
+      });
+      el.pickerSearch.addEventListener('input', renderPicker);
+      el.pickerFaction.addEventListener('change', renderPicker);
+      el.pickerTier.addEventListener('change', renderPicker);
+      el.pickerShowAll.addEventListener('change', renderPicker);
+      el.pickerRemove.addEventListener('click', () => {
+        if (!state.selectedSlot) return;
+        state.preset = '';
+        state[state.selectedSlot.row][state.selectedSlot.idx] = null;
+        state.selectedSlot = null;
+        renderAll();
+      });
+      el.pickerClose.addEventListener('click', () => { state.selectedSlot = null; renderAll(); });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && state.selectedSlot) { state.selectedSlot = null; renderAll(); }
+      });
+
+      // Presets & Faction
+      document.querySelectorAll('.cm-preset-card').forEach((btn) => {
+        btn.addEventListener('click', () => { applyPreset(btn.dataset.preset); renderAll(); });
+      });
+      document.querySelectorAll('.cm-faction-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.preset = '';
+          state.faction = btn.dataset.faction;
+          el.pickerFaction.value = btn.dataset.faction === 'mixed' ? 'all' : btn.dataset.faction;
+          renderAll();
+        });
+      });
+
+      // Commander Archetypes
+      el.commanderCards.addEventListener('change', (e) => {
+        const sel = e.target.closest('[data-cmdr-idx]');
+        if (!sel) return;
+        state.preset = '';
+        state.cmdrRoles[Number(sel.dataset.cmdrIdx)] = sel.value;
+        renderAll();
+      });
+
+      // ROI inputs
+      el.inpTier.addEventListener('input', () => { state.roi.tier = Number(el.inpTier.value); renderAll(); });
+      el.inpMods.addEventListener('input', () => { state.roi.mods = Number(el.inpMods.value); renderAll(); });
+      el.inpTablets.addEventListener('input', () => { state.roi.tablets = Number(el.inpTablets.value); renderAll(); });
+      el.inpLethal.addEventListener('change', () => { state.roi.lethal = el.inpLethal.checked; renderAll(); });
+      el.inpCost.addEventListener('input', () => { state.roi.cost = clamp(el.inpCost.value, 0, 5000, 0); renderAll(); });
+      el.inpCmdrPower.addEventListener('input', () => { state.roi.cmdrPower = Number(el.inpCmdrPower.value); renderAll(); });
+      el.inpHours.addEventListener('input', () => { state.roi.hours = Number(el.inpHours.value); renderAll(); });
+      el.inpCommanders.addEventListener('input', () => { state.roi.commanders = Number(el.inpCommanders.value); renderAll(); });
+      el.inpStage.addEventListener('change', () => { state.roi.stage = el.inpStage.value; renderAll(); });
+      el.inpMapPower.addEventListener('input', () => { state.roi.mapPower = Number(el.inpMapPower.value); renderAll(); });
+      el.inpExPerDiv.addEventListener('input', () => { state.exPerDiv = clamp(el.inpExPerDiv.value, 1, 5000, 356.5); renderAll(); });
+
+      document.querySelectorAll('[data-roi-tier]').forEach((btn) => {
+        btn.addEventListener('click', () => { state.roi.troopTier = btn.dataset.roiTier; renderAll(); });
+      });
+      document.querySelectorAll('[data-mp]').forEach((btn) => {
+        btn.addEventListener('click', () => { state.roi.mapPower = Number(btn.dataset.mp); renderAll(); });
+      });
+      $('btn-sync-tier').addEventListener('click', () => {
+        const tiers = [...state.front, ...state.back].filter(Boolean).map((s) => s.tier);
+        if (tiers.length === 0) return;
+        const counts = { standard: 0, veteran: 0, elite: 0 };
+        tiers.forEach((t) => counts[t]++);
+        let best = 'standard';
+        if (counts.veteran >= counts.standard && counts.veteran >= counts.elite) best = 'veteran';
+        if (counts.elite >= counts.veteran && counts.elite >= counts.standard) best = 'elite';
+        state.roi.troopTier = best;
+        renderAll();
+      });
+
+      // Clear & Export Buttons
+      $('btn-clear-grid').addEventListener('click', () => {
+        state.preset = '';
+        state.front = [null, null, null, null];
+        state.back = [null, null, null, null];
+        state.selectedSlot = null;
+        renderAll();
+      });
+      $('btn-reset').addEventListener('click', () => { applyPreset('immortal'); renderAll(); });
+
+      const shareHandler = (btn) => copyText(buildShareUrl(), btn, 'Link Copied!');
+      const mdHandler = (btn) => copyText(el.mdPreview.textContent, btn, 'Markdown Copied!');
+      $('btn-share-top').addEventListener('click', (e) => shareHandler(e.currentTarget));
+      $('btn-share-side').addEventListener('click', (e) => shareHandler(e.currentTarget));
+      $('btn-md-top').addEventListener('click', (e) => mdHandler(e.currentTarget));
+      $('btn-md-side').addEventListener('click', (e) => mdHandler(e.currentTarget));
+
+      // Best-effort live ex per div rate sync (graceful fallback to 356.5)
+      fetch('/data/live-prices.json')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const rate = data && (data.exPerDiv || (data.divine && data.divine.ex) || (data.rates && data.rates.exPerDiv));
+          if (Number.isFinite(Number(rate)) && Number(rate) > 10) {
+            state.exPerDiv = Math.round(Number(rate) * 10) / 10;
+            el.inpExPerDiv.value = String(state.exPerDiv);
+            el.rateSourceLabel.textContent = 'Live poe2scout:';
+            renderAll();
+          }
+        })
+        .catch(() => {});
+
+      // Boot
+      loadFromUrlOrPreset();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

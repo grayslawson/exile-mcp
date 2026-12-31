@@ -12,13 +12,17 @@ const TOOL_SLUGS = new Set([
   'anoint',
   'armour',
   'bench',
+  'bosses',
   'check',
+  'commanders',
   'craft',
   'filter',
+  'pob',
   'prices',
   'regex',
   'spectres',
   'spirit',
+  'timeless',
   'war',
 ]);
 
@@ -26,13 +30,17 @@ const SECTION_LABELS = {
   anoint: 'Tools',
   armour: 'Tools',
   bench: 'Tools',
+  bosses: 'Tools',
   check: 'Tools',
+  commanders: 'Tools',
   craft: 'Tools',
   filter: 'Tools',
+  pob: 'Tools',
   prices: 'Tools',
   regex: 'Tools',
   spectres: 'Tools',
   spirit: 'Tools',
+  timeless: 'Tools',
   war: 'Tools',
   farming: 'Farming Manuals',
   crafting: 'Crafting Manuals',
@@ -54,6 +62,10 @@ const EXPLICIT_TITLES = {
   '/check/': 'PoE 2 1.0.1 Item Legality Checker | exile-mcp',
   '/spirit/': 'PoE 2 1.0.1 Spirit & Rune Solver (0/1 DP) | exile-mcp',
   '/bench/': 'PoE 2 1.0.1 Benchmarks & Live H2H | exile-mcp',
+  '/timeless/': 'PoE 2 1.0.1 Timeless Jewel Seed Solver & Trade2 | exile-mcp',
+  '/commanders/': 'PoE 2 1.0.1 Conquerors Army & Commander Planner | exile-mcp',
+  '/pob/': 'PoE 2 1.0.1 PoB2 Paste Auditor & DPS Dewaterer | exile-mcp',
+  '/bosses/': 'PoE 2 1.0.1 Pinnacle Boss Run vs Sell EV Matrix | exile-mcp',
   '/blog/conquerors-of-wraeclast-1-0-1-guide':
     'PoE 2 1.0.1 Immortal Army, Best Troops & Conquerors',
   '/blog/forgemarks-bloodvials-1-0-1-cheat-sheet':
@@ -126,7 +138,15 @@ const EXPLICIT_TITLES = {
 
 const EXPLICIT_DESCRIPTIONS = {
   '/':
-    '10 free PoE 2 (1.0.1) browser tools: Live War Map, Waystone & Tablet Regex, Loot Filter Fixer, Anoints (959), Spectres (642), Crafting EV & MCP server.',
+    '15 free PoE 2 (1.0.1) browser tools: Live War Map, Boss EV, PoB2 Auditor, Timeless Solver, Army Planner, Regex, Filter Fixer & MCP server.',
+  '/timeless/':
+    'Solve Heroic Tragedy & Undying Hate Timeless Jewel seeds in PoE 2 (1.0.1): exact TinyMT32 math, Sinister socket checks & chunked Trade2 links.',
+  '/commanders/':
+    'Plan 2-row Front/Back Conquerors armies in PoE 2 (1.0.1): enemy de-scaling, Map Power cap breakpoints & Offline Commander Waystone ROI math.',
+  '/pob/':
+    'Audit PoB2 Base64 codes or XML locally in your browser: catch inflated Pinnacle Boss DPS, Block desync, 10× Armour traps & Lineage cap errors.',
+  '/bosses/':
+    'Compare live entry key prices vs expected drop EV for every PoE 2 (1.0.1) Pinnacle Boss, with div/hr profit & Armour/Chaos Max-Hit checks.',
   '/war/':
     'Live PoE 2 Conquerors of Wraeclast war map & castle tracker: real-time Maraketh, Ezomyte & Karui castles, frontlines & captures across all 4 leagues.',
   '/prices/':
@@ -476,6 +496,30 @@ const TOOL_LINKS = {
     title: '1.0.1 Benchmarks & H2H',
     desc: 'Explore Universal, Player & Live H2H evaluation suites.',
   },
+  timeless: {
+    href: '/timeless/',
+    tag: 'TinyMT32',
+    title: 'Timeless Jewel Solver',
+    desc: 'Solve Heroic Tragedy & Undying Hate seeds with Trade2 links.',
+  },
+  commanders: {
+    href: '/commanders/',
+    tag: '2-Row Grid',
+    title: 'Army & Commander Planner',
+    desc: 'Optimize Front/Back squads, de-scaling & offline ROI.',
+  },
+  pob: {
+    href: '/pob/',
+    tag: 'Local Audit',
+    title: 'PoB2 Paste Auditor',
+    desc: 'Catch inflated Pinnacle DPS, Block desync & Lineage caps.',
+  },
+  bosses: {
+    href: '/bosses/',
+    tag: 'Live EV',
+    title: 'Pinnacle Boss EV Matrix',
+    desc: 'Compare key costs vs drop EV & Max-Hit slam readiness.',
+  },
   conquerorsBlog: {
     href: '/blog/conquerors-of-wraeclast-1-0-1-guide',
     tag: '1.0.1 Guide',
@@ -678,13 +722,17 @@ const TOOL_TO_MANUALS = {
   anoint: [MANUAL_LINKS.jewelleryCraft, MANUAL_LINKS.delirium, MANUAL_LINKS.splinterFarming],
   armour: [MANUAL_LINKS.shieldTitan, MANUAL_LINKS.shields, MANUAL_LINKS.bootsArmour],
   bench: [MANUAL_LINKS.docsReference, MANUAL_LINKS.profitScan, MANUAL_LINKS.castleHopping],
+  bosses: [MANUAL_LINKS.citadelRush, MANUAL_LINKS.pinnacleBosser, MANUAL_LINKS.sekhemas, MANUAL_LINKS.juicedTablets],
   check: [MANUAL_LINKS.runeforgedRunes, MANUAL_LINKS.profitScan, MANUAL_LINKS.swordCraft, MANUAL_LINKS.docsCrafting],
+  commanders: [MANUAL_LINKS.castleHopping, MANUAL_LINKS.conquerorsBlog, MANUAL_LINKS.corruptedNexus, MANUAL_LINKS.citadelRush],
   craft: [MANUAL_LINKS.profitScan, MANUAL_LINKS.runeforgedRunes, MANUAL_LINKS.swordCraft, MANUAL_LINKS.jewelleryCraft],
   filter: [MANUAL_LINKS.juicedBreach, MANUAL_LINKS.delirium, MANUAL_LINKS.juicedTablets, MANUAL_LINKS.expeditionTabletFarming],
+  pob: [MANUAL_LINKS.pinnacleBosser, MANUAL_LINKS.shieldTitan, MANUAL_LINKS.metaMapper, MANUAL_LINKS.docsReference],
   prices: [MANUAL_LINKS.profitScan, MANUAL_LINKS.juicedTablets, MANUAL_LINKS.delirium, MANUAL_LINKS.docsCrafting],
   regex: [MANUAL_LINKS.nukeZoneExpedition, MANUAL_LINKS.expeditionTabletFarming, MANUAL_LINKS.juicedTablets, MANUAL_LINKS.sekhemas, MANUAL_LINKS.juicedExpedition],
   spectres: [MANUAL_LINKS.minionCraft, MANUAL_LINKS.pinnacleBosser, MANUAL_LINKS.ritual],
   spirit: [MANUAL_LINKS.pinnacleBosser, MANUAL_LINKS.radianceShaman, MANUAL_LINKS.metaMapper, MANUAL_LINKS.minionCraft],
+  timeless: [MANUAL_LINKS.pinnacleBosser, MANUAL_LINKS.metaMapper, MANUAL_LINKS.radianceShaman, MANUAL_LINKS.sekhemas],
   war: [MANUAL_LINKS.castleHopping, MANUAL_LINKS.conquerorsBlog, MANUAL_LINKS.corruptedNexus, MANUAL_LINKS.citadelRush],
 };
 
@@ -711,30 +759,32 @@ function getCrosslinkSpec(urlPath) {
 
     if (section === 'farming') {
       if (slug === 'conquerors-castle-hopping') {
-        items = [TOOL_LINKS.war, TOOL_LINKS.conquerorsBlog, TOOL_LINKS.regex, TOOL_LINKS.prices];
+        items = [TOOL_LINKS.war, TOOL_LINKS.commanders, TOOL_LINKS.conquerorsBlog, TOOL_LINKS.regex];
       } else if (slug === 'delirium-farming' || slug === 'splinter-farming') {
-        items = [TOOL_LINKS.anoint, TOOL_LINKS.prices, TOOL_LINKS.regex, TOOL_LINKS.filter];
+        items = [TOOL_LINKS.bosses, TOOL_LINKS.anoint, TOOL_LINKS.prices, TOOL_LINKS.regex];
       } else if (slug === 'sekhemas-farming' || slug === 'trial-of-chaos') {
-        items = [TOOL_LINKS.regex, TOOL_LINKS.prices, TOOL_LINKS.armour, TOOL_LINKS.spirit];
+        items = [TOOL_LINKS.bosses, TOOL_LINKS.regex, TOOL_LINKS.prices, TOOL_LINKS.armour];
+      } else if (slug === 'citadel-halls-rush' || slug === 'vaal-temple-atziri') {
+        items = [TOOL_LINKS.bosses, TOOL_LINKS.regex, TOOL_LINKS.prices, TOOL_LINKS.war];
       } else {
-        items = [TOOL_LINKS.regex, TOOL_LINKS.prices, TOOL_LINKS.war, TOOL_LINKS.filter];
+        items = [TOOL_LINKS.regex, TOOL_LINKS.prices, TOOL_LINKS.bosses, TOOL_LINKS.war];
       }
     } else if (section === 'crafting') {
       if (slug === 'jewellery-profit-craft') {
-        items = [TOOL_LINKS.anoint, TOOL_LINKS.craft, TOOL_LINKS.prices, TOOL_LINKS.check];
+        items = [TOOL_LINKS.anoint, TOOL_LINKS.timeless, TOOL_LINKS.craft, TOOL_LINKS.prices];
       } else if (slug === 'minion-sceptres-helms') {
-        items = [TOOL_LINKS.craft, TOOL_LINKS.spirit, TOOL_LINKS.spectres, TOOL_LINKS.prices];
+        items = [TOOL_LINKS.craft, TOOL_LINKS.spirit, TOOL_LINKS.spectres, TOOL_LINKS.pob];
       } else {
-        items = [TOOL_LINKS.craft, TOOL_LINKS.prices, TOOL_LINKS.check, TOOL_LINKS.anoint];
+        items = [TOOL_LINKS.craft, TOOL_LINKS.prices, TOOL_LINKS.check, TOOL_LINKS.pob];
       }
     } else {
       // builds
       if (slug === 'shield-wall-titan') {
-        items = [TOOL_LINKS.armour, TOOL_LINKS.spirit, TOOL_LINKS.anoint];
+        items = [TOOL_LINKS.pob, TOOL_LINKS.armour, TOOL_LINKS.spirit, TOOL_LINKS.bosses];
       } else if (slug === 'pinnacle-bosser') {
-        items = [TOOL_LINKS.spirit, TOOL_LINKS.spectres, TOOL_LINKS.armour];
+        items = [TOOL_LINKS.pob, TOOL_LINKS.bosses, TOOL_LINKS.timeless, TOOL_LINKS.spirit];
       } else {
-        items = [TOOL_LINKS.spirit, TOOL_LINKS.armour, TOOL_LINKS.anoint, TOOL_LINKS.spectres];
+        items = [TOOL_LINKS.pob, TOOL_LINKS.timeless, TOOL_LINKS.spirit, TOOL_LINKS.armour];
       }
     }
 

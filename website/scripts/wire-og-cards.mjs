@@ -23,6 +23,10 @@ const TARGET_ROUTES = [
   { route: 'forgemark', slug: 'forgemark' },
   { route: 'supports', slug: 'supports' },
   { route: 'checklist', slug: 'checklist' },
+  { route: 'timeless', slug: 'timeless' },
+  { route: 'commanders', slug: 'commanders' },
+  { route: 'pob', slug: 'pob' },
+  { route: 'bosses', slug: 'bosses' },
 ];
 
 function escapeAttr(value) {
