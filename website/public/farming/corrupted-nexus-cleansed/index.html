@@ -91,7 +91,7 @@
 
     .topbar {
       position: sticky;
-      top: 40px;
+      top: 0;
       z-index: 40;
       backdrop-filter: blur(14px);
       background: rgba(10, 16, 22, 0.88);
@@ -351,97 +351,44 @@
     .cross-card span { font-size: 0.82rem; color: var(--muted); }
     footer { padding-top: 2rem; font-size: 0.82rem; color: var(--dim); }
   </style>
-  <style id="exile-global-topbar-style">
-    html { scroll-padding-top: 104px; }
-    #exile-global-topbar {
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      height: 40px;
-      width: 100%;
-      background: rgba(7, 7, 11, 0.96);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-bottom: 1px solid rgba(214, 173, 96, 0.24);
-      font-family: "Inter", system-ui, -apple-system, sans-serif;
+  <style id="exile-unified-topbar-style">
+    html { scroll-padding-top: 64px; }
+    .topbar { top: 0; z-index: 100; }
+    .topbar .topbar-inner { max-width: min(1400px, 100%); min-height: 46px; padding: 0.45rem 1.15rem; gap: 0.65rem; flex-wrap: nowrap; }
+    .topbar .emcp-crumb { display: inline-flex; align-items: center; gap: 0.14rem; flex: none; white-space: nowrap; font-family: var(--font-body, "Inter", system-ui, -apple-system, sans-serif); }
+    .topbar .emcp-home { display: inline-flex; align-items: center; gap: 0.42rem; color: #f3ecdd; text-decoration: none; font-family: var(--font-display, "Cinzel", Georgia, serif); font-weight: 700; font-size: 0.78rem; letter-spacing: 0.08em; padding: 0.2rem 0.25rem 0.2rem 0; white-space: nowrap; }
+    .topbar .emcp-home:hover { color: #f2c977; }
+    .topbar .emcp-home img { display: block; width: 18px; height: 18px; border-radius: 50%; flex: none; }
+    .topbar .emcp-sep { color: rgba(214, 173, 96, 0.42); font-size: 0.76rem; padding: 0 0.18rem; user-select: none; }
+    .topbar .emcp-site-link { display: inline-flex; align-items: center; padding: 0.22rem 0.46rem; border-radius: 999px; font-size: 0.72rem; font-weight: 500; color: #a7a2b8; text-decoration: none; white-space: nowrap; transition: color 0.15s ease, background-color 0.15s ease; }
+    .topbar .emcp-site-link:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
+    .topbar .emcp-site-link.is-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
+    .topbar .nav-links { display: flex; align-items: center; flex-wrap: nowrap; gap: 0.15rem 0.68rem; font-size: 0.75rem; font-weight: 500; min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -ms-overflow-style: none; padding-left: 0.68rem; border-left: 1px solid rgba(214, 173, 96, 0.22); }
+    .topbar .nav-links::-webkit-scrollbar { display: none; }
+    .topbar .nav-links a { flex: none; white-space: nowrap; }
+    .topbar .patch-pill { flex: none; font-size: 0.69rem; padding: 0.2rem 0.54rem; }
+    @media (max-width: 1360px) {
+      .topbar .patch-pill { display: none; }
     }
-    #exile-global-topbar .egb-inner {
-      max-width: 1240px;
-      height: 100%;
-      margin: 0 auto;
-      padding: 0 1rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
+    @media (max-width: 900px) {
+      html { scroll-padding-top: 88px; }
+      .topbar .topbar-inner { flex-wrap: wrap; gap: 0.3rem 0.5rem; padding: 0.42rem 0.85rem; }
+      .topbar .emcp-crumb { width: 100%; overflow-x: auto; scrollbar-width: none; }
+      .topbar .emcp-crumb::-webkit-scrollbar { display: none; }
+      .topbar .nav-links { display: flex !important; width: 100%; border-left: none; padding-left: 0; padding-top: 0.28rem; border-top: 1px solid rgba(214, 173, 96, 0.16); gap: 0.15rem 0.62rem; font-size: 0.74rem; }
     }
-    #exile-global-topbar .egb-brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.45rem;
-      color: #f3ecdd;
-      text-decoration: none;
-      font-family: "Cinzel", Georgia, serif;
-      font-weight: 700;
-      font-size: 0.8rem;
-      letter-spacing: 0.08em;
-      white-space: nowrap;
-      flex: none;
-    }
-    #exile-global-topbar .egb-brand:hover { color: #f2c977; }
-    #exile-global-topbar .egb-brand img { display: block; width: 18px; height: 18px; border-radius: 50%; }
-    #exile-global-topbar .egb-nav {
-      display: flex;
-      align-items: center;
-      gap: 0.15rem;
-      overflow-x: auto;
-      white-space: nowrap;
-      scrollbar-width: none;
-    }
-    #exile-global-topbar .egb-nav::-webkit-scrollbar { display: none; }
-    #exile-global-topbar .egb-nav a {
-      display: inline-flex;
-      align-items: center;
-      padding: 0.24rem 0.58rem;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 500;
-      color: #a7a2b8;
-      text-decoration: none;
-      transition: color 0.15s ease, background-color 0.15s ease;
-    }
-    #exile-global-topbar .egb-nav a:hover { color: #f3ecdd; background: rgba(214, 173, 96, 0.1); }
-    #exile-global-topbar .egb-nav a.egb-active { color: #f2c977; background: rgba(214, 173, 96, 0.14); font-weight: 600; }
   </style>
 </head>
 <body data-pagefind-body>
-  <div id="exile-global-topbar" data-pagefind-ignore role="navigation" aria-label="Exile MCP site navigation">
-    <div class="egb-inner">
-      <a class="egb-brand" href="/">
-        <img src="/mark.svg" width="18" height="18" alt="exile-mcp" />
-        <span>EXILE-MCP</span>
-      </a>
-      <nav class="egb-nav" aria-label="Site sections">
-        <a href="/docs/">Docs</a>
-        <a href="/farming/" class="egb-active" aria-current="page">Farming</a>
-        <a href="/crafting/">Crafting</a>
-        <a href="/builds/">Builds</a>
-        <a href="/regex/">Regex</a>
-        <a href="/check/">Check</a>
-        <a href="/bench/">Bench</a>
-        <a href="/blog/">Blog</a>
-      </nav>
-    </div>
-  </div>
-
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
-          <path d="M14 2L25 8.5v11L14 26 3 19.5v-11z" fill="rgba(169,139,255,0.16)" stroke="#a98bff" stroke-width="1.6"/>
-          <path d="M14 6.5l4.2 7.5-4.2 7.5-4.2-7.5z" fill="#8ce5d9"/>
-        </svg>
-        <span>CORRUPTED NEXUS &amp; CLEANSED ATLAS</span>
+      <div class="emcp-crumb" data-pagefind-ignore role="navigation" aria-label="Site navigation">
+        <a class="emcp-home" href="/"><img src="/mark.svg" width="18" height="18" alt="" aria-hidden="true"><span>EXILE-MCP</span></a>
+        <span class="emcp-sep" aria-hidden="true">/</span>
+        <a class="emcp-site-link is-active" href="/farming/" aria-current="page">Farming</a>
+        <a class="emcp-site-link" href="/crafting/">Crafting</a>
+        <a class="emcp-site-link" href="/builds/">Builds</a>
+        <a class="emcp-site-link" href="/regex/">Tools</a>
       </div>
       <nav class="nav-links" aria-label="Guide sections">
         <a href="#loop">Nexus Loop</a>

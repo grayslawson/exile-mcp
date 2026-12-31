@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "node scripts/generate-seo-hubs.mjs && astro build && node scripts/enhance-static-seo.mjs && node scripts/build-full-sitemap.mjs && pagefind --site dist",
+    "build": "node scripts/generate-seo-hubs.mjs && astro build && node scripts/enhance-static-seo.mjs && node scripts/wire-og-cards.mjs && node scripts/build-full-sitemap.mjs && pagefind --site dist",
     "preview": "astro preview",
     "check": "astro check",
     "test:layout": "node scripts/check-layout.mjs"

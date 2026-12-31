@@ -313,6 +313,7 @@ const state = {
 };
 
 let lastCompiledRegex = "";
+let lastCompileResult = null;
 const $ = (id) => document.getElementById(id);
 
 function parseIntOrUndef(raw) {
@@ -389,13 +390,13 @@ function serializeState() {
 }
 
 function applyParamsToState(params) {
-  const domain = (params.get("domain") || "").toLowerCase();
+  const domain = (params.get("domain") || params.get("d") || "").toLowerCase();
   if (["waystone", "vendor", "tablet", "relic", "item"].includes(domain)) state.domain = domain;
   const max = parseIntOrUndef(params.get("max"));
   if (max === 250 || max === 50) state.max = max;
   state.matchMode = params.get("mm") === "all" ? "all" : "any";
-  if (params.has("preset")) {
-    const p = params.get("preset") || "";
+  if (params.has("preset") || params.has("p")) {
+    const p = params.get("preset") ?? params.get("p") ?? "";
     state.preset = WAYSTONE_BUILD_PRESETS[p] ? p : "";
   }
   state.excludedWsIds = new Set(splitCsv(params.get("exclude")));
@@ -445,9 +446,9 @@ function applyParamsToState(params) {
 }
 
 function loadStateFromUrl() {
-  const rawHash = window.location.hash.startsWith("#") ? window.location.hash.slice(1) : "";
   const rawSearch = window.location.search.slice(1);
-  const params = new URLSearchParams(rawHash || rawSearch);
+  const rawHash = window.location.hash.startsWith("#") ? window.location.hash.slice(1) : "";
+  const params = new URLSearchParams(rawSearch || rawHash);
   if (![...params.keys()].length) return;
   applyParamsToState(params);
 }
@@ -747,13 +748,15 @@ function syncControlsFromState() {
 }
 
 function compileAndRender() {
-  const hash = serializeState();
+  const query = serializeState();
   if (window.history && window.history.replaceState) {
-    window.history.replaceState(null, "", `#${hash}`);
+    const nextUrl = query ? `${window.location.pathname}?${query}` : window.location.pathname;
+    window.history.replaceState(null, "", nextUrl);
   }
 
   const input = buildCompileInput();
   const result = compilePoe2Regex(input);
+  lastCompileResult = result;
   lastCompiledRegex = result.regex || "";
 
   const outEl = $("regex-output");
@@ -1032,12 +1035,71 @@ function renderSavedPresets() {
   });
 }
 
-function copyText(text, btn, defaultLabel) {
-  if (!text || !navigator.clipboard || !navigator.clipboard.writeText) return;
-  navigator.clipboard.writeText(text).then(() => {
-    btn.textContent = "Copied!";
-    setTimeout(() => { btn.textContent = defaultLabel; }, 1200);
-  }).catch(() => {});
+function copyText(text, btn, defaultLabel, tempLabel = "Copied!") {
+  if (!text || !btn) return;
+  const flash = () => {
+    btn.textContent = tempLabel;
+    btn.classList.add("is-copied");
+    window.clearTimeout(btn._copyTimer);
+    btn._copyTimer = window.setTimeout(() => {
+      btn.textContent = defaultLabel;
+      btn.classList.remove("is-copied");
+    }, 1400);
+  };
+  const fallback = () => {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      flash();
+    } catch {}
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(flash).catch(fallback);
+  } else {
+    fallback();
+  }
+}
+
+function safeMdUrl(url) {
+  return String(url).replace(/\(/g, "%28").replace(/\)/g, "%29");
+}
+
+function buildRegexSummaryLine() {
+  const parts = [];
+  if (state.domain === "waystone") {
+    if (state.preset) parts.push(`Preset: ${PRESET_LABELS[state.preset] || state.preset}`);
+    const effEx = getEffectiveWsExcludedSet().size;
+    if (effEx) parts.push(`Avoid: ${effEx}`);
+    if (state.wantedWsIds.size) parts.push(`Want: ${state.wantedWsIds.size} (${state.matchMode.toUpperCase()})`);
+    if (state.minTier) parts.push(`T${state.minTier}${state.maxTier ? `-${state.maxTier}` : "+"}`);
+    if (state.minRev) parts.push(`${state.minRev}+ revives`);
+    if (state.ir) parts.push(`${state.ir}%+ rarity`);
+    if (state.pack) parts.push(`${state.pack}%+ pack`);
+  } else if (state.domain === "vendor") {
+    const vnCount = state.vendorTerms.size + (state.vendorMs ? 1 : 0);
+    if (vnCount) parts.push(`${vnCount} filter${vnCount === 1 ? "" : "s"} (${state.matchMode.toUpperCase()})`);
+    if (state.vendorMs) parts.push(`MS: ${state.vendorMs}`);
+    if (state.vendorMinIlvl) parts.push(`ilvl ${state.vendorMinIlvl}+`);
+  } else if (state.domain === "tablet") {
+    if (state.tabletTypes.size) parts.push(`Types: ${[...state.tabletTypes].join(", ")}`);
+    if (state.wantedTbTexts.size) parts.push(`Want: ${state.wantedTbTexts.size}`);
+    if (state.excludedTbTexts.size) parts.push(`Avoid: ${state.excludedTbTexts.size}`);
+    if (state.uses) parts.push(`${state.uses}+ uses`);
+  } else if (state.domain === "relic") {
+    if (state.wantedRlTexts.size) parts.push(`Want: ${state.wantedRlTexts.size}`);
+    if (state.excludedRlTexts.size) parts.push(`Avoid: ${state.excludedRlTexts.size}`);
+  } else {
+    if (state.stashTerms.size) parts.push(`${state.stashTerms.size} stash highlight${state.stashTerms.size === 1 ? "" : "s"} (${state.matchMode.toUpperCase()})`);
+  }
+  if (state.must.trim()) parts.push(`Custom want: ${state.must.trim()}`);
+  if (state.extraExclude.trim()) parts.push(`Custom avoid: ${state.extraExclude.trim()}`);
+  return parts.join(" · ");
 }
 
 function findModBySubstring(catalog, substr) {
@@ -1377,22 +1439,34 @@ function buildStaticUi() {
     if (lastCompiledRegex) copyText(lastCompiledRegex, $("btn-copy-regex"), "Copy Regex");
   });
   $("btn-copy-link").addEventListener("click", () => {
-    const shareUrl = `${window.location.origin}${window.location.pathname}#${serializeState()}`;
-    copyText(shareUrl, $("btn-copy-link"), "Copy Share Link");
+    const query = serializeState();
+    const shareUrl = `${window.location.origin}${window.location.pathname}${query ? `?${query}` : ""}`;
+    copyText(shareUrl, $("btn-copy-link"), "Copy Share Link", "Copied!");
   });
   $("btn-copy-markdown")?.addEventListener("click", () => {
     if (!lastCompiledRegex) return;
-    const shareUrl = `https://exilemcp.com/regex/#${serializeState()}`;
-    const len = lastCompiledRegex.length;
-    const domainLabel = state.domain.charAt(0).toUpperCase() + state.domain.slice(1);
-    const md = [
-      `**PoE 2 ${domainLabel} Regex** (${len} chars · 0-FP verified)`,
-      "```",
-      lastCompiledRegex,
-      "```",
-      `Edit or test on any Ctrl+C item: ${shareUrl}`,
-    ].join("\n");
-    copyText(md, $("btn-copy-markdown"), "Copy for Reddit / Discord");
+    const query = serializeState();
+    const shareUrl = safeMdUrl(`https://exilemcp.com/regex/${query ? `?${query}` : ""}`);
+    const len = lastCompileResult ? lastCompileResult.char_length : lastCompiledRegex.length;
+    const maxChars = lastCompileResult ? lastCompileResult.max_chars : state.max;
+    const fpLabel = lastCompileResult && lastCompileResult.false_positives > 0
+      ? `${lastCompileResult.false_positives} FP`
+      : "0-FP verified";
+    const domainNames = {
+      waystone: "Waystone",
+      vendor: "Vendor / Shop",
+      tablet: "Precursor Tablet",
+      relic: "Sekhemas Relic",
+      item: "Expedition & Stash",
+    };
+    const domainLabel = domainNames[state.domain] || (state.domain.charAt(0).toUpperCase() + state.domain.slice(1));
+    const summary = buildRegexSummaryLine();
+    const lines = [
+      `**PoE 2 ${domainLabel} Regex** (\`${len} / ${maxChars} chars\` · ${fpLabel})`,
+    ];
+    if (summary) lines.push(summary);
+    lines.push("```", lastCompiledRegex, "```", `[Built with exilemcp.com/regex/](${shareUrl})`);
+    copyText(lines.join("\n"), $("btn-copy-markdown"), "Copy for Reddit / Discord", "Copied!");
   });
   $("btn-save-preset").addEventListener("click", () => {
     const defaultName = `${state.domain.toUpperCase()} (${new Date().toLocaleDateString()})`;
