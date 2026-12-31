@@ -177,19 +177,19 @@ const homeJsonLd = [
       <div class="hero-stats anim-in anim-d3" aria-label="Key metrics">
         <span><strong>68</strong> MCP Tools</span>
         <span><strong>20/20</strong> Live H2H</span>
-        <span><strong>10</strong> Browser Tools</span>
+        <span><strong>11</strong> Browser Tools</span>
         <span><strong>{totalFieldManuals}</strong> Field Manuals</span>
       </div>
     </div>
   </section>
 
-  <!-- 10 Free Browser Tools (single canonical grid) -->
+  <!-- 11 Free Browser Tools (single canonical grid) -->
   <section class="quick-tools-sec" id="browser-tools" aria-label="Free PoE 2 Browser Tools">
     <div class="container">
       <div class="quick-tools-head">
         <div>
           <span class="sec-eyebrow">Browser Tools</span>
-          <h2 class="quick-tools-title">10 Free Tools. Zero Login.</h2>
+          <h2 class="quick-tools-title">11 Free Tools. Zero Login.</h2>
         </div>
         <span class="quick-tools-note">Client-side math · Works in any browser</span>
       </div>
@@ -209,6 +209,20 @@ const homeJsonLd = [
             <span class="qt-desc">{tool.desc}</span>
           </a>
         ))}
+        <a class="qt-card qt-teal qt-wide" href={href('prices/')}>
+          <div class="qt-wide-left">
+            <span class="qt-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 17l6-6 4 4 8-8M14 7h7v7" />
+              </svg>
+            </span>
+            <div class="qt-wide-copy">
+              <strong>Live Currency &amp; Omen Prices</strong>
+              <span class="qt-desc">15m poe2scout rates for currencies, omens, essences, liquid emotions, runes &amp; tablets</span>
+            </div>
+          </div>
+          <span class="qt-wide-cta">15m Live →</span>
+        </a>
       </div>
     </div>
   </section>
@@ -739,6 +753,38 @@ const homeJsonLd = [
   .qt-crimson:hover { border-color: rgba(224, 79, 127, 0.5); }
   .qt-jade:hover { border-color: rgba(88, 214, 163, 0.5); }
   .qt-gold:hover { border-color: rgba(242, 201, 119, 0.5); }
+  .qt-wide {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.78rem 1rem;
+    background: linear-gradient(90deg, rgba(90, 210, 197, 0.08), rgba(15, 16, 26, 0.92) 55%, rgba(214, 173, 96, 0.06));
+    border-color: rgba(90, 210, 197, 0.34);
+  }
+  .qt-wide-left {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    min-width: 0;
+  }
+  .qt-wide-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.14rem;
+    min-width: 0;
+  }
+  .qt-wide-cta {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--teal);
+    white-space: nowrap;
+  }
 
   .sec-links {
     display: flex;
@@ -1149,6 +1195,11 @@ const homeJsonLd = [
     }
     .qt-card {
       padding: 0.72rem 0.75rem;
+    }
+    .qt-wide {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.45rem;
     }
     .qt-card strong {
       font-size: 0.82rem;

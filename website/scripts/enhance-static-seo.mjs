@@ -15,6 +15,7 @@ const TOOL_SLUGS = new Set([
   'check',
   'craft',
   'filter',
+  'prices',
   'regex',
   'spectres',
   'spirit',
@@ -28,6 +29,7 @@ const SECTION_LABELS = {
   check: 'Tools',
   craft: 'Tools',
   filter: 'Tools',
+  prices: 'Tools',
   regex: 'Tools',
   spectres: 'Tools',
   spirit: 'Tools',
@@ -42,6 +44,7 @@ const SECTION_LABELS = {
 const EXPLICIT_TITLES = {
   '/': 'PoE 2 1.0.1 Tools, Live War Map & Regex | exile-mcp',
   '/war/': 'PoE 2 Live War Map & Castle Tracker (1.0.1) | exile-mcp',
+  '/prices/': 'PoE 2 1.0.1 Live Currency, Omen & Essence Prices | exile-mcp',
   '/spectres/': 'PoE 2 1.0.1 Bind Spectre List (642 Spectres) | exile-mcp',
   '/craft/': 'PoE 2 1.0.1 Crafting EV Coach & ilvl Check | exile-mcp',
   '/filter/': 'Fix PoE 2 1.0.1 Filter Errors (Loot Healer) | exile-mcp',
@@ -126,6 +129,8 @@ const EXPLICIT_DESCRIPTIONS = {
     '10 free PoE 2 (1.0.1) browser tools: Live War Map, Waystone & Tablet Regex, Loot Filter Fixer, Anoints (959), Spectres (642), Crafting EV & MCP server.',
   '/war/':
     'Live PoE 2 Conquerors of Wraeclast war map & castle tracker: real-time Maraketh, Ezomyte & Karui castles, frontlines & captures across all 4 leagues.',
+  '/prices/':
+    'Live PoE 2 (1.0.1) currency, omen, essence, liquid emotion, rune & precursor tablet prices updated every 15 minutes from poe2scout across leagues.',
   '/spectres/':
     'Search all 642 PoE 2 (1.0.1) Bind Spectre monsters sorted by Spirit cost (16–127), skills & damage types, plus an instant Spirit Pool calculator.',
   '/craft/':
@@ -257,6 +262,152 @@ const FILTER_FAQ_SCHEMA = {
   ],
 };
 
+function makeFaqSchema(items) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: items.map(([name, text]) => ({
+      '@type': 'Question',
+      name,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text,
+      },
+    })),
+  };
+}
+
+// High-value FAQPage rich snippets for top 10 tool & hub pages (injected only if page lacks FAQPage)
+const FAQ_SCHEMAS_BY_PATH = {
+  '/regex/': makeFaqSchema([
+    [
+      'What character limits apply to PoE 2 1.0.1 stash and vendor regexes?',
+      'Path of Exile 2 caps standard in-game stash and vendor search bars at 50 characters, while extended filters support up to 250 characters. Regex Studio displays both limits live and compiles inside-quotes negation syntax so copied strings paste directly without truncation.',
+    ],
+    [
+      'How does PoE 2 Regex Studio guarantee 0 false positives?',
+      'Every compiled pattern is checked against live 1.0.1 mod wording for Waystones, Vendors, Precursor Tablets, Sekhemas Relics, and Expedition tabs. You can paste any Ctrl+C item tooltip below the builder to test matches offline before rolling a tab.',
+    ],
+    [
+      'What is the difference between Match Any (OR) and Match All (AND) modes?',
+      'Match Any highlights items containing at least one selected mod, which is ideal for jackpot screening across dump tabs. Match All requires every selected group to appear together when filtering finished high-tier Waystones or Precursor Tablets.',
+    ],
+  ]),
+  '/craft/': makeFaqSchema([
+    [
+      'How does the Mid-Craft Coach check Fracturing Orb legality in PoE 2 1.0.1?',
+      'A Fracturing Orb requires a Rare item with at least four non-Desecrated explicit modifiers. When you paste a Ctrl+C tooltip, the coach counts Desecrated mods separately and blocks invalid Fracture calls before you spend currency.',
+    ],
+    [
+      'Why does item level (ilvl) dilution matter when crafting?',
+      'Higher item levels unlock top-tier rolls, but they also add extra mod groups and lower tiers to the pool. Pasting your item shows which ilvl sweetspots open your target T1 affix without diluting hit odds unnecessarily.',
+    ],
+    [
+      'What Omen of Whittling traps does the tool flag?',
+      'Omen of Whittling removes the lowest-level modifier on the item rather than the weakest stat for your build. The coach lists each mod ilvl tier from your pasted tooltip so you do not accidentally whittle a key affix or lock yourself out with a Desecrated line.',
+    ],
+  ]),
+  '/filter/': FILTER_FAQ_SCHEMA,
+  '/anoint/': makeFaqSchema([
+    [
+      'How many PoE 2 1.0.1 amulet anoint recipes are searchable?',
+      'All 959 amulet anoint notables are indexed with their exact three-emotion recipes, passive stats, and estimated exalted orb and divine orb cost using live market ratios.',
+    ],
+    [
+      'Why do anoint recipes use Liquid Emotions instead of Distilled Emotions?',
+      'Patch 1.0 renamed Distilled Emotions to Liquid Emotions across four tiers: Diluted Liquid, Liquid, Concentrated Liquid, and Potent Liquid. Old recipe guides and loot filters using Distilled names are outdated.',
+    ],
+    [
+      'How do I find the cheapest stat-equivalent anoint?',
+      'Filter by stat keywords such as spirit, crit, armour, or minion, then sort by live estimated cost to compare budget early-league picks against endgame notables.',
+    ],
+  ]),
+  '/spectres/': makeFaqSchema([
+    [
+      'How many Bind Spectre monsters are in the PoE 2 1.0.1 database?',
+      'The database covers 642 Bind Spectre monsters with exact Spirit reservation costs, attack and spell skills, damage types, and an interactive Spirit Pool count calculator.',
+    ],
+    [
+      'How does Spirit cost affect my maximum Spectre count?',
+      'Each summoned Spectre reserves a fixed amount of Spirit before multipliers. Divide your available Spirit by the Spectre cost, adjusted for any reservation efficiency on gear or passives, to see how many copies fit alongside buffs.',
+    ],
+    [
+      'Can I filter Spectres by elemental or chaos damage type?',
+      'Yes. Search by monster name, skill tag, damage type, or Spirit bracket to match Spectres to your exposure, curse, and minion support setup.',
+    ],
+  ]),
+  '/war/': makeFaqSchema([
+    [
+      'Where does the Live Conquerors War Map get its castle data?',
+      'The map reads GGG official endgame-castles CDN feed directly in the browser, showing real-time Maraketh, Ezomyte, and Karui territory control, commander deployments, and recent captures.',
+    ],
+    [
+      'Which PoE 2 leagues are tracked on the war map?',
+      'You can toggle between Standard Trade, Hardcore, SSF, and Hardcore SSF Conquerors of Wraeclast feeds and hit Refresh at any time to pull updated castle health and frontline borders.',
+    ],
+    [
+      'What is a contested frontline castle?',
+      'Any castle adjacent to an enemy faction is flagged as a contested frontline, with health bars highlighting weak or destroyed castles below 50% integrity that are prime targets for siege rotations.',
+    ],
+  ]),
+  '/spirit/': makeFaqSchema([
+    [
+      'How does the Spirit 0/1 Knapsack Solver optimize reservations?',
+      'It runs an exact 0/1 dynamic programming pass over your candidate persistent buffs and skills to maximize DPS, EHP, or balanced value without exceeding your total Spirit budget.',
+    ],
+    [
+      'How is reservation efficiency factored into total Spirit cost?',
+      'Enter your campaign base, amulet, body armour, sceptre, and tree Spirit totals plus reservation efficiency percentage. The solver adjusts each gem effective reservation before picking the optimal combination.',
+    ],
+    [
+      'What does the Rune and Resist Gap Solver do?',
+      'Enter your current elemental resistances, attribute deficits, and open gear sockets. It recommends live 1.0.1 Runes and Soul Cores to close gaps with the fewest wasted socket slots.',
+    ],
+  ]),
+  '/forgemark/': makeFaqSchema([
+    [
+      'What items does the PoE 2 1.0.1 Forgemark and Bloodvial planner cover?',
+      'It catalogs all 13 live Forgemarks using their current 1.0 naming, the 4 suffix Bloodvials, Alloys, and Crafting Runes with slot eligibility and blocking rules.',
+    ],
+    [
+      'Can Forgemarks and Bloodvials stack on the same item?',
+      'Slot limits and suffix blocking determine which Forgemarks and Bloodvials can coexist. Check each modifier type and conflict notes in the planner before applying expensive currency.',
+    ],
+    [
+      'Are all listed runes and marks verified against the 1.0.1 live catalog?',
+      'Yes. Entries are audited against the active PoE 2 1.0.1 catalog so removed Early Access items are excluded from recommendations.',
+    ],
+  ]),
+  '/supports/': makeFaqSchema([
+    [
+      'What are the support gem legality rules in PoE 2 1.0.1?',
+      'Support gems enforce per-skill uniqueness across links plus a 1-copy Lineage cap. The auditor flags duplicate supports, renamed 1.0 gems, and incompatible link tags before you invest.',
+    ],
+    [
+      'How do I check if an Early Access support gem was renamed?',
+      'Paste the old gem name into the lookup box to map legacy names to their current 1.0.1 equivalent with updated reservation multipliers and tag compatibility.',
+    ],
+    [
+      'Does the link legality auditor check Spirit reservation?',
+      'Yes. For persistent skills, support multipliers scale Spirit reservation just like active buffs, so verify your final total inside the Spirit 0/1 Knapsack Solver.',
+    ],
+  ]),
+  '/crafting/tablet-rolling/': makeFaqSchema([
+    [
+      'How does the 4-stage mixed-tab Precursor Tablet rolling loop work?',
+      'Dump all unrolled tablets of one type into a quad tab, then step through the stages in order: Transmute and Augment Normal tablets, Regal and Exalt Magic keepers that hit an anchor mod, price Rare jackpots, and recycle misses via 3-to-1.',
+    ],
+    [
+      'Are the tablet rolling regexes safe under the 50-character stash limit?',
+      'Yes. Every regex on the page is strictly 50 characters or fewer, uses PoE 2 inside-quotes negation syntax, and is 0-FP verified against all 86 live tablet modifiers across all 8 Precursor Tablet types.',
+    ],
+    [
+      'When should you Chaos Orb a Precursor Tablet instead of using 3-to-1?',
+      'Save Chaos Orbs for high-demand bases with strong locked setups where preserving the base outweighs vendor cost; bulk junk bases with dead mods are usually faster and cheaper to cycle through the 3-to-1 recipe.',
+    ],
+  ]),
+};
+
 // Contextual cross-links: manuals -> interactive tools
 const TOOL_LINKS = {
   regex: {
@@ -288,6 +439,12 @@ const TOOL_LINKS = {
     tag: 'Allowlist',
     title: '1.0.1 Item Legality Checker',
     desc: 'Verify LIVE vs. REMOVED currencies, omens & essences.',
+  },
+  prices: {
+    href: '/prices/',
+    tag: '15m Live',
+    title: 'Live Prices & Ratios',
+    desc: 'Track poe2scout currency, omen, essence & tablet rates.',
   },
   anoint: {
     href: '/anoint/',
@@ -524,6 +681,7 @@ const TOOL_TO_MANUALS = {
   check: [MANUAL_LINKS.runeforgedRunes, MANUAL_LINKS.profitScan, MANUAL_LINKS.swordCraft, MANUAL_LINKS.docsCrafting],
   craft: [MANUAL_LINKS.profitScan, MANUAL_LINKS.runeforgedRunes, MANUAL_LINKS.swordCraft, MANUAL_LINKS.jewelleryCraft],
   filter: [MANUAL_LINKS.juicedBreach, MANUAL_LINKS.delirium, MANUAL_LINKS.juicedTablets, MANUAL_LINKS.expeditionTabletFarming],
+  prices: [MANUAL_LINKS.profitScan, MANUAL_LINKS.juicedTablets, MANUAL_LINKS.delirium, MANUAL_LINKS.docsCrafting],
   regex: [MANUAL_LINKS.nukeZoneExpedition, MANUAL_LINKS.expeditionTabletFarming, MANUAL_LINKS.juicedTablets, MANUAL_LINKS.sekhemas, MANUAL_LINKS.juicedExpedition],
   spectres: [MANUAL_LINKS.minionCraft, MANUAL_LINKS.pinnacleBosser, MANUAL_LINKS.ritual],
   spirit: [MANUAL_LINKS.pinnacleBosser, MANUAL_LINKS.radianceShaman, MANUAL_LINKS.metaMapper, MANUAL_LINKS.minionCraft],
@@ -553,21 +711,21 @@ function getCrosslinkSpec(urlPath) {
 
     if (section === 'farming') {
       if (slug === 'conquerors-castle-hopping') {
-        items = [TOOL_LINKS.war, TOOL_LINKS.conquerorsBlog, TOOL_LINKS.regex];
+        items = [TOOL_LINKS.war, TOOL_LINKS.conquerorsBlog, TOOL_LINKS.regex, TOOL_LINKS.prices];
       } else if (slug === 'delirium-farming' || slug === 'splinter-farming') {
-        items = [TOOL_LINKS.anoint, TOOL_LINKS.regex, TOOL_LINKS.filter];
+        items = [TOOL_LINKS.anoint, TOOL_LINKS.prices, TOOL_LINKS.regex, TOOL_LINKS.filter];
       } else if (slug === 'sekhemas-farming' || slug === 'trial-of-chaos') {
-        items = [TOOL_LINKS.regex, TOOL_LINKS.armour, TOOL_LINKS.spirit];
+        items = [TOOL_LINKS.regex, TOOL_LINKS.prices, TOOL_LINKS.armour, TOOL_LINKS.spirit];
       } else {
-        items = [TOOL_LINKS.regex, TOOL_LINKS.war, TOOL_LINKS.filter];
+        items = [TOOL_LINKS.regex, TOOL_LINKS.prices, TOOL_LINKS.war, TOOL_LINKS.filter];
       }
     } else if (section === 'crafting') {
       if (slug === 'jewellery-profit-craft') {
-        items = [TOOL_LINKS.anoint, TOOL_LINKS.craft, TOOL_LINKS.check];
+        items = [TOOL_LINKS.anoint, TOOL_LINKS.craft, TOOL_LINKS.prices, TOOL_LINKS.check];
       } else if (slug === 'minion-sceptres-helms') {
-        items = [TOOL_LINKS.craft, TOOL_LINKS.spirit, TOOL_LINKS.spectres];
+        items = [TOOL_LINKS.craft, TOOL_LINKS.spirit, TOOL_LINKS.spectres, TOOL_LINKS.prices];
       } else {
-        items = [TOOL_LINKS.craft, TOOL_LINKS.check, TOOL_LINKS.anoint];
+        items = [TOOL_LINKS.craft, TOOL_LINKS.prices, TOOL_LINKS.check, TOOL_LINKS.anoint];
       }
     } else {
       // builds
@@ -1017,6 +1175,32 @@ function isSectionIndex(segments) {
   );
 }
 
+function buildToolAppSchema(name, url, description) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name,
+    url,
+    description,
+    applicationCategory: 'GameApplication',
+    operatingSystem: 'Any',
+    browserRequirements: 'Requires JavaScript',
+    isAccessibleForFree: true,
+    license: 'https://opensource.org/licenses/MIT',
+    image: OG_IMAGE_URL,
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'USD',
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: 'exile-mcp',
+      url: SITE_URL,
+    },
+  };
+}
+
 function buildJsonLd(urlPath, title, h1, description, mtimeIso) {
   const segments = urlPath.split('/').filter(Boolean);
   if (segments.length === 0) return [];
@@ -1028,32 +1212,7 @@ function buildJsonLd(urlPath, title, h1, description, mtimeIso) {
   const schemas = [];
 
   if (TOOL_SLUGS.has(first) && segments.length === 1) {
-    schemas.push({
-      '@context': 'https://schema.org',
-      '@type': 'SoftwareApplication',
-      name: shortName,
-      url: canonicalUrl,
-      description,
-      applicationCategory: 'UtilitiesApplication',
-      operatingSystem: 'Any (Web Browser)',
-      browserRequirements: 'Requires JavaScript',
-      isAccessibleForFree: true,
-      license: 'https://opensource.org/licenses/MIT',
-      image: OG_IMAGE_URL,
-      offers: {
-        '@type': 'Offer',
-        price: '0',
-        priceCurrency: 'USD',
-      },
-      publisher: {
-        '@type': 'Organization',
-        name: 'exile-mcp',
-        url: SITE_URL,
-      },
-    });
-    if (first === 'filter') {
-      schemas.push(FILTER_FAQ_SCHEMA);
-    }
+    schemas.push(buildToolAppSchema(shortName, canonicalUrl, description));
   } else if (isSectionIndex(segments)) {
     schemas.push({
       '@context': 'https://schema.org',
@@ -1099,6 +1258,9 @@ function buildJsonLd(urlPath, title, h1, description, mtimeIso) {
   }
 
   if (breadcrumb) schemas.push(breadcrumb);
+  if (FAQ_SCHEMAS_BY_PATH[urlPath]) {
+    schemas.push(FAQ_SCHEMAS_BY_PATH[urlPath]);
+  }
   return schemas;
 }
 
@@ -1132,6 +1294,8 @@ const stats = {
   twitterUpgraded: 0,
   jsonLdAdded: 0,
   jsonLdUpgraded: 0,
+  faqAdded: 0,
+  rssAdded: 0,
   titlesOptimized: 0,
   descriptionsOptimized: 0,
   blogLinksNormalized: 0,
@@ -1241,6 +1405,12 @@ for (const file of files) {
   if (!/<link\b[^>]*\brel\s*=\s*["']manifest["'][^>]*>/i.test(head)) {
     additions.push(`  <link rel="manifest" href="/site.webmanifest" />`);
   }
+  if (!/<link\b[^>]*\btype\s*=\s*["']application\/rss\+xml["'][^>]*>/i.test(head)) {
+    additions.push(
+      `  <link rel="alternate" type="application/rss+xml" title="exile-mcp PoE 2 Guides &amp; Meta Pulse" href="${SITE_URL}/rss.xml" />`
+    );
+    stats.rssAdded++;
+  }
 
   const isArticle =
     /^\/(blog|farming|crafting|builds|docs)\//.test(urlPath) && segments.length >= 2;
@@ -1309,10 +1479,21 @@ for (const file of files) {
     for (const schema of schemas) {
       const json = JSON.stringify(schema).replace(/</g, '\\u003c');
       additions.push(`  <script type="application/ld+json">${json}</script>`);
+      if (schema['@type'] === 'FAQPage') stats.faqAdded++;
     }
     if (schemas.length > 0) stats.jsonLdAdded++;
   } else {
     let addedSchema = false;
+    if (
+      isToolPage &&
+      !/"@type"\s*:\s*"(?:SoftwareApplication|WebApplication)"/i.test(fullDocNow)
+    ) {
+      const shortName = (h1 || title.replace(/\s*[—|–-]\s*exile-mcp\s*$/i, '')).trim();
+      const appSchema = buildToolAppSchema(shortName, canonicalUrl, description);
+      const json = JSON.stringify(appSchema).replace(/</g, '\\u003c');
+      additions.push(`  <script type="application/ld+json">${json}</script>`);
+      addedSchema = true;
+    }
     if (!/"@type"\s*:\s*"BreadcrumbList"/i.test(fullDocNow) && segments.length >= 1) {
       const shortName = (h1 || title.replace(/\s*[—|–-]\s*exile-mcp\s*$/i, '')).trim();
       const breadcrumb = buildBreadcrumbList(urlPath, shortName);
@@ -1321,6 +1502,15 @@ for (const file of files) {
         additions.push(`  <script type="application/ld+json">${json}</script>`);
         addedSchema = true;
       }
+    }
+    if (
+      FAQ_SCHEMAS_BY_PATH[urlPath] &&
+      !/"@type"\s*:\s*"FAQPage"/i.test(fullDocNow)
+    ) {
+      const json = JSON.stringify(FAQ_SCHEMAS_BY_PATH[urlPath]).replace(/</g, '\\u003c');
+      additions.push(`  <script type="application/ld+json">${json}</script>`);
+      stats.faqAdded++;
+      addedSchema = true;
     }
     if (
       segments.length >= 2 &&
@@ -1400,5 +1590,5 @@ console.log(
     `titleOpt=${stats.titlesOptimized} descOpt=${stats.descriptionsOptimized} blogLinks=${stats.blogLinksNormalized} ` +
     `canonical+=${stats.canonicalsAdded} description+=${stats.descriptionsAdded} ` +
     `og+=${stats.ogBlocksAdded} twitter+=${stats.twitterBlocksAdded} twitterUp=${stats.twitterUpgraded} ` +
-    `jsonLd+=${stats.jsonLdAdded} jsonLdUp=${stats.jsonLdUpgraded} crosslinks+=${stats.crosslinksInjected}`
+    `jsonLd+=${stats.jsonLdAdded} jsonLdUp=${stats.jsonLdUpgraded} faq+=${stats.faqAdded} rss+=${stats.rssAdded} crosslinks+=${stats.crosslinksInjected}`
 );

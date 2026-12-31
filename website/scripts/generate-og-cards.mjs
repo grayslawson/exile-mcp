@@ -396,6 +396,262 @@ function renderArtworkTablets() {
   </g>`;
 }
 
+function renderArtworkPrices() {
+  const rows = [
+    { name: 'Divine Orb', price: '120 ex', delta: '+4.2%', color: '#f2c977', trend: '#58d6a3' },
+    { name: 'Fracturing Orb', price: '4.6 div', delta: '+1.8%', color: '#5ad2c5', trend: '#58d6a3' },
+    { name: 'Omen of Whittling', price: '3.2 div', delta: '-0.9%', color: '#e04f7f', trend: '#e04f7f' },
+    { name: 'Liquid Isolation', price: '2.0 div', delta: '+6.1%', color: '#84b2ff', trend: '#58d6a3' },
+  ];
+  const rowMarkup = rows
+    .map(
+      (r, idx) => `
+    <g transform="translate(22, ${188 + idx * 48})">
+      <rect width="278" height="40" rx="8" fill="#121524" stroke="rgba(243,236,221,0.09)"/>
+      <circle cx="16" cy="20" r="4.5" fill="${r.color}"/>
+      <text x="29" y="24" fill="#f3ecdd" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="600">${esc(r.name)}</text>
+      <text x="220" y="24" text-anchor="end" fill="#f2c977" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">${esc(r.price)}</text>
+      <text x="268" y="24" text-anchor="end" fill="${r.trend}" font-family="'Cascadia Mono', Consolas, monospace" font-size="10" font-weight="700">${esc(r.delta)}</text>
+    </g>`,
+    )
+    .join('');
+
+  return `
+  <g transform="translate(806, 82)">
+    <rect width="322" height="406" rx="16" fill="#0c0e17" stroke="rgba(214,173,96,0.36)" stroke-width="1.5"/>
+    ${cornerTicks(10, 10, 302, 386, 'rgba(214,173,96,0.55)', 12)}
+
+    <rect x="22" y="20" width="278" height="28" rx="7" fill="#141725" stroke="rgba(88,214,163,0.38)"/>
+    <circle cx="38" cy="34" r="4.5" fill="#58d6a3"/>
+    <text x="50" y="38" fill="#58d6a3" font-family="'Cascadia Mono', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1">15M EDGE CACHE · LIVE</text>
+
+    <rect x="22" y="62" width="278" height="110" rx="10" fill="#090b13" stroke="rgba(90,210,197,0.28)"/>
+    <path d="M36 146 L72 134 L106 140 L142 114 L178 122 L214 96 L250 102 L284 82" fill="none" stroke="url(#tealGoldBar)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M36 146 L72 134 L106 140 L142 114 L178 122 L214 96 L250 102 L284 82 L284 158 L36 158 Z" fill="rgba(90,210,197,0.09)"/>
+    <circle cx="284" cy="82" r="5" fill="#f2c977" stroke="#08080e" stroke-width="2"/>
+    <text x="36" y="84" fill="#8d8ea3" font-family="'Cascadia Mono', Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="1">EX/DIV INDEX</text>
+
+    ${rowMarkup}
+  </g>`;
+}
+
+function renderArtworkFilter() {
+  return `
+  <g transform="translate(806, 82)">
+    <rect width="322" height="406" rx="16" fill="#0c0e17" stroke="rgba(88,214,163,0.36)" stroke-width="1.5"/>
+    ${cornerTicks(10, 10, 302, 386, 'rgba(88,214,163,0.52)', 12)}
+
+    <rect x="22" y="20" width="278" height="30" rx="8" fill="#131726" stroke="rgba(243,236,221,0.1)"/>
+    <text x="36" y="39" fill="#d4cab5" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">filter-healer.ast</text>
+    <rect x="224" y="26" width="66" height="18" rx="9" fill="rgba(88,214,163,0.16)" stroke="rgba(88,214,163,0.48)"/>
+    <text x="257" y="38.5" text-anchor="middle" fill="#58d6a3" font-family="'Cascadia Mono', Consolas, monospace" font-size="10" font-weight="700">HEALED</text>
+
+    <g transform="translate(22, 68)">
+      <rect width="278" height="68" rx="9" fill="rgba(224,79,127,0.08)" stroke="rgba(224,79,127,0.38)"/>
+      <text x="14" y="20" fill="#e04f7f" font-family="'Cascadia Mono', Consolas, monospace" font-size="10.5" font-weight="700">- BROKEN LEGACY EA</text>
+      <text x="14" y="39" fill="#ff9abb" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5">BaseType "Distilled Despair"</text>
+      <text x="14" y="56" fill="#ff9abb" font-family="'Cascadia Mono', Consolas, monospace" font-size="11">PlayAlertSound 24 350</text>
+    </g>
+
+    <g transform="translate(161, 152)">
+      <polygon points="0,12 -10,-2 10,-2" fill="#58d6a3"/>
+    </g>
+
+    <g transform="translate(22, 174)">
+      <rect width="278" height="68" rx="9" fill="rgba(88,214,163,0.09)" stroke="rgba(88,214,163,0.42)"/>
+      <text x="14" y="20" fill="#58d6a3" font-family="'Cascadia Mono', Consolas, monospace" font-size="10.5" font-weight="700">+ POE 2 1.0.1 CLEAN</text>
+      <text x="14" y="39" fill="#b7f5db" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5">BaseType "Liquid Despair"</text>
+      <text x="14" y="56" fill="#b7f5db" font-family="'Cascadia Mono', Consolas, monospace" font-size="11">PlayAlertSound 8 300</text>
+    </g>
+
+    <g transform="translate(22, 262)">
+      <rect width="278" height="32" rx="7" fill="#121524" stroke="rgba(243,236,221,0.08)"/>
+      <text x="14" y="20" fill="#58d6a3" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">✓</text>
+      <text x="32" y="20" fill="#f3ecdd" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="600">Strip Expert / Advanced</text>
+    </g>
+    <g transform="translate(22, 302)">
+      <rect width="278" height="32" rx="7" fill="#121524" stroke="rgba(243,236,221,0.08)"/>
+      <text x="14" y="20" fill="#5ad2c5" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">✓</text>
+      <text x="32" y="20" fill="#f3ecdd" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="600">Block Removed PoE 1 Rules</text>
+    </g>
+    <g transform="translate(22, 342)">
+      <rect width="278" height="42" rx="9" fill="rgba(214,173,96,0.1)" stroke="rgba(214,173,96,0.42)"/>
+      <text x="139" y="26" text-anchor="middle" fill="#f2c977" font-family="'Cascadia Mono', Consolas, monospace" font-size="12" font-weight="700">AST VERDICT: SAFE TO LOAD</text>
+    </g>
+  </g>`;
+}
+
+function renderArtworkSpirit() {
+  const skills = [
+    { name: 'Raging Spirits', sp: '30', color: '#f2c977' },
+    { name: 'Herald of Ice', sp: '30', color: '#5ad2c5' },
+    { name: 'Ghost Dance', sp: '30', color: '#84b2ff' },
+    { name: 'Blasphemy', sp: '60', color: '#e04f7f' },
+  ];
+  const bars = skills
+    .map(
+      (s, i) => `
+    <g transform="translate(22, ${142 + i * 38})">
+      <rect width="278" height="30" rx="7" fill="#121524" stroke="${s.color}" stroke-opacity="0.45"/>
+      <rect x="0" y="6" width="4" height="18" rx="2" fill="${s.color}"/>
+      <text x="16" y="19.5" fill="#f3ecdd" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="600">${esc(s.name)}</text>
+      <text x="264" y="19.5" text-anchor="end" fill="${s.color}" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">${s.sp} sp</text>
+    </g>`,
+    )
+    .join('');
+
+  return `
+  <g transform="translate(806, 82)">
+    <rect width="322" height="406" rx="16" fill="#0c0e17" stroke="rgba(90,210,197,0.36)" stroke-width="1.5"/>
+    ${cornerTicks(10, 10, 302, 386, 'rgba(90,210,197,0.55)', 12)}
+
+    <text x="161" y="36" text-anchor="middle" fill="#8d8ea3" font-family="'Cascadia Mono', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.4">0/1 KNAPSACK DP SOLVER</text>
+
+    <g transform="translate(22, 54)">
+      <rect width="278" height="72" rx="10" fill="#090b13" stroke="rgba(214,173,96,0.4)"/>
+      <text x="16" y="24" fill="#8d8ea3" font-family="'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="1">OPTIMAL ALLOCATION</text>
+      <text x="16" y="51" fill="#f2c977" font-family="'Cascadia Mono', Consolas, monospace" font-size="22" font-weight="800">150 / 180 sp</text>
+      <rect x="16" y="59" width="246" height="6" rx="3" fill="#181c2e"/>
+      <rect x="16" y="59" width="205" height="6" rx="3" fill="url(#tealGoldBar)"/>
+    </g>
+
+    ${bars}
+
+    <g transform="translate(22, 306)">
+      <rect width="278" height="76" rx="10" fill="#121524" stroke="rgba(88,214,163,0.36)"/>
+      <text x="16" y="22" fill="#58d6a3" font-family="'Cascadia Mono', Consolas, monospace" font-size="11" font-weight="700">RUNE &amp; RESIST GAP FILL</text>
+      <text x="16" y="42" fill="#d4cab5" font-family="'Cascadia Mono', Consolas, monospace" font-size="11">Fire: 75% ✓   Cold: 75% ✓</text>
+      <text x="16" y="60" fill="#d4cab5" font-family="'Cascadia Mono', Consolas, monospace" font-size="11">Light: 75% ✓  Chaos: Tacati</text>
+    </g>
+  </g>`;
+}
+
+function renderArtworkForgemark() {
+  const meters = [
+    { lbl: 'REFORGES', val: '1 / 1', color: '#f2c977', bg: 'rgba(214,173,96,0.12)' },
+    { lbl: 'BLOODVIALS', val: '1 / 1', color: '#e04f7f', bg: 'rgba(224,79,127,0.12)' },
+    { lbl: 'CRAFTED ALLOY', val: '2 / 2', color: '#5ad2c5', bg: 'rgba(90,210,197,0.12)' },
+    { lbl: 'RUNE SOCKETS', val: '2 / 2', color: '#58d6a3', bg: 'rgba(88,214,163,0.12)' },
+  ];
+  const mMarkup = meters
+    .map((m, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const x = 22 + col * 144;
+      const y = 58 + row * 68;
+      return `
+      <g transform="translate(${x}, ${y})">
+        <rect width="134" height="58" rx="10" fill="${m.bg}" stroke="${m.color}" stroke-opacity="0.48" stroke-width="1.3"/>
+        <text x="14" y="22" fill="#8d8ea3" font-family="'Cascadia Mono', Consolas, monospace" font-size="9.5" font-weight="700" letter-spacing="0.8">${m.lbl}</text>
+        <text x="14" y="46" fill="${m.color}" font-family="'Cascadia Mono', Consolas, monospace" font-size="18.5" font-weight="800">${m.val}</text>
+      </g>`;
+    })
+    .join('');
+
+  return `
+  <g transform="translate(806, 82)">
+    <rect width="322" height="406" rx="16" fill="#0c0e17" stroke="rgba(214,173,96,0.38)" stroke-width="1.5"/>
+    ${cornerTicks(10, 10, 302, 386, 'rgba(214,173,96,0.55)', 12)}
+
+    <text x="161" y="36" text-anchor="middle" fill="#f2c977" font-family="'Cascadia Mono', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.4">VARRIC GUARDRAIL MATRIX</text>
+    ${mMarkup}
+
+    <g transform="translate(22, 206)">
+      <rect width="278" height="36" rx="8" fill="#121524" stroke="rgba(243,236,221,0.1)"/>
+      <text x="14" y="22" fill="#f2c977" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">1.</text>
+      <text x="34" y="22" fill="#f3ecdd" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="600">Runeforge Base FIRST</text>
+    </g>
+    <g transform="translate(22, 250)">
+      <rect width="278" height="36" rx="8" fill="#121524" stroke="rgba(224,79,127,0.35)"/>
+      <text x="14" y="22" fill="#e04f7f" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">2.</text>
+      <text x="34" y="22" fill="#f3ecdd" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="600">Mark Forgemark + Bloodvial</text>
+    </g>
+    <g transform="translate(22, 294)">
+      <rect width="278" height="36" rx="8" fill="#121524" stroke="rgba(90,210,197,0.35)"/>
+      <text x="14" y="22" fill="#5ad2c5" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">3.</text>
+      <text x="34" y="22" fill="#f3ecdd" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="600">Astrid's Rune + 2nd Alloy</text>
+    </g>
+    <g transform="translate(22, 342)">
+      <rect width="278" height="40" rx="9" fill="rgba(88,214,163,0.1)" stroke="rgba(88,214,163,0.45)"/>
+      <text x="139" y="25" text-anchor="middle" fill="#58d6a3" font-family="'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="700">SAFE ORDER · 0 CONFLICTS</text>
+    </g>
+  </g>`;
+}
+
+function renderArtworkSupports() {
+  const rows = [
+    { name: 'Rapid Casting II', tag: 'RENAMED', color: '#f2c977', bg: 'rgba(214,173,96,0.14)' },
+    { name: 'Elemental Pen.', tag: 'LIVE', color: '#58d6a3', bg: 'rgba(88,214,163,0.13)' },
+    { name: "Rakiata's Flow", tag: '1-COPY', color: '#5ad2c5', bg: 'rgba(90,210,197,0.13)' },
+    { name: 'Armour Break II', tag: 'REMOVED', color: '#e04f7f', bg: 'rgba(224,79,127,0.14)' },
+    { name: 'Mirage Deadeye', tag: 'NO ORB', color: '#84b2ff', bg: 'rgba(132,178,255,0.13)' },
+  ];
+  const rMarkup = rows
+    .map(
+      (r, idx) => `
+    <g transform="translate(22, ${64 + idx * 54})">
+      <rect width="278" height="44" rx="9" fill="#121524" stroke="${r.color}" stroke-opacity="0.42"/>
+      <text x="14" y="27" fill="#f3ecdd" font-family="'Segoe UI', Arial, sans-serif" font-size="12.5" font-weight="600">${esc(r.name)}</text>
+      <rect x="194" y="11" width="72" height="22" rx="11" fill="${r.bg}" stroke="${r.color}" stroke-opacity="0.55"/>
+      <text x="230" y="26" text-anchor="middle" fill="${r.color}" font-family="'Cascadia Mono', Consolas, monospace" font-size="9.5" font-weight="700">${esc(r.tag)}</text>
+    </g>`,
+    )
+    .join('');
+
+  return `
+  <g transform="translate(806, 82)">
+    <rect width="322" height="406" rx="16" fill="#0c0e17" stroke="rgba(90,210,197,0.36)" stroke-width="1.5"/>
+    ${cornerTicks(10, 10, 302, 386, 'rgba(90,210,197,0.52)', 12)}
+
+    <text x="161" y="38" text-anchor="middle" fill="#5ad2c5" font-family="'Cascadia Mono', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.3">LINK LEGALITY AUDITOR</text>
+    ${rMarkup}
+
+    <rect x="22" y="340" width="278" height="44" rx="10" fill="rgba(214,173,96,0.09)" stroke="rgba(214,173,96,0.44)"/>
+    <text x="161" y="366" text-anchor="middle" fill="#f2c977" font-family="'Cascadia Mono', Consolas, monospace" font-size="12" font-weight="700">53 REMOVED · 1-COPY CAP</text>
+  </g>`;
+}
+
+function renderArtworkChecklist() {
+  const items = [
+    { label: 'Beira · Cold Res', bonus: '+10% C', done: true, color: '#84b2ff' },
+    { label: 'King In The Mists', bonus: '+30 sp', done: true, color: '#5ad2c5' },
+    { label: 'Blackjaw · Fire Res', bonus: '+10% F', done: true, color: '#f2c977' },
+    { label: 'Lythara · Interlude', bonus: '+40 sp', done: false, color: '#e04f7f' },
+    { label: 'Siege Of Oriath', bonus: '+2 pts', done: false, color: '#58d6a3' },
+  ];
+  const iMarkup = items
+    .map(
+      (it, idx) => `
+    <g transform="translate(22, ${120 + idx * 46})">
+      <rect width="278" height="38" rx="8" fill="#121524" stroke="${it.done ? 'rgba(88,214,163,0.42)' : 'rgba(243,236,221,0.1)'}"/>
+      <rect x="12" y="10" width="18" height="18" rx="5" fill="${it.done ? '#58d6a3' : '#080a12'}" stroke="${it.done ? '#58d6a3' : 'rgba(214,173,96,0.55)'}" stroke-width="1.4"/>
+      ${it.done ? '<path d="M16 19 L19.5 22.5 L26 15.5" fill="none" stroke="#08080e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' : ''}
+      <text x="40" y="23.5" fill="${it.done ? '#d4cab5' : '#f3ecdd'}" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="600">${esc(it.label)}</text>
+      <text x="264" y="23.5" text-anchor="end" fill="${it.color}" font-family="'Cascadia Mono', Consolas, monospace" font-size="11" font-weight="700">${esc(it.bonus)}</text>
+    </g>`,
+    )
+    .join('');
+
+  return `
+  <g transform="translate(806, 82)">
+    <rect width="322" height="406" rx="16" fill="#0c0e17" stroke="rgba(214,173,96,0.36)" stroke-width="1.5"/>
+    ${cornerTicks(10, 10, 302, 386, 'rgba(214,173,96,0.55)', 12)}
+
+    <text x="161" y="34" text-anchor="middle" fill="#8d8ea3" font-family="'Cascadia Mono', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.4">PERMANENT BONUSES</text>
+    <g transform="translate(22, 48)">
+      <rect width="278" height="58" rx="10" fill="#090b13" stroke="rgba(88,214,163,0.38)"/>
+      <text x="16" y="26" fill="#f3ecdd" font-family="'Cascadia Mono', Consolas, monospace" font-size="19" font-weight="800">18 / 24</text>
+      <text x="262" y="26" text-anchor="end" fill="#58d6a3" font-family="'Cascadia Mono', Consolas, monospace" font-size="12" font-weight="700">75% DONE</text>
+      <rect x="16" y="38" width="246" height="8" rx="4" fill="#181c2e"/>
+      <rect x="16" y="38" width="185" height="8" rx="4" fill="url(#tealGoldBar)"/>
+    </g>
+
+    ${iMarkup}
+
+    <text x="161" y="376" text-anchor="middle" fill="#f2c977" font-family="'Cascadia Mono', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.8">MULTI-CHAR · LOCALSTORAGE</text>
+  </g>`;
+}
+
 const CARDS = [
   {
     slug: 'regex',
@@ -492,6 +748,102 @@ const CARDS = [
     ],
     footerRight: 'FREE · ALL 8 TABLET TYPES · 1.0.1',
     artwork: renderArtworkTablets,
+  },
+  {
+    slug: 'prices',
+    route: 'prices/',
+    badge: 'LIVE MARKET · 15M CACHE',
+    accent: COLORS.goldBright,
+    titleLines: ['Currency, Omens &', 'Emotions Prices'],
+    titleSize: 51,
+    subtitle: 'Live PoE 2 1.0.1 Market Feed (15m Edge Cache)',
+    pills: [
+      { label: 'Refresh', value: '15m Edge', tone: 'emerald' },
+      { label: 'Coverage', value: 'Omens & Liq.', tone: 'gold' },
+      { label: 'Source', value: 'poe2scout', tone: 'teal' },
+    ],
+    footerRight: 'LIVE · 15M EDGE CACHE · POE 2 1.0.1',
+    artwork: renderArtworkPrices,
+  },
+  {
+    slug: 'filter',
+    route: 'filter/',
+    badge: 'TOOL · AST VALIDATOR',
+    accent: COLORS.emerald,
+    titleLines: ['Loot Filter Error', 'Healer & Validator'],
+    titleSize: 52,
+    subtitle: 'Fix Distilled → Liquid · Expert Bases · Sounds',
+    pills: [
+      { label: 'Renames', value: '13 Emotions', tone: 'gold' },
+      { label: 'Engine', value: 'AST Audit', tone: 'teal' },
+      { label: 'Output', value: '1-Click Fix', tone: 'emerald' },
+    ],
+    footerRight: 'FREE · ZERO-BACKEND · POE 2 1.0.1',
+    artwork: renderArtworkFilter,
+  },
+  {
+    slug: 'spirit',
+    route: 'spirit/',
+    badge: 'SOLVER · 0/1 KNAPSACK',
+    accent: COLORS.teal,
+    titleLines: ['Spirit & Rune', 'Knapsack Solver'],
+    titleSize: 54,
+    subtitle: 'Exact DP Allocation · Resist & Attribute Gaps',
+    pills: [
+      { label: 'Solver', value: 'Exact 0/1 DP', tone: 'teal' },
+      { label: 'Pool', value: '30+ Skills', tone: 'gold' },
+      { label: 'Sockets', value: 'Live Runes', tone: 'emerald' },
+    ],
+    footerRight: 'FREE · LIVE-CATALOG RUNES · 1.0.1',
+    artwork: renderArtworkSpirit,
+  },
+  {
+    slug: 'forgemark',
+    route: 'forgemark/',
+    badge: 'PLANNER · CONQUERORS 1.0',
+    accent: COLORS.goldBright,
+    titleLines: ['Forgemark &', 'Runeforging Planner'],
+    titleSize: 52,
+    subtitle: '13 Forgemarks · 4 Bloodvials · 13 Alloys · 15 Runes',
+    pills: [
+      { label: 'Slots', value: '19 Item Bases', tone: 'gold' },
+      { label: 'Guardrail', value: 'Order Check', tone: 'emerald' },
+      { label: 'Updates', value: '1.0.0c Ready', tone: 'teal' },
+    ],
+    footerRight: 'FREE · CONFLICT GUARDRAILS · 1.0.1',
+    artwork: renderArtworkForgemark,
+  },
+  {
+    slug: 'supports',
+    route: 'supports/',
+    badge: 'AUDITOR · LINK LEGALITY',
+    accent: COLORS.teal,
+    titleLines: ['Support Gem &', 'Lineage Cap Checker'],
+    titleSize: 52,
+    subtitle: '53 Removed Gems · 1.0.1 Renames · 1-Copy Cap',
+    pills: [
+      { label: 'Removed', value: '53 Flagged', tone: 'gold' },
+      { label: 'Lineage', value: '1-Copy Cap', tone: 'teal' },
+      { label: 'Auto-Fix', value: '1.0 Renames', tone: 'emerald' },
+    ],
+    footerRight: 'FREE · MULTI-SKILL AUDITOR · 1.0.1',
+    artwork: renderArtworkSupports,
+  },
+  {
+    slug: 'checklist',
+    route: 'checklist/',
+    badge: 'TRACKER · ZERO-LOGIN',
+    accent: COLORS.goldBright,
+    titleLines: ['Campaign Bonus', 'Checklist Tracker'],
+    titleSize: 52,
+    subtitle: '24 Quests · +18 Pts · +100 Spirit · +30% Ele Res',
+    pills: [
+      { label: 'Quests', value: '24 Bonuses', tone: 'gold' },
+      { label: 'Spirit', value: '+100 Total', tone: 'teal' },
+      { label: 'Storage', value: 'Multi-Char', tone: 'emerald' },
+    ],
+    footerRight: 'FREE · LOCALSTORAGE · POE 2 1.0.1',
+    artwork: renderArtworkChecklist,
   },
 ];
 

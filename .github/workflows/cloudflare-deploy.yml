@@ -81,14 +81,13 @@ jobs:
           fi
           npx -y wrangler deploy --config website/wrangler.jsonc
 
-      - name: Ping IndexNow (Bing / Yandex / Seznam / Naver)
-        continue-on-error: true
+      - name: Notify IndexNow (Bing, DuckDuckGo, Perplexity)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
           if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::notice::CLOUDFLARE_API_TOKEN is not configured; skipping IndexNow ping."
+            echo "::notice::CLOUDFLARE_API_TOKEN is not configured; skipping IndexNow notification."
             exit 0
           fi
-          node scripts/seo-console.mjs indexnow --sitemap website/dist/sitemap-0.xml
+          node scripts/ping-indexnow.mjs --allow-fail

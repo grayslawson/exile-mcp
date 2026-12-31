@@ -62,6 +62,7 @@
       background: rgba(8, 8, 14, 0.65); color: var(--parchment-dim); font-size: 0.8rem; font-weight: 500; cursor: pointer;
     }
     .chip:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
+    .chip.is-copied { border-color: rgba(88,214,163,0.58); color: var(--safe); background: rgba(88,214,163,0.12); }
     .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.55rem; margin-bottom: 1rem; }
     .kpi { padding: 0.6rem 0.75rem; border-radius: var(--radius-sm); background: #070810; border: 1px solid var(--hairline); }
     .kpi-label { font-family: var(--font-mono); font-size: 0.65rem; color: var(--stone-dim); text-transform: uppercase; letter-spacing: 0.05em; }
@@ -255,6 +256,7 @@
             <button type="button" class="chip" id="btn-copy">1-Click Copy</button>
             <button type="button" class="chip" id="btn-download">Download .filter</button>
             <button type="button" class="chip" id="btn-share-link">Copy Share Link</button>
+            <button type="button" class="chip" id="btn-copy-md">Copy for Reddit / Discord</button>
           </div>
         </div>
       </div>
@@ -621,6 +623,23 @@ Show
           beforeAudit.grammar_diagnostics.length +
           beforeAudit.hidden_valuables.length;
 
+        lastAuditSummary = {
+          beforeVerdict: beforeAudit.verdict,
+          afterVerdict: afterAudit.verdict,
+          issues: Math.max(issues, totalAstIssues),
+          healed: healed + patchChanges.length,
+          removedCount,
+          soundFixes,
+          totalBlocks: beforeAudit.stats.totalBlocks,
+          depBefore: beforeAudit.deprecated_basetypes.length,
+          depAfter: afterAudit.deprecated_basetypes.length,
+          gramBefore: beforeAudit.grammar_diagnostics.length,
+          gramAfter: afterAudit.grammar_diagnostics.length,
+          hvBefore: beforeAudit.hidden_valuables.length,
+          hvAfter: afterAudit.hidden_valuables.length,
+          diffs: diffs.slice(0, 12),
+        };
+
         $('k-issues').textContent = Math.max(issues, totalAstIssues);
         $('k-healed').textContent = healed + patchChanges.length;
         $('k-removed').textContent = removedCount;
@@ -711,21 +730,85 @@ Show
       });
 
       let urlReady = false;
+      let lastAuditSummary = null;
+      const CANONICAL_URL = 'https://exilemcp.com/filter/';
 
-      function buildShareUrl() {
+      function buildShareQuery() {
         const qs = new URLSearchParams();
-        const strictness = $('opt-strict').value;
-        const theme = $('opt-theme').value;
+        const strictness = $('opt-strict')?.value || 'safe';
+        const theme = $('opt-theme')?.value || 'none';
         if (strictness && strictness !== 'safe') qs.set('strictness', strictness);
         if (theme && theme !== 'none') qs.set('theme', theme);
-        const qstr = qs.toString();
-        return `${location.origin}${location.pathname}${qstr ? '?' + qstr : ''}`;
+        return qs.toString();
+      }
+
+      function buildShareUrl(useOrigin = true) {
+        const base = useOrigin ? `${location.origin}${location.pathname}` : CANONICAL_URL;
+        const qstr = buildShareQuery();
+        return `${base}${qstr ? '?' + qstr : ''}`;
+      }
+
+      function buildMarkdown() {
+        const s = lastAuditSummary;
+        const strictness = $('opt-strict')?.value || 'safe';
+        const theme = $('opt-theme')?.value || 'none';
+        const link = buildShareUrl(false);
+        if (!s) {
+          return `**PoE 2 1.0.1 Loot Filter Audit**\n\nHeal legacy Distilled → Liquid emotions, Expert prefixes, removed PoE 1 items, and PlayAlertSound IDs.\n\n[Healed on exilemcp.com/filter/](${link})`;
+        }
+        const lines = [
+          `**PoE 2 1.0.1 Loot Filter Audit — ${verdictLabel(s.beforeVerdict).toUpperCase()} → ${verdictLabel(s.afterVerdict).toUpperCase()}**`,
+          `- Issues detected: **${s.issues}** · Lines healed: **${s.healed}** · Removed blocked: **${s.removedCount}** · Sound fixes: **${s.soundFixes}**`,
+          `- AST: ${s.totalBlocks} block(s) · Deprecated: \`${s.depBefore} → ${s.depAfter}\` · Grammar: \`${s.gramBefore} → ${s.gramAfter}\` · Hidden valuables: \`${s.hvBefore} → ${s.hvAfter}\``,
+          `- Options: rescue=\`${strictness}\`, theme=\`${theme}\``,
+        ];
+        if (s.diffs && s.diffs.length > 0) {
+          lines.push('', '**Sample Fixes:**');
+          for (const d of s.diffs.slice(0, 5)) {
+            lines.push(`- Line ${d.lineNo}: ${d.reasons.join(' · ')}`);
+          }
+          if (s.diffs.length > 5) lines.push(`- …and ${s.diffs.length - 5} more line(s) healed`);
+        }
+        lines.push('', `[Healed on exilemcp.com/filter/](${link})`);
+        return lines.join('\n');
+      }
+
+      async function copyText(text, btn, tempLabel) {
+        if (!btn) return;
+        if (!btn.dataset.defaultLabel) btn.dataset.defaultLabel = btn.textContent;
+        const prev = btn.dataset.defaultLabel;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          btn.textContent = tempLabel;
+          btn.classList.add('is-copied');
+          window.clearTimeout(btn._copyTimer);
+          btn._copyTimer = window.setTimeout(() => {
+            btn.textContent = prev;
+            btn.classList.remove('is-copied');
+          }, 1500);
+        } catch {
+          btn.textContent = 'Copy failed';
+          window.clearTimeout(btn._copyTimer);
+          btn._copyTimer = window.setTimeout(() => { btn.textContent = prev; }, 1500);
+        }
       }
 
       function syncUrlState() {
         if (!urlReady) return;
         try {
-          history.replaceState(null, '', buildShareUrl());
+          history.replaceState(null, '', buildShareUrl(true));
         } catch {}
       }
 
@@ -748,23 +831,12 @@ Show
       $('opt-theme').addEventListener('change', () => { healFilter(); syncUrlState(); });
       $('opt-strict').addEventListener('change', () => { healFilter(); syncUrlState(); });
 
-      $('btn-share-link')?.addEventListener('click', async () => {
-        const url = buildShareUrl();
-        const btn = $('btn-share-link');
-        try {
-          await navigator.clipboard.writeText(url);
-        } catch {
-          const ta = document.createElement('textarea');
-          ta.value = url;
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          ta.remove();
-        }
-        if (btn) {
-          btn.textContent = 'Link Copied!';
-          setTimeout(() => { btn.textContent = 'Copy Share Link'; }, 1400);
-        }
+      $('btn-share-link')?.addEventListener('click', () => {
+        copyText(buildShareUrl(true), $('btn-share-link'), 'Link Copied!');
+      });
+
+      $('btn-copy-md')?.addEventListener('click', () => {
+        copyText(buildMarkdown(), $('btn-copy-md'), 'Copied Markdown!');
       });
 
       $('btn-copy').addEventListener('click', async () => {
