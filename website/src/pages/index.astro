@@ -15,6 +15,14 @@ const homeJsonLd = [
     url: 'https://exilemcp.com/',
     description:
       'MIT Path of Exile 2 (1.0.1) MCP server, CLI, deterministic crafting calculator, live Trade2 price checker, interactive tools, docs wiki, and juiced farming field manuals.',
+    potentialAction: {
+      '@type': 'SearchAction',
+      target: {
+        '@type': 'EntryPoint',
+        urlTemplate: 'https://exilemcp.com/?q={search_term_string}',
+      },
+      'query-input': 'required name=search_term_string',
+    },
     publisher: {
       '@type': 'Organization',
       name: 'exile-mcp',
@@ -92,7 +100,7 @@ const homeJsonLd = [
 ---
 
 <BaseLayout
-  title="exile-mcp — PoE 2 MCP Server, Docs Wiki & Juiced Field Manuals"
+  title="exile-mcp — PoE 2 MCP Server, Tools & Field Manuals"
   description="Free Path of Exile 2 (1.0.1) Calculators, Live War Map, Regex Studio, Crafting EV Coach, Spirit Solver, Field Manuals & open-source MCP server."
   currentPath="/"
   jsonLd={homeJsonLd}

@@ -37,6 +37,9 @@ function collectPublicHtmlPages(dir, baseDir = dir) {
       urlPath = '/';
     } else if (rel.endsWith('/index.html')) {
       urlPath = `/${rel.slice(0, -'index.html'.length)}`;
+    } else if (rel.endsWith('.html')) {
+      // Match Cloudflare Workers Static Assets `auto-trailing-slash` canonical 200 OK URLs
+      urlPath = `/${rel.slice(0, -'.html'.length)}`;
     } else {
       urlPath = `/${rel}`;
     }

@@ -13,6 +13,21 @@ export default {
       return Response.redirect(`https://exilemcp.com${url.pathname}${url.search}`, 301);
     }
 
+    // Upgrade Cloudflare's default 307 redirect on *.html to a permanent 301
+    // matching sitemap-0.xml and canonical URLs (skip 404 & verification files).
+    if (
+      url.pathname.endsWith('.html') &&
+      !/\/(404|google[a-z0-9_-]*)\.html$/i.test(url.pathname)
+    ) {
+      const targetPath =
+        url.pathname === '/index.html'
+          ? '/'
+          : url.pathname.endsWith('/index.html')
+            ? url.pathname.slice(0, -'index.html'.length)
+            : url.pathname.slice(0, -'.html'.length);
+      return Response.redirect(`https://exilemcp.com${targetPath}${url.search}`, 301);
+    }
+
     if (url.pathname === '/api/castles') {
       const league = url.searchParams.get('league') || 'Conquerors of Wraeclast';
       if (!ALLOWED_LEAGUES.has(league)) {

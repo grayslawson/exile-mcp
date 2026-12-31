@@ -162,36 +162,46 @@ const base = import.meta.env.BASE_URL;
     });
 
     let timer;
+    async function runSearch(rawQuery) {
+      const q = (rawQuery || '').trim();
+      if (!q) {
+        resultsEl.innerHTML = '<div class="search-empty">Type to search across all docs, farming manuals, crafting recipes, and wiki pages.</div>';
+        return;
+      }
+      const pf = await ensurePagefind();
+      if (!pf) {
+        resultsEl.innerHTML = '<div class="search-empty">Search index is generated on production build (<code>npm run build</code>).</div>';
+        return;
+      }
+      const search = await pf.search(q);
+      if (!search.results.length) {
+        resultsEl.innerHTML = `<div class="search-empty">No matches for "${q.replace(/</g, '&lt;')}".</div>`;
+        return;
+      }
+      const items = await Promise.all(search.results.slice(0, 10).map((r) => r.data()));
+      resultsEl.innerHTML = items
+        .map(
+          (item) => `
+            <a class="search-item" href="${item.url}">
+              <div class="search-item-title">${item.meta?.title || item.url}</div>
+              <div class="search-item-excerpt">${item.excerpt}</div>
+            </a>
+          `
+        )
+        .join('');
+    }
+
     input.addEventListener('input', () => {
       clearTimeout(timer);
-      timer = setTimeout(async () => {
-        const q = input.value.trim();
-        if (!q) {
-          resultsEl.innerHTML = '<div class="search-empty">Type to search across all docs, farming manuals, crafting recipes, and wiki pages.</div>';
-          return;
-        }
-        const pf = await ensurePagefind();
-        if (!pf) {
-          resultsEl.innerHTML = '<div class="search-empty">Search index is generated on production build (<code>npm run build</code>).</div>';
-          return;
-        }
-        const search = await pf.search(q);
-        if (!search.results.length) {
-          resultsEl.innerHTML = `<div class="search-empty">No matches for "${q.replace(/</g, '&lt;')}".</div>`;
-          return;
-        }
-        const items = await Promise.all(search.results.slice(0, 10).map((r) => r.data()));
-        resultsEl.innerHTML = items
-          .map(
-            (item) => `
-              <a class="search-item" href="${item.url}">
-                <div class="search-item-title">${item.meta?.title || item.url}</div>
-                <div class="search-item-excerpt">${item.excerpt}</div>
-              </a>
-            `
-          )
-          .join('');
-      }, 120);
+      timer = setTimeout(() => runSearch(input.value), 120);
     });
+
+    // Support ?q=<query> URL parameter for SearchAction & shareable searches
+    const initialQ = new URLSearchParams(window.location.search).get('q');
+    if (initialQ && initialQ.trim()) {
+      input.value = initialQ.trim();
+      openSearch();
+      runSearch(initialQ);
+    }
   })();
 </script>
