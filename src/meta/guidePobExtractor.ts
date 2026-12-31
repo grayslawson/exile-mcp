@@ -10,10 +10,19 @@
 
 import { DEFAULT_MAX_TEXT_RESPONSE_BYTES, readResponseTextWithCap } from "../net/httpLimits.js";
 import { resolveUserAgent } from "../net/userAgent.js";
+import {
+  fetchMobalyticsBuildGuide,
+  normalizeMobalyticsBuildUrl,
+  type FetchMobalyticsBuildGuideOptions,
+  type MobalyticsBuildGuide,
+  type MobalyticsBuildVariant,
+} from "./mobalytics.js";
 
 export const DEFAULT_YOUTUBE_FETCH_TIMEOUT_MS = 10_000;
 export const DEFAULT_YOUTUBE_FETCH_CONCURRENCY = 3;
 export const MAX_YOUTUBE_FETCH_CONCURRENCY = 3;
+export const DEFAULT_MAX_MOBALYTICS_GUIDES = 3;
+export const MAX_MOBALYTICS_GUIDES = 5;
 
 export const NINJA_BROWSER_EXPORT_HINT =
   'Cloudflare-gated poe.ninja character page: open in the shared browser, click "Export to PoB", and feed the exported PoB code into poe2_pob_peer_diff.';
@@ -98,6 +107,42 @@ export interface FetchYoutubeGuidePobLinksOptions {
 export interface BatchYoutubePobExtraction extends ExtractedGuideLinks {
   videos: YoutubePobExtraction[];
   failed_urls: FailedYoutubeUrl[];
+}
+
+export interface ExtractGuideBuildSourcesOptions extends FetchYoutubeGuidePobLinksOptions {
+  /** When true (default), fetches discovered Mobalytics PoE 2 build guides and extracts all variants. */
+  fetchMobalyticsGuides?: boolean;
+  /** Optional override for Mobalytics build-guide fetching. */
+  fetchMobalyticsGuideFn?: (
+    url: string,
+    opts?: FetchMobalyticsBuildGuideOptions,
+  ) => Promise<MobalyticsBuildGuide>;
+  /** Max Mobalytics guide pages to fetch per call (clamped to 1..5, default 3). */
+  maxMobalyticsGuides?: number;
+}
+
+export interface GuideBuildVariantSummary {
+  guide_url: string;
+  guide_title: string;
+  guide_author: string;
+  variant_name: string;
+  variant_slug?: string;
+  pob_code?: string;
+  solved_exile_link?: string;
+  passive_tree: MobalyticsBuildVariant["passiveTree"];
+  skill_groups: MobalyticsBuildVariant["skillGroups"];
+  equipment: MobalyticsBuildVariant["equipment"];
+}
+
+export interface FailedMobalyticsGuide {
+  url: string;
+  error: string;
+}
+
+export interface GuideBuildSourcesResult extends BatchYoutubePobExtraction {
+  mobalytics_guides: MobalyticsBuildGuide[];
+  mobalytics_variants: GuideBuildVariantSummary[];
+  failed_mobalytics_guides: FailedMobalyticsGuide[];
 }
 
 export interface NormalizedYoutubeUrl {
@@ -1342,5 +1387,186 @@ export async function fetchYoutubeGuidePobLinks(
     pob_links: [...pobMap.values()],
     guide_links: [...guideMap.values()],
     ninja_character_links: [...ninjaCharMap.values()],
+  };
+}
+
+/**
+ * Single-call orchestrator that accepts one or more YouTube watch/youtu.be/shorts URLs
+ * (and/or direct Mobalytics PoE 2 build-guide URLs), extracts all linked build-guide URLs
+ * (`mobalytics.gg`, `maxroll.gg`, `pobb.in`, `poe.ninja`) from YouTube descriptions/player
+ * responses, and fetches discovered Mobalytics build guides to surface every variant
+ * (e.g. "Endgame / Non-Temporalis" vs "Temporalis") with bounded concurrency.
+ *
+ * Failures fetching individual Mobalytics pages (e.g. Cloudflare gating, JS-only shells,
+ * HTTP errors) are captured in `failed_mobalytics_guides` without discarding YouTube links.
+ */
+export async function extractGuideBuildSources(
+  urlOrUrls: string | string[],
+  opts: ExtractGuideBuildSourcesOptions = {},
+): Promise<GuideBuildSourcesResult> {
+  const inputs = Array.isArray(urlOrUrls) ? urlOrUrls : [urlOrUrls];
+  const youtubeInputs: string[] = [];
+  const directMobalyticsUrls: string[] = [];
+  const invalidFailures: FailedYoutubeUrl[] = [];
+
+  for (const raw of inputs) {
+    const trimmed = typeof raw === "string" ? raw.trim() : "";
+    if (!trimmed) {
+      invalidFailures.push({
+        url: String(raw),
+        error: "Invalid or unsupported YouTube or Mobalytics PoE 2 URL",
+      });
+      continue;
+    }
+
+    if (normalizeYoutubeWatchUrl(trimmed)) {
+      youtubeInputs.push(trimmed);
+      continue;
+    }
+
+    const moba = normalizeMobalyticsBuildUrl(trimmed);
+    if (moba) {
+      directMobalyticsUrls.push(moba.url);
+      continue;
+    }
+
+    invalidFailures.push({
+      url: trimmed,
+      error: "Invalid or unsupported YouTube or Mobalytics PoE 2 URL",
+    });
+  }
+
+  const ytResult: BatchYoutubePobExtraction =
+    youtubeInputs.length > 0
+      ? await fetchYoutubeGuidePobLinks(youtubeInputs, opts)
+      : {
+          videos: [],
+          failed_urls: [],
+          pob_links: [],
+          guide_links: [],
+          ninja_character_links: [],
+        };
+
+  const guideMap = new Map<string, ExtractedGuideLink>();
+  for (const link of ytResult.guide_links) {
+    guideMap.set(link.url.toLowerCase(), link);
+  }
+  for (const url of directMobalyticsUrls) {
+    const key = url.toLowerCase();
+    if (!guideMap.has(key)) {
+      guideMap.set(key, {
+        url,
+        provider: "mobalytics.gg",
+        direct_fetchable: false,
+        requires_browser_export: false,
+      });
+    }
+  }
+
+  const shouldFetchMobalytics = opts.fetchMobalyticsGuides !== false;
+  const maxMobalyticsGuides =
+    typeof opts.maxMobalyticsGuides === "number" && Number.isFinite(opts.maxMobalyticsGuides)
+      ? Math.max(1, Math.min(MAX_MOBALYTICS_GUIDES, Math.trunc(opts.maxMobalyticsGuides)))
+      : DEFAULT_MAX_MOBALYTICS_GUIDES;
+  const concurrency =
+    typeof opts.concurrency === "number" && Number.isFinite(opts.concurrency)
+      ? Math.max(1, Math.min(MAX_YOUTUBE_FETCH_CONCURRENCY, Math.trunc(opts.concurrency)))
+      : DEFAULT_YOUTUBE_FETCH_CONCURRENCY;
+
+  const uniqueMobalyticsUrls: string[] = [];
+  const seenMobaKeys = new Set<string>();
+  const addMobaCandidate = (rawUrl: string): void => {
+    const normalized = normalizeMobalyticsBuildUrl(rawUrl);
+    if (!normalized) return;
+    const key = normalized.url.toLowerCase();
+    if (seenMobaKeys.has(key)) return;
+    seenMobaKeys.add(key);
+    uniqueMobalyticsUrls.push(normalized.url);
+  };
+
+  for (const url of directMobalyticsUrls) addMobaCandidate(url);
+  for (const link of ytResult.guide_links) {
+    if (link.provider === "mobalytics.gg") addMobaCandidate(link.url);
+  }
+
+  const targets = shouldFetchMobalytics ? uniqueMobalyticsUrls.slice(0, maxMobalyticsGuides) : [];
+  const fetchMobaFn = opts.fetchMobalyticsGuideFn ?? fetchMobalyticsBuildGuide;
+  const mobaOpts: FetchMobalyticsBuildGuideOptions = {
+    ...(opts.fetchFn ? { fetchFn: opts.fetchFn } : {}),
+    ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
+    ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
+    ...(opts.maxBytes !== undefined ? { maxBytes: opts.maxBytes } : {}),
+    ...(opts.userAgent !== undefined ? { userAgent: opts.userAgent } : {}),
+  };
+
+  type MobaSlot =
+    | { kind: "ok"; guide: MobalyticsBuildGuide }
+    | { kind: "fail"; failure: FailedMobalyticsGuide };
+
+  const mobaSlots: Array<MobaSlot | undefined> = new Array(targets.length);
+  let cursor = 0;
+  const workerCount = Math.min(concurrency, targets.length);
+
+  const runMobaWorker = async (): Promise<void> => {
+    for (;;) {
+      const idx = cursor++;
+      if (idx >= targets.length) break;
+      const targetUrl = targets[idx]!;
+      try {
+        const guide = await fetchMobaFn(targetUrl, mobaOpts);
+        mobaSlots[idx] = { kind: "ok", guide };
+      } catch (err) {
+        mobaSlots[idx] = {
+          kind: "fail",
+          failure: {
+            url: targetUrl,
+            error: err instanceof Error ? err.message : String(err),
+          },
+        };
+      }
+    }
+  };
+
+  if (workerCount > 0) {
+    await Promise.all(Array.from({ length: workerCount }, () => runMobaWorker()));
+  }
+
+  const mobalytics_guides: MobalyticsBuildGuide[] = [];
+  const mobalytics_variants: GuideBuildVariantSummary[] = [];
+  const failed_mobalytics_guides: FailedMobalyticsGuide[] = [];
+
+  for (const slot of mobaSlots) {
+    if (!slot) continue;
+    if (slot.kind === "fail") {
+      failed_mobalytics_guides.push(slot.failure);
+      continue;
+    }
+    const guide = slot.guide;
+    mobalytics_guides.push(guide);
+    for (const variant of guide.variants) {
+      mobalytics_variants.push({
+        guide_url: guide.url,
+        guide_title: guide.title,
+        guide_author: guide.author,
+        variant_name: variant.name,
+        ...(variant.slug ? { variant_slug: variant.slug } : {}),
+        ...(variant.pobCode ? { pob_code: variant.pobCode } : {}),
+        ...(variant.solvedExileLink ? { solved_exile_link: variant.solvedExileLink } : {}),
+        passive_tree: variant.passiveTree,
+        skill_groups: variant.skillGroups,
+        equipment: variant.equipment,
+      });
+    }
+  }
+
+  return {
+    videos: ytResult.videos,
+    failed_urls: [...invalidFailures, ...ytResult.failed_urls],
+    pob_links: ytResult.pob_links,
+    guide_links: [...guideMap.values()],
+    ninja_character_links: ytResult.ninja_character_links,
+    mobalytics_guides,
+    mobalytics_variants,
+    failed_mobalytics_guides,
   };
 }
