@@ -1,0 +1,149 @@
+name: Daily Live Prices Refresh
+
+on:
+  schedule:
+    # Twice daily at 06:00 UTC and 18:00 UTC (06:00 runs 1h before cloudflare-deploy.yml)
+    - cron: "0 6,18 * * *"
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "Optional PoE 2 league override (defaults to Conquerors of Wraeclast)"
+        type: string
+        required: false
+        default: "Conquerors of Wraeclast"
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  refresh-live-prices:
+    name: Refresh static live-prices.json fallback from poe2scout
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Check generator syntax
+        run: node --check scripts/build-live-prices.mjs
+
+      - name: Fetch live poe2scout rates & validate output
+        id: refresh
+        env:
+          POE2_LEAGUE: ${{ inputs.league || 'Conquerors of Wraeclast' }}
+        run: |
+          set -euo pipefail
+          if ! node scripts/build-live-prices.mjs --live --require-live; then
+            echo "::notice::poe2scout live fetch unavailable; keeping committed website/public/data/live-prices.json unchanged."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          node - <<'EOF'
+          import { execSync } from "node:child_process";
+          import { appendFileSync, readFileSync } from "node:fs";
+
+          const path = "website/public/data/live-prices.json";
+          const next = JSON.parse(readFileSync(path, "utf8"));
+          const out = process.env.GITHUB_OUTPUT;
+
+          if (!["poe2scout", "poe2scout-partial"].includes(next.source)) {
+            throw new Error(`Unexpected live-prices source: ${String(next.source)}`);
+          }
+          if (!(typeof next.exPerDiv === "number" && next.exPerDiv > 0)) {
+            throw new Error(`Invalid exPerDiv: ${String(next.exPerDiv)}`);
+          }
+          const itemCount = Object.keys(next.prices || {}).length;
+          if (itemCount < 50) {
+            throw new Error(`Expected >= 50 priced items, got ${itemCount}`);
+          }
+
+          let meaningful = true;
+          try {
+            const head = JSON.parse(execSync(`git show HEAD:${path}`, { encoding: "utf8", maxBuffer: 4 * 1024 * 1024 }));
+            const a = { ...head };
+            const b = { ...next };
+            delete a.generatedAt;
+            delete b.generatedAt;
+            meaningful = JSON.stringify(a) !== JSON.stringify(b);
+          } catch {
+            meaningful = true;
+          }
+
+          if (!meaningful) {
+            console.log("No meaningful price changes detected (generatedAt only). Reverting.");
+            execSync(`git checkout -- ${path}`, { stdio: "inherit" });
+          }
+
+          if (out) {
+            appendFileSync(out, `changed=${meaningful}\n`);
+            appendFileSync(out, `ex_per_div=${String(next.exPerDiv)}\n`);
+            appendFileSync(out, `item_count=${String(itemCount)}\n`);
+            appendFileSync(out, `source=${String(next.source)}\n`);
+            appendFileSync(out, `league=${String(next.league || "")}\n`);
+          }
+          EOF
+
+      - name: Commit refreshed live-prices.json (or open rolling PR if main is protected)
+        if: steps.refresh.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EX_PER_DIV: ${{ steps.refresh.outputs.ex_per_div }}
+          ITEM_COUNT: ${{ steps.refresh.outputs.item_count }}
+          SOURCE: ${{ steps.refresh.outputs.source }}
+          LEAGUE: ${{ steps.refresh.outputs.league }}
+        run: |
+          set -euo pipefail
+          TODAY=$(date -u +%Y-%m-%d)
+          BRANCH="chore/live-prices"
+          TARGET="website/public/data/live-prices.json"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add "$TARGET"
+          git commit -m "chore(economy): refresh live-prices.json from poe2scout (${TODAY}, ${EX_PER_DIV} ex/div)"
+
+          if git pull --rebase origin main && git push origin HEAD:main; then
+            echo "Pushed refreshed ${TARGET} directly to main."
+            # Trigger Cloudflare static fallback deploy cleanly (GITHUB_TOKEN pushes do not fire on:push).
+            gh workflow run cloudflare-deploy.yml --ref main || true
+            exit 0
+          fi
+
+          echo "::notice::Direct push to main rejected (likely branch protection); updating rolling draft PR on ${BRANCH}."
+          git rebase --abort || true
+          git checkout -B "$BRANCH"
+          git push origin "$BRANCH" --force
+
+          TITLE="chore(economy): refresh live-prices.json (${TODAY}, ${EX_PER_DIV} ex/div)"
+          BODY=$(cat <<EOF
+          Automated twice-daily refresh of \`website/public/data/live-prices.json\` (static fallback for the 15-minute edge-cached \`/data/live-prices.json\` Worker route on \`exilemcp.com\`).
+
+          | Metric | Value |
+          |---|---|
+          | League | \`${LEAGUE}\` |
+          | Source | \`${SOURCE}\` |
+          | Exchange rate | \`${EX_PER_DIV} ex per div\` |
+          | Priced items | \`${ITEM_COUNT}\` |
+          EOF
+          )
+
+          EXISTING_PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --title "$TITLE" --body "$BODY"
+            echo "Updated rolling draft PR #${EXISTING_PR}"
+          else
+            gh pr create --draft --base main --head "$BRANCH" --title "$TITLE" --body "$BODY"
+          fi

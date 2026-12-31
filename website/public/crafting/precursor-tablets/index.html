@@ -816,7 +816,8 @@
             synergy multiplier, tier band, and a <strong>1-click Trade2 Search URL</strong>.
           </p>
         </div>
-        <div class="tab-row">
+        <div class="tab-row" style="align-items:center;">
+          <span class="badge badge-teal" id="prLiveBadge" data-live-badge data-live-state="offline">Offline snapshot</span>
           <button type="button" class="tab-btn active" onclick="loadPricerPreset('gg')">Load GG Synergy Preset</button>
           <button type="button" class="tab-btn" onclick="loadPricerPreset('clear')">Clear Mods</button>
         </div>
@@ -855,12 +856,12 @@
             <div class="field">
               <label for="prExPerDiv">Live Rate (ex per div)</label>
               <input id="prExPerDiv" type="number" min="1" value="315" oninput="calcTabletPrice()" />
-              <div class="hint">Update from Currency Exchange</div>
+              <div class="hint" id="prExPerDivHint">Offline fallback — update from Currency Exchange</div>
             </div>
             <div class="field">
               <label for="prChaosPerDiv">Chaos per div (optional)</label>
               <input id="prChaosPerDiv" type="number" min="1" value="26" oninput="calcTabletPrice()" />
-              <div class="hint">Used for sub-1 div listing quotes</div>
+              <div class="hint" id="prChaosPerDivHint">Used for sub-1 div listing quotes</div>
             </div>
             <div class="field">
               <label for="prGlobalRoll">Global Roll % (<span id="prGlobalRollLbl">75%</span>)</label>
@@ -1438,12 +1439,23 @@
       calcTabletPrice();
     }
 
+    let prLiveExPerDiv = null;
+    let prExUserEdited = false;
+    let prChaosUserEdited = false;
+
+    document.getElementById('prExPerDiv').addEventListener('input', (ev) => {
+      if (ev && ev.isTrusted) prExUserEdited = true;
+    });
+    document.getElementById('prChaosPerDiv').addEventListener('input', (ev) => {
+      if (ev && ev.isTrusted) prChaosUserEdited = true;
+    });
+
     function calcTabletPrice() {
       const type = document.getElementById('prType').value;
       const stage = document.getElementById('prStage').value;
       const stageFactor = stage === 'day1_3' ? 0.72 : stage === 'mid_late' ? 1.1 : 1.0;
       const uses = Math.max(0, Math.min(20, Number(document.getElementById('prUses').value) || 0));
-      const divRate = Math.max(1, Number(document.getElementById('prExPerDiv').value) || 315);
+      const divRate = Math.max(1, Number(document.getElementById('prExPerDiv').value) || prLiveExPerDiv || 315);
       const chaosRate = Math.max(0, Number(document.getElementById('prChaosPerDiv').value) || 0);
       const baseFloorDiv = TABLET_META[type].floor;
 
@@ -1779,6 +1791,51 @@
       setTimeout(() => { btn.textContent = prev; btn.classList.remove('copied'); }, 1400);
     }
 
+    // ---------- Live Prices Hydration (/js/live-prices.js + /data/live-prices.json) ----------
+    function applyLivePricesToPricer(data) {
+      if (!data || typeof data !== 'object' || typeof data.exPerDiv !== 'number' || !isFinite(data.exPerDiv) || data.exPerDiv <= 0) {
+        return;
+      }
+      prLiveExPerDiv = data.exPerDiv;
+      const isLive = typeof data.source === 'string' && data.source.indexOf('poe2scout') === 0;
+      const rawTs = data.fetchedAt || data.generatedAt || data.catalogFetchedAt || '';
+      const dateMatch = String(rawTs).match(/^\d{4}-\d{2}-\d{2}/);
+      const dateStr = dateMatch ? dateMatch[0] : '';
+      const exDisplay = data.exPerDiv >= 10 ? Math.round(data.exPerDiv) : Math.round(data.exPerDiv * 100) / 100;
+      const label = isLive ? 'Live poe2scout' : 'Offline snapshot';
+
+      const badge = document.getElementById('prLiveBadge');
+      if (badge) {
+        badge.textContent = `${label}: ${exDisplay} ex per div${dateStr ? ` · Updated ${dateStr}` : ''}`;
+        badge.className = isLive ? 'badge badge-jade' : 'badge badge-gold';
+      }
+
+      if (!prExUserEdited) {
+        document.getElementById('prExPerDiv').value = String(Math.round(data.exPerDiv * 100) / 100);
+        const hint = document.getElementById('prExPerDivHint');
+        if (hint) hint.textContent = `${label}${dateStr ? ` · Updated ${dateStr}` : ''}`;
+      }
+
+      const chaosEntry = data.prices && data.prices['Chaos Orb'];
+      const chaosEx = typeof chaosEntry === 'number' ? chaosEntry : (chaosEntry && typeof chaosEntry.ex === 'number' ? chaosEntry.ex : null);
+      if (!prChaosUserEdited && typeof chaosEx === 'number' && isFinite(chaosEx) && chaosEx > 0) {
+        const chaosPerDiv = Math.round((data.exPerDiv / chaosEx) * 10) / 10;
+        document.getElementById('prChaosPerDiv').value = String(chaosPerDiv);
+        const cHint = document.getElementById('prChaosPerDivHint');
+        if (cHint) cHint.textContent = `${label} · 1 Chaos Orb ≈ ${Math.round(chaosEx * 10) / 10} ex`;
+      }
+
+      calcTabletPrice();
+    }
+
+    function applyPricerOffline() {
+      const badge = document.getElementById('prLiveBadge');
+      if (badge) {
+        badge.textContent = 'Offline snapshot';
+        badge.className = 'badge badge-danger';
+      }
+    }
+
     // Boot
     switchPoolTable('prefix');
     fillPricerSelects('ritual');
@@ -1786,6 +1843,13 @@
     selectRxTab('ritual');
     renderBuilderChecks('ritual');
     builderPreset('top2');
+
+    window.addEventListener('exile:live-prices', (ev) => applyLivePricesToPricer(ev.detail));
+    window.addEventListener('exile:live-prices-error', applyPricerOffline);
+    if (window.EXILE_LIVE_PRICES) {
+      applyLivePricesToPricer(window.EXILE_LIVE_PRICES);
+    }
   </script>
+  <script src="/js/live-prices.js" defer></script>
 </body>
 </html>

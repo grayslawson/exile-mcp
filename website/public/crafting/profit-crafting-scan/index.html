@@ -632,7 +632,7 @@
         <a href="#regex-trade">Regex &amp; Trade2</a>
         <a href="#routine">Daily Routine</a>
       </nav>
-      <span class="patch-pill">Patch 1.0.1 · 317 ex per div</span>
+      <span class="patch-pill" id="topbarLivePill">Patch 1.0.1 · Loading FX…</span>
     </div>
   </header>
 
@@ -653,9 +653,9 @@
 
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-label"><span>Reference FX Rate</span><span class="prov prov-live">Live Scan</span></div>
-          <div class="kpi-value">317 ex <span style="font-size:0.88rem;color:var(--slate-muted);font-family:var(--font-body);">per div</span></div>
-          <div class="kpi-note">Snapshot 2026-12-21 · Conquerors of Wraeclast</div>
+          <div class="kpi-label"><span>Reference FX Rate</span><span class="prov prov-teal" id="fxProvBadge">Offline snapshot</span></div>
+          <div class="kpi-value"><span id="heroFxVal">317 ex</span> <span style="font-size:0.88rem;color:var(--slate-muted);font-family:var(--font-body);">per div</span></div>
+          <div class="kpi-note" id="heroFxNote">Offline fallback · Conquerors of Wraeclast</div>
         </div>
         <div class="kpi-card gold">
           <div class="kpi-label"><span>Deepest Buyer Pool</span><span class="prov prov-gold">poe.ninja</span></div>
@@ -730,7 +730,9 @@
 
       <div class="grid-2" style="margin-top:0.9rem;">
         <div class="callout gold">
-          <strong>Market-scan caveats (live 2026-12-21):</strong> Single-item plans originally modeled Greater Exalted Orb at <span class="mono">15.8 ex</span> (live <span class="mono">8.5 ex</span>, cheaper in practice) and Perfect Exalted Orb at <span class="mono">417 ex</span> (live <span class="mono">668 ex</span>, pricier). Re-price your kit before bulk crafting.
+          <strong>Live kit input pricing (<span id="kitSourceDate">offline fallback</span>):</strong>
+          <span id="kitCaveatSummary">Single-item plans originally modeled Greater Exalted Orb at <span class="mono">15.8 ex</span> and Perfect Exalted Orb at <span class="mono">417 ex</span>. Connect to <span class="mono">/data/live-prices.json</span> to re-price craft inputs automatically.</span>
+          <div id="liveInputChips" style="display:flex;flex-wrap:wrap;gap:0.35rem 0.5rem;margin-top:0.55rem;font-family:var(--font-mono);font-size:0.72rem;color:var(--parchment);"></div>
         </div>
         <div class="callout coral">
           <strong>Do NOT craft right now (buy instead):</strong> Ruby Ring phys/life/res (<span class="mono">9.5 div</span> to craft vs. <span class="mono">3.3–5 div</span> ask), +2 melee/phys/life/AS gloves (<span class="mono">~141 div</span> to craft), Attack gloves (<span class="mono">−27 div</span>), Breach ring (<span class="mono">−8 div</span>), ES body (<span class="mono">−9 div</span>), ES helmet (<span class="mono">−3 div</span>), Caster staff (<span class="mono">−30 div</span>).
@@ -1079,7 +1081,7 @@
 
   <footer>
     <p style="margin:0 0 0.4rem;">
-      <strong>Exile MCP Profit Crafting Market Playbook</strong> · PoE 2 Patch 1.0.1 (Conquerors of Wraeclast) · Reference snapshot: 2026-12-21 (<span class="mono">317 ex per div</span>).
+      <strong>Exile MCP Profit Crafting Market Playbook</strong> · PoE 2 Patch 1.0.1 (Conquerors of Wraeclast) · <span id="footerLiveMeta">Offline fallback (<span class="mono">317 ex per div</span>)</span>.
     </p>
     <p style="margin:0;">
       All active crafting levers verified against <span class="mono">data/live-catalog-1.0.json</span> and <span class="mono">VERIFIED_NON_EXCHANGE_1_0</span> in <span class="mono">scripts/audit-live-catalog.mjs</span>. All 22 <span class="mono">REMOVED_OR_LEGACY_ITEMS</span> quarantined exclusively in the Do Not Use warning table.
@@ -1088,7 +1090,8 @@
 
 <script>
     // ---------- 1. Profit Craft Opportunity Matrix Data ----------
-    const OPPORTUNITIES = [
+    const REF_EX_PER_DIV = 317;
+    const BASE_OPPORTUNITIES = [
       {
         id: "sword-820",
         name: "2H Sword: Tyrant Blade / Balanced Longsword (+3 Attack, 750–820+ pDPS)",
@@ -1107,7 +1110,16 @@
         liqRank: 3,
         verdict: "STRONG (top tiers)",
         badge: "prov-live",
-        source: "Video-Validated"
+        source: "Video-Validated",
+        kit: [
+          { item: "Omen of Sinistral Necromancy", qty: 1, refEx: 104 },
+          { item: "Omen of Abyssal Echoes", qty: 1, refEx: 763 },
+          { item: "Perfect Essence of Battle", qty: 1, refEx: 55 },
+          { item: "Omen of Greater Exaltation", qty: 1, refEx: 10 },
+          { item: "Perfect Exalted Orb", qty: 1, refEx: 668 },
+          { item: "Omen of Whittling", qty: 1, refEx: 1900 },
+          { item: "Greater Chaos Orb", qty: 1, refEx: 45 }
+        ]
       },
       {
         id: "bow-warmonger",
@@ -1127,7 +1139,15 @@
         liqRank: 3,
         verdict: "STRONG (big bankroll)",
         badge: "prov-live",
-        source: "Live Scan #5"
+        source: "Live Scan #5",
+        kit: [
+          { item: "Fracturing Orb", qty: 1, refEx: 950 },
+          { item: "Perfect Exalted Orb", qty: 6, refEx: 668 },
+          { item: "Omen of Whittling", qty: 4, refEx: 1900 },
+          { item: "Omen of Light", qty: 1, refEx: 5000 },
+          { item: "Chaos Orb", qty: 20, refEx: 14 },
+          { item: "Greater Exalted Orb", qty: 12, refEx: 8.5 }
+        ]
       },
       {
         id: "boots-sekhema",
@@ -1147,7 +1167,14 @@
         liqRank: 3,
         verdict: "STRONG (+62% ROI)",
         badge: "prov-live",
-        source: "Live Scan #3"
+        source: "Live Scan #3",
+        kit: [
+          { item: "Omen of Sinistral Exaltation", qty: 4, refEx: 18 },
+          { item: "Greater Exalted Orb", qty: 10, refEx: 8.5 },
+          { item: "Perfect Exalted Orb", qty: 3, refEx: 668 },
+          { item: "Omen of Whittling", qty: 2, refEx: 1900 },
+          { item: "Chaos Orb", qty: 15, refEx: 14 }
+        ]
       },
       {
         id: "boots-ornate",
@@ -1167,7 +1194,13 @@
         liqRank: 3,
         verdict: "VIABLE, beginner",
         badge: "prov-teal",
-        source: "Live Scan #4"
+        source: "Live Scan #4",
+        kit: [
+          { item: "Omen of Sinistral Exaltation", qty: 3, refEx: 18 },
+          { item: "Greater Exalted Orb", qty: 12, refEx: 8.5 },
+          { item: "Regal Orb", qty: 5, refEx: 0.9 },
+          { item: "Exalted Orb", qty: 20, refEx: 1 }
+        ]
       },
       {
         id: "amulet-gold-melee",
@@ -1187,7 +1220,12 @@
         liqRank: 1,
         verdict: "VIABLE (thin market)",
         badge: "prov-gold",
-        source: "Live Scan #2"
+        source: "Live Scan #2",
+        kit: [
+          { item: "Omen of Sinistral Exaltation", qty: 2, refEx: 18 },
+          { item: "Greater Exalted Orb", qty: 8, refEx: 8.5 },
+          { item: "Exalted Orb", qty: 15, refEx: 1 }
+        ]
       },
       {
         id: "sword-budget",
@@ -1207,7 +1245,11 @@
         liqRank: 2,
         verdict: "SELF-USE / FLIP",
         badge: "prov-teal",
-        source: "Budget Variant"
+        source: "Budget Variant",
+        kit: [
+          { item: "Greater Exalted Orb", qty: 3, refEx: 8.5 },
+          { item: "Exalted Orb", qty: 8, refEx: 1 }
+        ]
       },
       {
         id: "ring-flip-low",
@@ -1227,7 +1269,11 @@
         liqRank: 3,
         verdict: "LOW-RISK FLIP",
         badge: "prov-teal",
-        source: "Framework"
+        source: "Framework",
+        kit: [
+          { item: "Greater Exalted Orb", qty: 2, refEx: 8.5 },
+          { item: "Exalted Orb", qty: 6, refEx: 1 }
+        ]
       },
       {
         id: "focus-caster-mid",
@@ -1247,7 +1293,12 @@
         liqRank: 2,
         verdict: "VIABLE (check comps)",
         badge: "prov-gold",
-        source: "Framework"
+        source: "Framework",
+        kit: [
+          { item: "Omen of Sinistral Exaltation", qty: 2, refEx: 18 },
+          { item: "Greater Exalted Orb", qty: 5, refEx: 8.5 },
+          { item: "Chaos Orb", qty: 2, refEx: 14 }
+        ]
       },
       {
         id: "shield-block-low",
@@ -1267,7 +1318,12 @@
         liqRank: 2,
         verdict: "LOW-RISK FLIP",
         badge: "prov-teal",
-        source: "Framework"
+        source: "Framework",
+        kit: [
+          { item: "Regal Orb", qty: 2, refEx: 0.5 },
+          { item: "Greater Exalted Orb", qty: 2, refEx: 8.5 },
+          { item: "Exalted Orb", qty: 4, refEx: 1 }
+        ]
       },
       {
         id: "focus-minion-high",
@@ -1287,7 +1343,13 @@
         liqRank: 2,
         verdict: "VERIFY COMPS",
         badge: "prov-gold",
-        source: "Framework"
+        source: "Framework",
+        kit: [
+          { item: "Omen of Sinistral Exaltation", qty: 2, refEx: 18 },
+          { item: "Perfect Exalted Orb", qty: 2, refEx: 668 },
+          { item: "Greater Exalted Orb", qty: 6, refEx: 8.5 },
+          { item: "Omen of Whittling", qty: 1, refEx: 1900 }
+        ]
       },
       {
         id: "ring-ruby-trap",
@@ -1307,7 +1369,11 @@
         liqRank: 3,
         verdict: "DO NOT CRAFT (buy)",
         badge: "prov-coral",
-        source: "Live Scan Warn"
+        source: "Live Scan Warn",
+        kit: [
+          { item: "Greater Exalted Orb", qty: 4, refEx: 8.5 },
+          { item: "Chaos Orb", qty: 3, refEx: 14 }
+        ]
       },
       {
         id: "gloves-attack-trap",
@@ -1327,9 +1393,19 @@
         liqRank: 2,
         verdict: "DO NOT CRAFT (buy)",
         badge: "prov-coral",
-        source: "Live Scan Warn"
+        source: "Live Scan Warn",
+        kit: [
+          { item: "Perfect Exalted Orb", qty: 1, refEx: 668 },
+          { item: "Greater Exalted Orb", qty: 6, refEx: 8.5 },
+          { item: "Omen of Whittling", qty: 1, refEx: 1900 }
+        ]
       }
     ];
+
+    let OPPORTUNITIES = BASE_OPPORTUNITIES.map((o) => ({ ...o, liveDeltaDiv: 0 }));
+    let livePricesPayload = null;
+    let fxUserEdited = false;
+    let craftUserEdited = false;
 
     let activeBudget = "all";
     let activeSlot = "all";
@@ -1378,7 +1454,7 @@
             </td>
             <td><span class="prov" style="color:var(--slate-muted);">${r.slot}</span></td>
             <td><span class="mono" style="font-size:0.78rem;">${bLabel}</span></td>
-            <td class="num">${fmtDiv(r.allIn)}</td>
+            <td class="num">${fmtDiv(r.allIn)}${r.liveDeltaDiv ? `<div style="font-size:0.68rem;color:${r.liveDeltaDiv < 0 ? "var(--jade)" : "#ff9c95"};">${r.liveDeltaDiv > 0 ? "+" : "−"}${Math.abs(r.liveDeltaDiv).toFixed(1)} live Δ</div>` : ""}</td>
             <td class="num">${fmtDiv(r.p80)}</td>
             <td class="num">${fmtDiv(r.sell)}</td>
             <td class="num ${evClass}">${fmtSignedDiv(r.netEv)}</td>
@@ -1445,8 +1521,9 @@
 
     function loadIntoCalculator(item) {
       selectedId = item.id;
+      craftUserEdited = false;
       document.getElementById("calcBase").value = item.baseCost;
-      document.getElementById("calcCraft").value = item.craftCost;
+      document.getElementById("calcCraft").value = Number(item.craftCost.toFixed(1));
       document.getElementById("calcHit").value = item.hitRate;
       document.getElementById("calcSell").value = item.sell;
       document.getElementById("calcPartial").value = item.partial;
@@ -1533,8 +1610,17 @@
       }
     }
 
-    calcIds.forEach((id) => document.getElementById(id).addEventListener("input", updateCalculator));
+    calcIds.forEach((id) => document.getElementById(id).addEventListener("input", (ev) => {
+      if (id === "calcFx" && ev && ev.isTrusted) fxUserEdited = true;
+      if (id === "calcCraft" && ev && ev.isTrusted) craftUserEdited = true;
+      updateCalculator();
+    }));
     document.getElementById("resetCalcBtn").addEventListener("click", () => {
+      fxUserEdited = false;
+      craftUserEdited = false;
+      if (livePricesPayload && typeof livePricesPayload.exPerDiv === "number" && livePricesPayload.exPerDiv > 0) {
+        document.getElementById("calcFx").value = String(Math.round(livePricesPayload.exPerDiv * 100) / 100);
+      }
       const sword = OPPORTUNITIES[0];
       loadIntoCalculator(sword);
       renderMatrix();
@@ -1619,55 +1705,64 @@
 
     const TRADE_LINKS = [
       {
+        item: "Greater Exalted Orb",
         title: "Greater Exalted Orb ↔ div",
-        desc: "Core prefix/suffix slam lever (~8.5 ex live in scan)",
+        desc: "Core prefix/suffix slam lever (baseline 8.5 ex)",
         cls: "teal",
         url: "https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22greater-exalted-orb%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D"
       },
       {
+        item: "Perfect Exalted Orb",
         title: "Perfect Exalted Orb ↔ div",
-        desc: "High-tier 2H / boot finisher (~668 ex / 2.1 div live)",
+        desc: "High-tier 2H / boot finisher (baseline 668 ex)",
         cls: "",
         url: "https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22perfect-exalted-orb%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D"
       },
       {
+        item: "Omen of Abyssal Echoes",
         title: "Omen of Abyssal Echoes ↔ div",
-        desc: "6 Well of Souls reveal choices (~763 ex / 2.4 div live)",
+        desc: "6 Well of Souls reveal choices (baseline 763 ex)",
         cls: "",
         url: "https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22omen-of-abyssal-echoes%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D"
       },
       {
+        item: "Ancient Jawbone",
         title: "Ancient Jawbone ↔ div",
-        desc: "High-tier weapon desecration (~1,354 ex / 4.3 div live)",
+        desc: "High-tier weapon desecration (verify live ask)",
         cls: "teal",
         url: "https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22ancient-jawbone%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D"
       },
       {
+        item: "Omen of Sinistral Necromancy",
         title: "Omen of Sinistral Necromancy ↔ div",
-        desc: "Forces desecration onto a prefix (~104 ex live)",
+        desc: "Forces desecration onto a prefix (verify live ask)",
         cls: "teal",
         url: "https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22omen-of-sinistral-necromancy%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D"
       },
       {
+        item: "Perfect Essence of Battle",
         title: "Perfect Essence of Battle ↔ div",
-        desc: "Deterministic +3 Attack Skills (~55 ex live)",
+        desc: "Deterministic +3 Attack Skills (verify live ask)",
         cls: "",
         url: "https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast?q=%7B%22exchange%22%3A%7B%22status%22%3A%7B%22option%22%3A%22online%22%7D%2C%22want%22%3A%5B%22perfect-essence-of-battle%22%5D%2C%22have%22%3A%5B%22divine%22%5D%7D%7D"
       }
     ];
 
-    document.getElementById("tradeCards").innerHTML = TRADE_LINKS.map((it) => `
-      <div class="trade-card">
-        <div>
-          <h4>${it.title}</h4>
-          <p>${it.desc}</p>
+    function renderTradeCards() {
+      document.getElementById("tradeCards").innerHTML = TRADE_LINKS.map((it) => `
+        <div class="trade-card">
+          <div>
+            <h4>${it.title}</h4>
+            <p>${it.desc}</p>
+          </div>
+          <a class="trade-link ${it.cls}" href="${it.url}" target="_blank" rel="noopener noreferrer">
+            <span>Open on Trade2 Exchange</span>
+            <span aria-hidden="true">&#8599;</span>
+          </a>
         </div>
-        <a class="trade-link ${it.cls}" href="${it.url}" target="_blank" rel="noopener noreferrer">
-          <span>Open on Trade2 Exchange</span>
-          <span aria-hidden="true">&#8599;</span>
-        </a>
-      </div>
-    `).join("");
+      `).join("");
+    }
+    renderTradeCards();
 
     // ---------- 5. Daily Crafting Routine Checklist ----------
     const ROUTINE_KEY = "exile-mcp-profit-craft-routine-v1";
@@ -1712,10 +1807,202 @@
       renderChecklist();
     });
 
+    // ---------- 6. Live Prices Hydration (/js/live-prices.js + /data/live-prices.json) ----------
+    const TRACKED_INPUT_CHIPS = [
+      "Divine Orb",
+      "Greater Exalted Orb",
+      "Perfect Exalted Orb",
+      "Chaos Orb",
+      "Greater Chaos Orb",
+      "Fracturing Orb",
+      "Omen of Whittling",
+      "Omen of Light",
+      "Omen of Abyssal Echoes",
+      "Omen of Sinistral Necromancy",
+      "Omen of Greater Exaltation",
+      "Perfect Essence of Battle"
+    ];
+
+    function getLiveEx(data, name) {
+      if (window.ExileLivePrices && typeof window.ExileLivePrices.getPriceEx === "function") {
+        return window.ExileLivePrices.getPriceEx(data, name);
+      }
+      const entry = data && data.prices ? data.prices[name] : null;
+      if (typeof entry === "number" && isFinite(entry) && entry > 0) return entry;
+      if (entry && typeof entry === "object" && typeof entry.ex === "number" && isFinite(entry.ex) && entry.ex > 0) return entry.ex;
+      return null;
+    }
+
+    function fmtShortEx(v) {
+      if (typeof v !== "number" || !isFinite(v) || v <= 0) return "—";
+      if (v >= 100) return `${Math.round(v).toLocaleString()} ex`;
+      if (v >= 10) return `${Number(v.toFixed(1))} ex`;
+      return `${Number(v.toFixed(2))} ex`;
+    }
+
+    function getLiveDate(data) {
+      if (window.ExileLivePrices && typeof window.ExileLivePrices.formatDate === "function") {
+        return window.ExileLivePrices.formatDate(data);
+      }
+      const ts = (data && (data.fetchedAt || data.generatedAt || data.catalogFetchedAt)) || "";
+      const m = String(ts).match(/^\d{4}-\d{2}-\d{2}/);
+      return m ? m[0] : "";
+    }
+
+    function applyLivePricesToPlaybook(data) {
+      if (!data || typeof data !== "object" || typeof data.exPerDiv !== "number" || !isFinite(data.exPerDiv) || data.exPerDiv <= 0) {
+        return;
+      }
+      livePricesPayload = data;
+      const exPerDiv = data.exPerDiv;
+      const exRound = Math.round(exPerDiv * 100) / 100;
+      const exDisplay = exPerDiv >= 10 ? Math.round(exPerDiv).toLocaleString() : String(exRound);
+      const isLive = typeof data.source === "string" && data.source.indexOf("poe2scout") === 0;
+      const dateStr = getLiveDate(data);
+      const league = data.league || "Conquerors of Wraeclast";
+      const badgeLabel = isLive
+        ? (data.source === "poe2scout-partial" ? "Live poe2scout (partial)" : "Live poe2scout")
+        : "Offline snapshot";
+
+      // Topbar pill + Hero FX KPI + Footer metadata
+      const pill = document.getElementById("topbarLivePill");
+      if (pill) {
+        pill.textContent = `Patch 1.0.1 · ${exDisplay} ex per div · ${isLive ? "Live" : "Snapshot"}`;
+      }
+      const fxBadge = document.getElementById("fxProvBadge");
+      if (fxBadge) {
+        fxBadge.textContent = badgeLabel;
+        fxBadge.className = isLive ? "prov prov-live" : "prov prov-gold";
+      }
+      const fxVal = document.getElementById("heroFxVal");
+      if (fxVal) fxVal.textContent = `${exDisplay} ex`;
+      const fxNote = document.getElementById("heroFxNote");
+      if (fxNote) {
+        fxNote.textContent = `${badgeLabel}: ${exDisplay} ex per div${dateStr ? ` · Updated ${dateStr}` : ""} · ${league}`;
+      }
+      const footerMeta = document.getElementById("footerLiveMeta");
+      if (footerMeta) {
+        footerMeta.innerHTML = `${badgeLabel}: <span class="mono">${exDisplay} ex per div</span>${dateStr ? ` · Updated ${dateStr}` : ""}`;
+      }
+
+      // Live input chips & caveat box
+      const sourceDateEl = document.getElementById("kitSourceDate");
+      if (sourceDateEl) {
+        sourceDateEl.textContent = `${badgeLabel}${dateStr ? ` · ${dateStr}` : ""}`;
+      }
+      const gEx = getLiveEx(data, "Greater Exalted Orb");
+      const pEx = getLiveEx(data, "Perfect Exalted Orb");
+      const cEx = getLiveEx(data, "Chaos Orb");
+      const wEx = getLiveEx(data, "Omen of Whittling");
+      const lEx = getLiveEx(data, "Omen of Light");
+      const fEx = getLiveEx(data, "Fracturing Orb");
+      const caveatParts = [];
+      if (gEx !== null) caveatParts.push(`Greater Exalted Orb <span class="mono">${fmtShortEx(gEx)}</span>`);
+      if (pEx !== null) caveatParts.push(`Perfect Exalted Orb <span class="mono">${fmtShortEx(pEx)}</span>`);
+      if (cEx !== null) caveatParts.push(`Chaos Orb <span class="mono">${fmtShortEx(cEx)}</span>`);
+      if (fEx !== null) caveatParts.push(`Fracturing Orb <span class="mono">${fmtShortEx(fEx)}</span>`);
+      if (wEx !== null) caveatParts.push(`Omen of Whittling <span class="mono">${fmtShortEx(wEx)}</span>`);
+      if (lEx !== null) caveatParts.push(`Omen of Light <span class="mono">${fmtShortEx(lEx)}</span>`);
+      const caveatEl = document.getElementById("kitCaveatSummary");
+      if (caveatEl && caveatParts.length > 0) {
+        caveatEl.innerHTML = `Craft kit costs below dynamically adjust for ${caveatParts.join(", ")} (re-priced in <span class="mono">div</span> at <span class="mono">${exDisplay} ex per div</span>).`;
+      }
+      const chipsEl = document.getElementById("liveInputChips");
+      if (chipsEl) {
+        chipsEl.innerHTML = TRACKED_INPUT_CHIPS.map((name) => {
+          const ex = getLiveEx(data, name);
+          if (ex === null) return "";
+          const divVal = ex / exPerDiv;
+          const shortName = name
+            .replace("Omen of ", "O. ")
+            .replace("Greater Exalted Orb", "Greater Ex")
+            .replace("Perfect Exalted Orb", "Perfect Ex")
+            .replace("Greater Chaos Orb", "Greater Chaos")
+            .replace("Fracturing Orb", "Fracturing")
+            .replace("Perfect Essence of Battle", "Perf. Battle");
+          return `<span style="padding:0.18rem 0.48rem;border-radius:6px;border:1px solid rgba(214,173,96,0.32);background:rgba(14,16,24,0.72);">${shortName}: <strong style="color:var(--gold-bright);">${fmtShortEx(ex)}</strong> (${divVal.toFixed(divVal >= 1 ? 2 : 3)} div)</span>`;
+        }).filter(Boolean).join("");
+      }
+
+      // Re-price Opportunity Matrix craft input costs using live kit deltas
+      OPPORTUNITIES = BASE_OPPORTUNITIES.map((base) => {
+        let deltaDiv = 0;
+        if (Array.isArray(base.kit)) {
+          for (const k of base.kit) {
+            const liveEx = getLiveEx(data, k.item);
+            if (liveEx === null) continue;
+            const liveDiv = liveEx / exPerDiv;
+            const refDiv = k.refEx / REF_EX_PER_DIV;
+            deltaDiv += k.qty * (liveDiv - refDiv);
+          }
+        }
+        const craftCost = Math.max(0.1, base.craftCost + deltaDiv);
+        const appliedDelta = craftCost - base.craftCost;
+        const allIn = base.baseCost + craftCost;
+        const p80Scale = base.allIn > 0 ? allIn / base.allIn : 1;
+        const p80 = Math.max(allIn, base.p80 * p80Scale);
+        const netEv = base.netEv - appliedDelta;
+        return {
+          ...base,
+          craftCost: Math.round(craftCost * 10) / 10,
+          allIn: Math.round(allIn * 10) / 10,
+          p80: Math.round(p80 * 10) / 10,
+          netEv: Math.round(netEv * 10) / 10,
+          liveDeltaDiv: Math.round(appliedDelta * 10) / 10
+        };
+      });
+
+      // Hydrate Trade2 Exchange card descriptions
+      for (const it of TRADE_LINKS) {
+        if (!it.item) continue;
+        const liveEx = getLiveEx(data, it.item);
+        if (liveEx !== null) {
+          const liveDiv = liveEx / exPerDiv;
+          const baseDesc = it.desc.replace(/\s*\([^)]*\)\s*$/, "");
+          it.desc = `${baseDesc} (${fmtShortEx(liveEx)} / ${liveDiv.toFixed(liveDiv >= 1 ? 2 : 3)} div · ${isLive ? "live" : "snapshot"})`;
+        }
+      }
+      renderTradeCards();
+
+      // Update Calculator FX & active preset kit cost unless user manually edited
+      if (!fxUserEdited) {
+        document.getElementById("calcFx").value = String(exRound);
+      }
+      const activeItem = OPPORTUNITIES.find((x) => x.id === selectedId);
+      if (activeItem && !craftUserEdited) {
+        document.getElementById("calcCraft").value = String(activeItem.craftCost);
+      }
+      renderMatrix();
+      updateCalculator();
+    }
+
+    function applyLivePricesOffline() {
+      const pill = document.getElementById("topbarLivePill");
+      if (pill && pill.textContent.indexOf("Loading") !== -1) {
+        pill.textContent = `Patch 1.0.1 · ${REF_EX_PER_DIV} ex per div · Offline`;
+      }
+      const fxBadge = document.getElementById("fxProvBadge");
+      if (fxBadge) {
+        fxBadge.textContent = "Offline snapshot";
+        fxBadge.className = "prov prov-coral";
+      }
+      const fxNote = document.getElementById("heroFxNote");
+      if (fxNote) {
+        fxNote.textContent = "Offline fallback · Live prices unreachable (edit FX below)";
+      }
+    }
+
     // Boot
     renderMatrix();
     loadIntoCalculator(OPPORTUNITIES[0]);
     renderChecklist();
+
+    window.addEventListener("exile:live-prices", (ev) => applyLivePricesToPlaybook(ev.detail));
+    window.addEventListener("exile:live-prices-error", applyLivePricesOffline);
+    if (window.EXILE_LIVE_PRICES) {
+      applyLivePricesToPlaybook(window.EXILE_LIVE_PRICES);
+    }
   </script>
+  <script src="/js/live-prices.js" defer></script>
 </body>
 </html>

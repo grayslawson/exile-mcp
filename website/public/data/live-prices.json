@@ -1,189 +1,474 @@
 {
-  "generatedAt": "2026-12-26T21:03:17.149Z",
+  "generatedAt": "2026-12-31T18:28:33.521Z",
   "league": "Conquerors of Wraeclast",
   "patch": "1.0.1",
-  "source": "snapshot",
-  "catalogFetchedAt": "2026-12-21T22:18:10.832Z",
-  "exPerDiv": 120,
+  "source": "poe2scout",
+  "catalogFetchedAt": "2026-12-27T15:07:56.848Z",
+  "exPerDiv": 356.5,
   "prices": {
     "Divine Orb": {
-      "ex": 120,
+      "ex": 356.5,
       "div": 1,
       "category": "currency"
     },
     "Exalted Orb": {
       "ex": 1,
-      "div": 0.008,
+      "div": 0.003,
       "category": "currency"
     },
     "Chaos Orb": {
-      "ex": 14,
-      "div": 0.117,
-      "category": "currency"
-    },
-    "Orb of Annulment": {
-      "ex": 60,
-      "div": 0.5,
-      "category": "currency"
-    },
-    "Fracturing Orb": {
-      "ex": 95,
-      "div": 0.792,
-      "category": "currency"
-    },
-    "Greater Exalted Orb": {
-      "ex": 8,
-      "div": 0.067,
-      "category": "currency"
-    },
-    "Perfect Exalted Orb": {
-      "ex": 35,
-      "div": 0.292,
-      "category": "currency"
-    },
-    "Greater Chaos Orb": {
-      "ex": 28,
-      "div": 0.233,
-      "category": "currency"
-    },
-    "Perfect Chaos Orb": {
-      "ex": 75,
-      "div": 0.625,
-      "category": "currency"
-    },
-    "Hinekora's Lock": {
-      "ex": 1800,
-      "div": 15,
-      "category": "currency"
-    },
-    "Mirror of Kalandra": {
-      "ex": 18000,
-      "div": 150,
-      "category": "currency"
-    },
-    "Vaal Orb": {
-      "ex": 2,
-      "div": 0.017,
-      "category": "currency"
-    },
-    "Orb of Chance": {
-      "ex": 3,
-      "div": 0.025,
+      "ex": 19.44,
+      "div": 0.055,
       "category": "currency"
     },
     "Regal Orb": {
-      "ex": 0.5,
+      "ex": 0.895,
+      "div": 0.003,
+      "category": "currency"
+    },
+    "Orb of Alchemy": {
+      "ex": 1.42,
       "div": 0.004,
       "category": "currency"
     },
+    "Orb of Chance": {
+      "ex": 20.26,
+      "div": 0.057,
+      "category": "currency"
+    },
+    "Orb of Annulment": {
+      "ex": 154.8,
+      "div": 0.434,
+      "category": "currency"
+    },
+    "Greater Exalted Orb": {
+      "ex": 4.65,
+      "div": 0.013,
+      "category": "currency"
+    },
+    "Perfect Exalted Orb": {
+      "ex": 1140.9,
+      "div": 3.2,
+      "category": "currency"
+    },
+    "Greater Chaos Orb": {
+      "ex": 57.23,
+      "div": 0.161,
+      "category": "currency"
+    },
+    "Perfect Chaos Orb": {
+      "ex": 1455.2,
+      "div": 4.08,
+      "category": "currency"
+    },
+    "Greater Regal Orb": {
+      "ex": 2.82,
+      "div": 0.008,
+      "category": "currency"
+    },
+    "Perfect Regal Orb": {
+      "ex": 17.49,
+      "div": 0.049,
+      "category": "currency"
+    },
+    "Fracturing Orb": {
+      "ex": 1282.9,
+      "div": 3.6,
+      "category": "currency"
+    },
+    "Hinekora's Lock": {
+      "ex": 259187.3,
+      "div": 727,
+      "category": "currency"
+    },
+    "Mirror of Kalandra": {
+      "ex": 1287735.1,
+      "div": 3612.2,
+      "category": "currency"
+    },
+    "Vaal Orb": {
+      "ex": 3.87,
+      "div": 0.011,
+      "category": "currency"
+    },
+    "Greater Jeweller's Orb": {
+      "ex": 1.49,
+      "div": 0.004,
+      "category": "currency"
+    },
+    "Perfect Jeweller's Orb": {
+      "ex": 111.3,
+      "div": 0.312,
+      "category": "currency"
+    },
+    "Artificer's Orb": {
+      "ex": 1.22,
+      "div": 0.003,
+      "category": "currency"
+    },
+    "Gemcutter's Prism": {
+      "ex": 3.73,
+      "div": 0.01,
+      "category": "currency"
+    },
+    "Omen of Whittling": {
+      "ex": 2398.9,
+      "div": 6.73,
+      "category": "ritual"
+    },
     "Omen of Light": {
-      "ex": 180,
-      "div": 1.5,
+      "ex": 7980.9,
+      "div": 22.39,
       "category": "ritual"
     },
     "Omen of Abyssal Echoes": {
-      "ex": 65,
-      "div": 0.542,
+      "ex": 964.8,
+      "div": 2.71,
       "category": "ritual"
     },
-    "Omen of Whittling": {
-      "ex": 240,
-      "div": 2,
+    "Omen of Sinistral Erasure": {
+      "ex": 3040.2,
+      "div": 8.53,
+      "category": "ritual"
+    },
+    "Omen of Dextral Erasure": {
+      "ex": 2605.3,
+      "div": 7.31,
       "category": "ritual"
     },
     "Omen of Sinistral Exaltation": {
-      "ex": 12,
-      "div": 0.1,
+      "ex": 20.89,
+      "div": 0.059,
       "category": "ritual"
     },
     "Omen of Dextral Exaltation": {
-      "ex": 12,
-      "div": 0.1,
+      "ex": 10.95,
+      "div": 0.031,
       "category": "ritual"
     },
     "Omen of Sinistral Annulment": {
-      "ex": 70,
-      "div": 0.583,
+      "ex": 2925.5,
+      "div": 8.21,
       "category": "ritual"
     },
     "Omen of Dextral Annulment": {
-      "ex": 70,
-      "div": 0.583,
+      "ex": 2786.4,
+      "div": 7.82,
       "category": "ritual"
     },
     "Omen of Greater Exaltation": {
-      "ex": 25,
-      "div": 0.208,
+      "ex": 4.61,
+      "div": 0.013,
       "category": "ritual"
     },
+    "Omen of Catalysing Exaltation": {
+      "ex": 41.75,
+      "div": 0.117,
+      "category": "ritual"
+    },
+    "Omen of Sinistral Crystallisation": {
+      "ex": 51.83,
+      "div": 0.145,
+      "category": "ritual"
+    },
+    "Omen of Dextral Crystallisation": {
+      "ex": 117.3,
+      "div": 0.329,
+      "category": "ritual"
+    },
+    "Omen of Sinistral Necromancy": {
+      "ex": 103.1,
+      "div": 0.289,
+      "category": "ritual"
+    },
+    "Omen of Dextral Necromancy": {
+      "ex": 103.1,
+      "div": 0.289,
+      "category": "ritual"
+    },
+    "Omen of the Hunt": {
+      "ex": 22361.6,
+      "div": 62.73,
+      "category": "ritual"
+    },
+    "Omen of Sanctification": {
+      "ex": 252.5,
+      "div": 0.708,
+      "category": "ritual"
+    },
+    "Omen of Chance": {
+      "ex": 3340.9,
+      "div": 9.37,
+      "category": "ritual"
+    },
+    "Omen of Putrefaction": {
+      "ex": 7.65,
+      "div": 0.021,
+      "category": "ritual"
+    },
+    "Essence of Horror": {
+      "ex": 426.2,
+      "div": 1.2,
+      "category": "essences"
+    },
+    "Essence of Delirium": {
+      "ex": 15.95,
+      "div": 0.045,
+      "category": "essences"
+    },
+    "Essence of Hysteria": {
+      "ex": 196.3,
+      "div": 0.551,
+      "category": "essences"
+    },
+    "Essence of Insanity": {
+      "ex": 72.01,
+      "div": 0.202,
+      "category": "essences"
+    },
+    "Essence of the Abyss": {
+      "ex": 13.56,
+      "div": 0.038,
+      "category": "essences"
+    },
+    "Essence of the Breach": {
+      "ex": 59.35,
+      "div": 0.166,
+      "category": "essences"
+    },
+    "Perfect Essence of Battle": {
+      "ex": 33.13,
+      "div": 0.093,
+      "category": "essences"
+    },
+    "Perfect Essence of Sorcery": {
+      "ex": 3.33,
+      "div": 0.009,
+      "category": "essences"
+    },
+    "Perfect Essence of Haste": {
+      "ex": 29.29,
+      "div": 0.082,
+      "category": "essences"
+    },
+    "Perfect Essence of Opulence": {
+      "ex": 13.08,
+      "div": 0.037,
+      "category": "essences"
+    },
+    "Perfect Essence of Seeking": {
+      "ex": 7.35,
+      "div": 0.021,
+      "category": "essences"
+    },
+    "Perfect Essence of Abrasion": {
+      "ex": 7.75,
+      "div": 0.022,
+      "category": "essences"
+    },
+    "Perfect Essence of Ruin": {
+      "ex": 2.72,
+      "div": 0.008,
+      "category": "essences"
+    },
+    "Perfect Essence of Enhancement": {
+      "ex": 8.15,
+      "div": 0.023,
+      "category": "essences"
+    },
+    "Perfect Essence of Command": {
+      "ex": 21.6,
+      "div": 0.061,
+      "category": "essences"
+    },
+    "Greater Essence of Battle": {
+      "ex": 0.611,
+      "div": 0.002,
+      "category": "essences"
+    },
+    "Greater Essence of Sorcery": {
+      "ex": 1.45,
+      "div": 0.004,
+      "category": "essences"
+    },
+    "Greater Essence of Haste": {
+      "ex": 10.99,
+      "div": 0.031,
+      "category": "essences"
+    },
+    "Greater Essence of Opulence": {
+      "ex": 24.45,
+      "div": 0.069,
+      "category": "essences"
+    },
+    "Greater Essence of Seeking": {
+      "ex": 3.98,
+      "div": 0.011,
+      "category": "essences"
+    },
+    "Diluted Liquid Ire": {
+      "ex": 0.43,
+      "div": 0.001,
+      "category": "delirium"
+    },
+    "Diluted Liquid Guilt": {
+      "ex": 1.51,
+      "div": 0.004,
+      "category": "delirium"
+    },
+    "Diluted Liquid Greed": {
+      "ex": 1.88,
+      "div": 0.005,
+      "category": "delirium"
+    },
+    "Liquid Paranoia": {
+      "ex": 7.01,
+      "div": 0.02,
+      "category": "delirium"
+    },
+    "Liquid Envy": {
+      "ex": 4.59,
+      "div": 0.013,
+      "category": "delirium"
+    },
+    "Liquid Disgust": {
+      "ex": 14.81,
+      "div": 0.042,
+      "category": "delirium"
+    },
+    "Liquid Despair": {
+      "ex": 45.73,
+      "div": 0.128,
+      "category": "delirium"
+    },
+    "Concentrated Liquid Fear": {
+      "ex": 133,
+      "div": 0.373,
+      "category": "delirium"
+    },
+    "Concentrated Liquid Suffering": {
+      "ex": 396.8,
+      "div": 1.11,
+      "category": "delirium"
+    },
+    "Concentrated Liquid Isolation": {
+      "ex": 1259.9,
+      "div": 3.53,
+      "category": "delirium"
+    },
+    "Potent Liquid Melancholy": {
+      "ex": 9.46,
+      "div": 0.027,
+      "category": "delirium"
+    },
+    "Potent Liquid Ferocity": {
+      "ex": 1503.5,
+      "div": 4.22,
+      "category": "delirium"
+    },
+    "Potent Liquid Contempt": {
+      "ex": 49.67,
+      "div": 0.139,
+      "category": "delirium"
+    },
     "An Audience with the King": {
-      "ex": 220,
-      "div": 1.83,
+      "ex": 163.7,
+      "div": 0.459,
       "category": "fragments"
     },
     "Kulemak's Invitation": {
-      "ex": 110,
-      "div": 0.917,
+      "ex": 1351.5,
+      "div": 3.79,
       "category": "fragments"
     },
     "Simulacrum": {
-      "ex": 85,
-      "div": 0.708,
+      "ex": 4401.5,
+      "div": 12.35,
       "category": "fragments"
     },
     "Breachstone": {
-      "ex": 45,
-      "div": 0.375,
+      "ex": 345.3,
+      "div": 0.969,
       "category": "fragments"
     },
     "Ancient Crisis Fragment": {
-      "ex": 90,
-      "div": 0.75,
+      "ex": 1544.4,
+      "div": 4.33,
       "category": "fragments"
     },
     "Faded Crisis Fragment": {
-      "ex": 55,
-      "div": 0.458,
+      "ex": 1317.6,
+      "div": 3.7,
       "category": "fragments"
     },
     "Weathered Crisis Fragment": {
-      "ex": 55,
-      "div": 0.458,
+      "ex": 1227,
+      "div": 3.44,
       "category": "fragments"
     },
     "Cowardly Fate": {
-      "ex": 40,
-      "div": 0.333,
+      "ex": 74.46,
+      "div": 0.209,
       "category": "fragments"
     },
     "Deadly Fate": {
-      "ex": 40,
-      "div": 0.333,
+      "ex": 103,
+      "div": 0.289,
       "category": "fragments"
     },
     "Victorious Fate": {
-      "ex": 40,
-      "div": 0.333,
+      "ex": 90.35,
+      "div": 0.253,
       "category": "fragments"
     },
     "Breach Splinter": {
-      "ex": 0.15,
-      "div": 0.001,
-      "category": "fragments"
-    },
-    "Simulacrum Splinter": {
-      "ex": 0.28,
+      "ex": 0.868,
       "div": 0.002,
       "category": "fragments"
     },
+    "Simulacrum Splinter": {
+      "ex": 14.14,
+      "div": 0.04,
+      "category": "fragments"
+    },
+    "Azmeri Reliquary Key": {
+      "ex": 99688.5,
+      "div": 279.6,
+      "category": "fragments"
+    },
+    "Breachlord Sac": {
+      "ex": 2607.6,
+      "div": 7.31,
+      "category": "fragments"
+    },
+    "Origin Core": {
+      "ex": 1590.8,
+      "div": 4.46,
+      "category": "fragments"
+    },
+    "Ancient Infuser": {
+      "ex": 48.66,
+      "div": 0.136,
+      "category": "incursion"
+    },
     "Crystallised Corruption": {
-      "ex": 140,
-      "div": 1.17,
+      "ex": 151.4,
+      "div": 0.425,
       "category": "incursion"
     },
     "Architect's Orb": {
-      "ex": 55,
-      "div": 0.458,
+      "ex": 817.7,
+      "div": 2.29,
+      "category": "incursion"
+    },
+    "Vaal Cultivation Orb": {
+      "ex": 494.3,
+      "div": 1.39,
+      "category": "incursion"
+    },
+    "Orb of Extraction": {
+      "ex": 1116.2,
+      "div": 3.13,
       "category": "incursion"
     }
   }
