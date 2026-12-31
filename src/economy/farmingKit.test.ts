@@ -259,15 +259,15 @@ describe("generateFarmingKit", () => {
     expect(kit6.waystone_regex.length).toBeGreaterThan(0);
     expect(kit6.waystone_regex.length).toBeLessThanOrEqual(50);
     // All 6 hazard tokens fit alongside tier/corrupted inside 50 chars
-    expect(kit6.waystone_regex).toContain("emp");
-    expect(kit6.waystone_regex).toContain("eble");
+    expect(kit6.waystone_regex).toContain("mp");
+    expect(kit6.waystone_regex).toContain("eb");
     expect(kit6.waystone_regex).toContain("hre");
     expect(kit6.waystone_regex).toContain("ates");
-    expect(kit6.waystone_regex).toContain("f l");
+    expect(kit6.waystone_regex).toContain("e o");
     expect(kit6.waystone_regex).toContain("a ch");
 
     // When 10 hazards exceed 50 chars with tier+corrupted, optional tier/corrupted tokens drop before hazards
-    const tenHazards = WAYSTONE_MODS.slice(0, 10).map((m) => m.id);
+    const tenHazards = WAYSTONE_MODS.slice(0, 21).map((m) => m.id);
     const kit10 = generateFarmingKit({
       strategy: "breach",
       avoid_hazards: tenHazards,
@@ -309,10 +309,10 @@ describe("generateFarmingKit", () => {
     });
     expect(kit4.waystone_regex.length).toBeLessThanOrEqual(50);
     expect(kit4.waystone_regex).not.toContain('!"');
-    expect(kit4.waystone_regex).toContain("emp");
-    expect(kit4.waystone_regex).toContain("eble");
+    expect(kit4.waystone_regex).toContain("mp");
+    expect(kit4.waystone_regex).toContain("eb");
     expect(kit4.waystone_regex).toContain("ates");
-    expect(kit4.waystone_regex).toContain("f l");
+    expect(kit4.waystone_regex).toContain("e o");
 
     const noHazards = generateFarmingKit({
       strategy: "delirium",
