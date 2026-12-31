@@ -1555,7 +1555,12 @@ for (const file of files) {
   // Inject cookieless Umami analytics (stats.pridewebdev.com) idempotently on every page
   if (!/stats\.pridewebdev\.com\/script\.js/i.test(head)) {
     additions.push(
-      '  <script defer src="https://stats.pridewebdev.com/script.js" data-website-id="11767e47-1c83-4fdf-bbe4-bae690a21f33" data-domains="exilemcp.com,www.exilemcp.com" data-do-not-track="true" data-exclude-search="true" data-exclude-hash="true"></script>'
+      '  <script defer src="https://stats.pridewebdev.com/script.js" data-website-id="11767e47-1c83-4fdf-bbe4-bae690a21f33" data-domains="exilemcp.com,www.exilemcp.com" data-do-not-track="true" data-exclude-search="true" data-exclude-hash="true" data-performance="true"></script>'
+    );
+  }
+  if (!/stats\.pridewebdev\.com\/recorder\.js/i.test(head)) {
+    additions.push(
+      '  <script defer src="https://stats.pridewebdev.com/recorder.js" data-website-id="11767e47-1c83-4fdf-bbe4-bae690a21f33" data-domains="exilemcp.com,www.exilemcp.com" data-sample-rate="0.15" data-mask-level="moderate" data-max-duration="300000"></script>'
     );
   }
 
