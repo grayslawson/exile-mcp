@@ -47,7 +47,13 @@ const jsonLdItems = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     {!indexable && <meta name="robots" content="noindex, nofollow" />}
     {indexable && <link rel="canonical" href={canonicalUrl} />}
     <meta name="theme-color" content="#08080e" />
+    <link rel="icon" href={href('favicon.ico')} sizes="48x48" />
     <link rel="icon" href={href('mark.svg')} type="image/svg+xml" />
+    <link rel="icon" href={href('favicon-48x48.png')} type="image/png" sizes="48x48" />
+    <link rel="icon" href={href('favicon-32x32.png')} type="image/png" sizes="32x32" />
+    <link rel="icon" href={href('favicon-16x16.png')} type="image/png" sizes="16x16" />
+    <link rel="apple-touch-icon" href={href('apple-touch-icon.png')} sizes="180x180" />
+    <link rel="manifest" href={href('site.webmanifest')} />
     <link rel="alternate" type="text/plain" title="llms.txt" href={href('llms.txt')} />
     <meta property="og:type" content={ogType} />
     <meta property="og:site_name" content="exile-mcp" />

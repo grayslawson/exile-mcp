@@ -1,0 +1,21 @@
+{
+  "name": "exile-mcp",
+  "short_name": "exile-mcp",
+  "description": "Path of Exile 2 (1.0) MCP server, deterministic crafting calculator, live Trade2 price checker, and farming field manuals.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#08080e",
+  "theme_color": "#08080e",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

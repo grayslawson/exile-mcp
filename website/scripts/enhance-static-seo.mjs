@@ -970,6 +970,19 @@ for (const file of files) {
     stats.canonicalsAdded++;
   }
 
+  if (!/<link\b[^>]*\bhref\s*=\s*["'][^"']*favicon\.ico["'][^>]*>/i.test(head)) {
+    additions.push(`  <link rel="icon" href="/favicon.ico" sizes="48x48" />`);
+    additions.push(`  <link rel="icon" href="/favicon-48x48.png" type="image/png" sizes="48x48" />`);
+    additions.push(`  <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />`);
+    additions.push(`  <link rel="icon" href="/favicon-16x16.png" type="image/png" sizes="16x16" />`);
+  }
+  if (!/<link\b[^>]*\brel\s*=\s*["']apple-touch-icon["'][^>]*>/i.test(head)) {
+    additions.push(`  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />`);
+  }
+  if (!/<link\b[^>]*\brel\s*=\s*["']manifest["'][^>]*>/i.test(head)) {
+    additions.push(`  <link rel="manifest" href="/site.webmanifest" />`);
+  }
+
   const isArticle =
     /^\/(blog|farming|crafting|builds|docs)\//.test(urlPath) && segments.length >= 2;
   let addedOg = false;
