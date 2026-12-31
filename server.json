@@ -34,5 +34,11 @@
         "type": "stdio"
       }
     }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://exilemcp.com/mcp"
+    }
   ]
 }

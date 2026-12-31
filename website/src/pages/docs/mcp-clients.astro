@@ -1,0 +1,250 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { DOC_META } from '../../data/guides';
+
+const docs = await getCollection('docs');
+const entry = docs.find((d) => d.id.toLowerCase() === 'mcp-clients');
+if (!entry) {
+  throw new Error('Could not find docs/MCP-CLIENTS.md in the docs content collection.');
+}
+
+const slug = 'mcp-clients';
+const { Content, headings } = await render(entry);
+
+const base = import.meta.env.BASE_URL;
+const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
+const meta = DOC_META[slug] ?? {
+  title: 'MCP Client Setup',
+  section: 'Getting Started',
+  order: 2,
+  summary: 'Zero-install hosted Streamable HTTP MCP endpoint and local setup for 15+ AI clients.',
+};
+
+const sidebarGroups = new Map<string, Array<{ slug: string; title: string }>>();
+for (const [s, m] of Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].order)) {
+  if (!sidebarGroups.has(m.section)) sidebarGroups.set(m.section, []);
+  sidebarGroups.get(m.section)!.push({ slug: s, title: m.title });
+}
+
+const tocHeadings = [
+  { depth: 2, slug: 'zero-install-hosted-mcp', text: 'Zero-Install Hosted MCP' },
+  ...headings.filter((h) => h.depth === 2 || h.depth === 3),
+];
+---
+
+<BaseLayout title={meta.title} description={meta.summary} currentPath={`/docs/${slug}`}>
+  <div class="container">
+    <div class="wiki-shell">
+      <aside class="wiki-sidebar" aria-label="Documentation navigation" data-pagefind-ignore>
+        {[...sidebarGroups.entries()].map(([section, items]) => (
+          <div>
+            <div class="wiki-group-title">{section}</div>
+            <ul class="wiki-nav-list">
+              {items.map((item) => (
+                <li>
+                  <a href={href(`docs/${item.slug}/`)} class={item.slug === slug ? 'active' : ''}>
+                    {item.title}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </aside>
+
+      <article class="prose">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:1rem;flex-wrap:wrap;">
+          <span class="pill">{meta.section}</span>
+          <a
+            href="https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="mono"
+            style="font-size:0.75rem;color:var(--stone);"
+          >
+            Edit on GitHub ↗
+          </a>
+        </div>
+
+        <section class="hosted-mcp-card" aria-labelledby="zero-install-hosted-mcp">
+          <div class="hosted-mcp-head">
+            <span class="hosted-mcp-badge">No Auth · No Node.js Required</span>
+            <h2 id="zero-install-hosted-mcp">
+              Zero-Install Hosted MCP (<code>https://exilemcp.com/mcp</code>)
+            </h2>
+            <p class="hosted-mcp-lead">
+              Connect any remote Streamable HTTP MCP client straight to the edge endpoint with zero local setup:
+            </p>
+          </div>
+
+          <div class="hosted-mcp-endpoint">
+            <code>https://exilemcp.com/mcp</code>
+            <span class="hosted-mcp-meta">Streamable HTTP · Server card: <a href="/.well-known/mcp/server-card.json">/.well-known/mcp/server-card.json</a></span>
+          </div>
+
+          <div class="hosted-mcp-grid">
+            <div class="hosted-mcp-item">
+              <h3>Claude.ai / Claude Desktop Connectors</h3>
+              <p>Open <strong>Settings → Connectors → Add custom connector</strong> and paste <code>https://exilemcp.com/mcp</code> (no auth, no Node.js required).</p>
+            </div>
+
+            <div class="hosted-mcp-item">
+              <h3>ChatGPT (Developer Mode / Deep Research)</h3>
+              <p>Enable Developer Mode or custom MCP tools and add remote MCP URL <code>https://exilemcp.com/mcp</code>.</p>
+            </div>
+
+            <div class="hosted-mcp-item">
+              <h3>Claude Code</h3>
+              <pre><code>claude mcp add --transport http exile-mcp https://exilemcp.com/mcp</code></pre>
+            </div>
+
+            <div class="hosted-mcp-item">
+              <h3>Cursor / VS Code</h3>
+              <pre><code>{`{ "mcpServers": { "exile-mcp": { "url": "https://exilemcp.com/mcp" } } }`}</code></pre>
+            </div>
+          </div>
+
+          <p class="hosted-mcp-compare">
+            <strong>Hosted vs. Local:</strong> Hosted Edge MCP gives instant read-only PoE 2 <code>1.0.1</code> prices, 0-FP regexes, crafting validation/odds, loot filter healing, and armour DR; use local <code>npx -y exile-mcp@latest</code> for headless PoB2 LuaJIT sims, Trade2 search, and stash/log watchers.
+          </p>
+        </section>
+
+        <Content />
+      </article>
+
+      {tocHeadings.length > 0 && (
+        <aside class="wiki-toc" aria-label="On this page" data-pagefind-ignore>
+          <h4>On This Page</h4>
+          <ul>
+            {tocHeadings.map((h) => (
+              <li class={`depth-${h.depth}`}>
+                <a href={`#${h.slug}`}>{h.text}</a>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  .hosted-mcp-card {
+    margin: 0 0 2.25rem;
+    padding: 1.35rem 1.4rem;
+    border-radius: var(--radius-md);
+    background: linear-gradient(160deg, rgba(214, 173, 96, 0.08), rgba(18, 20, 30, 0.94) 55%);
+    border: 1px solid var(--gold-line-strong);
+  }
+
+  .hosted-mcp-badge {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    color: var(--poe-safe);
+    background: var(--poe-safe-bg);
+    border: 1px solid var(--poe-safe-line);
+    margin-bottom: 0.65rem;
+  }
+
+  .hosted-mcp-card h2 {
+    margin: 0 0 0.45rem;
+    font-size: 1.3rem;
+    color: var(--parchment);
+  }
+
+  .hosted-mcp-lead {
+    margin: 0 0 0.9rem;
+    color: var(--parchment-dim);
+  }
+
+  .hosted-mcp-endpoint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    border: 1px solid var(--hairline-strong);
+    margin-bottom: 1rem;
+  }
+
+  .hosted-mcp-endpoint code {
+    color: var(--gold-bright);
+    font-size: 0.9rem;
+  }
+
+  .hosted-mcp-meta {
+    font-size: 0.78rem;
+    color: var(--stone);
+  }
+
+  .hosted-mcp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 0.8rem;
+    margin-bottom: 1rem;
+  }
+
+  .hosted-mcp-item {
+    padding: 0.85rem 0.95rem;
+    border-radius: var(--radius-sm);
+    background: rgba(13, 14, 20, 0.85);
+    border: 1px solid var(--hairline);
+  }
+
+  .hosted-mcp-item h3 {
+    margin: 0 0 0.4rem;
+    font-size: 0.92rem;
+    color: var(--gold-bright);
+  }
+
+  .hosted-mcp-item p {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--parchment-dim);
+    line-height: 1.48;
+  }
+
+  .hosted-mcp-item pre {
+    margin: 0.35rem 0 0;
+    padding: 0.55rem 0.65rem;
+    font-size: 0.76rem;
+    overflow-x: auto;
+  }
+
+  .hosted-mcp-compare {
+    margin: 0;
+    padding-top: 0.8rem;
+    border-top: 1px solid var(--hairline);
+    font-size: 0.86rem;
+    color: var(--parchment-dim);
+    line-height: 1.5;
+  }
+</style>
+
+<script is:inline>
+  (() => {
+    const base = document.querySelector('#search-dialog')?.getAttribute('data-base') || '/';
+    document.querySelectorAll('.prose a[href]').forEach((a) => {
+      const raw = a.getAttribute('href') || '';
+      if (/^[A-Za-z0-9_-]+\.md(#.*)?$/i.test(raw)) {
+        const [file, hash] = raw.split('#');
+        const slug = file.replace(/\.md$/i, '').toLowerCase();
+        a.setAttribute('href', `${base}docs/${slug}/${hash ? '#' + hash : ''}`);
+      } else if (/^\.\.\/[A-Za-z0-9_.-]+\.md(#.*)?$/i.test(raw)) {
+        const target = raw.replace(/^\.\.\//, '');
+        a.setAttribute('href', `https://github.com/grayslawson/exile-mcp/blob/main/${target}`);
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener noreferrer');
+      }
+    });
+  })();
+</script>

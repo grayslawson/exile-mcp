@@ -1,0 +1,59 @@
+{
+  "serverInfo": {
+    "name": "exile-mcp",
+    "title": "Exile-MCP — Path of Exile 2 (1.0.1)",
+    "version": "1.1.0",
+    "description": "Zero-install hosted Streamable HTTP MCP server for Path of Exile 2 (1.0.1 Conquerors of Wraeclast): live currency rates, 0-false-positive regex compilation, crafting allowlist validation and hit odds, loot filter healing, and armour DR curves.",
+    "websiteUrl": "https://exilemcp.com",
+    "repositoryUrl": "https://github.com/grayslawson/exile-mcp"
+  },
+  "transport": {
+    "type": "streamable-http",
+    "endpoint": "https://exilemcp.com/mcp"
+  },
+  "authentication": {
+    "required": false
+  },
+  "capabilities": {
+    "tools": true,
+    "resources": true,
+    "prompts": true
+  },
+  "tools": [
+    {
+      "name": "poe2_live_prices",
+      "description": "Fetch live 15-minute edge-cached PoE 2 1.0.1 currency, omen, essence, liquid emotion, fragment, and incursion exchange rates (in ex and div) for Conquerors of Wraeclast.",
+      "readOnly": true
+    },
+    {
+      "name": "poe2_regex_compile",
+      "description": "Compile clean, 0-false-positive PoE 2 waystone, vendor, tablet, and stash regexes verified to fit client character limits (<=50 / <=250 chars).",
+      "readOnly": true
+    },
+    {
+      "name": "poe2_craft_validate",
+      "description": "Validate PoE 2 crafting currencies, omens, essences, and step lists against the live 1.0.1 catalog allowlist, flagging removed PoE 1 and Early Access items.",
+      "readOnly": true
+    },
+    {
+      "name": "poe2_craft_odds",
+      "description": "Compute deterministic PoE 2 1.0.1 crafting hit odds, expected attempts, and cost-per-hit math for target affix rolls.",
+      "readOnly": true
+    },
+    {
+      "name": "poe2_filter_heal",
+      "description": "Audit and repair Path of Exile 2 .filter files for 1.0.1 renamed or removed BaseTypes before the client fails to load them.",
+      "readOnly": true
+    },
+    {
+      "name": "poe2_armour_dr",
+      "description": "Calculate PoE 2 armour physical damage reduction curves using A / (A + 10 * Hit) across mapping hits and Pinnacle boss slams.",
+      "readOnly": true
+    },
+    {
+      "name": "poe2_server_info",
+      "description": "Return hosted edge MCP version, PoE 2 1.0.1 patch metadata, endpoint capabilities, and local CLI setup details for PoB2 LuaJIT sims and Trade2 search.",
+      "readOnly": true
+    }
+  ]
+}
