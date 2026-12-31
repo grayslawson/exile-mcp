@@ -830,3 +830,254 @@ describe("regression fixes (tiers, tablet uses, 1000%+ rolls, anchor-free tokens
     }
   });
 });
+
+describe("avoid/want aliases, min_rarity, fail-loud guarantees, and tablet mod matching", () => {
+  it("never silently drops avoid or min_rarity at default 50-char limit", () => {
+    const res = compilePoe2Regex({
+      corrupted: true,
+      min_monster_effectiveness: 40,
+      min_rarity: 30,
+      avoid: ["Monsters have #% increased Stun Threshold"],
+    });
+
+    expect(res.char_length).toBeLessThanOrEqual(50);
+    expect(res.clauses.some((c) => /Item Rarity >= 30%/.test(c.label))).toBe(true);
+    expect(res.clauses.some((c) => /Monster Effectiveness >= 40%/.test(c.label))).toBe(true);
+    // At 50 chars, Corrupted and the avoid mod cannot fit and MUST be reported explicitly
+    expect(res.omitted_clauses.some((c) => /Corrupted/i.test(c))).toBe(true);
+    expect(res.omitted_clauses.some((c) => /ailment_threshold|stun/i.test(c))).toBe(true);
+    expect(res.warnings.length).toBeGreaterThan(0);
+    expect(res.warnings.some((w) => /Omitted/i.test(w))).toBe(true);
+  });
+
+  it("supports avoid/avoid_mods, want/want_mods, min_rarity, and min_waystone_drop_chance with 0 FP on Stun Threshold vs Stun Buildup", () => {
+    const res = compilePoe2Regex({
+      corrupted: true,
+      min_monster_effectiveness: 40,
+      min_rarity: 30,
+      avoid: ["Monsters have #% increased Stun Threshold"],
+      max_chars: 250,
+    });
+
+    expect(res.omitted_clauses).toEqual([]);
+    expect(res.false_positives).toBe(0);
+    expect(res.false_negatives).toBe(0);
+
+    const goodWaystone = [
+      "Item Class: Waystones",
+      "Rarity: Rare",
+      "Monster Effectiveness: +45% (augmented)",
+      "Item Rarity: +35% (augmented)",
+      "Monsters have 100% increased Stun Buildup",
+      "Corrupted",
+    ].join("\n");
+    const stunThresholdWaystone = [
+      "Item Class: Waystones",
+      "Rarity: Rare",
+      "Monster Effectiveness: +45% (augmented)",
+      "Item Rarity: +35% (augmented)",
+      "Monsters have 70% increased Stun Threshold",
+      "Corrupted",
+    ].join("\n");
+    const lowRarityWaystone = [
+      "Item Class: Waystones",
+      "Rarity: Rare",
+      "Monster Effectiveness: +45% (augmented)",
+      "Item Rarity: +29% (augmented)",
+      "Corrupted",
+    ].join("\n");
+
+    expect(diagnosePoe2Regex(res.regex, [goodWaystone]).matched).toBe(true);
+    expect(diagnosePoe2Regex(res.regex, [stunThresholdWaystone]).matched).toBe(false);
+    expect(diagnosePoe2Regex(res.regex, [lowRarityWaystone]).matched).toBe(false);
+
+    // Short substring via avoid and avoid_mods produces identical 0-FP exclusion
+    for (const key of ["avoid", "avoid_mods"] as const) {
+      const shortRes = compilePoe2Regex({
+        [key]: ["Stun Threshold"],
+        max_chars: 250,
+      });
+      expect(shortRes.omitted_clauses).toEqual([]);
+      expect(shortRes.false_positives).toBe(0);
+      expect(shortRes.false_negatives).toBe(0);
+      expect(diagnosePoe2Regex(shortRes.regex, ["Monsters have 70% increased Stun Threshold"]).matched).toBe(false);
+      expect(diagnosePoe2Regex(shortRes.regex, ["Monsters have 100% increased Stun Buildup"]).matched).toBe(true);
+    }
+
+    // All 4 waystone numeric headers including aliases min_rarity and min_waystone_drop_chance
+    const allHeaders = compilePoe2Regex({
+      domain: "waystone",
+      min_rarity: 30,
+      min_monster_rarity: 20,
+      min_monster_effectiveness: 40,
+      min_waystone_drop_chance: 150,
+      max_chars: 250,
+    });
+    expect(allHeaders.omitted_clauses).toEqual([]);
+    expect(
+      diagnosePoe2Regex(allHeaders.regex, [
+        [
+          "Item Rarity: +30% (augmented)",
+          "Monster Rarity: +20% (augmented)",
+          "Monster Effectiveness: +40% (augmented)",
+          "Waystone Drop Chance: +150% (augmented)",
+        ].join("\n"),
+      ]).matched,
+    ).toBe(true);
+    expect(
+      diagnosePoe2Regex(allHeaders.regex, [
+        [
+          "Item Rarity: +29% (augmented)",
+          "Monster Rarity: +20% (augmented)",
+          "Monster Effectiveness: +40% (augmented)",
+          "Waystone Drop Chance: +150% (augmented)",
+        ].join("\n"),
+      ]).matched,
+    ).toBe(false);
+
+    // want and want_mods aliases work and respect safe overrides (no "hr" -> "shrines" collision)
+    for (const key of ["want", "want_mods"] as const) {
+      const wantRes = compilePoe2Regex({
+        domain: "waystone",
+        [key]: ["Monsters have #% increased Stun Threshold"],
+        max_chars: 250,
+      });
+      expect(wantRes.regex.length).toBeGreaterThan(0);
+      expect(diagnosePoe2Regex(wantRes.regex, ["Monsters have 70% increased Stun Threshold"]).matched).toBe(true);
+      expect(diagnosePoe2Regex(wantRes.regex, ["Area contains additional Shrines"]).matched).toBe(false);
+    }
+  });
+
+  it("matches multiline and templated waystone mods including #% and punctuation variations", () => {
+    const speed = compilePoe2Regex({
+      domain: "waystone",
+      avoid: ["Monsters have #% increased Attack, Cast and Movement Speed"],
+      max_chars: 250,
+    });
+    expect(speed.omitted_clauses).toEqual([]);
+    expect(speed.warnings).toEqual([]);
+    expect(speed.false_positives).toBe(0);
+    expect(
+      diagnosePoe2Regex(speed.regex, ["Monsters have 15% increased Attack, Cast and Movement Speed"]).matched,
+    ).toBe(false);
+
+    const ailment = compilePoe2Regex({
+      domain: "waystone",
+      avoid: ["Monsters have #% increased Ailment Threshold"],
+      max_chars: 250,
+    });
+    expect(ailment.warnings).toEqual([]);
+    expect(ailment.false_positives).toBe(0);
+    expect(
+      diagnosePoe2Regex(ailment.regex, ["Monsters have 70% increased Ailment Threshold"]).matched,
+    ).toBe(false);
+    expect(
+      diagnosePoe2Regex(ailment.regex, ["Monsters have 100% increased Stun Buildup"]).matched,
+    ).toBe(true);
+  });
+
+  it("fails loud on unrecognized mod text and empty-after-sanitize terms", () => {
+    const unknownAvoid = compilePoe2Regex({
+      domain: "waystone",
+      avoid: ["Monsters have #% increased Completely Fake Stat"],
+      max_chars: 250,
+    });
+    expect(unknownAvoid.warnings.some((w) => /unrecognized/i.test(w) && /Completely Fake Stat/i.test(w))).toBe(true);
+
+    const unknownWant = compilePoe2Regex({
+      domain: "waystone",
+      want: ["Completely Fake Wanted Stat"],
+      max_chars: 250,
+    });
+    expect(unknownWant.warnings.some((w) => /unrecognized/i.test(w) && /Completely Fake Wanted Stat/i.test(w))).toBe(true);
+
+    const emptySanitized = compilePoe2Regex({
+      domain: "waystone",
+      avoid: ["!!!"],
+      max_chars: 250,
+    });
+    expect(emptySanitized.omitted_clauses.length).toBeGreaterThan(0);
+    expect(emptySanitized.warnings.length).toBeGreaterThan(0);
+
+    const unknownTablet = compilePoe2Regex({
+      domain: "tablet",
+      want: ["Completely Fake Tablet Mod"],
+      max_chars: 250,
+    });
+    expect(unknownTablet.warnings.some((w) => /unrecognized/i.test(w) && /Completely Fake Tablet Mod/i.test(w))).toBe(true);
+  });
+
+  it("matches Expedition and Irradiated tablet mods accurately with 0 FP", () => {
+    const sample = (text: string) => text.replace(/\((\d+)-(\d+)\)/g, "$1").replace(/#/g, "15");
+
+    const verisium = compilePoe2Regex({
+      domain: "tablet",
+      want: ["Verisium Remnant"],
+      max_chars: 250,
+    });
+    expect(verisium.warnings.some((w) => /unrecognized/i.test(w))).toBe(false);
+    expect(verisium.false_positives).toBe(0);
+    const vPattern = verisium.regex.replace(/^"|"$/g, "");
+    const vRe = RE2JS.compile(vPattern, RE2JS.CASE_INSENSITIVE);
+    for (const mod of POE2_TABLET_MODS) {
+      const text = sample(mod.text);
+      const isMatch = mod.text.toLowerCase().includes("verisium remnant");
+      expect(vRe.matcher(text).find(), `Verisium Remnant vs "${text}"`).toBe(isMatch);
+    }
+
+    const qtyWaystones = compilePoe2Regex({
+      domain: "tablet",
+      want: ["Quantity of Waystones"],
+      max_chars: 250,
+    });
+    expect(qtyWaystones.warnings.some((w) => /unrecognized/i.test(w))).toBe(false);
+    expect(qtyWaystones.false_positives).toBe(0);
+    const qPattern = qtyWaystones.regex.replace(/^"|"$/g, "");
+    const qRe = RE2JS.compile(qPattern, RE2JS.CASE_INSENSITIVE);
+    for (const mod of POE2_TABLET_MODS) {
+      const text = sample(mod.text);
+      const isMatch = mod.text.toLowerCase().includes("quantity of waystones");
+      expect(qRe.matcher(text).find(), `Quantity of Waystones vs "${text}"`).toBe(isMatch);
+    }
+
+    const runic = compilePoe2Regex({
+      domain: "tablet",
+      must_match: ["Runic Modifier"],
+      max_chars: 250,
+    });
+    expect(runic.warnings).toEqual([]);
+    expect(
+      diagnosePoe2Regex(runic.regex, [
+        "Verisium Remnants have +30% chance to add an additional Runic Modifier in Map",
+      ]).matched,
+    ).toBe(true);
+
+    const effectiveness = compilePoe2Regex({
+      domain: "tablet",
+      want: ["Monster Effectiveness"],
+      max_chars: 250,
+    });
+    expect(effectiveness.warnings).toEqual([]);
+    expect(
+      diagnosePoe2Regex(effectiveness.regex, ["Monsters have 12% increased Effectiveness"]).matched,
+    ).toBe(true);
+
+    const iceBoss = compilePoe2Regex({
+      domain: "tablet",
+      avoid: ["Boss encased in ice"],
+      max_chars: 250,
+    });
+    expect(iceBoss.warnings).toEqual([]);
+    expect(iceBoss.false_positives).toBe(0);
+    expect(
+      diagnosePoe2Regex(iceBoss.regex, [
+        "Expeditions contain 1 Additional Boss encased in ice in Map",
+      ]).matched,
+    ).toBe(false);
+    expect(
+      diagnosePoe2Regex(iceBoss.regex, [
+        "Verisium Remnants have +30% chance to add an additional Runic Modifier in Map",
+      ]).matched,
+    ).toBe(true);
+  });
+});

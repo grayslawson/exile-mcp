@@ -7312,6 +7312,19 @@ function escapeRegExpLiteral(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 var expandedModLinesCache = /* @__PURE__ */ new WeakMap();
+var normalizedModLinesCache = /* @__PURE__ */ new WeakMap();
+function normalizeModTemplate(raw) {
+  return raw.toLowerCase().replace(/\(\s*\d+\s*[–-]\s*\d+\s*\)/g, "#").replace(/[+-]?\d+(?:\.\d+)?/g, "#").replace(/[,;:]/g, " ").replace(/\s+/g, " ").trim();
+}
+function getNormalizedModLines(mod) {
+  const cached = normalizedModLinesCache.get(mod);
+  if (cached) return cached;
+  const rawLines = mod.rawText ? mod.rawText.split("|").map(normalizeModTemplate).filter(Boolean) : [];
+  const textLines = mod.text.split(/\r?\n/).map(normalizeModTemplate).filter(Boolean);
+  const res = [.../* @__PURE__ */ new Set([...textLines, ...rawLines])];
+  normalizedModLinesCache.set(mod, res);
+  return res;
+}
 function expandModLines(mod) {
   const cached = expandedModLinesCache.get(mod);
   if (cached) return cached;
@@ -7667,14 +7680,46 @@ var TABLET_TYPE_TOKENS = {
 function sanitizeUserTerm(term) {
   return term.replace(/["!|]/g, "").trim();
 }
-function resolveSimpleCatalogToken(term, catalog) {
+var TABLET_TERM_ALIASES = {
+  "monster effectiveness": ["Monsters have (10-15)% increased Effectiveness"]
+};
+function resolveSimpleCatalogMatches(term, catalog) {
   const clean = sanitizeUserTerm(term);
   const lc = clean.toLowerCase();
-  if (!lc) return "";
+  if (!lc) return { tokens: [], matched: false, matchedMods: [] };
   const exact = catalog.find((m) => m.text.toLowerCase() === lc);
-  if (exact) return exact.token;
-  const hit = catalog.find((m) => m.text.toLowerCase().includes(lc));
-  return hit ? hit.token : escapeRegExpLiteral(clean);
+  if (exact) return { tokens: [exact.token], matched: true, matchedMods: [exact.text] };
+  const normLc = normalizeModTemplate(clean);
+  if (catalog === POE2_TABLET_MODS) {
+    const aliasTargets = TABLET_TERM_ALIASES[normLc] ?? TABLET_TERM_ALIASES[lc];
+    if (aliasTargets && aliasTargets.length > 0) {
+      const aliasSet = new Set(aliasTargets.map((t) => t.toLowerCase()));
+      const aliasHits = catalog.filter((m) => aliasSet.has(m.text.toLowerCase()));
+      if (aliasHits.length > 0) {
+        return {
+          tokens: [...new Set(aliasHits.map((m) => m.token))],
+          matched: true,
+          matchedMods: aliasHits.map((m) => m.text)
+        };
+      }
+    }
+  }
+  const hasAlpha = /[a-z]/.test(normLc);
+  const hits = catalog.filter(
+    (m) => m.text.toLowerCase().includes(lc) || hasAlpha && normalizeModTemplate(m.text).includes(normLc)
+  );
+  if (hits.length > 0) {
+    const selected = catalog === POE2_TABLET_MODS ? hits : [hits[0]];
+    return {
+      tokens: [...new Set(selected.map((m) => m.token))],
+      matched: true,
+      matchedMods: selected.map((m) => m.text)
+    };
+  }
+  return { tokens: [escapeRegExpLiteral(clean)], matched: false, matchedMods: [] };
+}
+function resolveSimpleCatalogToken(term, catalog) {
+  return resolveSimpleCatalogMatches(term, catalog).tokens.join("|");
 }
 function resolveVendorToken(term) {
   const clean = sanitizeUserTerm(term);
@@ -7700,8 +7745,10 @@ function resolveWaystoneTermToMods(term, pool) {
     (m) => m.aliases?.some((a) => a.toLowerCase().includes(lc) || lc.includes(a.toLowerCase()))
   );
   if (partialAlias.length) return partialAlias;
+  const normLc = normalizeModTemplate(term);
+  const hasAlpha = /[a-z]/.test(normLc);
   return pool.filter(
-    (m) => m.text.toLowerCase().includes(lc) || (m.rawText?.toLowerCase().includes(lc) ?? false)
+    (m) => m.text.toLowerCase().includes(lc) || (m.rawText?.toLowerCase().includes(lc) ?? false) || hasAlpha && getNormalizedModLines(m).some((line) => line.includes(normLc))
   );
 }
 var OPTIMIZATION_CANDIDATES = [...WAYSTONE_OPTIMIZATION_TABLE].sort((a, b) => {
@@ -8159,10 +8206,48 @@ function compilePoe2Regex(input = {}) {
   const clauses = [];
   const omitted = [];
   const warnings = [];
-  const excludeTerms = asList(input.exclude);
-  const mustTerms = [...asList(input.must_match), ...asList(input.include)];
-  const anyTerms = asList(input.any_match);
-  const wantedMods = asList(input.wanted_mods);
+  const dedupeList = (items) => {
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const item of items) {
+      const key = item.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(item);
+    }
+    return out;
+  };
+  const excludeTerms = dedupeList([
+    ...asList(input.exclude),
+    ...asList(input.avoid),
+    ...asList(input.avoid_mods)
+  ]);
+  const mustTerms = dedupeList([...asList(input.must_match), ...asList(input.include)]);
+  const anyTerms = dedupeList(asList(input.any_match));
+  const wantedMods = dedupeList([
+    ...asList(input.wanted_mods),
+    ...asList(input.want),
+    ...asList(input.want_mods)
+  ]);
+  const minItemRarity = input.min_item_rarity ?? input.min_rarity;
+  const minWaystoneDrop = input.min_waystone_drop ?? input.min_waystone_drop_chance;
+  if (domain !== "waystone") {
+    const waystoneOnlyHeaders = [
+      ["min_item_quantity", input.min_item_quantity],
+      ["min_item_rarity / min_rarity", minItemRarity],
+      ["min_monster_rarity", input.min_monster_rarity],
+      ["min_pack_size", input.min_pack_size],
+      ["min_waystone_drop / min_waystone_drop_chance", minWaystoneDrop],
+      ["min_monster_effectiveness", input.min_monster_effectiveness]
+    ];
+    for (const [label, val] of waystoneOnlyHeaders) {
+      if (val !== void 0 && val > 0) {
+        warnings.push(
+          `Unsupported clause for domain "${domain}": ${label} (${val}%) is only emitted in the waystone domain.`
+        );
+      }
+    }
+  }
   let falsePositives = 0;
   let falseNegatives = 0;
   const parts = [];
@@ -8217,7 +8302,15 @@ function compilePoe2Regex(input = {}) {
         for (const h of hits) excludedMods.set(h.id, h);
       } else {
         const clean = sanitizeUserTerm(term).toLowerCase();
-        if (clean) unmatchedExcludeTerms.push(escapeRegExpLiteral(clean));
+        if (clean) {
+          unmatchedExcludeTerms.push(escapeRegExpLiteral(clean));
+          warnings.push(
+            `Unrecognized waystone exclude term "${term}"; emitted escaped literal fallback (not covered by 0-FP guarantee).`
+          );
+        } else {
+          omitted.push(`exclude:${term}`);
+          warnings.push(`Ignored empty/invalid waystone exclude term "${term}" after sanitization.`);
+        }
       }
     }
     const targetList = [...excludedMods.values()];
@@ -8229,10 +8322,10 @@ function compilePoe2Regex(input = {}) {
     ];
     const quantifierSpecs = [
       { val: input.min_item_quantity, fullPrefix: "quan.*", compactPrefix: "m q.*", label: "Item Quantity" },
-      { val: input.min_item_rarity, fullPrefix: "m rar.*", compactPrefix: "m r.*", label: "Item Rarity" },
+      { val: minItemRarity, fullPrefix: "m rar.*", compactPrefix: "m r.*", label: "Item Rarity" },
       { val: input.min_monster_rarity, fullPrefix: "r rar.*", compactPrefix: "r r.*", label: "Monster Rarity" },
       { val: input.min_pack_size, fullPrefix: "k s.*", compactPrefix: "k s.*", label: "Pack Size" },
-      { val: input.min_waystone_drop, fullPrefix: "p c.*", compactPrefix: "p c.*", label: "Waystone Drop" },
+      { val: minWaystoneDrop, fullPrefix: "p c.*", compactPrefix: "p c.*", label: "Waystone Drop" },
       { val: input.min_monster_effectiveness, fullPrefix: "r ef.*", compactPrefix: "r ef.*", label: "Monster Effectiveness" }
     ];
     const buildQuantifierClauses = (compact, includeFourPlusDigits = true) => {
@@ -8360,29 +8453,54 @@ function compilePoe2Regex(input = {}) {
       });
     }
     if (wantedMods.length > 0) {
-      const resolvedWanted = wantedMods.map((w) => {
+      const resolvedWanted = [];
+      for (const w of wantedMods) {
         const hits = resolveWaystoneTermToMods(w, pool);
-        return hits[0]?.token ?? escapeRegExpLiteral(sanitizeUserTerm(w));
-      }).filter(Boolean);
+        if (hits.length > 0) {
+          const hit = hits[0];
+          const safeToken = usingDefaultPool && SAFE_WAYSTONE_TOKEN_OVERRIDES[hit.id] ? SAFE_WAYSTONE_TOKEN_OVERRIDES[hit.id] : hit.token;
+          if (safeToken) {
+            resolvedWanted.push({ raw: w, token: safeToken });
+            continue;
+          }
+          const benign = pool.filter((m) => m.id !== hit.id).flatMap(expandModLines);
+          const derived = findMinimalUniqueToken(expandModLines(hit)[0] ?? hit.text, benign);
+          if (derived) {
+            resolvedWanted.push({ raw: w, token: derived });
+            continue;
+          }
+        }
+        const clean = sanitizeUserTerm(w);
+        if (clean) {
+          resolvedWanted.push({ raw: w, token: escapeRegExpLiteral(clean) });
+          warnings.push(
+            `Unrecognized waystone want term "${w}"; emitted escaped literal fallback (not covered by 0-FP guarantee).`
+          );
+        } else {
+          omitted.push(`Want: ${w}`);
+          warnings.push(`Ignored empty/invalid waystone want term "${w}" after sanitization.`);
+        }
+      }
       if (resolvedWanted.length > 0) {
         if (input.wanted_mods_match === "all") {
-          for (const tok of resolvedWanted) {
-            const f = formatIncludeClause(tok);
+          for (const entry of resolvedWanted) {
+            const f = formatIncludeClause(entry.token);
             tryAdd(f, {
               kind: "include",
-              label: `Want: ${tok}`,
-              pattern: tok,
+              label: `Want: ${entry.raw}`,
+              pattern: entry.token,
               formatted: f,
               negated: false,
               matched_mods: []
             });
           }
         } else {
-          const pat = resolvedWanted.join("|");
-          const f = resolvedWanted.length === 1 ? formatIncludeClause(pat) : `"${pat}"`;
+          const uniqueTokens = [...new Set(resolvedWanted.map((e) => e.token))];
+          const pat = uniqueTokens.join("|");
+          const f = uniqueTokens.length === 1 ? formatIncludeClause(pat) : `"${pat}"`;
           tryAdd(f, {
             kind: "include",
-            label: `Want any (${resolvedWanted.length})`,
+            label: `Want any (${resolvedWanted.map((e) => e.raw).join(" | ")})`,
             pattern: pat,
             formatted: f,
             negated: false,
@@ -8576,18 +8694,138 @@ function compilePoe2Regex(input = {}) {
       tryAdd(f, { kind: "numeric", label: `Min Uses >= ${n}`, pattern: `${numRe} us`, formatted: f, negated: false, matched_mods: [] });
     }
     if (excludeTerms.length > 0) {
-      const tokens = excludeTerms.map((t) => resolveSimpleCatalogToken(t, POE2_TABLET_MODS)).filter(Boolean);
-      if (tokens.length > 0) {
-        const formatted = formatNegatedGroup(tokens);
-        tryAdd(formatted, { kind: "exclude", label: `Exclude (${tokens.length})`, pattern: tokens.join("|"), formatted, negated: true, matched_mods: [] });
+      const tokens = [];
+      for (const t of excludeTerms) {
+        const resolved = resolveSimpleCatalogMatches(t, POE2_TABLET_MODS);
+        if (resolved.tokens.length === 0) {
+          omitted.push(`exclude:${t}`);
+          warnings.push(`Ignored empty/invalid tablet exclude term "${t}" after sanitization.`);
+          continue;
+        }
+        if (!resolved.matched) {
+          warnings.push(
+            `Unrecognized tablet exclude term "${t}"; emitted escaped literal fallback (not covered by 0-FP guarantee).`
+          );
+        }
+        tokens.push(...resolved.tokens);
+      }
+      const deduped = [...new Set(tokens)];
+      if (deduped.length > 0) {
+        const formatted = formatNegatedGroup(deduped);
+        tryAdd(formatted, { kind: "exclude", label: `Exclude (${deduped.length})`, pattern: deduped.join("|"), formatted, negated: true, matched_mods: [] });
+      }
+    }
+    if (wantedMods.length > 0) {
+      const resolvedWanted = [];
+      for (const w of wantedMods) {
+        const resolved = resolveSimpleCatalogMatches(w, POE2_TABLET_MODS);
+        if (resolved.tokens.length === 0) {
+          omitted.push(`Want: ${w}`);
+          warnings.push(`Ignored empty/invalid tablet want term "${w}" after sanitization.`);
+          continue;
+        }
+        if (!resolved.matched) {
+          warnings.push(
+            `Unrecognized tablet want term "${w}"; emitted escaped literal fallback (not covered by 0-FP guarantee).`
+          );
+        }
+        resolvedWanted.push({ raw: w, tokens: resolved.tokens, matchedMods: resolved.matchedMods });
+      }
+      if (resolvedWanted.length > 0) {
+        if (input.wanted_mods_match === "all") {
+          for (const entry of resolvedWanted) {
+            const pat = entry.tokens.join("|");
+            const f = formatIncludeClause(pat);
+            tryAdd(f, {
+              kind: "include",
+              label: `Want: ${entry.raw}`,
+              pattern: pat,
+              formatted: f,
+              negated: false,
+              matched_mods: entry.matchedMods
+            });
+          }
+        } else {
+          const allTokens = [...new Set(resolvedWanted.flatMap((e) => e.tokens))];
+          const pat = allTokens.join("|");
+          const f = formatIncludeClause(pat);
+          tryAdd(f, {
+            kind: "include",
+            label: `Want any (${resolvedWanted.map((e) => e.raw).join(" | ")})`,
+            pattern: pat,
+            formatted: f,
+            negated: false,
+            matched_mods: [...new Set(resolvedWanted.flatMap((e) => e.matchedMods))]
+          });
+        }
       }
     }
   } else if (domain === "relic") {
     if (excludeTerms.length > 0) {
-      const tokens = excludeTerms.map((t) => resolveSimpleCatalogToken(t, POE2_RELIC_MODS)).filter(Boolean);
-      if (tokens.length > 0) {
-        const formatted = formatNegatedGroup(tokens);
-        tryAdd(formatted, { kind: "exclude", label: `Exclude (${tokens.length})`, pattern: tokens.join("|"), formatted, negated: true, matched_mods: [] });
+      const tokens = [];
+      for (const t of excludeTerms) {
+        const resolved = resolveSimpleCatalogMatches(t, POE2_RELIC_MODS);
+        if (resolved.tokens.length === 0) {
+          omitted.push(`exclude:${t}`);
+          warnings.push(`Ignored empty/invalid relic exclude term "${t}" after sanitization.`);
+          continue;
+        }
+        if (!resolved.matched) {
+          warnings.push(
+            `Unrecognized relic exclude term "${t}"; emitted escaped literal fallback (not covered by 0-FP guarantee).`
+          );
+        }
+        tokens.push(...resolved.tokens);
+      }
+      const deduped = [...new Set(tokens)];
+      if (deduped.length > 0) {
+        const formatted = formatNegatedGroup(deduped);
+        tryAdd(formatted, { kind: "exclude", label: `Exclude (${deduped.length})`, pattern: deduped.join("|"), formatted, negated: true, matched_mods: [] });
+      }
+    }
+    if (wantedMods.length > 0) {
+      const resolvedWanted = [];
+      for (const w of wantedMods) {
+        const resolved = resolveSimpleCatalogMatches(w, POE2_RELIC_MODS);
+        if (resolved.tokens.length === 0) {
+          omitted.push(`Want: ${w}`);
+          warnings.push(`Ignored empty/invalid relic want term "${w}" after sanitization.`);
+          continue;
+        }
+        if (!resolved.matched) {
+          warnings.push(
+            `Unrecognized relic want term "${w}"; emitted escaped literal fallback (not covered by 0-FP guarantee).`
+          );
+        }
+        resolvedWanted.push({ raw: w, tokens: resolved.tokens, matchedMods: resolved.matchedMods });
+      }
+      if (resolvedWanted.length > 0) {
+        if (input.wanted_mods_match === "all") {
+          for (const entry of resolvedWanted) {
+            const pat = entry.tokens.join("|");
+            const f = formatIncludeClause(pat);
+            tryAdd(f, {
+              kind: "include",
+              label: `Want: ${entry.raw}`,
+              pattern: pat,
+              formatted: f,
+              negated: false,
+              matched_mods: entry.matchedMods
+            });
+          }
+        } else {
+          const allTokens = [...new Set(resolvedWanted.flatMap((e) => e.tokens))];
+          const pat = allTokens.join("|");
+          const f = formatIncludeClause(pat);
+          tryAdd(f, {
+            kind: "include",
+            label: `Want any (${resolvedWanted.map((e) => e.raw).join(" | ")})`,
+            pattern: pat,
+            formatted: f,
+            negated: false,
+            matched_mods: [...new Set(resolvedWanted.flatMap((e) => e.matchedMods))]
+          });
+        }
       }
     }
   } else if (domain === "item" || domain === "gear") {
@@ -8773,16 +9011,35 @@ function compilePoe2Regex(input = {}) {
         tryAdd(formatted, { kind: "exclude", label: `Exclude (${tokens.length})`, pattern: tokens.join("|"), formatted, negated: true, matched_mods: [] });
       }
     }
-    if (mustTerms.length > 0 || anyTerms.length > 0 || excludeTerms.length > 0) {
+    if (mustTerms.length > 0 || anyTerms.length > 0 || excludeTerms.length > 0 || wantedMods.length > 0) {
       warnings.push(
         'Item-name literals are passed through verbatim and are not covered by the 0-false-positive guarantee (e.g. "Gaze" also matches "The Everlasting Gaze").'
       );
+    }
+    if (wantedMods.length > 0) {
+      const tokens = wantedMods.map((t) => sanitizeUserTerm(t)).filter(Boolean).map(escapeRegExpLiteral);
+      if (tokens.length > 0) {
+        if (input.wanted_mods_match === "all") {
+          for (const tok of tokens) {
+            const f = formatIncludeClause(tok);
+            tryAdd(f, { kind: "include", label: `Want: ${tok}`, pattern: tok, formatted: f, negated: false, matched_mods: [] });
+          }
+        } else {
+          const pat = [...new Set(tokens)].join("|");
+          const f = formatIncludeClause(pat);
+          tryAdd(f, { kind: "include", label: `Want any (${wantedMods.join(" | ")})`, pattern: pat, formatted: f, negated: false, matched_mods: [] });
+        }
+      }
     }
   }
   const resolveDomainTerm = (raw) => {
     if (domain === "waystone") {
       const hits = resolveWaystoneTermToMods(raw, pool);
-      return hits[0]?.token ?? escapeRegExpLiteral(sanitizeUserTerm(raw));
+      const hit = hits[0];
+      if (hit) {
+        return usingDefaultPool && SAFE_WAYSTONE_TOKEN_OVERRIDES[hit.id] || hit.token || escapeRegExpLiteral(sanitizeUserTerm(raw));
+      }
+      return escapeRegExpLiteral(sanitizeUserTerm(raw));
     }
     if (domain === "vendor") return resolveVendorToken(raw);
     if (domain === "tablet") return resolveSimpleCatalogToken(raw, POE2_TABLET_MODS);
