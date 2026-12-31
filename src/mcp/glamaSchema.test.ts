@@ -57,8 +57,8 @@ function assertAllPropertiesDescribed(
 }
 
 describe("Glama A 100% recursive JSON Schema description coverage", () => {
-  it("asserts every property (including nested objects and array items) across all 70 EXILE_MCP_TOOLS + poe2_module has a non-empty glossary-clean description", () => {
-    expect(EXILE_MCP_TOOLS).toHaveLength(70);
+  it("asserts every property (including nested objects and array items) across all 73 EXILE_MCP_TOOLS + poe2_module has a non-empty glossary-clean description", () => {
+    expect(EXILE_MCP_TOOLS).toHaveLength(73);
     const allTools = [...EXILE_MCP_TOOLS, POE2_MODULE_TOOL_DEF];
     const counter = { count: 0 };
 

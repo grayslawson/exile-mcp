@@ -37,7 +37,7 @@ describe("exile-mcp_status release_channel metadata", () => {
     expect(sc.name).toBe("exile-mcp");
     expect(sc.version).toBe(EXILE_MCP_VERSION);
     expect(sc.license).toBe("MIT");
-    expect(sc.total_tool_count).toBe(70);
+    expect(sc.total_tool_count).toBe(73);
     expect(sc.patch).toBeDefined();
     expect(sc.data_vintage).toBeDefined();
     expect(sc.mcp_profile).toBeDefined();
