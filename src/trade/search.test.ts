@@ -4225,4 +4225,116 @@ describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
       invalidateTrade2SessionCache();
     }
   });
+
+  it("expands nested option.options on explicit.stat_448592698 from live /api/trade2/data/stats", async () => {
+    clearTrade2StatsCache();
+    clearTrade2SearchCache();
+    const sentBodies: Array<{ query: { stats: Array<{ filters: Array<{ id: string; value?: { min?: number } }> }> } }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/data/stats")) {
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                id: "explicit",
+                label: "Explicit",
+                entries: [
+                  {
+                    id: "explicit.stat_448592698",
+                    text: "+# to Level of all # Skills",
+                    option: {
+                      options: [
+                        { id: 9991, text: "Test Comet Surge" },
+                      ],
+                    },
+                  },
+                ],
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/trade2/search/")) {
+        sentBodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ id: "POB_NESTED_OK", total: 0, result: [] }), { status: 200 });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    try {
+      const res = await searchTrade2(
+        {
+          unique_name: "Prism of Belief",
+          stats: [{ text: "+# to Level of all Test Comet Surge Skills", min: 2 }],
+        },
+        { fetchImpl: mockFetch, noCache: true, bypassCache: true, zeroResultRecovery: false },
+      );
+      expect(res.unresolved_stats).toEqual([]);
+      expect(sentBodies[0]?.query.stats[0]?.filters).toEqual([
+        { id: "explicit.stat_448592698|9991", value: { min: 2 } },
+      ]);
+    } finally {
+      clearTrade2StatsCache();
+      clearTrade2SearchCache();
+    }
+  });
+
+  it("explains explicit.stat_448592698 option-table miss and suggests real skill options when searching Prism of Belief for Sand of the Dunes", async () => {
+    clearTrade2StatsCache();
+    clearTrade2SearchCache();
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/data/stats")) {
+        return new Response(JSON.stringify({ result: [] }), { status: 200 });
+      }
+      throw new Error(`Unexpected search request: ${url}`);
+    };
+
+    try {
+      await expect(
+        searchTrade2(
+          {
+            unique_name: "Prism of Belief",
+            stats: [{ text: "+# to Level of all Sand of the Dunes Skills", min: 1 }],
+          },
+          { fetchImpl: mockFetch, noCache: true, bypassCache: true, zeroResultRecovery: false },
+        ),
+      ).rejects.toThrow(/explicit\.stat_448592698[\s\S]*Sand(?:\s+Scour|blast)/i);
+    } finally {
+      clearTrade2StatsCache();
+      clearTrade2SearchCache();
+    }
+  });
+
+  it("surfaces rare jewel impossible explicit flat elemental resistance warning even on total: 0", async () => {
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "RUBY_ZERO", total: 0, result: [] }), { status: 200 });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const res = await searchTrade2(
+      {
+        base_type: "Ruby",
+        rarity: "rare",
+        stats: [{ text: "+#% to all Elemental Resistances", min: 10 }],
+      },
+      { fetchImpl: mockFetch, noCache: true, bypassCache: true, zeroResultRecovery: false },
+    );
+    expect(res.total).toBe(0);
+    expect(
+      res.warnings.some(
+        (w) =>
+          /rare Ruby jewel/i.test(w) &&
+          /corrupted-enchant-only/i.test(w) &&
+          /enchant\.stat_2901986750/.test(w) &&
+          /explicit\.stat_4095671657/.test(w),
+      ),
+    ).toBe(true);
+    for (const w of res.warnings) expect(checkPoe2Copy(w).ok).toBe(true);
+  });
 });

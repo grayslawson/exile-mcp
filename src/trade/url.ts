@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { loadBasesPack10 } from "../data/gamedata.js";
+import { loadBundledModPools } from "../data/pools.js";
 import { resolveDataPath } from "../paths.js";
 import { lookupBase } from "./defence.js";
 
@@ -2180,6 +2181,21 @@ function resolveTrade2StatIdInner(
     };
   }
 
+  // Normalized fallback for Prism of Belief option-backed skill-level phrasing
+  // (e.g. "Level of all Sandblast Skills", "+2 to Level of all Sandblast", "to Level of all Eviscerate Skills").
+  const skillQuery = extractSkillLevelOptionQuery(folded);
+  if (skillQuery) {
+    const canonicalSkillFolded = foldStatText(`+# to Level of all ${skillQuery} Skills`);
+    const optionDyn = DYNAMIC_STATS_MAP.get(canonicalSkillFolded)?.find((c) => /\.stat_448592698\|/i.test(c.id));
+    if (optionDyn) {
+      return { id: optionDyn.id, text: optionDyn.text, matchType: "exact" };
+    }
+    const optionGen = GENERATED_STATS_BY_FOLDED.get(canonicalSkillFolded)?.find((c) => /\.stat_448592698\|/i.test(c.id));
+    if (optionGen) {
+      return { id: optionGen.id, text: optionGen.text, matchType: "exact" };
+    }
+  }
+
   // Controlled high-precision token similarity fallback (never guesses across unrelated mods)
   const qTokens = tokenizeStat(folded);
   if (qTokens.length === 0) return null;
@@ -2246,6 +2262,28 @@ function resolveTrade2StatIdInner(
   return null;
 }
 
+const SKILL_LEVEL_OPTION_QUERY_RE = /^(?:(?:#|\d+)\s+to\s+|to\s+)?level\s+of\s+all\s+(.+?)(?:\s+skills?)?$/i;
+
+/**
+ * Extracts the `<SkillName>` segment from a `+# to Level of all <SkillName> Skills` phrasing
+ * (tolerating omitted `+# to` prefix or trailing `Skills` suffix), or returns `null`.
+ */
+export function extractSkillLevelOptionQuery(raw: string): string | null {
+  const plain = raw
+    .replace(/\[([^\]|]+)\|([^\]]+)\]/g, "$2")
+    .replace(/\[([^\]]+)\]/g, "$1")
+    .replace(/\((?:local|global)\)/gi, "")
+    .replace(/\+\s*(?=#|\d)/g, "")
+    .replace(/[.,;:]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const m = plain.match(SKILL_LEVEL_OPTION_QUERY_RE);
+  if (!m) return null;
+  const skill = m[1]!.replace(/\s+/g, " ").trim();
+  if (!skill || skill === "#" || /^skills?$/i.test(skill)) return null;
+  return skill;
+}
+
 export interface Trade2StatCandidate {
   text: string;
   id: string;
@@ -2287,6 +2325,34 @@ export function getTrade2StatCandidates(raw: string, limit = 3): Trade2StatCandi
     seen.add(id);
     scored.push({ text, id, score: Math.round(score * 100) / 100 });
   };
+
+  const skillQuery = extractSkillLevelOptionQuery(folded);
+  if (skillQuery) {
+    const skillTokens = tokenizeStat(foldStatText(skillQuery));
+    const considerSkillOption = (id: string, text: string) => {
+      if (!/\.stat_448592698\|/i.test(id) || seen.has(id)) return;
+      const optSkill = extractSkillLevelOptionQuery(text);
+      if (!optSkill) return;
+      const optTokens = tokenizeStat(foldStatText(optSkill));
+      if (optTokens.length === 0) return;
+      let shared = 0;
+      let prefixHit = false;
+      for (const qt of skillTokens) {
+        if (optTokens.includes(qt)) {
+          shared += 1;
+        } else if (qt.length >= 3 && optTokens.some((ot) => ot.length >= 3 && (ot.startsWith(qt) || qt.startsWith(ot)))) {
+          shared += 0.85;
+          prefixHit = true;
+        }
+      }
+      if (shared === 0) return;
+      const score = Math.min(0.95, 0.45 + 0.35 * (shared / Math.max(optTokens.length, 1)) + (prefixHit ? 0.1 : 0));
+      seen.add(id);
+      scored.push({ text, id, score: Math.round(score * 100) / 100 });
+    };
+    for (const [id, entry] of DYNAMIC_STATS_BY_ID) considerSkillOption(id, entry.text);
+    for (const [id, entries] of GENERATED_STATS_BY_ID) considerSkillOption(id, entries[0]!.text);
+  }
 
   for (const cand of STAT_TOKENS) {
     consider(cand.entry.id, cand.entry.text, cand.tokens);
@@ -3552,9 +3618,14 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
     const cands = getTrade2StatCandidates(bad, 3);
     if (cands.length > 0) statCandidates[bad] = cands;
     const provisionalNote = describeProvisional100Trade2Stat(bad);
+    const missingSkillOption = extractSkillLevelOptionQuery(bad);
     if (provisionalNote) {
       warnings.push(
         `Provisional PoE2 1.0.0 stat "${bad}" was omitted: ${provisionalNote} Pass a raw Trade2 stat ID (e.g. "explicit.stat_...") once GGG publishes the updated /api/trade2/data/stats dictionary.`,
+      );
+    } else if (missingSkillOption) {
+      warnings.push(
+        `Skill-level option stat "${bad}" was omitted: "${missingSkillOption}" is not listed in Trade2's explicit.stat_448592698 ("+# to Level of all # Skills") option table (Prism of Belief only resolves skills present in that option list; ascendancy/weapon-granted skills or newly added skills without a Trade2 option entry cannot be filtered).`,
       );
     } else {
       warnings.push(
@@ -3570,6 +3641,16 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
       );
     }
   }
+
+  warnings.push(
+    ...detectRareJewelImpossibleExplicitModWarnings({
+      baseType: effectiveBaseType,
+      uniqueName: effectiveUniqueName,
+      category: effectiveCategory,
+      rarity: effectiveRarity,
+      statGroups,
+    }),
+  );
 
   const query: Record<string, unknown> = {
     status: { option: params.status ?? "securable" },
@@ -4102,6 +4183,168 @@ export function buildTimelessSeedTradeUrls(
     total_seeds: sortedSeeds.length,
     chunk_size: chunkSize,
   };
+}
+
+type RareJewelBase = "Ruby" | "Emerald" | "Sapphire";
+
+const RARE_JEWEL_BASE_LOOKUP: Readonly<Record<string, RareJewelBase>> = {
+  ruby: "Ruby",
+  emerald: "Emerald",
+  sapphire: "Sapphire",
+};
+
+const RARE_JEWEL_NATIVE_MAX_RES: Readonly<Record<RareJewelBase, { label: string; id: string }>> = {
+  Ruby: { label: "+#% to Maximum Fire Resistance", id: "explicit.stat_4095671657" },
+  Sapphire: { label: "+#% to Maximum Cold Resistance", id: "explicit.stat_3676141501" },
+  Emerald: { label: "+#% to Maximum Lightning Resistance", id: "explicit.stat_1011760251" },
+};
+
+const RARE_JEWEL_FLAT_RESISTANCE_SPECS: Readonly<
+  Record<
+    string,
+    { label: string; enchantId: string; isChaos?: boolean; maxResHint: (base?: RareJewelBase) => string }
+  >
+> = {
+  stat_2901986750: {
+    label: "+#% to all Elemental Resistances",
+    enchantId: "enchant.stat_2901986750",
+    maxResHint: (base) => {
+      if (base) {
+        const native = RARE_JEWEL_NATIVE_MAX_RES[base];
+        return `${native.label} (${native.id})`;
+      }
+      return "+#% to Maximum Fire/Cold/Lightning Resistance (explicit.stat_4095671657 / explicit.stat_3676141501 / explicit.stat_1011760251)";
+    },
+  },
+  stat_3372524247: {
+    label: "+#% to Fire Resistance",
+    enchantId: "enchant.stat_3372524247",
+    maxResHint: () => "+#% to Maximum Fire Resistance (explicit.stat_4095671657)",
+  },
+  stat_4220027924: {
+    label: "+#% to Cold Resistance",
+    enchantId: "enchant.stat_4220027924",
+    maxResHint: () => "+#% to Maximum Cold Resistance (explicit.stat_3676141501)",
+  },
+  stat_1671376347: {
+    label: "+#% to Lightning Resistance",
+    enchantId: "enchant.stat_1671376347",
+    maxResHint: () => "+#% to Maximum Lightning Resistance (explicit.stat_1011760251)",
+  },
+  stat_2923486259: {
+    label: "+#% to Chaos Resistance",
+    enchantId: "enchant.stat_2923486259",
+    isChaos: true,
+    maxResHint: () => "",
+  },
+};
+
+const RARE_JEWEL_MAX_RESISTANCE_SPECS: Readonly<
+  Record<string, { label: string; nativeBase: RareJewelBase }>
+> = {
+  stat_4095671657: { label: "+#% to Maximum Fire Resistance", nativeBase: "Ruby" },
+  stat_3676141501: { label: "+#% to Maximum Cold Resistance", nativeBase: "Sapphire" },
+  stat_1011760251: { label: "+#% to Maximum Lightning Resistance", nativeBase: "Emerald" },
+};
+
+const ROLLED_AFFIX_DOMAINS = new Set(["explicit", "fractured", "crafted", "desecrated"]);
+
+function detectRareJewelImpossibleExplicitModWarnings(ctx: {
+  baseType?: string;
+  uniqueName?: string;
+  category?: string;
+  rarity?: string;
+  statGroups: ReadonlyArray<Record<string, unknown>>;
+}): string[] {
+  if (ctx.uniqueName || ctx.rarity === "unique") return [];
+  const baseKey = ctx.baseType?.trim().toLowerCase() ?? "";
+  const singleBase = baseKey ? RARE_JEWEL_BASE_LOOKUP[baseKey] : undefined;
+  let targetBases: RareJewelBase[];
+  if (singleBase) {
+    targetBases = [singleBase];
+  } else if (!baseKey && ctx.category?.toLowerCase() === "jewel" && ctx.rarity === "rare") {
+    targetBases = ["Ruby", "Emerald", "Sapphire"];
+  } else {
+    return [];
+  }
+
+  let classes: Record<string, { tiers?: Array<{ ranges?: Array<{ text?: string | null }> }> }> | undefined;
+  try {
+    classes = loadBundledModPools().classes;
+  } catch {
+    return [];
+  }
+  if (!classes) return [];
+
+  const poolTextsByBase = new Map<RareJewelBase, Set<string>>();
+  for (const base of targetBases) {
+    const spec = classes[base];
+    if (!spec || !Array.isArray(spec.tiers)) continue;
+    const foldedSet = new Set<string>();
+    for (const tier of spec.tiers) {
+      for (const r of tier.ranges ?? []) {
+        if (typeof r.text !== "string") continue;
+        const f = foldStatText(r.text);
+        if (f) foldedSet.add(f);
+      }
+    }
+    if (foldedSet.size > 0) poolTextsByBase.set(base, foldedSet);
+  }
+  if (poolTextsByBase.size === 0) return [];
+
+  const existsInAnyTargetPool = (label: string): boolean => {
+    const foldedLabel = foldStatText(label);
+    for (const set of poolTextsByBase.values()) {
+      if (set.has(foldedLabel)) return true;
+    }
+    return false;
+  };
+
+  const jewelLabel = singleBase ? `Rare ${singleBase} jewels` : "Rare Ruby/Emerald/Sapphire jewels";
+  const poolLabel = singleBase ?? "Ruby/Emerald/Sapphire";
+  const warnedHashes = new Set<string>();
+  const out: string[] = [];
+
+  for (const group of ctx.statGroups) {
+    if (!group || group.type === "not" || !Array.isArray(group.filters)) continue;
+    for (const rawFilter of group.filters) {
+      if (!rawFilter || typeof rawFilter !== "object") continue;
+      const id = (rawFilter as Record<string, unknown>).id;
+      if (typeof id !== "string" || !id) continue;
+      const domain = extractStatDomain(id);
+      if (!ROLLED_AFFIX_DOMAINS.has(domain)) continue;
+      const hash = extractStatHash(id);
+      if (warnedHashes.has(hash)) continue;
+
+      const flatSpec = RARE_JEWEL_FLAT_RESISTANCE_SPECS[hash];
+      if (flatSpec && !existsInAnyTargetPool(flatSpec.label)) {
+        warnedHashes.add(hash);
+        if (flatSpec.isChaos) {
+          out.push(
+            `${jewelLabel} cannot roll explicit ${flatSpec.label} in PoE 2 1.0 (not in the ${poolLabel} mod pool). Flat Chaos Resistance on rare jewels is corrupted-enchant-only — use ${flatSpec.enchantId} (e.g. enchant: true or "corrupted Chaos Resistance").`,
+          );
+        } else {
+          out.push(
+            `${jewelLabel} cannot roll explicit ${flatSpec.label} in PoE 2 1.0 (not in the ${poolLabel} mod pool). Flat elemental resistances on rare jewels are corrupted-enchant-only — use ${flatSpec.enchantId} (e.g. enchant: true or "corrupted ... Resistance") or switch to explicit ${flatSpec.maxResHint(singleBase)}.`,
+          );
+        }
+        continue;
+      }
+
+      if (singleBase) {
+        const maxSpec = RARE_JEWEL_MAX_RESISTANCE_SPECS[hash];
+        if (maxSpec && !existsInAnyTargetPool(maxSpec.label)) {
+          warnedHashes.add(hash);
+          const native = RARE_JEWEL_NATIVE_MAX_RES[singleBase];
+          out.push(
+            `${jewelLabel} cannot roll explicit ${maxSpec.label} in PoE 2 1.0 (not in the ${singleBase} mod pool; ${maxSpec.nativeBase} jewels roll that mod). Use ${native.label} (${native.id}) on a ${singleBase} jewel instead.`,
+          );
+        }
+      }
+    }
+  }
+
+  return out;
 }
 
 export function buildTrade2ExchangeUrl(

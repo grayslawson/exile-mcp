@@ -2197,4 +2197,128 @@ describe("extractStatValueFromTemplate, twin stat IDs, loose-match guards, and s
       },
     ]);
   });
+
+  it("resolves Prism of Belief skill-level option stats (including abbreviated phrasing) and surfaces option-table guidance for unknown skills like Sand of the Dunes", () => {
+    // Verified skills in data/trade2-stats-1.0.json.gz under explicit.stat_448592698|<optionId>
+    expect(resolveTrade2StatId("+# to Level of all Sandblast Skills")?.id).toBe("explicit.stat_448592698|297");
+    expect(resolveTrade2StatId("+# to Level of all Eviscerate Skills")?.id).toBe("explicit.stat_448592698|261");
+    expect(resolveTrade2StatId("+# to Level of all Sand Scour Skills")?.id).toBe("explicit.stat_448592698|251");
+    expect(resolveTrade2StatId("Level of all Sandblast Skills")?.id).toBe("explicit.stat_448592698|297");
+    expect(resolveTrade2StatId("+# to Level of all Sandblast")?.id).toBe("explicit.stat_448592698|297");
+    expect(resolveTrade2StatId("to Level of all Eviscerate Skills")?.id).toBe("explicit.stat_448592698|261");
+
+    const sandblastBuilt = buildTrade2SearchUrl({
+      unique_name: "Prism of Belief",
+      stats: [{ text: "+# to Level of all Sandblast Skills", min: 1 }],
+    });
+    expect(sandblastBuilt.unresolved_stats).toBeUndefined();
+    expect((sandblastBuilt.query.query as { stats: Array<{ filters: unknown[] }> }).stats[0]?.filters).toEqual([
+      { id: "explicit.stat_448592698|297", value: { min: 1 } },
+    ]);
+
+    const numInSlot = buildTrade2SearchUrl({
+      unique_name: "Prism of Belief",
+      stats: ["+2 to Level of all Sandblast"],
+    });
+    expect(numInSlot.unresolved_stats).toBeUndefined();
+    expect((numInSlot.query.query as { stats: Array<{ filters: unknown[] }> }).stats[0]?.filters).toEqual([
+      { id: "explicit.stat_448592698|297", value: { min: 2 } },
+    ]);
+
+    // Sand of the Dunes is an ascendancy-granted skill absent from explicit.stat_448592698;
+    // fail closed (never guess another skill) and surface closest skill-level options + clear warning.
+    expect(resolveTrade2StatId("+# to Level of all Sand of the Dunes Skills")).toBeNull();
+    const dunesBuilt = buildTrade2SearchUrl({
+      unique_name: "Prism of Belief",
+      stats: [{ text: "+# to Level of all Sand of the Dunes Skills", min: 1 }],
+    });
+    expect(dunesBuilt.unresolved_stats).toEqual(["+# to Level of all Sand of the Dunes Skills"]);
+    const dunesCandidates = dunesBuilt.stat_candidates?.["+# to Level of all Sand of the Dunes Skills"] ?? [];
+    expect(dunesCandidates.some((c) => c.id.startsWith("explicit.stat_448592698|"))).toBe(true);
+    expect(dunesCandidates.some((c) => /Sand Scour|Sandblast/i.test(c.text))).toBe(true);
+    expect(dunesCandidates.some((c) => /Bloodhound|Viper/i.test(c.text))).toBe(false);
+    expect(
+      dunesBuilt.warnings?.some((w) => /explicit\.stat_448592698/i.test(w) && /option/i.test(w) && /Sand of the Dunes/.test(w)),
+    ).toBe(true);
+  });
+
+  it("warns pre-flight when rare Ruby/Emerald/Sapphire jewel searches request impossible explicit flat elemental or Chaos resistances (or wrong-element Max Resistance)", () => {
+    const allResRuby = buildTrade2SearchUrl({
+      base_type: "Ruby",
+      rarity: "rare",
+      stats: [{ text: "+#% to all Elemental Resistances", min: 10 }],
+    });
+    expect(
+      allResRuby.warnings?.some(
+        (w) =>
+          /rare Ruby jewel/i.test(w) &&
+          /corrupted-enchant-only/i.test(w) &&
+          /enchant\.stat_2901986750/.test(w) &&
+          /explicit\.stat_4095671657/.test(w),
+      ),
+    ).toBe(true);
+
+    const fireResEmerald = buildTrade2SearchUrl({
+      base_type: "Emerald",
+      stats: [{ text: "+#% to Fire Resistance", min: 12 }],
+    });
+    expect(
+      fireResEmerald.warnings?.some(
+        (w) =>
+          /rare Emerald jewel/i.test(w) &&
+          /enchant\.stat_3372524247/.test(w) &&
+          /explicit\.stat_4095671657/.test(w),
+      ),
+    ).toBe(true);
+
+    const chaosResSapphire = buildTrade2SearchUrl({
+      base_type: "Sapphire",
+      rarity: "rare",
+      stats: [{ id: "fractured.stat_2923486259", min: 10 }],
+    });
+    expect(
+      chaosResSapphire.warnings?.some(
+        (w) => /rare Sapphire jewel/i.test(w) && /corrupted-enchant-only/i.test(w) && /enchant\.stat_2923486259/.test(w),
+      ),
+    ).toBe(true);
+
+    const wrongMaxRes = buildTrade2SearchUrl({
+      base_type: "Ruby",
+      rarity: "rare",
+      stats: [{ text: "+#% to Maximum Cold Resistance", min: 2 }],
+    });
+    expect(
+      wrongMaxRes.warnings?.some(
+        (w) => /rare Ruby jewel/i.test(w) && /Maximum Cold Resistance/i.test(w) && /Maximum Fire Resistance/i.test(w),
+      ),
+    ).toBe(true);
+
+    const genericRareJewel = buildTrade2SearchUrl({
+      category: "jewel",
+      rarity: "rare",
+      stats: [{ text: "+#% to all Elemental Resistances", min: 8 }],
+    });
+    expect(
+      genericRareJewel.warnings?.some(
+        (w) => /corrupted-enchant-only/i.test(w) && /enchant\.stat_2901986750/.test(w),
+      ),
+    ).toBe(true);
+
+    // Valid searches MUST NOT emit the impossible-explicit-mod warning:
+    const validCases = [
+      buildTrade2SearchUrl({ base_type: "Ruby", rarity: "rare", stats: [{ id: "enchant.stat_3372524247", min: 5 }] }),
+      buildTrade2SearchUrl({ base_type: "Ruby", rarity: "rare", stats: [{ text: "corrupted Fire Resistance", min: 5 }] }),
+      buildTrade2SearchUrl({ base_type: "Ruby", rarity: "rare", stats: [{ text: "+#% to Maximum Fire Resistance", min: 1 }] }),
+      buildTrade2SearchUrl({ base_type: "Emerald", rarity: "rare", stats: [{ text: "+#% to Maximum Lightning Resistance", min: 1 }] }),
+      buildTrade2SearchUrl({ base_type: "Sapphire", rarity: "rare", stats: [{ text: "+#% to Maximum Cold Resistance", min: 1 }] }),
+      buildTrade2SearchUrl({ base_type: "Sapphire", rarity: "rare", stats: [{ text: "Minions have +#% to all Elemental Resistances", min: 8 }] }),
+      buildTrade2SearchUrl({ base_type: "Ruby", rarity: "rare", stats: [{ text: "Damage Penetrates #% Fire Resistance", min: 5 }] }),
+      buildTrade2SearchUrl({ base_type: "Ruby", unique_name: "Grand Spectrum", rarity: "unique", stats: [{ text: "+#% to all Elemental Resistances", min: 4 }] }),
+      buildTrade2SearchUrl({ base_type: "Ruby Ring", rarity: "rare", stats: [{ text: "+#% to Fire Resistance", min: 30 }] }),
+      buildTrade2SearchUrl({ base_type: "Ruby", rarity: "rare", exclude_stats: [{ text: "+#% to Fire Resistance" }] }),
+    ];
+    for (const c of validCases) {
+      expect(c.warnings?.some((w) => /corrupted-enchant-only|cannot roll explicit/i.test(w)) ?? false).toBe(false);
+    }
+  });
 });
