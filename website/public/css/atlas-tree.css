@@ -1,0 +1,740 @@
+/* ==========================================================================
+   exilemcp.com — Interactive PoE2 1.0.1.2.3 Atlas Passive Tree Renderer
+   Pure CSS, zero dependencies, scoped under .exile-atlas-*
+   ========================================================================== */
+
+.exile-atlas-tabs {
+  margin: 1.5rem 0;
+}
+
+.exile-atlas-tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.65rem;
+  padding: 0.35rem;
+  border-radius: 10px;
+  border: 1px solid rgba(214, 173, 96, 0.2);
+  background: rgba(10, 12, 18, 0.85);
+}
+
+.exile-atlas-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #9e9eb0;
+  font-family: "Cinzel", Georgia, "Times New Roman", serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 0.45rem 0.9rem;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.exile-atlas-tab:hover {
+  color: #f3ecdd;
+  background: rgba(255, 248, 232, 0.05);
+}
+
+.exile-atlas-tab:focus-visible {
+  outline: 2px solid var(--tab-accent, #d6ad60);
+  outline-offset: 1px;
+}
+
+.exile-atlas-tab[aria-selected="true"] {
+  color: #f6efe2;
+  background: rgba(255, 248, 232, 0.065);
+  border-color: var(--tab-accent, #d6ad60);
+  box-shadow: inset 0 -2px 0 var(--tab-accent, #d6ad60), 0 0 14px rgba(0, 0, 0, 0.35);
+}
+
+.exile-atlas-tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tab-accent, #d6ad60);
+  opacity: 0.75;
+}
+
+.exile-atlas-tab[aria-selected="true"] .exile-atlas-tab-dot {
+  opacity: 1;
+  box-shadow: 0 0 8px var(--tab-accent, #d6ad60);
+}
+
+.exile-atlas-tab-count {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #9e9eb0;
+}
+
+.exile-atlas-tab[aria-selected="true"] .exile-atlas-tab-count {
+  color: var(--tab-accent, #f2c977);
+}
+
+.exile-atlas-tree[hidden] {
+  display: none !important;
+}
+
+/* Main widget shell */
+.exile-atlas-tree {
+  --ea-accent: #d6ad60;
+  --ea-bg: #07080d;
+  --ea-surface: #0e1018;
+  --ea-surface-2: #141722;
+  --ea-border: rgba(214, 173, 96, 0.24);
+  --ea-border-soft: rgba(243, 236, 221, 0.09);
+  --ea-text: #f3ecdd;
+  --ea-dim: #a3a3b5;
+  --ea-muted: #727285;
+  --ea-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  --ea-display: "Cinzel", Georgia, "Times New Roman", serif;
+  --ea-body: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  position: relative;
+  margin: 1.25rem 0;
+  border-radius: 12px;
+  border: 1px solid var(--ea-border);
+  background: linear-gradient(180deg, rgba(16, 18, 28, 0.96), rgba(7, 8, 13, 0.99));
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(242, 201, 119, 0.12);
+  color: var(--ea-text);
+  font-family: var(--ea-body);
+  overflow: hidden;
+}
+
+.exile-atlas-tabs .exile-atlas-tree {
+  margin-top: 0;
+}
+
+/* Header toolbar */
+.exile-atlas-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  padding: 0.7rem 0.95rem;
+  border-bottom: 1px solid var(--ea-border-soft);
+  background: linear-gradient(180deg, rgba(22, 25, 38, 0.88), rgba(12, 14, 21, 0.92));
+}
+
+.exile-atlas-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.7rem;
+  min-width: 0;
+}
+
+.exile-atlas-title {
+  margin: 0;
+  font-family: var(--ea-display);
+  font-size: 0.96rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #f6efe2;
+  line-height: 1.25;
+}
+
+.exile-atlas-counter {
+  font-family: var(--ea-mono);
+  font-size: 0.73rem;
+  font-weight: 600;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ea-accent) 48%, transparent);
+  background: color-mix(in srgb, var(--ea-accent) 13%, transparent);
+  color: var(--ea-accent);
+  white-space: nowrap;
+}
+
+.exile-atlas-counter.is-over {
+  border-color: rgba(248, 113, 113, 0.55);
+  background: rgba(220, 53, 69, 0.16);
+  color: #ff9494;
+}
+
+.exile-atlas-opt-badge {
+  font-family: var(--ea-mono);
+  font-size: 0.69rem;
+  padding: 0.16rem 0.48rem;
+  border-radius: 999px;
+  border: 1px dashed rgba(242, 201, 119, 0.45);
+  color: #d9c496;
+  white-space: nowrap;
+}
+
+.exile-atlas-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.exile-atlas-btn {
+  appearance: none;
+  border: 1px solid rgba(243, 236, 221, 0.14);
+  background: rgba(255, 248, 232, 0.04);
+  color: #dfd6c3;
+  font-family: var(--ea-body);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0.38rem 0.62rem;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.exile-atlas-btn:hover {
+  border-color: color-mix(in srgb, var(--ea-accent) 60%, transparent);
+  background: color-mix(in srgb, var(--ea-accent) 12%, transparent);
+  color: #fff6e4;
+}
+
+.exile-atlas-btn:focus-visible {
+  outline: 2px solid var(--ea-accent);
+  outline-offset: 1px;
+}
+
+.exile-atlas-btn[aria-expanded="true"] {
+  border-color: var(--ea-accent);
+  background: color-mix(in srgb, var(--ea-accent) 18%, transparent);
+  color: #fff6e4;
+}
+
+.exile-atlas-btn--icon {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  justify-content: center;
+  font-family: var(--ea-mono);
+  font-size: 0.92rem;
+}
+
+/* Interactive SVG viewport */
+.exile-atlas-viewport {
+  position: relative;
+  width: 100%;
+  height: 460px;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background:
+    radial-gradient(ellipse 68% 60% at 50% 48%, rgba(32, 36, 56, 0.42), rgba(7, 8, 13, 0.96) 72%),
+    #06070c;
+}
+
+.exile-atlas-tree[data-tree="core"] .exile-atlas-viewport {
+  height: 580px;
+}
+
+.exile-atlas-viewport.is-dragging {
+  cursor: grabbing;
+}
+
+.exile-atlas-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Edges */
+.ea-edge {
+  fill: none;
+  stroke: #2a2f42;
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition: stroke 0.2s ease, opacity 0.2s ease;
+}
+
+.ea-edge.is-optional {
+  stroke: var(--ea-accent);
+  stroke-opacity: 0.48;
+  stroke-width: 7;
+  stroke-dasharray: 22 16;
+}
+
+.ea-edge-glow {
+  fill: none;
+  stroke: var(--ea-accent);
+  stroke-width: 18;
+  stroke-linecap: round;
+  opacity: 0.28;
+  pointer-events: none;
+}
+
+.ea-edge.is-allocated {
+  stroke: var(--ea-accent);
+  stroke-width: 9;
+  opacity: 0.98;
+}
+
+/* Nodes */
+.ea-node {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 0.16s ease;
+}
+
+.ea-node.is-unallocated {
+  opacity: 0.38;
+}
+
+.ea-node.is-unallocated:hover,
+.ea-node.is-unallocated:focus-visible,
+.ea-node.is-unallocated.is-active {
+  opacity: 0.92;
+}
+
+.ea-node.is-optional {
+  opacity: 0.88;
+}
+
+.ea-node.is-allocated {
+  opacity: 1;
+}
+
+.ea-node-body {
+  transition: stroke-width 0.14s ease, filter 0.14s ease;
+}
+
+.ea-node:focus-visible .ea-node-focus,
+.ea-node.is-active .ea-node-focus,
+.ea-node:hover .ea-node-focus {
+  opacity: 1;
+}
+
+.ea-node-focus {
+  fill: none;
+  stroke: #fff3d6;
+  stroke-width: 5;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ea-node.is-pulse .ea-node-focus {
+  opacity: 1;
+  stroke: var(--ea-accent);
+  animation: ea-node-ping 1.2s ease-out 2;
+}
+
+@keyframes ea-node-ping {
+  0% { stroke-width: 6; opacity: 1; }
+  100% { stroke-width: 24; opacity: 0; }
+}
+
+.ea-opt-halo {
+  fill: none;
+  stroke: var(--ea-accent);
+  stroke-width: 5;
+  stroke-dasharray: 16 12;
+  opacity: 0.88;
+  pointer-events: none;
+}
+
+.ea-selector-pip {
+  fill: #1b1e2b;
+  stroke: #d6ad60;
+  stroke-width: 4;
+  pointer-events: none;
+}
+
+.ea-selector-pip.has-choice {
+  fill: var(--ea-accent);
+  stroke: #fff3d6;
+}
+
+/* Loading & Error state */
+.exile-atlas-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  height: 100%;
+  padding: 1.5rem;
+  font-size: 0.86rem;
+  color: var(--ea-dim);
+  text-align: center;
+}
+
+.exile-atlas-status.is-error {
+  color: #ff9494;
+}
+
+/* Bottom legend / hint strip */
+.exile-atlas-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 1rem;
+  padding: 0.46rem 0.95rem;
+  border-top: 1px solid var(--ea-border-soft);
+  background: rgba(8, 10, 16, 0.92);
+  font-size: 0.72rem;
+  color: var(--ea-muted);
+}
+
+.exile-atlas-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.85rem;
+}
+
+.exile-atlas-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  color: var(--ea-dim);
+}
+
+.exile-atlas-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.exile-atlas-swatch--alloc {
+  background: var(--ea-accent);
+  box-shadow: 0 0 6px var(--ea-accent);
+}
+
+.exile-atlas-swatch--opt {
+  background: transparent;
+  border: 1.5px dashed var(--ea-accent);
+}
+
+.exile-atlas-swatch--unalloc {
+  background: #2a2f42;
+  border: 1px solid #454d68;
+}
+
+.exile-atlas-swatch--ks {
+  border-radius: 2px;
+  transform: rotate(45deg);
+  width: 8px;
+  height: 8px;
+  background: #1a1e2e;
+  border: 1.5px solid #d6ad60;
+}
+
+/* Allocated List Drawer */
+.exile-atlas-drawer {
+  border-top: 1px solid var(--ea-border);
+  background: rgba(10, 12, 19, 0.98);
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 0.8rem 0.95rem 0.95rem;
+}
+
+.exile-atlas-drawer[hidden] {
+  display: none !important;
+}
+
+.exile-atlas-drawer-group + .exile-atlas-drawer-group {
+  margin-top: 0.75rem;
+}
+
+.exile-atlas-drawer-label {
+  font-family: var(--ea-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ea-muted);
+  margin: 0 0 0.4rem;
+}
+
+.exile-atlas-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.exile-atlas-chip {
+  appearance: none;
+  border: 1px solid rgba(243, 236, 221, 0.14);
+  background: rgba(255, 248, 232, 0.04);
+  color: #e8e0cf;
+  font-family: var(--ea-body);
+  font-size: 0.75rem;
+  padding: 0.28rem 0.58rem;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.exile-atlas-chip:hover {
+  border-color: var(--ea-accent);
+  background: color-mix(in srgb, var(--ea-accent) 14%, transparent);
+}
+
+.exile-atlas-chip.is-keystone {
+  border-color: color-mix(in srgb, var(--ea-accent) 45%, transparent);
+}
+
+.exile-atlas-chip.is-optional {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--ea-accent) 42%, transparent);
+  color: #d6c59f;
+}
+
+.exile-atlas-chip-choice {
+  font-family: var(--ea-mono);
+  font-size: 0.67rem;
+  color: var(--ea-accent);
+}
+
+.exile-atlas-chip-count {
+  font-family: var(--ea-mono);
+  font-size: 0.67rem;
+  color: var(--ea-muted);
+}
+
+/* Floating PoE2-style Tooltip (position: fixed on document.body) */
+.exile-atlas-tooltip {
+  position: fixed;
+  z-index: 9999;
+  width: min(330px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  pointer-events: none;
+  border-radius: 8px;
+  border: 1px solid rgba(214, 173, 96, 0.45);
+  background:
+    linear-gradient(180deg, rgba(22, 20, 29, 0.985), rgba(8, 9, 14, 0.99));
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(242, 201, 119, 0.18);
+  color: #eae3d4;
+  font-family: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  padding: 0.7rem 0.85rem 0.78rem;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.exile-atlas-tooltip.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.exile-atlas-tooltip.is-pinned {
+  pointer-events: auto;
+}
+
+.eat-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid rgba(214, 173, 96, 0.22);
+}
+
+.eat-title {
+  margin: 0;
+  font-family: "Cinzel", Georgia, "Times New Roman", serif;
+  font-size: 0.94rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f2c977;
+  line-height: 1.25;
+}
+
+.eat-title.is-small {
+  color: #e6dfd0;
+  font-size: 0.88rem;
+}
+
+.eat-title.is-keystone {
+  color: #ffd88d;
+}
+
+.eat-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.eat-badge {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.12rem 0.42rem;
+  border-radius: 4px;
+  border: 1px solid rgba(243, 236, 221, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+  color: #b7b6c7;
+}
+
+.eat-badge--allocated {
+  border-color: rgba(94, 230, 142, 0.45);
+  background: rgba(34, 197, 94, 0.14);
+  color: #79f0a4;
+}
+
+.eat-badge--optional {
+  border-color: rgba(242, 201, 119, 0.5);
+  background: rgba(214, 173, 96, 0.14);
+  color: #f2c977;
+}
+
+.eat-badge--unallocated {
+  border-color: rgba(138, 148, 176, 0.3);
+  background: rgba(42, 47, 66, 0.35);
+  color: #9ea4b8;
+}
+
+.eat-badge--free {
+  border-color: rgba(90, 210, 197, 0.45);
+  background: rgba(90, 210, 197, 0.12);
+  color: #7ee3d8;
+}
+
+.eat-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  color: #8ab4f8;
+  font-size: 0.78rem;
+}
+
+.eat-stat {
+  white-space: pre-line;
+  margin: 0;
+}
+
+.eat-note {
+  margin-top: 0.55rem;
+  padding: 0.42rem 0.55rem;
+  border-left: 2px solid #d6ad60;
+  background: rgba(214, 173, 96, 0.09);
+  border-radius: 0 4px 4px 0;
+  color: #f3e5c7;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.eat-variants {
+  margin-top: 0.55rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid rgba(243, 236, 221, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+}
+
+.eat-variants-label {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #9e9eb0;
+}
+
+.eat-variant {
+  padding: 0.38rem 0.5rem;
+  border-radius: 5px;
+  border: 1px solid rgba(243, 236, 221, 0.1);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.eat-variant.is-selected {
+  border-color: var(--eat-accent, #d6ad60);
+  background: rgba(214, 173, 96, 0.12);
+  box-shadow: inset 2px 0 0 var(--eat-accent, #d6ad60);
+}
+
+.eat-variant-name {
+  font-weight: 700;
+  font-size: 0.75rem;
+  color: #dfd6c3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.eat-variant.is-selected .eat-variant-name {
+  color: #fff2d4;
+}
+
+.eat-variant-tag {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.61rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--eat-accent, #d6ad60);
+}
+
+.eat-variant-stat {
+  margin: 0.2rem 0 0;
+  font-size: 0.73rem;
+  color: #8ab4f8;
+  white-space: pre-line;
+}
+
+.eat-variant-empty {
+  margin: 0.16rem 0 0;
+  font-size: 0.7rem;
+  font-style: italic;
+  color: #8c8da0;
+}
+
+.eat-meta {
+  margin-top: 0.5rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid rgba(243, 236, 221, 0.07);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.64rem;
+  color: #6f7082;
+}
+
+@media (max-width: 640px) {
+  .exile-atlas-header {
+    padding: 0.6rem 0.75rem;
+  }
+
+  .exile-atlas-viewport {
+    height: 360px;
+  }
+
+  .exile-atlas-tree[data-tree="core"] .exile-atlas-viewport {
+    height: 440px;
+  }
+
+  .exile-atlas-hint {
+    display: none;
+  }
+}

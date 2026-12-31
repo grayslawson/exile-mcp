@@ -31,6 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --abyss-ink: #080c0f;
@@ -744,6 +745,20 @@
         <h2>75-pt Core Atlas, Exact 3 Abyss Nodes &amp; Why Doryani Beats Jado</h2>
       </div>
 
+      <div class="exile-atlas-tabs">
+        <div class="exile-atlas-tree"
+             data-tree="core"
+             data-title="Core Atlas (75 pts)"
+             data-nodes='["The Journey Ahead","Nemesis Rising","Desert Mastery"]'
+             data-optional='["Forest Mastery","Grass Mastery","Swamp Mastery","Mountain Mastery","Water Mastery"]'
+             data-choices='{"The Journey Ahead":"The Journey Ahead: Effectiveness","Nemesis Rising":"Nemesis Rising: Additional Rare Monster","Desert Mastery":"Desert Mastery: Effectiveness"}'></div>
+        <div class="exile-atlas-tree"
+             data-tree="abyss"
+             data-title="Abyss Atlas"
+             data-nodes='["Balance of Power","Lord of the Pit","Armaments of Evil"]'
+             data-choices='{"Balance of Power":"Balance of Power: Ulaman","Lord of the Pit":"Lord of the Pit: Agitation","Armaments of Evil":"Armaments of Evil: Sockets"}'></div>
+      </div>
+
       <div class="grid-2">
         <div class="panel">
           <h3>Core Atlas Tree (75 Points)</h3>
@@ -789,6 +804,26 @@
           </div>
         </div>
       </div>
+
+      <div class="grid-2" style="margin-top:1rem;">
+        <div class="panel">
+          <h3>In-Map Execution Order</h3>
+          <ul>
+            <li><strong>1. Open Cleansed Nuke Zone map:</strong> Slot Doryani + 8-mod Corrupted Waystone (<code>40%+</code> Effectiveness) + 2 core + 1 chase Abyss Tablet.</li>
+            <li><strong>2. Close every Abyss pit first:</strong> Chain cracks continuously to ramp <code>Lord of the Pit: Agitation</code> up to <code>+100%</code> base (<strong>+200%</strong> effective inside Nuke Zone!).</li>
+            <li><strong>3. Roll Abyssal chests on sight:</strong> Carry <code>Orb of Alchemy</code> &amp; <code>Exalted Orb</code> stacks; full-clear every <strong>Abyssal Depth</strong> you spawn.</li>
+            <li><strong>4. Respect Lethal Toughness:</strong> Kite multi-mod Lichborn rares at peak Agitation stacks — preserving Doryani’s <code>+1</code> Revive protects finite Nuke Zone maps.</li>
+          </ul>
+        </div>
+        <div class="panel" style="border-color:rgba(214,173,96,0.4);">
+          <h3>Loot &amp; Liquidation Summary</h3>
+          <ul>
+            <li><strong>Bulk Currency Exchange:</strong> Dump raw <code>Divine Orbs</code>, <code>Fracturing Orbs</code> (Cleansed drops), <code>Ancient</code> / <code>Preserved</code> Abyss Bones, and Liquid Emotions in div stacks.</li>
+            <li><strong>Omen &amp; Boss Keys:</strong> Sell <code>Omen of Light</code>, <code>Omen of Abyssal Echoes</code>, and <code>Kulemak's Invitation</code> individually or in small batches on Trade2.</li>
+            <li><strong>Max-Socket T5 Rares:</strong> Price-check <code>Armaments of Evil: Sockets</code> drops on meta weapon/armour bases before vendoring — clean bases with max sockets + T1/T2 rolls move quickly.</li>
+          </ul>
+        </div>
+      </div>
     </section>
 
     <!-- 05. Regexes, Trade2 & Pre-Flight Checklist -->
@@ -797,7 +832,7 @@
         <div class="sec-kicker">Section 05 · Ready-to-Use Filters &amp; Checklist</div>
         <h2>Verified Copy-Click Regexes, Trade2 Links &amp; Pre-Flight Checklist</h2>
         <p class="sec-sub">
-          All regexes are strictly under PoE 2’s <code>250</code>-character client limit, use verified 1.0.1 modifier text, and contain zero removed EA items.
+          All regexes are strictly <strong>&le;50 characters</strong>, use verified PoE 2 1.0.1 tooltip &amp; modifier text, and contain zero removed EA items.
         </p>
       </div>
 
@@ -806,10 +841,10 @@
           <h3>Waystone &amp; Abyss Tablet Stash Regexes</h3>
 
           <div style="margin-top:0.7rem;">
-            <strong style="font-size:0.86rem;">Waystone: 40%+ Monster Effectiveness (0 FP)</strong>
-            <div style="font-size:0.78rem;color:var(--dim);">Highlights Waystones rolling 40%+ increased Monster Effectiveness (0 FP vs. Pack Size / Rarity).</div>
+            <strong style="font-size:0.86rem;">Waystone: 40%+ Monster Effectiveness (24/50 chars · 0 FP)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches real PoE 2 1.0 <code>Monster Effectiveness: +45% (augmented)</code> tooltips (0 FP vs. Pack Size / Rarity).</div>
             <div class="regex-box">
-              <code class="regex-str" id="rx-ws-eff">"([4-9]\d|1\d\d)% increased effectiveness"</code>
+              <code class="regex-str" id="rx-ws-eff">"r ef.*([4-9]\d|\d{3})%"</code>
               <button class="copy-btn" onclick="copyText('rx-ws-eff', this)">Copy</button>
             </div>
           </div>
@@ -824,16 +859,25 @@
           </div>
 
           <div style="margin-top:0.85rem;">
-            <strong style="font-size:0.86rem;">Abyss Tablet: Core 2-Tablet Combo (Slots 1 &amp; 2)</strong>
-            <div style="font-size:0.78rem;color:var(--dim);">Matches Effectiveness + Monster Rarity + additional Random Modifier (excluding Transcendental).</div>
+            <strong style="font-size:0.86rem;">Abyss Tablet: Eff + Monster Rarity (45/50 chars)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches Effectiveness + Monster Rarity on Slots 1 &amp; 2 while excluding Transcendental Incitement.</div>
             <div class="regex-box">
-              <code class="regex-str" id="rx-ab-core">"increased effectiveness" "monster rarity" "additional random" "!transcendental"</code>
+              <code class="regex-str" id="rx-ab-core">"increased eff" "monster rar" "!transcendent"</code>
               <button class="copy-btn" onclick="copyText('rx-ab-core', this)">Copy</button>
             </div>
           </div>
 
           <div style="margin-top:0.85rem;">
-            <strong style="font-size:0.86rem;">Abyss Tablet: Slot 3 Chase (4 Additional Abysses)</strong>
+            <strong style="font-size:0.86rem;">Abyss Tablet: +1 Random Mod (35/50 chars)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Filters Doryani-scaling <code>+1 additional Random Modifier</code> tablets (no Transcendental).</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-ab-mod">"additional random" "!transcendent"</code>
+              <button class="copy-btn" onclick="copyText('rx-ab-mod', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.85rem;">
+            <strong style="font-size:0.86rem;">Abyss Tablet: Slot 3 Chase (35/50 chars)</strong>
             <div style="font-size:0.78rem;color:var(--dim);">Matches <code>four additional Abysses</code> tablets without Transcendental Incitement.</div>
             <div class="regex-box">
               <code class="regex-str" id="rx-ab-chase">"four additional" "!transcendental"</code>
@@ -1060,5 +1104,6 @@
     evaluateTablet();
     renderChecklist();
   </script>
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

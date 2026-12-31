@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --void-ink: #08080e;
@@ -848,9 +849,9 @@
           <div class="kpi-note">Extra rerolls alone; 3–8 div paired with high Omen chance</div>
         </div>
         <div class="kpi-card jade">
-          <div class="kpi-label"><span>Reference Exchange</span><span class="prov prov-live">1.0.0c–1.0.1</span></div>
-          <div class="kpi-val">315 ex / div</div>
-          <div class="kpi-note">Editable in the EV calculator below (≈28 chaos per div)</div>
+          <div class="kpi-label"><span>Ocean Benchmark (1.0.1)</span><span class="prov prov-live">Dec 31 · 50 Maps</span></div>
+          <div class="kpi-val">56.5–67.5 div/hr</div>
+          <div class="kpi-note">Empyrian: 9.9 tablets/map (~13.5 chaos per div; Omen of Light ~22 div)</div>
         </div>
       </div>
     </div>
@@ -917,8 +918,8 @@
             </div>
             <div class="field">
               <label for="evDropsPerMap">Tablets dropped / map</label>
-              <input id="evDropsPerMap" type="number" min="0.05" max="10" step="0.05" value="0.9" />
-              <small>With Mountain Mastery (+50% more)</small>
+              <input id="evDropsPerMap" type="number" min="0.05" max="15" step="0.05" value="6.5" />
+              <small>Ocean + Mountain Mastery (+60% in Lv75+); Empyrian: 9.9/map</small>
             </div>
             <div class="field">
               <label for="evUsesBurn">Tablet slots used / map</label>
@@ -962,6 +963,15 @@
             <div class="sustain-track"><div class="sustain-fill" id="evSustainBar"></div></div>
             <div style="font-size:0.75rem;color:var(--ash);" id="evSustainTip">—</div>
           </div>
+        </div>
+      </div>
+
+      <div class="callout teal">
+        <div class="callout-icon">&#9432;</div>
+        <div>
+          <strong>Empyrian 50-Map Ocean Benchmark (PoE2 1.0.1, Dec 31):</strong> Running cheap 2–3 mod Irradiated Tablets (<code>3–5 chaos</code> each) in the Ocean/Island quadrant yielded <strong>497 total tablets (9.9/map)</strong> including <strong>360 Expedition Tablets (7.2/map)</strong> — <strong>56.5–67.5 div/hr</strong> selling unrolled bases at <code>~13.5 chaos per div</code> (<code>Omen of Light</code> <code>~22 div</code>, <code>~50k</code> gold/map).
+          <br /><br />
+          <strong>IIR &amp; Speed Rules:</strong> Character IIR &amp; faction rarity do <strong>NOT</strong> scale tablet or omen drops (only raw currency). Skip Ritual shopping and non-pathing bosses; in Expeditions, blow up regular chests + monster markers without chaining low remnants.
         </div>
       </div>
 
@@ -1074,16 +1084,31 @@
           <div style="font-family:var(--font-mono);font-size:0.7rem;color:var(--teal);text-transform:uppercase;">Biome Routing</div>
           <h3 style="font-family:var(--font-display);font-size:1.1rem;margin:0.25rem 0 0.4rem;">Mountain Maps First</h3>
           <p style="font-size:0.84rem;color:var(--ash);margin:0;">
-            Mountain Mastery grants <strong>50% more tablets</strong>. No mountains nearby? Take <em>Cultivate the Sea</em> (Ocean/Island count as Mountain). Skip Grand Expedition ocean maps—no other mechanics spawn there.
+            <code>Mountain Mastery: Tablets</code> grants <strong>60% increased Quantity of Tablets found</strong> (Level 75+ areas). Take <em>Cultivate the Sea: Mountain</em> so every Ocean/Island tile inherits it. Skip Grand Expedition ocean maps for budget 3× Irradiated base-printing—no other mechanics spawn there.
           </p>
         </div>
         <div class="panel" style="border-top:2px solid var(--jade);">
-          <div style="font-family:var(--font-mono);font-size:0.7rem;color:var(--jade);text-transform:uppercase;">Alternative Master</div>
-          <h3 style="font-family:var(--font-display);font-size:1.1rem;margin:0.25rem 0 0.4rem;">Doryani / Hilda Flex</h3>
+          <div style="font-family:var(--font-mono);font-size:0.7rem;color:var(--jade);text-transform:uppercase;">Budget Master Alternative</div>
+          <h3 style="font-family:var(--font-display);font-size:1.1rem;margin:0.25rem 0 0.4rem;">Doryani (Recommended Budget)</h3>
           <p style="font-size:0.84rem;color:var(--ash);margin:0;">
-            <strong>Doryani</strong> (<em>Evolutionary Pressure</em>) scales effectiveness &amp; rarity per map mod—strong for budget loot. <strong>Hilda</strong> (<em>Ancient Inscriptions</em>) adds 8% tablet effect per distinct tablet type.
+            <strong>Doryani</strong> (<em>Improved Calibration</em>: <strong>+25% Waystone Prefix/Suffix Effect</strong> + <em>Evolutionary Pressure</em>: <strong>+12% Eff at 6 mods</strong> + extra portal safety) is the recommended budget alternative to Jado when running cheap 2–3 mod Irradiated Tablets (<code>3–5 chaos</code> each). <strong>Hilda</strong> (<em>Ancient Inscriptions</em>) adds +8% tablet effect per distinct tablet type for 4-slot juicing.
           </p>
         </div>
+      </div>
+
+      <div class="exile-atlas-tabs">
+        <div class="exile-atlas-tree"
+             data-tree="core"
+             data-title="Core Atlas — Tablet Printing (75 pts)"
+             data-nodes='["Mountain Mastery","Evolving Throngs","Nemesis Rising","The Journey Ahead","Adaptive Biology","Mutating Monsters","Divine Power","Environment of the Exceptional"]'
+             data-optional='["History of the Precursors","Matriarch\u0027s Power","Eons of Escalation"]'
+             data-choices='{"Mountain Mastery":"Mountain Mastery: Tablets","Evolving Throngs":"Evolving Throngs: Swarm","Nemesis Rising":"Nemesis Rising: Effectiveness","The Journey Ahead":"The Journey Ahead: Effectiveness"}'></div>
+        <div class="exile-atlas-tree"
+             data-tree="expedition"
+             data-title="Expedition Atlas — Ocean &amp; Remnants"
+             data-nodes='["Cultivate the Sea","Double or Nothing","Strategic Advantage","Calculated Investment"]'
+             data-optional='["Expanding Territory","Steady Development","Gaining Traction","Sown Seeds"]'
+             data-choices='{"Cultivate the Sea":"Cultivate the Sea: Mountain","Double or Nothing":"Double or Nothing: Double","Strategic Advantage":"Strategic Advantage: Speed","Calculated Investment":"Calculated Investment: Quantity","Expanding Territory":"Expanding Territory: Expeditions","Steady Development":"Steady Development: Explosives"}'></div>
       </div>
 
       <div class="grid-2">
@@ -1091,15 +1116,15 @@
           <table>
             <thead><tr><th>Core Node (75-pt Allocation)</th><th>Pick</th><th>Role</th></tr></thead>
             <tbody>
-              <tr><td><strong>Mountain Mastery</strong></td><td>Tablet quantity</td><td>#1 multiplier (+50% more tablets)</td></tr>
-              <tr><td><strong>The Journey Ahead</strong></td><td>Monster Effectiveness</td><td>Drop Rarity if build struggles</td></tr>
-              <tr><td><strong>Nemesis Rising</strong></td><td>Rare Monster Effectiveness</td><td>More high-roll tablet drops</td></tr>
-              <tr><td><strong>Evolving Throngs</strong></td><td>Magic Pack Size</td><td>More kills, more tablet rolls</td></tr>
-              <tr><td><strong>Adaptive Biology</strong></td><td>Path through</td><td>+10% more tablets</td></tr>
-              <tr><td><strong>Mutating Monsters</strong></td><td>Path through</td><td>+10% more tablets</td></tr>
+              <tr><td><strong>Mountain Mastery</strong></td><td>Tablets</td><td>#1 multiplier (60% increased Quantity of Tablets found, Lv75+ areas)</td></tr>
+              <tr><td><strong>The Journey Ahead</strong></td><td>Effectiveness</td><td>+25% Monster Effectiveness (Rarity if build prefers loot)</td></tr>
+              <tr><td><strong>Nemesis Rising</strong></td><td>Effectiveness</td><td>+25% Rare Monster Effectiveness</td></tr>
+              <tr><td><strong>Evolving Throngs</strong></td><td>Swarm</td><td>+30% Magic Pack Size — more kills, more tablet rolls</td></tr>
+              <tr><td><strong>Adaptive Biology</strong></td><td>Path through</td><td>+10% increased Quantity of Tablets found</td></tr>
+              <tr><td><strong>Mutating Monsters</strong></td><td>Path through</td><td>+10% increased Quantity of Tablets found</td></tr>
               <tr><td><strong>Divine Power / Environment</strong></td><td>Both once unlocked</td><td>Rare tablets &amp; +1 max mod (4-mod rares)</td></tr>
-              <tr><td><strong>Cultivate the Sea</strong></td><td>Flex (Ocean pathing)</td><td>Ocean/Island count as Mountain</td></tr>
-              <tr><td><strong>City 4th-Slot Notable</strong></td><td>Flex (City pathing)</td><td>Adds a 4th tablet slot on City maps</td></tr>
+              <tr><td><strong>Cultivate the Sea</strong></td><td>Mountain</td><td>Ocean/Island areas count as Mountain</td></tr>
+              <tr><td><strong>History of the Precursors</strong></td><td>Flex (City pathing)</td><td>Adds a 4th tablet slot on City maps (−25% effect)</td></tr>
             </tbody>
           </table>
         </div>
@@ -1264,10 +1289,10 @@
   <script>
     // ---------- 1. EV Calculator ----------
     const PRESETS = {
-      irradiated_farm: { divEx: 315, blank: 45, roll: 2.5, hit: 18, jackpot: 260, junk: 35, mapsHr: 18, drops: 0.9, uses: 3, waystone: 25 },
-      ritual_flip:     { divEx: 315, blank: 55, roll: 3.0, hit: 12, jackpot: 760, junk: 40, mapsHr: 16, drops: 0.85, uses: 3, waystone: 25 },
-      delirium_high:   { divEx: 315, blank: 125, roll: 3.0, hit: 16, jackpot: 520, junk: 75, mapsHr: 16, drops: 0.75, uses: 3, waystone: 25 },
-      abyss_volume:    { divEx: 315, blank: 52, roll: 2.5, hit: 22, jackpot: 220, junk: 38, mapsHr: 20, drops: 0.95, uses: 3, waystone: 25 }
+      irradiated_farm: { divEx: 315, blank: 45, roll: 2.5, hit: 12, jackpot: 260, junk: 35, mapsHr: 18, drops: 6.5, uses: 3, waystone: 25 },
+      ritual_flip:     { divEx: 315, blank: 55, roll: 3.0, hit: 10, jackpot: 760, junk: 40, mapsHr: 16, drops: 5.5, uses: 3, waystone: 25 },
+      delirium_high:   { divEx: 315, blank: 125, roll: 3.0, hit: 14, jackpot: 520, junk: 75, mapsHr: 16, drops: 4.5, uses: 3, waystone: 25 },
+      abyss_volume:    { divEx: 315, blank: 52, roll: 2.5, hit: 16, jackpot: 220, junk: 38, mapsHr: 20, drops: 6.0, uses: 3, waystone: 25 }
     };
 
     const calcIds = ['evDivEx','evBlankPrice','evRollCost','evHitRate','evJackpotVal','evJunkVal','evMapsHr','evDropsPerMap','evUsesBurn','evWaystoneCost'];
@@ -1407,7 +1432,11 @@
       { label: 'Ritual Rare: Double Hit Check', meta: 'Run 1 at a time', rx: '"l fa|allo"' },
       { label: 'Delirium Magic: High-Value Hits', meta: 'Vascor stash filter', rx: '"nh|nco|har|ndo"' },
       { label: 'Abyss Magic: High-Value Hits', meta: 'Vascor stash filter', rx: '"nh|ead|ndo"' },
-      { label: 'Abyss Rare: 4 Abysses + Mod', meta: 'Vascor stash filter', rx: '"four" "wne"' }
+      { label: 'Abyss Rare: 4 Abysses + Mod', meta: '12 chars · Vascor stash filter', rx: '"four" "wne"' },
+      { label: 'Expedition Pre-Alch (incl. Eff & Rare Monsters)', meta: '43 chars · 0 FP · UncoveringExile', rx: '"ant$|^ve|ndo|ntr|on m|^monsters h|r of ra"' },
+      { label: 'Expedition Post-Alch (All 5 Chase Suffixes)', meta: '23 chars · 0 FP · UncoveringExile', rx: '"ant$|^ve|ndo|ntr|on m"' },
+      { label: 'Expedition: Verisium Remnant Only', meta: '6 chars · 0 FP · UncoveringExile', rx: '"ant$"' },
+      { label: 'Expedition: Ice Boss / Unique Rare Mod (OR scan)', meta: '12 chars · 0 FP · UncoveringExile', rx: '"nca|re mod"' }
     ];
 
     function renderRegexes() {
@@ -1488,7 +1517,7 @@
         title: 'Before You Farm',
         items: [
           { id: 'c1', text: 'Jado Atlas Master active with Partial Translations (0–40% tablet effect)' },
-          { id: 'c2', text: 'Mountain Mastery (+50% more tablets) & Cultivate the Sea allocated if pathing ocean' },
+          { id: 'c2', text: 'Mountain Mastery: Tablets (60% increased Quantity in Lv75+ areas) & Cultivate the Sea: Mountain allocated' },
           { id: 'c3', text: '20–30 Tier 15–16 waystones pre-rolled with 6+ mods (3 tablet slots)' },
           { id: 'c4', text: 'Verified 0-FP hazard regex run across waystone tab' },
           { id: 'c5', text: '3 × Irradiated Tablets stocked (30%+ Waystones, 10%+ Effectiveness)' },
@@ -1563,5 +1592,6 @@
     renderChecklist();
   </script>
 
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

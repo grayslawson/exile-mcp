@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --void-ink: #08080e;
@@ -292,6 +293,8 @@
         <a href="#matrix">EV Matrix</a>
         <a href="#checklist">6 Fail-on-Death</a>
         <a href="#regex">Waystone Regex</a>
+        <a href="#atlas">Atlas Tree</a>
+        <a href="#execution">Loop</a>
         <a href="#trade">Trade2</a>
       </nav>
       <span class="patch-pill">PoE 2 · 1.0 / 1.0.1</span>
@@ -471,11 +474,64 @@
           <div>
             <div class="sec-eyebrow">03 · Checked Against src/data/waystone-mods.ts</div>
             <h2>Verified 0-FP Waystone Regex Copy Cards</h2>
-            <p class="sec-desc">Built strictly from authoritative <code>poe2.re</code> minimal tokens in <code>src/data/waystone-mods.ts</code> so header/property lines like <code>(augmented)</code> never trigger false positives.</p>
+            <p class="sec-desc">Built strictly from authoritative <code>poe2.re</code> minimal tokens in <code>src/data/waystone-mods.ts</code> so header/property lines like <code>(augmented)</code> never trigger false positives. All copy strings are <strong>≤50 chars</strong>.</p>
           </div>
-          <span class="prov prov-teal">0 FP Verified</span>
+          <span class="prov prov-teal">0 FP · ≤50 Chars</span>
+        </div>
+        <div class="panel" style="margin-bottom:1.1rem;border-color:rgba(214,173,96,0.4);">
+          <h3>4 / 6 / 8-Mod Waystone Corruption Guidance</h3>
+          <ul style="margin:0.4rem 0 0;padding-left:1.15rem;font-size:0.88rem;color:#dbe7e6;">
+            <li><strong>4-Mod Safe Rare:</strong> Use on fragile builds or your first Citadel attempts. Guarantees zero surprise suffix bricks on fail-on-death boss arenas.</li>
+            <li><strong>6-Mod Rolled T15 (Sweet Spot):</strong> Best risk-adjusted baseline for steady <strong>Crisis Fragment</strong> and <strong>Origin Core</strong> scaling via high native <strong>Waystone Drop Chance (+150%+)</strong>.</li>
+            <li><strong>8-Mod Corrupted T16 (Vaal Orb):</strong> Corrupt excess 6-mod T15s only when your build shrugs off damage mods; check corrupted results with the <code>Safe Citadel</code> regex below before entering a Citadel!</li>
+          </ul>
         </div>
         <div class="grid-2" id="wsRegexGrid"></div>
+      </div>
+    </section>
+
+    <section id="atlas">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">04 · Interactive Atlas Planner (Patch 1.0.1.2.3)</div>
+            <h2>Core Atlas Passive Tree — Boss &amp; Waystone Sustain</h2>
+            <p class="sec-desc">Hover or click any node for full stats and selector choices. Focuses on <strong>Eons of Domination / Contamination / Escalation</strong> (Waystones dropped by Map Bosses), <strong>History of the Precursors (Citadels)</strong>, and <strong>Overlord's Influence / Domain</strong>.</p>
+          </div>
+          <span class="prov prov-gold">Core Atlas · 75 pts</span>
+        </div>
+        <div class="exile-atlas-tree"
+             data-tree="core"
+             data-title="Core Atlas (75 pts) — Citadel, Boss &amp; Waystone Sustain"
+             data-nodes='["Fellow Outcasts","Dressed in Fineries","Eons of Domination","Treasured Caches","Bardiyan Craftsmanship","Eons of Contamination","Delwyn&#39;s Tracking","Light of the Draíocht","Eons of Escalation","Swamp Adept","Water Adept","Mutating Monsters","Adaptive Biology","The Journey Ahead","Nemesis Rising","Evolving Throngs","Overlord&#39;s Influence","Overlord&#39;s Domain","Fabled Showdown","Environment of the Exceptional","Precursor Influence","Spires of the Precursors","History of the Precursors","Matriarch&#39;s Power","Patriarch&#39;s Power","Divine Power","Civil Contentment","Civil Turmoil","Cataclysm&#39;s Wake","Curious Spirits","Uncommon Alliances","Forest Mastery","Famous Locals","Gathered Masses"]'
+             data-choices='{"The Journey Ahead":"Effectiveness","Nemesis Rising":"Monster Modifiers","Evolving Throngs":"Swarm","Overlord&#39;s Influence":"Strongbox","Overlord&#39;s Domain":"Summoning Circle","Fabled Showdown":"Favour the Villain","History of the Precursors":"Citadels","Forest Mastery":"Lineage Gems"}'
+             data-notes='{"Eons of Domination":"+10% Waystone Quantity and +20% Item Rarity from Map Bosses, plus Overseer Tablet drops.","History of the Precursors":"Select Citadels to bias City Areas around Citadel boss rushing.","Divine Power":"15% chance Anomaly Map Bosses drop an extra Lineage Support from another Anomaly Map."}'></div>
+      </div>
+    </section>
+
+    <section id="execution">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">05 · Fast Boss-Rush Cadence</div>
+            <h2>Step-by-Step Rush &amp; Loot-Sell Loop</h2>
+          </div>
+          <span class="prov prov-teal">High Tempo</span>
+        </div>
+        <div class="grid-3">
+          <div class="panel">
+            <h3>1. Batch-Roll High-Drop Maps</h3>
+            <p style="font-size:0.86rem;color:var(--ash);margin:0;">Filter a stash tab of T15–T16 Waystones with the <strong>49-char High Drop Chance</strong> regex below. Keep 150%+ Waystone Drop Chance maps separate strictly for Citadels &amp; Anomalies.</p>
+          </div>
+          <div class="panel">
+            <h3>2. Skip Filler, Kill Boss</h3>
+            <p style="font-size:0.86rem;color:var(--ash);margin:0;">Rush straight to the Citadel or Anomaly boss arena after passing all 6 fail-on-death checks. Do not full-clear low-density dead-end halls.</p>
+          </div>
+          <div class="panel">
+            <h3>3. Liquidate Against Matrix</h3>
+            <p style="font-size:0.86rem;color:var(--ash);margin:0;">Check your EV Matrix above after each batch: sell <strong>Crisis / Origin</strong> sets directly on Exchange when raw prices beat bossing EV, or batch-run Arbiter / Origin Tower when positive delta.</p>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -483,7 +539,7 @@
       <div class="container">
         <div class="sec-head">
           <div>
-            <div class="sec-eyebrow">04 · Direct Market Links</div>
+            <div class="sec-eyebrow">06 · Direct Market Links</div>
             <h2>Trade2 &amp; Currency Exchange</h2>
           </div>
           <span class="prov prov-gold">Trade2 Live</span>
@@ -559,10 +615,10 @@
     }
 
     const WS_REGEXES = [
-      { label: 'Safe Citadel T15–T16 (6 core hazards excluded)', meta: '40 chars · 0 FP', rx: '"!f l|tes|kn|% ma|a ch|nu" "er 1[56]\\)"' },
-      { label: 'High Drop Chance T15–T16 (150%+ Waystone Drop)', meta: '55 chars · 0 FP', rx: '"!f l|% ma|tes" "er 1[56]\\)" "ce: \\+(1[5-9]|[2-9]\\d)\\d%"' },
-      { label: 'No Temp Chains / Enfeeble / Less Cooldown', meta: '29 chars · 0 FP', rx: '"!emp|eble|wn" "er 1[56]\\)"' },
-      { label: 'Stash: Extra Ground Hazards Excluded', meta: '27 chars · 0 FP', rx: '"!gn|cke|bui" "er 1[56]\\)"' }
+      { label: 'Safe Citadel T15–T16 (6 core hazards excluded)', meta: '39 chars · 0 FP', rx: '"!f l|tes|kn|% ma|a ch|nu" "er 1[56]\\)"' },
+      { label: 'High Drop Chance T15–T16 (150%+ Waystone Drop)', meta: '49 chars · 0 FP', rx: '"!f l|% ma" "r 1[56]" "ce: \\+(1[5-9]|[2-9]\\d)\\d%"' },
+      { label: 'No Temp Chains / Enfeeble / Less Cooldown', meta: '27 chars · 0 FP', rx: '"!emp|eble|wn" "er 1[56]\\)"' },
+      { label: 'Stash: Extra Ground Hazards Excluded', meta: '26 chars · 0 FP', rx: '"!gn|cke|bui" "er 1[56]\\)"' }
     ];
     document.getElementById('wsRegexGrid').innerHTML = WS_REGEXES.map((r, i) => `
       <div class="panel" style="padding:1rem 1.1rem;">
@@ -611,5 +667,6 @@
     updateMatrix();
     renderFod();
   </script>
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

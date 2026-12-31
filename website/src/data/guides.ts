@@ -690,7 +690,7 @@ export interface BlogGuide {
 
 export const BLOG_GUIDES: BlogGuide[] = [
   {
-    slug: 'forgemarks-bloodvials-1-0-1-cheat-sheet.html',
+    slug: 'forgemarks-bloodvials-1-0-1-cheat-sheet',
     title: 'PoE 2 1.0.1 Forgemarks & Bloodvials Cheat Sheet',
     subtitle: 'All 13 Forgemarks (with 1.0.0c Sanguar renames), 4 suffix-only Bloodvials, Varric\'s Reforging Bench stacking rules, Fractured blocking behavior, Runeforging warnings, and interactive slot picker.',
     pill: '1.0.1 Cheat Sheet',
@@ -700,7 +700,7 @@ export const BLOG_GUIDES: BlogGuide[] = [
     cta: 'Open cheat sheet →',
   },
   {
-    slug: 'conquerors-of-wraeclast-1-0-1-guide.html',
+    slug: 'conquerors-of-wraeclast-1-0-1-guide',
     title: 'PoE 2 1.0.1 Conquerors of Wraeclast Guide',
     subtitle: 'Last Bastion to Sevira progression, Gold vs Supplies split, enemy de-scaling & the immortal army myth, interactive power calculator, faction troop table, Castle Hopping, and all 13 Forgemarks + 4 Bloodvials.',
     pill: '1.0.1 Guide',
@@ -710,7 +710,7 @@ export const BLOG_GUIDES: BlogGuide[] = [
     cta: 'Read guide →',
   },
   {
-    slug: 'deterministic-poe2-mcp.html',
+    slug: 'deterministic-poe2-mcp',
     title: 'Building a Deterministic PoE 2 MCP Server',
     subtitle: 'Why LLMs hallucinate removed PoE 1 crafting benches and fake prices—and how Bellman SSP MDP, live allowlists, and verified 1.0.1 benchmarks (113/113 Universal, 65/65 Player, 20/20 H2H) eliminate them.',
     pill: 'Deep Dive',

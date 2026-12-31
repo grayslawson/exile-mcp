@@ -455,6 +455,9 @@
           <div class="kpi-note" id="hero-lethality-score">Threat score: 0 / 15</div>
         </div>
       </div>
+      <div class="callout warn" style="margin-top:1.4rem;">
+        <strong>Tablets / Waystones / Atlas: N/A — Non-map Well of Souls boss gauntlet (Lv 82 Kulemak's Invitation).</strong> Precursor Tablets, Waystones, and Core Atlas passive nodes do not apply inside the Well of Souls. Your scaling levers are <strong>Invitation buy price</strong>, <strong>3-cycle Lich steal choices</strong>, and <strong>clear speed / death-free execution</strong>.
+      </div>
     </div>
   </section>
 
@@ -632,8 +635,9 @@
         <div>
           <div class="sec-eyebrow">04 · Fast Bulk Sorting</div>
           <h2>Dump-Tab Regex Copy Cards</h2>
-          <p class="sec-desc">Pull invitations, high-tier bones, jewels, and rings out of your bossing tab in one paste.</p>
+          <p class="sec-desc">All copyable regexes are quoted and <strong>≤50 characters</strong> to fit PoE 2's in-game stash search cap. Pull invitations, high-tier bones, jewels, and rings out of your bossing tab in one paste.</p>
         </div>
+        <span class="prov prov-jade">All ≤50 Chars · Quoted</span>
       </div>
       <div class="grid-2" id="static-rx-cards"></div>
     </div>
@@ -931,22 +935,28 @@
     renderDrops();
 
     // ==============================
-    // 4. Static Stash Regex Cards
+    // 4. Static Stash Regex Cards (All Quoted, <=50 chars)
     // ==============================
     const STATIC_RX = [
-      { title: "Stash: Ancient Bones & Cranium", desc: "Pulls all steady floor bones from your bossing dump tab.", rx: "ancient (jaw|collar|rib)|preserved cranium" },
-      { title: "Stash: Kulemak Jackpots", desc: "Highlights Undying Hate, Kulemak's Dominion, and Grip of Kulemak.", rx: "undying hate|kulemak's (dominion|invitation)|grip of kulemak" }
+      { title: "Stash: Ancient Bones & Cranium", desc: "Pulls all steady floor bones from your bossing dump tab.", rx: '"ancient (jaw|collar|rib)|preserved cranium"' },
+      { title: "Stash: Kulemak Jewel & Ring Jackpots", desc: "Highlights Undying Hate Timeless Jewel and Grip of Kulemak Abyssal Signet.", rx: '"undying hate|grip of kulemak"' },
+      { title: "Stash: Invitations & Dominion Gem", desc: "Isolates Kulemak's Invitation keys and Kulemak's Dominion Lineage Support.", rx: '"kulemak\'s (dominion|invitation)"' }
     ];
-    document.getElementById("static-rx-cards").innerHTML = STATIC_RX.map(c => `
+    document.getElementById("static-rx-cards").innerHTML = STATIC_RX.map((c, i) => `
       <div class="panel" style="padding:1rem;">
-        <h4 style="margin:0 0 0.25rem;color:var(--jade-bright);font-size:0.93rem;">${c.title}</h4>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.25rem;">
+          <h4 style="margin:0;color:var(--jade-bright);font-size:0.93rem;">${c.title}</h4>
+          <span class="prov prov-jade">${c.rx.length} chars</span>
+        </div>
         <p style="margin:0 0 0.7rem;font-size:0.8rem;color:var(--ash);">${c.desc}</p>
         <div class="regex-output">
-          <span class="regex-str">${c.rx}</span>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="copyText('${c.rx}', 'Copied regex!')">Copy</button>
+          <span class="regex-str" id="static-rx-${i}"></span>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="copyStaticRx(${i})">Copy</button>
         </div>
       </div>
     `).join("");
+    STATIC_RX.forEach((c, i) => { document.getElementById("static-rx-" + i).textContent = c.rx; });
+    function copyStaticRx(i) { copyText(STATIC_RX[i].rx, "Copied regex!"); }
 
     // ==============================
     // 5. Trade2 Quick-Buy Cards

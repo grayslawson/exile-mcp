@@ -39,39 +39,96 @@ const SECTION_LABELS = {
   blog: 'Blog',
 };
 
+const EXPLICIT_TITLES = {
+  '/war/': 'Live Conquerors War Map — PoE 2 Castles | exile-mcp',
+  '/spectres/': 'PoE 2 Bind Spectre Database (642 Spectres) | exile-mcp',
+  '/craft/': 'PoE 2 Mid-Craft EV Coach & ilvl Check | exile-mcp',
+  '/filter/': 'PoE 2 Loot Filter Fixer (1.0.1 Errors) | exile-mcp',
+  '/regex/': 'PoE 2 Regex Studio — Waystone & Tablet | exile-mcp',
+  '/anoint/': 'PoE 2 Anoint Recipe Finder (959 Notables) | exile-mcp',
+  '/armour/': 'PoE 2 Armour DR Calculator (10x Hit Math) | exile-mcp',
+  '/check/': 'PoE 2 1.0.1 Item Legality Checker | exile-mcp',
+  '/spirit/': 'PoE 2 Spirit & Rune Solver (0/1 DP) | exile-mcp',
+  '/bench/': 'PoE 2 1.0.1 Benchmarks & Live H2H | exile-mcp',
+  '/blog/conquerors-of-wraeclast-1-0-1-guide':
+    'Conquerors of Wraeclast 1.0.1 Guide | PoE 2',
+  '/blog/forgemarks-bloodvials-1-0-1-cheat-sheet':
+    'Forgemarks & Bloodvials 1.0.1 Cheat Sheet | PoE 2',
+  '/blog/deterministic-poe2-mcp':
+    'Deterministic PoE 2 MCP Server & Exact MDPs | exile-mcp',
+  '/docs/desktop-installer/':
+    'PoE 2 Desktop Installer (GeForce NOW) — exile-mcp',
+  '/docs/mcp-clients/':
+    'MCP Client Setup (Claude, Cursor, Codex) — exile-mcp',
+  '/docs/players/':
+    'PoE 2 Player Quickstart & Install Guide — exile-mcp',
+  '/docs/pob2-setup/':
+    'PoB2 Headless LuaJIT Setup Guide — exile-mcp',
+  '/anoint/emotion/':
+    'PoE 2 1.0.1 Liquid Emotion Anoint Hubs | exile-mcp',
+  '/crafting/mod-pools/':
+    'PoE 2 1.0.1 Crafting Mod Pools (29 Slots) | exile-mcp',
+  '/spectres/spirit/':
+    'PoE 2 1.0.1 Bind Spectre Spirit Brackets | exile-mcp',
+};
+
 const EXPLICIT_DESCRIPTIONS = {
+  '/war/':
+    'Real-time PoE 2 Conquerors of Wraeclast war map: live Maraketh, Ezomyte & Karui castles, frontlines, commanders, and captures across all 4 leagues.',
+  '/spectres/':
+    'Browse all 642 PoE 2 (1.0.1) Bind Spectre monsters with exact Spirit costs (16–127), damage types, skills, and an instant Spirit Pool calculator.',
+  '/craft/':
+    'Paste PoE 2 Ctrl+C items for ilvl dilution checks, Fracturing Orb 4-mod legality, Omen of Whittling traps, and craft-vs-bailout EV math.',
+  '/filter/':
+    'Fix PoE 2 1.0.1 "Failed to load Item Filter" errors fast: rename Distilled to Liquid emotions, strip removed Expert bases, and clamp alert sound IDs.',
+  '/regex/':
+    'Zero-backend PoE 2 (1.0.1) regex compiler and item sandbox tester for Waystones, Vendors, Tablets, Relics, and Stash with 0-FP collision checks.',
+  '/anoint/':
+    'Search all 959 PoE 2 (1.0.1) notable anoint recipes by name, stat, or Liquid Emotion, ranked by cheapest exalted orb and divine orb cost.',
+  '/armour/':
+    'Interactive PoE 2 (1.0.1) Armour DR calculator using A / (A + 10·Hit) with 90% cap, Pinnacle slam survival verdicts, and live mitigation curves.',
+  '/check/':
+    'Verify whether any PoE 2 (1.0.1) crafting currency, omen, essence, or bench is LIVE or REMOVED, with official GGG patch-note citations.',
+  '/bench/':
+    'Verified PoE 2 1.0.1 benchmarks for exile-mcp: 113/113 Universal, 65/65 Player, 20/20 anonymized live H2H, tradeoffs, and 30/30 honesty evals.',
+  '/blog/conquerors-of-wraeclast-1-0-1-guide':
+    'PoE 2 (1.0.1) Conquerors of Wraeclast guide: progression, Gold vs Supplies, enemy de-scaling, power calc, troop table, Castle Hopping & Forgemarks.',
+  '/blog/forgemarks-bloodvials-1-0-1-cheat-sheet':
+    'PoE 2 (1.0.1) Forgemarks & Bloodvials cheat sheet: all 13 Forgemarks, 1.0.0c Sanguar renames, 4 Bloodvials, stacking rules & slot picker.',
+  '/blog/deterministic-poe2-mcp':
+    'Engineering deep dive into exile-mcp: why LLMs brick PoE 2 crafts, Bellman SSP MDPs, pure-JS Node 24+ design, LuaJIT PoB2 & refusal-gated evals.',
   '/crafting/profit-crafting-scan/':
-    'Live-catalog audited Path of Exile 2 (1.0.1) profit crafting playbook covering currencies, omens, essences, alloys, forgemarks, and EV scans.',
+    'Live-catalog audited PoE 2 (1.0.1) profit crafting playbook covering currencies, omens, essences, alloys, forgemarks, and EV scans.',
   '/farming/delirium-farming/':
-    'Complete Path of Exile 2 (1.0.1) Delirium and Liquid Emotion farming guide: Atlas fog clusters, Simulacrum Splinters, Grand Mirrors, and EV tables.',
+    'Complete PoE 2 (1.0.1) Delirium and Liquid Emotion farming guide: Atlas fog clusters, Simulacrum Splinters, Grand Mirrors, and EV tables.',
   '/farming/juiced-breach/':
-    'High-yield Path of Exile 2 (1.0.1) Breach farming guide featuring Faridun City rare stacking, Lavish Wombgifts, Atlas setups, and tablet rolls.',
+    'High-yield PoE 2 (1.0.1) Breach farming guide featuring Faridun City rare stacking, Lavish Wombgifts, Atlas setups, and tablet rolls.',
   '/farming/juiced-expedition/':
-    'Path of Exile 2 (1.0.1) Grand Expedition farming manual: Verisium Remnants, Expedition Precursor Tablets, Uncharted Waters Rumours, and Flux jackpots.',
+    'PoE 2 (1.0.1) Grand Expedition farming manual: Verisium Remnants, Expedition Precursor Tablets, Uncharted Waters Rumours, and Flux jackpots.',
   '/farming/expedition-tablet-farming/':
-    'Path of Exile 2 (1.0.1) Expedition Tablet Farming & Crafting Guide: 3x Irradiated Tablet setup, Waystone Drop Chance scaling, Mountain Mastery + Cultivate the Sea, Jado Partial Translations, 4-step craft/flip loop, mod evaluator, ROI calculator, and verified 0-FP stash regexes.',
+    'PoE 2 (1.0.1) Expedition Tablet guide: 3x Irradiated setup, Mountain Mastery, Jado Partial Translations, 4-step flip loop & 0-FP regexes.',
   '/farming/city-expedition/':
-    'Path of Exile 2 (1.0.1) City Expedition field manual based on UncoveringExile: Vaal and Ezomyte Cities, Grand Mirror Delirium fog, Hilda 3+1 vs Doryani, Surpassing remnant tablets, and Gaining Traction ordering.',
+    'PoE 2 (1.0.1) City Expedition manual: Vaal and Ezomyte Cities, Grand Mirror Delirium fog, Hilda 3+1 vs Doryani, and Surpassing remnant tablets.',
   '/farming/nuke-zone-expedition/':
-    'Path of Exile 2 (1.0.1) Nuke Zone Expedition field manual adapted from Fubgun: 100% more Effectiveness multiplier, Cleansed Nexus synergy, 3-tablet Expedition setup, Jado Partial Translations vs Doryani, and ×2 ROI calculator.',
+    'PoE 2 (1.0.1) Nuke Zone Expedition manual: 100% more Effectiveness, Cleansed Nexus synergy, 3-tablet setup, Jado vs Doryani & x2 ROI calc.',
   '/farming/nuke-zone-abyss/':
-    'Path of Exile 2 (1.0.1) Nuke Zone Abyss field manual adapted from Fubgun: Doryani 8-mod Corrupted scaling, Ulaman + Agitation + Armaments of Evil, Transcendental Incitement trap warning, and interactive tablet roll evaluator.',
+    'PoE 2 (1.0.1) Nuke Zone Abyss manual: Doryani 8-mod Corrupted scaling, Ulaman + Agitation, Transcendental Incitement warning & roll evaluator.',
   '/farming/sanguar-hunting-grounds/':
-    'Path of Exile 2 (1.0.1) Sanguar Hunting Grounds field manual: Bloodbound Feeder, Sanguar\'s Touch, Bat Idol target farming, Anoint in Blood Strongbox setups, Essence of the Sanguar, Bloodbound Essence, and ROI calculator.',
+    'PoE 2 (1.0.1) Sanguar Hunting Grounds manual: Bloodbound Feeder, Bat Idol target farming, Strongbox setups, Sanguar Essences & ROI calculator.',
   '/farming/corrupted-nexus-cleansed/':
-    'Path of Exile 2 (1.0.1) Corrupted Nexus & Cleansed Atlas field manual: 4-mod Rare Waystone gate, Source of Corruption bosses, Doryani T6/T11/T14 unlocks, Fracturing Orb farming, and cluster EV calculator.',
+    'PoE 2 (1.0.1) Corrupted Nexus & Cleansed Atlas guide: 4-mod Rare gate, Source of Corruption bosses, Doryani T6/T11/T14 & Fracturing Orbs.',
   '/crafting/runeforged-crafting-runes/':
-    'Complete Path of Exile 2 (1.0.1) Runeforged Influence & Crafting Runes manual covering all 15 live-catalog runes, exact mod-pool weights & ilvl sweetspots, Aldur 3x/4x weapon math, and socket-bound lock warnings.',
+    'PoE 2 (1.0.1) Runeforged & Crafting Runes manual: all 15 live-catalog runes, exact weights, ilvl sweetspots, Aldur math & lock warnings.',
   '/builds/radiance-shaman/':
-    'Interactive Path of Exile 2 (1.0.1) Radiance Shaman build manual covering Wisdom of the Maji Bonded: runes, Radiant Grief Light Radius scaling, Spirit solver, and 0-FP waystone regex.',
+    'PoE 2 (1.0.1) Radiance Shaman build manual: Wisdom of the Maji Bonded runes, Radiant Grief Light Radius scaling, Spirit solver & 0-FP regex.',
   '/builds/doom-toads-bloodmage/':
-    'Interactive Path of Exile 2 (1.0.1) Doom Toads Blood Mage build manual: Doedre\'s Undoing, Imminent Doom, Spell Cascade overwrite loop, Archmage Spirit solver, and 0-FP waystone regex.',
+    'PoE 2 (1.0.1) Doom Toads Blood Mage guide: Doedre\'s Undoing, Imminent Doom, Spell Cascade overwrite loop, Spirit solver & 0-FP regex.',
   '/builds/poisonburst-pathfinder/':
-    'Interactive Path of Exile 2 (1.0.1) Poisonburst & Gas Arrow Pathfinder build manual featuring new Toxic Residue support, Herald of Plague 3-5 spread, Quiver +1 cap, and 0-FP waystone regex.',
+    'PoE 2 (1.0.1) Poisonburst & Gas Arrow Pathfinder guide: Toxic Residue support, Herald of Plague spread, Quiver +1 cap & 0-FP waystone regex.',
   '/farming/juiced-tablets/':
-    'Path of Exile 2 (1.0.1) Precursor Tablet farming playbook: drop scaling, Rare and Unique tablet flips, 4-tablet map juicing, and trade links.',
+    'PoE 2 (1.0.1) Precursor Tablet farming playbook: drop scaling, Rare and Unique tablet flips, 4-tablet map juicing, and trade links.',
   '/farming/splinter-farming/':
-    'Path of Exile 2 (1.0.1) Simulacrum Splinter farming guide with unlock prerequisites, Atlas boss scaling, Run-vs-Sell EV math, and Liquid Emotion tips.',
+    'PoE 2 (1.0.1) Simulacrum Splinter farming guide with unlock prerequisites, Atlas boss scaling, Run-vs-Sell EV math, and Liquid Emotion tips.',
 };
 
 const FILTER_FAQ_SCHEMA = {
@@ -176,7 +233,7 @@ const TOOL_LINKS = {
     desc: 'Explore Universal, Player & Live H2H evaluation suites.',
   },
   conquerorsBlog: {
-    href: '/blog/conquerors-of-wraeclast-1-0-1-guide.html',
+    href: '/blog/conquerors-of-wraeclast-1-0-1-guide',
     tag: '1.0.1 Guide',
     title: 'Conquerors 1.0.1 Deep Dive',
     desc: 'Immortals, factions, castle siege rules & patch mechanics.',
@@ -192,7 +249,7 @@ const MANUAL_LINKS = {
     desc: 'Siege rotations, frontline targets & faction reward loops.',
   },
   conquerorsBlog: {
-    href: '/blog/conquerors-of-wraeclast-1-0-1-guide.html',
+    href: '/blog/conquerors-of-wraeclast-1-0-1-guide',
     tag: '1.0.1 Guide',
     title: 'Conquerors of Wraeclast Guide',
     desc: 'Full breakdown of the 1.0.1 faction war & Atlas changes.',
@@ -658,7 +715,86 @@ function toUrlPath(relPosix) {
   if (relPosix.endsWith('/index.html')) {
     return `/${relPosix.slice(0, -'index.html'.length)}`;
   }
+  if (relPosix.endsWith('.html')) {
+    return `/${relPosix.slice(0, -'.html'.length)}`;
+  }
   return `/${relPosix}`;
+}
+
+function optimizeTitle(urlPath, rawTitle) {
+  if (EXPLICIT_TITLES[urlPath]) return EXPLICIT_TITLES[urlPath];
+  if (rawTitle.length <= 60) return rawTitle;
+
+  let t = rawTitle
+    .replace(/\s*\|\s*exile-mcp\s*$/i, '')
+    .replace(/\s*[—–]\s*exile-mcp\s*$/i, '')
+    .replace(/\bMod Pool, T1 ilvl & Weight Table\b/i, 'Mod Pool & T1 ilvl')
+    .replace(/\bWaystones \(T11–T16 High\)/i, 'Waystones (T11–T16)')
+    .replace(/\bAnoint Recipes \((\d+) Notables\)/i, 'Anoints ($1)')
+    .replace(/\bBind Spectres \((\d+[–+]\d* Spirit)\) — (\d+) Spectres\b/i, 'Spectres ($1) · $2')
+    .replace(/\s*—\s*PoE\s*2\s*1\.0(?:\s*\/\s*1\.0\.1)?(?:\s+Conquerors of Wraeclast)?(?:\s+Build)?\s+(?:Field Manual|Guide)\b/i, ' | PoE 2 1.0.1')
+    .replace(/\s*—\s*PoE\s*2\s*\(1\.0\s*\/\s*1\.0\.1\)/i, ' | PoE 2 1.0.1')
+    .replace(/\s*—\s*PoE2\s*1\.0\.1(?:\s+Conquerors of Wraeclast)?/i, ' | PoE 2 1.0.1')
+    .replace(/\s*—\s*PoE\s*2\s*1\.0\.1(?:\s+Conquerors of Wraeclast)?/i, ' | PoE 2 1.0.1')
+    .replace(/\bField Manual\b/gi, 'Guide')
+    .replace(/\s+\(PoE2\s*1\.0(?:\s*\/\s*1\.0\.1)?\s+Guide\)\s*$/i, ' | PoE 2')
+    .replace(/^PoE\s*2\s+1\.0\.1\s+/i, 'PoE 2 ')
+    .replace(/\s*\|\s*/g, ' | ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (t.length <= 60) {
+    if (t.length < 34 && /Mod Pool & T1 ilvl$/i.test(t)) {
+      return t.replace(/Mod Pool & T1 ilvl$/i, 'Mod Pool, T1 ilvl & Weights');
+    }
+    return t;
+  }
+
+  // Strip parenthetical subtitle details before cutting hard
+  const shorter = t
+    .replace(/\s*\((?:Master at Arms|Monk|Shadow|Sorceress|Doedre's Undoing|Toxic Residue|Wisdom of the Maji|Doryani 8-Mod & Ulaman|100% More Effectiveness|All 15 PoE 2 1\.0\.1 Runes|1\.0 Crit Rework \+ Essence of Horror)\)/gi, '')
+    .replace(/\s*—\s*[^|]+(?=\s*\|\s*PoE 2)/i, '')
+    .replace(/\s+Conquerors of Wraeclast:?/gi, '')
+    .replace(/\s+Guide\s*\|\s*PoE 2 1\.0\.1$/i, ' | PoE 2 1.0.1')
+    .replace(/\s+1\.0\.1$/i, '')
+    .replace(/\s*\|\s*/g, ' | ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (shorter.length <= 60) {
+    if (shorter.length < 32 && urlPath.startsWith('/builds/')) {
+      return shorter.replace(/\s*\|\s*PoE 2$/i, ' Build Guide | PoE 2 1.0.1');
+    }
+    if (shorter.length < 32 && urlPath.startsWith('/farming/')) {
+      return shorter.replace(/\s*\|\s*PoE 2$/i, ' Guide | PoE 2 1.0.1');
+    }
+    return shorter;
+  }
+
+  // Hard word-boundary trim keeping room for brand/game suffix if absent
+  const suffix = /\bPoE\s*2\b/i.test(shorter) ? '' : ' | PoE 2';
+  const maxBase = 60 - suffix.length;
+  const slice = shorter.slice(0, maxBase);
+  const lastSpace = slice.lastIndexOf(' ');
+  const cut = (lastSpace > 25 ? slice.slice(0, lastSpace) : slice).replace(/[.,;:\-–—|(&+]+$/, '').trim();
+  const finalTitle = `${cut}${suffix}`.replace(/\s*\|\s*/g, ' | ').replace(/\s+/g, ' ').trim();
+  return finalTitle;
+}
+
+function replaceMetaContent(head, attr, value, newContent) {
+  const escaped = escapeAttr(newContent);
+  const re = new RegExp(
+    `(<meta\\b[^>]*\\b${attr}\\s*=\\s*["']${value}["'][^>]*\\bcontent\\s*=\\s*)(?:"[^"]*"|'[^']*')`,
+    'i'
+  );
+  if (re.test(head)) return head.replace(re, `$1"${escaped}"`);
+  // Handle reversed attribute order: content="..." name="..."
+  const reRev = new RegExp(
+    `(<meta\\b[^>]*\\bcontent\\s*=\\s*)(?:"[^"]*"|'[^']*')([^>]*\\b${attr}\\s*=\\s*["']${value}["'][^>]*>)`,
+    'i'
+  );
+  if (reRev.test(head)) return head.replace(reRev, `$1"${escaped}"$2`);
+  return head;
 }
 
 function extractMetaContent(head, attr, value) {
@@ -909,6 +1045,9 @@ const stats = {
   twitterUpgraded: 0,
   jsonLdAdded: 0,
   jsonLdUpgraded: 0,
+  titlesOptimized: 0,
+  descriptionsOptimized: 0,
+  blogLinksNormalized: 0,
   crosslinksInjected: 0,
 };
 
@@ -952,10 +1091,25 @@ for (const file of files) {
     changed = true;
   }
 
-  const title = extractTitle(head);
+  let title = extractTitle(head);
   const h1 = extractH1(body);
   const firstP = extractFirstParagraph(body);
   let description = extractMetaContent(head, 'name', 'description');
+
+  // Optimize overly long or CTR-weak titles (keeping og:title & twitter:title aligned)
+  const optimizedTitle = optimizeTitle(urlPath, title);
+  if (optimizedTitle && optimizedTitle !== title) {
+    head = head.replace(/<title[^>]*>[\s\S]*?<\/title>/i, `<title>${escapeAttr(optimizedTitle)}</title>`);
+    if (hasMeta(head, 'property', 'og:title')) {
+      head = replaceMetaContent(head, 'property', 'og:title', optimizedTitle);
+    }
+    if (hasMeta(head, 'name', 'twitter:title')) {
+      head = replaceMetaContent(head, 'name', 'twitter:title', optimizedTitle);
+    }
+    title = optimizedTitle;
+    stats.titlesOptimized++;
+    changed = true;
+  }
 
   const additions = [];
 
@@ -963,11 +1117,42 @@ for (const file of files) {
     description = buildFallbackDescription(urlPath, title, h1, firstP);
     additions.push(`  <meta name="description" content="${escapeAttr(description)}" />`);
     stats.descriptionsAdded++;
+  } else {
+    const targetDesc = EXPLICIT_DESCRIPTIONS[urlPath]
+      ? EXPLICIT_DESCRIPTIONS[urlPath]
+      : description.length > 160
+        ? truncateText(description, 158)
+        : description;
+    if (targetDesc !== description) {
+      head = replaceMetaContent(head, 'name', 'description', targetDesc);
+      if (hasMeta(head, 'property', 'og:description')) {
+        head = replaceMetaContent(head, 'property', 'og:description', targetDesc);
+      }
+      if (hasMeta(head, 'name', 'twitter:description')) {
+        head = replaceMetaContent(head, 'name', 'twitter:description', targetDesc);
+      }
+      description = targetDesc;
+      stats.descriptionsOptimized++;
+      changed = true;
+    }
   }
 
   if (!/<link\b[^>]*\brel\s*=\s*["']canonical["'][^>]*>/i.test(head)) {
     additions.push(`  <link rel="canonical" href="${escapeAttr(canonicalUrl)}" />`);
     stats.canonicalsAdded++;
+  }
+
+  if (!/<link\b[^>]*\bhref\s*=\s*["'][^"']*favicon\.ico["'][^>]*>/i.test(head)) {
+    additions.push(`  <link rel="icon" href="/favicon.ico" sizes="48x48" />`);
+    additions.push(`  <link rel="icon" href="/favicon-48x48.png" type="image/png" sizes="48x48" />`);
+    additions.push(`  <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />`);
+    additions.push(`  <link rel="icon" href="/favicon-16x16.png" type="image/png" sizes="16x16" />`);
+  }
+  if (!/<link\b[^>]*\brel\s*=\s*["']apple-touch-icon["'][^>]*>/i.test(head)) {
+    additions.push(`  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />`);
+  }
+  if (!/<link\b[^>]*\brel\s*=\s*["']manifest["'][^>]*>/i.test(head)) {
+    additions.push(`  <link rel="manifest" href="/site.webmanifest" />`);
   }
 
   const isArticle =
@@ -1053,7 +1238,7 @@ for (const file of files) {
     if (
       segments.length >= 2 &&
       !isSectionIndex(segments) &&
-      !/"@type"\s*:\s*"TechArticle"/i.test(fullDocNow)
+      !/"@type"\s*:\s*"(?:TechArticle|Article|BlogPosting)"/i.test(fullDocNow)
     ) {
       const shortName = (h1 || title.replace(/\s*[—|–-]\s*exile-mcp\s*$/i, '')).trim();
       const techArticle = {
@@ -1090,6 +1275,17 @@ for (const file of files) {
     if (addedSchema) stats.jsonLdAdded++;
   }
 
+  // Normalize legacy /blog/<slug>.html internal links to extensionless 200 OK URLs
+  const normBody = body.replace(
+    /(\bhref\s*=\s*["'])(?:https:\/\/exilemcp\.com)?(\/blog\/[a-z0-9_-]+)\.html([#?][^"']*)?(["'])/gi,
+    (_, pre, base, suffix = '', post) => {
+      stats.blogLinksNormalized++;
+      changed = true;
+      return `${pre}${base}${suffix}${post}`;
+    }
+  );
+  body = normBody;
+
   // Inject bidirectional contextual cross-links in body (idempotent)
   const cross = injectCrosslinks(body, urlPath);
   if (cross.injected) {
@@ -1107,6 +1303,7 @@ for (const file of files) {
 
 console.log(
   `[enhance-static-seo] scanned=${stats.scanned} skipped=${stats.skipped} modified=${stats.modified} ` +
+    `titleOpt=${stats.titlesOptimized} descOpt=${stats.descriptionsOptimized} blogLinks=${stats.blogLinksNormalized} ` +
     `canonical+=${stats.canonicalsAdded} description+=${stats.descriptionsAdded} ` +
     `og+=${stats.ogBlocksAdded} twitter+=${stats.twitterBlocksAdded} twitterUp=${stats.twitterUpgraded} ` +
     `jsonLd+=${stats.jsonLdAdded} jsonLdUp=${stats.jsonLdUpgraded} crosslinks+=${stats.crosslinksInjected}`

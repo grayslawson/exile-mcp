@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --void-ink: #08080e;
@@ -876,6 +877,27 @@
         <span class="prov prov-data">Game data + Creator</span>
       </div>
 
+      <div class="exile-atlas-tabs">
+        <div class="exile-atlas-tree"
+             data-tree="core"
+             data-title="Core Atlas (75 pts)"
+             data-nodes='["The Journey Ahead","Nemesis Rising"]'
+             data-optional='["History of the Precursors","Eons of Domination"]'
+             data-choices='{"The Journey Ahead":"The Journey Ahead: Effectiveness","Nemesis Rising":"Nemesis Rising: Additional Rare Monster","History of the Precursors":"History of the Precursors: Citadels"}'></div>
+        <div class="exile-atlas-tree"
+             data-tree="delirium"
+             data-title="Delirium Atlas (Splinter Focus)"
+             data-nodes='["Is this about me... or you?","The mirrors... the mirrors!","These demons are all your own...","You can&#39;t just wake up from this one.","I see your true nature now!","You thought you were free?"]'
+             data-optional='["Recurring Nightmares","You can&#39;t scare me anymore!"]'
+             data-choices='{"Recurring Nightmares":"Recurring Nightmares: Always the Same."}'></div>
+      </div>
+
+      <div class="callout teal" style="margin-bottom:1.25rem;">
+        <strong>6-Mod vs. 8-Mod Corrupted Waystone Spec:</strong>
+        Start with <strong>6-mod Rare T11–T15</strong> Waystones rolled for Pack Size &amp; zero bricking hazards — fast deathless clears beat slow rippy maps for splinters/hr.
+        Upgrade to <strong>8-mod Corrupted T15/T16</strong> Waystones (Vaal Orb on clean 6-mod bases) only when your build clears 200% fog + extra demon packs smoothly.
+      </div>
+
       <div class="table-wrap">
         <table>
           <thead>
@@ -1288,7 +1310,7 @@
     const REGEXES = [
       { label: 'Level 75+ Splinter Gate (T11–T16 Safe)', meta: '45 chars · 0 FP', rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[1-6]\\)"' },
       { label: 'T15–T16 Safe Waystones (8 core hazards excluded)', meta: '46 chars · 0 FP', rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[56]\\)"' },
-      { label: 'Pack Size 20%+ & Monster Rarity 40%+', meta: '55 chars · 0 FP', rx: '"k s.*([2-9]\\d|\\d\\d\\d)%" "r rar.*([4-9]\\d|\\d\\d\\d)%"' },
+      { label: 'Pack Size 20%+ & Monster Rarity 40%+', meta: '49 chars · 0 FP', rx: '"k s.*([2-9]\\d|\\d{3})%" "r rar.*([4-9]\\d|\\d{3})%"' },
       { label: 'Effectiveness 25%+ Juice Filter', meta: '31 chars · 0 FP', rx: '"ess: \\+([2][5-9]|[3-9]\\d|\\d\\d\\d)%"' },
       { label: 'Stash: Delirium Tablets Only', meta: '6 chars · 0 FP', rx: '"elir"' },
       { label: 'Stash: Simulacrum & Splinters', meta: '6 chars · 0 FP', rx: '"imula"' }
@@ -1409,6 +1431,6 @@
     renderTrade();
     renderChecklist();
   </script>
-
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

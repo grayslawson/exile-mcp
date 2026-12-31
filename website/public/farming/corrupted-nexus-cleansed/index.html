@@ -31,6 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --abyss-ink: #0a1016;
@@ -674,6 +675,13 @@
         <h2>Doryani vs. Jado vs. Hilda for Cleansed Farming</h2>
       </div>
 
+      <div class="exile-atlas-tree"
+           data-tree="core"
+           data-title="Core Atlas (75 pts — Corruption &amp; Cleansed)"
+           data-nodes='["Cataclysm&#39;s Wake","The Journey Ahead","Nemesis Rising","Edict&#39;s Aftermath"]'
+           data-optional='["Heart of Corruption","Healing the Land"]'
+           data-choices='{"The Journey Ahead":"The Journey Ahead: Effectiveness","Nemesis Rising":"Nemesis Rising: Additional Rare Monster","Heart of Corruption":"Heart of Corruption: Essences"}'></div>
+
       <div class="grid-3">
         <div class="panel">
           <h3>Doryani (<em>Doryani's Science</em>) <span class="badge badge-amethyst">PRIMARY</span></h3>
@@ -696,6 +704,25 @@
           <ul>
             <li>Strong early-progression swap if you are still climbing from T6/T11 Nexuses to T15 sustain.</li>
             <li>Powerful Map Bosses frequently drop Waystones a tier higher, keeping Nexus 4-mod rare pools stocked.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:1rem;">
+        <div class="panel">
+          <h3>Tablet Affix Priority (Cleansed Maps)</h3>
+          <ul>
+            <li><strong>Primary Prefixes:</strong> <code>Monster Effectiveness</code> &rarr; <code>Number of Rare Monsters</code> &rarr; <code>Monster Rarity</code> / <code>Pack Size</code>.</li>
+            <li><strong>Best Floor Suffixes:</strong> <code>Ritual</code> (omen/tribute pairing), <code>Essence</code> (pair with Vaal Orbs + Doryani’s <code>Archaic Corruption</code>), or <code>Expedition</code> extra Remnant suffixes.</li>
+            <li><strong>Unlock Map Rule:</strong> Save expensive tablets for the <strong>Cleansed cluster</strong> — run the Corrupted Nexus unlock map on a plain, safe 4-mod rare Waystone.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Liquidation Summary</h3>
+          <ul>
+            <li><strong>Fracturing Orbs:</strong> Bulk-sell peaks on Currency Exchange in <code>div</code> terms — don’t gamble orbs on <span class="mono">&lt;4</span> fracturable mods or un-cleared Desecrated items.</li>
+            <li><strong>Corrupted &amp; Sanguar Essences:</strong> Isolate <code>Horror</code>, <code>Hysteria</code>, <code>Delirium</code>, <code>Insanity</code>, <code>Essence of the Breach</code>, <code>Essence of the Sanguar</code>, and <code>Bloodbound Essence</code> with the dump regexes below.</li>
+            <li><strong>ilvl 81/82 Bases:</strong> Price-check top weapon/amulet/ring bases from <code>+1 Monster Level</code> Cleansed drops before vendoring.</li>
           </ul>
         </div>
       </div>
@@ -734,11 +761,20 @@
           </div>
 
           <div style="margin-top:0.9rem;">
-            <strong style="font-size:0.86rem;">Dump Tab: Fracturing Orbs + Corrupted &amp; Sanguar Essences</strong>
-            <div style="font-size:0.78rem;color:var(--dim);">Pulls Fracturing Orbs, all 4 Corrupted Essences, Essence of the Breach, and both 1.0.1 Sanguar Essences.</div>
+            <strong style="font-size:0.86rem;">Dump Tab: Fracturing Orbs &amp; Sanguar Essences (35/50 chars)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Pulls Fracturing Orbs, Essence of the Sanguar, and Bloodbound Essence.</div>
             <div class="regex-box">
-              <code class="regex-str" id="rx-loot">"fracturing orb|essence of (horror|hysteria|delirium|insanity|the breach|the sanguar)|bloodbound essence"</code>
+              <code class="regex-str" id="rx-loot">"fracturing orb|sanguar|bloodbound"</code>
               <button class="copy-btn" onclick="copyText('rx-loot', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.9rem;">
+            <strong style="font-size:0.86rem;">Dump Tab: Corrupted &amp; Breach Essences (46/50 chars)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Pulls Horror, Hysteria, Delirium, Insanity, and Essence of the Breach.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-loot-ess">"horror|hysteria|delirium|insanity|the breach"</code>
+              <button class="copy-btn" onclick="copyText('rx-loot-ess', this)">Copy</button>
             </div>
           </div>
         </div>
@@ -918,5 +954,6 @@
     updateCluster();
     renderChecklist();
   </script>
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

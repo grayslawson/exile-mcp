@@ -31,6 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --abyss-ink: #0a1016;
@@ -477,6 +478,7 @@
       <nav class="nav-links" aria-label="Guide sections">
         <a href="#reality">1.0 Reality</a>
         <a href="#masters">Masters</a>
+        <a href="#atlas">Atlas Tree</a>
         <a href="#balance">Tablets &amp; Balance</a>
         <a href="#cities">Cities &amp; Mirrors</a>
         <a href="#remnants">Remnant Order</a>
@@ -616,6 +618,59 @@
           <ul>
             <li>Only offers ~20% increased tablet effect on average (and can low-roll down to <strong>1%</strong>) plus +1 map mod.</li>
             <li>Far weaker than Hilda or Doryani specifically for City Expedition.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2B. Interactive Atlas Trees & Tablet Buy Summary -->
+    <section class="sec" id="atlas">
+      <div class="sec-head">
+        <div class="sec-kicker">Interactive Passive Trees · Patch 1.0.1.2.3</div>
+        <h2>Core Atlas (75 pts) &amp; Expedition Atlas Tree</h2>
+        <p class="sec-sub">
+          Pair <strong>Nemesis Rising</strong> (+75% extra Rare chance) and <strong>Forest / Grass Mastery</strong> with your City layouts, then maximize <strong>Gaining Traction</strong> + <strong>Calculated Investment: Quantity</strong> inside Expedition.
+        </p>
+      </div>
+
+      <div class="exile-atlas-tabs">
+        <div class="exile-atlas-tree"
+             data-tree="core"
+             data-title="Core Atlas (75 pts)"
+             data-nodes='["Nemesis Rising","The Journey Ahead","Forest Mastery","Grass Mastery"]'
+             data-optional='["Swamp Mastery","History of the Vaal","History of the Ezomytes"]'
+             data-choices='{"Nemesis Rising":"Nemesis Rising: Additional Rare Monster","The Journey Ahead":"The Journey Ahead: Effectiveness","Forest Mastery":"Forest Mastery: Rare Monsters","Grass Mastery":"Grass Mastery: Effectiveness","Swamp Mastery":"Swamp Mastery: Chaos"}'></div>
+        <div class="exile-atlas-tree"
+             data-tree="expedition"
+             data-title="Expedition Atlas"
+             data-nodes='["Gaining Traction","Feeling Lucky?","Calculated Investment","Steady Development"]'
+             data-optional='["Double or Nothing","Expanding Territory","Buried Ambition"]'
+             data-choices='{"Calculated Investment":"Calculated Investment: Quantity","Steady Development":"Steady Development: Remnants"}'></div>
+      </div>
+
+      <div class="grid-2" style="margin-top:1.1rem;">
+        <div class="panel">
+          <h3>Quick Tablet Affix Buy Table</h3>
+          <div class="table-wrap" style="border:none;">
+            <table style="min-width:0;">
+              <thead>
+                <tr><th>Slot</th><th>Buy Target</th><th>Tier</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>3× Exp Suffix</td><td><code>+30–40% Surpassing Verisium Remnant</code></td><td><span class="tier tier-s">CORE</span></td></tr>
+                <tr><td>Exp Suffix #2</td><td><code>+25–35% additional Runic Modifier</code> / <code>Sentry</code></td><td><span class="tier tier-a">HIGH</span></td></tr>
+                <tr><td>Prefixes</td><td><code>Effectiveness</code> &rarr; <code>Rare Monsters</code> &rarr; <code>Monster Rarity</code> &rarr; <code>Pack Size</code></td><td><span class="tier tier-s">ORDER</span></td></tr>
+                <tr><td>Hilda 4th Slot</td><td><code>Irradiated Tablet</code> (+1 Area Lv + <code>+1 Map Mod</code>)</td><td><span class="tier tier-a">3+1</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Map-Prep &rarr; In-Map &rarr; Sell Checklist</h3>
+          <ul>
+            <li><strong>Map-Prep:</strong> Queue Vaal (Forest) / Ezomyte (Grass) Cities under a Grand Mirror, slot 3+1 Hilda (or 4× Doryani), balance Waystone/Tablet stats, and carry Farrow’s <code>Liquid Verisium</code>.</li>
+            <li><strong>In-Map:</strong> Scout both Expeditions + individual remnants. Run the weaker Expedition first (unless the better one has early <code>Opulent</code>); save 5+ / 9-mod individual remnants for peak <code>Gaining Traction</code> rarity.</li>
+            <li><strong>Sell:</strong> Bulk-list <code>Logbooks</code>, <code>Fluxes</code> (especially <code>Perfect Flux</code>), raw orbs, and high-ilvl crafting bases on Currency Exchange / Trade2 in div stacks.</li>
           </ul>
         </div>
       </div>
@@ -947,19 +1002,28 @@
           </div>
 
           <div style="margin-top:0.9rem;">
-            <strong style="font-size:0.86rem;">Expedition Tablet: City Chase Mods (0 FP)</strong>
-            <div style="font-size:0.78rem;color:var(--dim);">Matches Surpassing Verisium Remnant, Runic Modifier, Duplicate Runic, Verisium Sentry, or Vaal Relic.</div>
+            <strong style="font-size:0.86rem;">Expedition Tablet: Core Chase Suffixes (49/50 chars · 0 FP)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches Duplicate Runic, Surpassing Verisium Remnant, or additional Runic Modifier.</div>
             <div class="regex-box">
-              <code class="regex-str" id="rx-exp">"duplicate runic|additional verisium remnant|additional runic modifier|verisium sentr|vaal relic"</code>
+              <code class="regex-str" id="rx-exp">"duplicate runic|verisium remnant|runic modifier"</code>
               <button class="copy-btn" onclick="copyText('rx-exp', this)">Copy</button>
             </div>
           </div>
 
           <div style="margin-top:0.9rem;">
-            <strong style="font-size:0.86rem;">Expedition Tablet: Double Remnant Combo (AND · 0 FP)</strong>
+            <strong style="font-size:0.86rem;">Expedition Tablet: Sentry &amp; Vaal Relic (27/50 chars · 0 FP)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches Verisium Sentry or budget-saver Vaal Relic suffixes.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-exp-bonus">"verisium sentr|vaal relic"</code>
+              <button class="copy-btn" onclick="copyText('rx-exp-bonus', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.9rem;">
+            <strong style="font-size:0.86rem;">Expedition Tablet: Double Remnant Combo (35/50 chars · AND)</strong>
             <div style="font-size:0.78rem;color:var(--dim);">Matches 1.50× synergy: Additional Verisium Remnant + Additional Runic Modifier.</div>
             <div class="regex-box">
-              <code class="regex-str" id="rx-combo">"additional verisium remnant" "additional runic modifier"</code>
+              <code class="regex-str" id="rx-combo">"verisium remnant" "runic modifier"</code>
               <button class="copy-btn" onclick="copyText('rx-combo', this)">Copy</button>
             </div>
           </div>
@@ -1160,5 +1224,6 @@
     updateBalance();
     renderChecklist();
   </script>
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --void-ink: #08080e;
@@ -1089,6 +1090,21 @@
         <span class="prov prov-data">[1.0 game data]</span>
       </div>
 
+      <div class="exile-atlas-tabs">
+        <div class="exile-atlas-tree"
+             data-tree="core"
+             data-title="Core Atlas (75 pts)"
+             data-nodes='["The Journey Ahead","Nemesis Rising"]'
+             data-optional='["The Chosen Path","Desert Mastery","Forest Mastery"]'
+             data-choices='{"The Journey Ahead":"The Journey Ahead: Effectiveness","Nemesis Rising":"Nemesis Rising: Additional Rare Monster","The Chosen Path":"The Chosen Path: Rogue Exiles"}'></div>
+        <div class="exile-atlas-tree"
+             data-tree="abyss"
+             data-title="Abyss Atlas"
+             data-nodes='["Balance of Power","Lord of the Pit","Vile Treasures","Unholy Influence","From Below","Dark Depths"]'
+             data-optional='["Sprawling Rupture","Dark Bloodlines"]'
+             data-choices='{"Balance of Power":"Balance of Power: Ulaman","Lord of the Pit":"Lord of the Pit: Agitation","Vile Treasures":"Vile Treasures: Omens"}'></div>
+      </div>
+
       <div class="mode-bar" aria-label="Atlas node filters">
         <button class="chip-btn active" data-atlas-filter="all" onclick="filterAtlas('all', this)">All Nodes</button>
         <button class="chip-btn" data-atlas-filter="boss" onclick="filterAtlas('boss', this)">Abyss Boss Points</button>
@@ -1165,7 +1181,7 @@
 
       <div class="panel">
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:0.85rem;">
-          <h3 style="margin:0;">Build-Specific Hazard Exclusion Regex (<code>!(...)</code>)</h3>
+          <h3 style="margin:0;">Build-Specific Hazard Exclusion Regex (<code>"!..."</code>)</h3>
           <span class="char-meter" id="rx-char-meter">0 / 50 chars</span>
         </div>
 
@@ -1181,7 +1197,7 @@
         </div>
 
         <div class="regex-output">
-          <div class="regex-str" id="rx-output">!(f l|% ma|tes|kn|a ch)</div>
+          <div class="regex-str" id="rx-output">"!f l|% ma|tes|kn|a ch"</div>
           <div style="display:flex;gap:0.5rem;align-items:center;">
             <span class="prov prov-live" id="rx-fp-badge">0 Header Collisions</span>
             <button class="btn btn-primary btn-sm" onclick="copyText(document.getElementById('rx-output').textContent, 'Waystone hazard regex copied!')">Copy Regex</button>
@@ -1529,7 +1545,7 @@
     const ATLAS_NODES = [
       { group: "boss", cls: "", title: "Balance of Power", meta: "Abyss Keystone · Mandatory", body: "Defines your primary Abyssal faction alignment and Lichborn rare modifier pool.", choice: "Pick: Ulaman (default per Ronarray & Bedzy) — OR Amanamu if strictly targeting Amanamu's Void rares for Omen of Abyssal Echoes (must kill outside black fog)." },
       { group: "boss", cls: "", title: "Lord of the Pit", meta: "Abyss Keystone · Mandatory", body: "Scales monster difficulty and loot reward per closed Abyssal pit in the map.", choice: "Pick: Agitation — Abyssal monsters gain 10% increased Effectiveness per closed pit (up to 100%). Weaker build? Take scattered pits option instead." },
-      { group: "boss", cls: "tier-gold", title: "Vile Treasures / Wild Treasures", meta: "Abyss Keystone · Mandatory", body: "Biases Abyssal reward drops directly toward high-value crafting Omens over lower-value fillers.", choice: "Pick: Omens — primary multiplier for Omen of Light and Omen of Abyssal Echoes." },
+      { group: "boss", cls: "tier-gold", title: "Vile Treasures", meta: "Abyss Keystone · Mandatory", body: "Biases Abyssal reward drops directly toward high-value crafting Omens over lower-value fillers.", choice: "Pick: Omens — primary multiplier for Omen of Light and Omen of Abyssal Echoes." },
       { group: "boss", cls: "", title: "Unholy Influence", meta: "Abyss Notable · Mandatory", body: "Grants 100% increased chance for Abyssal monsters to carry Abyssal and Lichborn modifiers.", choice: "Direct feed into high-tier Omen drops. Never skip." },
       { group: "boss", cls: "", title: "From Below & Dark Depths", meta: "Abyss Notables · Mandatory", body: "Adds extra Abyssal pits and denser branching fissures per map encounter.", choice: "More pits = faster Agitation scaling (toward 100% effectiveness) and more rare packs." },
       { group: "boss", cls: "", title: "Sprawling Rupture & Dark Bloodlines", meta: "Abyss Notables · Mandatory", body: "Spawns 25% increased monsters from cracks and boosts magic/rare pack upgrades.", choice: "Pairs directly with Monster Effectiveness and Rare Monster tablets." },
@@ -1676,7 +1692,7 @@
       }).join("");
 
       const tokens = WAYSTONE_MODS.filter(m => selectedRx.has(m.id)).map(m => m.token);
-      const out = tokens.length ? `!(${tokens.join("|")})` : "";
+      const out = tokens.length ? `"!${tokens.join("|")}"` : "";
       document.getElementById("rx-output").textContent = out || "(select at least 1 mod)";
 
       const meter = document.getElementById("rx-char-meter");
@@ -1715,22 +1731,30 @@
     renderRxMods();
 
     const STATIC_RX = [
-      { title: "Positive: Monster Effectiveness 20%+", desc: "Highlights T15 waystones with +20% or higher Monster Effectiveness (targets the augmented property line).", rx: "ess:.*([2-9]\\d|\\d{3})%" },
-      { title: "Positive: Monster Rarity 20%+", desc: "Highlights T15 waystones with +20% or higher Monster Rarity for max rare drop scaling.", rx: "r r.*([2-9]\\d|\\d{3})%" },
-      { title: "Stash: Abyss Omens & Bones Quick-Find", desc: "Pulls high-value Abyss omens, bones, and Kulemak's Invitation from a dump tab.", rx: "omen of (light|abyssal)|kulemak|ancient (jaw|collar|rib)" },
-      { title: "Stash: Abyss Tablet Depth Filter", desc: "Isolates Abyssal Precursor Tablets that rolled chance to lead to Abyssal Depths.", rx: "abyssal depths" }
+      { title: "Positive: Monster Effectiveness 20%+", desc: "Highlights T15 waystones with +20% or higher Monster Effectiveness (matches augmented tooltip line).", rx: '"r ef.*([2-9]\\d|\\d{3})%"' },
+      { title: "Positive: Monster Rarity 20%+", desc: "Highlights T15 waystones with +20% or higher Monster Rarity for max rare drop scaling.", rx: '"r rar.*([2-9]\\d|\\d{3})%"' },
+      { title: "Stash: Abyss Omens & Kulemak", desc: "Pulls Omen of Light, Omen of Abyssal Echoes, and Kulemak's Invitation from a dump tab.", rx: '"of (light|abyssal)|kulemak"' },
+      { title: "Stash: Ancient Abyss Bones", desc: "Isolates Ancient Jawbone, Collarbone, and Rib drops from Abyssal Troves & Depths.", rx: '"ancient (jaw|collar|rib)"' },
+      { title: "Stash: Abyss Tablet Depth Filter", desc: "Isolates Abyssal Precursor Tablets that rolled chance to lead to Abyssal Depths.", rx: '"abyssal depths"' }
     ];
 
-    document.getElementById("static-rx-cards").innerHTML = STATIC_RX.map(c => `
+    function copyStaticRx(idx) {
+      if (STATIC_RX[idx]) copyText(STATIC_RX[idx].rx, 'Copied regex!');
+    }
+
+    document.getElementById("static-rx-cards").innerHTML = STATIC_RX.map((c, idx) => `
       <div class="panel" style="padding:1rem;">
         <h4 style="margin:0 0 0.25rem;color:var(--gold-bright);font-size:0.93rem;">${c.title}</h4>
         <p style="margin:0 0 0.7rem;font-size:0.8rem;color:var(--ash);">${c.desc}</p>
         <div class="regex-output" style="padding:0.6rem 0.75rem;">
-          <span class="regex-str" style="font-size:0.8rem;">${c.rx}</span>
-          <button class="btn btn-ghost btn-sm" onclick="copyText('${c.rx.replace(/\\/g, "\\\\")}', 'Copied regex!')">Copy</button>
+          <span class="regex-str" style="font-size:0.8rem;"></span>
+          <button class="btn btn-ghost btn-sm" onclick="copyStaticRx(${idx})">Copy</button>
         </div>
       </div>
     `).join("");
+    document.querySelectorAll("#static-rx-cards .regex-str").forEach((el, idx) => {
+      el.textContent = STATIC_RX[idx].rx;
+    });
 
     // ==============================
     // 7. Trade2 Quick-Buy Cards
@@ -1862,5 +1886,6 @@
     updateCalc();
     renderChecklist();
   </script>
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

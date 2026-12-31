@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --void-ink: #08080e;
@@ -258,7 +259,8 @@
         <a href="#key-matrix">Cryptic Key EV</a>
         <a href="#calculator">Calculator</a>
         <a href="#essences">Corrupted Essences</a>
-        <a href="#regex">Tablet Regex</a>
+        <a href="#regex">Tablet &amp; WS Regex</a>
+        <a href="#atlas">Atlas Tree</a>
         <a href="#trade">Trade2</a>
         <a href="#execution">Loop</a>
         <a href="#checklist">Checklist</a>
@@ -502,11 +504,51 @@
       <div class="sec-head">
         <div>
           <div class="sec-eyebrow">04 · Fast Rolling &amp; Sorting</div>
-          <h2>Tablet Suffix Rolling Regex</h2>
-          <p class="sec-desc">Paste directly into your stash search when rolling Precursor Tablets for <strong>Buried Strongboxes</strong> and <strong>Azmeri Spirits</strong> suffixes, or pulling jackpot drops from a dump tab.</p>
+          <h2>Tablet, Waystone &amp; Dump-Tab Regex</h2>
+          <p class="sec-desc">Every copyable regex below is quoted and <strong>≤50 characters</strong> for PoE 2's in-game stash search cap. Roll Precursor Tablets for <strong>Buried Strongboxes</strong> and <strong>Azmeri Spirits</strong> suffixes, filter safe T15–T16 Waystones, and pull keys/essences fast.</p>
+        </div>
+        <span class="prov prov-jade">All ≤50 Chars · Quoted</span>
+      </div>
+      <div class="grid-2" style="margin-bottom:1.1rem;">
+        <div class="panel panel-gold">
+          <h3>Waystone Setup (6-Mod / 8-Mod)</h3>
+          <ul>
+            <li><strong>6-Mod Safe Rare (Baseline):</strong> Roll T15 Waystones to 6 explicit mods prioritizing <strong>Monster Rarity</strong>, <strong>Pack Size</strong>, and <strong>Rare Monsters</strong>. Run these when protecting Vault Key / Spirit momentum.</li>
+            <li><strong>8-Mod Corrupted (Peak EV):</strong> Hit 6-mod maps with a <code>Vaal Orb</code> only after excluding lethal suffixes (<code>f l</code> less recovery, <code>% ma</code> minus max res, <code>tes</code> ele pen). Extra mods multiply <code>Adversary's Hoard</code> and <code>Intensity</code> drop ceilings.</li>
+          </ul>
+        </div>
+        <div class="panel panel-jade">
+          <h3>Precursor Tablet Priority</h3>
+          <ul>
+            <li><strong>Suffixes (Mandatory):</strong> Prioritize <strong>Buried Strongboxes</strong> and <strong>Azmeri Spirits</strong> on 3+ use tablets — these are the engine behind spirit-possessed vaults.</li>
+            <li><strong>Prefixes (Scalers):</strong> Stack <strong>Increased Quantity of Items</strong>, <strong>Increased Rarity of Items</strong>, and <strong>Additional Rare Monsters</strong> to boost both box loot and Spirit empowerment before possession.</li>
+          </ul>
         </div>
       </div>
       <div class="grid-2" id="static-rx-cards"></div>
+    </div>
+  </section>
+
+  <!-- 4b. Interactive Core Atlas Passive Tree -->
+  <section id="atlas">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">04B · Interactive Atlas Planner (Patch 1.0.1.2.3)</div>
+          <h2>Core Atlas Passive Tree — Strongboxes &amp; Azmeri Spirits</h2>
+          <p class="sec-desc">Hover or click any node to inspect exact stats and Keystone selector choices. Highlights <strong>On the Wind</strong> (<code>Stability</code>), <strong>Symbiotic Strongboxes</strong> (Azmeri Spirits seek out Strongboxes), <strong>Bardiyan Craftsmanship</strong>, <strong>Adversary's Hoard</strong>, and Core Tablet scaling.</p>
+        </div>
+        <span class="prov prov-gold">Core Atlas · 75 pts</span>
+      </div>
+      <div class="exile-atlas-tree"
+           data-tree="core"
+           data-title="Core Atlas (75 pts) — Buried Strongboxes &amp; Azmeri Spirits"
+           data-nodes='["Treasured Caches","Bardiyan Craftsmanship","Craftsman&#39;s Creed","Delwyn&#39;s Tracking","Light of the Draíocht","Unseen Rivers","Eons of Contamination","Eons of Escalation","Mutating Monsters","Adaptive Biology","The Journey Ahead","Nemesis Rising","Evolving Throngs","Symbiotic Strongboxes","Viridi&#39;s Sacrifice","On the Wind","Sacred Sap","Overlord&#39;s Influence","The Chosen Path","Environment of the Exceptional","Spirit-Touched Spoils","Adversary&#39;s Hoard","Matriarch&#39;s Power","Patriarch&#39;s Power","Divine Power","Mountain Adept","Mountain Mastery","Grass Adept","Grass Mastery","Desert Adept","Civil Turmoil","Healing the Land","Heart of Corruption"]'
+           data-choices='{"Craftsman&#39;s Creed":"Strength of Arm","Unseen Rivers":"Primal","On the Wind":"Stability","Sacred Sap":"Distilled","The Chosen Path":"Strongboxes","The Journey Ahead":"Rarity","Nemesis Rising":"Rarity","Evolving Throngs":"Swarm","Overlord&#39;s Influence":"Strongbox","Heart of Corruption":"Strongboxes","Mountain Mastery":"Rarity","Grass Mastery":"Greater Currency"}'
+           data-notes='{"On the Wind":"Pick Stability (or Speed) so wandering Azmeri Spirits freely seek out and possess Strongboxes via Symbiotic Strongboxes. Avoid Trapped for this farm!","Symbiotic Strongboxes":"Core synergy notable: lets Azmeri Spirits actively seek out and possess Strongboxes and grants 15% chance to open twice.","Adversary&#39;s Hoard":"Raises max Strongbox suffixes &amp; modifiers with Secured Strongbox chance and +2% Item Quantity per modifier."}'></div>
+      <div class="callout gold" style="margin-top:1rem;">
+        <strong>Why <code>On the Wind: Stability</code>?</strong> Do <strong>not</strong> select <code>Trapped</code> if you want Azmeri Spirits to roam into nearby Strongboxes via <strong>Symbiotic Strongboxes</strong>. <code>Stability</code> keeps spirits active long enough to empower packs before possessing vaults.
+      </div>
     </div>
   </section>
 
@@ -755,24 +797,31 @@
     renderEssences();
 
     // ==============================
-    // 4. Tablet Suffix Regex Cards
+    // 4. Tablet, Waystone & Dump-Tab Regex Cards (All Quoted, <=50 chars)
     // ==============================
     const STATIC_RX = [
-      { title: "Tablet Suffix: Buried Strongboxes", desc: "Highlights Precursor Tablets rolled with Buried Strongboxes.", rx: "buried strongbox" },
-      { title: "Tablet Suffix: Azmeri Spirits", desc: "Highlights Precursor Tablets rolled with Azmeri Spirits.", rx: "azmeri spirit" },
-      { title: "Combo: Either Suffix", desc: "Fast stash scan when bulk-rolling mixed tablets.", rx: "buried strongbox|azmeri spirit" },
-      { title: "Dump Tab: Keys & Corrupted / Sanguar Essences", desc: "Pulls Cryptic Key, 4 corrupted essences, and 1.0.1 Sanguar essences in one paste.", rx: "cryptic key|essence of (horror|hysteria|insanity|delirium|the sanguar)|bloodbound essence" }
+      { title: "Tablet Suffix: Buried Strongboxes", desc: "Highlights Precursor Tablets rolled with Buried Strongboxes.", rx: '"buried strongbox"' },
+      { title: "Tablet Suffix: Azmeri Spirits", desc: "Highlights Precursor Tablets rolled with Azmeri Spirits.", rx: '"azmeri spirit"' },
+      { title: "Combo: Either Tablet Suffix", desc: "Fast stash scan when bulk-rolling mixed tablets.", rx: '"buried strongbox|azmeri spirit"' },
+      { title: "Safe T15–T16 Waystones (6 Hazards Excluded)", desc: "0-FP waystone filter: drops less recovery, ele pen, ele weakness, -max res, extra chaos, crit.", rx: '"!f l|tes|kn|% ma|a ch|nu" "er 1[56]\\)"' },
+      { title: "Dump Tab: Keys & Corrupted Essences", desc: "Pulls Cryptic Key plus Horror, Hysteria, Insanity, and Delirium essences in one paste.", rx: '"cryptic key|horror|hysteria|insanity|delirium"' },
+      { title: "Dump Tab: 1.0.1 Sanguar Essences & Keys", desc: "Isolates Essence of the Sanguar, Bloodbound Essence, and Cryptic Keys.", rx: '"the sanguar|bloodbound|cryptic key"' }
     ];
-    document.getElementById("static-rx-cards").innerHTML = STATIC_RX.map(c => `
+    document.getElementById("static-rx-cards").innerHTML = STATIC_RX.map((c, i) => `
       <div class="panel" style="padding:1rem;">
-        <h4 style="margin:0 0 0.25rem;color:var(--gold-bright);font-size:0.93rem;">${c.title}</h4>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.25rem;">
+          <h4 style="margin:0;color:var(--gold-bright);font-size:0.93rem;">${c.title}</h4>
+          <span class="prov prov-jade">${c.rx.length} chars</span>
+        </div>
         <p style="margin:0 0 0.7rem;font-size:0.8rem;color:var(--ash);">${c.desc}</p>
         <div class="regex-output">
-          <span class="regex-str">${c.rx}</span>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="copyText('${c.rx}', 'Copied regex!')">Copy</button>
+          <span class="regex-str" id="static-rx-${i}"></span>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="copyStaticRx(${i})">Copy</button>
         </div>
       </div>
     `).join("");
+    STATIC_RX.forEach((c, i) => { document.getElementById("static-rx-" + i).textContent = c.rx; });
+    function copyStaticRx(i) { copyText(STATIC_RX[i].rx, "Copied regex!"); }
 
     // ==============================
     // 5. Trade2 Quick-Buy Cards
@@ -866,5 +915,6 @@
     // Boot
     updateKeyMatrix();
   </script>
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

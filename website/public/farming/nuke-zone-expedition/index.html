@@ -31,6 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --abyss-ink: #0a1016;
@@ -799,6 +800,21 @@
         </p>
       </div>
 
+      <div class="exile-atlas-tabs">
+        <div class="exile-atlas-tree"
+             data-tree="core"
+             data-title="Core Atlas (75 pts)"
+             data-nodes='["The Journey Ahead","Nemesis Rising","Desert Mastery"]'
+             data-optional='["Forest Mastery","Grass Mastery","Swamp Mastery","Mountain Mastery","Water Mastery"]'
+             data-choices='{"The Journey Ahead":"The Journey Ahead: Effectiveness","Nemesis Rising":"Nemesis Rising: Additional Rare Monster","Desert Mastery":"Desert Mastery: Effectiveness"}'></div>
+        <div class="exile-atlas-tree"
+             data-tree="expedition"
+             data-title="Expedition Atlas"
+             data-nodes='["Calculated Investment","Expanding Territory","Double or Nothing"]'
+             data-optional='["Gaining Traction","Feeling Lucky?"]'
+             data-choices='{"Calculated Investment":"Calculated Investment: Quantity","Expanding Territory":"Expanding Territory: Remnants","Double or Nothing":"Double or Nothing: Double"}'></div>
+      </div>
+
       <div class="grid-2">
         <div class="panel">
           <h3>Core Atlas Tree (75 Points)</h3>
@@ -881,6 +897,26 @@
           <p>Aim for <strong>at least 100% character Item Rarity</strong>, pushing up to <strong>150%</strong> if your build survives Cleansed Nuke Zone rares comfortably. Don’t sacrifice core defenses past your break point.</p>
         </div>
       </div>
+
+      <div class="grid-2" style="margin-top:1rem;">
+        <div class="panel">
+          <h3>In-Map Execution Order</h3>
+          <ul>
+            <li><strong>1. Full-clear Cleansed packs first:</strong> Don’t rush straight to the boss — Nuke Zone Cleansed normal/magic mobs drop raw div and Fracturing Orbs.</li>
+            <li><strong>2. Scout every Verisium Remnant:</strong> Check Runic Modifiers &amp; gold-bordered propagators before placing charges; skip build-bricking immunities.</li>
+            <li><strong>3. Chain weakest → strongest:</strong> Trigger smaller remnants first so <code>Gaining Traction</code> (+50% Rarity per completed remnant) peaks on your highest-wave pillars.</li>
+            <li><strong>4. Save Liquid Verisium rerolls:</strong> Use Farrow’s rerolls strictly on dead remnants rather than overwriting good Runic Modifier stacks.</li>
+          </ul>
+        </div>
+        <div class="panel" style="border-color:rgba(214,173,96,0.4);">
+          <h3>Loot &amp; Liquidation Summary</h3>
+          <ul>
+            <li><strong>Raw Currency &amp; Cleansed Orbs:</strong> Bulk-sell <code>Fracturing Orbs</code> and convert Exalted/Chaos surplus via Currency Exchange to keep your 10-use tablet fund liquid.</li>
+            <li><strong>Expedition Drops:</strong> Sell <code>Expedition Logbooks</code> and high-demand <code>Fluxes</code> (especially <code>Perfect Flux</code>) in div terms; check live ratios before bulk-dumping.</li>
+            <li><strong>High-ilvl Bases:</strong> Cleansed <code>+1 Monster Level</code> maps drop prime ilvl 81/82 crafting bases — run a strict base filter so clear speed stays high.</li>
+          </ul>
+        </div>
+      </div>
     </section>
 
     <!-- 06. Regexes, Trade2 & Pre-Flight Checklist -->
@@ -889,7 +925,7 @@
         <div class="sec-kicker">Section 06 · Ready-to-Use Filters &amp; Checklist</div>
         <h2>Verified Copy-Click Regexes, Trade2 Links &amp; Pre-Flight Checklist</h2>
         <p class="sec-sub">
-          All regexes stay well under PoE 2’s <code>250</code>-character client limit, exclude zero removed EA items, and use verified 1.0.1 modifier wording.
+          All regexes stay strictly <strong>&le;50 characters</strong>, exclude zero removed EA items, and use verified PoE 2 1.0.1 tooltip &amp; modifier wording.
         </p>
       </div>
 
@@ -898,10 +934,10 @@
           <h3>Waystone &amp; Expedition Tablet Stash Regexes</h3>
 
           <div style="margin-top:0.7rem;">
-            <strong style="font-size:0.86rem;">Waystone: 40%+ Monster Effectiveness (0 FP)</strong>
-            <div style="font-size:0.78rem;color:var(--dim);">Highlights Waystones rolling 40%+ increased Monster Effectiveness (0 FP vs. Pack Size / Rarity).</div>
+            <strong style="font-size:0.86rem;">Waystone: 40%+ Monster Effectiveness (24/50 chars · 0 FP)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches real PoE 2 1.0 <code>Monster Effectiveness: +45% (augmented)</code> tooltips (0 FP vs. Pack Size / Rarity).</div>
             <div class="regex-box">
-              <code class="regex-str" id="rx-ws-eff">"([4-9]\d|1\d\d)% increased effectiveness"</code>
+              <code class="regex-str" id="rx-ws-eff">"r ef.*([4-9]\d|\d{3})%"</code>
               <button class="copy-btn" onclick="copyText('rx-ws-eff', this)">Copy</button>
             </div>
           </div>
@@ -916,19 +952,28 @@
           </div>
 
           <div style="margin-top:0.85rem;">
-            <strong style="font-size:0.86rem;">Expedition Tablet: Nuke Zone Core (Effectiveness + Remnant/Runic)</strong>
-            <div style="font-size:0.78rem;color:var(--dim);">Matches Effectiveness prefix AND either Surpassing Verisium Remnant or additional Runic Modifier.</div>
+            <strong style="font-size:0.86rem;">Expedition Tablet: Eff + Remnant (34/50 chars)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches Effectiveness prefix AND Surpassing additional Verisium Remnant suffix.</div>
             <div class="regex-box">
-              <code class="regex-str" id="rx-tab-val">"increased effectiveness" "additional verisium remnant|additional runic modifier"</code>
+              <code class="regex-str" id="rx-tab-val">"increased eff" "verisium remnant"</code>
               <button class="copy-btn" onclick="copyText('rx-tab-val', this)">Copy</button>
             </div>
           </div>
 
           <div style="margin-top:0.85rem;">
-            <strong style="font-size:0.86rem;">Expedition Tablet: Double-Suffix Chase Combo (AND)</strong>
+            <strong style="font-size:0.86rem;">Expedition Tablet: Eff + Runic Mod (32/50 chars)</strong>
+            <div style="font-size:0.78rem;color:var(--dim);">Matches Effectiveness prefix AND additional Runic Modifier suffix.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-tab-run">"increased eff" "runic modifier"</code>
+              <button class="copy-btn" onclick="copyText('rx-tab-run', this)">Copy</button>
+            </div>
+          </div>
+
+          <div style="margin-top:0.85rem;">
+            <strong style="font-size:0.86rem;">Expedition Tablet: Double-Suffix Chase (35/50 chars)</strong>
             <div style="font-size:0.78rem;color:var(--dim);">Matches 3rd-slot chase tablets with both Verisium Remnant + Runic Modifier.</div>
             <div class="regex-box">
-              <code class="regex-str" id="rx-tab-chase">"additional verisium remnant" "additional runic modifier"</code>
+              <code class="regex-str" id="rx-tab-chase">"verisium remnant" "runic modifier"</code>
               <button class="copy-btn" onclick="copyText('rx-tab-chase', this)">Copy</button>
             </div>
           </div>
@@ -1119,5 +1164,6 @@
     updateCalc();
     renderChecklist();
   </script>
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

@@ -8,7 +8,16 @@
 /media/*
   Cache-Control: public, max-age=31536000, immutable
 
-/pagefind/*
+/pagefind/pagefind.js
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/pagefind/pagefind-entry.json
+  Cache-Control: public, max-age=300, stale-while-revalidate=600
+
+/pagefind/index/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/pagefind/fragment/*
   Cache-Control: public, max-age=31536000, immutable
 
 /farming/*/assets/*
@@ -16,3 +25,27 @@
 
 /data/live-prices.json
   Cache-Control: public, max-age=300, stale-while-revalidate=600
+
+/data/atlas-trees.json
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/js/atlas-tree.js
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/css/atlas-tree.css
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/sitemap-index.xml
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/sitemap-0.xml
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/robots.txt
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/llms.txt
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/llms-full.txt
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400

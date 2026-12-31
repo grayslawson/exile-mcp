@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --void-ink: #08080e;
@@ -226,6 +227,33 @@
     }
     .trade-link.crim { border-color: rgba(224, 79, 127, 0.45); background: var(--crimson-dim); color: var(--crimson-bright); }
 
+    .callout {
+      border: 1px solid rgba(169, 112, 255, 0.45); border-left: 4px solid var(--amethyst);
+      background: rgba(169, 112, 255, 0.08); border-radius: var(--radius-sm);
+      padding: 0.95rem 1.15rem; margin-bottom: 1.25rem; font-size: 0.9rem; color: #e8ddf2;
+    }
+    .regex-box {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+      background: var(--deep); border: 1px solid var(--seam-bright); border-radius: var(--radius-sm);
+      padding: 0.65rem 0.8rem; margin-top: 0.45rem;
+    }
+    .regex-str { font-family: var(--font-mono); font-size: 0.82rem; color: var(--amethyst-bright); word-break: break-all; }
+    .copy-btn {
+      flex: none; font-family: var(--font-mono); font-size: 0.74rem; font-weight: 600; padding: 0.36rem 0.72rem;
+      border-radius: 6px; border: 1px solid var(--seam-bright); background: var(--hull-raised); color: var(--parchment); cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--amethyst); color: var(--amethyst-bright); }
+    .copy-btn.copied { border-color: var(--jade); background: var(--jade-dim); color: #8be8c2; }
+    .loop-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+    @media (max-width: 980px) { .loop-steps { grid-template-columns: 1fr; } }
+    .step-box {
+      background: var(--deep); border: 1px solid var(--seam); border-top: 2px solid var(--amethyst);
+      border-radius: var(--radius-sm); padding: 0.95rem;
+    }
+    .step-num { font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; color: var(--crimson-bright); display: block; margin-bottom: 0.25rem; }
+    .step-box h4 { margin: 0 0 0.3rem; font-size: 0.92rem; color: #fbf5ff; }
+    .step-box p { margin: 0; font-size: 0.8rem; color: var(--ash); }
+
     .check-list { display: grid; gap: 0.6rem; }
     .check-item {
       display: flex; align-items: flex-start; gap: 0.75rem; background: var(--deep);
@@ -309,6 +337,9 @@
         <a href="#grid">Pathing Grid</a>
         <a href="#calculator">Cycle EV Calc</a>
         <a href="#drops">Catalog Drops</a>
+        <a href="#regex">Stash Regex</a>
+        <a href="#atlas">Atlas Tree</a>
+        <a href="#execution">Loop</a>
         <a href="#trade">Trade2</a>
         <a href="#checklist">Checklist</a>
       </nav>
@@ -359,6 +390,9 @@
 
     <section id="grid">
       <div class="container">
+        <div class="callout">
+          <strong style="color:var(--amethyst-bright);">Waystones &amp; Precursor Tablets: N/A inside the Vaal Temple — Use the 8-pt Incursion Atlas Tree below!</strong> Precursor Tablets and Waystone explicit modifiers do not roll on the Vaal Temple itself. Instead, scale temple area level, duplicated Temple Currency, and Atziri's Vault rewards using the dedicated <strong>Vaal Temple (Incursion) Atlas Passive Tree (8 pts)</strong> in section <a href="#atlas">05 · Atlas Tree</a>.
+        </div>
         <div class="sec-head">
           <div>
             <div class="sec-eyebrow">01 · Interactive Layout Planner</div>
@@ -513,11 +547,79 @@
       </div>
     </section>
 
+    <section id="regex">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">04 · Fast Dump-Tab Filtering</div>
+            <h2>Incursion, Thesis &amp; Lineage Regex Cards</h2>
+            <p class="sec-desc">All copyable regexes are quoted and <strong>≤50 characters</strong> to fit PoE 2's in-game stash search cap. Isolate high-value Incursion orbs, Architect Thesis drops, and Atziri Lineage Supports in seconds.</p>
+          </div>
+          <span class="prov prov-live">All ≤50 Chars · Quoted</span>
+        </div>
+        <div class="grid-2" id="vRegexGrid"></div>
+      </div>
+    </section>
+
+    <section id="atlas">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">05 · Interactive Atlas Planner (Patch 1.0.1.2.3)</div>
+            <h2>Vaal Temple (Incursion) Atlas Passive Tree (8 pts)</h2>
+            <p class="sec-desc">Hover or click any node to inspect stats and selector options. Allocates the exact <strong>8 / 8 pt</strong> boss-rush route: <strong>Training and Preparation</strong> (+1 Area Level), <strong>Bloodrite Vestments</strong>, <strong>Riches of the Empire</strong> (15% duplicated Temple Currency), and <strong>Atziri's Assets</strong> (<code>Wealth</code>).</p>
+          </div>
+          <span class="prov prov-ame">Incursion · 8 / 8 pts</span>
+        </div>
+        <div class="exile-atlas-tree"
+             data-tree="incursion"
+             data-title="Vaal Temple (Incursion) Atlas (8 pts) — Atziri &amp; Currency Rush"
+             data-nodes='["Training and Preparation","Bloodrite Vestments","Riches of the Empire","Atziri&#39;s Assets"]'
+             data-optional='["Power Relays","Efficient Arteries","Xipocado&#39;s Machinations","Transcendent Progress"]'
+             data-choices='{"Atziri&#39;s Assets":"Wealth"}'
+             data-notes='{"Training and Preparation":"Core anchor (+1 Area Level): keeps Xipocado and Atziri in high-tier drop pools.","Riches of the Empire":"15% chance Temple Currency (Crystallised Corruption, Architect&#39;s Orb) is duplicated.","Atziri&#39;s Assets":"Pick Wealth for steady Temple Currency, or swap to Heirlooms (+20% extra Atziri Unique) when chasing Lineage drops."}'></div>
+      </div>
+    </section>
+
+    <section id="execution">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">06 · Step-by-Step Temple Cadence</div>
+            <h2>Execution &amp; Liquidation Loop</h2>
+          </div>
+          <span class="prov prov-crim">Straight Sausage</span>
+        </div>
+        <div class="loop-steps">
+          <div class="step-box">
+            <span class="step-num">STEP 01 · ROUTE</span>
+            <h4>Build a 1-Wide Spine</h4>
+            <p>Connect the Entrance directly to <strong>Xipocado (lv 75+)</strong> and <strong>Atziri</strong> with zero side branches. Every extra filler room wastes ~42 sec per cycle.</p>
+          </div>
+          <div class="step-box">
+            <span class="step-num">STEP 02 · SNIPE</span>
+            <h4>Verify lv 75+ &amp; Burst</h4>
+            <p>Check Xipocado room level before running. Swap to single-target burst on Atziri and keep elemental/chaos resists capped against flame bursts.</p>
+          </div>
+          <div class="step-box">
+            <span class="step-num">STEP 03 · DUMP</span>
+            <h4>Batch 10 Cycles</h4>
+            <p>Dump all Temple orbs, Thesis drops, and Lineage gems straight into one tab between runs — don't stop mid-streak to price single items.</p>
+          </div>
+          <div class="step-box">
+            <span class="step-num">STEP 04 · SELL</span>
+            <h4>Filter &amp; Liquidate</h4>
+            <p>Paste the regex cards above after 10 cycles. Sell <strong>Crystallised Corruption</strong> and <strong>Architect's Orb</strong> on Exchange; price-check <strong>Atziri's Communion</strong> individually.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="trade">
       <div class="container">
         <div class="sec-head">
           <div>
-            <div class="sec-eyebrow">04 · Direct Market Links</div>
+            <div class="sec-eyebrow">07 · Direct Market Links</div>
             <h2>Trade2 &amp; Currency Exchange</h2>
           </div>
           <span class="prov prov-ame">Trade2 Live</span>
@@ -530,7 +632,7 @@
       <div class="container">
         <div class="sec-head">
           <div>
-            <div class="sec-eyebrow">05 · Persisted Readiness</div>
+            <div class="sec-eyebrow">08 · Persisted Readiness</div>
             <h2>Vaal Temple Pre-Cycle Checklist</h2>
           </div>
           <button type="button" class="btn btn-ghost" onclick="resetVaalChecks()">Reset Checklist</button>
@@ -674,6 +776,37 @@
       document.getElementById('vLinShare').textContent = gross > 0 ? Math.round((linEv / gross) * 100) + '%' : '0%';
     }
 
+    const V_REGEXES = [
+      { label: 'Core Incursion Orbs (Corruption / Architect / Cult)', meta: '47 chars · Quoted', rx: '"crystallised corr|architect\'s orb|cultivation"' },
+      { label: 'Destabiliser, Extraction, Infuser & Siphoner', meta: '42 chars · Quoted', rx: '"destabiliser|extraction|infuser|siphoner"' },
+      { label: 'Architect Thesis Items (All 4)', meta: '46 chars · Quoted', rx: '"(citaqualotl|guatelitzi|jiquani|quipolatl)\'s"' },
+      { label: 'Atziri Lineage Supports (All 3)', meta: '40 chars · Quoted', rx: '"atziri\'s (communion|allure|impatience)"' }
+    ];
+    document.getElementById('vRegexGrid').innerHTML = V_REGEXES.map((r, i) => `
+      <div class="panel" style="padding:1rem 1.1rem;">
+        <div style="display:flex;justify-content:space-between;gap:0.5rem;">
+          <strong style="font-size:0.89rem;color:#fbf5ff;">${r.label}</strong>
+          <span class="prov prov-live">${r.meta}</span>
+        </div>
+        <div class="regex-box">
+          <code class="regex-str" id="v-rx-${i}"></code>
+          <button type="button" class="copy-btn" onclick="copyVaalRx(${i}, this)">Copy</button>
+        </div>
+      </div>
+    `).join('');
+    V_REGEXES.forEach((r, i) => { document.getElementById('v-rx-' + i).textContent = r.rx; });
+    function copyVaalRx(i, btn) {
+      const txt = V_REGEXES[i].rx;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).catch(() => {});
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      }
+      btn.textContent = 'Copied!'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    }
+
     const TRADE_BASE = 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast';
     const TRADES = [
       { title: 'Crystallised Corruption', desc: 'Benchmark live Incursion corruption currency.', url: TRADE_BASE, cls: '' },
@@ -718,5 +851,6 @@
     applyPreset('sausage');
     renderVC();
   </script>
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>
