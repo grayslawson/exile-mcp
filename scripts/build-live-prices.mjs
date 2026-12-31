@@ -22,11 +22,26 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const CATALOG_PATH = resolve(ROOT, "data", "live-catalog-1.0.json");
 const DEFAULT_OUT = resolve(ROOT, "website", "public", "data", "live-prices.json");
+const DEFAULT_HISTORY_OUT = resolve(ROOT, "website", "public", "data", "price-history.json");
 const DEFAULT_LEAGUE = "Conquerors of Wraeclast";
 const DEFAULT_PATCH = "1.0.1";
 const DEFAULT_EX_PER_DIV = 356.5;
 const USER_AGENT = "exile-mcp-site-builder/1.0 (+https://exilemcp.com)";
 const FETCH_TIMEOUT_MS = 10_000;
+const MAX_HISTORY_POINTS = 48;
+const MAX_ROLLING_HISTORY_POINTS = 360;
+const ONE_HOUR_MS = 3_600_000;
+const ONE_DAY_MS = 86_400_000;
+const MAX_PAIR_DIFF_MS = 36 * ONE_HOUR_MS;
+
+const BENCHMARK_ITEMS = [
+  "Omen of Whittling",
+  "Fracturing Orb",
+  "Omen of Light",
+  "Perfect Exalted Orb",
+  "Hinekora's Lock",
+  "Mirror of Kalandra",
+];
 
 /**
  * Curated high-signal farming, crafting, and anoint items to hydrate in the
@@ -146,6 +161,7 @@ function parseArgs(argv) {
     requireLive: false,
     league: process.env.POE2_LEAGUE?.trim() || DEFAULT_LEAGUE,
     outPath: DEFAULT_OUT,
+    historyOutPath: DEFAULT_HISTORY_OUT,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -153,6 +169,7 @@ function parseArgs(argv) {
     else if (arg === "--require-live") opts.requireLive = true;
     else if (arg === "--league" && argv[i + 1]) opts.league = argv[++i];
     else if (arg === "--out" && argv[i + 1]) opts.outPath = resolve(argv[++i]);
+    else if (arg === "--history-out" && argv[i + 1]) opts.historyOutPath = resolve(argv[++i]);
   }
   return opts;
 }
@@ -162,6 +179,150 @@ function roundPrice(value) {
   if (value >= 100) return Math.round(value * 10) / 10;
   if (value >= 1) return Math.round(value * 100) / 100;
   return Math.round(value * 1000) / 1000;
+}
+
+function round1(value) {
+  if (!Number.isFinite(value)) return null;
+  const rounded = Math.round(value * 10) / 10;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function downsampleSeries(points, maxPoints) {
+  if (points.length <= maxPoints) return points;
+  if (maxPoints <= 1) return points.slice(-1);
+  const out = [];
+  const lastIdx = points.length - 1;
+  for (let i = 0; i < maxPoints; i++) {
+    out.push(points[Math.round((i * lastIdx) / (maxPoints - 1))]);
+  }
+  return out;
+}
+
+function normalizePriceLogs(rawLogs, { forceValue = null, maxPoints = MAX_HISTORY_POINTS } = {}) {
+  if (!Array.isArray(rawLogs) || rawLogs.length === 0) return [];
+  const byMs = new Map();
+  for (const entry of rawLogs) {
+    if (!entry || typeof entry !== "object") continue;
+    const rawTime = entry.Time ?? entry.time ?? entry.t;
+    const ms = Date.parse(String(rawTime ?? ""));
+    if (!Number.isFinite(ms)) continue;
+    const rawPrice = entry.Price ?? entry.price ?? entry.ex;
+    const numPrice = Number(rawPrice);
+    if (!Number.isFinite(numPrice) || numPrice <= 0) continue;
+    const ex = forceValue !== null ? forceValue : roundPrice(numPrice);
+    if (!(ex > 0)) continue;
+    byMs.set(ms, { ms, t: new Date(ms).toISOString(), ex });
+  }
+  const sorted = [...byMs.values()].sort((a, b) => a.ms - b.ms);
+  const sampled = downsampleSeries(sorted, maxPoints);
+  return sampled.map(({ t, ex }) => ({ t, ex }));
+}
+
+function computeChanges(history) {
+  if (!Array.isArray(history) || history.length < 2) {
+    return { change24hPct: null, change7dPct: null };
+  }
+  const first = history[0];
+  const latest = history[history.length - 1];
+  const latestMs = Date.parse(latest.t);
+  const firstMs = Date.parse(first.t);
+
+  const change7dPct =
+    first.ex > 0 ? round1(((latest.ex - first.ex) / first.ex) * 100) : null;
+
+  let ref24h = first;
+  if (Number.isFinite(latestMs) && Number.isFinite(firstMs) && latestMs - firstMs >= ONE_DAY_MS) {
+    const targetMs = latestMs - ONE_DAY_MS;
+    let bestDiff = Infinity;
+    for (let i = 0; i < history.length - 1; i++) {
+      const candidate = history[i];
+      const ms = Date.parse(candidate.t);
+      if (!Number.isFinite(ms)) continue;
+      const diff = Math.abs(ms - targetMs);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        ref24h = candidate;
+      }
+    }
+  }
+  const change24hPct =
+    ref24h && ref24h.ex > 0 ? round1(((latest.ex - ref24h.ex) / ref24h.ex) * 100) : null;
+
+  return { change24hPct, change7dPct };
+}
+
+function computeRateHistory(divHistory, chaosHistory) {
+  const exPerDiv = Array.isArray(divHistory)
+    ? divHistory
+        .filter((p) => p && typeof p.t === "string" && Number.isFinite(p.ex) && p.ex > 0)
+        .map((p) => ({ t: p.t, v: p.ex }))
+    : [];
+
+  const chaosParsed = Array.isArray(chaosHistory)
+    ? chaosHistory
+        .map((p) => ({ ms: Date.parse(p?.t ?? ""), ex: Number(p?.ex) }))
+        .filter((p) => Number.isFinite(p.ms) && Number.isFinite(p.ex) && p.ex > 0)
+    : [];
+
+  const chaosPerDiv = [];
+  if (chaosParsed.length > 0) {
+    for (const dp of exPerDiv) {
+      const divMs = Date.parse(dp.t);
+      if (!Number.isFinite(divMs)) continue;
+      let nearest = null;
+      let bestDiff = Infinity;
+      for (const cp of chaosParsed) {
+        const diff = Math.abs(cp.ms - divMs);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          nearest = cp;
+        }
+      }
+      if (nearest && bestDiff <= MAX_PAIR_DIFF_MS && nearest.ex > 0) {
+        const ratio = round1(dp.v / nearest.ex);
+        if (ratio !== null && ratio > 0) {
+          chaosPerDiv.push({ t: dp.t, v: ratio });
+        }
+      }
+    }
+  }
+
+  return { exPerDiv, chaosPerDiv };
+}
+
+function mergeRollingSeries(existingPoints, incomingPoints, valueKey, maxPoints = MAX_ROLLING_HISTORY_POINTS) {
+  const byBucket = new Map();
+  const addList = (list) => {
+    if (!Array.isArray(list)) return;
+    for (const pt of list) {
+      if (!pt || typeof pt !== "object") continue;
+      const ms = Date.parse(String(pt.t ?? ""));
+      const val = Number(pt[valueKey]);
+      if (!Number.isFinite(ms) || !Number.isFinite(val) || val <= 0) continue;
+      const bucket = Math.floor(ms / ONE_HOUR_MS);
+      const prev = byBucket.get(bucket);
+      if (!prev || ms >= prev.ms) {
+        byBucket.set(bucket, { ms, t: new Date(ms).toISOString(), [valueKey]: val });
+      }
+    }
+  };
+  addList(existingPoints);
+  addList(incomingPoints);
+
+  return [...byBucket.values()]
+    .sort((a, b) => a.ms - b.ms)
+    .slice(-maxPoints)
+    .map(({ ms: _ms, ...rest }) => rest);
+}
+
+function readJsonSafe(filePath) {
+  try {
+    if (!existsSync(filePath)) return null;
+    const parsed = JSON.parse(readFileSync(filePath, "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 async function fetchScoutCategory(league, category) {
@@ -199,7 +360,12 @@ async function fetchScoutCategory(league, category) {
     const rawPrice = row.CurrentPrice ?? row.currentPrice ?? row.Price ?? row.price;
     const priceEx = Number(rawPrice);
     if (name && Number.isFinite(priceEx) && priceEx > 0) {
-      map.set(name, priceEx);
+      const priceLogs = Array.isArray(row.PriceLogs)
+        ? row.PriceLogs
+        : Array.isArray(row.priceLogs)
+          ? row.priceLogs
+          : [];
+      map.set(name, { priceEx, priceLogs });
     }
   }
   return map;
@@ -227,6 +393,12 @@ async function main() {
     }
   }
 
+  const existingPayload = readJsonSafe(opts.outPath);
+  const existingPrices =
+    existingPayload && existingPayload.prices && typeof existingPayload.prices === "object"
+      ? existingPayload.prices
+      : {};
+
   const league = opts.league || catalog?.league || DEFAULT_LEAGUE;
   const liveByName = new Map();
   const liveCategories = [];
@@ -241,8 +413,8 @@ async function main() {
       const category = categories[idx];
       if (result.status === "fulfilled" && result.value.size > 0) {
         liveCategories.push(category);
-        for (const [name, priceEx] of result.value.entries()) {
-          liveByName.set(name, priceEx);
+        for (const [name, entry] of result.value.entries()) {
+          liveByName.set(name, entry);
         }
       } else {
         const msg =
@@ -262,7 +434,8 @@ async function main() {
     process.exit(1);
   }
 
-  const divLive = liveByName.get("Divine Orb");
+  const divEntry = liveByName.get("Divine Orb");
+  const divLive = divEntry?.priceEx;
   if (opts.requireLive && !(typeof divLive === "number" && divLive > 0)) {
     console.error(`[build-live-prices] --require-live set, but live Divine Orb rate is missing for "${league}".`);
     process.exit(1);
@@ -277,15 +450,32 @@ async function main() {
       skipped.push(item.name);
       continue;
     }
-    const hasLive = liveByName.has(item.name);
+    const liveEntry = liveByName.get(item.name);
+    const hasLive = Boolean(liveEntry);
     if (opts.live && !hasLive) missingLive.push(item.name);
-    const rawEx = hasLive ? liveByName.get(item.name) : item.fallbackEx;
+    const rawEx = hasLive ? liveEntry.priceEx : item.fallbackEx;
     const ex = item.name === "Exalted Orb" ? 1 : roundPrice(rawEx);
     const div = item.name === "Divine Orb" ? 1 : exPerDiv > 0 ? roundPrice(ex / exPerDiv) : 0;
+
+    let history = hasLive
+      ? normalizePriceLogs(liveEntry.priceLogs, {
+          forceValue: item.name === "Exalted Orb" ? 1 : null,
+        })
+      : [];
+    if (history.length === 0 && Array.isArray(existingPrices[item.name]?.history)) {
+      history = normalizePriceLogs(existingPrices[item.name].history, {
+        forceValue: item.name === "Exalted Orb" ? 1 : null,
+      });
+    }
+    const { change24hPct, change7dPct } = computeChanges(history);
+
     prices[item.name] = {
       ex,
       div,
       category: item.category,
+      change24hPct,
+      change7dPct,
+      history,
     };
   }
 
@@ -296,20 +486,107 @@ async function main() {
     console.warn(`[build-live-prices] Used snapshot fallback for ${missingLive.length} item(s): ${missingLive.join(", ")}`);
   }
 
+  const generatedAt = new Date().toISOString();
+  let rateHistory = computeRateHistory(
+    prices["Divine Orb"]?.history,
+    prices["Chaos Orb"]?.history,
+  );
+  if (
+    rateHistory.exPerDiv.length === 0 &&
+    existingPayload?.rateHistory &&
+    typeof existingPayload.rateHistory === "object"
+  ) {
+    rateHistory = {
+      exPerDiv: Array.isArray(existingPayload.rateHistory.exPerDiv)
+        ? existingPayload.rateHistory.exPerDiv
+        : [],
+      chaosPerDiv: Array.isArray(existingPayload.rateHistory.chaosPerDiv)
+        ? existingPayload.rateHistory.chaosPerDiv
+        : [],
+    };
+  }
+
   const payload = {
-    generatedAt: new Date().toISOString(),
+    generatedAt,
     league,
     patch: DEFAULT_PATCH,
     source,
     catalogFetchedAt: typeof catalog?.fetchedAt === "string" ? catalog.fetchedAt : null,
     exPerDiv,
+    rateHistory,
     prices,
   };
 
   mkdirSync(dirname(opts.outPath), { recursive: true });
-  writeFileSync(opts.outPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+  const serialized = `${JSON.stringify(payload, null, 2)}\n`;
+  writeFileSync(opts.outPath, serialized, "utf8");
   console.log(
-    `[build-live-prices] Wrote ${opts.outPath} (source=${source}, league="${league}", exPerDiv=${exPerDiv}, items=${Object.keys(prices).length}, liveCategories=${liveCategories.length})`,
+    `[build-live-prices] Wrote ${opts.outPath} (source=${source}, league="${league}", exPerDiv=${exPerDiv}, items=${Object.keys(prices).length}, liveCategories=${liveCategories.length}, bytes=${Buffer.byteLength(serialized, "utf8")}, ratePoints=${rateHistory.exPerDiv.length}/${rateHistory.chaosPerDiv.length})`,
+  );
+
+  // Merge rolling price-history.json snapshots (1-hour bucket dedup, capped at 360 points)
+  const existingHistory = readJsonSafe(opts.historyOutPath);
+  const existingBenchmarks =
+    existingHistory?.benchmarks && typeof existingHistory.benchmarks === "object"
+      ? existingHistory.benchmarks
+      : {};
+
+  const incomingExPerDiv = [...rateHistory.exPerDiv];
+  const incomingChaosPerDiv = [...rateHistory.chaosPerDiv];
+  if (source !== "snapshot" && exPerDiv > 0) {
+    incomingExPerDiv.push({ t: generatedAt, v: exPerDiv });
+    const chaosEx = prices["Chaos Orb"]?.ex;
+    if (Number.isFinite(chaosEx) && chaosEx > 0) {
+      const liveRatio = round1(exPerDiv / chaosEx);
+      if (liveRatio !== null && liveRatio > 0) {
+        incomingChaosPerDiv.push({ t: generatedAt, v: liveRatio });
+      }
+    }
+  }
+
+  const mergedRateHistory = {
+    exPerDiv: mergeRollingSeries(
+      existingHistory?.rateHistory?.exPerDiv,
+      incomingExPerDiv,
+      "v",
+    ),
+    chaosPerDiv: mergeRollingSeries(
+      existingHistory?.rateHistory?.chaosPerDiv,
+      incomingChaosPerDiv,
+      "v",
+    ),
+  };
+
+  const mergedBenchmarks = {};
+  for (const name of BENCHMARK_ITEMS) {
+    const incomingPts = Array.isArray(prices[name]?.history)
+      ? [...prices[name].history]
+      : [];
+    if (source !== "snapshot" && liveByName.has(name) && prices[name]?.ex > 0) {
+      incomingPts.push({ t: generatedAt, ex: prices[name].ex });
+    }
+    mergedBenchmarks[name] = mergeRollingSeries(
+      existingBenchmarks[name],
+      incomingPts,
+      "ex",
+    );
+  }
+
+  const historyPayload = {
+    updatedAt: generatedAt,
+    league,
+    patch: DEFAULT_PATCH,
+    maxPoints: MAX_ROLLING_HISTORY_POINTS,
+    bucket: "1h",
+    rateHistory: mergedRateHistory,
+    benchmarks: mergedBenchmarks,
+  };
+
+  mkdirSync(dirname(opts.historyOutPath), { recursive: true });
+  const historySerialized = `${JSON.stringify(historyPayload, null, 2)}\n`;
+  writeFileSync(opts.historyOutPath, historySerialized, "utf8");
+  console.log(
+    `[build-live-prices] Wrote ${opts.historyOutPath} (bytes=${Buffer.byteLength(historySerialized, "utf8")}, exPerDivPts=${mergedRateHistory.exPerDiv.length}, chaosPerDivPts=${mergedRateHistory.chaosPerDiv.length}, benchmarks=${Object.keys(mergedBenchmarks).length})`,
   );
 }
 
