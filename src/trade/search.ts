@@ -102,6 +102,7 @@ import {
   clearTrade2DynamicStatsRegistry,
   consolidateTrade2StatBuckets,
   estimateTrade2QueryComplexity,
+  extractSkillLevelOptionQuery,
   hasTrade2DynamicStats,
   registerTrade2AllocateStats,
   registerTrade2DynamicStats,
@@ -2568,6 +2569,26 @@ async function fetchAndCacheTrade2Allocates(opts: {
           });
           continue;
         }
+        if (
+          /^(?:explicit|fractured|implicit|enchant)\.stat_448592698$/i.test(id) &&
+          Array.isArray(entry.option?.options)
+        ) {
+          for (const opt of entry.option.options) {
+            if (opt && (typeof opt.id === "number" || typeof opt.id === "string") && typeof opt.text === "string") {
+              const cleanSkill = opt.text
+                .replace(/^\+?#\s+to\s+Level\s+of\s+all\s+/i, "")
+                .replace(/\s+Skills$/i, "")
+                .trim();
+              if (cleanSkill) {
+                dynamicStats.push({
+                  id: `${id}|${opt.id}`,
+                  text: `+# to Level of all ${cleanSkill} Skills`,
+                });
+              }
+            }
+          }
+          continue;
+        }
         if (typeof entry.text === "string" && entry.text.trim()) {
           dynamicStats.push({ id, text: entry.text });
         }
@@ -3742,6 +3763,13 @@ export async function searchTrade2(
       )
       .join(" | ");
     const hasRawIds = unresolvedBeforeSearch.some((s) => /^[a-z]+\.(?:stat|pseudo)_/i.test(s));
+    const missingSkillNames = unresolvedBeforeSearch
+      .map((s) => extractSkillLevelOptionQuery(s))
+      .filter((s): s is string => s !== null);
+    const skillOptionNote =
+      missingSkillNames.length > 0
+        ? `Skill option(s) ${missingSkillNames.map((n) => `"${n}"`).join(", ")} were not found in Trade2's explicit.stat_448592698 ("+# to Level of all # Skills") option table (Prism of Belief only supports skills present in that option list; ascendancy/weapon-granted skills or newly added skills without a Trade2 option entry cannot be filtered). `
+        : "";
     const rawIdNote = hasRawIds
       ? statsFailure
         ? `Raw stat IDs could not be verified because /api/trade2/data/stats failed to load (${statsFailure}). `
@@ -3753,7 +3781,7 @@ export async function searchTrade2(
     const candidatesNote = candidateText ? `Closest Trade2 stats: ${candidateText}. ` : "";
     const baseMessage =
       `Trade2 search not run: could not resolve stat filter(s) ${unresolvedBeforeSearch.map((s) => `"${s}"`).join(", ")}. ` +
-      `${statsFailureNote}${rawIdNote}${candidatesNote}` +
+      `${statsFailureNote}${rawIdNote}${skillOptionNote}${candidatesNote}` +
       "Searching without them would return unrelated listings. Reword each stat to its Trade2 text " +
       '(e.g. "+# to Level of all Ice Shot Skills") or pass its raw Trade2 stat ID (e.g. "explicit.stat_448592698|61"). ' +
       "poe2_trade_url builds the query without searching.";
