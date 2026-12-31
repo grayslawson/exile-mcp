@@ -856,4 +856,40 @@ describe("knowledge search & explainMechanic", () => {
       expect(mixed.matched?.id).toBe("energy-shield-chaos-ci");
     });
   });
+
+  describe("Issues #378 and #351 knowledge regression fixes", () => {
+    it("corrects Origin Tower repeat Arbiter fortress auto-completion claim (#378)", () => {
+      const sr = searchKnowledge("Origin Tower Arbiter non-quest complete fortress");
+      expect(sr.coverage_gap).toBeUndefined();
+      const arbiter = sr.results.find((r) => r.id === "arbiter-of-divinity-origin-tower");
+      expect(arbiter).toBeDefined();
+      const rulesText = arbiter!.rules.join("\n");
+      expect(rulesText).not.toMatch(/reportedly completes the whole Precursor Fortress/i);
+      expect(rulesText).toMatch(/does NOT automatically complete the entire Precursor Fortress/i);
+      expect(rulesText).toMatch(/1\.0\.0/);
+      expect(arbiter!.poe1Traps.join("\n")).toMatch(/does NOT|Do NOT claim[\s\S]*automatically completes/i);
+
+      const ex = explainMechanic("arbiter of divinity origin tower");
+      expect(ex.matched?.id).toBe("arbiter-of-divinity-origin-tower");
+      expect(ex.matched?.rules.join("\n")).not.toMatch(/reportedly completes the whole Precursor Fortress/i);
+    });
+
+    it("returns The Withered Willow / Decanter of Madness amulet instilling steps (#351)", () => {
+      const query = "how to anoint instill amulet Liquid Emotion PoE2";
+      const sr = searchKnowledge(query);
+      expect(sr.coverage_gap).toBeUndefined();
+      expect(sr.results[0]?.id).toBe("amulet-instilling-withered-willow-decanter-1-0");
+
+      const entry = sr.results[0]!;
+      const body = [entry.topic, entry.summary, ...entry.rules, ...entry.poe1Traps].join("\n");
+      expect(body).toMatch(/The Withered Willow/i);
+      expect(body).toMatch(/Decanter of Madness/i);
+      expect(body).toMatch(/3 Liquid Emotions/i);
+      expect(body).toMatch(/right-clicking Liquid Emotions/i);
+      expect(body).toMatch(/0\.4\.0/);
+
+      const ex = explainMechanic(query);
+      expect(ex.matched?.id).toBe("amulet-instilling-withered-willow-decanter-1-0");
+    });
+  });
 });

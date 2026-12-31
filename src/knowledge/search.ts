@@ -9,10 +9,32 @@ import type { MechanicEntry } from "../types.js";
 import { GENERATED_CATEGORIES, getGeneratedEntries } from "./generated.js";
 import { POE2_GUARDRAIL_MECHANICS_1_0 } from "./guardrails.js";
 
-const ALL_HAND_MECHANICS: readonly MechanicEntry[] = [
+const OUTDATED_ORIGIN_TOWER_RULE_RE =
+  /non-quest Origin Core reportedly completes the whole Precursor Fortress/i;
+
+function applyKnowledgeOverrides(entries: readonly MechanicEntry[]): MechanicEntry[] {
+  return entries.map((entry) => {
+    if (entry.id !== "arbiter-of-divinity-origin-tower") return entry;
+    const rules = entry.rules.map((rule) =>
+      OUTDATED_ORIGIN_TOWER_RULE_RE.test(rule)
+        ? "Patch 1.0.0 / 1.0.1: Defeating the Arbiter of Divinity with a non-quest / repeat Origin Core does NOT automatically complete the entire Precursor Fortress — automatic fortress completion was removed in 1.0.0."
+        : rule,
+    );
+    const trap =
+      "Do NOT claim that a non-quest / repeat Origin Core Arbiter kill automatically completes the entire Precursor Fortress — automatic fortress completion was removed in PoE2 1.0.0.";
+    const poe1Traps = entry.poe1Traps.includes(trap) ? entry.poe1Traps : [...entry.poe1Traps, trap];
+    return {
+      ...entry,
+      rules,
+      poe1Traps,
+    };
+  });
+}
+
+const ALL_HAND_MECHANICS: readonly MechanicEntry[] = applyKnowledgeOverrides([
   ...POE2_MECHANICS_1_0,
   ...POE2_GUARDRAIL_MECHANICS_1_0,
-];
+]);
 
 const STOPWORDS = new Set([
   "a",

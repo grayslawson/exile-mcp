@@ -1,5 +1,6 @@
+import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { decodeXmlEntities, parsePobBuild } from "./parser.js";
+import { decodePobCodeToXml, decodeXmlEntities, parsePobBuild, unwrapBuildInput } from "./parser.js";
 import { withCampaignQuestRewards } from "./quests.js";
 
 describe("parsePobBuild XML hygiene", () => {
@@ -260,5 +261,45 @@ Implicits: 0
     const openHybrid = build.items.find((i) => i.name === "Open Prefix Hybrid")!;
     expect(openHybrid.prefixCount).toBe(2);
     expect(openHybrid.suffixCount).toBe(0);
+  });
+});
+
+describe("decodePobCodeToXml input sanitization", () => {
+  const sampleXml = `<?xml version="1.0" encoding="UTF-8"?>\n<PathOfBuilding2><Build level="90" className="Ranger" ascendClassName="Deadeye"/></PathOfBuilding2>`;
+  const sampleCode = deflateSync(Buffer.from(sampleXml, "utf8"))
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+
+  it("unwraps BOM, smart quotes, tilde/backtick fences, and inline backticks", () => {
+    expect(decodePobCodeToXml(`\uFEFF${sampleXml}`)).toBe(sampleXml);
+    expect(decodePobCodeToXml(`\uFEFF\`\`\`pob\n${sampleCode}\n\`\`\``)).toBe(sampleXml);
+    expect(decodePobCodeToXml(`~~~xml\n${sampleXml}\n~~~`)).toBe(sampleXml);
+    expect(decodePobCodeToXml(`\u201c${sampleCode}\u201d`)).toBe(sampleXml);
+    expect(decodePobCodeToXml(`\u2018\`${sampleCode}\`\u2019`)).toBe(sampleXml);
+    expect(unwrapBuildInput(`\uFEFF"  '~/builds/my build.xml'  "`)).toBe("~/builds/my build.xml");
+  });
+
+  it("extracts PoB2 export codes and XML embedded inside prose, fences, or line wraps", () => {
+    expect(
+      decodePobCodeToXml(`Here is my build:\n\`\`\`pob\n${sampleCode}\n\`\`\`\nLet me know what to fix!`),
+    ).toBe(sampleXml);
+    expect(
+      decodePobCodeToXml(`Export below: ${sampleXml} (saved from PoB2)`),
+    ).toBe(sampleXml);
+    expect(
+      decodePobCodeToXml(`Check this code (${sampleCode}).`),
+    ).toBe(sampleXml);
+    const wrapped = sampleCode.match(/.{1,40}/g)!.join("\n");
+    expect(
+      decodePobCodeToXml(`Here is my wrapped code:\n${wrapped}\nThanks!`),
+    ).toBe(sampleXml);
+  });
+
+  it("still throws for plain text, guide URLs, and truncated PoB codes", () => {
+    expect(() => decodePobCodeToXml("Lightning Arrow Deadeye")).toThrow();
+    expect(() => decodePobCodeToXml("https://mobalytics.gg/poe-2/builds/deadeye")).toThrow();
+    expect(() => decodePobCodeToXml("Here is a broken code: eNabc123NOTVALIDBASE64!!!")).toThrow();
   });
 });
