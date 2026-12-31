@@ -15,7 +15,10 @@ const REPO_BLOB_BASE = 'https://github.com/grayslawson/exile-mcp/blob/main/';
 
 /**
  * Recursively discover static HTML pages under website/public so
- * @astrojs/sitemap includes all tools, field manuals, and standalone blog posts.
+ * @astrojs/sitemap provides a complete baseline during `astro build`.
+ * Note: `scripts/build-full-sitemap.mjs` runs after `enhance-static-seo.mjs`
+ * in `npm run build` to overwrite sitemap-0.xml and sitemap-index.xml with
+ * canonical-verified dist/ URLs, JSON-LD/git lastmod dates, priority, and changefreq.
  */
 function collectPublicHtmlPages(dir, baseDir = dir) {
   const results = [];

@@ -1,20 +1,65 @@
 # exile-mcp
 
-> Standalone, MIT-licensed Path of Exile 2 (1.0.1, Conquerors of Wraeclast)
-> MCP server (`v1.1.0`), CLI, and SDK adapter kit with 68 MCP tools (10 core + `poe2_module` progressive disclosure), 14 resources (9 data + 5 MCP App UI cards) + 3 resource templates, 6 prompts, and lightweight, pure-JS dependencies (no native addons, `Node >=24`). <!-- x-release-please-version -->
+> Standalone, MIT-licensed Path of Exile 2 (1.0.1 — Conquerors of Wraeclast) MCP server (`v1.0.0`), CLI, and SDK adapter kit with 68 MCP tools (10 core + `poe2_module` progressive disclosure), 13 resources (8 data + 5 MCP App UI cards), 6 prompts, and lightweight, pure-JS dependencies (no native addons, `Node >=24`).
 
-`exile-mcp` handles PoE2 `1.0.1` crafting plans (`4t ssp_mdp + 5th-mod Desecrate`), `Ctrl+C` mid-craft coaching (`poe2_craft_coach` / `poe2_craft_next`), headless Path of Building 2 audits, stat weights, and Buy-vs-Craft upgrade roadmaps, clean `poe2.re` regexes (0 false positives), `1.0.1` and GeForce NOW loot filter generation and healing, Trade2 URL building and rate-limit-safe comp pricing, live `poe.ninja` / `poe2scout` meta and currency prices, and 72 YouTube creator RSS feeds.
+`exile-mcp` provides deterministic PoE2 `1.0.1` Bellman SSP MDP crafting plans (`4t ssp_mdp + 5th-mod Desecrate`), `Ctrl+C` mid-craft coaching (`poe2_craft_coach` / `poe2_craft_next`), headless Path of Building 2 audits, stat weights, and Buy-vs-Craft upgrade roadmaps, 0-false-positive `poe2.re` regex compilation, `1.0.1` / GFN-safe loot filter generation and auditing, zero-rate-limit Trade2 URLs, rate-limit-safe Trade2 comp pricing, live `poe.ninja` / `poe2scout` meta and currency prices, and 52+ YouTube creator RSS feeds.
 
-## Zero-Install Browser Tools
+## 10 Free Interactive Browser Tools (`exilemcp.com`)
 
-- [Waystone & Stash Regex Compiler](https://exilemcp.com/regex/): Compile `poe2.re`-compatible regexes under PoE 2's character cap with 0 false positives. No account or CLI required.
-- [Is It in PoE 2?](https://exilemcp.com/check/): Quickly check whether a currency, omen, essence, or bench still exists in PoE 2 `1.0.1` or was removed from PoE 1 / Early Access.
-- [Craft Planner](https://exilemcp.com/craft/): Deterministic PoE 2 `1.0.1` crafting paths, modifier tiers, and bailout math in your browser.
-- [Conquerors War Calculator](https://exilemcp.com/war/): Interactive Conquerors of Wraeclast map and NPC Commander ROI planner.
+Zero-backend client-side Path of Exile 2 `1.0.1` tools — open directly in any browser:
+
+- [Waystone & Tablet Regex Studio](https://exilemcp.com/regex/): 0-false-positive `poe2.re`-compatible regex compiler and item sandbox tester for Waystones, Tablets, Relics, Vendors, and Stash.
+- [Live Conquerors War Map](https://exilemcp.com/war/): Real-time Maraketh, Ezomyte & Karui castles, frontlines, commanders, and captures across all 4 leagues.
+- [Mid-Craft EV Coach & ilvl Check](https://exilemcp.com/craft/): Paste `Ctrl+C` items for ilvl dilution checks, Fracturing Orb 4-mod legality, Omen of Whittling traps, and craft-vs-bailout EV math.
+- [Spirit & Rune Solver](https://exilemcp.com/spirit/): 0/1 DP solver for persistent Spirit reservations and optimal Rune/Soul Core sockets to close resist and attribute gaps.
+- [Anoint Recipe Finder](https://exilemcp.com/anoint/): Search all 959 PoE 2 `1.0.1` notable anoint recipes by name, stat, or Liquid Emotion, ranked by cheapest exalted orb and divine orb cost.
+- [Bind Spectre Database](https://exilemcp.com/spectres/): Browse all 642 PoE 2 `1.0.1` Bind Spectre monsters with exact Spirit costs (16–127), damage types, skills, and a Spirit Pool count calculator.
+- [Armour DR Calculator](https://exilemcp.com/armour/): Interactive `A / (A + 10·Hit)` curve with 90% cap and Pinnacle slam survival verdicts.
+- [Loot Filter Healer](https://exilemcp.com/filter/): Fix `1.0.1` `"Failed to load Item Filter"` errors, rename Distilled → Liquid emotions, strip legacy Expert/Advanced prefixes, clamp sound IDs, and export GFN-safe filters.
+- [1.0.1 Item Legality Checker](https://exilemcp.com/check/): Verify whether any PoE 2 currency, omen, essence, flux, or bench is LIVE or REMOVED with official GGG patch-note citations.
+- [Benchmarks & Live H2H](https://exilemcp.com/bench/): Verified `1.0.1` suites — `113/113` Universal 4-Facet, `65/65` Player Suite, and `20/20` anonymized 7-tool live H2H evals.
+
+## PoE 2 1.0.1 Hubs & Top Field Manuals
+
+- [21 Farming Field Manuals](https://exilemcp.com/farming/): End-to-end juiced Atlas strategies — highlighted manuals:
+  - [Conquerors Castle Hopping](https://exilemcp.com/farming/conquerors-castle-hopping/)
+  - [Expedition Tablet Farming](https://exilemcp.com/farming/expedition-tablet-farming/)
+  - [City Expedition](https://exilemcp.com/farming/city-expedition/)
+  - [Nuke Zone Expedition](https://exilemcp.com/farming/nuke-zone-expedition/)
+  - [Nuke Zone Abyss](https://exilemcp.com/farming/nuke-zone-abyss/)
+  - [Corrupted Nexus & Cleansed](https://exilemcp.com/farming/corrupted-nexus-cleansed/)
+  - [Sanguar Hunting Grounds](https://exilemcp.com/farming/sanguar-hunting-grounds/)
+  - [Delirium & Liquid Emotions](https://exilemcp.com/farming/delirium-farming/)
+  - [Juiced Breach](https://exilemcp.com/farming/juiced-breach/)
+  - [Trial of the Sekhemas](https://exilemcp.com/farming/sekhemas-farming/)
+- [13 Crafting Field Manuals + 29 Mod Pools](https://exilemcp.com/crafting/): Step-by-step deterministic PoE 2 `1.0.1` profit-crafting routes and mod pools — highlighted manuals:
+  - [Tablet Rolling & Stash Regex Playbook](https://exilemcp.com/crafting/tablet-rolling/): 55 live-priced, `poe2.re`-verified ≤50-char 0-FP stash regexes across all 8 Precursor Tablet types.
+  - [Profit Crafting Scan](https://exilemcp.com/crafting/profit-crafting-scan/)
+  - [Runeforged & Crafting Runes](https://exilemcp.com/crafting/runeforged-crafting-runes/)
+  - [Precursor Tablets Crafting](https://exilemcp.com/crafting/precursor-tablets/)
+  - [Breach Rings & Amulets](https://exilemcp.com/crafting/jewellery-profit-craft/)
+  - [2H Sword Profit Craft](https://exilemcp.com/crafting/2h-sword-profit-craft/)
+  - [Minion Sceptres & Helms](https://exilemcp.com/crafting/minion-sceptres-helms/)
+  - [29 Crafting Mod Pool Reference Pages](https://exilemcp.com/crafting/mod-pools/)
+- [14 Build Field Manuals](https://exilemcp.com/builds/): Current `1.0.1` builds — highlighted manuals:
+  - [Radiance Shaman](https://exilemcp.com/builds/radiance-shaman/)
+  - [Doom Toads Blood Mage](https://exilemcp.com/builds/doom-toads-bloodmage/)
+  - [Poisonburst Pathfinder](https://exilemcp.com/builds/poisonburst-pathfinder/)
+  - [Shield Wall Titan](https://exilemcp.com/builds/shield-wall-titan/)
+  - [Pinnacle Bosser](https://exilemcp.com/builds/pinnacle-bosser/)
+  - [Meta Mapper (Deadeye)](https://exilemcp.com/builds/meta-mapper/)
+- [Programmatic Reference Hubs](https://exilemcp.com/anoint/emotion/):
+  - [13 Liquid Emotion Anoint Hubs](https://exilemcp.com/anoint/emotion/)
+  - [29 Crafting Mod Pools](https://exilemcp.com/crafting/mod-pools/)
+  - [4 Bind Spectre Spirit Brackets](https://exilemcp.com/spectres/spirit/)
+- [Blog & Patch Deep Dives](https://exilemcp.com/blog/):
+  - [Conquerors of Wraeclast 1.0.1 Guide](https://exilemcp.com/blog/conquerors-of-wraeclast-1-0-1-guide): Progression order, Gold vs Supplies split, enemy-power de-scaling, interactive scaling & recruitment calculator, Ezomyte/Karui/Maraketh troop comparison, and Castle Hopping strategy.
+  - [Forgemarks & Bloodvials 1.0.1 Cheat Sheet](https://exilemcp.com/blog/forgemarks-bloodvials-1-0-1-cheat-sheet): All 13 Forgemarks, `1.0.0c` Sanguar renames, 4 Bloodvials, stacking rules, and slot picker.
+  - [Deterministic PoE 2 MCP Server & Exact MDPs](https://exilemcp.com/blog/deterministic-poe2-mcp): Engineering architecture behind Bellman SSP MDPs, pure-JS Node 24+ design, and refusal-gated evals.
 
 ## Quickstart
 
-- Stdio MCP server (default `core` profile, 10 tools including `poe2_memory` and `poe2_module`): `npx -y exile-mcp@latest`
+- Stdio MCP server (default `core` profile — 10 tools including `poe2_memory` and `poe2_module`): `npx -y exile-mcp@latest`
 - Expose all 68 tools directly without progressive disclosure: `npx -y exile-mcp@latest --profile=full`
 - One-command client setup (Cline, Claude Code, Cursor, VS Code, Windsurf, Codex, Roo Code, Antigravity, T3 Code, etc.): `npx -y exile-mcp@latest init --cline` (or `--all`)
 - Streamable HTTP + OpenAPI 3.1.0 REST: `npx -y exile-mcp@latest --http --port=8091 --token=<secret>`
@@ -22,28 +67,20 @@
 
 ## Documentation & Metadata
 
-- [README](https://github.com/grayslawson/exile-mcp/blob/main/README.md): Overview, verified proofs, 68-tool matrix, and quickstart.
-- [LLM & Agent Installation Guide](https://github.com/grayslawson/exile-mcp/blob/main/llms-install.md): Zero-guesswork MCP setup for Cline and 15+ AI clients.
-- [MCP Client & Deployment Guide](https://github.com/grayslawson/exile-mcp/blob/main/docs/MCP-CLIENTS.md): Detailed config for 18 clients, Docker, Nix, and Kubernetes/Helm.
-- [Benchmarks & Verification](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md): `30/30` (100.0%) player-bench (`v1.0.0`, 68 tools, 0 known gaps), `13/13` honesty gates, `82.5 ms` median latency, `~1,669 est. tokens`, `33/33` offline evals, `6/6` clean-room Monte Carlo oracle, and 16-fixture pricing backtest.
-- [Glama MCP Listing (Rated A)](https://glama.ai/mcp/servers/grayslawson/exile-mcp): Quality/security score and interactive tool inspection.
-- [Privacy Policy](https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md): Telemetry is strictly off by default (`DO_NOT_TRACK=1` honored).
-- [Server Manifest](https://github.com/grayslawson/exile-mcp/blob/main/server.json): Official MCP Registry metadata (`io.github.grayslawson/exile-mcp`).
-- [Website](https://exilemcp.com): Official site with `Ctrl+K` Pagefind search and interactive install configurator.
+- [Website](https://exilemcp.com/): Official site with `Ctrl+K` Pagefind search and interactive install configurator.
 - [Docs & Wiki](https://exilemcp.com/docs/): Full documentation, setup guides, and PoE 2 `1.0.1` reference.
-- [15 Interactive Juiced Farming Field Manuals](https://exilemcp.com/farming/): End-to-end juiced farming strategies and Atlas setups.
-- [10 Crafting Field Manuals](https://exilemcp.com/crafting/): Step-by-step deterministic PoE 2 `1.0.1` crafting guides.
-- [11 PoE 2 1.0.1 Build Field Manuals](https://exilemcp.com/builds/): Current `1.0.1` build guides and progression notes.
-- [10 Interactive Browser Tools](https://exilemcp.com/regex/): [`/anoint/`](https://exilemcp.com/anoint/) · [`/armour/`](https://exilemcp.com/armour/) · [`/bench/`](https://exilemcp.com/bench/) · [`/check/`](https://exilemcp.com/check/) · [`/craft/`](https://exilemcp.com/craft/) · [`/filter/`](https://exilemcp.com/filter/) · [`/regex/`](https://exilemcp.com/regex/) · [`/spectres/`](https://exilemcp.com/spectres/) · [`/spirit/`](https://exilemcp.com/spirit/) · [`/war/`](https://exilemcp.com/war/)
-- [Hosted llms.txt](https://exilemcp.com/llms.txt) · [Hosted llms-full.txt](https://exilemcp.com/llms-full.txt) · [Hosted llms-install.md](https://exilemcp.com/llms-install.md)
+- [Acknowledgements & Community Data Sources](https://exilemcp.com/docs/acknowledgements/): Credits and upstream community data attributions.
+- [Player Quickstart](https://exilemcp.com/docs/players/) · [MCP Clients](https://exilemcp.com/docs/mcp-clients/) · [Desktop Installer (GFN)](https://exilemcp.com/docs/desktop-installer/) · [PoB2 Setup](https://exilemcp.com/docs/pob2-setup/) · [Crafting & Pricing Engine](https://exilemcp.com/docs/crafting-and-pricing/) · [CLI & Tool Reference](https://exilemcp.com/docs/reference/) · [Overlay & GFN](https://exilemcp.com/docs/overlay-and-gfn/)
+- [Sitemap Index](https://exilemcp.com/sitemap-index.xml) · [Hosted llms.txt](https://exilemcp.com/llms.txt) · [Hosted llms-full.txt](https://exilemcp.com/llms-full.txt) · [Hosted llms-install.md](https://exilemcp.com/llms-install.md)
+- [README](https://github.com/grayslawson/exile-mcp/blob/main/README.md) · [LLM Install Guide](https://github.com/grayslawson/exile-mcp/blob/main/llms-install.md) · [Benchmarks](https://github.com/grayslawson/exile-mcp/blob/main/BENCHMARKS.md) · [Glama MCP Listing (Rated A)](https://glama.ai/mcp/servers/grayslawson/exile-mcp) · [Privacy Policy](https://github.com/grayslawson/exile-mcp/blob/main/PRIVACY.md) · [Server Manifest](https://github.com/grayslawson/exile-mcp/blob/main/server.json)
 
 ## Player Outcomes & Common Queries
 
 - **Crafting calculator & keeper protection:** *"Can I whittle T1 mana off my Solar Amulet without bricking it?"* → `poe2_craft_coach` / `poe2_craft_next` / `poe2_craft_plan` (validates every step against PoE 2 `1.0.1` rules, blocks removed PoE 1 items, computes Bellman SSP MDP + Desecrate EV).
 - **Trade2 price checker & dump tabs:** *"What is this rare ring worth right now?"* → `poe2_price_item` / `poe2_price_batch` (seller-deduped Trade2 comps, dilution guard, zero fake prices — returns direct Trade2 links when comps are thin).
 - **Waystone regex & loot filter healer:** *"Give me a <=50 char CI Waystone regex"* → `poe2_regex` (0 false positives, `poe2.re` compatible), `poe2_filter_audit` / `poe2_filter_restyle` (heals `1.0.1` renamed/removed `BaseType`s, GFN cloud-safe).
-- **Path of Building (PoE2) upgrades:** *"What is my best upgrade under 100 div?"* → `poe2_pob_audit`, `poe2_upgrade_efficiency`, `poe2_pob_roadmap` (real LuaJIT engine deltas when configured; honest `unavailable` otherwise).
-- **GeForce NOW & passive overlay:** Local HUD (`exile-mcp overlay`) with foreground-only PoE 2 clipboard watching (non-PoE clipboard text is never read, logged, or sent), dynamic PoE 2-only hotkeys, plus tokenized Steam Overlay (`Shift+Tab`) mode via `exile-mcp overlay --mode gfn` and GFN-safe compact loot filters.
+- **Path of Building (PoE2) upgrades:** *"What is my best upgrade under 100 divine orbs?"* → `poe2_pob_audit`, `poe2_upgrade_efficiency`, `poe2_pob_roadmap` (real LuaJIT engine deltas when configured; honest `unavailable` otherwise).
+- **GeForce NOW & cloud gaming:** Passive tokenized Steam Overlay (`Shift+Tab`) HUD via `exile-mcp overlay --mode gfn` + GFN-safe compact loot filter export.
 
 ## 68 MCP Tools (10 Core + `poe2_module` Progressive Disclosure)
 
@@ -59,7 +96,7 @@ By default (`--profile=core` / `EXILE_MCP_PROFILE=core`), `exile-mcp` exposes **
 - `poe2_pob_audit` — PoB2 dewatering audit (supports PoB code/XML, `pobb.in`/`pob.codes`/`poe.ninja-pob`/Maxroll URLs, local files), bottlenecks, and config flags
 - `poe2_price_item` — Live Trade2 comp pricer with dilution guard, outlier-stripped quartiles, live Currency Exchange conversion, and heuristic fallback
 - `poe2_trade_search` — Rate-limit-safe live PoE2 Trade2 search (`X-Rate-Limit-*` pacing, 10-item fetch batching, disk cache) with `clean_q20_dps` and `direct_url`
-- `poe2_memory` — Local PoE2 player memory (`~/.exile-mcp/memory.json`, schema v2, never sent to telemetry): multi-character profiles (`switch_character`, `list_characters`), craft ledger (`record_craft`) and upgrade ledger (`record_upgrade`), portable `export`/`import` (optional `strip_paths`), and automatic secret scrubbing (`POESESSID`, `Bearer` tokens, credentials, bare 32+ hex tokens)
+- `poe2_memory` — 100% local PoE2 player memory (`~/.exile-mcp/memory.json`, never sent to telemetry) for league, PoB XML path, filter path, budget, goals, and preferences
 - `poe2_module` — Progressive disclosure dispatcher (`action`: `list` | `search` | `describe` | `call` | `batch`) for discovering and invoking any of the 68 tools across 8 modules
 
 ### All 68 Tools under `poe2_module` by Module
@@ -73,10 +110,9 @@ By default (`--profile=core` / `EXILE_MCP_PROFILE=core`), `exile-mcp` exposes **
 - **`meta` (10 + `poe2_module`):** `exile-mcp_status` (core), `poe2_meta_snapshot`, `poe2_meta_live`, `poe2_ninja_builds`, `poe2_hype_scan`, `poe2_creator_pulse`, `poe2_build_guides`, `poe2_creators_manage`, `poe2_submit_feedback`, `poe2_client_log`
 - **`memory` (1):** `poe2_memory` (core)
 
-## 14 MCP Resources, 3 Templates & 6 Prompts
+## 13 MCP Resources & 6 Prompts
 
-- **9 Data Resources:** `exile-mcp://mechanics/1.0`, `exile-mcp://rules/anti-hallucination`, `exile-mcp://glossary`, `exile-mcp://waystone-hazards`, `exile-mcp://mod-pools`, `exile-mcp://builds/1.0`, `exile-mcp://memory/profile`, `exile-mcp://memory/context` (compact plain-text context for multi-character profile, active crafts, recent upgrades, and notes), `exile-mcp://tools/guide` (long-form tool notes moved out of `tools/list`)
-- **3 Resource Templates:** `exile-mcp://mod-pool/{base}`, `exile-mcp://entity/{kind}/{query}`, `exile-mcp://mechanic/{topic}`
+- **8 Data Resources:** `exile-mcp://mechanics/1.0`, `exile-mcp://rules/anti-hallucination`, `exile-mcp://glossary`, `exile-mcp://waystone-hazards`, `exile-mcp://mod-pools`, `exile-mcp://builds/1.0`, `exile-mcp://memory/profile`, `exile-mcp://tools/guide` (long-form tool notes moved out of `tools/list`)
 - **5 MCP App UI Cards (`text/html;profile=mcp-app`):** `exile-mcp://ui/craft-card`, `exile-mcp://ui/price-card`, `exile-mcp://ui/batch-price-card`, `exile-mcp://ui/peer-diff-card`, `exile-mcp://ui/filter-diff-card`
 - **6 Guided Prompts:** `plan-craft`, `mid-craft-coach`, `audit-build`, `waystone-regex`, `league-start-plan`, `hype-breakout-scan`
 

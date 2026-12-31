@@ -4,6 +4,9 @@ import { CRAFTING_GUIDES } from '../../data/guides';
 
 const base = import.meta.env.BASE_URL;
 const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
+const orderedCategories = ['Weapon Craft', 'Armour Craft', 'Jewellery Craft', 'Jewel Craft', 'Endgame Craft', 'Market Playbook'];
+const categories = orderedCategories.filter((c) => CRAFTING_GUIDES.some((g) => g.category === c));
+const countFor = (c: string) => (c === 'All' ? CRAFTING_GUIDES.length : CRAFTING_GUIDES.filter((g) => g.category === c).length);
 ---
 
 <BaseLayout
@@ -11,31 +14,40 @@ const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
   description="Interactive PoE 2 (1.0.1) crafting calculators, ilvl sweetspots, omen & desecration simulators, and bailout math verified on the live 1.0 catalog."
   currentPath="/crafting"
 >
-  <section class="sec">
+  <section class="sec sec-hub">
     <div class="container">
       <div class="sec-head">
         <div>
-          <div class="sec-eyebrow">Bellman SSP MDP · Live 1.0.1 Allowlist</div>
-          <h1 class="sec-title" style="font-size:clamp(2rem,4vw,3rem);">Crafting Field Manuals</h1>
+          <div class="sec-eyebrow">Live 1.0.1 Allowlist</div>
+          <h1 class="sec-title" style="font-size:clamp(1.9rem,3.6vw,2.65rem);">Crafting Field Manuals</h1>
           <p class="sec-lead">
-            Every lever is cross-checked against <code>data/live-catalog-1.0.json</code>—zero removed PoE 1 benches, zero legacy omens, interactive EV calculators &amp; mid-craft decision trees.
+            Exact ilvl sweetspots, EV calculators, and bailout math verified against <code>live-catalog-1.0.json</code>.
           </p>
         </div>
-        <a class="btn btn-primary" href={href('check/')}>Open 1.0 Live Catalog Checker →</a>
+        <a class="btn btn-primary" href={href('check/')}>1.0 Legality Checker →</a>
       </div>
 
-      <div class="card-grid">
+      <div class="filter-bar" role="tablist" aria-label="Filter crafting manuals by category">
+        {['All', ...categories].map((c, idx) => (
+          <button type="button" class={`filter-pill ${idx === 0 ? 'active' : ''}`} data-category={c}>
+            <span>{c}</span>
+            <span class="filter-count">{countFor(c)}</span>
+          </button>
+        ))}
+      </div>
+
+      <div class="card-grid" id="crafting-grid">
         {CRAFTING_GUIDES.map((g) => (
-          <a class="fm-card" href={href(`crafting/${g.slug}/`)}>
+          <a class="fm-card" href={href(`crafting/${g.slug}/`)} data-category={g.category}>
             <div class="fm-card-body">
               <div class="fm-card-meta">
                 <span class={`pill ${g.accent}`}>{g.category}</span>
-                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Patch {g.patch} · {g.updated}</span>
+                <span class="mono" style="font-size:0.72rem;color:var(--ash);">v{g.patch}</span>
               </div>
               <h3>{g.title}</h3>
               <p>{g.subtitle}</p>
               <div class="fm-chip-row">
-                {g.highlights.map((h) => <span class="fm-chip">{h}</span>)}
+                {g.highlights.slice(0, 3).map((h) => <span class="fm-chip">{h}</span>)}
               </div>
             </div>
           </a>
@@ -44,3 +56,21 @@ const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
     </div>
   </section>
 </BaseLayout>
+
+<script is:inline>
+  (() => {
+    const pills = document.querySelectorAll('.filter-pill');
+    const cards = document.querySelectorAll('#crafting-grid .fm-card');
+    pills.forEach((pill) => {
+      pill.addEventListener('click', () => {
+        pills.forEach((p) => p.classList.remove('active'));
+        pill.classList.add('active');
+        const cat = pill.getAttribute('data-category');
+        cards.forEach((card) => {
+          const match = cat === 'All' || card.getAttribute('data-category') === cat;
+          card.style.display = match ? '' : 'none';
+        });
+      });
+    });
+  })();
+</script>

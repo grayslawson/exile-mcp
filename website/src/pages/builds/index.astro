@@ -4,7 +4,9 @@ import { BUILD_GUIDES } from '../../data/guides';
 
 const base = import.meta.env.BASE_URL;
 const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
-const roles = ['All', 'League Starter', 'Speed Mapper', 'Pinnacle Bosser', 'Bossing & Ritual', 'All-Rounder'];
+const orderedRoles = ['League Starter', 'Speed Mapper', 'Pinnacle Bosser', 'Bossing & Ritual', 'All-Rounder'];
+const roles = orderedRoles.filter((r) => BUILD_GUIDES.some((b) => b.role === r));
+const countFor = (r: string) => (r === 'All' ? BUILD_GUIDES.length : BUILD_GUIDES.filter((b) => b.role === r).length);
 ---
 
 <BaseLayout
@@ -12,23 +14,24 @@ const roles = ['All', 'League Starter', 'Speed Mapper', 'Pinnacle Bosser', 'Boss
   description="Interactive PoE 2 (1.0.1) build guides with 3-tier budgets, Spirit 0/1 knapsack calculators, 1.0 support legality, and 0-FP waystone regexes."
   currentPath="/builds"
 >
-  <section class="sec">
+  <section class="sec sec-hub">
     <div class="container">
       <div class="sec-head">
         <div>
-          <div class="sec-eyebrow">PoB2 Dewatered · 1.0.1 Legal Supports</div>
-          <h1 class="sec-title" style="font-size:clamp(2rem,4vw,3rem);">PoE 2 Build Field Manuals</h1>
+          <div class="sec-eyebrow">PoB2 Audited · 1.0.1 Supports</div>
+          <h1 class="sec-title" style="font-size:clamp(1.9rem,3.6vw,2.65rem);">Build Field Manuals</h1>
           <p class="sec-lead">
-            Verified against PoE 2 1.0.1 mechanics: 50% unified block cap, Spirit 0/1 knapsack solvers, legal tiered &amp; Lineage supports, and 0-FP danger regexes.
+            3-tier budgets, Spirit knapsack solvers, legal Lineage supports, and danger regexes for every class.
           </p>
         </div>
-        <a class="btn btn-primary" href={href('docs/pob2-setup/')}>Connect Your PoB2 →</a>
+        <a class="btn btn-primary" href={href('docs/pob2-setup/')}>Connect PoB2 →</a>
       </div>
 
       <div class="filter-bar" role="tablist" aria-label="Filter builds by role">
-        {roles.map((r, idx) => (
-          <button type="button" class={`filter-pill ${idx === 0 ? 'active' : ''}`} data-role={r}>
-            {r}
+        {['All', ...roles].map((r, idx) => (
+          <button type="button" class={`filter-pill amethyst ${idx === 0 ? 'active' : ''}`} data-role={r}>
+            <span>{r}</span>
+            <span class="filter-count">{countFor(r)}</span>
           </button>
         ))}
       </div>
@@ -39,13 +42,13 @@ const roles = ['All', 'League Starter', 'Speed Mapper', 'Pinnacle Bosser', 'Boss
             <div class="fm-card-body">
               <div class="fm-card-meta">
                 <span class={`pill ${b.accent}`}>{b.role}</span>
-                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Patch {b.patch}</span>
+                <span class="mono" style="font-size:0.72rem;color:var(--ash);">v{b.patch}</span>
               </div>
               <h3>{b.title}</h3>
-              <div class="mono" style="font-size:0.76rem;color:var(--gold-bright);">{b.ascendancy}</div>
+              <div class="mono" style="font-size:0.74rem;color:var(--gold-bright);">{b.ascendancy}</div>
               <p>{b.subtitle}</p>
               <div class="fm-chip-row">
-                {b.highlights.map((h) => <span class="fm-chip">{h}</span>)}
+                {b.highlights.slice(0, 3).map((h) => <span class="fm-chip">{h}</span>)}
               </div>
             </div>
           </a>
@@ -54,31 +57,6 @@ const roles = ['All', 'League Starter', 'Speed Mapper', 'Pinnacle Bosser', 'Boss
     </div>
   </section>
 </BaseLayout>
-
-<style>
-  .filter-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: 1.75rem;
-  }
-  .filter-pill {
-    font-family: var(--font-mono);
-    font-size: 0.78rem;
-    padding: 0.42rem 0.9rem;
-    border-radius: 999px;
-    border: 1px solid var(--hairline-strong);
-    background: rgba(16, 17, 26, 0.75);
-    color: var(--ash);
-    transition: all 0.16s ease;
-  }
-  .filter-pill:hover { border-color: var(--seam-bright); color: var(--parchment); }
-  .filter-pill.active {
-    background: var(--amethyst-dim);
-    border-color: var(--amethyst);
-    color: var(--amethyst-bright);
-  }
-</style>
 
 <script is:inline>
   (() => {
