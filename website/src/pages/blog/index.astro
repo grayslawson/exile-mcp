@@ -11,14 +11,14 @@ const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
   description="Comprehensive Path of Exile 2 (1.0.1) strategy guides plus architecture deep dives on deterministic crafting math, live Trade2 comps, and LLM tool design."
   currentPath="/blog"
 >
-  <section class="sec">
+  <section class="sec sec-hub">
     <div class="container">
       <div class="sec-head">
         <div>
           <div class="sec-eyebrow">Guides &amp; Architecture</div>
-          <h1 class="sec-title" style="font-size:clamp(2rem,4vw,3rem);">Blog &amp; Field Guides</h1>
+          <h1 class="sec-title" style="font-size:clamp(1.9rem,3.6vw,2.65rem);">Blog &amp; Field Guides</h1>
           <p class="sec-lead">
-            PoE 2 1.0.1 league guides paired with engineering deep dives on deterministic crafting math, live Trade2 receipts, and zero-hallucination catalogs.
+            PoE 2 1.0.1 league guides and engineering notes on crafting math, Trade2 pricing, and zero-hallucination catalogs.
           </p>
         </div>
       </div>
@@ -29,53 +29,53 @@ const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
             <div class="fm-card-body">
               <div class="fm-card-meta">
                 <span class={`pill ${post.accent}`}>{post.pill}</span>
-                <span class="mono" style="font-size:0.74rem;color:var(--ash);">{post.tag} · {post.updated}</span>
+                <span class="mono" style="font-size:0.72rem;color:var(--ash);">{post.updated}</span>
               </div>
               <h3>{post.title}</h3>
               <p>{post.subtitle}</p>
-              <span class="mono" style="font-size:0.76rem;color:var(--gold-bright);">{post.cta}</span>
+              <span class="fm-card-cta">{post.cta}</span>
             </div>
           </a>
         ))}
       </div>
 
-      <div style="margin-top:3rem;">
-        <div class="sec-eyebrow">Reference Hubs</div>
-        <div class="card-grid" style="margin-top:0.9rem;">
-          <a class="fm-card" href={href('crafting/mod-pools/')}>
-            <div class="fm-card-body">
-              <div class="fm-card-meta">
-                <span class="pill gold">29 Slots</span>
-                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Mod Pools · 1.0.1</span>
-              </div>
-              <h3>Per-Slot Crafting Mod Pools &amp; ilvl Sweetspots</h3>
-              <p>Static Prefix &amp; Suffix weight tables, T1 unlock item levels, Forgemark compatibility, and Omen of Whittling hazard checks.</p>
-              <span class="mono" style="font-size:0.76rem;color:var(--gold-bright);">Browse mod pools →</span>
+      <div class="hub-subhead" style="margin-top:2.75rem;">
+        <span class="hub-subhead-label">Reference Hubs</span>
+      </div>
+      <div class="card-grid">
+        <a class="fm-card" href={href('crafting/mod-pools/')}>
+          <div class="fm-card-body">
+            <div class="fm-card-meta">
+              <span class="pill">29 Slots</span>
+              <span class="mono" style="font-size:0.72rem;color:var(--ash);">v1.0.1</span>
             </div>
-          </a>
-          <a class="fm-card" href={href('anoint/emotion/')}>
-            <div class="fm-card-body">
-              <div class="fm-card-meta">
-                <span class="pill teal">13 + 13</span>
-                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Liquid Emotions · 1.0.1</span>
-              </div>
-              <h3>Liquid Emotion Anoint Recipe Hubs</h3>
-              <p>All 959 passive notable anoint recipes grouped by Liquid Emotion and sorted by estimated cost, plus all 13 Ancient variants.</p>
-              <span class="mono" style="font-size:0.76rem;color:var(--gold-bright);">Browse anoint hubs →</span>
+            <h3>Per-Slot Mod Pools &amp; ilvl Sweetspots</h3>
+            <p>Prefix and suffix weight tables, T1 unlock levels, Forgemark compatibility, and Whittling traps.</p>
+            <span class="fm-card-cta">Browse mod pools →</span>
+          </div>
+        </a>
+        <a class="fm-card" href={href('anoint/emotion/')}>
+          <div class="fm-card-body">
+            <div class="fm-card-meta">
+              <span class="pill teal">13 + 13</span>
+              <span class="mono" style="font-size:0.72rem;color:var(--ash);">v1.0.1</span>
             </div>
-          </a>
-          <a class="fm-card" href={href('spectres/spirit/')}>
-            <div class="fm-card-body">
-              <div class="fm-card-meta">
-                <span class="pill amethyst">642 Spectres</span>
-                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Spirit Brackets · 1.0.1</span>
-              </div>
-              <h3>Bind Spectre Spirit-Bracket Tables</h3>
-              <p>Full static HTML tables of all 642 Spectres split across 16–40, 41–60, 61–80, and 81+ Spirit with max counts at 200 Spirit.</p>
-              <span class="mono" style="font-size:0.76rem;color:var(--gold-bright);">Browse spectre hubs →</span>
+            <h3>Liquid Emotion Anoint Hubs</h3>
+            <p>959 passive notable anoint recipes grouped by Liquid Emotion and sorted by cost, plus Ancient variants.</p>
+            <span class="fm-card-cta">Browse anoint hubs →</span>
+          </div>
+        </a>
+        <a class="fm-card" href={href('spectres/spirit/')}>
+          <div class="fm-card-body">
+            <div class="fm-card-meta">
+              <span class="pill amethyst">642 Spectres</span>
+              <span class="mono" style="font-size:0.72rem;color:var(--ash);">v1.0.1</span>
             </div>
-          </a>
-        </div>
+            <h3>Bind Spectre Spirit Brackets</h3>
+            <p>Full tables split across 16–40, 41–60, 61–80, and 81+ Spirit with max summon counts at 200 Spirit.</p>
+            <span class="fm-card-cta">Browse spectre hubs →</span>
+          </div>
+        </a>
       </div>
     </div>
   </section>

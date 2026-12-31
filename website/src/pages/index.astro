@@ -4,8 +4,32 @@ import { FARMING_GUIDES, CRAFTING_GUIDES, BUILD_GUIDES, VIDEO_DEMOS, DOC_META } 
 
 const base = import.meta.env.BASE_URL;
 const href = (p: string) => `${base}${p.replace(/^\//, '')}`;
-const featuredFarming = FARMING_GUIDES.slice(0, 3);
+const featuredFarming = FARMING_GUIDES.filter((g) => g.heroImage).slice(0, 3);
+const totalFieldManuals = FARMING_GUIDES.length + CRAFTING_GUIDES.length + BUILD_GUIDES.length;
 const docEntries = Object.entries(DOC_META).sort((a, b) => a[1].order - b[1].order);
+
+const browserTools = [
+  { href: 'regex/', accent: 'teal', tag: '0-FP', title: 'Waystone Regex', desc: 'Map, tablet, relic & stash filters', icon: 'M4 7h16M4 12h10M4 17h13M18 11l3 3-3 3' },
+  { href: 'war/', accent: 'crimson', tag: 'Live', title: 'Conquerors War Map', desc: 'Real-time castle control & fronts', icon: 'M12 3l8 4v6c0 4.5-3.4 7.5-8 8-4.6-.5-8-3.5-8-8V7l8-4z' },
+  { href: 'craft/', accent: 'gold', tag: 'EV', title: 'Mid-Craft Coach', desc: 'Ctrl+C dilution & bailout math', icon: 'M14 4l6 6-9.5 9.5L5 20l.5-5.5L14 4z' },
+  { href: 'spirit/', accent: 'jade', tag: 'DP', title: 'Spirit & Rune Solver', desc: '0/1 knapsack & socket gap fixer', icon: 'M13 2L4 14h7l-1 8 9-12h-7l1-8z' },
+  { href: 'anoint/', accent: 'teal', tag: '959', title: 'Anoint Finder', desc: 'Liquid Emotion recipes by cost', icon: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z' },
+  { href: 'spectres/', accent: 'crimson', tag: '642', title: 'Spectre Database', desc: 'Skills, damage & Spirit counts', icon: 'M12 4a6 6 0 0 0-6 6v6l2-1.5 2 1.5 2-1.5 2 1.5 2-1.5 2 1.5v-6a6 6 0 0 0-6-6z' },
+  { href: 'armour/', accent: 'gold', tag: '10×', title: 'Armour DR Calc', desc: 'Hit curve & Pinnacle slams', icon: 'M12 3l7 3v5c0 4.4-3 8.2-7 10-4-1.8-7-5.6-7-10V6l7-3z' },
+  { href: 'filter/', accent: 'gold', tag: '1.0', title: 'Loot Filter Healer', desc: 'Fix legacy EA/PoE 1 filters', icon: 'M3 5h18l-7 8v5l-4 2v-7L3 5z' },
+  { href: 'check/', accent: 'crimson', tag: 'List', title: 'Legality Checker', desc: 'LIVE vs. REMOVED currencies', icon: 'M9 12l2 2 4-4M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9z' },
+  { href: 'bench/', accent: 'jade', tag: '20/20', title: 'Benchmarks & H2H', desc: 'Scores, latency & peer tradeoffs', icon: 'M4 19h16M7 16V9M12 16V5M17 16v-4' },
+];
+
+const h2hRows = [
+  { name: 'exile-mcp', meta: 'TS · 68 tools · pure-JS', score: '20/20', pct: 100, warm: '5 ms', schema: '1.7k / 11.0k', lic: 'MIT', self: true },
+  { name: 'Peer A', meta: 'Python · 64 tools', score: '18/20', pct: 90, warm: '173 ms', schema: '1.7k / 10.2k', lic: 'GPL-3.0' },
+  { name: 'Peer B', meta: 'Headless PoB2 CLI', score: '16/20', pct: 80, warm: '372 ms', schema: '0 tok', lic: 'GPL-3.0' },
+  { name: 'Peer C', meta: 'Python · Offline DB', score: '11/20', pct: 55, warm: '2 ms', schema: '6.4k', lic: 'MIT' },
+  { name: 'Peer D', meta: 'Python · Companion', score: '10/20', pct: 50, warm: '634 ms', schema: '12.5k', lic: 'MIT' },
+  { name: 'Peer E', meta: 'Node.js · Live API', score: '7/20', pct: 35, warm: '608 ms', schema: '4.9k', lic: 'MIT' },
+  { name: 'Peer F', meta: 'Node.js · Market', score: '1/20', pct: 5, warm: '426 ms', schema: '1.1k', lic: 'MIT' },
+];
 
 const homeJsonLd = [
   {
@@ -53,9 +77,9 @@ const homeJsonLd = [
       'Exact Bellman SSP crafting MDP solver with restart-cycle elimination',
       'Live Trade2 price checks and Currency Exchange ratios',
       '0-false-positive Waystone, Tablet, Relic, and Vendor regex compiler',
-      'Optional headless LuaJIT Path of Building (PoE2) integration with respec advice, rank_swaps, and if_removed slot impact',
-      'Clean-room Heroic Tragedy & Undying Hate Timeless Jewel seed solver with chunked Trade2 seed URLs',
-      'Lightweight, pure-JS dependencies (no native addons) on Node 24+ (weekly Tuesday stable releases + daily opt-in @nightly builds)',
+      'Optional headless LuaJIT Path of Building (PoE2) integration',
+      'Clean-room Heroic Tragedy & Undying Hate Timeless Jewel seed solver',
+      'Lightweight, pure-JS dependencies on Node 24+',
     ],
   },
   {
@@ -105,33 +129,29 @@ const homeJsonLd = [
   currentPath="/"
   jsonLd={homeJsonLd}
 >
-  <!-- Cinematic Field-Manual Hero -->
+  <!-- Hero -->
   <section class="hero">
     <div class="hero-bg" style={`--hero-img: url('${href('atlas.webp')}')`}></div>
     <div class="hero-glow"></div>
     <div class="container hero-inner">
       <div class="hero-kicker anim-in">
         <span class="pulse-dot"></span>
-        <span>PATH OF EXILE 2 · PATCH 1.0.1 · MIT OPEN SOURCE</span>
+        <span>PoE 2 · Patch 1.0.1 · MIT</span>
       </div>
 
-      <h1 class="anim-in anim-d1">
-        Stop Bricking 20-Divine Crafts. Run Wraeclast on Real Math.
-      </h1>
+      <h1 class="anim-in anim-d1">Stop Bricking Crafts. Run PoE 2 on Real Math.</h1>
 
       <p class="hero-sub anim-in anim-d2">
-        The deterministic Path of Exile 2 MCP server, CLI, interactive tools, and rich Field Manuals.
-        Bellman SSP crafting odds, zero-fake-prices Trade2 comp receipts, 0-FP waystone regexes, and PoB2 LuaJIT audits.
+        Open-source browser tools, field manuals, and an MCP server for crafting odds, live Trade2 pricing, 0-FP regexes, and PoB2 audits.
       </p>
 
-      <!-- Interactive Install Switcher -->
       <div class="install-panel anim-in anim-d2">
         <div class="install-tabs" role="tablist" aria-label="Select AI client">
           <button type="button" class="install-tab active" data-cmd="npx -y exile-mcp@latest init --client claude-code">Claude Code</button>
           <button type="button" class="install-tab" data-cmd="npx -y exile-mcp@latest init --client cursor">Cursor</button>
-          <button type="button" class="install-tab" data-cmd="npx -y exile-mcp@latest init --client claude-desktop">Claude Desktop</button>
+          <button type="button" class="install-tab" data-cmd="npx -y exile-mcp@latest init --client claude-desktop">Desktop</button>
           <button type="button" class="install-tab" data-cmd="npx -y exile-mcp@latest init --client codex">Codex</button>
-          <button type="button" class="install-tab" data-cmd="npx -y exile-mcp@latest --help">Standalone CLI</button>
+          <button type="button" class="install-tab" data-cmd="npx -y exile-mcp@latest --help">CLI</button>
         </div>
         <div class="install-cmd-row">
           <code id="install-cmd-text">npx -y exile-mcp@latest init --client claude-code</code>
@@ -140,114 +160,130 @@ const homeJsonLd = [
       </div>
 
       <div class="hero-cta-row anim-in anim-d3">
-        <a class="btn btn-primary" href={href('docs/')}>Read the Docs Wiki</a>
-        <a class="btn btn-crimson" href={href('farming/')}>Explore Juiced Field Manuals</a>
-        <a class="btn btn-ghost" href={href('regex/')}>Open Waystone Regex</a>
+        <a class="btn btn-primary" href={href('farming/')}>Field Manuals</a>
+        <a class="btn btn-ghost" href={href('docs/')}>Docs Wiki</a>
       </div>
 
-      <!-- KPI Strip -->
-      <div class="kpi-grid anim-in anim-d3">
-        <div class="kpi-card">
-          <div class="kpi-label">MCP Surface</div>
-          <div class="kpi-val">68 Tools</div>
-          <div class="kpi-note">10 core + progressive disclosure modules</div>
-        </div>
-        <div class="kpi-card crimson">
-          <div class="kpi-label">1.0.1 Verified Suites</div>
-          <div class="kpi-val">20 / 20 H2H</div>
-          <div class="kpi-note">113/113 Universal · 65/65 Player · 5 ms warm p50</div>
-        </div>
-        <div class="kpi-card jade">
-          <div class="kpi-label">Clean-Room MIT GameDB</div>
-          <div class="kpi-val">516.9 KB</div>
-          <div class="kpi-note">914 keywords · 1,246 gems · 642 Spectres · offline</div>
-        </div>
-        <div class="kpi-card teal">
-          <div class="kpi-label">Field Manuals</div>
-          <div class="kpi-val">36 Interactive</div>
-          <div class="kpi-note">15 Farming · 10 Crafting · 11 Builds (All 10 Classes)</div>
-        </div>
+      <div class="hero-stats anim-in anim-d3" aria-label="Key metrics">
+        <span><strong>68</strong> MCP Tools</span>
+        <span><strong>20/20</strong> Live H2H</span>
+        <span><strong>10</strong> Browser Tools</span>
+        <span><strong>{totalFieldManuals}</strong> Field Manuals</span>
       </div>
     </div>
   </section>
 
-  <!-- Quick-Launch Bar: All 10 Free Browser Tools -->
-  <section class="quick-tools-sec" id="browser-tools" aria-label="Free PoE 2 1.0.1 Browser Tools">
+  <!-- 10 Free Browser Tools (single canonical grid) -->
+  <section class="quick-tools-sec" id="browser-tools" aria-label="Free PoE 2 Browser Tools">
     <div class="container">
       <div class="quick-tools-head">
         <div>
-          <span class="sec-eyebrow" style="margin-bottom:0.2rem;">Free PoE 2 <code>1.0.1</code> Browser Tools</span>
-          <h2 class="quick-tools-title">Zero Login. Zero Ads. Instant Client-Side Math.</h2>
+          <span class="sec-eyebrow">Browser Tools</span>
+          <h2 class="quick-tools-title">10 Free Tools. Zero Login.</h2>
         </div>
-        <span class="pill jade">All 10 Live · Works on Any Browser</span>
+        <span class="quick-tools-note">Client-side math · Works in any browser</span>
       </div>
+
       <div class="quick-tools-grid">
-        <a class="qt-card qt-teal" href={href('regex/')}>
-          <span class="qt-tag">0-FP Regex</span>
-          <strong>Waystone Regex Studio</strong>
-          <span>Waystones, Vendor, Tablets, Relics &amp; Stash</span>
-        </a>
-        <a class="qt-card qt-crimson" href={href('war/')}>
-          <span class="qt-tag">Real-Time CDN</span>
-          <strong>Live Conquerors War Map</strong>
-          <span>Maraketh, Ezomyte &amp; Karui castle control</span>
-        </a>
-        <a class="qt-card qt-gold" href={href('craft/')}>
-          <span class="qt-tag">EV &amp; ilvl</span>
-          <strong>Mid-Craft EV Coach</strong>
-          <span>Paste Ctrl+C items for dilution &amp; Fracturing</span>
-        </a>
-        <a class="qt-card qt-jade" href={href('spirit/')}>
-          <span class="qt-tag">0/1 DP Solver</span>
-          <strong>Spirit &amp; Rune Solver</strong>
-          <span>Persistent skills &amp; resist/attribute gaps</span>
-        </a>
-        <a class="qt-card qt-teal" href={href('anoint/')}>
-          <span class="qt-tag">959 Recipes</span>
-          <strong>Anoint Recipe Finder</strong>
-          <span>Liquid Emotion combos &amp; live cost ranker</span>
-        </a>
-        <a class="qt-card qt-crimson" href={href('spectres/')}>
-          <span class="qt-tag">642 Spectres</span>
-          <strong>Bind Spectre Database</strong>
-          <span>Skills, damage types &amp; Spirit pool count</span>
-        </a>
-        <a class="qt-card qt-gold" href={href('armour/')}>
-          <span class="qt-tag">10× Hit Math</span>
-          <strong>Armour DR Calculator</strong>
-          <span>A / (A + 10·Hit) curve &amp; Pinnacle slams</span>
-        </a>
-        <a class="qt-card qt-gold" href={href('filter/')}>
-          <span class="qt-tag">1.0 Fixer</span>
-          <strong>Loot Filter Healer</strong>
-          <span>Fix Expert bases, Liquid emotions &amp; sounds</span>
-        </a>
-        <a class="qt-card qt-crimson" href={href('check/')}>
-          <span class="qt-tag">Allowlist</span>
-          <strong>1.0.1 Item Legality Checker</strong>
-          <span>LIVE vs. REMOVED currencies &amp; omens</span>
-        </a>
-        <a class="qt-card qt-jade" href={href('bench/')}>
-          <span class="qt-tag">20/20 H2H</span>
-          <strong>1.0.1 Benchmarks &amp; H2H</strong>
-          <span>113/113 Universal · 65/65 Player · Tradeoffs</span>
-        </a>
+        {browserTools.map((tool) => (
+          <a class={`qt-card qt-${tool.accent}`} href={href(tool.href)}>
+            <div class="qt-top">
+              <span class="qt-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d={tool.icon} />
+                </svg>
+              </span>
+              <span class="qt-tag">{tool.tag}</span>
+            </div>
+            <strong>{tool.title}</strong>
+            <span class="qt-desc">{tool.desc}</span>
+          </a>
+        ))}
       </div>
     </div>
   </section>
 
-  <!-- Interactive Multimedia Demo Theater -->
+  <!-- Featured Field Manuals -->
+  <section class="sec" id="manuals">
+    <div class="container">
+      <div class="sec-head reveal">
+        <div>
+          <div class="sec-eyebrow">Wraeclast Field Manuals</div>
+          <h2 class="sec-title">Farming, Crafting &amp; Builds</h2>
+          <p class="sec-lead">
+            Interactive guides with live ROI calculators, passive trees, ilvl sweetspots, and verified 1.0.1 regexes.
+          </p>
+        </div>
+        <div class="sec-links">
+          <a class="btn btn-crimson" href={href('farming/')}>All {FARMING_GUIDES.length} Farming →</a>
+          <a class="btn btn-ghost" href={href('crafting/')}>{CRAFTING_GUIDES.length} Crafting</a>
+          <a class="btn btn-ghost" href={href('builds/')}>{BUILD_GUIDES.length} Builds</a>
+        </div>
+      </div>
+
+      <div class="card-grid reveal">
+        {featuredFarming.map((g) => (
+          <a class="fm-card" href={href(`farming/${g.slug}/`)}>
+            <div class="fm-card-media">
+              <img src={href(g.heroImage!)} alt={g.title} loading="lazy" />
+            </div>
+            <div class="fm-card-body">
+              <div class="fm-card-meta">
+                <span class={`pill ${g.accent}`}>{g.mechanic}</span>
+                <span class="mono" style="font-size:0.72rem;color:var(--ash);">v{g.patch}</span>
+              </div>
+              <h3>{g.title}</h3>
+              <p>{g.subtitle}</p>
+              <div class="fm-chip-row">
+                {g.highlights.slice(0, 3).map((h) => <span class="fm-chip">{h}</span>)}
+              </div>
+            </div>
+          </a>
+        ))}
+      </div>
+
+      <div class="card-grid reveal" style="margin-top:1.05rem;">
+        {CRAFTING_GUIDES.slice(0, 1).map((c) => (
+          <a class="fm-card" href={href(`crafting/${c.slug}/`)}>
+            <div class="fm-card-body">
+              <div class="fm-card-meta">
+                <span class={`pill ${c.accent}`}>{c.category}</span>
+                <span class="mono" style="font-size:0.72rem;color:var(--ash);">v{c.patch}</span>
+              </div>
+              <h3>{c.title}</h3>
+              <p>{c.subtitle}</p>
+              <span class="fm-card-cta">Open crafting manual →</span>
+            </div>
+          </a>
+        ))}
+        {BUILD_GUIDES.slice(0, 2).map((b) => (
+          <a class="fm-card" href={href(`builds/${b.slug}/`)}>
+            <div class="fm-card-body">
+              <div class="fm-card-meta">
+                <span class={`pill ${b.accent}`}>{b.role}</span>
+                <span class="mono" style="font-size:0.72rem;color:var(--ash);">v{b.patch}</span>
+              </div>
+              <h3>{b.title}</h3>
+              <p>{b.subtitle}</p>
+              <span class="fm-card-cta">Open build manual →</span>
+            </div>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Demo Theater -->
   <section class="sec" id="demos">
     <div class="container">
       <div class="sec-head reveal">
         <div>
-          <div class="sec-eyebrow">Interactive Multimedia Showcase</div>
+          <div class="sec-eyebrow">Live Recordings</div>
           <h2 class="sec-title">See Exile MCP in Action</h2>
           <p class="sec-lead">
-            Seven live recordings of mid-craft keeper saves, Trade2 comp receipts, 0-FP waystone regex compilation, and GeForce NOW overlay mode.
+            {VIDEO_DEMOS.length} recordings covering mid-craft saves, Trade2 comp receipts, 0-FP regexes, and overlay mode.
           </p>
         </div>
-        <a class="btn btn-ghost" href={href('bench/')}>View 1.0.1 Benchmark Suite →</a>
       </div>
 
       <div class="theater reveal">
@@ -281,9 +317,11 @@ const homeJsonLd = [
               data-tool={demo.tool}
               data-summary={demo.summary}
             >
-              <span class="playlist-kicker">{demo.kicker}</span>
-              <strong>{demo.title}</strong>
-              <span class="playlist-tool">{demo.tool}</span>
+              <span class="playlist-idx">{String(i + 1).padStart(2, '0')}</span>
+              <span class="playlist-copy">
+                <strong>{demo.title}</strong>
+                <span class="playlist-tool">{demo.tool}</span>
+              </span>
             </button>
           ))}
         </div>
@@ -291,494 +329,90 @@ const homeJsonLd = [
     </div>
   </section>
 
-  <!-- PoE 2 1.0.1 Verified Benchmarks & Data Engine -->
+  <!-- Compact Benchmarks & Engine Snapshot -->
   <section class="sec" id="benchmarks">
     <div class="container">
       <div class="sec-head reveal">
         <div>
-          <div class="sec-eyebrow">Verified PoE 2 1.0.1 Benchmarks · 100% Anonymized</div>
-          <h2 class="sec-title">Head-to-Head Results &amp; Clean-Room Engine</h2>
+          <div class="sec-eyebrow">Verified 1.0.1 Benchmarks · Anonymized</div>
+          <h2 class="sec-title">Head-to-Head Scorecard</h2>
           <p class="sec-lead">
-            Tested across 113 universal cases, 65 player tasks, and 20 tool-agnostic live PoE 2 <code>1.0.1</code> prompts against six anonymized MCP &amp; CLI peers. Lightweight, pure-JS dependencies (no native addons). MIT licensed.
+            Pure-JS TypeScript on Node 24+ tested against six anonymized MCP &amp; CLI peers.
           </p>
         </div>
-        <a class="btn btn-ghost" href={href('bench/')}>Open Full Benchmark Scorecard →</a>
+        <a class="btn btn-ghost" href={href('bench/')}>Full Scorecard &amp; Tradeoffs →</a>
       </div>
 
-      <!-- 3-Suite Summary Strip -->
-      <div class="kpi-grid reveal" style="margin-bottom:1.5rem;">
-        <div class="kpi-card">
-          <div class="kpi-label">Universal 4-Facet Suite</div>
-          <div class="kpi-val">112 / 113 (99.1%)</div>
-          <div class="kpi-note">Knowledge 35/35 · System 25/25 · Synthetic 53/53 · Perf Grade A 7/7 · 1.3 ms warm p50 · 1,177 RPS · 100% Glama A</div>
-        </div>
-        <div class="kpi-card teal">
-          <div class="kpi-label">65-Task Player Suite</div>
-          <div class="kpi-val">65 / 65 (100%)</div>
-          <div class="kpi-note">50/50 Core · 15/15 Frontier · ~864 est. tok/answer (-46%) · 53.6 MB RSS · 0 fake prices</div>
-        </div>
-        <div class="kpi-card jade">
-          <div class="kpi-label">Anonymized 7-Tool Live H2H</div>
-          <div class="kpi-val">20 / 20 (100%)</div>
-          <div class="kpi-note">Overall &amp; in-scope · 5 ms warm median · 132 ms cold · 1.7k / 11.0k schema tok</div>
-        </div>
+      <div class="bench-strip reveal">
+        <div><span>Universal</span><strong>112 / 113</strong></div>
+        <div><span>Player Suite</span><strong>65 / 65</strong></div>
+        <div><span>Live H2H</span><strong>20 / 20</strong></div>
+        <div><span>Warm p50</span><strong>5 ms</strong></div>
       </div>
 
-      <!-- Anonymized 7-Tool Live H2H Table -->
       <div class="h2h-card reveal">
-        <div class="h2h-head">
-          <div>
-            <h3>Anonymized 7-Tool Live Head-to-Head (20 PoE 2 1.0.1 Tasks)</h3>
-            <p>All peer names, repositories, and author handles are redacted. Scope-limited tools show both overall and in-scope scores.</p>
-          </div>
-          <span class="pill jade">MIT · Pure-JS Deps</span>
-        </div>
         <div class="h2h-scroll">
           <table class="h2h-table">
             <thead>
               <tr>
-                <th>Tool (Anonymized)</th>
-                <th>Overall</th>
-                <th>In-Scope</th>
+                <th>Tool</th>
+                <th>Score</th>
                 <th class="num">Warm p50</th>
-                <th class="num">Schema Tok</th>
-                <th class="num">Cold Start</th>
+                <th class="num">Schema</th>
                 <th>License</th>
               </tr>
             </thead>
             <tbody>
-              <tr class="h2h-row-self">
-                <td>
-                  <strong>exile-mcp</strong>
-                  <span class="h2h-sub">TypeScript · 68 tools / 10 core · pure-JS</span>
-                </td>
-                <td>
-                  <div class="h2h-bar-wrap">
-                    <span class="h2h-bar"><span class="h2h-bar-fill self" style="width:100%;"></span></span>
-                    <strong>20/20 (100%)</strong>
-                  </div>
-                </td>
-                <td>20/20 (100%)</td>
-                <td class="num"><strong>5 ms</strong></td>
-                <td class="num"><strong>1.7k / 11.0k</strong></td>
-                <td class="num"><strong>132 ms</strong></td>
-                <td><span class="pill jade">MIT</span></td>
-              </tr>
-              <tr>
-                <td>
-                  <strong>Peer A — Full-Stack Python MCP</strong>
-                  <span class="h2h-sub">GPL-3.0 · 64 tools / 6 core</span>
-                </td>
-                <td>
-                  <div class="h2h-bar-wrap">
-                    <span class="h2h-bar"><span class="h2h-bar-fill" style="width:90%;"></span></span>
-                    <span>18/20 (90%)</span>
-                  </div>
-                </td>
-                <td>18/20 (90%)</td>
-                <td class="num">173 ms</td>
-                <td class="num">1.7k / 10.2k</td>
-                <td class="num">152 ms</td>
-                <td><span class="h2h-lic">GPL-3.0</span></td>
-              </tr>
-              <tr>
-                <td>
-                  <strong>Peer B — Headless PoB2 CLI</strong>
-                  <span class="h2h-sub">GPL-3.0 · Standalone CLI</span>
-                </td>
-                <td>
-                  <div class="h2h-bar-wrap">
-                    <span class="h2h-bar"><span class="h2h-bar-fill" style="width:80%;"></span></span>
-                    <span>16/20 (80%)</span>
-                  </div>
-                </td>
-                <td>16/19 (84.2%)</td>
-                <td class="num">372 ms</td>
-                <td class="num">0 tok</td>
-                <td class="num">99 ms</td>
-                <td><span class="h2h-lic">GPL-3.0</span></td>
-              </tr>
-              <tr>
-                <td>
-                  <strong>Peer C — Offline Game-DB MCP</strong>
-                  <span class="h2h-sub">MIT · Python · 28 tools</span>
-                </td>
-                <td>
-                  <div class="h2h-bar-wrap">
-                    <span class="h2h-bar"><span class="h2h-bar-fill" style="width:55%;"></span></span>
-                    <span>11/20 (55%)</span>
-                  </div>
-                </td>
-                <td>11/13 (84.6%)</td>
-                <td class="num">2 ms</td>
-                <td class="num">6.4k</td>
-                <td class="num">133 ms</td>
-                <td><span class="h2h-lic">MIT</span></td>
-              </tr>
-              <tr>
-                <td>
-                  <strong>Peer D — Desktop Companion MCP</strong>
-                  <span class="h2h-sub">MIT · Python · 18 tools</span>
-                </td>
-                <td>
-                  <div class="h2h-bar-wrap">
-                    <span class="h2h-bar"><span class="h2h-bar-fill" style="width:50%;"></span></span>
-                    <span>10/20 (50%)</span>
-                  </div>
-                </td>
-                <td>10/14 (71.4%)</td>
-                <td class="num">634 ms</td>
-                <td class="num">12.5k</td>
-                <td class="num">1,006 ms</td>
-                <td><span class="h2h-lic">MIT</span></td>
-              </tr>
-              <tr>
-                <td>
-                  <strong>Peer E — Live-API Node MCP</strong>
-                  <span class="h2h-sub">MIT · Node.js · 13 tools</span>
-                </td>
-                <td>
-                  <div class="h2h-bar-wrap">
-                    <span class="h2h-bar"><span class="h2h-bar-fill" style="width:35%;"></span></span>
-                    <span>7/20 (35%)</span>
-                  </div>
-                </td>
-                <td>7/12 (58.3%)</td>
-                <td class="num">608 ms</td>
-                <td class="num">4.9k</td>
-                <td class="num">570 ms</td>
-                <td><span class="h2h-lic">MIT</span></td>
-              </tr>
-              <tr>
-                <td>
-                  <strong>Peer F — Market-Only Node MCP</strong>
-                  <span class="h2h-sub">MIT · Node.js · 11 tools</span>
-                </td>
-                <td>
-                  <div class="h2h-bar-wrap">
-                    <span class="h2h-bar"><span class="h2h-bar-fill" style="width:5%;"></span></span>
-                    <span>1/20 (5%)</span>
-                  </div>
-                </td>
-                <td>1/1 (100%)</td>
-                <td class="num">426 ms</td>
-                <td class="num">1.1k</td>
-                <td class="num">223 ms</td>
-                <td><span class="h2h-lic">MIT</span></td>
-              </tr>
+              {h2hRows.map((row) => (
+                <tr class={row.self ? 'h2h-row-self' : ''}>
+                  <td>
+                    <strong>{row.name}</strong>
+                    <span class="h2h-sub">{row.meta}</span>
+                  </td>
+                  <td>
+                    <div class="h2h-bar-wrap">
+                      <span class="h2h-bar"><span class={`h2h-bar-fill ${row.self ? 'self' : ''}`} style={`width:${row.pct}%;`}></span></span>
+                      <strong class={row.self ? '' : 'h2h-score-dim'}>{row.score}</strong>
+                    </div>
+                  </td>
+                  <td class="num">{row.warm}</td>
+                  <td class="num">{row.schema}</td>
+                  <td><span class={row.self ? 'pill jade' : 'h2h-lic'}>{row.lic}</span></td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
         <div class="h2h-foot">
-          Also tracked: <strong>5 Popular Non-MCP Desktop Overlays</strong> (<em>GUI/Hotkey scoped, not scored as 0%</em>).
+          <strong>Where peers lead:</strong> Peer B CLI uses <code>0</code> schema tok &amp; <code>99 ms</code> cold start; Peer C reads offline DB in <code>2 ms</code>; Peer B MDP output is <code>3.1 KB</code> vs <code>4.4 KB</code>.
+          <a href={href('bench/')}>See all tradeoffs →</a>
         </div>
       </div>
 
-      <!-- Honest Tradeoffs Callout -->
-      <div class="honest-box reveal">
-        <div class="honest-label">Honesty Note · Where Peers Still Lead</div>
-        <p>
-          We win on coverage (<strong>20/20 live H2H</strong>, <strong>113/113 Universal</strong>, <strong>65/65 Player</strong>), warm latency (<strong>5 ms</strong> median vs. 173–634 ms for full-stack/live peers), lightweight pure-JS dependencies (no native addons), and MIT licensing — but peers still beat us on three axes:
-        </p>
-        <div class="honest-grid">
-          <div>
-            <strong>Schema token tax</strong>
-            <span><code>exile-mcp</code> now uses <code>1.7k / 11.0k</code> tok (core / full, 100% Glama A); Peer A uses <code>1.7k / 10.2k</code>, Peer F uses <code>1.1k</code>, and Peer B CLI costs <code>0</code> tok.</span>
-          </div>
-          <div>
-            <strong>Cold start &amp; DB lookup floor</strong>
-            <span>Our stdio cold start is now <code>132 ms</code> full / <code>135 ms</code> core (<code>15.9 ms</code> in-proc probe, <code>53.6 MB</code> RSS) — faster than Peer A (<code>152 ms</code>), Peer F (<code>223 ms</code>), Peer E (<code>570 ms</code>), and Peer D (<code>1,006 ms</code>). Peer B CLI (<code>99 ms</code>) still starts faster, and Peer C edges our warm median (<code>2 ms</code> vs. <code>5 ms</code>) on pure offline DB reads.</span>
-          </div>
-          <div>
-            <strong>Crafting MDP payload size</strong>
-            <span>Compact-by-default <code>poe2_craft_plan</code> is now <code>4.4 KB</code> (down from <code>38.7 KB</code>; <code>verbose: true</code> gives full <code>17.9 KB</code> trees). Peer B (<code>3.1 KB</code>) remains slightly terser.</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Clean-Room MIT GameDB & Passive Tree Graph Engine -->
-      <div class="engine-grid reveal">
-        <div class="engine-card">
-          <div class="fm-card-meta">
-            <span class="pill jade">Clean-Room MIT</span>
-            <span class="mono" style="font-size:0.74rem;color:var(--jade);">516.9 KB Pack</span>
-          </div>
-          <h3>Expanded Clean-Room MIT GameDB</h3>
-          <p>Self-contained PoE 2 <code>1.0.1</code> data pack shipped under MIT — zero scraping at runtime, instant offline lookups, bundled locally.</p>
-          <div class="engine-stats">
-            <div><strong>914</strong><span>Official keywords</span></div>
-            <div><strong>26</strong><span>Ascendancies</span></div>
-            <div><strong>1,246</strong><span>Gems (lv 1–30)</span></div>
-            <div><strong>642</strong><span>Spectres</span></div>
-            <div><strong>1,613</strong><span>Extended mods</span></div>
-            <div><strong>959</strong><span>Anoints</span></div>
-          </div>
-        </div>
-
-        <div class="engine-card">
-          <div class="fm-card-meta">
-            <span class="pill teal">Graph Engine</span>
-            <span class="mono" style="font-size:0.74rem;color:var(--teal);">Deterministic</span>
-          </div>
-          <h3>Passive Tree Graph Engine</h3>
-          <p>Built directly on the bundled PoE 2 <code>1.0.1</code> passive tree topology for exact point-budget routing and jewel value scans without hand-waving.</p>
-          <div class="fm-chip-row" style="margin-top:0.75rem;">
-            <span class="fm-chip">Shortest-Path BFS</span>
-            <span class="fm-chip">Multi-Target Steiner</span>
-            <span class="fm-chip">Build Branching</span>
-            <span class="fm-chip">Jewel Socket Radius</span>
-          </div>
-        </div>
+      <div class="gamedb-line reveal">
+        <span class="pill jade">MIT GameDB · 516.9 KB</span>
+        <span><strong>914</strong> keywords</span>
+        <span><strong>26</strong> ascendancies</span>
+        <span><strong>1,246</strong> gems</span>
+        <span><strong>642</strong> spectres</span>
+        <span><strong>1,613</strong> mods</span>
+        <span><strong>959</strong> anoints</span>
       </div>
     </div>
   </section>
 
-  <!-- Featured Juiced Field Manuals -->
+  <!-- Docs & Wiki -->
   <section class="sec">
     <div class="container">
       <div class="sec-head reveal">
         <div>
-          <div class="sec-eyebrow">Wraeclast Field Manuals</div>
-          <h2 class="sec-title">Juiced Farming Strategies</h2>
+          <div class="sec-eyebrow">Documentation</div>
+          <h2 class="sec-title">Docs &amp; Wiki</h2>
           <p class="sec-lead">
-            Rich interactive field manuals with Wombgift choice tables, annotated passive trees, tablet roll thresholds, and one-click trade links.
+            Press <kbd class="kbd-inline">Ctrl K</kbd> anywhere to search guides, tools, and mechanics.
           </p>
         </div>
-        <a class="btn btn-crimson" href={href('farming/')}>All 15 Farming Manuals →</a>
-      </div>
-
-      <div class="card-grid reveal">
-        {featuredFarming.map((g) => (
-          <a class="fm-card" href={href(`farming/${g.slug}/`)}>
-            <div class="fm-card-media">
-              {g.heroImage ? (
-                <img src={href(g.heroImage)} alt={g.title} loading="lazy" />
-              ) : (
-                <div class="fm-card-media-placeholder">{g.mechanic.toUpperCase()}</div>
-              )}
-            </div>
-            <div class="fm-card-body">
-              <div class="fm-card-meta">
-                <span class={`pill ${g.accent}`}>{g.mechanic}</span>
-                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Patch {g.patch}</span>
-              </div>
-              <h3>{g.title}</h3>
-              <p>{g.subtitle}</p>
-              <div class="fm-chip-row">
-                {g.highlights.map((h) => <span class="fm-chip">{h}</span>)}
-              </div>
-            </div>
-          </a>
-        ))}
-      </div>
-      <div class="card-grid reveal" style="margin-top:1.25rem;">
-        {CRAFTING_GUIDES.slice(0, 1).map((c) => (
-          <a class="fm-card" href={href(`crafting/${c.slug}/`)}>
-            <div class="fm-card-body">
-              <div class="fm-card-meta">
-                <span class="pill">Crafting Manual</span>
-                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Patch {c.patch}</span>
-              </div>
-              <h3>{c.title}</h3>
-              <p>{c.subtitle}</p>
-            </div>
-          </a>
-        ))}
-        {BUILD_GUIDES.slice(0, 2).map((b) => (
-          <a class="fm-card" href={href(`builds/${b.slug}/`)}>
-            <div class="fm-card-body">
-              <div class="fm-card-meta">
-                <span class={`pill ${b.accent}`}>Build Manual · {b.role}</span>
-                <span class="mono" style="font-size:0.74rem;color:var(--ash);">Patch {b.patch}</span>
-              </div>
-              <h3>{b.title}</h3>
-              <p>{b.subtitle}</p>
-            </div>
-          </a>
-        ))}
-      </div>
-    </div>
-  </section>
-
-  <!-- Zero-Backend Browser Tools -->
-  <section class="sec">
-    <div class="container">
-      <div class="sec-head reveal">
-        <div>
-          <div class="sec-eyebrow">Zero-Backend Web Apps</div>
-          <h2 class="sec-title">Run the Engine Right in Your Browser</h2>
-          <p class="sec-lead">
-            Compiled directly from the TypeScript core—zero accounts, zero API keys, instant client-side math.
-          </p>
-        </div>
-      </div>
-
-      <div class="card-grid reveal">
-        <a class="fm-card tool-card" href={href('regex/')}>
-          <div class="fm-card-body">
-            <div class="fm-card-meta">
-              <span class="pill teal">Browser ESM</span>
-              <span class="mono" style="font-size:0.74rem;color:var(--teal);">0 False Positives</span>
-            </div>
-            <h3>Waystone Regex Studio</h3>
-            <p>Pick lethal map mods to dodge and lucrative mods to chase across Waystones, Vendors, Precursor Tablets, Sekhemas Relics, and Stash — with live sandbox testing.</p>
-            <div class="fm-chip-row">
-              <span class="fm-chip">50 / 250 Char Caps</span>
-              <span class="fm-chip">Reddit/Discord Share</span>
-            </div>
-          </div>
-        </a>
-
-        <a class="fm-card tool-card" href={href('war/')}>
-          <div class="fm-card-body">
-            <div class="fm-card-meta">
-              <span class="pill crimson">Live GGG CDN</span>
-              <span class="mono" style="font-size:0.74rem;color:var(--crimson-bright);">All 4 Leagues</span>
-            </div>
-            <h3>Live Conquerors War Map</h3>
-            <p>Track real-time Maraketh, Ezomyte, and Karui castle control, frontline vulnerabilities, deployed commanders, and recent captures across Trade, HC, SSF, and HC SSF.</p>
-            <div class="fm-chip-row">
-              <span class="fm-chip">Frontline Tracker</span>
-              <span class="fm-chip">Live Territory</span>
-            </div>
-          </div>
-        </a>
-
-        <a class="fm-card tool-card" href={href('craft/')}>
-          <div class="fm-card-body">
-            <div class="fm-card-meta">
-              <span class="pill">Live Prices</span>
-              <span class="mono" style="font-size:0.74rem;color:var(--gold-bright);">Ctrl+C Parser</span>
-            </div>
-            <h3>Mid-Craft EV Coach</h3>
-            <p>Paste any PoE 2 tooltip to inspect ilvl mod-pool dilution, Fracturing Orb 4-mod legality (excluding Desecrated), Omen of Whittling traps, and craft-vs-bailout EV.</p>
-            <div class="fm-chip-row">
-              <span class="fm-chip">Live Snapshot Rates</span>
-              <span class="fm-chip">Bailout Threshold</span>
-            </div>
-          </div>
-        </a>
-
-        <a class="fm-card tool-card" href={href('spirit/')}>
-          <div class="fm-card-body">
-            <div class="fm-card-meta">
-              <span class="pill jade">Exact DP</span>
-              <span class="mono" style="font-size:0.74rem;color:var(--jade);">Live Catalog</span>
-            </div>
-            <h3>Spirit &amp; Rune Solver</h3>
-            <p>Solve optimal persistent skill reservations with exact 0/1 knapsack dynamic programming, then close resistance and attribute deficits using verified 1.0 socketables.</p>
-            <div class="fm-chip-row">
-              <span class="fm-chip">Next Breakpoint</span>
-              <span class="fm-chip">Copy Loadout</span>
-            </div>
-          </div>
-        </a>
-
-        <a class="fm-card tool-card" href={href('anoint/')}>
-          <div class="fm-card-body">
-            <div class="fm-card-meta">
-              <span class="pill teal">959 Recipes</span>
-              <span class="mono" style="font-size:0.74rem;color:var(--teal);">Live Cost Ranker</span>
-            </div>
-            <h3>Anoint Recipe Finder</h3>
-            <p>Search all 959 PoE 2 (1.0.1) notable anoint recipes by name, stat text, or Liquid Emotion, ranked by estimated exalted orb and divine orb cost with shareable Markdown.</p>
-            <div class="fm-chip-row">
-              <span class="fm-chip">Liquid Emotions</span>
-              <span class="fm-chip">Custom Prices</span>
-            </div>
-          </div>
-        </a>
-
-        <a class="fm-card tool-card" href={href('spectres/')}>
-          <div class="fm-card-body">
-            <div class="fm-card-meta">
-              <span class="pill crimson">642 Spectres</span>
-              <span class="mono" style="font-size:0.74rem;color:var(--crimson-bright);">Spirit Pool Math</span>
-            </div>
-            <h3>Bind Spectre Database</h3>
-            <p>Browse all 642 PoE 2 (1.0.1) Bind Spectre monsters by Spirit cost (16–127), damage type, and skill list, with an instant max summonable count and leftover Spirit calculator.</p>
-            <div class="fm-chip-row">
-              <span class="fm-chip">Max Count Calc</span>
-              <span class="fm-chip">Filter &amp; Share</span>
-            </div>
-          </div>
-        </a>
-
-        <a class="fm-card tool-card" href={href('armour/')}>
-          <div class="fm-card-body">
-            <div class="fm-card-meta">
-              <span class="pill">10× Hit Formula</span>
-              <span class="mono" style="font-size:0.74rem;color:var(--gold-bright);">90% PDR Cap</span>
-            </div>
-            <h3>Armour DR Calculator</h3>
-            <p>Plot the exact PoE 2 <code>A / (A + 10·Hit)</code> mitigation curve against Pinnacle slam presets, flat PDR, and Elemental Armour scaling with instant survival verdicts.</p>
-            <div class="fm-chip-row">
-              <span class="fm-chip">Pinnacle Slams</span>
-              <span class="fm-chip">Live DR Curve</span>
-            </div>
-          </div>
-        </a>
-
-        <a class="fm-card tool-card" href={href('filter/')}>
-          <div class="fm-card-body">
-            <div class="fm-card-meta">
-              <span class="pill">Drag &amp; Drop</span>
-              <span class="mono" style="font-size:0.74rem;color:var(--gold-bright);">1.0 Rescue</span>
-            </div>
-            <h3>Loot Filter Healer</h3>
-            <p>Fix legacy Early Access base prefixes, rename Distilled emotions to Liquid, strip removed PoE 1 items/classes, clamp PlayAlertSound IDs, and download clean 1.0 filters.</p>
-            <div class="fm-chip-row">
-              <span class="fm-chip">Line-by-Line Diff</span>
-              <span class="fm-chip">Obsidian/Gold Theme</span>
-            </div>
-          </div>
-        </a>
-
-        <a class="fm-card tool-card" href={href('check/')}>
-          <div class="fm-card-body">
-            <div class="fm-card-meta">
-              <span class="pill crimson">1.0.1 Allowlist</span>
-              <span class="mono" style="font-size:0.74rem;color:var(--crimson-bright);">Live Catalog</span>
-            </div>
-            <h3>1.0.1 Item Legality Checker</h3>
-            <p>Verify whether any currency, omen, essence, or flux exists in PoE 2 1.0.1 or was removed from EA/PoE 1 — with official GGG patch-note citations and shareable verdicts.</p>
-            <div class="fm-chip-row">
-              <span class="fm-chip">LIVE vs REMOVED</span>
-              <span class="fm-chip">Copy Verdict</span>
-            </div>
-          </div>
-        </a>
-
-        <a class="fm-card tool-card" href={href('bench/')}>
-          <div class="fm-card-body">
-            <div class="fm-card-meta">
-              <span class="pill jade">113/113 · 20/20 H2H</span>
-              <span class="mono" style="font-size:0.74rem;color:var(--jade);">1.0.1 Telemetry</span>
-            </div>
-            <h3>1.0.1 Benchmarks &amp; H2H</h3>
-            <p>Inspect Universal 113/113, Player 65/65, Anonymized 7-Tool Live H2H tradeoffs, and the filterable 30-question offline honesty drilldown.</p>
-            <div class="fm-chip-row">
-              <span class="fm-chip">Live H2H Matrix</span>
-              <span class="fm-chip">Where Peers Lead</span>
-            </div>
-          </div>
-        </a>
-      </div>
-    </div>
-  </section>
-
-  <!-- Docs & Wiki Overview -->
-  <section class="sec">
-    <div class="container">
-      <div class="sec-head reveal">
-        <div>
-          <div class="sec-eyebrow">Documentation &amp; Wiki</div>
-          <h2 class="sec-title">Everything You Need to Master Exile MCP</h2>
-          <p class="sec-lead">
-            Auto-synced from the repository docs with full-text <kbd class="mono" style="padding:0.1rem 0.4rem;border-radius:5px;border:1px solid var(--seam);color:var(--gold-bright);">Ctrl+K</kbd> search across every guide.
-          </p>
-        </div>
-        <a class="btn btn-ghost" href={href('docs/')}>Browse Full Wiki →</a>
+        <a class="btn btn-ghost" href={href('docs/')}>Browse Wiki →</a>
       </div>
 
       <div class="doc-tile-grid reveal">
@@ -806,86 +440,94 @@ const homeJsonLd = [
     position: absolute;
     inset: 0;
     background:
-      linear-gradient(180deg, rgba(8, 8, 14, 0.42) 0%, rgba(8, 8, 14, 0.78) 60%, rgba(8, 8, 14, 0.99) 100%),
-      linear-gradient(90deg, rgba(8, 8, 14, 0.94) 0%, rgba(8, 8, 14, 0.5) 55%, rgba(8, 8, 14, 0.86) 100%),
+      linear-gradient(180deg, rgba(8, 8, 14, 0.45) 0%, rgba(8, 8, 14, 0.8) 58%, rgba(8, 8, 14, 0.99) 100%),
+      linear-gradient(90deg, rgba(8, 8, 14, 0.94) 0%, rgba(8, 8, 14, 0.55) 55%, rgba(8, 8, 14, 0.88) 100%),
       var(--hero-img) center/cover no-repeat;
-    transform: scale(1.03);
+    transform: scale(1.02);
   }
   .hero-glow {
     position: absolute;
     inset: 0;
     pointer-events: none;
     background:
-      radial-gradient(ellipse 55% 40% at 20% 25%, rgba(224, 79, 127, 0.14), transparent 65%),
-      radial-gradient(ellipse 50% 40% at 80% 20%, rgba(214, 173, 96, 0.16), transparent 65%);
+      radial-gradient(ellipse 50% 42% at 18% 28%, rgba(224, 79, 127, 0.12), transparent 65%),
+      radial-gradient(ellipse 46% 40% at 82% 20%, rgba(214, 173, 96, 0.14), transparent 65%);
   }
   .hero-inner {
     position: relative;
-    padding: 4.5rem 0 3.75rem;
+    padding: 3.75rem 0 2.75rem;
   }
   .hero-kicker {
     display: inline-flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.5rem;
     font-family: var(--font-mono);
-    font-size: 0.74rem;
-    letter-spacing: 0.11em;
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
     color: var(--gold-bright);
-    padding: 0.34rem 0.85rem;
+    padding: 0.28rem 0.78rem;
     border-radius: 999px;
     border: 1px solid var(--seam-bright);
-    background: rgba(8, 8, 14, 0.78);
-    margin-bottom: 1.25rem;
+    background: rgba(8, 8, 14, 0.76);
+    margin-bottom: 1.05rem;
   }
   .pulse-dot {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     background: var(--jade);
-    box-shadow: 0 0 12px var(--jade);
+    box-shadow: 0 0 10px var(--jade);
+    flex-shrink: 0;
   }
   .hero h1 {
     font-family: var(--font-display);
-    font-size: clamp(2.25rem, 4.8vw, 3.85rem);
+    font-size: clamp(2.15rem, 4.6vw, 3.6rem);
     font-weight: 800;
-    line-height: 1.07;
-    letter-spacing: 0.015em;
-    margin: 0 0 1.15rem;
+    line-height: 1.06;
+    letter-spacing: 0.012em;
+    margin: 0 0 0.9rem;
     max-width: 19ch;
     color: #fbf5e9;
     text-shadow: 0 8px 34px rgba(0, 0, 0, 0.75);
   }
   .hero-sub {
-    font-size: 1.08rem;
+    font-size: 1.02rem;
+    line-height: 1.55;
     color: var(--parchment-dim);
-    max-width: 62ch;
-    margin: 0 0 1.75rem;
+    max-width: 56ch;
+    margin: 0 0 1.4rem;
   }
 
   .install-panel {
-    max-width: 680px;
+    max-width: 600px;
     background: rgba(12, 13, 21, 0.88);
     backdrop-filter: blur(12px);
     border: 1px solid var(--seam-bright);
     border-radius: var(--radius);
     overflow: hidden;
-    margin-bottom: 1.5rem;
-    box-shadow: 0 18px 42px -18px rgba(0, 0, 0, 0.8);
+    margin-bottom: 1.25rem;
+    box-shadow: 0 16px 38px -18px rgba(0, 0, 0, 0.8);
   }
   .install-tabs {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
     border-bottom: 1px solid var(--hairline);
     background: rgba(255, 255, 255, 0.02);
   }
+  .install-tabs::-webkit-scrollbar { display: none; }
   .install-tab {
+    flex-shrink: 0;
     background: transparent;
     border: none;
     border-bottom: 2px solid transparent;
-    padding: 0.6rem 0.9rem;
-    font-size: 0.78rem;
+    padding: 0.52rem 0.85rem;
+    font-size: 0.76rem;
     font-weight: 600;
     color: var(--ash);
+    white-space: nowrap;
     transition: color 0.15s ease, border-color 0.15s ease;
   }
   .install-tab:hover { color: var(--parchment); }
@@ -899,20 +541,22 @@ const homeJsonLd = [
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.85rem 1rem;
+    padding: 0.72rem 0.9rem;
   }
   .install-cmd-row code {
-    font-size: 0.86rem;
+    font-size: 0.83rem;
     color: var(--jade);
     overflow-x: auto;
     white-space: nowrap;
+    min-width: 0;
+    flex: 1;
   }
   .copy-btn {
     flex: none;
     font-family: var(--font-mono);
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 600;
-    padding: 0.35rem 0.75rem;
+    padding: 0.32rem 0.7rem;
     border-radius: 6px;
     border: 1px solid var(--seam-bright);
     background: var(--gold-dim);
@@ -923,82 +567,126 @@ const homeJsonLd = [
   .hero-cta-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-bottom: 2.5rem;
+    gap: 0.65rem;
+    margin-bottom: 1.85rem;
   }
 
-  /* Quick-Launch Free Browser Tools Strip */
+  .hero-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem 1.75rem;
+    padding-top: 1.15rem;
+    border-top: 1px solid var(--hairline-strong);
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--ash);
+  }
+  .hero-stats strong {
+    color: var(--parchment);
+    font-size: 0.88rem;
+    margin-right: 0.2rem;
+  }
+
+  /* 10 Browser Tools Grid */
   .quick-tools-sec {
-    padding: 2rem 0 2.2rem;
-    border-bottom: 1px solid var(--seam);
-    background: linear-gradient(180deg, rgba(16, 17, 26, 0.92) 0%, rgba(8, 8, 14, 0.98) 100%);
+    padding: 2.25rem 0 2.5rem;
+    border-bottom: 1px solid var(--hairline);
+    background: linear-gradient(180deg, rgba(14, 15, 24, 0.9) 0%, rgba(8, 8, 14, 0.98) 100%);
   }
   .quick-tools-head {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 0.75rem 1.25rem;
-    margin-bottom: 1.05rem;
+    gap: 0.5rem 1.25rem;
+    margin-bottom: 1.15rem;
   }
   .quick-tools-title {
     font-family: var(--font-display);
-    font-size: clamp(1.25rem, 2.3vw, 1.65rem);
+    font-size: clamp(1.3rem, 2.3vw, 1.65rem);
     margin: 0;
     color: var(--parchment);
   }
+  .quick-tools-note {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--ash);
+  }
   .quick-tools-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-    gap: 0.7rem;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.65rem;
   }
   .qt-card {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
-    padding: 0.85rem 0.95rem;
+    gap: 0.3rem;
+    padding: 0.85rem 0.9rem;
     border-radius: var(--radius);
-    background: rgba(14, 15, 24, 0.9);
+    background: rgba(15, 16, 26, 0.88);
     border: 1px solid var(--hairline-strong);
     transition: transform 0.16s var(--ease-spring), border-color 0.16s ease, background 0.16s ease;
   }
   .qt-card:hover {
     transform: translateY(-2px);
     background: var(--hull-raised);
-    border-color: var(--seam-bright);
   }
+  .qt-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.2rem;
+  }
+  .qt-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--seam);
+    background: var(--gold-dim);
+    color: var(--gold-bright);
+  }
+  .qt-teal .qt-icon { border-color: rgba(90, 210, 197, 0.36); background: var(--teal-dim); color: var(--teal); }
+  .qt-crimson .qt-icon { border-color: rgba(224, 79, 127, 0.36); background: var(--crimson-dim); color: var(--crimson-bright); }
+  .qt-jade .qt-icon { border-color: rgba(88, 214, 163, 0.36); background: var(--jade-dim); color: var(--jade); }
   .qt-tag {
     font-family: var(--font-mono);
-    font-size: 0.66rem;
+    font-size: 0.64rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: var(--gold-bright);
-    font-weight: 700;
+    color: var(--ash-dim);
+    font-weight: 600;
   }
-  .qt-teal .qt-tag { color: var(--teal); }
-  .qt-crimson .qt-tag { color: var(--crimson-bright); }
-  .qt-jade .qt-tag { color: var(--jade); }
   .qt-card strong {
     font-family: var(--font-display);
-    font-size: 0.92rem;
+    font-size: 0.88rem;
     color: var(--parchment);
     line-height: 1.25;
   }
-  .qt-card span:last-child {
+  .qt-desc {
     font-size: 0.75rem;
     color: var(--ash);
-    line-height: 1.38;
+    line-height: 1.35;
   }
-  .qt-teal:hover { border-color: rgba(90, 210, 197, 0.55); }
-  .qt-crimson:hover { border-color: rgba(224, 79, 127, 0.55); }
-  .qt-jade:hover { border-color: rgba(88, 214, 163, 0.55); }
-  .qt-gold:hover { border-color: rgba(242, 201, 119, 0.55); }
+  .qt-teal:hover { border-color: rgba(90, 210, 197, 0.5); }
+  .qt-crimson:hover { border-color: rgba(224, 79, 127, 0.5); }
+  .qt-jade:hover { border-color: rgba(88, 214, 163, 0.5); }
+  .qt-gold:hover { border-color: rgba(242, 201, 119, 0.5); }
 
-  /* Multimedia Theater */
+  .sec-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  /* Demo Theater */
   .theater {
     display: grid;
-    grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
-    gap: 1.25rem;
+    grid-template-columns: minmax(0, 1.65fr) minmax(270px, 1fr);
+    gap: 1.15rem;
     align-items: start;
   }
   .theater-stage {
@@ -1006,18 +694,19 @@ const homeJsonLd = [
     border: 1px solid var(--seam);
     border-radius: var(--radius-lg);
     overflow: hidden;
-    box-shadow: 0 24px 56px -22px rgba(0, 0, 0, 0.85);
+    box-shadow: 0 20px 48px -22px rgba(0, 0, 0, 0.85);
   }
   .theater-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.75rem 1rem;
+    gap: 0.5rem;
+    padding: 0.65rem 1rem;
     border-bottom: 1px solid var(--hairline);
     background: rgba(255, 255, 255, 0.02);
   }
   .demo-tool-tag {
-    font-size: 0.76rem;
+    font-size: 0.74rem;
     color: var(--teal);
   }
   .theater-stage video {
@@ -1027,35 +716,35 @@ const homeJsonLd = [
     object-fit: cover;
   }
   .theater-caption {
-    padding: 1.15rem 1.25rem;
+    padding: 0.95rem 1.15rem;
     border-top: 1px solid var(--hairline);
   }
   .theater-caption h3 {
     font-family: var(--font-display);
-    font-size: 1.15rem;
-    margin: 0 0 0.35rem;
+    font-size: 1.05rem;
+    margin: 0 0 0.25rem;
     color: var(--parchment);
   }
   .theater-caption p {
     margin: 0;
-    font-size: 0.88rem;
+    font-size: 0.85rem;
     color: var(--ash);
   }
   .theater-playlist {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.4rem;
   }
   .playlist-item {
     text-align: left;
     display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    padding: 0.78rem 0.95rem;
-    border-radius: var(--radius);
-    background: rgba(16, 17, 26, 0.75);
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.68rem 0.85rem;
+    border-radius: var(--radius-sm);
+    background: rgba(16, 17, 26, 0.72);
     border: 1px solid var(--hairline);
-    transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+    transition: border-color 0.15s ease, background 0.15s ease;
   }
   .playlist-item:hover {
     border-color: var(--seam);
@@ -1063,91 +752,70 @@ const homeJsonLd = [
   }
   .playlist-item.active {
     border-color: var(--crimson);
-    background: linear-gradient(90deg, rgba(224, 79, 127, 0.14), rgba(16, 17, 26, 0.92));
+    background: linear-gradient(90deg, rgba(224, 79, 127, 0.13), rgba(16, 17, 26, 0.92));
   }
-  .playlist-kicker {
+  .playlist-idx {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--ash-dim);
+    padding-top: 0.15rem;
+    flex-shrink: 0;
+  }
+  .playlist-item.active .playlist-idx {
+    color: var(--crimson-bright);
+  }
+  .playlist-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    min-width: 0;
+  }
+  .playlist-item strong {
+    font-size: 0.84rem;
+    color: var(--parchment);
+    line-height: 1.3;
+  }
+  .playlist-tool {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--ash);
+  }
+
+  /* Compact Benchmarks */
+  .bench-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  .bench-strip > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.8rem 1rem;
+    border-radius: var(--radius);
+    background: rgba(16, 17, 26, 0.84);
+    border: 1px solid var(--hairline-strong);
+  }
+  .bench-strip span {
     font-family: var(--font-mono);
     font-size: 0.68rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: var(--crimson-bright);
-  }
-  .playlist-item strong {
-    font-size: 0.88rem;
-    color: var(--parchment);
-  }
-  .playlist-tool {
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
     color: var(--ash);
   }
-
-  /* Docs Tiles */
-  .doc-tile-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-    gap: 1rem;
-  }
-  .doc-tile {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    padding: 1.2rem;
-    border-radius: var(--radius);
-    background: rgba(16, 17, 26, 0.78);
-    border: 1px solid var(--hairline-strong);
-    transition: transform 0.2s var(--ease-spring), border-color 0.2s ease;
-  }
-  .doc-tile:hover {
-    transform: translateY(-3px);
-    border-color: var(--seam-bright);
-  }
-  .doc-tile-sec {
+  .bench-strip strong {
     font-family: var(--font-mono);
-    font-size: 0.68rem;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--gold);
-  }
-  .doc-tile h3 {
-    font-family: var(--font-display);
-    font-size: 1.05rem;
-    margin: 0;
-    color: var(--parchment);
-  }
-  .doc-tile p {
-    margin: 0;
-    font-size: 0.84rem;
-    color: var(--ash);
+    font-size: 1.25rem;
+    color: var(--jade);
   }
 
-  /* 1.0.1 Benchmarks & Clean-Room Engine */
   .h2h-card {
-    background: linear-gradient(180deg, rgba(18, 20, 30, 0.92) 0%, rgba(12, 13, 21, 0.96) 100%);
-    border: 1px solid var(--seam);
+    background: rgba(14, 15, 24, 0.9);
+    border: 1px solid var(--hairline-strong);
     border-radius: var(--radius-lg);
     overflow: hidden;
-    margin-bottom: 1.25rem;
-  }
-  .h2h-head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding: 1.2rem 1.35rem;
-    border-bottom: 1px solid var(--hairline);
-  }
-  .h2h-head h3 {
-    font-family: var(--font-display);
-    font-size: 1.12rem;
-    margin: 0 0 0.25rem;
-    color: var(--parchment);
-  }
-  .h2h-head p {
-    margin: 0;
-    font-size: 0.84rem;
-    color: var(--ash);
+    margin-bottom: 0.85rem;
   }
   .h2h-scroll {
     overflow-x: auto;
@@ -1156,19 +824,19 @@ const homeJsonLd = [
   .h2h-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.85rem;
-    min-width: 780px;
+    font-size: 0.84rem;
+    min-width: 600px;
   }
   .h2h-table th,
   .h2h-table td {
-    padding: 0.78rem 1rem;
+    padding: 0.65rem 0.95rem;
     border-bottom: 1px solid var(--hairline);
     text-align: left;
     vertical-align: middle;
   }
   .h2h-table th {
     font-family: var(--font-mono);
-    font-size: 0.7rem;
+    font-size: 0.68rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
     color: var(--ash);
@@ -1180,34 +848,43 @@ const homeJsonLd = [
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-  }
-  .h2h-table td strong {
-    color: var(--parchment);
+    color: var(--parchment-dim);
   }
   .h2h-row-self {
-    background: linear-gradient(90deg, rgba(88, 214, 163, 0.1), rgba(214, 173, 96, 0.05) 65%, transparent);
+    background: linear-gradient(90deg, rgba(88, 214, 163, 0.09), rgba(214, 173, 96, 0.04) 65%, transparent);
   }
   .h2h-row-self td:first-child {
     box-shadow: inset 3px 0 0 var(--jade);
   }
+  .h2h-row-self td.num {
+    color: var(--parchment);
+    font-weight: 600;
+  }
+  .h2h-table td strong {
+    color: var(--parchment);
+  }
   .h2h-sub {
-    display: block;
+    display: inline;
+    margin-left: 0.5rem;
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     color: var(--ash);
-    margin-top: 0.15rem;
+  }
+  .h2h-score-dim {
+    font-weight: 500;
+    color: var(--parchment-dim) !important;
   }
   .h2h-bar-wrap {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.55rem;
     font-family: var(--font-mono);
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     white-space: nowrap;
   }
   .h2h-bar {
-    width: 84px;
-    height: 7px;
+    width: 76px;
+    height: 6px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.08);
     overflow: hidden;
@@ -1224,235 +901,199 @@ const homeJsonLd = [
   }
   .h2h-lic {
     font-family: var(--font-mono);
-    font-size: 0.72rem;
-    padding: 0.18rem 0.5rem;
+    font-size: 0.7rem;
+    padding: 0.16rem 0.45rem;
     border-radius: 6px;
     border: 1px solid var(--hairline-strong);
-    color: var(--parchment-dim);
+    color: var(--ash);
   }
   .h2h-foot {
-    padding: 0.8rem 1.35rem;
-    font-size: 0.82rem;
-    color: var(--ash);
-    background: rgba(255, 255, 255, 0.015);
-  }
-
-  .honest-box {
-    border: 1px solid var(--seam-bright);
-    border-left: 3px solid var(--gold-bright);
-    border-radius: var(--radius);
-    background: linear-gradient(135deg, rgba(214, 173, 96, 0.08), rgba(16, 17, 26, 0.92));
-    padding: 1.25rem 1.35rem;
-    margin-bottom: 1.25rem;
-  }
-  .honest-label {
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--gold-bright);
-    font-weight: 700;
-    margin-bottom: 0.45rem;
-  }
-  .honest-box > p {
-    margin: 0 0 0.9rem;
-    font-size: 0.9rem;
-    color: var(--parchment-dim);
-  }
-  .honest-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-    gap: 0.85rem;
-  }
-  .honest-grid > div {
-    padding: 0.8rem 0.95rem;
-    border-radius: var(--radius-sm);
-    background: rgba(8, 8, 14, 0.55);
-    border: 1px solid var(--hairline);
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-  .honest-grid strong {
-    font-size: 0.85rem;
-    color: var(--parchment);
-  }
-  .honest-grid span {
+    padding: 0.72rem 0.95rem;
     font-size: 0.8rem;
     color: var(--ash);
+    background: rgba(255, 255, 255, 0.015);
     line-height: 1.5;
   }
+  .h2h-foot strong {
+    color: var(--gold-bright);
+  }
+  .h2h-foot code {
+    font-size: 0.76rem;
+    color: var(--parchment-dim);
+  }
+  .h2h-foot a {
+    margin-left: 0.35rem;
+    white-space: nowrap;
+  }
 
-  .engine-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: 1.25rem;
-  }
-  .engine-card {
-    padding: 1.3rem 1.35rem;
+  .gamedb-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem 1.15rem;
+    padding: 0.75rem 1rem;
     border-radius: var(--radius);
-    background: linear-gradient(180deg, rgba(23, 25, 38, 0.88) 0%, rgba(15, 16, 25, 0.96) 100%);
-    border: 1px solid var(--hairline-strong);
-  }
-  .engine-card h3 {
-    font-family: var(--font-display);
-    font-size: 1.15rem;
-    margin: 0.65rem 0 0.45rem;
-    color: var(--parchment);
-  }
-  .engine-card p {
-    margin: 0;
-    font-size: 0.88rem;
+    background: rgba(14, 15, 24, 0.7);
+    border: 1px solid var(--hairline);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
     color: var(--ash);
   }
-  .engine-stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.65rem;
-    margin-top: 1rem;
-  }
-  .engine-stats > div {
-    padding: 0.6rem 0.7rem;
-    border-radius: var(--radius-sm);
-    background: rgba(8, 8, 14, 0.6);
-    border: 1px solid var(--hairline);
-    display: flex;
-    flex-direction: column;
-  }
-  .engine-stats strong {
-    font-family: var(--font-mono);
-    font-size: 1.05rem;
+  .gamedb-line strong {
     color: var(--jade);
   }
-  .engine-stats span {
-    font-size: 0.72rem;
+
+  /* Docs Tiles */
+  .kbd-inline {
+    font-family: var(--font-mono);
+    font-size: 0.78em;
+    padding: 0.1rem 0.38rem;
+    border-radius: 5px;
+    border: 1px solid var(--seam);
+    color: var(--gold-bright);
+  }
+  .doc-tile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 0.85rem;
+  }
+  .doc-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 1rem 1.1rem;
+    border-radius: var(--radius);
+    background: rgba(16, 17, 26, 0.76);
+    border: 1px solid var(--hairline-strong);
+    transition: transform 0.18s var(--ease-spring), border-color 0.18s ease;
+  }
+  .doc-tile:hover {
+    transform: translateY(-2px);
+    border-color: var(--seam-bright);
+  }
+  .doc-tile-sec {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--gold);
+  }
+  .doc-tile h3 {
+    font-family: var(--font-display);
+    font-size: 0.98rem;
+    margin: 0;
+    color: var(--parchment);
+  }
+  .doc-tile p {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
     color: var(--ash);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
+  @media (max-width: 1080px) {
+    .quick-tools-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
   @media (max-width: 960px) {
     .theater {
       grid-template-columns: 1fr;
     }
   }
+  @media (max-width: 720px) {
+    .bench-strip {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   @media (max-width: 640px) {
     .hero-inner {
-      padding: 1.35rem 0 2.15rem;
+      padding: 1.5rem 0 2rem;
     }
     .hero-kicker {
-      font-size: clamp(0.54rem, 2.45vw, 0.7rem);
-      letter-spacing: clamp(0.02em, 0.14vw, 0.08em);
-      padding: 0.28rem 0.62rem;
-      gap: 0.38rem;
-      margin-bottom: 0.85rem;
-      white-space: nowrap;
-      max-width: 100%;
-    }
-    .pulse-dot {
-      width: 6px;
-      height: 6px;
-      flex-shrink: 0;
+      font-size: 0.64rem;
+      letter-spacing: 0.06em;
+      padding: 0.24rem 0.62rem;
+      margin-bottom: 0.75rem;
     }
     .hero h1 {
-      font-size: clamp(1.75rem, 7.6vw, 2.35rem);
-      line-height: 1.06;
-      letter-spacing: 0.005em;
-      margin-bottom: 0.72rem;
-      max-width: 18ch;
+      font-size: clamp(1.72rem, 7.6vw, 2.3rem);
+      margin-bottom: 0.65rem;
     }
     .hero-sub {
       font-size: 0.92rem;
-      line-height: 1.5;
       margin-bottom: 1rem;
     }
     .install-panel {
       margin-bottom: 1rem;
     }
-    .install-tabs {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      -webkit-overflow-scrolling: touch;
-      scrollbar-width: none;
-    }
-    .install-tabs::-webkit-scrollbar {
-      display: none;
-    }
     .install-tab {
-      flex-shrink: 0;
-      white-space: nowrap;
-      padding: 0.5rem 0.72rem;
-      font-size: 0.74rem;
+      padding: 0.48rem 0.7rem;
+      font-size: 0.72rem;
     }
     .install-cmd-row {
-      padding: 0.68rem 0.78rem;
+      padding: 0.65rem 0.75rem;
       gap: 0.5rem;
     }
     .install-cmd-row code {
       font-size: 0.73rem;
-      min-width: 0;
-      flex: 1;
-      scrollbar-width: thin;
-      scrollbar-color: rgba(214, 173, 96, 0.35) transparent;
-    }
-    .install-cmd-row code::-webkit-scrollbar {
-      height: 3px;
-    }
-    .install-cmd-row code::-webkit-scrollbar-thumb {
-      background: rgba(214, 173, 96, 0.35);
-      border-radius: 999px;
     }
     .hero-cta-row {
-      gap: 0.5rem;
-      margin-bottom: 1.45rem;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.55rem;
+      margin-bottom: 1.35rem;
     }
     .hero-cta-row .btn {
       width: 100%;
-      padding: 0.64rem 1rem;
+      padding: 0.62rem 0.85rem;
       font-size: 0.86rem;
+    }
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.4rem 0.9rem;
+      padding-top: 0.9rem;
+      font-size: 0.74rem;
     }
     .quick-tools-sec {
       padding: 1.5rem 0 1.75rem;
     }
     .quick-tools-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.55rem;
+      gap: 0.5rem;
     }
     .qt-card {
       padding: 0.72rem 0.75rem;
     }
     .qt-card strong {
-      font-size: 0.84rem;
+      font-size: 0.82rem;
     }
-    .qt-card span:last-child {
+    .qt-desc {
       font-size: 0.71rem;
+    }
+    .h2h-sub {
+      display: block;
+      margin-left: 0;
+      margin-top: 0.1rem;
     }
     .theater-bar {
       flex-wrap: wrap;
-      gap: 0.45rem;
-    }
-    .h2h-head,
-    .h2h-foot {
-      padding: 0.95rem 1rem;
-    }
-    .honest-box,
-    .engine-card {
-      padding: 1rem;
     }
   }
   @media (max-width: 480px) {
-    .engine-grid,
-    .doc-tile-grid,
-    .honest-grid {
+    .doc-tile-grid {
       grid-template-columns: 1fr;
-    }
-    .engine-stats {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 </style>
 
 <script is:inline>
   (() => {
-    // Install command switcher
     const tabs = document.querySelectorAll('.install-tab');
     const cmdText = document.getElementById('install-cmd-text');
     const copyBtn = document.getElementById('install-copy-btn');
@@ -1472,7 +1113,6 @@ const homeJsonLd = [
       } catch {}
     });
 
-    // Video theater switcher
     const items = document.querySelectorAll('.playlist-item');
     const video = document.getElementById('demo-video');
     const titleEl = document.getElementById('demo-title');
