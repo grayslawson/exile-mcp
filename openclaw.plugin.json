@@ -1,7 +1,7 @@
 {
   "id": "exile-mcp",
   "name": "exile-mcp — PoE 2 (1.0.1)",
-  "version": "1.1.0",
+  "version": "1.2.0-nightly.20261231",
   "description": "Standalone Path of Exile 2 (1.0.1) MCP plugin (68 tools, 10 core): crafting calculator, mid-craft Ctrl+C coach, live Trade2 price checker, PoB2 build audits & upgrade roadmap, clean waystone regex (0 false positives), and loot filter healer.",
   "author": "Grayswandir",
   "license": "MIT",
