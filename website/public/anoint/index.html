@@ -134,6 +134,7 @@
       color: var(--brass-bright); font-size: 0.82rem; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
     .primary-btn:hover { background: linear-gradient(135deg, rgba(214,173,96,0.36), rgba(242,201,119,0.22)); }
+    .primary-btn.is-copied { border-color: rgba(88,214,163,0.58); color: var(--safe); background: rgba(88,214,163,0.12); }
     .chip-row { display: flex; flex-wrap: wrap; gap: 0.42rem; margin-top: 0.9rem; }
     .chip {
       padding: 0.34rem 0.74rem; border-radius: 999px; border: 1px solid var(--hairline-strong);
@@ -166,6 +167,7 @@
       font-weight: 600; cursor: pointer;
     }
     .ghost-btn:hover { border-color: var(--gold-line-strong); color: var(--brass-bright); }
+    .ghost-btn.is-copied { border-color: rgba(88,214,163,0.55); color: var(--safe); background: rgba(88,214,163,0.09); }
     .price-drawer {
       margin-bottom: 1.15rem; padding: 1.05rem 1.25rem;
       background: #0b0c14; border: 1px solid var(--hairline-strong); border-radius: var(--radius-md);
@@ -443,6 +445,7 @@
             <span id="rate-note">120 ex/div</span>
           </div>
           <div class="meta-actions">
+            <button type="button" id="btn-copy-md-table" class="ghost-btn">Copy Markdown Table</button>
             <button type="button" id="btn-toggle-prices" class="ghost-btn" aria-expanded="false" aria-controls="price-drawer">Edit Liquid Emotion Prices</button>
             <button type="button" id="btn-reset-all" class="ghost-btn">Reset Filters</button>
           </div>
@@ -619,6 +622,7 @@
         emotionSelect: document.getElementById('emotion-filter'),
         sortSelect: document.getElementById('sort-select'),
         shareBtn: document.getElementById('btn-share-link'),
+        copyTableBtn: document.getElementById('btn-copy-md-table'),
         chipRow: document.getElementById('chip-row'),
         resultCount: document.getElementById('result-count'),
         priceBadge: document.getElementById('price-badge'),
@@ -766,36 +770,47 @@
         const q = params.get('q') || '';
         const sort = params.get('sort') || 'cheapest';
         const emotion = params.get('emotion') || '';
+        const chip = params.get('chip') || '';
 
         state.query = q;
         state.sort = ['cheapest', 'expensive', 'az'].includes(sort) ? sort : 'cheapest';
         state.emotionFilter = emotion;
+        state.activeChip = Object.prototype.hasOwnProperty.call(CHIP_MATCHERS, chip) ? chip : '';
 
         el.search.value = q;
         el.sortSelect.value = state.sort;
         el.clearBtn.classList.toggle('is-visible', q.length > 0);
+        el.chipRow.querySelectorAll('.chip').forEach((c) => {
+          c.classList.toggle('is-active', c.getAttribute('data-chip') === state.activeChip);
+        });
+      }
+
+      function serializeFilterParams() {
+        const params = new URLSearchParams();
+        if (state.query.trim()) params.set('q', state.query.trim());
+        if (state.activeChip) params.set('chip', state.activeChip);
+        if (state.sort !== 'cheapest') params.set('sort', state.sort);
+        if (state.emotionFilter) params.set('emotion', state.emotionFilter);
+        return params.toString();
       }
 
       function syncUrlParams() {
-        const params = new URLSearchParams();
-        if (state.query.trim()) params.set('q', state.query.trim());
-        if (state.sort !== 'cheapest') params.set('sort', state.sort);
-        if (state.emotionFilter) params.set('emotion', state.emotionFilter);
-        const qs = params.toString();
+        const qs = serializeFilterParams();
         const next = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
         window.history.replaceState(null, '', next);
       }
 
-      function buildShareUrl(notableName) {
+      function safeMdUrl(url) {
+        return String(url).replace(/\(/g, '%28').replace(/\)/g, '%29');
+      }
+
+      function buildShareUrl(notableName, useOrigin) {
+        const base = useOrigin ? `${window.location.origin}${window.location.pathname}` : 'https://exilemcp.com/anoint/';
         if (notableName) {
-          return `https://exilemcp.com/anoint/?q=${encodeURIComponent(notableName)}`;
+          return `${base}?q=${encodeURIComponent(notableName)}`;
         }
-        const params = new URLSearchParams();
-        if (state.query.trim()) params.set('q', state.query.trim());
-        if (state.sort !== 'cheapest') params.set('sort', state.sort);
-        if (state.emotionFilter) params.set('emotion', state.emotionFilter);
-        const qs = params.toString();
-        return qs ? `https://exilemcp.com/anoint/?${qs}` : 'https://exilemcp.com/anoint/';
+        const qs = serializeFilterParams();
+        return qs ? `${base}?${qs}` : base;
       }
 
       function populateEmotionDropdown() {
@@ -898,6 +913,37 @@
         return '';
       }
 
+      function mdCell(text) {
+        return String(text ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
+      }
+
+      function buildMarkdownTable() {
+        const rows = state.filtered.slice(0, 10);
+        if (!rows.length) return '';
+        const priceNote = state.priceMode === 'live'
+          ? 'live'
+          : (state.priceMode === 'custom' ? 'custom' : 'est. baseline');
+        const filterBits = [];
+        if (state.activeChip && CHIP_MATCHERS[state.activeChip]) filterBits.push(CHIP_MATCHERS[state.activeChip].label);
+        if (state.query.trim()) filterBits.push(`"${state.query.trim()}"`);
+        if (state.emotionFilter) filterBits.push(state.emotionFilter);
+        const filterSuffix = filterBits.length ? ` — ${filterBits.join(' · ')}` : '';
+        const lines = [
+          `**PoE 2 ${state.patch} Amulet Anoints${filterSuffix}** (${rows.length} of ${state.filtered.length} · ${priceNote}, ${Math.round(state.exPerDiv)} ex/div)`,
+          '',
+          '| Notable | Emotions | Stat | Est. Cost |',
+          '| --- | --- | --- | --- |',
+        ];
+        rows.forEach((a) => {
+          const emNames = a.e.map((idx) => state.emotions[idx]).join(' + ');
+          const stats = a.s.join('; ');
+          const cost = `${formatEx(a._cost)} (~${formatDiv(a._cost)})`;
+          lines.push(`| ${mdCell(a.n)} | ${mdCell(emNames)} | ${mdCell(stats)} | ${mdCell(cost)} |`);
+        });
+        lines.push('', `[Source: exilemcp.com/anoint/](${safeMdUrl(buildShareUrl(null, false))})`);
+        return lines.join('\n');
+      }
+
       function buildMarkdownForCard(a) {
         const emNames = a.e.map((idx) => state.emotions[idx]);
         const costEx = formatEx(a._cost);
@@ -906,13 +952,13 @@
           ? 'live'
           : (state.priceMode === 'custom' ? 'custom' : 'est.');
         const statsMd = a.s.map((line) => `> ${line}`).join('\n');
-        const link = buildShareUrl(a.n);
+        const link = safeMdUrl(buildShareUrl(a.n, false));
         return [
-          `**${a.n}** (PoE 2 1.0.1 Anoint)`,
+          `**${a.n}** (PoE 2 ${state.patch} Anoint)`,
           `Recipe: \`${emNames.join(' + ')}\``,
           `Cost (${priceNote}): **${costEx}** (~${costDiv} @ ${Math.round(state.exPerDiv)} ex/div)`,
           statsMd,
-          link
+          `[Source: exilemcp.com/anoint/](${link})`
         ].join('\n');
       }
 
@@ -997,7 +1043,8 @@
       }
 
       async function copyText(text, btn, tempLabel) {
-        const prev = btn.textContent;
+        if (!btn.dataset.defaultLabel) btn.dataset.defaultLabel = btn.textContent;
+        const prev = btn.dataset.defaultLabel;
         try {
           if (navigator.clipboard && window.isSecureContext) {
             await navigator.clipboard.writeText(text);
@@ -1013,13 +1060,15 @@
           }
           btn.textContent = tempLabel;
           btn.classList.add('is-copied');
-          window.setTimeout(() => {
+          window.clearTimeout(btn._copyTimer);
+          btn._copyTimer = window.setTimeout(() => {
             btn.textContent = prev;
             btn.classList.remove('is-copied');
           }, 1600);
         } catch (_err) {
           btn.textContent = 'Copy failed';
-          window.setTimeout(() => { btn.textContent = prev; }, 1600);
+          window.clearTimeout(btn._copyTimer);
+          btn._copyTimer = window.setTimeout(() => { btn.textContent = prev; }, 1600);
         }
       }
 
@@ -1099,7 +1148,20 @@
       });
 
       el.shareBtn.addEventListener('click', () => {
-        copyText(buildShareUrl(), el.shareBtn, 'Link Copied!');
+        copyText(buildShareUrl(null, true), el.shareBtn, 'Copied!');
+      });
+
+      el.copyTableBtn.addEventListener('click', () => {
+        const md = buildMarkdownTable();
+        if (!md) {
+          if (!el.copyTableBtn.dataset.defaultLabel) el.copyTableBtn.dataset.defaultLabel = el.copyTableBtn.textContent;
+          const prev = el.copyTableBtn.dataset.defaultLabel;
+          el.copyTableBtn.textContent = 'No rows';
+          window.clearTimeout(el.copyTableBtn._copyTimer);
+          el.copyTableBtn._copyTimer = window.setTimeout(() => { el.copyTableBtn.textContent = prev; }, 1200);
+          return;
+        }
+        copyText(md, el.copyTableBtn, 'Copied!');
       });
 
       el.showMoreBtn.addEventListener('click', () => {

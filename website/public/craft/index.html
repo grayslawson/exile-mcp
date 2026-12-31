@@ -46,6 +46,7 @@
     }
     .chip:hover { border-color: var(--gold-line-strong); color: var(--parchment); }
     .chip.is-active { background: var(--gold-soft); border-color: var(--gold-line-strong); color: var(--brass-bright); font-weight: 600; }
+    .chip.is-copied { border-color: rgba(88, 214, 163, 0.55); background: rgba(88, 214, 163, 0.12); color: var(--safe); }
     .primary-btn {
       padding: 0.56rem 1.15rem; border-radius: 999px; border: 1px solid var(--brass);
       background: linear-gradient(135deg, rgba(214,173,96,0.22), rgba(242,201,119,0.12));
@@ -319,8 +320,8 @@
           <h2 style="margin:0;">Craft-vs-Bailout EV Calculator (Live 1.0.1 Levers Only)</h2>
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
             <span class="badge safe" id="ev-verdict-badge">Live 1.0.1 Snapshot</span>
-            <button type="button" class="chip" id="btn-copy-craft-summary">Copy Craft Summary</button>
             <button type="button" class="chip" id="btn-copy-share-link">Copy Share Link</button>
+            <button type="button" class="chip" id="btn-copy-craft-summary">Copy for Reddit / Discord</button>
           </div>
         </div>
         <div class="form-grid">
@@ -708,9 +709,11 @@ Item Level: 83
 
         const summary = $('ev-summary');
         if (expectedCostDiv < buyDiv) {
+          lastEvVerdict = 'CRAFT IT';
           summary.className = 'callout safe';
           summary.innerHTML = `<strong>CRAFT IT:</strong> Expected spend is <strong>${expectedCostDiv.toFixed(2)} div</strong> vs <strong>${buyDiv.toFixed(2)} div</strong> to buy outright (~${(buyDiv - expectedCostDiv).toFixed(2)} div saved on average). Bail out to trade if you miss <strong>${bailoutAttempts}</strong> attempts in a row.`;
         } else {
+          lastEvVerdict = 'BUY / BAIL OUT';
           summary.className = 'callout danger';
           summary.innerHTML = `<strong>BUY / BAIL OUT:</strong> Expected craft cost (<strong>${expectedCostDiv.toFixed(2)} div</strong>) exceeds the <strong>${buyDiv.toFixed(2)} div</strong> market price. Only craft if you want to gamble past ${bailoutAttempts} attempts or the base is unavailable on trade.`;
         }
@@ -718,21 +721,69 @@ Item Level: 83
 
       let activeSample = 'sword';
       let urlReady = false;
+      let lastEvVerdict = 'CRAFT IT';
 
-      function buildShareUrl() {
+      function buildShareQuery() {
         const qs = new URLSearchParams();
         if (activeSample) qs.set('sample', activeSample);
         const cls = $('sweetspot-class')?.value;
         if (cls) qs.set('base', cls);
-        const qstr = qs.toString();
-        return `${location.origin}${location.pathname}${qstr ? '?' + qstr : ''}`;
+        const lever = $('ev-lever')?.value;
+        if (lever && lever !== 'exalt') qs.set('lever', lever);
+        if (liveCostEdited && $('ev-cost-ex')?.value) qs.set('cost', $('ev-cost-ex').value);
+        const hit = $('ev-hit-pct')?.value;
+        if (hit && hit !== '8.5') qs.set('hit', hit);
+        if (liveExRateEdited && $('ev-ex-per-div')?.value) qs.set('rate', $('ev-ex-per-div').value);
+        const target = $('ev-target-div')?.value;
+        if (target && target !== '14') qs.set('target', target);
+        const buy = $('ev-buy-div')?.value;
+        if (buy && buy !== '10') qs.set('buy', buy);
+        return qs.toString();
+      }
+
+      function buildShareUrl(canonical) {
+        const qstr = buildShareQuery();
+        const base = canonical ? 'https://exilemcp.com/craft/' : `${location.origin}${location.pathname}`;
+        return `${base}${qstr ? '?' + qstr : ''}`;
       }
 
       function syncUrlState() {
         if (!urlReady) return;
         try {
-          history.replaceState(null, '', buildShareUrl());
+          const qstr = buildShareQuery();
+          history.replaceState(null, '', `${location.pathname}${qstr ? '?' + qstr : ''}`);
         } catch {}
+      }
+
+      function copyWithFeedback(text, btn, defaultLabel, tempLabel = 'Copied!') {
+        if (!btn) return;
+        const flash = () => {
+          btn.textContent = tempLabel;
+          btn.classList.add('is-copied');
+          window.clearTimeout(btn._copyTimer);
+          btn._copyTimer = window.setTimeout(() => {
+            btn.textContent = defaultLabel;
+            btn.classList.remove('is-copied');
+          }, 1400);
+        };
+        const fallback = () => {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            flash();
+          } catch {}
+        };
+        if (navigator.clipboard?.writeText && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(flash).catch(fallback);
+        } else {
+          fallback();
+        }
       }
 
       document.querySelectorAll('#sample-buttons .chip').forEach(btn => {
@@ -819,11 +870,12 @@ Item Level: 83
         if (opt && opt.dataset.cost) $('ev-cost-ex').value = opt.dataset.cost;
         if ($('ev-lever').value === 'fracture') $('ev-hit-pct').value = '25';
         computeEV();
+        syncUrlState();
       });
-      $('ev-ex-per-div').addEventListener('input', () => { liveExRateEdited = true; computeEV(); });
-      $('ev-cost-ex').addEventListener('input', () => { liveCostEdited = true; computeEV(); });
+      $('ev-ex-per-div').addEventListener('input', () => { liveExRateEdited = true; computeEV(); syncUrlState(); });
+      $('ev-cost-ex').addEventListener('input', () => { liveCostEdited = true; computeEV(); syncUrlState(); });
       ['ev-hit-pct', 'ev-target-div', 'ev-buy-div'].forEach(id => {
-        $(id).addEventListener('input', computeEV);
+        $(id).addEventListener('input', () => { computeEV(); syncUrlState(); });
       });
 
       $('btn-copy-craft-summary')?.addEventListener('click', () => {
@@ -835,45 +887,28 @@ Item Level: 83
         const leverLabel = $('ev-lever').selectedOptions[0]?.textContent || '—';
         const hitPct = $('ev-hit-pct').value || '—';
         const exPerDiv = $('ev-ex-per-div').value || '120';
+        const attempts = $('ev-attempts').textContent || '—';
         const expCost = $('ev-cost-div').textContent || '—';
+        const buyDiv = $('ev-buy-div').value || '—';
         const netEv = $('ev-net').textContent || '—';
         const bailout = $('ev-bailout').textContent || '—';
+        const shareUrl = buildShareUrl(true).replace(/\(/g, '%28').replace(/\)/g, '%29');
         const md = [
-          `**PoE 2 Mid-Craft EV Check — ${title}** (ilvl ${ilvl})`,
+          `**PoE 2 Mid-Craft EV Check — ${title}** (ilvl ${ilvl}) · Verdict: **${lastEvVerdict}**`,
           `- Eligible explicit mods: \`${eligible}\` · Fracturing Orb: **${fracStatus}**`,
           `- Omen of Whittling check: **${whittleStatus}**`,
-          `- Lever: ${leverLabel} at **${hitPct}%** hit (${exPerDiv} ex/div)`,
-          `- Expected cost: **${expCost}** · Net EV: **${netEv}** · Bailout stop: **${bailout}**`,
-          `Check your item: ${buildShareUrl()}`
+          `- Lever: ${leverLabel} at **${hitPct}%** hit (~${attempts} attempts · ${exPerDiv} ex/div)`,
+          `- Expected cost: **${expCost}** vs **${buyDiv} div** buy · Net EV: **${netEv}** · Bailout stop: **${bailout}**`,
+          `[Calculated on exilemcp.com/craft/](${shareUrl})`
         ].join('\n');
-        const btn = $('btn-copy-craft-summary');
-        if (!navigator.clipboard?.writeText) return;
-        navigator.clipboard.writeText(md).then(() => {
-          btn.textContent = 'Copied!';
-          setTimeout(() => { btn.textContent = 'Copy Craft Summary'; }, 1400);
-        }).catch(() => {});
+        copyWithFeedback(md, $('btn-copy-craft-summary'), 'Copy for Reddit / Discord', 'Copied!');
       });
 
-      $('btn-copy-share-link')?.addEventListener('click', async () => {
-        const url = buildShareUrl();
-        const btn = $('btn-copy-share-link');
-        try {
-          await navigator.clipboard.writeText(url);
-        } catch {
-          const ta = document.createElement('textarea');
-          ta.value = url;
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          ta.remove();
-        }
-        if (btn) {
-          btn.textContent = 'Link Copied!';
-          setTimeout(() => { btn.textContent = 'Copy Share Link'; }, 1400);
-        }
+      $('btn-copy-share-link')?.addEventListener('click', () => {
+        copyWithFeedback(buildShareUrl(false), $('btn-copy-share-link'), 'Copy Share Link', 'Copied!');
       });
 
-      // Boot from URLSearchParams (?sample= / ?base=) or default sample
+      // Boot from URLSearchParams (?sample=/base=/lever=/cost=/hit=/rate=/target=/buy=) or default sample
       try {
         const qs = new URLSearchParams(location.search);
         const sParam = (qs.get('sample') || '').trim().toLowerCase();
@@ -892,6 +927,34 @@ Item Level: 83
           $('sweetspot-class').value = bParam;
           const parsed = parseTooltip($('item-tooltip').value);
           renderSweetspotChart(bParam, parsed.ilvl);
+        }
+        const leverParam = qs.get('lever');
+        if (leverParam && [...$('ev-lever').options].some(o => o.value === leverParam)) {
+          $('ev-lever').value = leverParam;
+          const opt = $('ev-lever').selectedOptions[0];
+          if (opt && opt.dataset.cost) $('ev-cost-ex').value = opt.dataset.cost;
+        }
+        const costParam = parseFloat(qs.get('cost'));
+        if (Number.isFinite(costParam) && costParam > 0) {
+          liveCostEdited = true;
+          $('ev-cost-ex').value = String(costParam);
+        }
+        const hitParam = parseFloat(qs.get('hit'));
+        if (Number.isFinite(hitParam) && hitParam > 0 && hitParam <= 100) {
+          $('ev-hit-pct').value = String(hitParam);
+        }
+        const rateParam = parseFloat(qs.get('rate'));
+        if (Number.isFinite(rateParam) && rateParam >= 1) {
+          liveExRateEdited = true;
+          $('ev-ex-per-div').value = String(rateParam);
+        }
+        const targetParam = parseFloat(qs.get('target'));
+        if (Number.isFinite(targetParam) && targetParam >= 0) {
+          $('ev-target-div').value = String(targetParam);
+        }
+        const buyParam = parseFloat(qs.get('buy'));
+        if (Number.isFinite(buyParam) && buyParam >= 0) {
+          $('ev-buy-div').value = String(buyParam);
         }
       } catch {
         $('item-tooltip').value = SAMPLES.sword;
