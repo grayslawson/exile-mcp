@@ -7,8 +7,8 @@ import {
 import {
   POE2_RELIC_MODS,
   POE2_TABLET_MODS,
-  type Poe2ReSimpleMod,
-} from "../data/poe2re-tables.js";
+  type RegexSimpleMod,
+} from "../data/regex-mod-tables.js";
 import {
   WAYSTONE_BUILD_PRESETS,
   WAYSTONE_HEADER_AND_PROPERTY_LINES,
@@ -252,84 +252,45 @@ function minimalExcludeTokens(targets: readonly string[], forbidden: readonly st
 }
 
 /**
- * Exact port of `poe2.re`'s `generateNumberRegex` (`shared/core/regex/GenerateNumberRegex.ts`).
- * Generates a compact PoE2 search regex matching integers >= `minVal` (supports `round10`).
- * When `includeFourPlusDigits` is true (default), 1..999 also match 4+-digit rolls (e.g. `1000%+`).
+ * Clean-room compact PoE 2 search regex matching integers >= `minVal` (supports `round10`).
+ * Uses digit-prefix range partitioning (`partitionFixedWidthRange`) with optional 4+-digit support.
  */
 export function generatePoe2NumberRegex(
   minVal: number | string,
   round10 = false,
   includeFourPlusDigits = true,
 ): string {
-  const raw = String(minVal);
-  const digits = raw.match(/\d/g);
+  const digits = String(minVal).match(/\d/g);
   if (!digits) return "";
 
-  const quant = round10
-    ? Math.floor(Number(digits.join("")) / 10) * 10
-    : Number(digits.join(""));
-
+  const parsed = Number(digits.join(""));
+  const quant = round10 ? Math.floor(parsed / 10) * 10 : parsed;
   if (Number.isNaN(quant) || quant === 0) {
-    if (round10 && digits.length === 1) return ".";
-    return "";
+    return round10 && digits.length === 1 ? "." : "";
   }
-  if (quant >= 1000) {
-    const len = quant.toString().length;
-    const maxSameWidth = "9".repeat(len);
-    const branches = partitionFixedWidthRange(quant.toString(), maxSameWidth);
-    branches.push(`\\d{${len + 1},}`);
-    return joinAlternation(branches);
+
+  const len = String(quant).length;
+  const maxSameWidth = "9".repeat(len);
+  const sameWidthBranches = partitionFixedWidthRange(String(quant), maxSameWidth)
+    .map((b) => b.replace(/\\d/g, "."));
+
+  if (len >= 4) {
+    return joinAlternation([...sameWidthBranches, `\\d{${len + 1},}`]);
   }
-  if (quant >= 100) {
-    const core = threeDigitMin(quant);
-    if (!includeFourPlusDigits) return core;
-    return core.startsWith("(") && core.endsWith(")")
-      ? `${core.slice(0, -1)}|\\d{4,})`
-      : `(${core}|\\d{4,})`;
+  if (len === 3) {
+    return includeFourPlusDigits
+      ? joinAlternation([...sameWidthBranches, "\\d{4,}"])
+      : joinAlternation(sameWidthBranches);
   }
-  if (quant > 9) {
-    const str = quant.toString();
-    const d0 = str[0]!;
-    const d1 = str[1]!;
+  if (len === 2) {
     const tail = includeFourPlusDigits ? "\\d{3,}" : "\\d..";
-    if (d1 === "0") return `([${d0}-9].|${tail})`;
-    if (d0 === "9") return `(${d0}[${d1}-9]|${tail})`;
-    return `(${d0}[${d1}-9]|[${Number(d0) + 1}-9].|${tail})`;
+    return joinAlternation([...sameWidthBranches, tail]);
   }
-  return `([${quant}-9]|${includeFourPlusDigits ? "\\d{2,}" : "\\d..?"})`;
+  const tail = includeFourPlusDigits ? "\\d{2,}" : "\\d..?";
+  return joinAlternation([...sameWidthBranches, tail]);
 }
 
-function threeDigitMin(n: number): string {
-  const str = n.toString();
-  const d0 = str[0]!;
-  const d1 = str[1]!;
-  const d2 = str[2]!;
-  const D0 = Number(d0);
-  const D1 = Number(d1);
-  if (d1 === "0" && d2 === "0") {
-    return D0 === 9 ? `${d0}..` : `[${d0}-9]..`;
-  }
-  let head: string;
-  if (d2 === "0") {
-    head = d1 === "9" ? `${d0}9.` : `${d0}[${d1}-9].`;
-  } else if (d1 === "0") {
-    head = `${d0}(0[${d2}-9]|[1-9].)`;
-  } else if (d1 === "9" && d2 === "9") {
-    head = `${d0}99`;
-  } else if (d1 === "9") {
-    head = `${d0}9[${d2}-9]`;
-  } else {
-    head = `${d0}(${d1}[${d2}-9]|[${D1 + 1}-9].)`;
-  }
-  return D0 === 9 ? head : `(${head}|[${D0 + 1}-9]..)`;
-}
-
-function intRange(start: number, endExclusive: number): number[] {
-  if (endExclusive - start <= 0) return [];
-  return [...Array(endExclusive - start).keys()].map((i) => i + start);
-}
-
-/** Exact port of `poe2.re`'s `generateTierRegex` (`WaystoneResult.ts`). */
+/** Clean-room Waystone Tier range regex (`1..16`) built on `compileIntegerRangeRegex`. */
 function generateWaystoneTierRegex(minTier?: number, maxTier?: number): string | null {
   const min = minTier ?? (maxTier ? 1 : 0);
   const max = maxTier ?? 0;
@@ -339,30 +300,11 @@ function generateWaystoneTierRegex(minTier?: number, maxTier?: number): string |
   const effectiveMax = max === 0 ? 16 : Math.min(16, max);
   if (min <= 1 && effectiveMax === 16) return null;
 
-  const under10Nums = intRange(min, Math.min(10, effectiveMax + 1));
-  const over10Nums = intRange(Math.max(10, min), effectiveMax + 1);
-
-  const regexUnder10 =
-    under10Nums.length <= 1
-      ? `${under10Nums.join("")}`
-      : under10Nums.length > 2
-        ? `[${under10Nums[0]}-${under10Nums[under10Nums.length - 1]}]`
-        : `[${under10Nums.join("")}]`;
-
-  const regexOver10 =
-    over10Nums.length <= 1
-      ? `${over10Nums.join("")}`
-      : `1[${over10Nums.map((e) => e.toString()[1]).join("")}]`;
-
-  const under10 = regexUnder10 === "" ? "" : `${regexUnder10}`;
-  const over10 = regexOver10 === "" ? "" : `${regexOver10}`;
-  const branches = [under10, over10].filter(Boolean);
-  if (branches.length === 0) return null;
-  const inner = branches.length === 1 ? branches[0]! : `(${branches.join("|")})`;
-  return `"er ${inner}\\)"`;
+  const inner = compileIntegerRangeRegex(min, effectiveMax);
+  return inner ? `"er ${inner}\\)"` : null;
 }
 
-/** Exact port of `poe2.re`'s `generateReviveRegex` (`WaystoneResult.ts`). */
+/** Clean-room Waystone Revives Available range regex (`0..6`) built on `compileIntegerRangeRegex`. */
 function generateWaystoneReviveRegex(minRevives?: number, maxRevives?: number): string | null {
   if (minRevives === undefined && maxRevives === undefined) return null;
   const min = Math.max(0, minRevives ?? 0);
@@ -370,32 +312,23 @@ function generateWaystoneReviveRegex(minRevives?: number, maxRevives?: number): 
   if (min > max) return null;
   if (min <= 0 && max === 6) return null;
 
-  const numbers = intRange(min, max + 1);
-  const regex =
-    numbers.length <= 1
-      ? `${numbers.join("")}`
-      : numbers.length > 2
-        ? `[${numbers[0]}-${numbers[numbers.length - 1]}]`
-        : `[${numbers.join("")}]`;
-
-  return regex === "" ? null : `"le: ${regex}"`;
+  const inner = compileIntegerRangeRegex(min, max);
+  return inner ? `"le: ${inner}"` : null;
 }
 
-/** Exact port of `poe2.re`'s `generateRarityRegex` (`GenerateRarityRegex.ts`). */
+/** Clean-room Rarity filter clause (`"y: m"`, `"y: r"`, `"y: (m|r)"`). */
 function generateRarityRegex(rarityInput?: string | string[]): string | null {
   const items = asList(rarityInput).map((s) => s.toLowerCase());
   if (!items.length) return null;
-  const normal = items.some((r) => r === "normal" || r === "n" || r === "white");
-  const magic = items.some((r) => r === "magic" || r === "m" || r === "blue");
-  const rare = items.some((r) => r === "rare" || r === "r" || r === "yellow");
-  if ((normal && magic && rare) || (!normal && !magic && !rare)) return null;
-
-  const result = [normal ? "n" : "", magic ? "m" : "", rare ? "r" : ""].filter(Boolean).join("|");
-  if (!result) return null;
-  return result.length === 1 ? `"y: ${result}"` : `"y: (${result})"`;
+  const flags: string[] = [];
+  if (items.some((r) => r === "normal" || r === "n" || r === "white")) flags.push("n");
+  if (items.some((r) => r === "magic" || r === "m" || r === "blue")) flags.push("m");
+  if (items.some((r) => r === "rare" || r === "r" || r === "yellow")) flags.push("r");
+  if (flags.length === 0 || flags.length === 3) return null;
+  return flags.length === 1 ? `"y: ${flags[0]}"` : `"y: (${flags.join("|")})"`;
 }
 
-/** Exact port of `poe2.re`'s `createLevelRangeRegex` (`VendorResult.ts`). */
+/** Clean-room Vendor item/required level range regex (`0..99`) built on `compileIntegerRangeRegex`. */
 function generateVendorLevelRangeRegex(
   minRaw: number | undefined,
   maxRaw: number | undefined,
@@ -407,43 +340,10 @@ function generateVendorLevelRangeRegex(
   if (max > 0 && min > max) return null;
   const effectiveMax = max === 0 ? 99 : Math.min(99, max);
   if (min === 0 && effectiveMax === 99) return `${prefix}(\\d{1,2})\\b`;
-  if (min > 0 && min === effectiveMax) return `${prefix}(${min})\\b`;
-
-  const rangePat = (s: number, e: number): string => {
-    if (s > e) return "";
-    if (s === e) return String(s);
-    if (s === 0 && e === 9) return "\\d";
-    return `[${s}-${e}]`;
-  };
-
-  const singleDigits = min <= 9 ? rangePat(min, Math.min(9, effectiveMax)) : "";
-  const tens = Math.floor(Math.min(Math.max(min, 10), effectiveMax) / 10);
-  const maxTens = Math.floor(effectiveMax / 10);
-  const patterns: string[] = [];
-  if (singleDigits) patterns.push(singleDigits);
-
-  if (tens <= maxTens) {
-    if (tens === maxTens) {
-      const minOnes = min > 9 ? min % 10 : 0;
-      const maxOnes = effectiveMax % 10;
-      patterns.push(`${tens}[${minOnes}-${maxOnes}]`);
-    } else {
-      if (min <= tens * 10 + 9 && min > tens * 10) {
-        patterns.push(`${tens}[${min % 10}-9]`);
-      } else if (min <= tens * 10) {
-        patterns.push(`${tens}\\d`);
-      }
-      if (maxTens > tens + 1) {
-        patterns.push(`[${tens + 1}-${maxTens - 1}]\\d`);
-      }
-      if (effectiveMax % 10 > 0) {
-        patterns.push(`${maxTens}[0-${effectiveMax % 10}]`);
-      } else {
-        patterns.push(`${maxTens}0`);
-      }
-    }
-  }
-  return `${prefix}(${patterns.join("|")})\\b`;
+  const inner = compileIntegerRangeRegex(min, effectiveMax);
+  if (!inner) return null;
+  const wrapped = inner.startsWith("(") && inner.endsWith(")") ? inner : `(${inner})`;
+  return `${prefix}${wrapped}\\b`;
 }
 
 const VENDOR_TOKEN_RULES: ReadonlyArray<{ patterns: readonly RegExp[]; token: string }> = [
@@ -616,7 +516,7 @@ const TABLET_TERM_ALIASES: Readonly<Record<string, readonly string[]>> = {
 
 function resolveSimpleCatalogMatches(
   term: string,
-  catalog: readonly Poe2ReSimpleMod[],
+  catalog: readonly RegexSimpleMod[],
 ): { tokens: string[]; matched: boolean; matchedMods: string[] } {
   const clean = sanitizeUserTerm(term);
   const lc = clean.toLowerCase();
@@ -661,7 +561,7 @@ function resolveSimpleCatalogMatches(
   return { tokens: [escapeRegExpLiteral(clean)], matched: false, matchedMods: [] };
 }
 
-function resolveSimpleCatalogToken(term: string, catalog: readonly Poe2ReSimpleMod[]): string {
+function resolveSimpleCatalogToken(term: string, catalog: readonly RegexSimpleMod[]): string {
   return resolveSimpleCatalogMatches(term, catalog).tokens.join("|");
 }
 
@@ -709,11 +609,7 @@ function resolveWaystoneTermToMods(term: string, pool: readonly WaystoneMod[]): 
 }
 
 const OPTIMIZATION_CANDIDATES = [...WAYSTONE_OPTIMIZATION_TABLE]
-  .sort((a, b) => {
-    const gainA = a.count * 3 - a.regex.length;
-    const gainB = b.count * 3 - b.regex.length;
-    return gainB - gainA || a.regex.length - b.regex.length;
-  })
+  .sort((a, b) => b.savings - a.savings || b.count - a.count || a.regex.length - b.regex.length)
   .flatMap((entry) => {
     try {
       return [{ entry, re: RE2JS.compile(entry.regex, RE2JS.CASE_INSENSITIVE) }];
@@ -723,24 +619,19 @@ const OPTIMIZATION_CANDIDATES = [...WAYSTONE_OPTIMIZATION_TABLE]
   });
 
 /**
- * Applies `poe2.re`'s `optimizationTable` entries safely: only merges subsets of excluded
- * mods when the merged token produces 0 false positives against `forbiddenLines`.
+ * Applies the clean-room `WAYSTONE_OPTIMIZATION_TABLE` cover entries safely: only merges
+ * subsets of excluded mods when the merged token produces 0 false positives against `forbiddenLines`.
  */
 function compressWaystoneTokens(
   mods: readonly WaystoneMod[],
   forbiddenLines: readonly string[],
 ): string[] {
-  const idToMod = new Map<number, WaystoneMod>();
-  const directFallback: string[] = [];
+  const idToMod = new Map<string, WaystoneMod>();
   for (const m of mods) {
-    if (m.poe2reId !== undefined && m.token) {
-      idToMod.set(m.poe2reId, m);
-    } else if (m.token) {
-      directFallback.push(m.token);
-    }
+    if (m.token) idToMod.set(m.id, m);
   }
 
-  let remainingIds = new Set(idToMod.keys());
+  const remainingIds = new Set(idToMod.keys());
   const chosen: string[] = [];
 
   for (const { entry, re } of OPTIMIZATION_CANDIDATES) {
@@ -755,7 +646,6 @@ function compressWaystoneTokens(
     const safeToken = mod ? (SAFE_WAYSTONE_TOKEN_OVERRIDES[mod.id] ?? mod.token) : undefined;
     if (safeToken) chosen.push(safeToken);
   }
-  chosen.push(...directFallback);
 
   return [...new Set(chosen)];
 }

@@ -186,10 +186,10 @@ describe("computeLiveFarmingPlan", () => {
     }
 
     const ciPlan = computeLiveFarmingPlan({ buildProfile: { ci: true } });
-    // ele_pen ("tes"), extra_chaos ("a ch"), less_recovery ("f l")
+    // ele_pen ("ates"), extra_chaos ("a ch"), less_recovery ("e o")
     expect(ciPlan.waystoneRegex).toContain("tes");
     expect(ciPlan.waystoneRegex).toContain("a ch");
-    expect(ciPlan.waystoneRegex).toContain("f l");
+    expect(ciPlan.waystoneRegex).toContain("e o");
   });
 
   it("passes PoE 2 player-natural glossary checks on all generated copy", () => {
@@ -293,10 +293,10 @@ describe("computeLiveFarmingPlan", () => {
     expect(fitPlan.waystoneRegex).not.toContain('!"');
     expect(fitPlan.waystoneRegex).toContain("tes"); // ele pen ("ates")
     expect(fitPlan.waystoneRegex).toContain("a ch"); // extra chaos
-    expect(fitPlan.waystoneRegex).toContain("f l"); // less recovery
-    expect(fitPlan.waystoneRegex).toContain("emp"); // temp chains
-    expect(fitPlan.waystoneRegex).toContain("eble"); // enfeeble
-    expect(fitPlan.waystoneRegex).toContain("% ma"); // minus max res
+    expect(fitPlan.waystoneRegex).toContain("e o"); // less recovery
+    expect(fitPlan.waystoneRegex).toContain("mp"); // temp chains
+    expect(fitPlan.waystoneRegex).toContain("eb"); // enfeeble
+    expect(fitPlan.waystoneRegex).toContain("m p"); // minus max res
 
     // When 10 hazards + tier + corrupted overflow 50 chars, optional tier/corrupted filters drop first.
     const overflowPlan = computeLiveFarmingPlan({

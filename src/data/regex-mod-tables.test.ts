@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { POE2_RELIC_MODS, POE2_TABLET_MODS } from "./poe2re-tables.js";
+import { POE2_RELIC_MODS, POE2_TABLET_MODS } from "./regex-mod-tables.js";
 
-describe("poe2.re generated mod tables", () => {
+describe("clean-room generated regex mod tables", () => {
   it("tablet mods: non-empty, unique text + token, no empty rows", () => {
     expect(POE2_TABLET_MODS.length).toBeGreaterThan(50);
     const texts = new Set<string>();
@@ -28,7 +28,6 @@ describe("poe2.re generated mod tables", () => {
       expect(texts.has(mod.text), `duplicate relic mod text: ${mod.text}`).toBe(false);
       texts.add(mod.text);
     }
-    // Both affix buckets must be populated or the prefix/suffix split is broken.
     expect(POE2_RELIC_MODS.some((m) => m.affix === "PREFIX")).toBe(true);
     expect(POE2_RELIC_MODS.some((m) => m.affix === "SUFFIX")).toBe(true);
   });
