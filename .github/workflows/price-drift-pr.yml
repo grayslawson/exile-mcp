@@ -2,7 +2,8 @@ name: Price Drift Check
 
 on:
   schedule:
-    - cron: "0 14 * * 1"
+    # Mondays at 14:15 UTC (staggered 15m after meta-pulse-pr.yml at 14:00 UTC)
+    - cron: "15 14 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -17,6 +18,7 @@ concurrency:
 jobs:
   price-drift:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

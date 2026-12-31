@@ -19,6 +19,7 @@ jobs:
   release-please:
     name: Automated Versioning & Changelog PR
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       version: ${{ steps.release.outputs.version }}

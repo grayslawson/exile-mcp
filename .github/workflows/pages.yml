@@ -3,6 +3,16 @@ name: Deploy GitHub Pages
 on:
   push:
     branches: [main]
+    paths:
+      - "website/**"
+      - "docs/**"
+      - "data/live-catalog-1.0.json"
+      - "scripts/build-web-tools.mjs"
+      - "scripts/build-live-prices.mjs"
+      - "llms.txt"
+      - "llms-install.md"
+      - "BENCHMARKS.md"
+      - "PRIVACY.md"
   workflow_dispatch:
 
 permissions:
@@ -17,6 +27,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -25,6 +36,9 @@ jobs:
         with:
           node-version: 26
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            website/package-lock.json
       - name: Install dependencies (for tsc)
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Build web tools, Astro site & llms artifacts
@@ -61,6 +75,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: build
     steps:
       - name: Deploy to GitHub Pages

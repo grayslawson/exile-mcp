@@ -27,6 +27,7 @@ jobs:
     name: Validate registry metadata
     if: ${{ github.event_name != 'release' || !github.event.release.prerelease }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -73,6 +74,7 @@ jobs:
   status:
     name: Registry status summary (non-blocking)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [validate]
     continue-on-error: true
     steps:

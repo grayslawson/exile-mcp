@@ -29,6 +29,7 @@ jobs:
   cut-nightly:
     name: Cut Opt-In Nightly Tag & Dispatch Release
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check optional GitHub App credentials
         id: app-check
