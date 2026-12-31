@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { EXILE_MCP_USER_AGENT } from "../net/userAgent.js";
 import {
+  extractGuideBuildSources,
   extractPobLinksFromText,
   extractPobLinksFromYoutubeHtml,
   fetchYoutubeGuidePobLinks,
@@ -695,5 +696,220 @@ describe("fetchYoutubeGuidePobLinks", () => {
       guide_links: [],
       ninja_character_links: [],
     });
+  });
+});
+
+describe("extractGuideBuildSources", () => {
+  const mobalyticsUrl = "https://mobalytics.gg/poe-2/profile/fubgun/builds/fubgun-sandblast-master-at-arms";
+  const youtubeShortUrl = "https://youtu.be/WHYBQtFY4Uw";
+
+  function buildMobalyticsHtml(): string {
+    const state = {
+      poe2State: {
+        apollo: {
+          graphqlV2: {
+            queries: [
+              { queryKey: ["Session"], state: { data: [{ viewer: null }] } },
+              { queryKey: ["Nav"], state: { data: [{ links: [] }] } },
+              {
+                queryKey: ["UserGeneratedDocumentBySlugifiedName"],
+                state: {
+                  data: [
+                    {
+                      game: {
+                        documents: {
+                          userGeneratedDocumentBySlugifiedName: {
+                            name: "Fubgun Sandblast Master-at-Arms",
+                            author: { displayName: "Fubgun" },
+                            patch: "1.0.1",
+                            data: {
+                              data: {
+                                className: "Mercenary",
+                                ascendancy: "Master-at-Arms",
+                                buildVariants: [
+                                  {
+                                    name: "Endgame / Non-Temporalis",
+                                    slug: "endgame-non-temporalis",
+                                    pobCode: "eNrNonTempCode111",
+                                    solvedExileLink: "https://solvedexile.com/b/non-temp",
+                                    passiveTree: {
+                                      mainNodeIds: [10, 20],
+                                      weaponSet1NodeIds: [30],
+                                      weaponSet2NodeIds: [40],
+                                      weaponSet3NodeIds: [50],
+                                    },
+                                    skillGroups: [
+                                      { activeSkill: "Sandblast", supports: ["Fork", "Scattershot"], weaponSets: [1] },
+                                    ],
+                                    equipment: [
+                                      { slot: "Weapon 1", name: "Stormspine", rarity: "Rare", baseType: "Gemini Crossbow" },
+                                    ],
+                                  },
+                                  {
+                                    name: "Temporalis",
+                                    slug: "temporalis",
+                                    pobCode: "eNrTempCode222",
+                                    solvedExileLink: "https://solvedexile.com/b/temp",
+                                    passiveTree: {
+                                      mainNodeIds: [10, 21],
+                                      weaponSet1NodeIds: [31],
+                                      weaponSet2NodeIds: [41],
+                                      weaponSet3NodeIds: [51],
+                                    },
+                                    skillGroups: [
+                                      { activeSkill: "Blink", supports: ["Second Wind"], weaponSets: [2] },
+                                    ],
+                                    equipment: [
+                                      { slot: "Body Armour", name: "Temporalis", rarity: "Unique", baseType: "Silk Robe" },
+                                    ],
+                                  },
+                                ],
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
+    return `<!doctype html><html><body><script>window.__PRELOADED_STATE__ = ${JSON.stringify(state)};</script></body></html>`;
+  }
+
+  it("extracts YouTube guide/PoB/ninja links and fetches linked Mobalytics variants in a single call", async () => {
+    const ytHtml = buildYoutubeWatchHtml({
+      videoId: "WHYBQtFY4Uw",
+      title: "Sandblast Master-at-Arms Guide",
+      author: "Fubgun",
+      shortDescription: [
+        `Mobalytics Build: ${mobalyticsUrl}`,
+        "Maxroll Notes: https://maxroll.gg/poe2/build-guides/sandblast-notes",
+        "Direct PoB: https://pobb.in/SandblastPoB1",
+        "Live Ladder: https://poe.ninja/poe2/profile/fubgun-1234/character/fubgun",
+      ].join("\n"),
+    });
+
+    const requestedUrls: string[] = [];
+    const mockFetch = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
+      const url = typeof input === "string" ? input : input.toString();
+      requestedUrls.push(url);
+      if (url.includes("youtube.com/watch?v=WHYBQtFY4Uw")) {
+        return new Response(ytHtml, { status: 200, headers: { "content-type": "text/html" } });
+      }
+      if (url === mobalyticsUrl) {
+        return new Response(buildMobalyticsHtml(), { status: 200, headers: { "content-type": "text/html" } });
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    const res = await extractGuideBuildSources(youtubeShortUrl, { fetchFn: mockFetch });
+
+    expect(requestedUrls).toEqual([
+      "https://www.youtube.com/watch?v=WHYBQtFY4Uw",
+      mobalyticsUrl,
+    ]);
+    expect(res.videos).toHaveLength(1);
+    expect(res.pob_links.map((l) => l.url)).toEqual(["https://pobb.in/SandblastPoB1"]);
+    expect(res.guide_links.map((l) => l.url)).toEqual([
+      mobalyticsUrl,
+      "https://maxroll.gg/poe2/build-guides/sandblast-notes",
+    ]);
+    expect(res.ninja_character_links).toHaveLength(1);
+    expect(res.failed_mobalytics_guides).toEqual([]);
+    expect(res.mobalytics_guides).toHaveLength(1);
+    expect(res.mobalytics_variants.map((v) => v.variant_name)).toEqual([
+      "Endgame / Non-Temporalis",
+      "Temporalis",
+    ]);
+    expect(res.mobalytics_variants[0]).toMatchObject({
+      guide_title: "Fubgun Sandblast Master-at-Arms",
+      guide_author: "Fubgun",
+      variant_slug: "endgame-non-temporalis",
+      pob_code: "eNrNonTempCode111",
+      solved_exile_link: "https://solvedexile.com/b/non-temp",
+      passive_tree: {
+        mainNodeIds: [10, 20],
+        weaponSet1NodeIds: [30],
+        weaponSet2NodeIds: [40],
+        weaponSet3NodeIds: [50],
+      },
+    });
+    expect(res.mobalytics_variants[1]).toMatchObject({
+      variant_name: "Temporalis",
+      pob_code: "eNrTempCode222",
+      solved_exile_link: "https://solvedexile.com/b/temp",
+    });
+  });
+
+  it("preserves YouTube links when Mobalytics guide is Cloudflare-gated", async () => {
+    const ytHtml = buildYoutubeWatchHtml({
+      videoId: "WHYBQtFY4Uw",
+      title: "Sandblast Guide",
+      author: "Fubgun",
+      shortDescription: [
+        `Guide: ${mobalyticsUrl}`,
+        "PoB: https://pobb.in/SandblastPoB1",
+      ].join("\n"),
+    });
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("youtube.com")) {
+        return new Response(ytHtml, { status: 200 });
+      }
+      return new Response("<html><title>Just a moment...</title></html>", {
+        status: 403,
+        headers: { "cf-mitigated": "challenge", server: "cloudflare", "content-type": "text/html" },
+      });
+    });
+
+    const res = await extractGuideBuildSources(youtubeShortUrl, { fetchFn: mockFetch });
+    expect(res.pob_links.map((l) => l.url)).toEqual(["https://pobb.in/SandblastPoB1"]);
+    expect(res.mobalytics_guides).toEqual([]);
+    expect(res.mobalytics_variants).toEqual([]);
+    expect(res.failed_mobalytics_guides).toHaveLength(1);
+    expect(res.failed_mobalytics_guides[0]!.url).toBe(mobalyticsUrl);
+    expect(res.failed_mobalytics_guides[0]!.error).toMatch(/Cloudflare\/anti-bot gated/i);
+  });
+
+  it("deduplicates direct Mobalytics URLs against YouTube-discovered links and supports fetchMobalyticsGuides: false", async () => {
+    const ytHtml = buildYoutubeWatchHtml({
+      videoId: "WHYBQtFY4Uw",
+      title: "Sandblast Guide",
+      shortDescription: `Guide: ${mobalyticsUrl}`,
+    });
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("youtube.com")) return new Response(ytHtml, { status: 200 });
+      return new Response(buildMobalyticsHtml(), { status: 200 });
+    });
+
+    const resDedup = await extractGuideBuildSources(
+      [youtubeShortUrl, `${mobalyticsUrl}?utm_source=paste`, "https://evil.example/nope"],
+      { fetchFn: mockFetch },
+    );
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(resDedup.mobalytics_guides).toHaveLength(1);
+    expect(resDedup.failed_urls).toEqual([
+      {
+        url: "https://evil.example/nope",
+        error: "Invalid or unsupported YouTube or Mobalytics PoE 2 URL",
+      },
+    ]);
+
+    const mockFetchNoMoba = vi.fn(async () => new Response(ytHtml, { status: 200 }));
+    const resSkipped = await extractGuideBuildSources(youtubeShortUrl, {
+      fetchFn: mockFetchNoMoba,
+      fetchMobalyticsGuides: false,
+    });
+    expect(mockFetchNoMoba).toHaveBeenCalledTimes(1);
+    expect(resSkipped.guide_links.map((l) => l.url)).toEqual([mobalyticsUrl]);
+    expect(resSkipped.mobalytics_guides).toEqual([]);
   });
 });
