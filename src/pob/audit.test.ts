@@ -2009,3 +2009,261 @@ Implicits: 0
     expect(checkPoe2Copy(audit.gear_summary.notable_interactions.join("\n")).issues).toEqual([]);
   });
 });
+
+describe("poe2_pob_audit 5-blind-spot regression checks", () => {
+  it("1) flags Sand of the Dunes with 0 Stun Buildup sources and stays clean when Remorseless or Greater Stone Rune is present", () => {
+    const noStunXml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+      <Tree activeSpec="1"><Spec treeVersion="1_0" nodes=""/></Tree>
+      <Skills>
+        <Skill enabled="true"><Gem nameSpec="Sand of the Dunes" level="20" enabled="true"/></Skill>
+      </Skills>
+      <PlayerStat stat="CombinedDPS" value="500000"/>
+      <PlayerStat stat="TotalEHP" value="35000"/>
+      <PlayerStat stat="Life" value="3200"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const badAudit = auditPobBuild(parsePobBuild(noStunXml));
+    expect(
+      badAudit.bottlenecks.some(
+        (b) => /Sand of the Dunes requires Heavy Stun to spawn disks.*0 Stun Buildup sources/i.test(b.issue),
+      ),
+    ).toBe(true);
+    expect(
+      badAudit.config_warnings?.some(
+        (w) => /Sand of the Dunes requires Heavy Stun to spawn disks.*0 Stun Buildup sources/i.test(w),
+      ),
+    ).toBe(true);
+
+    // With Remorseless (44605) allocated -> clean
+    const withRemorseless = auditPobBuild(parsePobBuild(noStunXml.replace('nodes=""', 'nodes="44605"')));
+    expect(withRemorseless.bottlenecks.some((b) => /0 Stun Buildup sources/i.test(b.issue))).toBe(false);
+    expect(checkPoe2Copy(badAudit.bottlenecks.map((b) => `${b.issue} ${b.fix}`).join("\n")).issues).toEqual([]);
+  });
+
+  it("2) warns when Bat Idol is socketed in Boots without Sanguine Rite or Vampiric Embrace allocated", () => {
+    const mkBatXml = (nodes: string) => `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="94"/>
+      <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="${nodes}"/></Tree>
+      <Items activeItemSet="1">
+        <Item id="1">Rarity: RARE
+Blood Step
+Vaal Greaves
+Sockets: S
+Rune: Bat Idol
+Implicits: 1
+{enchant}{rune}Drop Blood Ground while moving, dealing 25% of your maximum Life per second as Physical Damage
+30% increased Movement Speed</Item>
+        <ItemSet id="1"><Slot name="Boots" itemId="1"/></ItemSet>
+      </Items>
+      <PlayerStat stat="CombinedDPS" value="500000"/>
+      <PlayerStat stat="TotalEHP" value="35000"/>
+      <PlayerStat stat="Life" value="3200"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const missingPayoff = auditPobBuild(parsePobBuild(mkBatXml("")));
+    expect(
+      missingPayoff.bottlenecks.some(
+        (b) => /Bat Idol/i.test(b.issue) && /Sanguine Rite/i.test(b.issue) && /Vampiric Embrace/i.test(b.issue),
+      ),
+    ).toBe(true);
+    expect(
+      missingPayoff.config_warnings?.some(
+        (w) => /Bat Idol/i.test(w) && /Blood Ground payoff/i.test(w),
+      ),
+    ).toBe(true);
+
+    // With Sanguine Rite (61197) allocated -> no orphaned Bat Idol warning
+    const withPayoff = auditPobBuild(parsePobBuild(mkBatXml("61197")));
+    expect(withPayoff.bottlenecks.some((b) => /Bat Idol.*payoff/i.test(b.issue))).toBe(false);
+    expect((withPayoff.config_warnings ?? []).some((w) => /Bat Idol.*payoff/i.test(w))).toBe(false);
+  });
+
+  it("3) computes weapon-set-scoped Spirit (avoiding false 195/150 overflow) and warns when Berserk is ticked across all weapon sets", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="94"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" nodes="100,101,102,103">
+          <WeaponSet1 nodes="101"/>
+          <WeaponSet2 nodes="102"/>
+          <WeaponSet3 nodes="103"/>
+        </Spec>
+      </Tree>
+      <Skills>
+        <Skill enabled="true" set1="true" set2="true" set3="true">
+          <Gem nameSpec="Berserk" level="20" quality="0" enabled="true"/>
+        </Skill>
+        <Skill enabled="true" set1="true" set2="true" set3="true">
+          <Gem nameSpec="Time of Need" level="20" quality="0" enabled="true"/>
+        </Skill>
+        <Skill enabled="true" set1="true" set2="false" set3="false">
+          <Gem nameSpec="Herald of Blood" level="20" quality="0" enabled="true"/>
+        </Skill>
+        <Skill enabled="true" set1="true" set2="false" set3="false">
+          <Gem nameSpec="Scavenged Plating" level="20" quality="0" enabled="true"/>
+        </Skill>
+        <Skill enabled="true" set1="true" set2="false" set3="false">
+          <Gem nameSpec="Overwhelming Presence" level="20" quality="0" enabled="true"/>
+        </Skill>
+        <Skill enabled="true" set1="false" set2="true" set3="false">
+          <Gem nameSpec="Wind Dancer" level="20" quality="0" enabled="true"/>
+        </Skill>
+        <Skill enabled="true" set1="false" set2="false" set3="true">
+          <Gem nameSpec="Ghost Dance" level="20" quality="0" enabled="true"/>
+        </Skill>
+      </Skills>
+      <PlayerStat stat="CombinedDPS" value="800000"/>
+      <PlayerStat stat="TotalEHP" value="40000"/>
+      <PlayerStat stat="Life" value="3200"/>
+      <PlayerStat stat="Spirit" value="150"/>
+      <PlayerStat stat="SpiritUnreserved" value="-45"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const audit = auditPobBuild(parsePobBuild(xml));
+    // WS1: Berserk(30)+Time of Need(30)+Herald of Blood(30)+Scavenged Plating(30)+Overwhelming Presence(30) = 150
+    // WS2: Berserk(30)+Time of Need(30)+Wind Dancer(30) = 90
+    // WS3: Berserk(30)+Time of Need(30)+Ghost Dance(30) = 90
+    expect(audit.stats.spirit_by_weapon_set).toBeDefined();
+    expect(audit.stats.spirit_by_weapon_set?.["1"]?.reserved).toBe(150);
+    expect(audit.stats.spirit_by_weapon_set?.["2"]?.reserved).toBe(90);
+    expect(audit.stats.spirit_by_weapon_set?.["3"]?.reserved).toBe(90);
+    // Must NOT emit false "Negative unreserved Spirit (-45)" overflow!
+    expect(audit.bottlenecks.some((b) => /Negative unreserved Spirit.*-45/i.test(b.issue))).toBe(false);
+    // Must warn about Berserk enabled across all weapon sets (WS1 + WS2 + WS3)
+    expect(
+      audit.bottlenecks.some(
+        (b) => /Berserk/i.test(b.issue) && /all weapon sets/i.test(b.issue),
+      ),
+    ).toBe(true);
+    expect(
+      audit.config_warnings?.some((w) => /Berserk/i.test(w) && /all weapon sets/i.test(w)),
+    ).toBe(true);
+  });
+
+  it("4) flags under-linked non-default active skills (Infernal Cry 0 supports) and dead supports inside default-attack groups (+5 attr each)", () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Warrior" ascendClassName="Warbringer" level="92" mainSocketGroup="1"/>
+      <Skills>
+        <Skill enabled="true">
+          <Gem nameSpec="Eviscerate" level="20" quality="20" enabled="true"/>
+          <Gem nameSpec="Brutality" gemId="Metadata/Items/Gems/SupportGemBrutality" level="20" quality="0" enabled="true"/>
+          <Gem nameSpec="Heft" gemId="Metadata/Items/Gems/SupportGemHeft" level="20" quality="0" enabled="true"/>
+          <Gem nameSpec="Close Combat" gemId="Metadata/Items/Gems/SupportGemCloseCombat" level="20" quality="0" enabled="true"/>
+          <Gem nameSpec="Martial Tempo" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="20" quality="0" enabled="true"/>
+          <Gem nameSpec="Concentrated Effect" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="20" quality="0" enabled="true"/>
+        </Skill>
+        <Skill enabled="true">
+          <Gem nameSpec="Infernal Cry" level="20" quality="20" enabled="true"/>
+        </Skill>
+        <Skill enabled="true">
+          <Gem nameSpec="Sword Strike" level="1" quality="0" enabled="true"/>
+          <Gem nameSpec="Fast Attacks" gemId="Metadata/Items/Gems/SupportGemFastAttacks" level="1" quality="0" enabled="true"/>
+          <Gem nameSpec="Ruthless" gemId="Metadata/Items/Gems/SupportGemRuthless" level="1" quality="0" enabled="true"/>
+        </Skill>
+      </Skills>
+      <PlayerStat stat="CombinedDPS" value="500000"/>
+      <PlayerStat stat="TotalEHP" value="40000"/>
+      <PlayerStat stat="Life" value="3500"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const audit = auditPobBuild(parsePobBuild(xml));
+    expect(
+      audit.bottlenecks.some(
+        (b) => /Under-linked active skill.*0 supports.*Infernal Cry/i.test(b.issue),
+      ),
+    ).toBe(true);
+    expect(
+      audit.bottlenecks.some(
+        (b) =>
+          /Dead support gem.*default-attack.*Sword Strike/i.test(b.issue) &&
+          /\+10/i.test(b.issue),
+      ),
+    ).toBe(true);
+  });
+
+  it("5) emits exact PoE 2 1.0 passive_accounting across base nodes and WS1/WS2/WS3 without miscounting unused weapon-set points or referencing Interludes", () => {
+    const realNodes = [
+      50986, 59779, 42350, 61438, 28510, 45969, 25374, 53589, 48670, 51299,
+      35265, 31903, 37258, 28304, 21762, 28175, 48026, 10835, 53367, 20785,
+    ];
+    const ws1Ids = [910001, 910002, 910003, 910004, 910005, 910006, 910007, 910008];
+    const ws2Ids = [920001, 920002, 920003, 920004, 920005];
+    const ws3Ids: number[] = [];
+    const xml = `<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="94"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" nodes="${[...realNodes, ...ws1Ids, ...ws2Ids, ...ws3Ids].join(",")}">
+          <WeaponSet1 nodes="${ws1Ids.join(",")}"/>
+          <WeaponSet2 nodes="${ws2Ids.join(",")}"/>
+          <WeaponSet3 nodes="${ws3Ids.join(",")}"/>
+        </Spec>
+      </Tree>
+      <PlayerStat stat="CombinedDPS" value="500000"/>
+      <PlayerStat stat="TotalEHP" value="40000"/>
+      <PlayerStat stat="Life" value="3500"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`;
+
+    const audit = auditPobBuild(parsePobBuild(xml));
+    // Expected at lv94: (94 - 1) + 24 = 117
+    expect(audit.passive_accounting).toMatchObject({
+      level: 94,
+      base_nodes: 20,
+      ws1_points: 8,
+      ws2_points: 5,
+      ws3_points: 0,
+      max_ws_points: 8,
+      effective_total_points: 28,
+      expected_points_at_level: 117,
+      missing_campaign_points: 89,
+      unspent_ws_points: {
+        ws1: 16,
+        ws2: 19,
+        ws3: 24,
+      },
+    });
+    expect(JSON.stringify(audit.passive_accounting)).not.toMatch(/interlude/i);
+
+    // Unused WS3 must NOT inflate missing_campaign_points when base + max(ws1, ws2) matches expected (lv1 => 0 expected, lv65 => 88 expected)
+    const fullLv65 = auditPobBuild(parsePobBuild(`<PathOfBuilding2>
+      <Build className="Duelist" ascendClassName="Master at Arms" level="65"/>
+      <Tree activeSpec="1">
+        <Spec treeVersion="1_0" nodes="${[...realNodes, ...Array.from({ length: 24 }, (_, i) => 910001 + i), ...Array.from({ length: 20 }, (_, i) => 920001 + i)].join(",")}">
+          <WeaponSet1 nodes="${Array.from({ length: 24 }, (_, i) => 910001 + i).join(",")}"/>
+          <WeaponSet2 nodes="${Array.from({ length: 20 }, (_, i) => 920001 + i).join(",")}"/>
+          <WeaponSet3 nodes=""/>
+        </Spec>
+      </Tree>
+      <PlayerStat stat="CombinedDPS" value="200000"/>
+      <PlayerStat stat="TotalEHP" value="20000"/>
+      <PlayerStat stat="Life" value="2500"/>
+      <PlayerStat stat="FireResist" value="75"/>
+      <PlayerStat stat="ColdResist" value="75"/>
+      <PlayerStat stat="LightningResist" value="75"/>
+      <PlayerStat stat="ChaosResist" value="75"/>
+    </PathOfBuilding2>`));
+    // Expected = 64 + 24 = 88; base = 20, max_ws = 24, effective = 44, missing = 44, unspent_ws = { ws1: 0, ws2: 4, ws3: 24 }
+    expect(fullLv65.passive_accounting.unspent_ws_points).toEqual({ ws1: 0, ws2: 4, ws3: 24 });
+    expect(fullLv65.passive_accounting.missing_campaign_points).toBe(44);
+    expect(fullLv65.campaign_checklist.passive_points_missing).toBe(44);
+  });
+});
