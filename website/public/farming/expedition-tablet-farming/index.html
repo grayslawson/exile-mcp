@@ -31,6 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --abyss-ink: #090d14;
@@ -688,6 +689,7 @@
         <a href="#rules">4 Rules</a>
         <a href="#atlas">Atlas &amp; Jado</a>
         <a href="#setup">3× Irradiated</a>
+        <a href="#grand-expedition">Grand Exp</a>
         <a href="#execution">Execution</a>
         <a href="#crafting">Craft &amp; Eval</a>
         <a href="#roi">ROI Calc</a>
@@ -727,8 +729,8 @@
         </div>
         <div class="kpi jade">
           <div class="k-label">Ocean Biome Bonus</div>
-          <div class="k-val">+50–60% Qty</div>
-          <div class="k-sub">Mountain Mastery + Cultivate the Sea <span class="prov prov-data">1.0 game data</span></div>
+          <div class="k-val">+60% Qty</div>
+          <div class="k-sub">Mountain Mastery: Tablets (Lv75+) + Cultivate the Sea <span class="prov prov-data">1.0 game data</span></div>
         </div>
         <div class="kpi teal">
           <div class="k-label">Waystone Target</div>
@@ -799,10 +801,10 @@
             <span class="rule-num">Rule #4 · Biome Override Combo</span>
             <span class="prov prov-data">1.0 game data</span>
           </div>
-          <h3>Mountain Mastery + Cultivate the Sea (+50–60% Tablet Qty)</h3>
+          <h3>Mountain Mastery + Cultivate the Sea (+60% Tablet Qty)</h3>
           <p>
-            Take <strong><code>Mountain Mastery</code></strong> (Tablets) on the Core Atlas and Expedition’s
-            <strong><code>Cultivate the Sea</code></strong> (set to <strong>Mountain</strong>), then farm the bottom-right Ocean/Island quadrant.
+            Take <strong><code>Mountain Mastery: Tablets</code></strong> (60% increased Quantity of Tablets found in Level 75+ areas) on the Core Atlas and Expedition’s
+            <strong><code>Cultivate the Sea: Mountain</code></strong>, then farm the bottom-right Ocean/Island quadrant.
             Bonus: Jado’s <strong><code>Unexpected Missions</code></strong> rerolls the map layout <em>without</em> stripping the Mountain/Ocean biome bonus.
           </p>
         </article>
@@ -861,24 +863,38 @@
         </div>
 
         <div class="panel panel-teal">
-          <h3>Atlas Master — Jado <span class="prov prov-data">1.0 game data</span></h3>
-          <p>Jado is non-negotiable for both farming <em>and</em> preserving the Mountain/Ocean biome bonus across rerolled maps:</p>
+          <h3>Atlas Master — Jado (Full 4-Node Loadout) <span class="prov prov-data">1.0 game data</span></h3>
+          <p>Jado is the ceiling master for rolling &amp; juicing tablets while keeping the Mountain/Ocean biome bonus intact:</p>
           <ul>
-            <li><strong><code>Partial Translations</code>:</strong> <code>0–40%</code> increased Explicit Modifier Effect on Tablets. <strong>Unlock via Arbiter of Divinity before starting your crafting loop!</strong></li>
             <li><strong><code>Unexpected Missions</code>:</strong> Grants <code>+1 random mod</code> on Corrupted Waystones and rerolls layout <em>without</em> stripping the Mountain/Ocean biome bonus.</li>
-            <li><strong><code>Long Days</code>:</strong> <code>+20% more</code> chance of random extra content inside your maps.</li>
-            <li><strong><code>Unforeseen Threats</code>:</strong> <code>5%</code> chance to reveal an Anomaly Map.</li>
+            <li><strong><code>Partial Translations</code>:</strong> <code>0–40%</code> increased Explicit Modifier Effect on Tablets. <strong>Unlock via Arbiter of Divinity before starting heavy crafting!</strong></li>
+            <li><strong><code>Keen Appraisal</code>:</strong> Boosts tablet/modifier appraisal value for your high-investment rolling loop.</li>
+            <li><strong><code>Trove Seekers</code>:</strong> Increases chest/trove density for extra tablet and side-currency drops inside dense Ocean maps.</li>
           </ul>
-          <div class="callout callout-amber" style="margin:0.85rem 0 0;padding:0.72rem 0.9rem;font-size:0.82rem;">
-            <strong>Crafting Order Reminder:</strong> Unlock <code>Partial Translations</code> via Arbiter of Divinity before committing heavy currency — every extra percentage point boosts both drop rate and map density.
+          <div class="callout callout-jade" style="margin:0.85rem 0 0;padding:0.72rem 0.9rem;font-size:0.82rem;">
+            <strong>Budget Alternative — Doryani:</strong> Running cheap 2–3 mod Irradiated Tablets (<code>3–5 chaos</code> each)? Swap to <strong>Doryani</strong> (<code>Improved Calibration</code> +25% Waystone Prefix/Suffix Effect + <code>Evolutionary Pressure</code> +12% Eff at 6 mods + extra portal safety). Empyrian’s 50-map Ocean fallback printed <strong>497 tablets (9.9/map; 360 Expedition = 7.2/map)</strong> for <strong>56.5–67.5 div/hr</strong> selling unrolled bases at <code>~13.5 chaos per div</code> (<code>Omen of Light</code> <code>~22 div</code>, <code>~50k</code> gold/map).
           </div>
         </div>
+      </div>
+
+      <div class="exile-atlas-tabs">
+        <div class="exile-atlas-tree"
+             data-tree="core"
+             data-title="Core Atlas — Tablet Printing (75 pts)"
+             data-nodes='["Mountain Mastery","Evolving Throngs","Nemesis Rising","The Journey Ahead","Adaptive Biology","Mutating Monsters","Divine Power","Environment of the Exceptional"]'
+             data-optional='["History of the Precursors","Matriarch\u0027s Power","Eons of Escalation"]'
+             data-choices='{"Mountain Mastery":"Mountain Mastery: Tablets","Evolving Throngs":"Evolving Throngs: Swarm","Nemesis Rising":"Nemesis Rising: Effectiveness","The Journey Ahead":"The Journey Ahead: Effectiveness"}'></div>
+        <div class="exile-atlas-tree"
+             data-tree="expedition"
+             data-title="Expedition Atlas — Full 24/24 Reference"
+             data-nodes='["Cultivate the Sea","Double or Nothing","Strategic Advantage","Calculated Investment","Expanding Territory","Steady Development","Gaining Traction","Sown Seeds","The Quest Continues","Feeling Lucky?","Buried Ambition","Face the Past"]'
+             data-choices='{"Cultivate the Sea":"Cultivate the Sea: Mountain","Double or Nothing":"Double or Nothing: Double","Strategic Advantage":"Strategic Advantage: Speed","Calculated Investment":"Calculated Investment: Quantity","Expanding Territory":"Expanding Territory: Expeditions","Steady Development":"Steady Development: Explosives"}'></div>
       </div>
 
       <div class="qty-bar-wrap">
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.4rem;">
           <strong style="font-size:0.88rem;color:#f6efe2;">Core Atlas Tablet Quantity &amp; Biome Stack Snapshot</strong>
-          <span class="prov prov-data">1.0 game data + biome bonus</span>
+          <span class="prov prov-data">1.0.1.2.3 game data</span>
         </div>
         <div class="qty-segments">
           <span class="qty-seg">Precursor Influence: +30%</span>
@@ -886,8 +902,11 @@
           <span class="qty-seg">Archaeological Interest: +15%</span>
           <span class="qty-seg">Adaptive Biology: +10%</span>
           <span class="qty-seg total">Core Baseline: +79% Tablet Qty</span>
-          <span class="qty-seg total">+ Mountain Mastery &amp; Cultivate the Sea: +50–60%</span>
+          <span class="qty-seg total">+ Mountain Mastery: Tablets &amp; Cultivate the Sea: +60% (Lv75+)</span>
         </div>
+        <p style="font-size:0.78rem;color:var(--muted);margin:0.55rem 0 0;">
+          <strong><code>Calculated Investment</code> note:</strong> Option 1 (<strong>Power Rune</strong>, 25% chance) beats Option 3 for heavily juiced tablets, while Option 3 is exact <strong><code>1% increased Quantity of Items dropped by Monsters per Runic Modifier</code></strong> (not +8%) for cheap tablets.
+        </p>
       </div>
     </section>
 
@@ -998,6 +1017,60 @@
           </ul>
           <div class="callout callout-jade" style="margin:0.85rem 0 0;padding:0.75rem 0.9rem;font-size:0.82rem;">
             <strong>Filter Out Stun Threshold Bricks:</strong> If your build dislikes stun spikes on corrupted maps, toggle <code>"!stun th"</code> on the Waystone regex in Section 07 to skip those lines instantly.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 03b: High-Budget Grand Expedition Tablet Farming -->
+    <section class="sec" id="grand-expedition">
+      <div class="sec-head">
+        <div class="sec-kicker">Section 03b · High-Budget Ceiling (UncoveringExile)</div>
+        <h2>High-Budget Grand Expedition Tablet Farming</h2>
+        <p class="sec-sub">
+          While skipping Grand Expedition tiles is right for <em>budget 3× Irradiated base-printing</em>, dedicated high-budget runners unlock <strong>43–80+ div/hr</strong> and chase <strong>145–180 div</strong> 4-mod party-play Expedition Tablets.
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel panel-amber">
+          <h3>Tile &amp; Rumour Targeting</h3>
+          <ul>
+            <li><strong><code>Stagnant Basin</code>:</strong> Unlocked via the <strong>“Nothing to Drink”</strong> Island Rumour found in Expedition Logbooks.</li>
+            <li><strong>Big-red-flag Runic triage:</strong> Prioritize high-value big-red-flag Runic markers and <strong>skip low 3-mod remnants</strong> that dilute clear speed.</li>
+            <li><strong>Core synergy:</strong> Pair with full Jado 4-node loadout and <code>Calculated Investment: Power</code> on juiced maps (Option 3 <code>1% Qty/mod</code> only for cheap tablets).</li>
+          </ul>
+        </div>
+
+        <div class="panel panel-teal">
+          <h3>Travel-Map Delirium vs. Irradiated</h3>
+          <ul>
+            <li><strong>Delirium travel-map option:</strong> Run Delirium Tablets targeting <strong><code>Unique Bosses</code> + <code>Fracturing Mirrors</code> / <code>Mirror Shards</code></strong> when scaling side-currency ceiling.</li>
+            <li><strong>High-budget Irradiated option:</strong> <strong><code>7–9 div</code> Irradiated Tablets</strong> rolling <code>+1 random mod</code> + <code>15% Effectiveness</code> + <code>40% Waystone Qty</code>.</li>
+            <li><strong>T16 Waystone target:</strong> <strong><code>27–28%+ Effectiveness</code> / <code>38–40%+ Rarity</code></strong> (corrupted 6-mod) for maximum Runic tablet explosions.</li>
+          </ul>
+        </div>
+
+        <div class="panel panel-jade">
+          <h3>Verified 0-FP Expedition Stash Regexes</h3>
+          <p style="font-size:0.78rem;color:var(--muted);margin-bottom:0.45rem;">All ≤50 chars · UncoveringExile PoE2 1.0.1 stash filters:</p>
+          <div style="display:flex;flex-direction:column;gap:0.42rem;">
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:#dde6f0;"><span>Pre-Alch (incl. Eff &amp; Rare Monsters)</span><span class="mono" style="color:var(--jade-bright);">43 chars</span></div>
+              <div class="regex-box" style="padding:0.35rem 0.5rem;margin-top:0.2rem;"><code class="regex-str" id="rx-ge-pre" style="font-size:0.72rem;">"ant$|^ve|ndo|ntr|on m|^monsters h|r of ra"</code><button class="copy-btn" type="button" onclick="copyText('rx-ge-pre', this)">Copy</button></div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:#dde6f0;"><span>Post-Alch (5 chase suffixes)</span><span class="mono" style="color:var(--jade-bright);">23 chars</span></div>
+              <div class="regex-box" style="padding:0.35rem 0.5rem;margin-top:0.2rem;"><code class="regex-str" id="rx-ge-post" style="font-size:0.72rem;">"ant$|^ve|ndo|ntr|on m"</code><button class="copy-btn" type="button" onclick="copyText('rx-ge-post', this)">Copy</button></div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:#dde6f0;"><span>Verisium Remnant Only</span><span class="mono" style="color:var(--jade-bright);">6 chars</span></div>
+              <div class="regex-box" style="padding:0.35rem 0.5rem;margin-top:0.2rem;"><code class="regex-str" id="rx-ge-ver" style="font-size:0.72rem;">"ant$"</code><button class="copy-btn" type="button" onclick="copyText('rx-ge-ver', this)">Copy</button></div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:#dde6f0;"><span>Ice Boss / Unique Rare Mod (OR)</span><span class="mono" style="color:var(--jade-bright);">12 chars</span></div>
+              <div class="regex-box" style="padding:0.35rem 0.5rem;margin-top:0.2rem;"><code class="regex-str" id="rx-ge-ice" style="font-size:0.72rem;">"nca|re mod"</code><button class="copy-btn" type="button" onclick="copyText('rx-ge-ice', this)">Copy</button></div>
+            </div>
           </div>
         </div>
       </div>
@@ -1166,7 +1239,7 @@
 
           <label class="toggle-row">
             <input type="checkbox" id="roiMountain" checked onchange="updateRoi()" />
-            <span><strong>Mountain Mastery + Cultivate the Sea</strong> — bottom-right Ocean/Island quadrant (<code>+55%</code> Tablet Qty avg)</span>
+            <span><strong>Mountain Mastery: Tablets + Cultivate the Sea</strong> — bottom-right Ocean/Island quadrant (<code>+60%</code> Tablet Qty, Lv75+ areas)</span>
           </label>
           <label class="toggle-row">
             <input type="checkbox" id="roiJado" checked onchange="updateRoi()" />
@@ -1286,17 +1359,29 @@
 
           <div class="regex-card">
             <div class="regex-head">
-              <strong style="font-size:0.86rem;color:#f7f1e5;">2. T15 Corrupted Waystone (100%+ Drop, 30%+ Eff)</strong>
-              <span class="badge badge-jade" id="len-ws">68 chars</span>
+              <strong style="font-size:0.86rem;color:#f7f1e5;">2a. T15 Corrupted Waystone — 100%+ Drop Chance</strong>
+              <span class="badge badge-jade" id="len-ws-drop">41 chars</span>
             </div>
-            <div style="font-size:0.77rem;color:var(--muted);margin-top:0.2rem;">Matches corrupted Waystones rolling <code>+100%+</code> Waystone Drop Chance and <code>+30%+</code> Effectiveness.</div>
+            <div style="font-size:0.77rem;color:var(--muted);margin-top:0.2rem;">Split for PoE 2’s 50-char stash box. Matches corrupted Waystones rolling <code>+100%+</code> Waystone Drop Chance.</div>
+            <div class="regex-box">
+              <code class="regex-str" id="rx-ws-drop">"chance: \+([1-9]\d\d|\d{4,})%" corrupted</code>
+              <button class="copy-btn" type="button" onclick="copyText('rx-ws-drop', this)">Copy</button>
+            </div>
+          </div>
+
+          <div class="regex-card">
+            <div class="regex-head">
+              <strong style="font-size:0.86rem;color:#f7f1e5;">2b. T15 Corrupted Waystone — 30%+ Effectiveness</strong>
+              <span class="badge badge-jade" id="len-ws-eff">37 chars</span>
+            </div>
+            <div style="font-size:0.77rem;color:var(--muted);margin-top:0.2rem;">Matches corrupted Waystones rolling <code>+30%+</code> Effectiveness (run after 2a to keep both ≤50 chars).</div>
             <label class="toggle-row" style="margin:0.42rem 0 0.25rem;font-size:0.78rem;">
               <input type="checkbox" id="toggleStunTh" onchange="toggleWaystoneRegex()" />
-              <span>Exclude Stun Threshold (append <code>"!stun th"</code>)</span>
+              <span>Exclude Stun Threshold (appends <code>"!stun th"</code>, 43 chars)</span>
             </label>
             <div class="regex-box">
-              <code class="regex-str" id="rx-ws">"chance: \+([1-9]\d\d|\d{4,})%" "ness: \+([3-9].|\d{3,})%" corrupted</code>
-              <button class="copy-btn" type="button" onclick="copyText('rx-ws', this)">Copy</button>
+              <code class="regex-str" id="rx-ws-eff">"ness: \+([3-9]\d|\d{3,})%" corrupted</code>
+              <button class="copy-btn" type="button" onclick="copyText('rx-ws-eff', this)">Copy</button>
             </div>
           </div>
 
@@ -1428,7 +1513,7 @@
         tagClass: 'tier-s',
         text: 'Verisium Remnants have +#% chance to add an additional Runic Modifier in Map',
         range: '+25–35%',
-        note: 'Multiplies with Calculated Investment: Quantity (+8% Qty per Runic Modifier).'
+        note: 'Multiplies with Calculated Investment: Quantity (+1% increased Quantity of Items dropped by Monsters per Runic Modifier — pick Option 1 Power Rune on juiced tablets, Option 3 on cheap tablets).'
       },
       {
         id: 'random_mod',
@@ -1655,7 +1740,7 @@
       document.getElementById('vSideLoot').textContent = sideLoot + ' ex';
       document.getElementById('vPrepCost').textContent = prepCost + ' ex';
 
-      const mtnMult = mtn ? 1.55 : 1.0; // +50-60% avg tablet qty
+      const mtnMult = mtn ? 1.60 : 1.0; // exact +60% Tablet Qty (Mountain Mastery: Tablets, Lv75+)
       const jadoMult = jado ? (1 + (jadoPct / 100) * 0.65) : 1.0; // scales tablet explicit Waystone Qty + Eff
       const unexpMult = unexpected ? 1.12 : 1.0; // +1 random mod on corrupted Waystone while preserving biome bonus
       const totalMult = mtnMult * jadoMult * unexpMult;
@@ -1700,13 +1785,16 @@
       `;
     }
 
-    const WS_RX_BASE = '"chance: \\+([1-9]\\d\\d|\\d{4,})%" "ness: \\+([3-9].|\\d{3,})%" corrupted';
-    const WS_RX_STUN = WS_RX_BASE + ' "!stun th"';
+    const WS_RX_DROP = '"chance: \\+([1-9]\\d\\d|\\d{4,})%" corrupted';
+    const WS_RX_EFF_BASE = '"ness: \\+([3-9]\\d|\\d{3,})%" corrupted';
+    const WS_RX_EFF_STUN = '"ness: \\+([3-9]\\d|\\d{3,})%" corr "!stun th"';
     function toggleWaystoneRegex() {
       const checked = document.getElementById('toggleStunTh').checked;
-      const val = checked ? WS_RX_STUN : WS_RX_BASE;
-      document.getElementById('rx-ws').textContent = val;
-      document.getElementById('len-ws').textContent = val.length + ' chars';
+      const val = checked ? WS_RX_EFF_STUN : WS_RX_EFF_BASE;
+      document.getElementById('rx-ws-eff').textContent = val;
+      document.getElementById('len-ws-eff').textContent = val.length + ' chars';
+      document.getElementById('rx-ws-drop').textContent = WS_RX_DROP;
+      document.getElementById('len-ws-drop').textContent = WS_RX_DROP.length + ' chars';
     }
 
     function copyText(id, btn) {
@@ -1768,5 +1856,6 @@
     document.getElementById('len-exp').textContent = document.getElementById('rx-exp').textContent.length + ' chars';
     document.getElementById('len-ice').textContent = document.getElementById('rx-ice').textContent.length + ' chars';
   </script>
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

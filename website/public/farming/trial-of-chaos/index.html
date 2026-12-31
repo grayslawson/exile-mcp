@@ -266,6 +266,33 @@
     .trade-link.gold { border-color: rgba(214, 173, 96, 0.44); background: var(--gold-dim); color: var(--gold-bright); }
     .trade-link:hover { filter: brightness(1.1); }
 
+    .callout {
+      border: 1px solid rgba(214, 173, 96, 0.44); border-left: 4px solid var(--gold);
+      background: rgba(214, 173, 96, 0.08); border-radius: var(--radius-sm);
+      padding: 0.95rem 1.15rem; margin-bottom: 1.25rem; font-size: 0.9rem; color: #ede2dc;
+    }
+    .regex-box {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+      background: var(--deep); border: 1px solid var(--seam-bright); border-radius: var(--radius-sm);
+      padding: 0.65rem 0.8rem; margin-top: 0.45rem;
+    }
+    .regex-str { font-family: var(--font-mono); font-size: 0.82rem; color: var(--gold-bright); word-break: break-all; }
+    .copy-btn {
+      flex: none; font-family: var(--font-mono); font-size: 0.74rem; font-weight: 600; padding: 0.36rem 0.72rem;
+      border-radius: 6px; border: 1px solid var(--seam-bright); background: var(--hull-raised); color: var(--parchment); cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--crimson); color: var(--crimson-bright); }
+    .copy-btn.copied { border-color: var(--jade); background: var(--jade-dim); color: #8be8c2; }
+    .loop-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+    @media (max-width: 980px) { .loop-steps { grid-template-columns: 1fr; } }
+    .step-box {
+      background: var(--deep); border: 1px solid var(--seam); border-top: 2px solid var(--crimson);
+      border-radius: var(--radius-sm); padding: 0.95rem;
+    }
+    .step-num { font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; color: var(--gold-bright); display: block; margin-bottom: 0.25rem; }
+    .step-box h4 { margin: 0 0 0.3rem; font-size: 0.92rem; color: #fbf3f6; }
+    .step-box p { margin: 0; font-size: 0.8rem; color: var(--ash); }
+
     .check-list { display: grid; gap: 0.6rem; }
     .check-item {
       display: flex; align-items: flex-start; gap: 0.75rem; background: var(--deep);
@@ -350,6 +377,8 @@
         <a href="#matrix">Tribulation Matrix</a>
         <a href="#calculator">Fate &amp; Core EV</a>
         <a href="#cores">Top Soul Cores</a>
+        <a href="#regex">Stash Regex</a>
+        <a href="#execution">Loop</a>
         <a href="#trade">Trade2</a>
         <a href="#checklist">Checklist</a>
       </nav>
@@ -405,6 +434,9 @@
 
     <section id="matrix">
       <div class="container">
+        <div class="callout">
+          <strong style="color:var(--gold-bright);">Tablets / Waystones / Atlas: N/A — Trial of Chaos (10-room Inscribed Ultimatum).</strong> Precursor Tablets, Waystones, and Core Atlas passive nodes do not apply inside the Trial of Chaos. Scale your profit/hr strictly with <strong>10-trial ilvl 80+ Inscribed Ultimatums</strong>, clean Tribulation picks, fast clears, and disciplined Fate / Soul Core liquidation.
+        </div>
         <div class="sec-head">
           <div>
             <div class="sec-eyebrow">01 · Interactive Room Filter</div>
@@ -561,11 +593,59 @@
       </div>
     </section>
 
+    <section id="regex">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">04 · Zero-Clutter Dump Tab Filters</div>
+            <h2>Inscribed Ultimatum &amp; Soul Core Regex Cards</h2>
+            <p class="sec-desc">All copyable regexes are quoted and <strong>≤50 characters</strong> to fit PoE 2's in-game stash search cap. Quickly separate 10-trial keys, Fate fragments, high-tier named Soul Cores, and Trialmaster uniques.</p>
+          </div>
+          <span class="prov prov-live">All ≤50 Chars · Quoted</span>
+        </div>
+        <div class="grid-2" id="cRegexGrid"></div>
+      </div>
+    </section>
+
+    <section id="execution">
+      <div class="container">
+        <div class="sec-head">
+          <div>
+            <div class="sec-eyebrow">05 · Room-by-Room Cadence</div>
+            <h2>Execution &amp; Soul Core Liquidation Loop</h2>
+          </div>
+          <span class="prov prov-crim">10-Room Pace</span>
+        </div>
+        <div class="loop-steps">
+          <div class="step-box">
+            <span class="step-num">ROOMS 1–3 · FILTER</span>
+            <h4>Lock Safe Tribulations</h4>
+            <p>Prioritize Monster Life, Armour, or Turrets early. Never pick <strong>Stalking Shade (Ruin)</strong> or <strong>Petrifying Statues</strong> — they follow you through Room 10 and Escort bricks.</p>
+          </div>
+          <div class="step-box">
+            <span class="step-num">ROOMS 4–7 · TEMPO</span>
+            <h4>Escort &amp; Survive Rhythm</h4>
+            <p>Keep moving ahead of the statue on Escort; hug outer arena rims on Survive and Kill. Use instant mobility through <strong>Volatility</strong> and <strong>Stormcaller Runes</strong>.</p>
+          </div>
+          <div class="step-box">
+            <span class="step-num">ROOMS 8–10 · BOSS</span>
+            <h4>Claim Fate &amp; Cores</h4>
+            <p>Dump Soul Cores into a dedicated quad tab between runs. Confirm the guaranteed Room 10 <strong>Cowardly / Deadly / Victorious Fate</strong> drop before queuing the next 10-trial key.</p>
+          </div>
+          <div class="step-box">
+            <span class="step-num">BATCH SELL · EV</span>
+            <h4>Liquidate Soul Cores</h4>
+            <p>Run the dump-tab regexes above every 10–15 cycles: price <strong>Azcapa</strong>, <strong>Zalatl</strong>, <strong>Xipocado</strong>, and <strong>Xopec</strong> individually, then bulk-convert Fates (or run Trialmaster if positive EV).</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="trade">
       <div class="container">
         <div class="sec-head">
           <div>
-            <div class="sec-eyebrow">04 · Direct Market Links</div>
+            <div class="sec-eyebrow">06 · Direct Market Links</div>
             <h2>Trade2 &amp; Currency Exchange</h2>
             <p class="sec-desc">Direct Conquerors of Wraeclast Trade2 searches for buying 10-trial Ultimatums and liquidating Fate fragments or Soul Cores.</p>
           </div>
@@ -579,7 +659,7 @@
       <div class="container">
         <div class="sec-head">
           <div>
-            <div class="sec-eyebrow">05 · Persisted Pre-Run Readiness</div>
+            <div class="sec-eyebrow">07 · Persisted Pre-Run Readiness</div>
             <h2>Trial of Chaos Pre-Run Checklist</h2>
             <p class="sec-desc">Saved locally in your browser via <code>localStorage</code>.</p>
           </div>
@@ -679,6 +759,39 @@
       document.getElementById('cBestSub').textContent = runWins
         ? 'Trialmaster edges out selling by +' + (runHr - sellHr).toFixed(2) + ' div/hr at current odds.'
         : 'Selling Fate sets beats running by +' + (sellHr - runHr).toFixed(2) + ' div/hr risk-free.';
+    }
+
+    const C_REGEXES = [
+      { label: 'Inscribed Ultimatum (10-Trial Filter)', meta: '26 chars · Quoted', rx: '"inscribed ultimatum" "10"' },
+      { label: 'Fate Boss Fragments (All 3)', meta: '35 chars · Quoted', rx: '"(cowardly|deadly|victorious) fate"' },
+      { label: 'Top Base Soul Cores (Azcapa / Zalatl / Cita)', meta: '37 chars · Quoted', rx: '"core of (azcapa|zalatl|citaqualotl)"' },
+      { label: 'Named High-Tier Soul Cores', meta: '42 chars · Quoted', rx: '"xipocado|xopec|tzamoto|guatelitzi|tacati"' },
+      { label: 'Trialmaster Boss Jackpots', meta: '32 chars · Quoted', rx: '"the adorned|mahuxotl|hateforge"' },
+      { label: 'All Socketable Soul Cores (Dump Tab)', meta: '14 chars · Quoted', rx: '"soul core of"' }
+    ];
+    document.getElementById('cRegexGrid').innerHTML = C_REGEXES.map((r, i) => `
+      <div class="panel" style="padding:1rem 1.1rem;">
+        <div style="display:flex;justify-content:space-between;gap:0.5rem;">
+          <strong style="font-size:0.89rem;color:#fbf3f6;">${r.label}</strong>
+          <span class="prov prov-live">${r.meta}</span>
+        </div>
+        <div class="regex-box">
+          <code class="regex-str" id="c-rx-${i}"></code>
+          <button type="button" class="copy-btn" onclick="copyChaosRx(${i}, this)">Copy</button>
+        </div>
+      </div>
+    `).join('');
+    C_REGEXES.forEach((r, i) => { document.getElementById('c-rx-' + i).textContent = r.rx; });
+    function copyChaosRx(i, btn) {
+      const txt = C_REGEXES[i].rx;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).catch(() => {});
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      }
+      btn.textContent = 'Copied!'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
     }
 
     const TRADE_BASE = 'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast';

@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --abyss-ink: #0b1218;
@@ -1162,6 +1163,20 @@
         <span class="prov prov-data">PoE2DB + 1.0 game data</span>
       </div>
 
+      <div class="exile-atlas-tabs">
+        <div class="exile-atlas-tree"
+             data-tree="core"
+             data-title="Core Atlas (75 pts)"
+             data-nodes='["The Journey Ahead","Nemesis Rising"]'
+             data-optional='["Desert Mastery","Forest Mastery"]'
+             data-choices='{"The Journey Ahead":"The Journey Ahead: Effectiveness","Nemesis Rising":"Nemesis Rising: Additional Rare Monster"}'></div>
+        <div class="exile-atlas-tree"
+             data-tree="expedition"
+             data-title="Expedition Atlas"
+             data-nodes='["Calculated Investment","Steady Development","Double or Nothing","Expanding Territory","Gaining Traction","Feeling Lucky?"]'
+             data-choices='{"Calculated Investment":"Calculated Investment: Quantity","Steady Development":"Steady Development: Remnants","Double or Nothing":"Double or Nothing: Double","Expanding Territory":"Expanding Territory: Remnants"}'></div>
+      </div>
+
       <div class="grid-2">
         <div class="panel">
           <h3>Calculated Investment <span class="prov prov-data">Keystone</span></h3>
@@ -1541,6 +1556,16 @@
       </div>
 
       <div id="regexList"></div>
+
+      <div class="panel panel-gold" style="margin-top:1.35rem;">
+        <h3>Pre-Map Checklist</h3>
+        <ul>
+          <li><strong>Entry Fuel:</strong> Bulk-stock <code>Expedition Logbooks</code> (~14.2/div) and check live <code>Perfect Flux</code> + target Saga prices (<code>Olroth's</code> / <code>Uhtred's</code>) before opening Uncharted Waters.</li>
+          <li><strong>Waystone Check:</strong> Filter T15–T16 Waystones with the <strong>Avoid</strong> regex (46c) first, then pick high-juice rolls with the <strong>Positive</strong> regex (49c). Never run Grand Expeditions below T6.</li>
+          <li><strong>Liquid Verisium Ready:</strong> Trade surplus Verisium at <strong>Farrow</strong> (<code>Feeling Lucky?</code>) to reroll scuffed remnants once.</li>
+          <li><strong>Scout Before Blasting:</strong> Front-load golden-bordered <code>Power</code>, <code>Opulent</code>, and <code>Death</code> runes; skip <code>Oath + Bond</code> and damage-immunity pillars.</li>
+        </ul>
+      </div>
     </div>
   </section>
 
@@ -2025,14 +2050,14 @@
     // ---------- 7. Verified Regex Cards ----------
     const REGEXES = [
       {
-        label: 'Safe T15–T16 Waystones (Universal ≤50 char limit)',
-        meta: '46 chars · 0 FP / 0 FN · Excludes 8 top lethal hazards (less recovery, pen, ele weakness, -max res, extra chaos, stun, crit, ignited ground)',
+        label: 'Safe T15–T16 Waystones (8 hazards excluded)',
+        meta: '46 chars · 0 FP / 0 FN · Excludes less recovery, pen, ele weakness, -max res, extra chaos, stun, crit, ignited ground',
         rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[56]\\)"'
       },
       {
-        label: 'Juiced T15–T16 Waystones (40%+ Monster Rarity & 20%+ Pack Size)',
-        meta: '92 chars · 0 FP / 0 FN · Uses PoE2 client 250-char cap; excludes all 8 hazards + filters high juice',
-        rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[56]\\)" "r rar.*([4-9].|\\d..)%" "k s.*([2-9].|\\d..)%"'
+        label: 'Positive Roll: 20%+ Pack Size & 40%+ Monster Rarity',
+        meta: '49 chars · 0 FP / 0 FN · Run AFTER filtering hazards with the safe regex above',
+        rx: '"k s.*([2-9]\\d|\\d{3})%" "r rar.*([4-9]\\d|\\d{3})%"'
       },
       {
         label: 'Stash Filter: Expedition Tablets with Buried Strongbox',
@@ -2093,7 +2118,7 @@
     renderTradeGroup('singleCards', SINGLE_LINKS, false);
     renderRegexes();
   </script>
-
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>
 

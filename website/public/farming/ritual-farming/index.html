@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --void-ink: #08080e;
@@ -1061,14 +1062,29 @@
         <div>
           <div class="sec-eyebrow">05 &bull; Atlas Architecture</div>
           <h2>75-pt Core Atlas + Ritual Pinnacle Points</h2>
-          <p class="sec-desc">Combine the full 36-point Ritual tree with main Atlas tablet-slot scaling (<strong>Cartography</strong>) on City maps and <strong>Jado</strong> Spycraft nodes to maximise Tribute snowball.</p>
+          <p class="sec-desc">Pair the PoE2 <code>1.0.1.2.3</code> Ritual Atlas tree with main Atlas tablet-slot scaling (<strong>Cartography</strong>) on City maps and <strong>Jado</strong> Spycraft nodes to maximise Tribute snowball.</p>
         </div>
-        <span class="tag tag-est">[Community estimate]</span>
+        <span class="tag tag-data">[1.0.1.2.3 game data]</span>
+      </div>
+
+      <div class="exile-atlas-tabs">
+        <div class="exile-atlas-tree"
+             data-tree="core"
+             data-title="Core Atlas (75 pts)"
+             data-nodes='["History of the Precursors","Gift of the Cleansed","The Chosen Path"]'
+             data-optional='["Treasured Caches","The Journey Ahead"]'
+             data-choices='{"History of the Precursors":"History of the Precursors: Cartography","Gift of the Cleansed":"Gift of the Cleansed: Summoning Stones","The Chosen Path":"The Chosen Path: Rogue Exiles"}'></div>
+        <div class="exile-atlas-tree"
+             data-tree="ritual"
+             data-title="Ritual Atlas"
+             data-nodes='["Traveller&#39;s Woe","Invigorated Sacrifices","Mysterious Rites","Ongoing Chants"]'
+             data-optional='["Tempting Offers","Magnanimous Offerings","Royal Tithe"]'
+             data-choices='{"Traveller&#39;s Woe":"Traveller&#39;s Woe: Tainted","Invigorated Sacrifices":"Invigorated Sacrifices: Attrition"}'></div>
       </div>
 
       <div class="grid-3">
         <div class="poe-card node">
-          <div class="hd">Ritual Tree (36 / 36 Points)<small>Take Every Core Ritual Point</small></div>
+          <div class="hd">Ritual Atlas (PoE2 1.0.1.2.3)<small>Interactive Tree Above &bull; 37 Nodes</small></div>
           <div class="bd">
             <p><strong>Traveller's Woe: Tainted</strong> (pick option 3): 100% increased chance to find Tainted Rituals, weighting unique Favours toward <strong>belts, charms, and flasks</strong> (<em>Mageblood</em>, <em>Headhunter</em>, <em>Rite of Passage</em>).</p>
             <p><strong>Invigorated Sacrifices: Attrition</strong> (pick option 3): Revived monsters gain 20% Toughness &amp; 10% Damage per revival, with <strong>50% reduced penalty to Tribute from revived monsters</strong>.</p>
@@ -1193,8 +1209,8 @@
             <span class="tag tag-data">26 / 50 chars &bull; 0 FP</span>
           </div>
           <div class="regex-box">
-            <span class="regex-code">!"f l|% ma|tes|a ch|nu|kn"</span>
-            <button class="btn btn-primary btn-sm" type="button" onclick="copyText('!&quot;f l|% ma|tes|a ch|nu|kn&quot;', this)">Copy</button>
+            <span class="regex-code">"!f l|% ma|tes|a ch|nu|kn"</span>
+            <button class="btn btn-primary btn-sm" type="button" onclick="copyText('&quot;!f l|% ma|tes|a ch|nu|kn&quot;', this)">Copy</button>
           </div>
           <div class="regex-meta">Excludes: Less Recovery (<code>f l</code>), &minus;Max Res (<code>% ma</code>), Ele Pen (<code>tes</code>), Extra Chaos (<code>a ch</code>), Monster Crit (<code>nu</code>), Elemental Weakness (<code>kn</code>).</div>
         </div>
@@ -1205,8 +1221,8 @@
             <span class="tag tag-data">40 / 50 chars &bull; 0 FP</span>
           </div>
           <div class="regex-box">
-            <span class="regex-code">!"f l|% ma|tes|bui|emp|eble|cke|eq|oure"</span>
-            <button class="btn btn-primary btn-sm" type="button" onclick="copyText('!&quot;f l|% ma|tes|bui|emp|eble|cke|eq|oure&quot;', this)">Copy</button>
+            <span class="regex-code">"!f l|% ma|tes|bui|emp|eble|cke|eq|oure"</span>
+            <button class="btn btn-primary btn-sm" type="button" onclick="copyText('&quot;!f l|% ma|tes|bui|emp|eble|cke|eq|oure&quot;', this)">Copy</button>
           </div>
           <div class="regex-meta">Adds Stun Buildup (<code>bui</code>), Temp Chains (<code>emp</code>), Enfeeble (<code>eble</code>), Shocked Ground (<code>cke</code>), Break Armour (<code>eq</code>), Armoured Monsters (<code>oure</code>).</div>
         </div>
@@ -1217,8 +1233,8 @@
             <span class="tag tag-data">23 / 50 chars &bull; 0 FP</span>
           </div>
           <div class="regex-box">
-            <span class="regex-code">!"tak|% ma|eble|nu|f l"</span>
-            <button class="btn btn-primary btn-sm" type="button" onclick="copyText('!&quot;tak|% ma|eble|nu|f l&quot;', this)">Copy</button>
+            <span class="regex-code">"!tak|% ma|eble|nu|f l"</span>
+            <button class="btn btn-primary btn-sm" type="button" onclick="copyText('&quot;!tak|% ma|eble|nu|f l&quot;', this)">Copy</button>
           </div>
           <div class="regex-meta">Excludes Reduced Extra Crit Damage (<code>tak</code>), &minus;Max Res (<code>% ma</code>), Enfeeble (<code>eble</code>), Monster Crit (<code>nu</code>), Less Recovery (<code>f l</code>).</div>
         </div>
@@ -1415,7 +1431,7 @@
           <div>
             <h3>Setup &amp; Atlas</h3>
             <div class="checklist-group" id="chk-group-1">
-              <label class="chk-item"><input type="checkbox" data-chk="c1" /><span>Ritual tree allocated (36/36): <em>Traveller's Woe: Tainted</em> &amp; <em>Invigorated Sacrifices: Attrition</em></span></label>
+              <label class="chk-item"><input type="checkbox" data-chk="c1" /><span>Ritual Atlas tree configured (1.0.1.2.3): <em>Traveller's Woe: Tainted</em>, <em>Invigorated Sacrifices: Attrition</em>, <em>Mysterious Rites</em> &amp; <em>Ongoing Chants</em></span></label>
               <label class="chk-item"><input type="checkbox" data-chk="c2" /><span>Main Atlas has <em>Cartography</em> (4th tablet slot), <em>Summoning Stones</em>, and <em>Rogue Exiles</em></span></label>
               <label class="chk-item"><input type="checkbox" data-chk="c3" /><span>Jado's <em>Partial Translations</em> enabled (offsets Cartography's &minus;25% tablet effect)</span></label>
             </div>
@@ -1694,5 +1710,6 @@
     recalcBoss();
     loadChecklist();
   </script>
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

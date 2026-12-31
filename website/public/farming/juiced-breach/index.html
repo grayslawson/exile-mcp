@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --void-ink: #0d0910;
@@ -875,6 +876,21 @@
         <span class="prov prov-comm">Community + 1.0 data</span>
       </div>
 
+      <div class="exile-atlas-tabs">
+        <div class="exile-atlas-tree"
+             data-tree="core"
+             data-title="Core Atlas (75 pts)"
+             data-nodes='["History of the Faridun","Desert Adept"]'
+             data-optional='["The Journey Ahead","Nemesis Rising"]'
+             data-choices='{"The Journey Ahead":"The Journey Ahead: Effectiveness","Nemesis Rising":"Nemesis Rising: Additional Rare Monster"}'></div>
+        <div class="exile-atlas-tree"
+             data-tree="breach"
+             data-title="Breach Atlas"
+             data-nodes='["Shape the Chains","Tear Open the Rift","Breeding Program","Frantic Invasion","Study the Chains"]'
+             data-optional='["Flesh Flower","Moment of Risk"]'
+             data-choices='{"Shape the Chains":"Shape the Chains: Empower Rares","Breeding Program":"Breeding Program: Lavish Fruit","Tear Open the Rift":"Tear Open the Rift: Major Breach"}'></div>
+      </div>
+
       <div class="genesis-banner">
         <img src="assets/genesis-tree.jpg" alt="Towering crystalline Genesis Tree cradling glowing purple-gold Wombgift orbs and ruby Hiveblood veins" />
         <div class="genesis-overlay">
@@ -1266,6 +1282,16 @@
         <span class="prov prov-live">0 FP / 0 FN</span>
       </div>
       <div class="grid-2" id="regexGrid"></div>
+
+      <div class="panel panel-crimson" style="margin-top:1.35rem;">
+        <h3>Pre-Map Checklist &amp; 8-Mod Corruption Note</h3>
+        <ul>
+          <li><strong>Atlas &amp; Biome:</strong> Route <code>Faridun City</code> / open Desert nodes with <code>History of the Faridun</code> + <code>Desert Adept</code>, and verify <code>Reactive Hiveseeding</code> is <strong>NOT</strong> allocated.</li>
+          <li><strong>Tablet Loadout:</strong> Slot <code>Wraeclast Besieged</code> (10 uses) + Breach Tablets rolled for <em>additional Rare on Stabilise</em>, <em>Rare Breach Effectiveness</em>, and <em>Wombgift ilvl +1</em>.</li>
+          <li><strong>8-Mod Corruption Note:</strong> Craft clean 6-mod T15 Waystones, apply a <strong>Vaal Orb</strong> to fish for <strong>7–8 mod Corrupted</strong> outcomes (or T16 upgrades) — always re-run the Waystone avoid regex below first so you don’t brick empowered Breach rares with <code>-max res</code> or <code>less recovery</code>.</li>
+          <li><strong>Liquidation Loop:</strong> Birth <strong>ilvl 81–83 Lavish Wombgifts</strong> in bulk (Ctrl-click), dump <em>Refined Necrotic</em> / <em>Reaver</em> catalysts and <em>Essence of the Breach</em> on Currency Exchange, and save spare Breach Rings for 60-ring <em>Grasping Orchid</em> turn-ins.</li>
+        </ul>
+      </div>
     </div>
   </section>
 
@@ -1617,7 +1643,7 @@
     // ---------- 5. Verified Regexes ----------
     const REGEXES = [
       { label: 'Safe T15–T16 Waystones (8 hazards excluded)', meta: '46 chars · 0 FP / 0 FN', rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[56]\\)"' },
-      { label: 'Juiced T15–T16 (40%+ IIR & 20%+ Pack Size)', meta: '92 chars · 0 FP / 0 FN', rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[56]\\)" "r rar.*([4-9].|\\d..)%" "k s.*([2-9].|\\d..)%"' },
+      { label: 'Positive Roll: 20%+ Pack Size & 40%+ Monster Rarity', meta: '49 chars · 0 FP / 0 FN', rx: '"k s.*([2-9]\\d|\\d{3})%" "r rar.*([4-9]\\d|\\d{3})%"' },
       { label: 'Breach Kit T16 Corrupted Safe Waystone', meta: '29 chars · 0 FP / 0 FN', rx: '"!emp|eble|hr" "er 16\\)" corr' },
       { label: 'Stash: Breach Tablets + Extra Random Mod', meta: '9 chars · 0 FP / 0 FN', rx: '"eac" ndo' },
       { label: 'Stash: All Breach Tablets', meta: '5 chars · 0 FP / 0 FN', rx: '"eac"' }
@@ -1669,7 +1695,7 @@
     renderTradeGroup('exchangeCards', EXCHANGE_LINKS, 'jade');
     renderRegexes();
   </script>
-
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>
 

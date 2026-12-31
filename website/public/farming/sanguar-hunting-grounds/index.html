@@ -31,6 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --abyss-ink: #0a1016;
@@ -685,6 +686,13 @@
         </p>
       </div>
 
+      <div class="exile-atlas-tree"
+           data-tree="core"
+           data-title="Core Atlas (75 pts — Azmeri Spirits)"
+           data-nodes='["On the Wind","Delwyn&#39;s Tracking","Treasured Caches"]'
+           data-optional='["Curious Spirits","Spirit-Touched Spoils","The Chosen Path","Edict&#39;s Aftermath"]'
+           data-choices='{"On the Wind":"On the Wind: Stability","The Chosen Path":"The Chosen Path: Azmeri Spirits"}'></div>
+
       <div class="grid-2">
         <div class="panel">
           <h3><code>On the Wind</code> Keystone (Azmeri Spirits)</h3>
@@ -700,6 +708,25 @@
             <li><strong>Hilda (<em>Hilda's Hunting</em>) — Strongest Generalist:</strong> Boosts rare/magic monster density and powerful map bosses — great for natural Hunting Grounds beast packs and early Waystone sustain.</li>
             <li><strong>Jado (<em>Jado's Spycraft</em>) — Strongbox &amp; Tablet Effect:</strong> Pairs well with Ambush/Strongboxes, <code>Partial Translations</code> (0–40% tablet explicit effect), and <code>Keen Appraisal</code> (+50% Exceptional items).</li>
             <li><strong>Doryani (<em>Doryani's Science</em>) — Essence &amp; 8-Mod Scaling:</strong> Take when pivoting into Crimson Wildwood / Sanguar Essence hunting (<code>Archaic Corruption</code>: 13% double-corrupt Essences).</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:1rem;">
+        <div class="panel">
+          <h3>Tablet Affix Priority</h3>
+          <ul>
+            <li><strong>Natural Hunting Grounds:</strong> <code>Azmeri Spirit</code> chance + <code>Rare Monsters</code> + <code>Monster Effectiveness</code> (or <code>Essence</code> tablets when pivoting into Crimson Wildwood).</li>
+            <li><strong><code>Anoint in Blood</code> Strongbox Loops:</strong> Pair the unique tablet (NON-Hunting-Grounds maps only!) with <code>Buried Strongbox</code> / Strongbox quantity + <code>Monster Rarity</code> prefixes.</li>
+            <li><strong>Skip trap slots:</strong> Never burn an <code>Anoint in Blood</code> charge on a Hunting Grounds node — the modifier blocks it.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3>Waystone Tier &amp; Corruption Note</h3>
+          <ul>
+            <li><strong>Minimum gate:</strong> Area level <strong>65+</strong> for <code>Bat Idol</code> drops from <code>Sanguar's Touch</code> Rare/Unique monsters.</li>
+            <li><strong>Recommended roll:</strong> Clean <strong>6-mod T15</strong> Rare Waystones filtered with the 0-FP safe regex below — fast survival keeps expensive Strongbox/Anoint setups positive EV.</li>
+            <li><strong>8-mod Corruption:</strong> Vaal clean 6-mod T15s only on tanky, Corrupted-Blood-immune builds; verify mods post-corruption before entering.</li>
           </ul>
         </div>
       </div>
@@ -785,10 +812,10 @@
           </div>
 
           <div style="margin-top:0.9rem;">
-            <strong style="font-size:0.86rem;">Bat Idol &amp; Sanguar Dump Tab Filter</strong>
+            <strong style="font-size:0.86rem;">Bat Idol &amp; Sanguar Dump Tab Filter (48/50 chars)</strong>
             <div style="font-size:0.78rem;color:var(--dim);">Isolates Bat Idol, Anoint in Blood, Essence of the Sanguar, Bloodbound Essence, and Enriched Amulets.</div>
             <div class="regex-box">
-              <code class="regex-str" id="rx-dump">"bat idol|anoint in blood|sanguar|bloodbound|enriched"</code>
+              <code class="regex-str" id="rx-dump">"bat idol|anoint in|sanguar|bloodbound|enriched"</code>
               <button class="copy-btn" onclick="copyText('rx-dump', this)">Copy</button>
             </div>
           </div>
@@ -977,5 +1004,6 @@
     updateRoi();
     renderChecklist();
   </script>
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

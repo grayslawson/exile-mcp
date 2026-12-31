@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --void-ink: #08080e;
@@ -833,6 +834,7 @@
         <a href="#iir">~100% IIR</a>
         <a href="#roster">Warlords &amp; Loot</a>
         <a href="#regex">Regex</a>
+        <a href="#atlas">Atlas Tree</a>
         <a href="#trade">Trade2</a>
         <a href="#execution">Loop</a>
         <a href="#checklist">Checklist</a>
@@ -1149,7 +1151,44 @@
         </div>
       </div>
 
+      <div class="grid-2" style="margin-top:1.1rem;">
+        <div class="panel panel-gold">
+          <h3>6-Mod / 8-Mod Waystone Guidance</h3>
+          <ul>
+            <li><strong>6-Mod T15 Baseline:</strong> Roll 6-mod rare T15s with clean <strong>Monster Rarity</strong> and <strong>Monster Effectiveness</strong> to arm T15 <code>Beckon Warlord</code> cycles reliably without risking portal loss on Sevira.</li>
+            <li><strong>8-Mod Corrupted T15–T16:</strong> Vaal excess 6-mod maps only after filtering out lethal suffixes via the canonical <code>"!..."</code> builder above. Higher mod count multiplies both gold yield and raw div drops.</li>
+          </ul>
+        </div>
+        <div class="panel panel-crimson">
+          <h3>Precursor Tablet Applicability</h3>
+          <ul>
+            <li><strong>Applies on Wing Maps:</strong> Standard Precursor Tablets (Rarity, Quantity, Rare Monsters, and <code>Beckon Warlord</code> triggers) buff the three Conqueror castle wing maps leading up to Sevira.</li>
+            <li><strong>Does Not Buff Sanguar Sanctuary Directly:</strong> <strong>Sevira, Sovereign of Silas (lv 80)</strong> rewards are driven by pinnacle loot scaling and your <strong>~100% IIR</strong> sweet spot — stack Tablet effect on the wing clears, not expecting Tablets to alter boss-unique pools.</li>
+          </ul>
+        </div>
+      </div>
+
       <div class="grid-2" id="static-rx-cards" style="margin-top:1.1rem;"></div>
+    </div>
+  </section>
+
+  <!-- 5b. Interactive Core Atlas Passive Tree -->
+  <section id="atlas">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <div class="sec-eyebrow">05B · Interactive Atlas Planner (Patch 1.0.1.2.3)</div>
+          <h2>Core Atlas Passive Tree — Castle Hopping &amp; Rarity</h2>
+          <p class="sec-desc">Hover or click any node to inspect stats and selector choices. Prioritizes <strong>Rarity</strong> (<code>The Journey Ahead</code>, <code>Nemesis Rising</code>, <code>Mountain Mastery</code>), <strong>Water Mastery: Gold</strong>, <strong>Grass Mastery: Greater Currency</strong>, <strong>Swamp Mastery: Exalted</strong>, and <strong>History of the Precursors: Cartography</strong> for extra tablet scaling on City maps.</p>
+        </div>
+        <span class="prov prov-data">Core Atlas · 75 pts</span>
+      </div>
+      <div class="exile-atlas-tree"
+           data-tree="core"
+           data-title="Core Atlas (75 pts) — Conquerors Castle Hopping &amp; Sevira"
+           data-nodes='["Fellow Outcasts","Dressed in Fineries","Eons of Domination","Treasured Caches","Bardiyan Craftsmanship","Eons of Contamination","Delwyn&#39;s Tracking","Light of the Draíocht","Eons of Escalation","Swamp Adept","Water Adept","Mutating Monsters","Adaptive Biology","The Journey Ahead","Nemesis Rising","Evolving Throngs","Environment of the Exceptional","Precursor Influence","Spires of the Precursors","History of the Precursors","Civil Contentment","Civil Turmoil","Matriarch&#39;s Power","Patriarch&#39;s Power","Divine Power","Grass Mastery","Water Mastery","Mountain Mastery","Swamp Mastery","Adversary&#39;s Hoard","Healing the Land","Overlord&#39;s Influence","Symbiotic Strongboxes","Cataclysm&#39;s Wake","Famous Locals"]'
+           data-choices='{"The Journey Ahead":"Rarity","Nemesis Rising":"Rarity","Evolving Throngs":"Swarm","History of the Precursors":"Cartography","Grass Mastery":"Greater Currency","Water Mastery":"Gold","Mountain Mastery":"Rarity","Swamp Mastery":"Exalted","Overlord&#39;s Influence":"Strongbox"}'
+           data-notes='{"History of the Precursors":"Pick Cartography for an extra Tablet slot on City Maps to amplify wing clear density and rarity.","Water Mastery":"Pick Gold (+60% Gold in Water Areas) to fuel Currency Exchange flips alongside castle hopping.","Civil Contentment":"Adds 20% chance for City Areas to be invaded with extra rare modifiers and Exceptional item chance."}'></div>
     </div>
   </section>
 
@@ -1601,7 +1640,7 @@
       }).join("");
 
       const tokens = WAYSTONE_MODS.filter(m => selectedRx.has(m.id)).map(m => m.token);
-      const out = tokens.length ? `!(${tokens.join("|")})` : "";
+      const out = tokens.length ? `"!${tokens.join("|")}"` : "";
       document.getElementById("rx-output").textContent = out || "(select at least 1 mod)";
 
       const meter = document.getElementById("rx-char-meter");
@@ -1640,22 +1679,27 @@
     renderRxMods();
 
     const STATIC_RX = [
-      { title: "Positive: Monster Effectiveness 20%+", desc: "Highlights high-value T15 waystones with +20% or higher Monster Effectiveness.", rx: "ess:.*([2-9]\\d|\\d{3})%" },
-      { title: "Positive: Monster Rarity 20%+", desc: "Finds T15 waystones with +20%+ Monster Rarity to pair with your ~100% IIR gear.", rx: "r r.*([2-9]\\d|\\d{3})%" },
-      { title: "Tablet: Beckon Warlord Filter", desc: "Pulls Beckon Warlord resets out of a dump tab quickly.", rx: "beckon warlord" },
-      { title: "Stash: Sovereign Diamond & Orbs", desc: "Highlights Pale Sovereign's Demand, Divine Orb, and Fracturing Orb drops.", rx: "pale sovereign|divine orb|fracturing orb" }
+      { title: "Positive: Monster Effectiveness 20%+", desc: "Highlights high-value T15 waystones with +20% or higher Monster Effectiveness.", rx: '"ess:.*([2-9]\\d|\\d{3})%"' },
+      { title: "Positive: Monster Rarity 20%+", desc: "Finds T15 waystones with +20%+ Monster Rarity to pair with your ~100% IIR gear.", rx: '"r r.*([2-9]\\d|\\d{3})%"' },
+      { title: "Tablet: Beckon Warlord Filter", desc: "Pulls Beckon Warlord resets out of a dump tab quickly.", rx: '"beckon warlord"' },
+      { title: "Stash: Sovereign Diamond & Orbs", desc: "Highlights Pale Sovereign's Demand, Divine Orb, and Fracturing Orb drops.", rx: '"pale sovereign|divine orb|fracturing orb"' }
     ];
 
-    document.getElementById("static-rx-cards").innerHTML = STATIC_RX.map(c => `
+    document.getElementById("static-rx-cards").innerHTML = STATIC_RX.map((c, i) => `
       <div class="panel" style="padding:1rem;">
-        <h4 style="margin:0 0 0.25rem;color:var(--gold-bright);font-size:0.93rem;">${c.title}</h4>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.25rem;">
+          <h4 style="margin:0;color:var(--gold-bright);font-size:0.93rem;">${c.title}</h4>
+          <span class="prov prov-live">${c.rx.length} chars</span>
+        </div>
         <p style="margin:0 0 0.7rem;font-size:0.8rem;color:var(--ash);">${c.desc}</p>
         <div class="regex-output" style="padding:0.6rem 0.75rem;">
-          <span class="regex-str" style="font-size:0.8rem;">${c.rx}</span>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="copyText('${c.rx.replace(/\\/g, "\\\\")}', 'Copied regex!')">Copy</button>
+          <span class="regex-str" style="font-size:0.8rem;" id="static-rx-${i}"></span>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="copyStaticRx(${i})">Copy</button>
         </div>
       </div>
     `).join("");
+    STATIC_RX.forEach((c, i) => { document.getElementById("static-rx-" + i).textContent = c.rx; });
+    function copyStaticRx(i) { copyText(STATIC_RX[i].rx, "Copied regex!"); }
 
     // ==============================
     // 5. Trade2 Quick-Buy Cards
@@ -1784,5 +1828,6 @@
     updateCalc();
     renderChecklist();
   </script>
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>

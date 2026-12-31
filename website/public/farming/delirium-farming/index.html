@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/atlas-tree.css" />
   <style>
     :root {
       --void-ink: #08080e;
@@ -971,6 +972,27 @@
         </a>
       </div>
 
+      <div class="exile-atlas-tabs">
+        <div class="exile-atlas-tree"
+             data-tree="core"
+             data-title="Core Atlas (75 pts)"
+             data-nodes='["The Journey Ahead","Nemesis Rising"]'
+             data-optional='["History of the Precursors","Eons of Domination"]'
+             data-choices='{"The Journey Ahead":"The Journey Ahead: Effectiveness","Nemesis Rising":"Nemesis Rising: Additional Rare Monster","History of the Precursors":"History of the Precursors: Citadels"}'></div>
+        <div class="exile-atlas-tree"
+             data-tree="delirium"
+             data-title="Delirium Atlas"
+             data-nodes='["Is this about me... or you?","The mirrors... the mirrors!","These demons are all your own...","You can&#39;t just wake up from this one.","I see your true nature now!","You thought you were free?"]'
+             data-optional='["Recurring Nightmares","You can&#39;t scare me anymore!"]'
+             data-choices='{"Recurring Nightmares":"Recurring Nightmares: Always the Same."}'></div>
+      </div>
+
+      <div class="callout teal" style="margin-bottom:1.25rem;">
+        <strong>6-Mod vs. 8-Mod Corrupted Waystone Spec:</strong>
+        Run <strong>6-mod Rare (T11+ min / T15 preferred)</strong> Waystones for safe, zero-death speed in 100%–150% fog clusters and steady splinter sustain.
+        Only escalate to <strong>8-mod Corrupted T15/T16</strong> Waystones (Vaal Orb on clean 6-mod bases) once your build handles 200% fog + <em>Kosis</em> beams without dying — always filter with the hazard-exclusion regex below first.
+      </div>
+
       <div class="grid-2" style="margin-bottom:1.25rem;">
         <div class="panel panel-amethyst">
           <h3>75-Point Core Atlas Focus</h3>
@@ -1396,7 +1418,7 @@
       { label: 'Safe T15–T16 Waystones (8 core hazards excluded)', meta: '46 chars · 0 FP', rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[56]\\)"' },
       { label: 'Safe T11–T16 (Minimum Level 75+ Splinter Gate)', meta: '45 chars · 0 FP', rx: '"!f l|tes|kn|% ma|a ch|bui|nu|gn" "er 1[1-6]\\)"' },
       { label: 'Duelist-Safe Delirium (skip -max res, pen, crit, speed, dmg)', meta: '36 chars · 0 FP', rx: '"!% ma|tes|nu|k,|mage$" "er 1[56]\\)"' },
-      { label: 'Juiced Pack Size 20%+ & Monster Rarity 40%+', meta: '55 chars · 0 FP', rx: '"k s.*([2-9]\\d|\\d\\d\\d)%" "r rar.*([4-9]\\d|\\d\\d\\d)%"' },
+      { label: 'Juiced Pack Size 20%+ & Monster Rarity 40%+', meta: '49 chars · 0 FP', rx: '"k s.*([2-9]\\d|\\d{3})%" "r rar.*([4-9]\\d|\\d{3})%"' },
       { label: 'Stash: Delirium Tablets Only', meta: '6 chars · 0 FP', rx: '"elir"' },
       { label: 'Stash: All Liquid Emotions (exclude Ancient)', meta: '13 chars · 0 FP', rx: '"qui" "!ncie"' }
     ];
@@ -1518,6 +1540,6 @@
     renderTrade();
     renderChecklist();
   </script>
-
+  <script src="/js/atlas-tree.js" defer></script>
 </body>
 </html>
