@@ -48,7 +48,9 @@ import {
 } from "./runes.js";
 import { computeBuildItemRarity, type BuildItemRarityResult } from "./rarity.js";
 import { extractEquippedMechanicFacts, type MechanicFactCard } from "./mechanicFacts.js";
-import { analyzePobTree, decodeVariantOverrides, lookupTreeNode } from "./tree.js";
+import { extractBuildInvariants } from "./invariants.js";
+import { solveBuildSpirit } from "./spirit.js";
+import { analyzePobTree, decodeVariantOverrides, lookupTreeNode, resolveTreePack } from "./tree.js";
 import {
   analyzeDeadPassives,
   type DeadPassiveEntry,
@@ -98,6 +100,30 @@ export interface PobAuditSummaryTable {
   sustainable: { dps: number | null; ehp: number; inflation_discount_pct: number | null };
 }
 
+export interface PobAuditSpiritWeaponSetEntry {
+  reserved: number;
+  free: number;
+  deficit?: number;
+  skills: string[];
+}
+
+export interface PobPassiveAccounting {
+  level: number;
+  base_nodes: number;
+  ws1_points: number;
+  ws2_points: number;
+  ws3_points: number;
+  max_ws_points: number;
+  effective_total_points: number;
+  expected_points_at_level: number;
+  unspent_ws_points: {
+    ws1: number;
+    ws2: number;
+    ws3: number;
+  };
+  missing_campaign_points: number;
+}
+
 export interface PobAuditResult {
   summary_table?: PobAuditSummaryTable;
   build: {
@@ -138,6 +164,7 @@ export interface PobAuditResult {
     is_ci: boolean;
     spirit: number;
     spirit_unreserved?: number;
+    spirit_by_weapon_set?: Record<string, PobAuditSpiritWeaponSetEntry>;
     armour: number;
     evasion: number;
     phys_damage_reduction: number;
@@ -252,6 +279,7 @@ export interface PobAuditResult {
     }>;
     configured_choices: Array<{ quest: string; act: string; choice: string }>;
   };
+  passive_accounting: PobPassiveAccounting;
   bottlenecks: Array<{ rank: number; category: "defence" | "offence" | "sustain" | "utility" | "passive"; issue: string; fix: string; impact: string }>;
   total_bottlenecks_found: number;
   omitted_count: number;
@@ -798,6 +826,8 @@ const MAX_KEY_MODS = 8;
 
 const DEFAULT_BASIC_WEAPON_SKILL_RE =
   /^(?:dagger\s+stab|parry|mace\s+strike|sword\s+strike|axe\s+strike|claw\s+strike|flail\s+strike|bow\s+shot|crossbow\s+shot|quarterstaff\s+strike|spear\s+stab|raise\s+shield|shield\s+block|unarmed\s+strike|wand\s+attack|chaos\s+bolt|firebolt|freezing\s+shard|lightning\s+bolt|basic\s+attack|default\s+attack)$/i;
+
+const SELF_DRAIN_BUFF_RE = /^(?:berserk|righteous\s+fire|blood\s+rage)$/i;
 
 const SECONDARY_LIFE_COST_SUPPORT_RE =
   /^(?:atalui'?s\s+bloodletting|lifetap|blood\s+magic)(?:\s+(?:i|ii|iii|iv|v))?$/i;
@@ -2549,6 +2579,8 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
 
   // Bottleneck detection
   const bottlenecks: PobAuditResult["bottlenecks"] = [];
+  const extraConfigWarnings: string[] = [];
+  const invariants = extractBuildInvariants(build, s);
   const pushBottleneck = (
     category: "defence" | "offence" | "sustain" | "utility" | "passive",
     issue: string,
@@ -2580,13 +2612,171 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     );
   }
 
-  // 0b. Negative SpiritUnreserved (disabled auras/buffs)
-  if (spiritUnreserved !== undefined && spiritUnreserved < 0) {
+  // 0b. Weapon-set-scoped Spirit reservation & negative SpiritUnreserved check
+  const hasWs3InBuild =
+    active_weapon_set === 3 ||
+    (build.weaponSet3NodeIds?.length ?? 0) > 0 ||
+    build.skillGroups.some((g) => g.enabled && g.weaponSets?.includes(3));
+  const trackedSpiritSets: Array<1 | 2 | 3> = hasWs3InBuild ? [1, 2, 3] : [1, 2];
+  const isMultiWsBuild =
+    hasWeaponSetPassives ||
+    weapon_swap_items.length > 0 ||
+    build.skillGroups.some(
+      (g) => g.enabled && g.weaponSets && g.weaponSets.length > 0 && g.weaponSets.length < trackedSpiritSets.length,
+    );
+
+  let spirit_by_weapon_set: Record<string, PobAuditSpiritWeaponSetEntry> | undefined;
+  let hasWsSpiritSplit = false;
+  if (spirit > 0) {
+    const spiritSolve = solveBuildSpirit(build);
+    if (spiritSolve.per_weapon_set?.weapon_sets) {
+      const entries = Object.entries(spiritSolve.per_weapon_set.weapon_sets).map(([wsKey, entry]) => {
+        const rawReserved = entry.reserved_spirit + (entry.spirit_deficit ?? 0);
+        const mapped: PobAuditSpiritWeaponSetEntry = {
+          reserved: rawReserved,
+          free: entry.free_spirit,
+          ...(entry.spirit_deficit !== undefined && entry.spirit_deficit > 0 ? { deficit: entry.spirit_deficit } : {}),
+          skills: entry.equipped_spirit_gems,
+        };
+        return [wsKey, mapped] as const;
+      });
+      if (entries.length > 1) {
+        const sigs = new Set(entries.map(([, e]) => `${e.reserved}:${e.skills.join(",")}`));
+        hasWsSpiritSplit = sigs.size > 1;
+      }
+      if (hasWsSpiritSplit || isMultiWsBuild) {
+        spirit_by_weapon_set = Object.fromEntries(entries);
+      }
+    }
+  }
+
+  if (hasWsSpiritSplit && spirit_by_weapon_set && spirit > 0) {
+    const overflowSets = Object.entries(spirit_by_weapon_set).filter(([, e]) => (e.deficit ?? 0) > 0);
+    if (overflowSets.length > 0) {
+      const desc = overflowSets
+        .map(([wsKey, e]) => `WS${wsKey} (${e.reserved}/${Math.round(spirit)}, -${e.deficit} Spirit)`)
+        .join(", ");
+      pushBottleneck(
+        "utility",
+        `Negative unreserved Spirit on ${desc} — verify in-game (PoB2 XML imports can be stale)`,
+        "Verify reserved Spirit skills/auras per weapon set in-game. Add Spirit on Amulet/Body Armour/Sceptre or untick a persistent buff on the overflowing weapon set.",
+        "If confirmed in-game, one or more reserved Spirit skills/auras on that weapon set may be disabled.",
+      );
+    } else if (spiritUnreserved !== undefined && spiritUnreserved < 0) {
+      const summary = Object.entries(spirit_by_weapon_set)
+        .map(([wsKey, e]) => `WS${wsKey}: ${e.reserved}/${Math.round(spirit)}`)
+        .join(", ");
+      notable_interactions.push(
+        `Weapon-set Spirit reservations fit within ${Math.round(spirit)} Spirit (${summary}); PoB2 XML combined SpiritUnreserved (${spiritUnreserved}) reflects cross-set reservations and is not a true overflow.`,
+      );
+    }
+  } else if (spiritUnreserved !== undefined && spiritUnreserved < 0) {
     pushBottleneck(
       "utility",
       `Negative unreserved Spirit (${spiritUnreserved} Spirit over-reserved) — verify in-game (PoB2 XML imports can be stale)`,
       `Verify reserved Spirit skills/auras in-game first (PoB2 XML imports can be stale). If genuinely over-reserved, add +${Math.abs(spiritUnreserved)} Spirit on Amulet/Body Armour/Sceptre or disable/trim a persistent aura/buff.`,
       "If confirmed in-game, one or more reserved Spirit skills/auras may be disabled.",
+    );
+  }
+
+  // 0b-bis. Self-drain persistent buffs (e.g. Berserk) enabled across ALL weapon sets on multi-WS builds
+  if (isMultiWsBuild) {
+    const setsLabel = trackedSpiritSets.map((ws) => `WS${ws}`).join(" + ");
+    const seenDrainBuffs = new Set<string>();
+    for (const g of build.skillGroups) {
+      if (!g.enabled) continue;
+      const appliesToAll =
+        !g.weaponSets?.length || trackedSpiritSets.every((ws) => g.weaponSets!.includes(ws));
+      if (!appliesToAll) continue;
+      for (const gm of g.gems) {
+        if (!gm.enabled || gm.isSupport) continue;
+        const cleanName = gm.name.trim();
+        if (!SELF_DRAIN_BUFF_RE.test(cleanName)) continue;
+        const key = cleanName.toLowerCase();
+        if (seenDrainBuffs.has(key)) continue;
+        seenDrainBuffs.add(key);
+        const msg = `Self-drain buff ${cleanName} is enabled across all weapon sets (${setsLabel}) on a multi-weapon-set build — verify non-leech/swap sets do not drain Life.`;
+        extraConfigWarnings.push(msg);
+        notable_interactions.push(msg);
+        pushBottleneck(
+          "sustain",
+          msg,
+          `Restrict ${cleanName} to your primary attack/leech weapon set (untick it on swap/utility sets) so self-drain does not kill you while weapon-swapped.`,
+          "Prevents unintended Life drain deaths during weapon swaps or movement.",
+        );
+      }
+    }
+  }
+
+  // 0b-ter. Sand of the Dunes requires Heavy Stun (at least 1 Stun Buildup source)
+  if (invariants.has_sand_of_the_dunes && invariants.stun_buildup_source_count === 0) {
+    const msg =
+      "Sand of the Dunes requires Heavy Stun to spawn disks — 0 Stun Buildup sources found; keep a stun passive like Remorseless or Greater Stone Rune.";
+    extraConfigWarnings.push(msg);
+    notable_interactions.push(msg);
+    pushBottleneck(
+      "offence",
+      msg,
+      "Keep or allocate a Stun Buildup passive (e.g. Remorseless), socket Greater Stone Rune into a martial weapon, add a Stun Buildup gear mod, or link Stun / Stun II support.",
+      "Without Stun Buildup, Sand of the Dunes stops spawning disks reliably in maps.",
+    );
+  }
+
+  // 0b-quater. Under-linked non-default active skills (0 supports) & dead default-attack support attribute drain
+  const zeroSupportActiveSkills: string[] = [];
+  const deadDefaultAttackDetails: string[] = [];
+  const deadDefaultAttackNames: string[] = [];
+  let totalDeadDefaultSupports = 0;
+  for (let idx = 0; idx < build.skillGroups.length; idx++) {
+    const g = build.skillGroups[idx]!;
+    if (!g.enabled) continue;
+    const activeGem = g.gems.find((gm) => gm.enabled && !gm.isSupport);
+    const activeName = (activeGem?.name ?? g.label ?? "").trim();
+    if (!activeName) continue;
+    const isMainGroup = g === mainGroup || idx === build.mainSkillGroup;
+    const enabledSupports = g.gems.filter((gm) => gm.enabled && gm.isSupport);
+    const isDefaultAttack =
+      /^default\s+attack$/i.test((g.source ?? "").trim()) ||
+      DEFAULT_BASIC_WEAPON_SKILL_RE.test(activeName);
+
+    if (isDefaultAttack) {
+      if (!isMainGroup && enabledSupports.length > 0) {
+        totalDeadDefaultSupports += enabledSupports.length;
+        deadDefaultAttackNames.push(activeName);
+        const attrAdded = enabledSupports.length * 5;
+        deadDefaultAttackDetails.push(
+          `${activeName} (${enabledSupports.map((sup) => sup.name).join(", ")}; +${attrAdded} attr req)`,
+        );
+      }
+      continue;
+    }
+
+    if (
+      !isMainGroup &&
+      !isAutoScaledGrantedSkill(g, activeName) &&
+      enabledSupports.length === 0 &&
+      build.level >= 65
+    ) {
+      zeroSupportActiveSkills.push(activeName);
+    }
+  }
+  if (totalDeadDefaultSupports > 0) {
+    const totalAttrAdded = totalDeadDefaultSupports * 5;
+    const msg = `Dead support gem(s) in unused default-attack group(s) inflating attribute requirements (+${totalAttrAdded} total Str/Dex/Int req): ${deadDefaultAttackDetails.join("; ")}`;
+    notable_interactions.push(msg);
+    pushBottleneck(
+      "utility",
+      msg,
+      `Remove unused support gem(s) from ${deadDefaultAttackNames.join(", ")} to immediately cut +5 Str/Dex/Int requirement per support.`,
+      "Relieves attribute pressure on gear suffixes, Runes, and passive travel nodes with zero DPS loss.",
+    );
+  }
+  if (zeroSupportActiveSkills.length > 0) {
+    pushBottleneck(
+      "offence",
+      `Under-linked active skill(s) with 0 supports: ${zeroSupportActiveSkills.join(", ")}`,
+      `Socket free damage/utility support gems into ${zeroSupportActiveSkills.join(", ")} (e.g. Cooldown Recovery II, Persistence, Enraged Warcry, or Raging Cry for warcries) — check +5 Str/Dex/Int requirement per support.`,
+      "Unlocks free uptime, utility, or damage scaling on already-equipped active skills.",
     );
   }
 
@@ -3152,7 +3342,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     }
   }
 
-  // 8n. Dead Satiated / Blood Ground notables (Sanguine Rite, Vampiric Embrace) without Blood Pool / Blood Ground / Bat Idol
+  // 8n. Bidirectional Bat Idol <-> Satiated / Blood Ground notables (Sanguine Rite, Vampiric Embrace)
   const deadSatiatedNodes = allTreeNodes
     .filter((n) => n.id === 61197 || n.id === 49467 || /^(?:sanguine\s+rite|vampiric\s+embrace)$/i.test(n.name.trim()))
     .map((n) => n.name);
@@ -3172,6 +3362,17 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
         "Reclaims passive points for Life, attributes, or active mitigation.",
       );
     }
+  } else if (invariants.has_bat_idol) {
+    const batSlotLabel = invariants.bat_idol_slots.join(", ") || "Boots";
+    const msg = `Bat Idol ("Drop Blood Ground while moving") is socketed in ${batSlotLabel} while neither Sanguine Rite nor Vampiric Embrace is allocated — Blood Ground payoff nodes are missing.`;
+    extraConfigWarnings.push(msg);
+    notable_interactions.push(msg);
+    pushBottleneck(
+      "utility",
+      msg,
+      "Allocate Sanguine Rite and/or Vampiric Embrace to turn Blood Ground into Satiated/Onslaught payoff (or do not keep Bat Idol solely for Blood Ground without payoff nodes).",
+      "Unlocks the Satiated/Onslaught payoff from your socketed Bat Idol (which is socket-bound / build-enabling).",
+    );
   }
 
   // 8o. Time of Need + Second Wind cooldown penalty note
@@ -3457,20 +3658,72 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     if (lifeMatch) lifeFlatGranted += Number(lifeMatch[1]);
   }
 
-  const expectedRegularAtLevel = Math.max(0, build.level - 1 + (build.level >= 65 ? questsPack.totals.weaponSetPoints : 0));
+  const wsPointCap = build.level >= 65 ? questsPack.totals.weaponSetPoints : 0;
+  const expectedRegularAtLevel = Math.max(0, build.level - 1 + wsPointCap);
+  const countBillableWsNodes = (ids: readonly number[] | undefined): number => {
+    if (!ids?.length) return 0;
+    let rawNodes: Record<string, { n: string; k?: string; q?: boolean | number; as?: boolean | number; fa?: boolean | number; mc?: boolean | number }> | null = null;
+    try {
+      rawNodes = resolveTreePack().raw.nodes;
+    } catch {
+      rawNodes = null;
+    }
+    let count = 0;
+    for (const id of new Set(ids)) {
+      const node = rawNodes?.[String(id)];
+      if (
+        node &&
+        (node.q ||
+          node.as ||
+          node.fa ||
+          node.mc ||
+          node.k === "ascendancy" ||
+          /^Weapon Mastery:/i.test(node.n))
+      ) {
+        continue;
+      }
+      count++;
+    }
+    return count;
+  };
+  const ws1_points = countBillableWsNodes(build.weaponSet1NodeIds);
+  const ws2_points = countBillableWsNodes(build.weaponSet2NodeIds);
+  const ws3_points = countBillableWsNodes(build.weaponSet3NodeIds);
+  const max_ws_points = Math.max(ws1_points, ws2_points, ws3_points);
   const spentRegular = tree.regular_points_spent;
+  const base_nodes = Math.max(0, spentRegular - max_ws_points);
+  const effective_total_points = base_nodes + max_ws_points;
+  const availableWsBudget = Math.min(wsPointCap, Math.max(0, expectedRegularAtLevel - base_nodes));
+  const unspent_ws_points = {
+    ws1: Math.max(0, availableWsBudget - ws1_points),
+    ws2: Math.max(0, availableWsBudget - ws2_points),
+    ws3: Math.max(0, availableWsBudget - ws3_points),
+  };
   const missingRegular =
-    build.level >= 65 && spentRegular > 0 && spentRegular < expectedRegularAtLevel
-      ? expectedRegularAtLevel - spentRegular
+    build.level >= 65 && effective_total_points > 0 && effective_total_points < expectedRegularAtLevel
+      ? expectedRegularAtLevel - effective_total_points
       : 0;
   if (missingRegular >= 2) {
     missingOrDisabled.push({
-      quest: `Passive / Weapon Set Quest Points (${spentRegular}/${expectedRegularAtLevel})`,
+      quest: `Passive / Weapon Set Quest Points (${effective_total_points}/${expectedRegularAtLevel})`,
       act: "Campaign (Acts 1–6)",
       reward: `Missing ${missingRegular} passive skill point(s) out of level ${build.level} + ${questsPack.totals.weaponSetPoints} quest points`,
       status: "missing_points",
     });
   }
+
+  const passive_accounting: PobPassiveAccounting = {
+    level: build.level,
+    base_nodes,
+    ws1_points,
+    ws2_points,
+    ws3_points,
+    max_ws_points,
+    effective_total_points,
+    expected_points_at_level: expectedRegularAtLevel,
+    unspent_ws_points,
+    missing_campaign_points: missingRegular,
+  };
 
   const campaign_checklist: PobAuditResult["campaign_checklist"] = {
     spirit_total: questsPack.totals.spirit,
@@ -3479,13 +3732,16 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     ele_res_granted: eleResGranted,
     life_flat_granted: lifeFlatGranted,
     passive_points_expected_at_level: expectedRegularAtLevel,
-    passive_points_spent: spentRegular,
+    passive_points_spent: effective_total_points,
     passive_points_missing: missingRegular,
     missing_or_disabled: missingOrDisabled,
     configured_choices: configuredChoices,
   };
 
-  const config_warnings: string[] = build.questRewardNote ? [build.questRewardNote] : [];
+  const config_warnings: string[] = [
+    ...(build.questRewardNote ? [build.questRewardNote] : []),
+    ...extraConfigWarnings,
+  ];
   if (baseDefenceMismatchWarnings.length > 0) {
     config_warnings.push(...baseDefenceMismatchWarnings);
   }
@@ -3609,6 +3865,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
       is_ci,
       spirit: Math.round(spirit),
       ...(spiritUnreserved !== undefined ? { spirit_unreserved: spiritUnreserved } : {}),
+      ...(spirit_by_weapon_set ? { spirit_by_weapon_set } : {}),
       armour: Math.round(armour),
       evasion: Math.round(evasion),
       phys_damage_reduction: Math.round(physDr),
@@ -3667,6 +3924,7 @@ export function auditPobBuild(build: ParsedPobBuild, opts: AuditPobBuildOptions 
     ...(config_warnings.length > 0 ? { config_warnings } : {}),
     ...(migration_notes.length > 0 ? { migration_notes } : {}),
     campaign_checklist,
+    passive_accounting,
     bottlenecks: topBottlenecks,
     total_bottlenecks_found,
     omitted_count,

@@ -84,6 +84,12 @@ export interface BuildInvariantSnapshot {
   has_sandblast: boolean;
   has_stun_ii: boolean;
   has_stun_ii_on_sandblast: boolean;
+  stun_buildup_sources: string[];
+  stun_buildup_source_count: number;
+  has_bat_idol: boolean;
+  bat_idol_slots: string[];
+  has_blood_ground_source: boolean;
+  satiated_payoff_nodes: string[];
   has_rageforged_ii: boolean;
   rage_sources: string[];
   rage_source_count: number;
@@ -171,6 +177,26 @@ const NON_ENGAGE_FRENZY_GEM_RE =
 const IRON_REFLEXES_NODE_ID = 28492;
 const KARUI_ARTEFACTS_NODE_ID = 49874;
 const BESTIAL_RAGE_NODE_ID = 10873;
+const SANGUINE_RITE_NODE_ID = 61197;
+const VAMPIRIC_EMBRACE_NODE_ID = 49467;
+
+const STUN_BUILDUP_STAT_RE =
+  /\b(?:increased|more|double|extra|additional)\s+(?:heavy\s+)?stun\s+buildup\b/i;
+const STUN_BUILDUP_EXCLUDE_RE =
+  /\bhits\s+taken\b|\breduced\s+(?:heavy\s+)?stun\s+buildup\b|\bless\s+(?:heavy\s+)?stun\s+buildup\b|\bcannot\s+cause\s+(?:heavy\s+)?stun\b/i;
+const STUN_SUPPORT_GEM_RE = /^stun(?:\s+(?:i|ii|iii))?(?:\s+support)?$/i;
+const STONE_RUNE_NAME_RE = /\b(?:lesser|greater|perfect)?\s*stone\s+rune\b/i;
+const BRYNHANDS_MARK_RUNE_RE = /\blegacy\s+of\s+brynhand'?s\s+mark\b/i;
+const NON_STUN_BUILDUP_WEAPON_BASE_RE = /\b(?:wand|sceptre|shield|buckler|targe|focus|quiver)\b/i;
+
+const BAT_IDOL_RUNE_RE = /\bbat\s+idol\b/i;
+const BAT_IDOL_MOD_RE = /\bdrop\s+blood\s+ground\s+while\s+moving\b/i;
+const BLOOD_GROUND_SOURCE_RE = /\b(?:blood\s+pool|blood\s+ground|bat\s+idol)\b/i;
+const SATIATED_PAYOFF_NAME_RE = /^(?:sanguine\s+rite|vampiric\s+embrace)$/i;
+
+function hasPositiveStunBuildupLine(line: string): boolean {
+  return STUN_BUILDUP_STAT_RE.test(line) && !STUN_BUILDUP_EXCLUDE_RE.test(line);
+}
 
 const AILMENT_ALL_IMMUNE_RE =
   /\b(?:immune|unaffected)\s+(?:to|by)\s+(?:all\s+)?elemental\s+ailments\b/i;
@@ -424,6 +450,11 @@ export function extractBuildInvariants(
   let hasSandblast = false;
   let hasStunII = false;
   let hasStunIIOnSandblast = false;
+  const stunBuildupSourceSet = new Set<string>();
+  let hasBatIdol = false;
+  const batIdolSlotSet = new Set<string>();
+  let hasBloodGroundSource = false;
+  const satiatedPayoffSet = new Set<string>();
   let hasRageforgedII = false;
   let hasEviscerate = false;
   let hasEngage = false;
@@ -474,6 +505,10 @@ export function extractBuildInvariants(
         if (!ok) shieldSkillsHasShield = false;
       }
       if (/\bsand\s+of\s+the\s+dunes\b/i.test(clean)) hasSandOfTheDunes = true;
+      if (/\bblood\s+pool\b/i.test(clean)) hasBloodGroundSource = true;
+      if (gm.isSupport && STUN_SUPPORT_GEM_RE.test(clean)) {
+        stunBuildupSourceSet.add(`gem:${groupActiveName ?? group.label ?? "skill"}:${clean}`);
+      }
       if (gm.isSupport && /^rageforged\s+ii(?:\s+support)?$/i.test(clean)) hasRageforgedII = true;
       if (gm.isSupport && /^rage\s+iii(?:\s+support)?$/i.test(clean)) rage_sources.push("gem:Rage III");
       if (!gm.isSupport && /^raging\s+cry$/i.test(clean)) rage_sources.push("gem:Raging Cry");
@@ -505,6 +540,8 @@ export function extractBuildInvariants(
       seenNodeIds.add(nodeId);
       if (nodeId === IRON_REFLEXES_NODE_ID) hasIronReflexes = true;
       if (nodeId === KARUI_ARTEFACTS_NODE_ID) hasKaruiArtefacts = true;
+      if (nodeId === SANGUINE_RITE_NODE_ID) satiatedPayoffSet.add("Sanguine Rite");
+      if (nodeId === VAMPIRIC_EMBRACE_NODE_ID) satiatedPayoffSet.add("Vampiric Embrace");
 
       const rawNode = treePack.raw.nodes[String(nodeId)];
       if (!rawNode) continue;
@@ -514,7 +551,11 @@ export function extractBuildInvariants(
 
       if (/^iron\s+reflexes$/i.test(nameClean)) hasIronReflexes = true;
       if (/^karui\s+artefacts$/i.test(nameClean)) hasKaruiArtefacts = true;
+      if (SATIATED_PAYOFF_NAME_RE.test(nameClean)) satiatedPayoffSet.add(nameClean);
       if (/\bsand\s+of\s+the\s+dunes\b/i.test(nodeText)) hasSandOfTheDunes = true;
+      if (nodeStats.some((st) => hasPositiveStunBuildupLine(st))) {
+        stunBuildupSourceSet.add(`tree:${nodeId}:${nameClean}`);
+      }
 
       if (
         nodeId === BESTIAL_RAGE_NODE_ID ||
@@ -545,6 +586,8 @@ export function extractBuildInvariants(
       if (nodeId === IRON_REFLEXES_NODE_ID) hasIronReflexes = true;
       if (nodeId === KARUI_ARTEFACTS_NODE_ID) hasKaruiArtefacts = true;
       if (nodeId === BESTIAL_RAGE_NODE_ID) rage_sources.push(`tree:${nodeId}:Bestial Rage`);
+      if (nodeId === SANGUINE_RITE_NODE_ID) satiatedPayoffSet.add("Sanguine Rite");
+      if (nodeId === VAMPIRIC_EMBRACE_NODE_ID) satiatedPayoffSet.add("Vampiric Embrace");
     }
   }
 
@@ -573,6 +616,15 @@ export function extractBuildInvariants(
     if (/legacy\s+of\s+granite/i.test(`${nameBase}\n${modText}`)) hasLegacyOfGranite = true;
     if (/\bkarui\s+artefacts\b/i.test(modText)) hasKaruiArtefacts = true;
     if (/\bsand\s+of\s+the\s+dunes\b/i.test(modText)) hasSandOfTheDunes = true;
+    if (mods.some((m) => hasPositiveStunBuildupLine(m))) {
+      stunBuildupSourceSet.add(`item:${item.slot}:${item.name}`);
+    }
+    if (BLOOD_GROUND_SOURCE_RE.test(`${nameBase}\n${modText}`)) hasBloodGroundSource = true;
+    if (BAT_IDOL_MOD_RE.test(modText)) {
+      hasBatIdol = true;
+      batIdolSlotSet.add(item.slot);
+      hasBloodGroundSource = true;
+    }
     if (/\bbestial\s+rage\b/i.test(modText) || RAGE_SOURCE_STAT_RE.test(modText)) {
       rage_sources.push(`item:${item.slot}:${item.name}`);
     }
@@ -605,8 +657,21 @@ export function extractBuildInvariants(
     armourToElePct += sumArmourToElePct(mods);
 
     const runeNames = item.runes?.length ? item.runes : extractRawRuneNames(item.raw);
+    const isStunBuildupWeapon =
+      WEAPON_SLOT_RE.test(item.slot) && !NON_STUN_BUILDUP_WEAPON_BASE_RE.test(item.base ?? "");
     for (const rawRune of runeNames) {
       const normalized = normalizeRuneName(rawRune);
+      if (
+        (isStunBuildupWeapon && STONE_RUNE_NAME_RE.test(normalized)) ||
+        BRYNHANDS_MARK_RUNE_RE.test(normalized)
+      ) {
+        stunBuildupSourceSet.add(`rune:${item.slot}:${normalized}`);
+      }
+      if (BAT_IDOL_RUNE_RE.test(normalized)) {
+        hasBatIdol = true;
+        batIdolSlotSet.add(item.slot);
+        hasBloodGroundSource = true;
+      }
       const canonical = matchSocketBoundRune(normalized);
       if (canonical) {
         socket_bound_runes[canonical] = (socket_bound_runes[canonical] ?? 0) + 1;
@@ -641,6 +706,10 @@ export function extractBuildInvariants(
     const modText = mods.join("\n");
     armourToElePct += sumArmourToElePct(mods);
     if (/\bsand\s+of\s+the\s+dunes\b/i.test(modText)) hasSandOfTheDunes = true;
+    if (mods.some((m) => hasPositiveStunBuildupLine(m))) {
+      stunBuildupSourceSet.add(`jewel:${jewel.nodeId}:${jewel.name}`);
+    }
+    if (BLOOD_GROUND_SOURCE_RE.test(modText)) hasBloodGroundSource = true;
     if (/\bkarui\s+artefacts\b/i.test(modText)) hasKaruiArtefacts = true;
     if (/\bbestial\s+rage\b/i.test(modText) || RAGE_SOURCE_STAT_RE.test(modText)) {
       rage_sources.push(`jewel:${jewel.nodeId}:${jewel.name}`);
@@ -768,6 +837,12 @@ export function extractBuildInvariants(
     has_sandblast: hasSandblast,
     has_stun_ii: hasStunII,
     has_stun_ii_on_sandblast: hasStunIIOnSandblast,
+    stun_buildup_sources: [...stunBuildupSourceSet],
+    stun_buildup_source_count: stunBuildupSourceSet.size,
+    has_bat_idol: hasBatIdol,
+    bat_idol_slots: [...batIdolSlotSet],
+    has_blood_ground_source: hasBloodGroundSource,
+    satiated_payoff_nodes: [...satiatedPayoffSet],
     has_rageforged_ii: hasRageforgedII,
     rage_sources,
     rage_source_count: rage_sources.length,
@@ -890,17 +965,72 @@ export function diffBuildInvariants(
   }
 
   // b) Cross-skill trigger / empower / charge chains
-  const lostStunIIForSand =
+  const lostAllStunBuildupForSand =
     after.has_sand_of_the_dunes &&
-    ((before.has_stun_ii_on_sandblast && !after.has_stun_ii_on_sandblast) ||
-      (before.has_stun_ii && !after.has_stun_ii));
-  if (lostStunIIForSand) {
+    after.stun_buildup_source_count === 0 &&
+    (before.stun_buildup_source_count > 0 || !before.has_sand_of_the_dunes);
+  if (lostAllStunBuildupForSand) {
     regressions.push({
       id: "breaks_trigger_chain",
       severity: "error",
       category: "trigger_chain",
-      message: "Removing Stun II while Sand of the Dunes is active breaks the stun trigger chain.",
-      fix: "Keep Stun II socketed on Sandblast (or your melee stun trigger skill) while Sand of the Dunes is active.",
+      message:
+        "Sand of the Dunes requires Heavy Stun to spawn disks — 0 Stun Buildup sources found; keep a stun passive like Remorseless or Greater Stone Rune.",
+      fix: "Keep or restore at least one Stun Buildup source (e.g. Remorseless passive, Greater Stone Rune in a martial weapon, a Stun Buildup gear mod, or Stun / Stun II support).",
+    });
+  } else {
+    const lostStunIIForSand =
+      after.has_sand_of_the_dunes &&
+      ((before.has_stun_ii_on_sandblast && !after.has_stun_ii_on_sandblast) ||
+        (before.has_stun_ii && !after.has_stun_ii));
+    if (lostStunIIForSand) {
+      regressions.push({
+        id: "breaks_trigger_chain",
+        severity: "error",
+        category: "trigger_chain",
+        message: "Removing Stun II while Sand of the Dunes is active breaks the stun trigger chain.",
+        fix: "Keep Stun II socketed on Sandblast (or your melee stun trigger skill) while Sand of the Dunes is active.",
+      });
+    }
+  }
+
+  // Bidirectional Bat Idol <-> Satiated (Sanguine Rite / Vampiric Embrace) protection
+  if (after.satiated_payoff_nodes.length > 0 && before.has_bat_idol && !after.has_bat_idol) {
+    const payoffList = after.satiated_payoff_nodes.join(" / ");
+    regressions.push({
+      id: "build_enabling_rune_removed",
+      severity: "error",
+      category: "socketable",
+      message: `Removed protected build-enabling rune Bat Idol ("Drop Blood Ground while moving") while ${payoffList} is allocated — Blood Ground generation is broken.`,
+      fix: `Keep Bat Idol socketed in Boots while ${payoffList} is allocated, or refund the Blood Ground / Satiated payoff node(s).`,
+    });
+  } else if (
+    after.satiated_payoff_nodes.length > 0 &&
+    before.has_blood_ground_source &&
+    !after.has_blood_ground_source
+  ) {
+    const payoffList = after.satiated_payoff_nodes.join(" / ");
+    regressions.push({
+      id: "breaks_trigger_chain",
+      severity: "error",
+      category: "trigger_chain",
+      message: `Removed the last Blood Ground source while ${payoffList} is allocated — Satiated payoff nodes are now dead.`,
+      fix: `Restore Bat Idol in Boots (or another Blood Pool / Blood Ground source), or refund ${payoffList}.`,
+    });
+  }
+
+  if (
+    after.has_bat_idol &&
+    after.satiated_payoff_nodes.length === 0 &&
+    (!before.has_bat_idol || before.satiated_payoff_nodes.length > 0)
+  ) {
+    const slotLabel = after.bat_idol_slots.join(", ") || "Boots";
+    regressions.push({
+      id: "orphaned_bat_idol",
+      severity: "warning",
+      category: "socketable",
+      message: `Bat Idol ("Drop Blood Ground while moving") is socketed in ${slotLabel} while neither Sanguine Rite nor Vampiric Embrace is allocated — Blood Ground payoff nodes are missing.`,
+      fix: "Allocate Sanguine Rite and/or Vampiric Embrace to consume Blood Ground for Satiated/Onslaught payoff, or avoid running Bat Idol without payoff nodes.",
     });
   }
 

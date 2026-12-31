@@ -797,4 +797,143 @@ describe("pob build invariants & regression engine", () => {
       expect(noopRarity.invariant_regressions.some((r) => r.id === "pre_existing_constraint_violation" && r.severity === "warning")).toBe(true);
     });
   });
+
+  describe("f) Sand of the Dunes Stun Buildup & Bat Idol <-> Satiated invariants", () => {
+    it("detects Stun Buildup sources across passives (Remorseless), runes (Stone/Greater Stone Rune), gear mods, and Stun/Stun II supports", () => {
+      // 44605 = Remorseless (30% increased Stun Buildup against enemies within 2 metres)
+      const passiveBuild = makeBuild(`<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="44605"/></Tree>
+        <Skills><Skill enabled="true"><Gem nameSpec="Sand of the Dunes" level="20" enabled="true"/></Skill></Skills>
+      </PathOfBuilding2>`);
+      expect(passiveBuild.has_sand_of_the_dunes).toBe(true);
+      expect(passiveBuild.stun_buildup_source_count).toBeGreaterThanOrEqual(1);
+      expect(passiveBuild.stun_buildup_sources.some((s) => /Remorseless/i.test(s))).toBe(true);
+
+      // Greater Stone Rune in weapon counts; Stone Rune in Wand does NOT (grants Stun Threshold instead)
+      const runeBuild = makeBuild(`<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <Skills><Skill enabled="true"><Gem nameSpec="Sand of the Dunes" level="20" enabled="true"/></Skill></Skills>
+        <Items activeItemSet="1">
+          <Item id="1">Rarity: RARE\nStun Mace\nGreat Mace\nRune: Greater Stone Rune\nImplicits: 0</Item>
+          <ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet>
+        </Items>
+      </PathOfBuilding2>`);
+      expect(runeBuild.stun_buildup_sources.some((s) => /Greater Stone Rune/i.test(s))).toBe(true);
+
+      const wandRuneBuild = makeBuild(`<PathOfBuilding2>
+        <Build className="Witch" ascendClassName="Stormweaver" level="92"/>
+        <Skills><Skill enabled="true"><Gem nameSpec="Sand of the Dunes" level="20" enabled="true"/></Skill></Skills>
+        <Items activeItemSet="1">
+          <Item id="1">Rarity: RARE\nSpell Wand\nWithered Wand\nRune: Greater Stone Rune\nImplicits: 0</Item>
+          <ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet>
+        </Items>
+      </PathOfBuilding2>`);
+      expect(wandRuneBuild.stun_buildup_source_count).toBe(0);
+
+      // Gear explicit mod counts
+      const gearModBuild = makeBuild(`<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <Items activeItemSet="1">
+          <Item id="1">Rarity: RARE\nHeavy Maul\nForge Maul\nImplicits: 0\nCauses 35% increased Stun Buildup</Item>
+          <ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet>
+        </Items>
+      </PathOfBuilding2>`);
+      expect(gearModBuild.stun_buildup_source_count).toBeGreaterThanOrEqual(1);
+
+      // Unwavering Stance ("Hits taken while Sprinting only cause 35% Heavy Stun buildup") must NOT count as offensive Stun Buildup
+      const unwaveringBuild = makeBuild(`<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="14540"/></Tree>
+      </PathOfBuilding2>`);
+      expect(unwaveringBuild.stun_buildup_source_count).toBe(0);
+
+      // Plain Stun support gem counts
+      const stunGemBuild = makeBuild(`<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <Skills>
+          <Skill enabled="true">
+            <Gem nameSpec="Sandblast" level="20" enabled="true"/>
+            <Gem nameSpec="Stun" gemId="Metadata/Items/Gems/SupportGemStun" level="20" enabled="true"/>
+          </Skill>
+        </Skills>
+      </PathOfBuilding2>`);
+      expect(stunGemBuild.stun_buildup_source_count).toBeGreaterThanOrEqual(1);
+      expect(stunGemBuild.stun_buildup_sources.some((s) => /Stun/i.test(s))).toBe(true);
+    });
+
+    it("emits critical error when removing Remorseless leaves Sand of the Dunes with 0 Stun Buildup sources", () => {
+      const before = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="92"/>
+        <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="44605"/></Tree>
+        <Skills><Skill enabled="true"><Gem nameSpec="Sand of the Dunes" level="20" enabled="true"/></Skill></Skills>
+      </PathOfBuilding2>`;
+      const after = before.replace('nodes="44605"', 'nodes=""');
+
+      const regs = diffXml(before, after);
+      const hit = regs.find((r) => /0 Stun Buildup sources found/i.test(r.message));
+      expect(hit).toBeDefined();
+      expect(hit!.severity).toBe("error");
+      expect(hit!.category).toBe("trigger_chain");
+      expect(hit!.message).toMatch(/Sand of the Dunes requires Heavy Stun to spawn disks.*Remorseless.*Greater Stone Rune/i);
+
+      // Replacing Remorseless with Greater Stone Rune keeps >= 1 Stun Buildup source -> no regression
+      const swappedToRune = after.replace(
+        "</PathOfBuilding2>",
+        `<Items activeItemSet="1">
+          <Item id="1">Rarity: RARE\nStun Mace\nGreat Mace\nRune: Greater Stone Rune\nImplicits: 0</Item>
+          <ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet>
+        </Items></PathOfBuilding2>`,
+      );
+      expect(diffXml(before, swappedToRune).some((r) => /0 Stun Buildup sources found/i.test(r.message))).toBe(false);
+    });
+
+    it("protects Bat Idol as build-enabling invariant when Sanguine Rite or Vampiric Embrace is allocated, and warns on orphaned Bat Idol", () => {
+      // 61197 = Sanguine Rite, 49467 = Vampiric Embrace
+      const bothBefore = `<PathOfBuilding2>
+        <Build className="Duelist" ascendClassName="Master at Arms" level="94"/>
+        <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="61197,49467"/></Tree>
+        <Items activeItemSet="1">
+          <Item id="1">Rarity: RARE\nBlood Step\nVaal Greaves\nRune: Bat Idol\nImplicits: 1\nDrop Blood Ground while moving, dealing 25% of your maximum Life per second as Physical Damage</Item>
+          <ItemSet id="1"><Slot name="Boots" itemId="1"/></ItemSet>
+        </Items>
+      </PathOfBuilding2>`;
+      const dropBatIdol = bothBefore
+        .replace("Rune: Bat Idol\n", "")
+        .replace("Drop Blood Ground while moving, dealing 25% of your maximum Life per second as Physical Damage", "+60 to maximum Life");
+      const removedBatRegs = diffXml(bothBefore, dropBatIdol);
+      expect(
+        removedBatRegs.some(
+          (r) =>
+            r.severity === "error" &&
+            /Bat Idol/i.test(r.message) &&
+            /Sanguine Rite|Vampiric Embrace/i.test(r.message),
+        ),
+      ).toBe(true);
+
+      // Dropping both Sanguine Rite and Vampiric Embrace while keeping Bat Idol emits orphaned_bat_idol warning
+      const dropPayoff = bothBefore.replace('nodes="61197,49467"', 'nodes=""');
+      const orphanedRegs = diffXml(bothBefore, dropPayoff);
+      expect(
+        orphanedRegs.some(
+          (r) =>
+            r.id === "orphaned_bat_idol" &&
+            r.severity === "warning" &&
+            /Bat Idol/i.test(r.message) &&
+            /Sanguine Rite.*Vampiric Embrace/i.test(r.message),
+        ),
+      ).toBe(true);
+
+      // Keeping only Vampiric Embrace still protects Bat Idol
+      const onlyVampiric = bothBefore.replace('nodes="61197,49467"', 'nodes="49467"');
+      const dropWithVampiric = onlyVampiric
+        .replace("Rune: Bat Idol\n", "")
+        .replace("Drop Blood Ground while moving, dealing 25% of your maximum Life per second as Physical Damage", "+60 to maximum Life");
+      expect(
+        diffXml(onlyVampiric, dropWithVampiric).some(
+          (r) => r.severity === "error" && /Bat Idol/i.test(r.message) && /Vampiric Embrace/i.test(r.message),
+        ),
+      ).toBe(true);
+    });
+  });
 });
