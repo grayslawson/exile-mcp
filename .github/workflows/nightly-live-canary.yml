@@ -2,8 +2,8 @@ name: Nightly Live Canary
 
 on:
   schedule:
-    # Daily at 05:00 UTC
-    - cron: "0 5 * * *"
+    # Daily at 05:15 UTC (staggered 15m after nightly.yml at 05:00 UTC)
+    - cron: "15 5 * * *"
   workflow_dispatch:
 
 permissions:

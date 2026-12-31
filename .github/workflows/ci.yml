@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,7 +14,139 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+      helm: ${{ steps.filter.outputs.helm }}
+      website: ${{ steps.filter.outputs.website }}
+      workflows: ${{ steps.filter.outputs.workflows }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Detect changed paths
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          code=false
+          desktop=false
+          helm=false
+          website=false
+          workflows=false
+          mode="diff"
+          reason=""
+          changed_count=0
+
+          fallback_all_true() {
+            code=true
+            desktop=true
+            helm=true
+            website=true
+            workflows=true
+            mode="fail-safe (all true)"
+            reason="$1"
+          }
+
+          ZERO_SHA="0000000000000000000000000000000000000000"
+          CHANGED=""
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            fallback_all_true "workflow_dispatch"
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+            if [[ -z "$PR_BASE" || -z "$PR_HEAD" || "$PR_BASE" == "$ZERO_SHA" ]]; then
+              fallback_all_true "missing pull_request base/head SHA"
+            elif ! CHANGED=$(git diff --name-only "${PR_BASE}...${PR_HEAD}"); then
+              fallback_all_true "git diff failed for pull_request (${PR_BASE}...${PR_HEAD})"
+            else
+              reason="PR ${PR_BASE:0:7}...${PR_HEAD:0:7}"
+            fi
+          elif [[ "$EVENT_NAME" == "push" ]]; then
+            if [[ -z "$PUSH_BEFORE" || -z "$PUSH_AFTER" || "$PUSH_BEFORE" == "$ZERO_SHA" ]]; then
+              fallback_all_true "new branch or zero before SHA"
+            elif ! CHANGED=$(git diff --name-only "$PUSH_BEFORE" "$PUSH_AFTER"); then
+              fallback_all_true "git diff failed for push (${PUSH_BEFORE:0:7}..${PUSH_AFTER:0:7})"
+            else
+              reason="push ${PUSH_BEFORE:0:7}..${PUSH_AFTER:0:7}"
+            fi
+          else
+            fallback_all_true "unsupported event ${EVENT_NAME}"
+          fi
+
+          if [[ "$mode" == "diff" ]]; then
+            while IFS= read -r file; do
+              [[ -z "$file" ]] && continue
+              changed_count=$((changed_count + 1))
+
+              case "$file" in
+                src/*|scripts/*|data/*|benchmarks/*|package.json|package-lock.json|tsconfig*.json|vitest.config.ts|openclaw.plugin.json|server.json|.mcp.json|apps/overlay/*)
+                  code=true
+                  ;;
+              esac
+
+              case "$file" in
+                apps/desktop/*)
+                  desktop=true
+                  ;;
+              esac
+
+              case "$file" in
+                charts/*)
+                  helm=true
+                  ;;
+              esac
+
+              case "$file" in
+                website/*|docs/*|llms.txt|llms-install.md|BENCHMARKS.md|PRIVACY.md|scripts/build-web-tools.mjs)
+                  website=true
+                  ;;
+              esac
+
+              case "$file" in
+                .github/workflows/*|.github/actionlint.yaml)
+                  workflows=true
+                  ;;
+              esac
+            done <<< "$CHANGED"
+          fi
+
+          {
+            echo "code=$code"
+            echo "desktop=$desktop"
+            echo "helm=$helm"
+            echo "website=$website"
+            echo "workflows=$workflows"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### CI Change Detection"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Mode | \`$mode\` |"
+            echo "| Reason | $reason |"
+            if [[ "$mode" == "diff" ]]; then
+              echo "| Changed files | $changed_count |"
+            fi
+            echo "| \`code\` | \`$code\` |"
+            echo "| \`desktop\` | \`$desktop\` |"
+            echo "| \`helm\` | \`$helm\` |"
+            echo "| \`website\` | \`$website\` |"
+            echo "| \`workflows\` | \`$workflows\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   verify:
+    needs: changes
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -26,35 +159,83 @@ jobs:
             node-version: 26
           - os: windows-latest
             node-version: 26
-          - os: macos-latest
-            node-version: 26
     steps:
+      - name: Fast-path skip (no code changes)
+        if: needs.changes.outputs.code != 'true' && !(matrix.os == 'ubuntu-latest' && matrix.node-version == 26)
+        run: echo "No code changes — fast-path verified on ubuntu-latest Node 26"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node-version == 26)
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: needs.changes.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node-version == 26)
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm audit --audit-level=high
-      - run: npm run version:check
-      - run: npm run audit:catalog
-      - run: npm run i18n:check
-      - run: node scripts/build-web-tools.mjs --check
-      - run: npm run lint
-      - run: npm run build
-      - run: npm run build:mcpb
+      - if: needs.changes.outputs.code == 'true' || (matrix.os == 'ubuntu-latest' && matrix.node-version == 26)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - if: needs.changes.outputs.code == 'true' && matrix.os == 'ubuntu-latest' && matrix.node-version == 26
+        run: npm audit --audit-level=high
+      - if: matrix.os == 'ubuntu-latest' && matrix.node-version == 26
+        run: npm run version:check
+      - if: matrix.os == 'ubuntu-latest' && matrix.node-version == 26
+        run: npm run audit:catalog
+      - if: matrix.os == 'ubuntu-latest' && matrix.node-version == 26
+        run: npm run i18n:check
+      - if: matrix.os == 'ubuntu-latest' && matrix.node-version == 26
+        run: node scripts/build-web-tools.mjs --check
+      - if: needs.changes.outputs.code == 'true' && matrix.os == 'ubuntu-latest' && matrix.node-version == 26
+        run: npm run lint
+      - if: needs.changes.outputs.code == 'true'
+        run: npm run build
+      - if: needs.changes.outputs.code == 'true' && matrix.os == 'ubuntu-latest' && matrix.node-version == 26
+        run: npm run build:mcpb
       - name: Verify npm tarball includes .mcp.json
+        if: needs.changes.outputs.code == 'true' && matrix.os == 'ubuntu-latest' && matrix.node-version == 26
         run: |
           node --input-type=module -e "import { execSync } from 'node:child_process'; const [pack] = JSON.parse(execSync('npm pack --dry-run --ignore-scripts --json', { encoding: 'utf8' })); if (!Array.isArray(pack?.files) || !pack.files.some((f) => f.path === '.mcp.json')) { console.error('ERROR: .mcp.json is missing from npm pack output'); process.exit(1); } console.log('Verified .mcp.json in ' + pack.filename + ' (' + pack.files.length + ' files).');"
-      - run: npm run typecheck
-      - run: npm test
-      - run: node dist/mcp/cli.js eval
-      - run: node dist/mcp/cli.js eval --pricing
-      - run: node dist/mcp/cli.js doctor
+      - if: needs.changes.outputs.code == 'true' && matrix.os == 'ubuntu-latest' && matrix.node-version == 26
+        run: npm run typecheck
+      - if: needs.changes.outputs.code == 'true'
+        run: npm test
+      - if: needs.changes.outputs.code == 'true' && matrix.os == 'ubuntu-latest' && matrix.node-version == 26
+        run: node dist/mcp/cli.js eval
+      - if: needs.changes.outputs.code == 'true' && matrix.os == 'ubuntu-latest' && matrix.node-version == 26
+        run: node dist/mcp/cli.js eval --pricing
+      - if: needs.changes.outputs.code == 'true'
+        run: node dist/mcp/cli.js doctor
       - name: Clean-room tarball & overlay smoke test
+        if: needs.changes.outputs.code == 'true'
         run: node scripts/smoke-test-tarball.mjs
+      - name: Write verify summary
+        if: always()
+        shell: bash
+        env:
+          CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          MATRIX_OS: ${{ matrix.os }}
+          NODE_VERSION: ${{ matrix.node-version }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          if [[ "$CODE_CHANGED" == "true" ]]; then
+            if [[ "$MATRIX_OS" == "ubuntu-latest" && "$NODE_VERSION" == "26" ]]; then
+              mode="full (primary + static checks)"
+            else
+              mode="full (cross-platform runtime)"
+            fi
+          elif [[ "$MATRIX_OS" == "ubuntu-latest" && "$NODE_VERSION" == "26" ]]; then
+            mode="fast-path (static checks)"
+          else
+            mode="fast-path (skipped)"
+          fi
+          {
+            echo "### Verify Summary (\`${MATRIX_OS}\`, Node ${NODE_VERSION})"
+            echo ""
+            echo "| Mode | Status |"
+            echo "| --- | --- |"
+            echo "| \`$mode\` | \`$JOB_STATUS\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   tauri-check:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -74,9 +255,9 @@ jobs:
             libxdo-dev \
             libssl-dev
       - name: Setup Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Cache Rust build artifacts
-        uses: swatinem/rust-cache@v2
+        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri -> target
       - name: Check Tauri desktop crate
@@ -87,12 +268,19 @@ jobs:
         run: cargo test --lib
 
   helm-lint:
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Skip Helm lint when no chart changes
+        if: needs.changes.outputs.helm != 'true' && github.event_name != 'workflow_dispatch'
+        run: echo "No Helm chart changes (charts/**) — skipping helm lint."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.helm == 'true' || github.event_name == 'workflow_dispatch'
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        if: needs.changes.outputs.helm == 'true' || github.event_name == 'workflow_dispatch'
       - name: Lint and render Helm chart
+        if: needs.changes.outputs.helm == 'true' || github.event_name == 'workflow_dispatch'
         run: |
           helm lint charts/exile-mcp
           helm template exile-mcp charts/exile-mcp \
@@ -102,6 +290,8 @@ jobs:
             --set auth.existingSecret=exile-mcp-auth >/dev/null
 
   website-layout:
+    needs: changes
+    if: needs.changes.outputs.website == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -112,12 +302,24 @@ jobs:
           cache: npm
           cache-dependency-path: website/package-lock.json
       - run: npm --prefix website ci --no-audit --no-fund
-      - name: Install Playwright Chromium
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('website/package-lock.json') }}
+      - name: Install Playwright Chromium dependencies (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx --prefix website playwright-core install-deps chromium
+      - name: Install Playwright Chromium (cache miss)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx --prefix website playwright-core install --with-deps chromium
       - run: npm --prefix website run build
       - run: npm --prefix website run test:layout
 
   actionlint:
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

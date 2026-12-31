@@ -27,6 +27,7 @@ jobs:
   verify:
     name: Verify & Build Once (Node 26 LTS)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
@@ -138,6 +139,7 @@ jobs:
   verify-node24:
     name: Verify Compatibility (Node 24)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -161,6 +163,7 @@ jobs:
     name: GitHub Release & Checksums
     needs: [verify, verify-node24]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -171,6 +174,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
+          cache: npm
 
       - name: Download prebuilt dist/ (zero rebuild)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -210,6 +214,9 @@ jobs:
             fs.writeFileSync("CHANGELOG_SECTION.md", section ? section + "\n\n---\n\n" : "");
             console.log(`Extracted ${endIdx - startIdx} lines from CHANGELOG.md for v${ver}.`);
           '
+
+      - name: Install runtime dependencies for MCPB bundle
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Build & validate Claude Desktop .mcpb bundle
         run: |
@@ -273,11 +280,49 @@ jobs:
               "${assets[@]}"
           fi
 
+      - name: Write release job summary
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+          IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
+          NPM_DIST_TAG: ${{ needs.verify.outputs.npm_dist_tag }}
+        run: |
+          set -euo pipefail
+          MCPB_FILE="dist-mcpb/exile-mcp-${RELEASE_VERSION}.mcpb"
+          MCPB_LATEST="dist-mcpb/exile-mcp-latest.mcpb"
+          {
+            echo "## GitHub Release Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Tag | \`${TAG}\` |"
+            echo "| Version | \`${RELEASE_VERSION}\` |"
+            echo "| Prerelease | \`${IS_PRERELEASE}\` |"
+            echo "| Channel | \`${NPM_DIST_TAG}\` |"
+            echo ""
+            echo "### Release & Bundle Artifacts"
+            echo ""
+            echo "| Artifact | Size (bytes) |"
+            echo "| --- | ---: |"
+            for asset in \
+              data/mod-pools-1.0.json.gz \
+              data/creators-1.0.json \
+              data/builds-1.0.json \
+              BENCHMARKS.md \
+              "$MCPB_FILE" \
+              "$MCPB_LATEST" \
+              SHA256SUMS.txt; do
+              size=$(wc -c < "$asset" | tr -d ' ')
+              echo "| \`${asset}\` | ${size} |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
   publish-npm:
     name: Publish to npm
     needs: [verify, verify-node24]
     if: ${{ github.event_name == 'push' || inputs.publish_npm }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
@@ -317,6 +362,7 @@ jobs:
     needs: [verify, verify-node24, publish-npm]
     if: ${{ needs.verify.outputs.is_prerelease != 'true' && (github.event_name == 'push' || inputs.publish_npm) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
@@ -376,6 +422,7 @@ jobs:
     needs: [verify, verify-node24, publish-npm]
     if: ${{ needs.verify.outputs.is_prerelease != 'true' && (github.event_name == 'push' || inputs.publish_npm) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
@@ -444,6 +491,7 @@ jobs:
     name: Publish Docker Image (GHCR)
     needs: [verify, verify-node24]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -541,6 +589,7 @@ jobs:
     needs: [verify, verify-node24]
     if: ${{ needs.verify.outputs.is_prerelease != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
@@ -565,6 +614,7 @@ jobs:
     needs: [verify, github-release, publish-npm, publish-mcp-registry]
     if: ${{ needs.verify.outputs.is_prerelease != 'true' && (github.event_name == 'push' || inputs.publish_npm) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
