@@ -15,6 +15,7 @@ import {
   clearTrade2SearchCache,
   clearTrade2StatsCache,
   collapseMultiDomainStatGroups,
+  DEFAULT_SOFT_TIMEOUT_MS,
   DEFAULT_TOOL_MAX_WAIT_MS,
   ensureTrade2StatsLoaded,
   fetchTrade2Items,
@@ -37,6 +38,7 @@ import {
   TRADE2_STATS_NEGATIVE_TTL_MS,
   TRADE2_STATS_TTL_MS,
   Trade2RequestError,
+  Trade2SoftTimeoutError,
   Trade2StatsUnavailableError,
   Trade2UnresolvedStatsError,
   clampTrade2MaxWaitMs,
@@ -2315,6 +2317,112 @@ describe("trade2 search resilience: stats failure, raw IDs, candidates, wait cap
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
+  });
+
+  it("uses a 15s default soft timeout budget to accommodate pacing/retries + GGG round-trips (#382)", () => {
+    expect(DEFAULT_SOFT_TIMEOUT_MS).toBe(15_000);
+    expect(DEFAULT_SOFT_TIMEOUT_MS).toBeGreaterThan(DEFAULT_TOOL_MAX_WAIT_MS);
+  });
+
+  it("falls back to expired in-memory cache across repeated timeouts even without disk cache (#382)", async () => {
+    let now = 1_800_000_000_000;
+    const okFetch: typeof fetch = async (input) => {
+      const url = urlOf(input);
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "MEMST1", total: 1, result: ["m1"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [{ id: "m1", listing: { price: { amount: 4, currency: "exalted" } }, item: { baseType: "Gold Ring" } }],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const first = await searchTrade2(
+      { base_type: "Gold Ring" },
+      { fetchImpl: okFetch, nowImpl: () => now, sleepImpl: async () => {} },
+    );
+    expect(first.partial).toBeUndefined();
+    expect(first.items[0]?.id).toBe("m1");
+
+    // Advance past the 60s fresh TTL (no cacheDir, so disk cache is disabled in vitest).
+    now += 2 * 60_000;
+    const hangFetch: typeof fetch = () => new Promise<Response>(() => {});
+    const partial1 = await searchTrade2(
+      { base_type: "Gold Ring" },
+      { fetchImpl: hangFetch, nowImpl: () => now, softTimeoutMs: 40, sleepImpl: async () => {} },
+    );
+    expect(partial1.partial).toBe(true);
+    expect(partial1.provenance.cached).toBe(true);
+    expect(partial1.items[0]?.id).toBe("m1");
+    expect(partial1.warnings.some((w) => /timed out after 40ms; returned cached results \(partial/.test(w))).toBe(true);
+
+    // A second timeout still returns the stale in-memory entry (it was not discarded on the first expiry).
+    now += 60_000;
+    const partial2 = await searchTrade2(
+      { base_type: "Gold Ring" },
+      { fetchImpl: hangFetch, nowImpl: () => now, softTimeoutMs: 40, sleepImpl: async () => {} },
+    );
+    expect(partial2.partial).toBe(true);
+    expect(partial2.items[0]?.id).toBe("m1");
+
+    // Past the 30min stale window, timeout throws Trade2SoftTimeoutError with fallbackUrl.
+    now += 31 * 60_000;
+    const err = await searchTrade2(
+      { base_type: "Gold Ring" },
+      { fetchImpl: hangFetch, nowImpl: () => now, softTimeoutMs: 40, sleepImpl: async () => {} },
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Trade2SoftTimeoutError);
+    expect((err as Trade2SoftTimeoutError).softTimeoutMs).toBe(40);
+    expect((err as Trade2SoftTimeoutError).fallbackUrl).toContain("pathofexile.com/trade2/search/poe2/");
+  });
+
+  it("handles underlying fetch TimeoutError via stale cache fallback and Trade2SoftTimeoutError wrapping (#382)", async () => {
+    let now = 1_800_000_000_000;
+    const okFetch: typeof fetch = async (input) => {
+      const url = urlOf(input);
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(JSON.stringify({ id: "TO1", total: 1, result: ["t1"] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: [{ id: "t1", listing: { price: { amount: 2, currency: "exalted" } }, item: { baseType: "Gold Ring" } }],
+        }),
+        { status: 200 },
+      );
+    };
+
+    await searchTrade2({ base_type: "Gold Ring" }, { fetchImpl: okFetch, nowImpl: () => now, sleepImpl: async () => {} });
+
+    const timeoutErrorFetch: typeof fetch = async () => {
+      const err = new Error("Trade2 request timed out after 15000ms");
+      err.name = "TimeoutError";
+      throw err;
+    };
+
+    now += 2 * 60_000;
+    const partial = await searchTrade2(
+      { base_type: "Gold Ring" },
+      { fetchImpl: timeoutErrorFetch, nowImpl: () => now, softTimeoutMs: 20_000, sleepImpl: async () => {} },
+    );
+    expect(partial.partial).toBe(true);
+    expect(partial.items[0]?.id).toBe("t1");
+    expect(partial.warnings.some((w) => /timed out after 15000ms; returned cached results \(partial/.test(w))).toBe(true);
+
+    const err = await searchTrade2(
+      { base_type: "Gold Ring" },
+      {
+        fetchImpl: timeoutErrorFetch,
+        nowImpl: () => now,
+        softTimeoutMs: 20_000,
+        noCache: true,
+        sleepImpl: async () => {},
+      },
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Trade2SoftTimeoutError);
+    expect((err as Trade2SoftTimeoutError).softTimeoutMs).toBe(15_000);
+    expect((err as Trade2SoftTimeoutError).message).toContain("timed out after 15000ms and no cached result was available");
   });
 
   it("rejects an unknown base_type with did-you-mean suggestions before any POST", async () => {

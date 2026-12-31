@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parsePobBuild, parsePobXml } from "./parser.js";
 import { MANIFOLD_MASTER_NODE_ID, resolveTreePack, validateTreeLegality } from "./tree.js";
@@ -425,6 +426,25 @@ describe("buildFreshPassiveTree (Steiner BFS fresh tree builder)", () => {
       });
       expect(fromFile.patched_xml).toContain(`<WeaponSet3 nodes="`);
       expect(fromFile.patched_xml).toContain(itemsSection);
+
+      // Quoted paths and file:/// URIs are normalized before local-file lookup
+      const fromQuoted = buildFreshPassiveTree({
+        base_code_or_xml: `"${xmlPath}"`,
+        allowLocalFiles: true,
+        targets: ["Iron Reflexes"],
+      });
+      expect(fromQuoted.patched_xml).toContain(itemsSection);
+
+      const fromFileUri = buildFreshPassiveTree({
+        base_code_or_xml: pathToFileURL(xmlPath).href,
+        allowLocalFiles: true,
+        targets: ["Iron Reflexes"],
+      });
+      expect(fromFileUri.patched_xml).toContain(itemsSection);
+
+      expect(() =>
+        buildFreshPassiveTree({ base_code_or_xml: `'~/nonexistent-exile-mcp-build.xml'`, allowLocalFiles: true, targets: ["Iron Reflexes"] }),
+      ).toThrow(/not found/i);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

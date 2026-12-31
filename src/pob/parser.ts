@@ -194,33 +194,93 @@ export interface ParsedPobBuild {
   weaponSet3NodeIds?: number[];
 }
 
-function unwrapBuildInput(raw: string): string {
-  let s = raw.trim();
-  for (let i = 0; i < 4; i++) {
+export function unwrapBuildInput(raw: string): string {
+  let s = raw.replace(/^\uFEFF+/, "").trim();
+  for (let i = 0; i < 6; i++) {
     const prev = s;
-    const fence = s.match(/^```[^\r\n]*\r?\n([\s\S]*?)\r?\n?```$/);
+    const fence = s.match(/^(?:```|~~~)[^\r\n]*\r?\n([\s\S]*?)\r?\n?(?:```|~~~)$/);
     if (fence) {
       s = fence[1]!.trim();
-    } else if (s.startsWith("```") && s.endsWith("```") && s.length > 6) {
+    } else if (
+      (s.startsWith("```") && s.endsWith("```") && s.length > 6) ||
+      (s.startsWith("~~~") && s.endsWith("~~~") && s.length > 6)
+    ) {
       s = s.slice(3, -3).trim();
     } else if (s.startsWith("`") && s.endsWith("`") && s.length > 2) {
       s = s.slice(1, -1).trim();
     } else if (
       (s.startsWith('"') && s.endsWith('"') && s.length > 2) ||
-      (s.startsWith("'") && s.endsWith("'") && s.length > 2)
+      (s.startsWith("'") && s.endsWith("'") && s.length > 2) ||
+      (s.startsWith("\u201c") && s.endsWith("\u201d") && s.length > 2) ||
+      (s.startsWith("\u2018") && s.endsWith("\u2019") && s.length > 2)
     ) {
       s = s.slice(1, -1).trim();
     }
+    s = s.replace(/^\uFEFF+/, "").trim();
     if (s === prev) break;
   }
   return s;
+}
+
+const FENCED_BLOCK_RE = /(?:```|~~~)[^\r\n]*\r?\n([\s\S]*?)\r?\n?(?:```|~~~)/g;
+const EMBEDDED_POB_XML_RE = /(?:<\?xml\b[^>]*>\s*)?<PathOfBuilding2?\b[\s\S]*?<\/PathOfBuilding2?>/i;
+const EMBEDDED_POB_CODE_RE = /(?:^|[\s:(["'`\u201c\u2018])(e[AFJN][A-Za-z0-9+/_-]{16,}=*)(?=$|[\s.,;:!?)\]"'`\u201d\u2019])/g;
+const BASE64_LINE_RE = /^[A-Za-z0-9+/_=-]+$/;
+
+function tryInflatePobBase64(candidate: string): string | null {
+  const b64 = candidate.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+  if (!b64) return null;
+  try {
+    const xml = inflateSync(Buffer.from(b64, "base64"), { maxOutputLength: 10 * 1024 * 1024 }).toString("utf8");
+    return /<PathOfBuilding2?\b/i.test(xml) ? xml : null;
+  } catch {
+    return null;
+  }
 }
 
 export function decodePobCodeToXml(codeOrXml: string): string {
   const s = unwrapBuildInput(codeOrXml);
   if (s.startsWith("<")) return s;
   const b64 = s.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
-  return inflateSync(Buffer.from(b64, "base64"), { maxOutputLength: 10 * 1024 * 1024 }).toString("utf8");
+  let directErr: unknown;
+  try {
+    return inflateSync(Buffer.from(b64, "base64"), { maxOutputLength: 10 * 1024 * 1024 }).toString("utf8");
+  } catch (err) {
+    directErr = err;
+  }
+
+  // Fallback 1: fenced code block embedded inside surrounding prose
+  for (const m of s.matchAll(FENCED_BLOCK_RE)) {
+    const inner = unwrapBuildInput(m[1]!);
+    if (inner.startsWith("<") && /<PathOfBuilding2?\b/i.test(inner)) return inner;
+    const inflated = tryInflatePobBase64(inner);
+    if (inflated) return inflated;
+  }
+
+  // Fallback 2: raw <PathOfBuilding2> XML embedded inside prose
+  const xmlMatch = s.match(EMBEDDED_POB_XML_RE);
+  if (xmlMatch) return xmlMatch[0]!;
+
+  // Fallback 3: single-token PoB2 export code (zlib-deflated base64 starting with "eN") inside prose
+  for (const m of s.matchAll(EMBEDDED_POB_CODE_RE)) {
+    const inflated = tryInflatePobBase64(m[1]!);
+    if (inflated) return inflated;
+  }
+
+  // Fallback 4: line-wrapped PoB2 export code block embedded inside prose
+  const lines = s.split(/\r?\n/).map((l) => l.trim());
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^e[AFJN][A-Za-z0-9+/_-]{12,}$/.test(lines[i]!)) continue;
+    const chunks = [lines[i]!];
+    for (let j = i + 1; j < lines.length; j++) {
+      if (!BASE64_LINE_RE.test(lines[j]!)) break;
+      chunks.push(lines[j]!);
+    }
+    const inflated = tryInflatePobBase64(chunks.join(""));
+    if (inflated) return inflated;
+  }
+
+  throw directErr;
 }
 
 /**

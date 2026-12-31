@@ -1,4 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { RE2JS } from "re2js";
 import {
   decodePobCodeToXml,
@@ -6,6 +9,7 @@ import {
   findXmlElement,
   getXmlAttr,
   parsePobXml,
+  unwrapBuildInput,
 } from "./parser.js";
 import {
   DEFAULT_WS_REGULAR_BUDGET,
@@ -877,29 +881,50 @@ function isWeaponMasteryNode(node: BundledTreeNode | undefined): boolean {
   return Boolean(node && /^Weapon Mastery:/i.test(node.n));
 }
 
+function normalizeLocalPathCandidate(raw: string): string {
+  let candidate = unwrapBuildInput(raw);
+  if (candidate.startsWith("@")) {
+    candidate = unwrapBuildInput(candidate.slice(1));
+  }
+  if (/^file:\/\//i.test(candidate)) {
+    try {
+      return fileURLToPath(candidate);
+    } catch {
+      return candidate;
+    }
+  }
+  if (candidate === "~") return homedir();
+  if (candidate.startsWith("~/") || candidate.startsWith("~\\")) {
+    return join(homedir(), candidate.slice(2));
+  }
+  return candidate;
+}
+
 function isLocalPathLike(raw: string): boolean {
-  const s = raw.trim();
+  const s = unwrapBuildInput(raw);
   if (!s || s.includes("\n") || s.length > 512) return false;
   if (s.startsWith("<") || s.startsWith("{") || s.startsWith("[")) return false;
   if (/^https?:\/\//i.test(s)) return false;
-  const candidate = s.startsWith("@") ? s.slice(1).trim() : s;
+  const candidate = normalizeLocalPathCandidate(s);
   return (
     s.startsWith("@") ||
+    /^file:\/\//i.test(s) ||
     /^[a-zA-Z]:[\\/]/.test(candidate) ||
     /^\\\\/.test(candidate) ||
     /^\.{0,2}[\\/]/.test(candidate) ||
+    /^~(?:[\\/]|$)/.test(s.startsWith("@") ? unwrapBuildInput(s.slice(1)) : s) ||
     /\.(?:xml|pob|txt)$/i.test(candidate)
   );
 }
 
 function loadBaseXmlString(rawInput: string, allowLocalFiles: boolean): string {
-  const s = rawInput.trim();
+  const s = unwrapBuildInput(rawInput);
   if (!s) {
     throw new Error("base_code_or_xml cannot be empty.");
   }
   if (s.startsWith("<")) return s;
 
-  const candidate = s.startsWith("@") ? s.slice(1).trim() : s;
+  const candidate = normalizeLocalPathCandidate(s);
   const looksLikePath = isLocalPathLike(s);
   const existsOnDisk = !looksLikePath && allowLocalFiles && s.length <= 512 && !s.includes("\n") && existsSync(candidate);
 

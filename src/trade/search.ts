@@ -145,7 +145,7 @@ export const TRADE2_STATS_NEGATIVE_TTL_MS = 60_000;
 export const TRADE2_SEARCH_STALE_DISK_TTL_MS = 30 * 60_000;
 const TRADE2_SEARCH_STALE_DISK_NAMESPACE = "search-stale";
 /** Default soft timeout (ms) for the live search POST before falling back to a cached partial result. */
-export const DEFAULT_SOFT_TIMEOUT_MS = 8_000;
+export const DEFAULT_SOFT_TIMEOUT_MS = 15_000;
 const BASE_BACKOFF_MS = 2_000;
 const DEFAULT_DIVINE_IN_EX = DEFAULT_EX_PER_DIV;
 const ORIGINAL_DATE_NOW = Date.now;
@@ -517,6 +517,7 @@ export interface TradeRateLimitStats {
 }
 
 const searchCache = new Map<string, { expiresAt: number; savedAt: number; result: Trade2SearchResult }>();
+const searchStaleCache = new Map<string, { expiresAt: number; savedAt: number; result: Trade2SearchResult }>();
 const inFlightSearches = new Map<string, Promise<Trade2SearchResult>>();
 const fetchItemCache = new Map<string, { expiresAt: number; savedAt: number; item: Trade2SearchItem }>();
 const inFlightFetchItems = new Map<string, Promise<Trade2SearchItem | null>>();
@@ -551,6 +552,7 @@ let statsCloudflareBlocks = 0;
 
 export function clearTrade2SearchCache(): void {
   searchCache.clear();
+  searchStaleCache.clear();
   inFlightSearches.clear();
   fetchItemCache.clear();
   inFlightFetchItems.clear();
@@ -4019,16 +4021,51 @@ export async function searchTrade2(
       cleanupCombined();
     });
   };
-  const readStaleDiskResult = () => {
+  const parseTimeoutMsFromError = (err: Error, fallbackMs: number): number => {
+    const m = err.message.match(/timed out after (\d+)ms/i);
+    if (m) {
+      const parsed = Number(m[1]);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    return fallbackMs;
+  };
+  const readStaleResult = (): { value: Trade2SearchResult; savedAt: number } | null => {
     if (opts.noCache) return null;
-    return readTrade2DiskCacheWithMeta<Trade2SearchResult>(TRADE2_SEARCH_STALE_DISK_NAMESPACE, cacheKey, {
-      cacheDir: opts.cacheDir,
-      nowImpl,
-      noCache: false,
-    });
+    const now = nowImpl();
+    const diskHit =
+      readTrade2DiskCacheWithMeta<Trade2SearchResult>(TRADE2_SEARCH_STALE_DISK_NAMESPACE, cacheKey, {
+        cacheDir: opts.cacheDir,
+        nowImpl,
+        noCache: false,
+      }) ??
+      readTrade2DiskCacheWithMeta<Trade2SearchResult>("search", cacheKey, {
+        cacheDir: opts.cacheDir,
+        nowImpl,
+        noCache: false,
+      });
+    const memHit = lruGet(searchStaleCache, cacheKey);
+    const validMemHit =
+      memHit && memHit.expiresAt > now && now - memHit.savedAt <= TRADE2_SEARCH_STALE_DISK_TTL_MS
+        ? memHit
+        : null;
+    if (memHit && !validMemHit) {
+      searchStaleCache.delete(cacheKey);
+    }
+    const freshMemHit = validMemHit ? null : lruGet(searchCache, cacheKey);
+    const memCandidate =
+      validMemHit ??
+      (freshMemHit && now - freshMemHit.savedAt <= TRADE2_SEARCH_STALE_DISK_TTL_MS ? freshMemHit : null);
+    if (diskHit && memCandidate) {
+      return memCandidate.savedAt >= diskHit.savedAt
+        ? { value: memCandidate.result, savedAt: memCandidate.savedAt }
+        : { value: diskHit.value, savedAt: diskHit.savedAt };
+    }
+    if (diskHit) return { value: diskHit.value, savedAt: diskHit.savedAt };
+    if (memCandidate) return { value: memCandidate.result, savedAt: memCandidate.savedAt };
+    return null;
   };
   const tryStaleFallback = (reason: string): Trade2SearchResult | null => {
-    const staleHit = readStaleDiskResult();
+    const staleHit = readStaleResult();
     if (!staleHit) return null;
     statsStaleHits++;
     const stale = staleHit.value;
@@ -4043,6 +4080,10 @@ export async function searchTrade2(
   const getFallbackReasonForError = (err: unknown): string | null => {
     if (err instanceof Trade2SoftTimeoutError) {
       return `Live search timed out after ${err.softTimeoutMs}ms`;
+    }
+    if (err instanceof Error && err.name === "TimeoutError") {
+      const timeoutMs = parseTimeoutMsFromError(err, effectiveSoftTimeoutMs);
+      return `Live search timed out after ${timeoutMs}ms`;
     }
     if (err instanceof Trade2RequestError && err.code === "rate_limited") {
       return `Live search is rate limited${err.retryAfterSec !== undefined ? ` (retry after ~${err.retryAfterSec}s)` : ""}`;
@@ -4067,10 +4108,14 @@ export async function searchTrade2(
         const partial = tryStaleFallback(reason);
         if (partial) return { res: new Response(null, { status: 200 }), partial };
       }
-      if (err instanceof Trade2SoftTimeoutError) {
+      if (err instanceof Trade2SoftTimeoutError || (err instanceof Error && err.name === "TimeoutError")) {
+        const timeoutMs =
+          err instanceof Trade2SoftTimeoutError
+            ? err.softTimeoutMs
+            : parseTimeoutMsFromError(err, effectiveSoftTimeoutMs);
         throw new Trade2SoftTimeoutError(
-          `PoE2 Trade2 search timed out after ${err.softTimeoutMs}ms and no cached result was available. Try again or open search directly in browser: ${fallbackUrl}`,
-          { softTimeoutMs: err.softTimeoutMs, fallbackUrl },
+          `PoE2 Trade2 search timed out after ${timeoutMs}ms and no cached result was available. Try again or open search directly in browser: ${fallbackUrl}`,
+          { softTimeoutMs: timeoutMs, fallbackUrl },
         );
       }
       throw err;
@@ -4593,6 +4638,12 @@ export async function searchTrade2(
       searchCache,
       writeCacheKey,
       { expiresAt: resultNow + cacheTtlMs, savedAt: resultNow, result },
+      MAX_CACHE_ENTRIES,
+    );
+    lruSet(
+      searchStaleCache,
+      writeCacheKey,
+      { expiresAt: resultNow + TRADE2_SEARCH_STALE_DISK_TTL_MS, savedAt: resultNow, result },
       MAX_CACHE_ENTRIES,
     );
     if (diskCacheTtlMs > 0) {
