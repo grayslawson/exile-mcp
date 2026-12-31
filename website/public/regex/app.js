@@ -38,7 +38,7 @@ const TABLET_STIER_HIGHLIGHTS = [
   { label: "Ritual Rerolls", match: "allow rerolling Favours" },
   { label: "Buried Strongboxes", match: "buried Strongboxes" },
   { label: "Azmeri Spirits", match: "additional Azmeri Spirit" },
-  { label: "Additional Breaches", match: "Breaches in Map have" },
+  { label: "Breach Pack Size", match: "Breaches in Map have" },
   { label: "Logbook Quantity", match: "Expedition Logbooks" },
   { label: "Waystone Qty", match: "Quantity of Waystones found in Map" },
   { label: "Rare Monsters", match: "number of Rare Monsters" },
@@ -59,12 +59,12 @@ const RELIC_STIER_HIGHLIGHTS = [
 
 const VENDOR_MS_OPTIONS = [
   { label: "Any MS", term: "movement speed" },
-  { label: "10%+", term: "10% movement speed" },
-  { label: "15%+", term: "15% movement speed" },
-  { label: "20%+", term: "20% movement speed" },
-  { label: "25%+", term: "25% movement speed" },
-  { label: "30%+", term: "30% movement speed" },
-  { label: "35%+", term: "35% i.+mov" },
+  { label: "10%", term: "10% movement speed" },
+  { label: "15%", term: "15% movement speed" },
+  { label: "20%", term: "20% movement speed" },
+  { label: "25%", term: "25% movement speed" },
+  { label: "30%", term: "30% movement speed" },
+  { label: "35%", term: "35% movement speed" },
 ];
 
 const VENDOR_GROUPS = [

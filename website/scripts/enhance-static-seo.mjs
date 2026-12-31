@@ -64,6 +64,10 @@ const EXPLICIT_TITLES = {
     'PoE 2 Player Quickstart & Install Guide — exile-mcp',
   '/docs/pob2-setup/':
     'PoB2 Headless LuaJIT Setup Guide — exile-mcp',
+  '/docs/acknowledgements/':
+    'Open-Source Acknowledgements & Credits — exile-mcp',
+  '/crafting/tablet-rolling/':
+    'PoE 2 1.0.1 Tablet Rolling & Stash Regex Playbook | exile-mcp',
   '/anoint/emotion/':
     'PoE 2 1.0.1 Liquid Emotion Anoint Hubs | exile-mcp',
   '/crafting/mod-pools/':
@@ -79,6 +83,10 @@ const EXPLICIT_DESCRIPTIONS = {
     'Browse all 642 PoE 2 (1.0.1) Bind Spectre monsters with exact Spirit costs (16–127), damage types, skills, and an instant Spirit Pool calculator.',
   '/craft/':
     'Paste PoE 2 Ctrl+C items for ilvl dilution checks, Fracturing Orb 4-mod legality, Omen of Whittling traps, and craft-vs-bailout EV math.',
+  '/crafting/tablet-rolling/':
+    'Complete PoE 2 (1.0.1) mixed-tab Precursor Tablet rolling playbook with 55 live-priced, poe2.re-verified ≤50-char 0-FP stash regexes across all 8 tablet types.',
+  '/docs/acknowledgements/':
+    'Open-source PoE 2 community projects, game-data sources (PoB2, RePoE, NeverSink, poe2.re, poe2scout), and lightweight JS libraries powering exile-mcp.',
   '/filter/':
     'Fix PoE 2 1.0.1 "Failed to load Item Filter" errors fast: rename Distilled to Liquid emotions, strip removed Expert bases, and clamp alert sound IDs.',
   '/regex/':

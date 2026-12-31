@@ -296,5 +296,21 @@ Explore the live site at **[exilemcp.com](https://exilemcp.com)** (with instant 
 | Complete tool & CLI index | [docs/REFERENCE.md](docs/REFERENCE.md): all **68 tools**, **10 core**, **14 resources**, **6 prompts** |
 | Agent installer & index | [llms-install.md](llms-install.md) · [llms.txt](llms.txt): machine-readable setup & tool map |
 | Benchmarks & privacy | [BENCHMARKS.md](BENCHMARKS.md) · [PRIVACY.md](PRIVACY.md) · [SECURITY.md](SECURITY.md) |
+| Acknowledgements | [docs/ACKNOWLEDGEMENTS.md](docs/ACKNOWLEDGEMENTS.md): open-source PoE 2 projects, data sources & libraries |
+
+---
+
+## Acknowledgements & Open-Source Credits
+
+`exile-mcp` builds on and interoperates with the wider Path of Exile 2 open-source ecosystem:
+
+- **[PathOfBuildingCommunity/PathOfBuilding-PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2)** — optional local headless LuaJIT calculation engine and skill/passive data
+- **[repoe-fork/poe2](https://github.com/repoe-fork/poe2)** — structured PoE 2 base items, mod pools, and Atlas passive tree data
+- **[NeverSinkDev/NeverSink-Filter-for-PoE2](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2)** — loot filter strictness and styling conventions
+- **[veiset/poe.re (`poe2.re`)](https://github.com/veiset/poe.re)** — stash regex syntax inspiration and 1.0.1 parity reference (AGPL-3.0; credited as reference, not bundled as a dependency)
+- **[poe2scout](https://poe2scout.com)**, **[Craft of Exile](https://www.craftofexile.com)**, and **[poe2db.tw](https://poe2db.tw)** — live economy rates, mod weights, and datamined 1.0.1 mechanics
+- **Runtime & site stack**: `@modelcontextprotocol/sdk`, `zod`, `minisearch`, `re2js`, `txml`, `yalps`, `semver`, Astro, and Pagefind
+
+See [docs/ACKNOWLEDGEMENTS.md](docs/ACKNOWLEDGEMENTS.md) (or [exilemcp.com/docs/acknowledgements/](https://exilemcp.com/docs/acknowledgements/)) for full license and attribution details.
 
 MIT licensed · Lightweight, pure-JS dependencies (no native addons) · Independent of Grinding Gear Games · [Discord](https://discord.gg/s6dYqsBjGB) · Published in the [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.grayslawson%2Fexile-mcp).
