@@ -1931,6 +1931,19 @@ function isTrade2LoginLimitHint(detail: string): boolean {
   return /logging in will increase this limit/i.test(detail);
 }
 
+function extractTrade2QueryAccount(payload: Record<string, unknown>): string | null {
+  const query = payload.query as
+    | { filters?: { trade_filters?: { filters?: { account?: unknown } } } }
+    | undefined;
+  const rawAccount = query?.filters?.trade_filters?.filters?.account;
+  if (typeof rawAccount === "string") return rawAccount.trim() || null;
+  if (rawAccount && typeof rawAccount === "object" && !Array.isArray(rawAccount)) {
+    const input = (rawAccount as { input?: unknown }).input;
+    if (typeof input === "string") return input.trim() || null;
+  }
+  return null;
+}
+
 const MULTI_DOMAIN_COLLAPSE_PRIORITY: Record<string, number> = {
   explicit: 0,
   fractured: 1,
@@ -4258,9 +4271,18 @@ export async function searchTrade2(
         : /unknown item name/i.test(detail)
           ? buildUnknownItemNameHint(effectiveParams.unique_name ?? params.unique_name ?? "", opts.dataPath)
           : "";
+      const accountFilter = extractTrade2QueryAccount(fullPayload);
+      const accountAuthNote =
+        accountFilter &&
+        anonymous &&
+        !expiredSessionWarning &&
+        searchRes.status === 400 &&
+        (isTrade2LoginLimitHint(detail) || isTrade2ComplexityError(detail))
+          ? ` Account-filtered searches (trade_filters.account = "${accountFilter}") hit GGG's anonymous query-complexity limit without a signed-in session. Configure POESESSID via \`exile-mcp auth login\` (OS keyring) or EXILE_MCP_POESESSID, add narrower filters (e.g. base_type/category), or open the link in a signed-in browser.`
+          : "";
       const sessionNote = expiredSessionWarning ? ` ${expiredSessionWarning}` : "";
       throw new Trade2RequestError(
-        `PoE2 Trade2 search failed (${detail}).${hint ? ` ${hint}` : ""}${sessionNote} Open search directly in browser: ${fallbackUrl}`,
+        `PoE2 Trade2 search failed (${detail}).${hint ? ` ${hint}` : ""}${accountAuthNote}${sessionNote} Open search directly in browser: ${fallbackUrl}`,
         {
           code: "http_error",
           status: searchRes.status,

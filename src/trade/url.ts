@@ -82,8 +82,13 @@ export interface Trade2SearchParams {
   min_ilvl?: number;
   max_ilvl?: number;
   max_level_req?: number;
+  min_level_req?: number;
+  max_level?: number;
+  min_level?: number;
   max_req_str?: number;
   seller_account?: string;
+  account?: string | { input?: string };
+  seller?: string | { input?: string };
   min_quality?: number;
   min_sockets?: number;
   min_gem_sockets?: number;
@@ -3315,6 +3320,18 @@ function mergeBucketWithFlat(
   return out;
 }
 
+function extractAccountInput(raw: unknown): string | undefined {
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    return trimmed || undefined;
+  }
+  if (isPlainFilterRecord(raw) && typeof raw.input === "string") {
+    const trimmed = raw.input.trim();
+    return trimmed || undefined;
+  }
+  return undefined;
+}
+
 function formatRangeFilterSummary(label: string, value: unknown): string | null {
   if (!isPlainFilterRecord(value)) return null;
   const hasMin = typeof value.min === "number" && Number.isFinite(value.min);
@@ -3862,15 +3879,33 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   if (Object.keys(mergedMiscFilters).length) filters.misc_filters = { filters: mergedMiscFilters };
 
   const reqFilters: Record<string, unknown> = {};
-  if (params.max_level_req != null && Number.isFinite(params.max_level_req)) {
-    reqFilters.lvl = { max: params.max_level_req };
-    summary.push(`req lvl <= ${params.max_level_req}`);
+  const minLevelReq =
+    params.min_level_req != null && Number.isFinite(params.min_level_req)
+      ? params.min_level_req
+      : params.min_level != null && Number.isFinite(params.min_level)
+        ? params.min_level
+        : undefined;
+  const maxLevelReq =
+    params.max_level_req != null && Number.isFinite(params.max_level_req)
+      ? params.max_level_req
+      : params.max_level != null && Number.isFinite(params.max_level)
+        ? params.max_level
+        : undefined;
+  const rawReqFilters = readExtraBucketFilters(params, "req_filters");
+  if (minLevelReq !== undefined || maxLevelReq !== undefined) {
+    const lvlFilter: Record<string, number> = {};
+    if (minLevelReq !== undefined) lvlFilter.min = minLevelReq;
+    if (maxLevelReq !== undefined) lvlFilter.max = maxLevelReq;
+    reqFilters.lvl = lvlFilter;
+    const rawLvl = rawReqFilters && isPlainFilterRecord(rawReqFilters.lvl) ? rawReqFilters.lvl : undefined;
+    const mergedLvl = rawLvl ? { ...rawLvl, ...lvlFilter } : lvlFilter;
+    const line = formatRangeFilterSummary(REQ_FILTER_LABELS.lvl ?? "req lvl", mergedLvl);
+    if (line) summary.push(line);
   }
   if (params.max_req_str != null && Number.isFinite(params.max_req_str)) {
     reqFilters.str = { max: params.max_req_str };
     summary.push(`req str <= ${params.max_req_str}`);
   }
-  const rawReqFilters = readExtraBucketFilters(params, "req_filters");
   if (rawReqFilters) {
     for (const [key, val] of Object.entries(rawReqFilters)) {
       if (key in reqFilters) continue;
@@ -3928,9 +3963,23 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
   if (params.sale_type !== undefined) {
     tradeFilters.sale_type = { option: params.sale_type };
   }
-  if (params.seller_account?.trim()) {
-    tradeFilters.account = { input: params.seller_account.trim() };
-    summary.push(`seller ${params.seller_account.trim()}`);
+  const nestedFilters = isPlainFilterRecord(params.filters) ? params.filters : undefined;
+  const flatAccountInput =
+    extractAccountInput(params.seller_account) ??
+    extractAccountInput(params.account) ??
+    extractAccountInput(params.seller) ??
+    extractAccountInput(nestedFilters?.seller_account) ??
+    extractAccountInput(nestedFilters?.account) ??
+    extractAccountInput(nestedFilters?.seller);
+  const rawTradeAccountInput = rawTradeFilters ? extractAccountInput(rawTradeFilters.account) : undefined;
+  const cleanedRawTradeFilters =
+    rawTradeFilters && "account" in rawTradeFilters
+      ? Object.fromEntries(Object.entries(rawTradeFilters).filter(([k]) => k !== "account"))
+      : rawTradeFilters;
+  const resolvedAccountInput = flatAccountInput ?? rawTradeAccountInput;
+  if (resolvedAccountInput) {
+    tradeFilters.account = { input: resolvedAccountInput };
+    summary.push(`seller ${resolvedAccountInput}`);
   }
   const price = parseMaxPrice(params.max_price);
   if (price) {
@@ -3944,7 +3993,7 @@ export function buildTrade2SearchUrl(params: Trade2SearchParams, defaultLeague?:
       `Could not parse max_price (${typeof params.max_price === "string" ? JSON.stringify(params.max_price) : JSON.stringify(params.max_price)}); include a currency unit such as "5 div" or "50 ex".`,
     );
   }
-  const mergedTradeFilters = mergeBucketWithFlat(rawTradeFilters, tradeFilters);
+  const mergedTradeFilters = mergeBucketWithFlat(cleanedRawTradeFilters, tradeFilters);
   if (Object.keys(mergedTradeFilters).length) {
     filters.trade_filters = { filters: mergedTradeFilters };
   }
