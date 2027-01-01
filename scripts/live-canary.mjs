@@ -82,11 +82,58 @@ export function classifyEdgeBlock(status, headers, bodyText = "") {
   return { blocked: false, reason: null, server, cfRay, cfMitigated, contentType };
 }
 
-function formatEdgeDiagnostic(edge) {
+/**
+ * Returns true for HTTP 403 responses served through Cloudflare (`server: cloudflare`
+ * or `cf-ray`) on public, unauthenticated Trade2 metadata endpoints
+ * (`/api/trade2/data/leagues`, `/api/trade2/data/stats`).
+ *
+ * Unlike authenticated APIs, these public read-only endpoints never require OAuth,
+ * so a Cloudflare-fronted JSON 403 (e.g. `{"error":{"code":3,"message":"Forbidden"}}`)
+ * on a CI datacenter IP is an edge/WAF/IP refusal rather than a breaking schema change.
+ * Non-Cloudflare 403s, 404/410/5xx, and HTTP 200 schema regressions still fail.
+ */
+export function isCloudflareFronted403(status, edge) {
+  if (status !== 403) return false;
+  const hasCfServer = Boolean(edge?.server && edge.server.toLowerCase().includes("cloudflare"));
+  return hasCfServer || Boolean(edge?.cfRay);
+}
+
+function sanitizeDetail(raw, maxLen = 120) {
+  const cleaned = String(raw ?? "")
+    .replace(/[\r\n\t\x00-\x1f\x7f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return null;
+  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 3)}...` : cleaned;
+}
+
+function extractSafeErrorDetail(json) {
+  if (!json || typeof json !== "object" || Array.isArray(json)) return null;
+  const err = json.error;
+  if (typeof err === "string") {
+    return sanitizeDetail(err);
+  }
+  if (err && typeof err === "object" && !Array.isArray(err)) {
+    const parts = [];
+    if (typeof err.code === "number" || typeof err.code === "string") {
+      const code = sanitizeDetail(String(err.code), 32);
+      if (code) parts.push(`code=${code}`);
+    }
+    if (typeof err.message === "string") {
+      const message = sanitizeDetail(err.message, 120);
+      if (message) parts.push(message);
+    }
+    if (parts.length > 0) return parts.join(": ");
+  }
+  return null;
+}
+
+function formatEdgeDiagnostic(edge, errorDetail = null) {
   const parts = [];
   if (edge.reason) parts.push(`reason=${edge.reason}`);
   if (edge.server) parts.push(`server=${edge.server}`);
   if (edge.cfRay) parts.push(`cf-ray=${edge.cfRay}`);
+  if (errorDetail) parts.push(`error=${errorDetail}`);
   return parts.length > 0 ? parts.join(", ") : "upstream edge protection";
 }
 
@@ -132,7 +179,8 @@ export async function runLiveCanary({
       json = null;
     }
     const edge = res.ok ? { blocked: false, reason: null, server: null, cfRay: null, cfMitigated: null, contentType: null } : classify(res.status, res.headers, text);
-    return { ok: res.ok, status: res.status, json, bytes: text.length, headers: res.headers, edge };
+    const errorDetail = res.ok ? null : extractSafeErrorDetail(json);
+    return { ok: res.ok, status: res.status, json, bytes: text.length, headers: res.headers, edge, errorDetail };
   }
 
   const checks = [];
@@ -253,8 +301,12 @@ export async function runLiveCanary({
   // 3. Trade2 /api/trade2/data/leagues
   try {
     const tLeaguesRes = await fetchJson("https://www.pathofexile.com/api/trade2/data/leagues");
-    if (tLeaguesRes.edge.blocked) {
-      const diag = formatEdgeDiagnostic(tLeaguesRes.edge);
+    const isEdgeRefusal = tLeaguesRes.edge.blocked || isCloudflareFronted403(tLeaguesRes.status, tLeaguesRes.edge);
+    if (isEdgeRefusal) {
+      const effectiveEdge = tLeaguesRes.edge.reason
+        ? tLeaguesRes.edge
+        : { ...tLeaguesRes.edge, reason: "cloudflare_json_403" };
+      const diag = formatEdgeDiagnostic(effectiveEdge, tLeaguesRes.errorDetail);
       const fallbackNote = poe2ScoutLeaguesOk ? "; poe2scout_leagues cross-check OK" : "";
       warnings.push(
         `Trade2 /api/trade2/data/leagues returned HTTP ${tLeaguesRes.status} (${diag}; not bypassed${fallbackNote})`,
@@ -263,9 +315,10 @@ export async function runLiveCanary({
         service: "trade2_leagues",
         ok: true,
         degraded: true,
-        edgeBlocked: true,
+        edgeBlocked: tLeaguesRes.edge.blocked,
         status: tLeaguesRes.status,
-        ...edgeMetadata(tLeaguesRes.edge),
+        ...edgeMetadata(effectiveEdge),
+        ...(tLeaguesRes.errorDetail ? { errorDetail: tLeaguesRes.errorDetail } : {}),
       });
     } else {
       const rows = Array.isArray(tLeaguesRes.json?.result) ? tLeaguesRes.json.result : [];
@@ -280,9 +333,11 @@ export async function runLiveCanary({
         hasDefaultLeague: hasDefault,
         sampleLeagues: ids.slice(0, 6),
         ...(!ok ? edgeMetadata(tLeaguesRes.edge) : {}),
+        ...(!ok && tLeaguesRes.errorDetail ? { errorDetail: tLeaguesRes.errorDetail } : {}),
       });
       if (!ok) {
-        failures.push(`Trade2 /api/trade2/data/leagues failed: HTTP ${tLeaguesRes.status}, count=${rows.length}`);
+        const errSuffix = tLeaguesRes.errorDetail ? ` (${tLeaguesRes.errorDetail})` : "";
+        failures.push(`Trade2 /api/trade2/data/leagues failed: HTTP ${tLeaguesRes.status}, count=${rows.length}${errSuffix}`);
       } else if (!hasDefault) {
         warnings.push(
           `Trade2 leagues did not include default league "${defaultLeague}" (got: ${ids.slice(0, 5).join(", ")})`,
@@ -299,8 +354,12 @@ export async function runLiveCanary({
   // 4. Trade2 /api/trade2/data/stats
   try {
     const tStatsRes = await fetchJson("https://www.pathofexile.com/api/trade2/data/stats");
-    if (tStatsRes.edge.blocked) {
-      const diag = formatEdgeDiagnostic(tStatsRes.edge);
+    const isEdgeRefusal = tStatsRes.edge.blocked || isCloudflareFronted403(tStatsRes.status, tStatsRes.edge);
+    if (isEdgeRefusal) {
+      const effectiveEdge = tStatsRes.edge.reason
+        ? tStatsRes.edge
+        : { ...tStatsRes.edge, reason: "cloudflare_json_403" };
+      const diag = formatEdgeDiagnostic(effectiveEdge, tStatsRes.errorDetail);
       warnings.push(
         `Trade2 /api/trade2/data/stats returned HTTP ${tStatsRes.status} (${diag}; not bypassed)`,
       );
@@ -308,10 +367,11 @@ export async function runLiveCanary({
         service: "trade2_stats",
         ok: true,
         degraded: true,
-        edgeBlocked: true,
+        edgeBlocked: tStatsRes.edge.blocked,
         status: tStatsRes.status,
         minExpected: minTrade2Stats,
-        ...edgeMetadata(tStatsRes.edge),
+        ...edgeMetadata(effectiveEdge),
+        ...(tStatsRes.errorDetail ? { errorDetail: tStatsRes.errorDetail } : {}),
       });
     } else {
       const groups = Array.isArray(tStatsRes.json?.result) ? tStatsRes.json.result : [];
@@ -328,10 +388,12 @@ export async function runLiveCanary({
         statCount,
         minExpected: minTrade2Stats,
         ...(!ok ? edgeMetadata(tStatsRes.edge) : {}),
+        ...(!ok && tStatsRes.errorDetail ? { errorDetail: tStatsRes.errorDetail } : {}),
       });
       if (!ok) {
+        const errSuffix = tStatsRes.errorDetail ? ` (${tStatsRes.errorDetail})` : "";
         failures.push(
-          `Trade2 /api/trade2/data/stats failed or shrank unexpectedly: HTTP ${tStatsRes.status}, statCount=${statCount} (< ${minTrade2Stats})`,
+          `Trade2 /api/trade2/data/stats failed or shrank unexpectedly: HTTP ${tStatsRes.status}, statCount=${statCount} (< ${minTrade2Stats})${errSuffix}`,
         );
       }
     }
@@ -414,9 +476,14 @@ export function formatCanaryMarkdown(report) {
         const meta = [];
         if (c.edgeBlockReason) meta.push(c.edgeBlockReason);
         if (c.cfRay) meta.push(`cf-ray=${c.cfRay}`);
+        if (c.errorDetail) meta.push(c.errorDetail);
         detail = `degraded/edge-blocked (${meta.join(", ") || "WAF"})`;
       } else if (c.degraded) {
-        detail = "degraded/edge-protected";
+        const meta = [];
+        if (c.edgeBlockReason) meta.push(c.edgeBlockReason);
+        if (c.cfRay) meta.push(`cf-ray=${c.cfRay}`);
+        if (c.errorDetail) meta.push(c.errorDetail);
+        detail = meta.length ? `degraded/edge-protected (${meta.join(", ")})` : "degraded/edge-protected";
       }
       return `| \`${c.service}\` | ${c.ok ? "yes" : "no"} | ${c.status ?? "err"} | ${detail} |`;
     }),
