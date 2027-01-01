@@ -152,4 +152,23 @@ describe("PoE2 1.0.1 mechanics & anti-hallucination entries", () => {
     // Ensure Omen of Light still routes to desecrate-fracture-omen-of-light.
     expect(explainMechanic("omen of light").matched?.id).toBe("desecrate-fracture-omen-of-light");
   });
+
+  it("indexes Abyssal lineage and Necromancy Desecration omens (Liege, Sovereign, Blackblooded, Sinistral/Dextral Necromancy)", () => {
+    const entry = POE2_MECHANICS_1_0.find((m) => m.id === "desecration-abyssal-necromancy-omens-1-0");
+    expect(entry, "missing desecration-abyssal-necromancy-omens-1-0 entry").toBeDefined();
+    expect(entry!.summary).toMatch(/Omen of the Liege/i);
+    expect(entry!.summary).toMatch(/Omen of the Sovereign/i);
+    expect(entry!.summary).toMatch(/Omen of the Blackblooded/i);
+    expect(entry!.summary).toMatch(/Omen of Sinistral Necromancy/i);
+    expect(entry!.summary).toMatch(/Omen of Dextral Necromancy/i);
+
+    for (const q of [
+      "omen of the liege",
+      "omen of sinistral necromancy",
+      "omen of the sovereign liege blackblooded desecration jewellery",
+    ]) {
+      const ex = explainMechanic(q);
+      expect(ex.matched?.id, `explainMechanic("${q}")`).toBe("desecration-abyssal-necromancy-omens-1-0");
+    }
+  });
 });
