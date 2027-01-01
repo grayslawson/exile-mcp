@@ -456,7 +456,12 @@ export function planTriageIssues(events, nowMs, opts = {}) {
           : summary.actionToken === "other_unrecognized" || reasonCode === "unrecognized_action"
             ? "unrecognized"
             : "blocked";
-      if (status === "unrecognized" || status === "blocked") {
+      // poe2_craft_validate blocking a user-supplied illegal step (e.g. Fracturing Orb on
+      // <4 non-Desecrated mods or a 2nd Essence past the crafted-mod cap) is expected rule
+      // enforcement, not a bug. Still file `unrecognized_craft` for parser gaps and
+      // `blocked_craft` for planner/advisor tools (poe2_craft_plan/next/coach).
+      const isExpectedValidateBlock = tool === "poe2_craft_validate" && status === "blocked";
+      if ((status === "unrecognized" || status === "blocked") && !isExpectedValidateBlock) {
         const token = scrubTriagePublicText(summary.actionToken, 80) || "other";
         const reason = scrubTriagePublicText(reasonCode, 80) || "unknown";
         const key = `craft::${tool}::${status}::${token}::${reason}`;

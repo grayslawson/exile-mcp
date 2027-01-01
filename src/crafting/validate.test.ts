@@ -908,4 +908,54 @@ Bloodvial of Komaki (forgemarked suffix)`;
     expect(text).not.toMatch(/Cannot read properties of undefined/);
     expect(text).toMatch(/action/i);
   });
+
+  it("enforces crafted-mod cap for Omen of Sinistral Crystallisation + Perfect Essence / Alloy and Fracture rules (#400, #401)", () => {
+    const rareNoCraft = bow({
+      mods: [
+        { text: "+50 to maximum Life", side: "prefix" },
+        { text: "Adds 10 to 20 Physical Damage", side: "prefix" },
+        { text: "+20% to Fire Resistance", side: "suffix" },
+      ],
+    });
+    const okCryst = validateCraftStep(rareNoCraft, {
+      action: "Omen of Sinistral Crystallisation + Perfect Essence of Haste",
+    });
+    expect(okCryst.result.status).toBe("ok");
+
+    // 2nd Essence on an item with 1/1 crafted mod is legitimately blocked (needs Astrid's Creativity for 2/2)
+    const blockedCap = validateCraftStep(okCryst.next, {
+      action: "Omen of Sinistral Crystallisation + Perfect Essence of Battle",
+    });
+    expect(blockedCap.result.status).toBe("blocked");
+    expect(blockedCap.result.reasons.join(" ")).toMatch(/1\/1 crafted modifier/i);
+
+    const withAstrid = validateCraftStep(okCryst.next, { action: "Socket Astrid's Creativity" });
+    expect(withAstrid.result.status).toBe("ok");
+    const okWithAstrid = validateCraftStep(withAstrid.next, {
+      action: "Omen of Sinistral Crystallisation + Perfect Essence of Battle",
+    });
+    expect(okWithAstrid.result.status).toBe("ok");
+    const blockedAtTwo = validateCraftStep(okWithAstrid.next, {
+      action: "Omen of Sinistral Crystallisation + Transcendent Alloy",
+    });
+    expect(blockedAtTwo.result.status).toBe("blocked");
+    expect(blockedAtTwo.result.reasons.join(" ")).toMatch(/2\/2 crafted modifier/i);
+
+    // Fracturing Orb blocks already-fractured items and <4 non-Desecrated mods
+    expect(validateCraftStep(bow(), { action: "Fracturing Orb" }).result.status).toBe("blocked");
+    expect(validateCraftStep(rareNoCraft, { action: "Fracturing Orb" }).result.status).toBe("blocked");
+    expect(
+      validateCraftStep(
+        bow({
+          mods: [
+            { text: "+50 to maximum Life", side: "prefix" },
+            { text: "Adds 10 to 20 Physical Damage", side: "prefix" },
+            { text: "15% increased Attack Speed", side: "suffix" },
+            { text: "+20% to Fire Resistance", side: "suffix" },
+          ],
+        }),
+        { action: "Fracturing Orb" },
+      ).result.status,
+    ).toBe("ok");
+  });
 });
