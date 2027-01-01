@@ -536,6 +536,23 @@ Implicits: 0
     expect(checkPoe2Copy(JSON.stringify(mf)).ok).toBe(true);
   });
 
+  it("rejects unknown goal presets immediately before running Trade2 searches or PoB engine", async () => {
+    const xml = `<PathOfBuilding2>
+      <Build className="Ranger" ascendClassName="Deadeye" level="90" mainSocketGroup="1"/>
+      <Tree activeSpec="1"><Spec treeVersion="1_0" nodes="32349"/></Tree>
+      <Items><ItemSet id="1"/></Items>
+      <Skills><Skill mainActiveSkill="1"><Gem nameSpec="Lightning Arrow" level="20" enabled="true"/></Skill></Skills>
+    </PathOfBuilding2>`;
+    await expect(
+      simulateUpgradeEfficiency({
+        code_or_xml: xml,
+        slots: ["Boots"],
+        execute: false,
+        goal: "defence" as never,
+      }),
+    ).rejects.toThrow(/Unknown upgrade goal "defence".*balanced, bossing, mapping, mf_rarity/);
+  });
+
   it("searches weapon.twosword and sorts by dps for both slots of a Giant's Blood dual-2H-sword build", async () => {
     vi.stubEnv("EXILE_MCP_POESESSID", "");
     clearTrade2SearchCache();

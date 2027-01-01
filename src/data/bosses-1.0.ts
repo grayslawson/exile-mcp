@@ -24,11 +24,11 @@ export const POE2_BOSSES_1_0: readonly MechanicEntry[] = [
       "Plan around Tier 15-ready mapping before farming Hall bosses.",
       "Fight: the Arbiter returns to the centre and restores his health at the phase transition (no exact heal percentage is published by the sources used). Phase two spawns Divinity Clones that cannot be hurt without the Divinity buff; standing at an available pedestal briefly grants Divine Power, during which you take no damage and can hit clones.",
       "Named drops: The Ordained (Grand Spear), Decree of Acuity (Ancient Visor), Decree of Flight (Ancient Leggings), Decree of Loyalty (Ancient Mail), Opportunity (Ultimate Life Flask) and the Lineage Supports Prototype Seventeen, Arbiter's Reach and Seraph's Heart. Drop rates are not published.",
-      "Patch 1.0.0 / 1.0.1: Defeating the Arbiter of Divinity with a non-quest / repeat Origin Core does NOT automatically complete the entire Precursor Fortress — automatic fortress completion was removed in 1.0.0.",
+      "Patch 1.0.0 / 1.0.1: Defeating the Arbiter of Divinity with a non-quest / repeat Origin Core does NOT automatically complete the entire Precursor Fortress — automatic fortress completion was removed in 1.0.0; Atlas Passive Skill Points are earned incrementally from Precursor Towers, fortress nodes, and Arbiter kills.",
     ],
     poe1Traps: [
       "Do NOT treat this as a PoE1 Atlas boss; the key is a crafted Origin Core, not a fragment set.",
-      "Do NOT claim that defeating the Arbiter with a non-quest Origin Core automatically completes the whole Precursor Fortress — automatic fortress completion was removed in 1.0.0.",
+      "Do NOT claim that defeating the Arbiter with a non-quest Origin Core automatically completes the whole Precursor Fortress (that shortcut was removed in PoE2 1.0.0).",
       "Do NOT invent phase-heal percentages; PoE2DB gives base life/ES (990% monster life, 10% ES at lv 79), but the phase-2 restore percentage is unpublished.",
     ],
     keywords: ["arbiter of divinity", "origin tower", "precursor reactor", "final boss", "pinnacle boss", "uber pinnacle", "atlas boss"],

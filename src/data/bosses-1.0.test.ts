@@ -30,4 +30,12 @@ describe("POE2_BOSSES_1_0 smoke", () => {
       }
     }
   });
+
+  it("does not claim non-quest Origin Core auto-completes the Precursor Fortress in 1.0.0", () => {
+    const arbiter = POE2_BOSSES_1_0.find((b) => b.id === "arbiter-of-divinity-origin-tower")!;
+    const rulesText = arbiter.rules.join(" ");
+    expect(rulesText).not.toMatch(/reportedly completes the whole Precursor Fortress/i);
+    expect(rulesText).toMatch(/removed/i);
+    expect(rulesText).toMatch(/Precursor Fortress/i);
+  });
 });
