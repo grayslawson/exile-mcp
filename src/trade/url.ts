@@ -1015,6 +1015,7 @@ const TRADE2_STAT_ALIASES: ReadonlyArray<readonly [id: string, aliases: readonly
   ["explicit.stat_2267564181", ["require additional enemies to be surrounded"]],
   ["explicit.stat_3793155082", ["increased number of rare monsters","number of rare monsters"]],
   ["explicit.stat_3836551197", ["increased stack size of simulacrum splinters","simulacrum splinter stack size"]],
+  ["explicit.stat_4142653832", ["area has #% increased monster rarity"]],
   ["pseudo.pseudo_number_of_uses_remaining", ["uses remaining","remaining uses","number of uses remaining","tablet uses remaining"]],
 ];
 

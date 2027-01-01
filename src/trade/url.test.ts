@@ -1924,6 +1924,77 @@ describe("extractStatValueFromTemplate, twin stat IDs, loose-match guards, and s
     ]);
   });
 
+  it("preserves official tablet stats from issue #408 by ID, string form, decoded URL, and text", () => {
+    const ids = [
+      "pseudo.pseudo_number_of_uses_remaining",
+      "explicit.stat_4256531808",
+      "explicit.stat_4142653832",
+    ] as const;
+
+    for (const id of ids) {
+      expect(resolveTrade2StatId(id)?.id).toBe(id);
+    }
+    expect(resolveTrade2StatId("desecrated.stat_4256531808")?.id).toBe("desecrated.stat_4256531808");
+    expect(resolveTrade2StatId("# uses remaining (Tablets)")?.id).toBe(
+      "pseudo.pseudo_number_of_uses_remaining",
+    );
+    expect(resolveTrade2StatId("Abyss Pits in Area are twice as likely to have Rewards")?.id).toBe(
+      "explicit.stat_4256531808",
+    );
+    expect(resolveTrade2StatId("Abyss Pits in Map are twice as likely to have Rewards")?.id).toBe(
+      "explicit.stat_4256531808",
+    );
+    expect(resolveTrade2StatId("Map has #% increased Monster Rarity")?.id).toBe("explicit.stat_4142653832");
+    expect(resolveTrade2StatId("Area has #% increased Monster Rarity")?.id).toBe("explicit.stat_4142653832");
+
+    // Object filters preserve bounds and appear verbatim in both payload and decoded URL ?q=.
+    const objRes = buildTrade2SearchUrl({
+      category: "map.tablet",
+      stats: [
+        { id: "pseudo.pseudo_number_of_uses_remaining", min: 10 },
+        { id: "explicit.stat_4256531808" },
+        { id: "explicit.stat_4142653832", min: 20 },
+      ],
+    });
+    expect(objRes.unresolved_stats).toBeUndefined();
+    expect(objRes.warnings).toBeUndefined();
+    const expectedObjFilters = [
+      { id: "pseudo.pseudo_number_of_uses_remaining", value: { min: 10 } },
+      { id: "explicit.stat_4256531808" },
+      { id: "explicit.stat_4142653832", value: { min: 20 } },
+    ];
+    const objPayload = objRes.query as { query: { stats: Array<{ type: string; filters: unknown[] }> } };
+    expect(objPayload.query.stats).toEqual([{ type: "and", filters: expectedObjFilters }]);
+    const decodedObj = JSON.parse(new URL(objRes.url).searchParams.get("q")!) as typeof objPayload;
+    expect(decodedObj.query.stats).toEqual([{ type: "and", filters: expectedObjFilters }]);
+
+    // String ID filters are preserved verbatim even when any_mod_source is enabled (explicit domain pin).
+    const strRes = buildTrade2SearchUrl({
+      category: "map.tablet",
+      any_mod_source: true,
+      stats: [...ids],
+    });
+    expect(strRes.unresolved_stats).toBeUndefined();
+    expect(strRes.warnings).toBeUndefined();
+    const expectedStrFilters = ids.map((id) => ({ id }));
+    const decodedStr = JSON.parse(new URL(strRes.url).searchParams.get("q")!) as typeof objPayload;
+    expect(decodedStr.query.stats).toEqual([{ type: "and", filters: expectedStrFilters }]);
+
+    // Exact official text filters resolve cleanly to the same IDs.
+    const textRes = buildTrade2SearchUrl({
+      category: "map.tablet",
+      stats: [
+        { text: "# uses remaining (Tablets)", min: 10 },
+        { text: "Abyss Pits in Area are twice as likely to have Rewards" },
+        { text: "Map has #% increased Monster Rarity", min: 20 },
+      ],
+    });
+    expect(textRes.unresolved_stats).toBeUndefined();
+    expect(textRes.warnings).toBeUndefined();
+    const decodedText = JSON.parse(new URL(textRes.url).searchParams.get("q")!) as typeof objPayload;
+    expect(decodedText.query.stats).toEqual([{ type: "and", filters: expectedObjFilters }]);
+  });
+
   it("rejects malformed pipe-suffixed values on non-option dynamic stat IDs (e.g. explicit.stat_3299347043|100)", () => {
     registerTrade2DynamicStats([
       { id: "explicit.stat_3299347043", text: "+# to maximum Life" },

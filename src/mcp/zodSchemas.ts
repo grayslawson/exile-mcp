@@ -754,7 +754,14 @@ export const Poe2TradeUrlArgsSchema = z.looseObject({
   min_ilvl: z.number().int().optional().describe("Min ilvl"),
   max_price: z.string().optional().describe("Max price"),
   stats: z
-    .array(z.looseObject({}).describe("Stat filter"))
+    .array(
+      z
+        .union([
+          z.string().describe("Stat text or ID"),
+          z.looseObject({}).describe("Stat filter"),
+        ])
+        .describe("Stat filter"),
+    )
     .optional()
     .describe("AND stat filters"),
   any_mod_source: z.boolean().optional().describe("OR mod sources"),

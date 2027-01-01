@@ -320,6 +320,11 @@ describe("zodToMcpInputSchema", () => {
       POE2_TRADE_UPGRADE_SEARCH_INPUT_SCHEMA.properties as Record<string, Record<string, unknown>>
     ).current_item;
     expect(currentItemProp).toEqual({ type: ["string", "object"], description: "Equipped item" });
+
+    const tradeUrlStatsProp = (
+      POE2_TRADE_URL_INPUT_SCHEMA.properties as Record<string, { items?: unknown }>
+    ).stats;
+    expect(tradeUrlStatsProp.items).toEqual({ type: ["string", "object"], description: "Stat filter" });
   });
 });
 
