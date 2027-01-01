@@ -1,0 +1,1460 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 1.0.1 Offline Commanders, Gold ROI &amp; Faction Supplies Guide | exile-mcp</title>
+  <meta name="description" content="Path of Exile 2 (1.0.1) Conquerors of Wraeclast Offline Commanders, Gold ROI, and Faction Supplies guide: dispatch vs run manually vs sell rules, 6 fail-on-death maps, Ezomyte/Maraketh/Karui Supply costs, 2-row grid Castle Trap math, and the 3,031 Map Power recruitment cap.">
+  <meta name="theme-color" content="#08080e">
+  <link rel="canonical" href="https://exilemcp.com/farming/offline-commanders-gold-roi/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/farming/offline-commanders-gold-roi/">
+  <meta property="og:title" content="PoE 2 1.0.1 Offline Commanders, Gold ROI &amp; Faction Supplies Guide | exile-mcp">
+  <meta property="og:description" content="Exact PoE 2 1.0.1 Conquerors decision rules for Offline Commander dispatches, Atlas Outpost tiers, the 6 fail-on-death maps, Faction Supply totals, the 50k to 80k+ Castle Trap, and the 3,031 Map Power cap.">
+  <meta property="og:image" content="https://exilemcp.com/og/commanders.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PoE 2 1.0.1 Offline Commanders, Gold ROI &amp; Faction Supplies Guide">
+  <meta name="twitter:description" content="Dispatch vs run manually vs sell math, 6 fail-on-death maps, Ezomyte/Maraketh/Karui Supplies, 2-row grid rules, and 3,031 Map Power cap for PoE 2 1.0.1.">
+  <meta name="twitter:image" content="https://exilemcp.com/og/commanders.png">
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "headline": "PoE 2 1.0.1 Offline Commanders, Gold ROI & Faction Supplies Guide",
+        "description": "Path of Exile 2 (1.0.1) Conquerors of Wraeclast guide covering Offline Commander dispatch vs manual clear vs sell thresholds, Atlas Outpost troop tiers, the 6 fail-on-death maps, Ezomyte/Maraketh/Karui Supply totals and unlock order, 2-row Front/Back grid rules, the 50k to 80k+ Castle Trap, and the 3,031 Map Power recruitment cap.",
+        "url": "https://exilemcp.com/farming/offline-commanders-gold-roi/",
+        "image": "https://exilemcp.com/og/commanders.png",
+        "datePublished": "2027-01-01",
+        "dateModified": "2027-01-01",
+        "author": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com"
+        },
+        "mainEntityOfPage": {
+          "@type": "WebPage",
+          "@id": "https://exilemcp.com/farming/offline-commanders-gold-roi/"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "When should I dispatch an Offline Commander instead of running a Waystone manually or selling it?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Dispatch safe 4 to 5 mod Waystones without lethal hazards (-% max res, less recovery, elemental penetration) when expected offline return in ex exceeds the Waystone and Tablet input cost. Run manually whenever lethal hazards are present or estimated Commander success drops below 65% on a 15 ex or higher loadout. Sell the Waystone and Tablets if expected net offline return is 0 ex or lower."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which 6 maps in PoE 2 1.0.1 are fail-on-death and should never be blind-dispatched?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The 6 fail-on-death maps that cannot be repeated if failed are The Jade Isles, Sacred Reservoir, Derelict Mansion, Sealed Vault, The Patriarch Halls, and The Matriarch Halls. Never risk them on an unprepped run or a blind Commander dispatch."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which Conquerors faction is cheapest to finish and which is fastest for Commander production?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Based on community-reported totals for all 23 Stronghold buildings, Ezomyte is the cheapest at roughly 233,175 Supplies, Maraketh totals roughly 257,400 Supplies, and Karui totals roughly 258,000 Supplies. Maraketh is the fastest for Commander throughput because Trading Posts grant +70% Commander production speed. Defeating Sevira, Sovereign of Silas (area level 80) unlocks faction switching."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Waystone tier scale Castle Treasury rewards, and what Map Power maxes recruitment?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Adjacent map recruitment cap follows min(1000, floor(mapPower * 0.33)), hitting the hard cap of 1,000 at 3,031 Map Power. Castle Treasury Reforging currency tiers, Warlord drops, and Siege reward scaling by Waystone tier remain unconfirmed in PoE 2 1.0.0 and 1.0.0c. Waystone tier is only confirmed to set the Atlas area level (64 + tier) and ilvl affix unlocks."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --og-bg: #08080e;
+      --og-panel: #10111a;
+      --og-panel-raised: #151724;
+      --og-card: #0c0d15;
+      --og-gold: #d6ad60;
+      --og-gold-bright: #f2c977;
+      --og-ezomyte: #5ad2c5;
+      --og-ezomyte-soft: rgba(90, 210, 197, 0.11);
+      --og-ezomyte-line: rgba(90, 210, 197, 0.38);
+      --og-maraketh: #f0c36d;
+      --og-maraketh-soft: rgba(240, 195, 109, 0.11);
+      --og-maraketh-line: rgba(240, 195, 109, 0.4);
+      --og-karui: #e04f7f;
+      --og-karui-soft: rgba(224, 79, 127, 0.11);
+      --og-karui-line: rgba(224, 79, 127, 0.4);
+      --og-safe: #58d6a3;
+      --og-safe-soft: rgba(88, 214, 163, 0.11);
+      --og-safe-line: rgba(88, 214, 163, 0.38);
+      --og-warn: #f0c96e;
+      --og-warn-soft: rgba(240, 201, 110, 0.11);
+      --og-warn-line: rgba(240, 201, 110, 0.4);
+      --og-danger: #ff7b7b;
+      --og-danger-soft: rgba(220, 53, 69, 0.13);
+      --og-danger-line: rgba(248, 113, 113, 0.44);
+    }
+
+    body {
+      background-color: var(--og-bg);
+      background-image:
+        radial-gradient(ellipse 75% 42% at 15% -4%, rgba(214, 173, 96, 0.11), transparent 62%),
+        radial-gradient(ellipse 70% 42% at 86% 6%, rgba(224, 79, 127, 0.08), transparent 62%),
+        radial-gradient(ellipse 55% 40% at 50% 68%, rgba(90, 210, 197, 0.04), transparent 65%);
+      font-family: var(--font-body);
+    }
+
+    .guide-page { padding-block: 4.8rem 4rem; }
+    .guide-head { max-width: 64rem; margin-bottom: 1.5rem; }
+    .guide-head h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 4.1vw, 3.15rem);
+      line-height: 1.1;
+      margin: 0.45rem 0 0.85rem;
+      color: var(--parchment);
+    }
+    .guide-lead {
+      color: var(--parchment-dim);
+      font-size: 1.02rem;
+      line-height: 1.65;
+      margin: 0 0 1.2rem;
+      max-width: 60rem;
+    }
+
+    /* Pills & Meta Bar */
+    .og-meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1.35rem;
+    }
+    .og-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.38rem;
+      padding: 0.28rem 0.72rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--parchment-dim);
+      white-space: nowrap;
+    }
+    .og-pill-gold { border-color: var(--gold-line-strong); background: rgba(214, 173, 96, 0.11); color: var(--og-gold-bright); }
+    .og-pill-safe { border-color: var(--og-safe-line); background: var(--og-safe-soft); color: var(--og-safe); }
+    .og-pill-warn { border-color: var(--og-warn-line); background: var(--og-warn-soft); color: var(--og-warn); }
+    .og-pill-danger { border-color: var(--og-danger-line); background: var(--og-danger-soft); color: var(--og-danger); }
+
+    /* KPI Strip */
+    .og-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1.35rem;
+    }
+    @media (max-width: 960px) { .og-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 540px) { .og-kpi-grid { grid-template-columns: 1fr; } }
+    .og-kpi {
+      background: var(--og-panel);
+      border: 1px solid var(--hairline-strong);
+      border-top: 2px solid var(--og-gold);
+      border-radius: var(--radius-md);
+      padding: 0.88rem 1rem;
+    }
+    .og-kpi.is-safe { border-top-color: var(--og-safe); }
+    .og-kpi.is-danger { border-top-color: var(--og-danger); }
+    .og-kpi.is-ezomyte { border-top-color: var(--og-ezomyte); }
+    .og-kpi-lbl {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--stone);
+    }
+    .og-kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.32rem;
+      font-weight: 700;
+      color: var(--og-gold-bright);
+      margin-top: 0.2rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .og-kpi.is-safe .og-kpi-val { color: var(--og-safe); }
+    .og-kpi.is-danger .og-kpi-val { color: var(--og-danger); }
+    .og-kpi.is-ezomyte .og-kpi-val { color: var(--og-ezomyte); }
+    .og-kpi-note { font-size: 0.78rem; color: var(--stone); margin-top: 0.24rem; line-height: 1.4; }
+
+    /* Jump Nav */
+    .og-jump {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      padding: 0.75rem 0.9rem;
+      border-radius: var(--radius-md);
+      background: var(--og-panel);
+      border: 1px solid var(--gold-line);
+      margin-bottom: 2.1rem;
+    }
+    .og-jump a {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.34rem 0.72rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 600;
+      color: var(--parchment-dim);
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--hairline);
+      text-decoration: none;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .og-jump a:hover {
+      border-color: var(--gold-line-strong);
+      color: var(--og-gold-bright);
+      background: rgba(214, 173, 96, 0.1);
+    }
+
+    /* Sections */
+    .og-sec {
+      padding-block: 2.1rem;
+      border-top: 1px solid var(--hairline);
+    }
+    .og-sec:first-of-type { border-top: 0; padding-top: 0.4rem; }
+    .og-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--og-gold);
+      margin: 0 0 0.3rem;
+    }
+    .og-sec h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.38rem, 2.4vw, 1.85rem);
+      color: var(--parchment);
+      margin: 0 0 0.65rem;
+      line-height: 1.2;
+    }
+    .og-sec h3 {
+      font-family: var(--font-display);
+      font-size: 1.04rem;
+      color: var(--og-gold-bright);
+      margin: 0 0 0.45rem;
+    }
+    .og-sec-intro {
+      color: var(--parchment-dim);
+      font-size: 0.95rem;
+      max-width: 64rem;
+      margin: 0 0 1.25rem;
+      line-height: 1.65;
+    }
+
+    /* Panels & Grids */
+    .og-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .og-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    @media (max-width: 920px) { .og-grid-2, .og-grid-3 { grid-template-columns: 1fr; } }
+
+    .og-panel {
+      background: var(--og-panel);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius-md);
+      padding: 1.15rem 1.2rem;
+    }
+    .og-panel-gold { border-color: var(--gold-line); }
+    .og-panel-safe {
+      border-color: var(--og-safe-line);
+      background: linear-gradient(180deg, rgba(88, 214, 163, 0.06) 0%, var(--og-panel) 55%);
+    }
+    .og-panel-warn {
+      border-color: var(--og-warn-line);
+      background: linear-gradient(180deg, rgba(240, 201, 110, 0.06) 0%, var(--og-panel) 55%);
+    }
+    .og-panel-danger {
+      border-color: var(--og-danger-line);
+      background: linear-gradient(180deg, rgba(220, 53, 69, 0.08) 0%, var(--og-panel) 55%);
+    }
+    .og-panel p { margin: 0.45rem 0 0; font-size: 0.9rem; color: var(--parchment-dim); line-height: 1.58; }
+    .og-panel ul { margin: 0.6rem 0 0; padding-left: 1.15rem; font-size: 0.88rem; color: var(--parchment-dim); line-height: 1.55; }
+    .og-panel li { margin-bottom: 0.38rem; }
+    .og-panel li strong { color: var(--parchment); }
+
+    .og-verdict-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 0.16rem 0.52rem;
+      border-radius: 5px;
+      margin-bottom: 0.55rem;
+    }
+    .tag-dispatch { background: var(--og-safe-soft); color: var(--og-safe); border: 1px solid var(--og-safe-line); }
+    .tag-manual { background: var(--og-danger-soft); color: var(--og-danger); border: 1px solid var(--og-danger-line); }
+    .tag-sell { background: var(--og-warn-soft); color: var(--og-warn); border: 1px solid var(--og-warn-line); }
+
+    /* Tables */
+    .og-table-wrap {
+      overflow-x: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--hairline-strong);
+      background: var(--og-panel);
+      margin-top: 1rem;
+    }
+    .og-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    .og-table th, .og-table td {
+      padding: 0.72rem 0.88rem;
+      border-bottom: 1px solid var(--hairline);
+      text-align: left;
+      vertical-align: top;
+    }
+    .og-table tr:last-child td { border-bottom: 0; }
+    .og-table th {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--stone);
+      background: rgba(255, 255, 255, 0.025);
+      white-space: nowrap;
+    }
+    .og-table td.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    /* Callouts */
+    .og-callout {
+      margin-top: 1rem;
+      padding: 0.92rem 1.1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--gold-line);
+      border-left: 3px solid var(--og-gold);
+      background: rgba(214, 173, 96, 0.06);
+      font-size: 0.88rem;
+      line-height: 1.6;
+      color: var(--parchment-dim);
+    }
+    .og-callout.is-danger {
+      border-color: var(--og-danger-line);
+      border-left-color: var(--og-danger);
+      background: rgba(220, 53, 69, 0.08);
+    }
+    .og-callout.is-safe {
+      border-color: var(--og-safe-line);
+      border-left-color: var(--og-safe);
+      background: rgba(88, 214, 163, 0.06);
+    }
+    .og-callout strong { color: var(--parchment); }
+
+    /* Interactive Mini ROI Calculator */
+    .og-calc-grid {
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 1.1rem;
+      margin-top: 1.2rem;
+      align-items: start;
+    }
+    @media (max-width: 900px) { .og-calc-grid { grid-template-columns: 1fr; } }
+    .og-form-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.72rem; }
+    @media (max-width: 540px) { .og-form-2 { grid-template-columns: 1fr; } }
+    .og-field label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--parchment-dim);
+      margin-bottom: 0.28rem;
+    }
+    .og-field-val { color: var(--og-gold-bright); font-weight: 700; }
+    .og-slider { width: 100%; accent-color: #d6ad60; cursor: pointer; }
+    .og-input, .og-select {
+      width: 100%;
+      padding: 0.44rem 0.62rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #06070c;
+      color: var(--og-gold-bright);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .og-input:focus, .og-select:focus { outline: none; border-color: var(--og-gold); }
+    .og-seg {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.35rem;
+    }
+    .og-seg-btn {
+      padding: 0.42rem 0.45rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #080910;
+      color: var(--stone);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .og-seg-btn.is-active {
+      border-color: var(--og-gold-bright);
+      background: rgba(214, 173, 96, 0.14);
+      color: var(--og-gold-bright);
+    }
+    .og-check {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      padding: 0.58rem 0.72rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: #080910;
+      font-size: 0.8rem;
+      color: var(--parchment-dim);
+      cursor: pointer;
+      margin-top: 0.75rem;
+    }
+    .og-check input { margin-top: 0.18rem; accent-color: #e04f7f; cursor: pointer; }
+    .og-check.is-checked { border-color: var(--og-danger-line); background: var(--og-danger-soft); color: #ffd4d4; }
+
+    .og-verdict-box {
+      padding: 0.9rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--og-safe-line);
+      background: var(--og-safe-soft);
+      margin-bottom: 0.85rem;
+    }
+    .og-verdict-box.is-manual { border-color: var(--og-danger-line); background: var(--og-danger-soft); }
+    .og-verdict-box.is-sell { border-color: var(--og-warn-line); background: var(--og-warn-soft); }
+    .og-verdict-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.35rem;
+    }
+    .og-verdict-title {
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--parchment);
+    }
+    .og-calc-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.55rem;
+      margin-bottom: 0.85rem;
+    }
+    .og-calc-m {
+      padding: 0.62rem 0.74rem;
+      border-radius: var(--radius-sm);
+      background: #080910;
+      border: 1px solid var(--hairline-strong);
+    }
+    .og-calc-m .lbl { font-family: var(--font-mono); font-size: 0.63rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--stone); }
+    .og-calc-m .val { font-family: var(--font-mono); font-size: 1.05rem; font-weight: 700; color: var(--parchment); margin-top: 0.14rem; font-variant-numeric: tabular-nums; }
+    .og-calc-m .sub { font-family: var(--font-mono); font-size: 0.68rem; color: var(--stone); margin-top: 0.1rem; }
+
+    /* 6 Fail-on-Death Maps Grid */
+    .og-fod-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.7rem;
+      margin-top: 1rem;
+    }
+    @media (max-width: 820px) { .og-fod-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 520px) { .og-fod-grid { grid-template-columns: 1fr; } }
+    .og-fod-card {
+      padding: 0.82rem 0.95rem;
+      border-radius: var(--radius-sm);
+      background: #0c0a10;
+      border: 1px solid var(--og-danger-line);
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+    .og-fod-card strong { font-family: var(--font-display); font-size: 0.98rem; color: #ffd4d4; }
+    .og-fod-card span { font-family: var(--font-mono); font-size: 0.7rem; color: var(--og-danger); }
+
+    /* 6-Step Unlock Order */
+    .og-steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+    @media (max-width: 920px) { .og-steps { grid-template-columns: 1fr; } }
+    .og-step {
+      background: var(--og-panel);
+      border: 1px solid var(--hairline-strong);
+      border-top: 2px solid var(--og-gold);
+      border-radius: var(--radius-sm);
+      padding: 0.92rem 1rem;
+    }
+    .og-step-num {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--og-gold-bright);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .og-step h4 { margin: 0.28rem 0 0.35rem; font-size: 0.92rem; color: var(--parchment); line-height: 1.35; }
+    .og-step p { margin: 0; font-size: 0.82rem; color: var(--stone); line-height: 1.5; }
+
+    /* 2-Row Army Grid Visual */
+    .og-army-diagram {
+      display: grid;
+      gap: 0.65rem;
+      margin-top: 0.85rem;
+    }
+    .og-army-row {
+      background: #080910;
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius-sm);
+      padding: 0.75rem 0.88rem;
+    }
+    .og-army-row-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--og-gold-bright);
+    }
+    .og-slots {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.45rem;
+    }
+    @media (max-width: 600px) { .og-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .og-slot {
+      padding: 0.5rem 0.55rem;
+      border-radius: 6px;
+      border: 1px solid var(--og-ezomyte-line);
+      background: var(--og-ezomyte-soft);
+      font-size: 0.75rem;
+      color: var(--parchment);
+      text-align: center;
+    }
+    .og-slot.is-back {
+      border-color: var(--og-maraketh-line);
+      background: var(--og-maraketh-soft);
+    }
+    .og-slot.is-open {
+      border-style: dashed;
+      border-color: var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.02);
+      color: var(--stone);
+    }
+    .og-slot small { display: block; font-family: var(--font-mono); font-size: 0.64rem; color: var(--parchment-dim); margin-top: 0.14rem; }
+
+    /* FAQ & Related Links */
+    .og-faq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem; }
+    @media (max-width: 820px) { .og-faq-grid { grid-template-columns: 1fr; } }
+    .og-faq-card {
+      background: var(--og-panel);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--radius-md);
+      padding: 1rem 1.1rem;
+    }
+    .og-faq-card h3 { font-family: var(--font-body); font-size: 0.94rem; font-weight: 700; color: var(--parchment); margin: 0 0 0.42rem; }
+    .og-faq-card p { font-size: 0.85rem; color: var(--parchment-dim); margin: 0; line-height: 1.56; }
+
+    .og-cta-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-top: 1.5rem;
+    }
+    @media (max-width: 960px) { .og-cta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 540px) { .og-cta-grid { grid-template-columns: 1fr; } }
+    .og-cta-card {
+      display: block;
+      padding: 0.92rem 1rem;
+      border-radius: var(--radius-md);
+      background: var(--og-panel);
+      border: 1px solid var(--gold-line);
+      text-decoration: none;
+      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .og-cta-card:hover { transform: translateY(-2px); border-color: var(--og-gold-bright); background: #161826; }
+    .og-cta-card strong { display: block; font-family: var(--font-mono); font-size: 0.8rem; color: var(--og-gold-bright); margin-bottom: 0.24rem; }
+    .og-cta-card span { display: block; font-size: 0.79rem; color: var(--parchment-dim); line-height: 1.44; }
+
+    .og-inline-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.48rem 0.92rem;
+      border-radius: 999px;
+      border: 1px solid var(--og-gold);
+      background: linear-gradient(135deg, rgba(214, 173, 96, 0.22), rgba(242, 201, 119, 0.08));
+      color: var(--og-gold-bright);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 600;
+      text-decoration: none;
+      margin-top: 0.65rem;
+    }
+    .og-inline-link:hover { background: linear-gradient(135deg, rgba(214, 173, 96, 0.32), rgba(242, 201, 119, 0.16)); color: #ffe5a8; }
+
+    @media (max-width: 520px) {
+      .guide-page { padding-top: 4rem; }
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#main">Skip to Offline Commanders Guide</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/" class="active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/commanders/" role="menuitem">
+              <strong>Army &amp; Commander ROI</strong>
+              <span>2-row formation grid &amp; Waystone ROI planner</span>
+            </a>
+            <a href="/forgemark/" role="menuitem">
+              <strong>Forgemark &amp; Bloodvial Matrix</strong>
+              <span>13 Forgemarks, 4 Bloodvials, Alloys &amp; Runes</span>
+            </a>
+            <a href="/prices/" role="menuitem">
+              <strong>Live Currency Prices</strong>
+              <span>15-min poe2scout rates &amp; 3-way converter</span>
+            </a>
+            <a href="/regex/" role="menuitem">
+              <strong>PoE 2 Regex Studio</strong>
+              <span>poe2.re parity+ Waystone/Vendor/Tablet/Relic</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Paste Ctrl+C items for dilution &amp; EV checks</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit Knapsack &amp; Runes</strong>
+              <span>0/1 Spirit solver &amp; resist/attribute gap fixer</span>
+            </a>
+            <a href="/anoint/" role="menuitem">
+              <strong>Anoint Recipe Finder</strong>
+              <span>959 Liquid Emotion recipes &amp; live cost ranker</span>
+            </a>
+            <a href="/spectres/" role="menuitem">
+              <strong>Bind Spectre Database</strong>
+              <span>642 Spectres &amp; Spirit pool count calculator</span>
+            </a>
+            <a href="/armour/" role="menuitem">
+              <strong>Armour DR Calculator</strong>
+              <span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>1.0 Loot Filter Healer</strong>
+              <span>Fix legacy EA/PoE 1 filter breaks in-browser</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>113/113 Universal · 65/65 Player · 20/20 H2H</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">Discord</a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">Menu</button>
+      </div>
+    </div>
+  </header>
+  <script>
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => {
+          nav.classList.remove('open');
+          toggle.setAttribute('aria-expanded', 'false');
+        };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) closeNav();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) {
+            closeNav();
+            toggle.focus();
+          }
+        });
+      }
+    })();
+  </script>
+
+  <main id="main" class="guide-page">
+    <div class="wrap">
+      <div class="guide-head">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · 1.0.1 Conquerors of Wraeclast · Farming &amp; Economy Guide</p>
+        <h1>Offline Commanders, <span class="accent-gold">Gold ROI &amp; Faction Supplies</span></h1>
+        <p class="guide-lead">Most players bleed Gold on Offline Commanders in two ways: feeding them lethal Waystones that wipe troops, or stuffing all 8 army slots until dynamic scaling spawns fire-tile packs that shred their frontline. Use the exact dispatch thresholds, fail-on-death blocklist, Faction Supply totals, and Map Power caps below before queuing your next batch.</p>
+      </div>
+
+      <div class="og-meta-bar">
+        <span class="og-pill og-pill-gold">Patch 1.0.0c / 1.0.1 Verified</span>
+        <span class="og-pill og-pill-safe">Live Rate: <span data-live-ex-per-div>356.5 ex</span> per div (<span data-live-badge>Offline snapshot</span> · <span data-live-date>2026-12-31</span>)</span>
+        <span class="og-pill og-pill-warn">Castle Treasury Tier Scaling: Unconfirmed</span>
+      </div>
+
+      <div class="og-kpi-grid">
+        <div class="og-kpi is-safe">
+          <div class="og-kpi-lbl">1.0.0c Troop Gold Cost</div>
+          <div class="og-kpi-val">-50% Gold</div>
+          <div class="og-kpi-note">Endgame recruitment and upgrades halved, plus Map Owner Gold Caches.</div>
+        </div>
+        <div class="og-kpi">
+          <div class="og-kpi-lbl">Recruitment Hard Cap</div>
+          <div class="og-kpi-val">3,031 Map Pwr</div>
+          <div class="og-kpi-note">Hits 1,000 cap via <code>min(1000, floor(mapPower * 0.33))</code>.</div>
+        </div>
+        <div class="og-kpi is-ezomyte">
+          <div class="og-kpi-lbl">Army Deployment Grid</div>
+          <div class="og-kpi-val">2 Rows · 8 Max</div>
+          <div class="og-kpi-note">4 Front Row + 4 Back Row. No middle row exists.</div>
+        </div>
+        <div class="og-kpi is-danger">
+          <div class="og-kpi-lbl">Never Blind-Dispatch</div>
+          <div class="og-kpi-val">6 Maps</div>
+          <div class="og-kpi-note">Fail-on-death encounters that cannot be repeated once bricked.</div>
+        </div>
+      </div>
+
+      <nav class="og-jump" aria-label="Guide sections">
+        <a href="#dispatch-rules">1. Dispatch vs Run vs Sell</a>
+        <a href="#roi-check">Quick ROI Check</a>
+        <a href="#fail-on-death">2. 6 Fail-on-Death Maps</a>
+        <a href="#supplies-factions">3. Faction Supplies &amp; Unlock Order</a>
+        <a href="#grid-trap">4. 2-Row Grid &amp; Castle Trap</a>
+        <a href="#map-power">5. Map Power &amp; Treasury Disclosure</a>
+        <a href="#faq">6. FAQ</a>
+      </nav>
+
+      <!-- SECTION 1: DISPATCH VS RUN MANUALLY VS SELL -->
+      <section class="og-sec" id="dispatch-rules">
+        <p class="og-eyebrow">Section 01 · Decision Framework</p>
+        <h2>Dispatch Offline vs Run Manually vs Sell</h2>
+        <p class="og-sec-intro">Offline Commanders give you passive clear throughput across up to 3 active slots while you sleep or work, backed by Patch 1.0.0c changes: halved endgame troop Gold costs, a Map Owner Gold Cache at the end of every Endgame Conquerors Mission, Atlas Recruitment Outpost tiers, and Verisium Alloys from Expedition Tablets. The catch is wipeout risk and lower offline clear yield compared to manual play. Sort every Waystone and Tablet stack into one of three buckets before you queue it.</p>
+
+        <div class="og-grid-3">
+          <article class="og-panel og-panel-safe">
+            <span class="og-verdict-tag tag-dispatch">DISPATCH_OFFLINE</span>
+            <h3>Safe 4 to 5 Mod Positive-EV Maps</h3>
+            <p>Feed Commanders clean maps that clear reliably while you are away.</p>
+            <ul>
+              <li><strong>Mod profile:</strong> 4 to 5 explicit mods with zero lethal hazards (no -% max resistances, no less recovery rate, no elemental penetration).</li>
+              <li><strong>ROI floor:</strong> Expected offline return in <code>ex</code> exceeds total Waystone + Tablet market cost.</li>
+              <li><strong>Tablet rule (T11+):</strong> Attach 1 to 2 mid-tier Tablets. Prioritize Expedition Tablets for Verisium Alloys (added in 1.0.0c), or Breach and Ritual for mechanic volume.</li>
+              <li><strong>Boss Fragments:</strong> Still scale only with Waystone-chance mods on the Waystone itself, not Commander count.</li>
+            </ul>
+          </article>
+
+          <article class="og-panel og-panel-danger">
+            <span class="og-verdict-tag tag-manual">RUN_MANUALLY</span>
+            <h3>Lethal Mods or Expensive Juiced Maps</h3>
+            <p>Keep high-value and rippy maps for your own character so you do not burn troop Gold on avoidable wipes.</p>
+            <ul>
+              <li><strong>Hard trigger 1:</strong> Any lethal hazard mod is present (<code>-% max res</code>, <code>less recovery</code>, or <code>elemental penetration</code>).</li>
+              <li><strong>Hard trigger 2:</strong> Estimated success rate drops below <code>65%</code> on a <code>15 ex</code> or higher loadout.</li>
+              <li><strong>Value capture:</strong> Player piloting captures full manual clear EV (player rarity, mechanics micro, and zero troop casualty replacement).</li>
+              <li><strong>Fail-on-death maps:</strong> Always pilot the 6 unrepeatable maps manually.</li>
+            </ul>
+          </article>
+
+          <article class="og-panel og-panel-warn">
+            <span class="og-verdict-tag tag-sell">SELL_WAYSTONE</span>
+            <h3>Negative Net Offline Return</h3>
+            <p>Liquidate overpriced Waystones and Tablets when market demand pays more than an offline clear returns.</p>
+            <ul>
+              <li><strong>Hard trigger:</strong> Expected net offline profit is <code>0 ex</code> per map or negative (input cost meets or beats expected Commander return).</li>
+              <li><strong>League timing:</strong> Most common on Day 1 to 3 and early Week 1 when T14 to T16 Waystone prices outpace passive return.</li>
+              <li><strong>Liquidation path:</strong> Check live spreads on <a href="/prices/">/prices/</a> before committing scarce Tablets to a marginal dispatch.</li>
+            </ul>
+          </article>
+        </div>
+
+        <h3 style="margin-top:1.35rem;">Atlas Recruitment Outpost Troop Tiers (Patch 1.0.0c)</h3>
+        <div class="og-table-wrap">
+          <table class="og-table">
+            <thead>
+              <tr>
+                <th>Troop Tier</th>
+                <th>Army Power Multiplier</th>
+                <th>Where to Recruit</th>
+                <th>Practical Impact on Commander Dispatches</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Standard</strong></td>
+                <td class="mono">1.0x (Base)</td>
+                <td>Stronghold production</td>
+                <td>Fine for T1 to T10 clean maps. Struggles on T13 to T16 6-mod Waystones unless base readiness is high.</td>
+              </tr>
+              <tr>
+                <td><strong style="color:var(--og-ezomyte);">Veteran</strong></td>
+                <td class="mono">1.5x (+50% Army Power)</td>
+                <td>Atlas Recruitment Outposts</td>
+                <td>Sweet spot for consistent T11 to T15 4 to 5 mod dispatches with 1 to 2 Tablets attached.</td>
+              </tr>
+              <tr>
+                <td><strong style="color:var(--og-gold-bright);">Elite</strong></td>
+                <td class="mono">2.0x (+100% Army Power)</td>
+                <td>Atlas Recruitment Outposts</td>
+                <td>Pushes T15 to T16 5 to 6 mod dispatches into low-risk success territory without over-stacking army slots.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- QUICK ROI CHECK WIDGET -->
+        <div class="og-panel og-panel-gold" id="roi-check" style="margin-top:1.35rem;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0.5rem;">
+            <h3 style="margin:0;">Quick Commander Dispatch Check (1.0.0c Heuristic)</h3>
+            <span style="font-family:var(--font-mono);font-size:0.7rem;color:var(--stone);">Exact logic from <code>src/economy/commanders.ts</code> · Live FX hydrated</span>
+          </div>
+
+          <div class="og-calc-grid">
+            <div>
+              <div class="og-form-2">
+                <div class="og-field">
+                  <label for="qc-tier">Waystone Tier <span class="og-field-val" id="qc-tier-val">T15</span></label>
+                  <input class="og-slider" id="qc-tier" type="range" min="1" max="16" value="15">
+                </div>
+                <div class="og-field">
+                  <label for="qc-mods">Explicit Mods <span class="og-field-val" id="qc-mods-val">4 mods</span></label>
+                  <input class="og-slider" id="qc-mods" type="range" min="0" max="8" value="4">
+                </div>
+                <div class="og-field">
+                  <label for="qc-tablets">Tablets Attached <span class="og-field-val" id="qc-tablets-val">2</span></label>
+                  <input class="og-slider" id="qc-tablets" type="range" min="0" max="3" value="2">
+                </div>
+                <div class="og-field">
+                  <label for="qc-power">Commander Readiness <span class="og-field-val" id="qc-power-val">75</span></label>
+                  <input class="og-slider" id="qc-power" type="range" min="20" max="100" value="75">
+                </div>
+                <div class="og-field">
+                  <label for="qc-cost">Input Cost (ex / map)</label>
+                  <input class="og-input" id="qc-cost" type="number" min="0" max="5000" step="0.5" value="10">
+                </div>
+                <div class="og-field">
+                  <label for="qc-hours">Offline Hours (3 Cmdrs)</label>
+                  <input class="og-input" id="qc-hours" type="number" min="1" max="24" step="1" value="8">
+                </div>
+                <div class="og-field">
+                  <label for="qc-stage">League Stage</label>
+                  <select class="og-select" id="qc-stage">
+                    <option value="day1_3">Day 1 to 3 (0.85x)</option>
+                    <option value="week1_2" selected>Week 1 to 2 (1.0x)</option>
+                    <option value="mid_late">Mid / Late (1.35x)</option>
+                  </select>
+                </div>
+                <div class="og-field">
+                  <label>Outpost Troop Tier</label>
+                  <div class="og-seg" role="group" aria-label="Outpost troop tier">
+                    <button type="button" class="og-seg-btn" data-tier="standard">Std 1.0x</button>
+                    <button type="button" class="og-seg-btn is-active" data-tier="veteran">Vet 1.5x</button>
+                    <button type="button" class="og-seg-btn" data-tier="elite">Elt 2.0x</button>
+                  </div>
+                </div>
+              </div>
+
+              <label class="og-check" id="qc-lethal-wrap">
+                <input type="checkbox" id="qc-lethal">
+                <span>Waystone has lethal hazards (<code>-% max res</code>, <code>less recovery</code>, or <code>elemental penetration</code>)</span>
+              </label>
+            </div>
+
+            <div>
+              <div class="og-verdict-box" id="qc-verdict-box">
+                <div class="og-verdict-head">
+                  <span class="og-verdict-title" id="qc-verdict">DISPATCH_OFFLINE</span>
+                  <span class="og-pill og-pill-safe" id="qc-risk">LOW RISK</span>
+                </div>
+                <p id="qc-rationale" style="margin:0;font-size:0.82rem;color:var(--parchment);line-height:1.5;"></p>
+              </div>
+
+              <div class="og-calc-metrics">
+                <div class="og-calc-m">
+                  <div class="lbl">Est. Success Rate</div>
+                  <div class="val" id="qc-success">88%</div>
+                  <div class="sub" id="qc-gap">Power gap +28</div>
+                </div>
+                <div class="og-calc-m">
+                  <div class="lbl">Expected Return / Map</div>
+                  <div class="val" id="qc-ret">40.1 ex</div>
+                  <div class="sub" id="qc-ret-div">0.11 div</div>
+                </div>
+                <div class="og-calc-m">
+                  <div class="lbl">Net Profit / Map</div>
+                  <div class="val" id="qc-net">+30.1 ex</div>
+                  <div class="sub" id="qc-net-div">+0.08 div</div>
+                </div>
+                <div class="og-calc-m">
+                  <div class="lbl">Offline Session Total</div>
+                  <div class="val" id="qc-session">+1,083.6 ex</div>
+                  <div class="sub" id="qc-session-sub">3.04 div · 36 maps queued</div>
+                </div>
+              </div>
+
+              <a class="og-inline-link" href="/commanders/">Open Full 2-Row Army Grid &amp; Shareable Planner &rarr;</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="og-callout">
+          <strong>Honest model disclosure:</strong> Patch 1.0.0c confirms real-time Atlas Commanders, halved Endgame troop Gold costs, Map Owner Mission Gold Caches, Veteran (+50%) and Elite (+100%) Recruitment Outpost troops, and Verisium Alloys from Expedition Tablets. The calculator above uses provisional heuristics from <code>src/economy/commanders.ts</code> (78% baseline offline clear EV, logistic success curve, and 1.5 maps per hour per Commander) because GGG has not published exact internal offline drop multipliers. Treat outputs as directional guardrails, not guaranteed drop tables.
+        </div>
+      </section>
+
+      <!-- SECTION 2: THE 6 FAIL-ON-DEATH MAPS -->
+      <section class="og-sec" id="fail-on-death">
+        <p class="og-eyebrow">Section 02 · Hard Blocklist</p>
+        <h2>The 6 Fail-on-Death Maps Never to Blind-Dispatch</h2>
+        <p class="og-sec-intro">Six Endgame maps in PoE 2 1.0.1 lock out on death and cannot be repeated if failed. Sending an Offline Commander or slamming a rippy 6-mod Waystone into any of these six tiles risks losing the entire encounter. Pull them out of your dispatch pile and clear them manually on a safe Waystone once your build is death-proof.</p>
+
+        <div class="og-fod-grid">
+          <div class="og-fod-card">
+            <strong>The Jade Isles</strong>
+            <span>FAIL-ON-DEATH · DO NOT BLIND-DISPATCH</span>
+          </div>
+          <div class="og-fod-card">
+            <strong>Sacred Reservoir</strong>
+            <span>FAIL-ON-DEATH · DO NOT BLIND-DISPATCH</span>
+          </div>
+          <div class="og-fod-card">
+            <strong>Derelict Mansion</strong>
+            <span>FAIL-ON-DEATH · DO NOT BLIND-DISPATCH</span>
+          </div>
+          <div class="og-fod-card">
+            <strong>Sealed Vault</strong>
+            <span>FAIL-ON-DEATH · DO NOT BLIND-DISPATCH</span>
+          </div>
+          <div class="og-fod-card">
+            <strong>The Patriarch Halls</strong>
+            <span>FAIL-ON-DEATH · DO NOT BLIND-DISPATCH</span>
+          </div>
+          <div class="og-fod-card">
+            <strong>The Matriarch Halls</strong>
+            <span>FAIL-ON-DEATH · DO NOT BLIND-DISPATCH</span>
+          </div>
+        </div>
+
+        <div class="og-callout is-danger">
+          <strong>Practical rule:</strong> Check your Atlas node name before inserting a Waystone or assigning a Commander. Keep a stash tab of clean, zero-hazard Waystones specifically for these 6 nodes, and save your 4 to 5 mod bulk pool for repeatable standard tiles and Castle frontlines.
+        </div>
+      </section>
+
+      <!-- SECTION 3: FACTION SUPPLIES & UNLOCK ORDER -->
+      <section class="og-sec" id="supplies-factions">
+        <p class="og-eyebrow">Section 03 · Stronghold Progression</p>
+        <h2>Faction Supplies &amp; Unlock Order (Ezomyte vs Maraketh vs Karui)</h2>
+        <p class="og-sec-intro">Every Conquerors faction has 23 Stronghold buildings and 1 free starting troop building. Keep the two currencies straight from Day 1: <strong>Stronghold buildings cost Supplies</strong> (1 Supply cache per normal map, 3 caches in supply-marked maps), while <strong>recruiting and upgrading troops costs Gold</strong>. Patch 1.0.0c also reveals Supplies on boss kills and checkpoints and grants full value to party members through Act 5.</p>
+
+        <div class="og-steps">
+          <article class="og-step">
+            <span class="og-step-num">Step 1 · Claim</span>
+            <h4>Claim the Last Bastion before farming Supplies</h4>
+            <p>Travel east of the Ziggurat Refuge (about 5 maps) and lock in Ezomyte, Maraketh, or Karui. Claiming the Last Bastion starts Stronghold production immediately. Farming Supplies beforehand wastes hourly ticks.</p>
+          </article>
+          <article class="og-step">
+            <span class="og-step-num">Step 2 · Claim</span>
+            <h4>Place your 1 free starting troop building</h4>
+            <p>Stronghold troop production runs on an hourly timer the second a building exists. Drop your faction's free building on the spot so passive troop generation compounds across the league.</p>
+          </article>
+          <article class="og-step">
+            <span class="og-step-num">Step 3 · Early</span>
+            <h4>Buy troop unlocks that win your next battle</h4>
+            <p>Spend early Supplies on the cheap frontline and damage core needed to clear the Besieged Village (lv 65) and the three enemy castles (Rathmire/Eldra, Lazarin/Rithva, Morukoa/Laukoto in any order).</p>
+          </article>
+          <article class="og-step">
+            <span class="og-step-num">Step 4 · Mid</span>
+            <h4>Pivot Supplies into production upgrades</h4>
+            <p>Once your squad comfortably clears your current tier, put Supplies into hourly production upgrades before vanity buildings. Earlier production upgrades pay dividends every hour you play.</p>
+          </article>
+          <article class="og-step">
+            <span class="og-step-num">Step 5 · Late</span>
+            <h4>Delay elite upgrade buildings until you hold base stock</h4>
+            <p>Upgrade buildings train existing base troops rather than spawning them from thin air. Buying an elite upgrade building with zero base troops leaves your Supplies parked doing nothing.</p>
+          </article>
+          <article class="og-step">
+            <span class="og-step-num">Step 6 · Late</span>
+            <h4>Farm Recruitment Outposts and Map Owner Gold Caches</h4>
+            <p>Scout Atlas Recruitment Outposts for Veteran (+50%) and Elite (+100%) units, and collect the 1.0.0c Map Owner Gold Cache after every Endgame Conquerors Mission to fund troop upkeep.</p>
+          </article>
+        </div>
+
+        <h3 style="margin-top:1.4rem;">Ezomyte vs Maraketh vs Karui Comparison</h3>
+        <div class="og-table-wrap">
+          <table class="og-table">
+            <thead>
+              <tr>
+                <th>Faction</th>
+                <th>Community Total (23 Bldgs)*</th>
+                <th>Key Stronghold / Economy Edge</th>
+                <th>Verified Standout Units</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong style="color:var(--og-ezomyte);">Ezomyte</strong></td>
+                <td class="mono">~233,175 Supplies</td>
+                <td><strong>Lowest total Supply bill</strong> (~24k cheaper than Maraketh and Karui). Best defensive wall against ranged volleys.</td>
+                <td>Ezomyte Champion (<code>75% less Ranged Dmg</code>, Fire vuln), Royal Knight (<code>+100% vs Undead</code>), Druidic Spriggans, Cultist Soothsayer, Longbowman/Sharpshooter, Iron Pyromancer, Seraph of Blind Devotion (<code>40 Pwr, ~9,000 Life</code>).</td>
+              </tr>
+              <tr>
+                <td><strong style="color:var(--og-maraketh);">Maraketh</strong></td>
+                <td class="mono">~257,400 Supplies</td>
+                <td><strong>Trading Posts grant +70% Commander production speed</strong>, making Maraketh the top pick for Offline Commander throughput and Expedition Tablet &rarr; Verisium Alloy cycles.</td>
+                <td>Faridun Javelineer, Daze Serpents / Tormentors, Chained Chimera (<code>31 Pwr, ~4,912 Life</code>).</td>
+              </tr>
+              <tr>
+                <td><strong style="color:var(--og-karui);">Karui</strong></td>
+                <td class="mono">~258,000 Supplies</td>
+                <td>Heaviest Supply investment across the 23 buildings. Scales into heavy melee/burst pressure once <code>Jade Quarry</code> comes online.</td>
+                <td>Spearfishers, Jade Spearwomen (via <code>Jade Quarry</code>), Ngamahu Devastator.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="og-callout">
+          <strong>*Source note &amp; faction switching:</strong> The <code>~233,175</code> Ezomyte, <code>~257,400</code> Maraketh, and <code>~258,000</code> Karui Supply totals are community-reported estimates for finishing all 23 Stronghold buildings, not official GGG patch-note numbers. You pick one faction per league at the Last Bastion, but defeating <strong>Sevira, Sovereign of Silas</strong> (Sanguar Sanctuary, area level 80) opens the 100+ Castle Faction War and unlocks faction switching. Check live faction castle ownership on the <a href="/war/">Live Conquerors War Map</a> or plan Sevira reset loops in the <a href="/farming/conquerors-castle-hopping/">Castle Hopping Field Manual</a>.
+        </div>
+      </section>
+
+      <!-- SECTION 4: 2-ROW GRID & THE 50K-80K+ CASTLE TRAP -->
+      <section class="og-sec" id="grid-trap">
+        <p class="og-eyebrow">Section 04 · Formation Math</p>
+        <h2>2-Row Front/Back Grid Rules &amp; the 50k to 80k+ Castle Trap</h2>
+        <p class="og-sec-intro">Conquerors army deployment uses a strict <strong>2-row grid: Front Row (4 slots) and Back Row (4 slots), 8 slots maximum</strong>. There is no middle row. Filling all 8 slots blindly is the single fastest way to hemorrhage Gold because enemy Army Power scales dynamically against whatever Army Power you deploy.</p>
+
+        <div class="og-grid-2">
+          <div class="og-panel og-panel-gold">
+            <h3>How the 2-Row Grid Works (No Middle Row)</h3>
+            <p>Put tanks, shields, and sustain units in the Front Row. Put ranged attackers, casters, supports, and elites in the Back Row. Leave unnecessary slots empty on normal and mid-tier tiles to keep enemy scaling low.</p>
+
+            <div class="og-army-diagram" aria-label="Example lean 6-slot 2-row formation">
+              <div class="og-army-row">
+                <div class="og-army-row-head">
+                  <span>FRONT ROW (4 SLOTS)</span>
+                  <span>Tanks · Shields · Sustain</span>
+                </div>
+                <div class="og-slots">
+                  <div class="og-slot">Ezomyte Champion<small>75% less Ranged</small></div>
+                  <div class="og-slot">Ezomyte Champion<small>75% less Ranged</small></div>
+                  <div class="og-slot">Druidic Spriggans<small>Front Sustain</small></div>
+                  <div class="og-slot is-open">Open Slot<small>Avoids over-scaling</small></div>
+                </div>
+              </div>
+              <div class="og-army-row">
+                <div class="og-army-row-head">
+                  <span>BACK ROW (4 SLOTS)</span>
+                  <span>Ranged · Casters · Elites</span>
+                </div>
+                <div class="og-slots">
+                  <div class="og-slot is-back">Sharpshooter<small>Ranged DPS</small></div>
+                  <div class="og-slot is-back">Cultist Soothsayer<small>Back Support</small></div>
+                  <div class="og-slot is-back">Seraph / Pyromancer<small>Elite / Siege</small></div>
+                  <div class="og-slot is-open">Open Slot<small>Avoids over-scaling</small></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="og-panel og-panel-danger">
+            <h3>The 50k to 80k+ Castle Trap</h3>
+            <p>Enemy Army Power does not sit at a flat number. It scales dynamically to roughly <strong>50% of your deployed Army Power on normal tiles</strong> and roughly <strong>75% on fire tiles</strong>.</p>
+            <ul>
+              <li><strong>What goes wrong:</strong> Stuffing filler troops into all 8 slots until your grid hits <code>50,000 to 80,000+</code> Army Power pushes normal-tile enemies to <code>~25,000 to 40,000+</code> and spikes fire-tile enemies to <code>~37,500 to 60,000+</code>.</li>
+              <li><strong>Gold bleed:</strong> Bloated fire-tile rares wipe fragile filler units every run, draining your Gold reserves even after Patch 1.0.0c cut troop Gold costs by 50%.</li>
+              <li><strong>Counter-match fix:</strong> Deploy a lean 5 to 6 slot counter-matched core instead. Example: Ezomyte Champions shrug off archer waves (<code>75% less Ranged Damage taken</code>), while Royal Knights melt Undead tiles (<code>+100% vs Undead</code>).</li>
+              <li><strong>Fire-tile warning:</strong> Ezomyte Champions have a Fire vulnerability. Swap or reinforce them with sustain and backline burst on heavy fire tiles rather than blindly piling on more power.</li>
+            </ul>
+            <a class="og-inline-link" href="/commanders/">Test Lean vs 8-Slot Enemy Scaling in /commanders/ &rarr;</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 5: MAP POWER CAP & CASTLE TREASURY DISCLOSURE -->
+      <section class="og-sec" id="map-power">
+        <p class="og-eyebrow">Section 05 · Caps &amp; Honest Disclosures</p>
+        <h2>Map Power Recruitment Cap &amp; Castle Treasury Tier Scaling</h2>
+        <p class="og-sec-intro">Adjacent map recruitment capacity is capped by a simple formula: <code>min(1000, floor(mapPower * 0.33))</code>. Once a map reaches <strong>3,031 Map Power</strong>, you hit the hard ceiling of <strong>1,000</strong>. Pushing past 3,031 still helps Atlas progression and sustain, but it does not raise the recruitment cap any further.</p>
+
+        <div class="og-table-wrap">
+          <table class="og-table">
+            <thead>
+              <tr>
+                <th>Map Power</th>
+                <th>Formula Output</th>
+                <th>Recruitment Cap</th>
+                <th>Typical Atlas Setup</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">1,000</td>
+                <td class="mono">floor(1000 * 0.33)</td>
+                <td class="mono">330</td>
+                <td>Early white/yellow Waystones (T1 to T6) with 0 to 1 Tablet.</td>
+              </tr>
+              <tr>
+                <td class="mono">2,000</td>
+                <td class="mono">floor(2000 * 0.33)</td>
+                <td class="mono">660</td>
+                <td>Mid-tier rolled Waystones (T8 to T12) with 1 to 2 Tablets.</td>
+              </tr>
+              <tr>
+                <td class="mono" style="color:var(--og-safe);font-weight:700;">3,031</td>
+                <td class="mono">floor(3031 * 0.33) = 1,000</td>
+                <td class="mono" style="color:var(--og-safe);font-weight:700;">1,000 (MAXED)</td>
+                <td>Exact hard-cap breakpoint. Any Map Power above 3,031 clamps at 1,000.</td>
+              </tr>
+              <tr>
+                <td class="mono">6,000 to 7,000+</td>
+                <td class="mono">Clamped at 1,000</td>
+                <td class="mono">1,000 (MAXED)</td>
+                <td>T15/T16 Waystones stacked with 3 to 4 mod rare Tablets for endgame sustain and Atlas progression.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin-top:1.35rem;">What Waystone Tier Actually Confirms on Castle Runs</h3>
+        <div class="og-table-wrap">
+          <table class="og-table">
+            <thead>
+              <tr>
+                <th>Waystone Tier</th>
+                <th>Area / Monster Level (<code>64 + tier</code>)</th>
+                <th>Confirmed ilvl Affix Breakpoint</th>
+                <th>Castle Treasury / Siege Reward Scaling</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">T1</td>
+                <td class="mono">Level 65</td>
+                <td>ilvl 65: Boots 30%+ Move Speed, Helmets +2 Minion/Crit, Gloves +2 Melee/Crit/Attack Speed.</td>
+                <td class="mono" style="color:var(--og-warn);">Unconfirmed in 1.0.0 / 1.0.0c</td>
+              </tr>
+              <tr>
+                <td class="mono">T7</td>
+                <td class="mono">Level 71</td>
+                <td>ilvl 71: 40%+ Resistances and high Belt, Armour, and Ring defence tiers.</td>
+                <td class="mono" style="color:var(--og-warn);">Unconfirmed in 1.0.0 / 1.0.0c</td>
+              </tr>
+              <tr>
+                <td class="mono">T11</td>
+                <td class="mono">Level 75</td>
+                <td>ilvl 75: +3 Skill Amulets (Spell/Minion/Proj/Melee) and top flat damage rolls on Rings/Gloves/Weapons.</td>
+                <td class="mono" style="color:var(--og-warn);">Unconfirmed in 1.0.0 / 1.0.0c</td>
+              </tr>
+              <tr>
+                <td class="mono">T16</td>
+                <td class="mono">Level 80</td>
+                <td>Maximum Waystone tier (Area level 80); no further ilvl breakpoint above T16.</td>
+                <td class="mono" style="color:var(--og-warn);">Unconfirmed in 1.0.0 / 1.0.0c</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="og-callout">
+          <strong>Castle Treasury Waystone-tier scaling disclosure:</strong> Official PoE 2 1.0.0 and 1.0.0c patch notes and published community walkthroughs do <strong>not</strong> confirm that attacking a Castle with a T15 Waystone instead of a T1 Waystone improves Castle Treasury Reforging currency tiers (Sanguar Resin, Sanguar Thread, Sanguar Oil, Forgemarks, or Bloodvials), Castle Warlord drops, or Siege completion rewards. The only confirmed tier effect is setting the Atlas area level to <code>64 + tier</code>. Use the highest Waystone tier your army clears reliably to minimize risk, and ignore any guide claiming a proven T1-vs-T15 Castle Treasury drop multiplier until GGG or repeatable community datasets verify one.
+        </div>
+      </section>
+
+      <!-- SECTION 6: FAQ -->
+      <section class="og-sec" id="faq">
+        <p class="og-eyebrow">Section 06 · Quick Answers</p>
+        <h2>Frequently Asked Questions</h2>
+        <div class="og-faq-grid">
+          <article class="og-faq-card">
+            <h3>When should I dispatch an Offline Commander instead of running a Waystone manually or selling it?</h3>
+            <p>Dispatch safe 4 to 5 mod Waystones without lethal hazards (-% max res, less recovery, elemental penetration) when expected offline return in <code>ex</code> exceeds your Waystone and Tablet input cost. Run manually if lethal hazards appear or estimated Commander success drops below 65% on a 15 ex or higher loadout. Sell the map if net offline return is 0 ex or lower.</p>
+          </article>
+          <article class="og-faq-card">
+            <h3>Which 6 maps in PoE 2 1.0.1 are fail-on-death and should never be blind-dispatched?</h3>
+            <p>The 6 fail-on-death maps that cannot be repeated if failed are <strong>The Jade Isles</strong>, <strong>Sacred Reservoir</strong>, <strong>Derelict Mansion</strong>, <strong>Sealed Vault</strong>, <strong>The Patriarch Halls</strong>, and <strong>The Matriarch Halls</strong>. Pilot them manually on a clean Waystone instead of risking a blind Commander dispatch.</p>
+          </article>
+          <article class="og-faq-card">
+            <h3>Which Conquerors faction is cheapest to finish and which is fastest for Commander production?</h3>
+            <p>Community-reported totals for all 23 Stronghold buildings put <strong>Ezomyte</strong> lowest at roughly 233,175 Supplies, <strong>Maraketh</strong> at roughly 257,400 Supplies, and <strong>Karui</strong> at roughly 258,000 Supplies. Maraketh is fastest for Commander throughput because Trading Posts grant <strong>+70% Commander production speed</strong>. Defeating Sevira, Sovereign of Silas (lv 80) unlocks faction switching.</p>
+          </article>
+          <article class="og-faq-card">
+            <h3>Does Waystone tier scale Castle Treasury rewards, and what Map Power maxes recruitment?</h3>
+            <p>Adjacent map recruitment cap follows <code>min(1000, floor(mapPower * 0.33))</code>, maxing at 1,000 at <strong>3,031 Map Power</strong>. Castle Treasury Reforging currency tiers, Warlord drops, and Siege reward scaling by Waystone tier remain unconfirmed in PoE 2 1.0.0 and 1.0.0c; Waystone tier is only confirmed to set the area level (<code>64 + tier</code>).</p>
+          </article>
+        </div>
+
+        <div class="og-cta-grid" aria-label="Related Conquerors tools and guides">
+          <a class="og-cta-card" href="/commanders/">
+            <strong>/commanders/ · Army &amp; ROI Tool</strong>
+            <span>Interactive 2-row Front/Back formation grid, enemy scaling meter, and Reddit/Discord export.</span>
+          </a>
+          <a class="og-cta-card" href="/war/">
+            <strong>/war/ · Live War Map</strong>
+            <span>Real-time Ezomyte, Maraketh, and Karui castle control and frontline siege targets.</span>
+          </a>
+          <a class="og-cta-card" href="/farming/conquerors-castle-hopping/">
+            <strong>Castle Hopping &amp; Sevira Manual</strong>
+            <span>3-Warlord reset tracker (Rathmire, Lazarin, Morukoa), ~100% IIR math, and 0-FP Waystone regexes.</span>
+          </a>
+          <a class="og-cta-card" href="/prices/">
+            <strong>/prices/ · Live Currency Rates</strong>
+            <span>15-min poe2scout rates in ex and div so you know when to sell Waystones and Tablets.</span>
+          </a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer" data-pagefind-ignore>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/war/">War Map</a>
+        <a href="/commanders/">Commanders</a>
+        <a href="/forgemark/">Forgemark</a>
+        <a href="/prices/">Prices</a>
+        <a href="/regex/">Regex Studio</a>
+        <a href="/craft/">Mid-Craft Coach</a>
+        <a href="/spirit/">Spirit Solver</a>
+        <a href="/check/">Item Checker</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/js/live-prices.js" defer></script>
+  <script>
+    (() => {
+      'use strict';
+
+      const $ = (id) => document.getElementById(id);
+      const state = {
+        tier: 15,
+        mods: 4,
+        tablets: 2,
+        power: 75,
+        cost: 10,
+        hours: 8,
+        stage: 'week1_2',
+        troopTier: 'veteran',
+        lethal: false,
+        exPerDiv: 356.5
+      };
+
+      const el = {
+        tier: $('qc-tier'),
+        tierVal: $('qc-tier-val'),
+        mods: $('qc-mods'),
+        modsVal: $('qc-mods-val'),
+        tablets: $('qc-tablets'),
+        tabletsVal: $('qc-tablets-val'),
+        power: $('qc-power'),
+        powerVal: $('qc-power-val'),
+        cost: $('qc-cost'),
+        hours: $('qc-hours'),
+        stage: $('qc-stage'),
+        lethal: $('qc-lethal'),
+        lethalWrap: $('qc-lethal-wrap'),
+        verdictBox: $('qc-verdict-box'),
+        verdict: $('qc-verdict'),
+        risk: $('qc-risk'),
+        rationale: $('qc-rationale'),
+        success: $('qc-success'),
+        gap: $('qc-gap'),
+        ret: $('qc-ret'),
+        retDiv: $('qc-ret-div'),
+        net: $('qc-net'),
+        netDiv: $('qc-net-div'),
+        session: $('qc-session'),
+        sessionSub: $('qc-session-sub')
+      };
+
+      function fmtEx(v) {
+        const sign = v > 0 ? '+' : '';
+        return sign + v.toFixed(1) + ' ex';
+      }
+
+      function fmtDiv(exVal, signed) {
+        const d = exVal / Math.max(1, state.exPerDiv);
+        const sign = signed && d > 0 ? '+' : '';
+        return sign + d.toFixed(2) + ' div';
+      }
+
+      function render() {
+        const tier = Math.max(1, Math.min(16, Math.round(state.tier)));
+        const mods = Math.max(0, Math.min(8, Math.round(state.mods)));
+        const tablets = Math.max(0, Math.min(3, Math.round(state.tablets)));
+        const basePower = Math.max(1, Math.min(100, Math.round(state.power)));
+        const inputCost = Number.isFinite(state.cost) ? Math.max(0, state.cost) : 0;
+        const hours = Math.max(1, Math.min(24, Math.round(state.hours)));
+        const commanders = 3;
+
+        const troopMult = state.troopTier === 'elite' ? 2.0 : state.troopTier === 'veteran' ? 1.5 : 1.0;
+        const effPower = Math.round(basePower * troopMult);
+
+        const difficulty = tier * 4.5 + mods * 3.5 + (state.lethal ? 22 : 0) + tablets * 3;
+        const powerGap = effPower - difficulty;
+        const rawSuccess = 1 / (1 + Math.exp(-powerGap / 14));
+        const successRate = Math.round(Math.max(0.05, Math.min(0.99, rawSuccess)) * 1000) / 1000;
+
+        const stageMult = state.stage === 'day1_3' ? 0.85 : state.stage === 'week1_2' ? 1.0 : 1.35;
+        const baseLootEx = (2.5 + tier * 1.35) * (1 + mods * 0.14) * (1 + tablets * 0.32) * stageMult;
+        const retEx = Math.round(baseLootEx * 0.78 * successRate * 10) / 10;
+        const netEx = Math.round((retEx - inputCost) * 10) / 10;
+
+        const mapsPerCmdr = Math.max(1, Math.floor(hours * 1.5));
+        const totalMaps = mapsPerCmdr * commanders;
+        const sessionEx = Math.round(netEx * totalMaps * 10) / 10;
+
+        const riskTier = successRate >= 0.82 ? 'LOW RISK' : successRate >= 0.62 ? 'MEDIUM RISK' : 'HIGH RISK';
+        let rec = 'DISPATCH_OFFLINE';
+        let reason = '';
+
+        if (state.lethal || (successRate < 0.65 && inputCost >= 15)) {
+          rec = 'RUN_MANUALLY';
+          reason = 'Commander wipeout risk is too high (' + Math.round(successRate * 100) + '% est. success) for a ' + inputCost + ' ex loadout. Pilot manually or swap to a safer 4-mod Waystone.';
+        } else if (netEx <= 0) {
+          rec = 'SELL_WAYSTONE';
+          reason = 'Input cost (' + inputCost + ' ex) exceeds expected offline return (' + retEx.toFixed(1) + ' ex per map). Sell the Waystone and Tablets instead.';
+        } else {
+          rec = 'DISPATCH_OFFLINE';
+          reason = 'Positive offline ROI (' + fmtEx(netEx) + ' per map at ' + Math.round(successRate * 100) + '% est. success) across ' + commanders + ' Commanders over ' + hours + 'h.';
+        }
+
+        el.tierVal.textContent = 'T' + tier;
+        el.modsVal.textContent = mods + (mods === 1 ? ' mod' : ' mods');
+        el.tabletsVal.textContent = String(tablets);
+        el.powerVal.textContent = String(basePower);
+        el.lethalWrap.classList.toggle('is-checked', state.lethal);
+
+        el.verdict.textContent = rec;
+        el.verdictBox.className = 'og-verdict-box' + (rec === 'RUN_MANUALLY' ? ' is-manual' : rec === 'SELL_WAYSTONE' ? ' is-sell' : '');
+        el.risk.textContent = riskTier;
+        el.risk.className = 'og-pill ' + (riskTier === 'LOW RISK' ? 'og-pill-safe' : riskTier === 'MEDIUM RISK' ? 'og-pill-warn' : 'og-pill-danger');
+        el.rationale.textContent = reason;
+
+        el.success.textContent = Math.round(successRate * 100) + '%';
+        el.gap.textContent = 'Eff. Power ' + effPower + ' vs Diff ' + Math.round(difficulty);
+        el.ret.textContent = retEx.toFixed(1) + ' ex';
+        el.retDiv.textContent = fmtDiv(retEx, false) + ' at ' + state.exPerDiv + ' ex per div';
+        el.net.textContent = fmtEx(netEx);
+        el.netDiv.textContent = fmtDiv(netEx, true) + ' per map';
+        el.session.textContent = fmtEx(sessionEx);
+        el.sessionSub.textContent = fmtDiv(sessionEx, true) + ' · ' + totalMaps + ' maps queued';
+      }
+
+      el.tier.addEventListener('input', () => { state.tier = Number(el.tier.value); render(); });
+      el.mods.addEventListener('input', () => { state.mods = Number(el.mods.value); render(); });
+      el.tablets.addEventListener('input', () => { state.tablets = Number(el.tablets.value); render(); });
+      el.power.addEventListener('input', () => { state.power = Number(el.power.value); render(); });
+      el.cost.addEventListener('input', () => { state.cost = Math.max(0, Number(el.cost.value) || 0); render(); });
+      el.hours.addEventListener('input', () => { state.hours = Math.max(1, Math.min(24, Number(el.hours.value) || 8)); render(); });
+      el.stage.addEventListener('change', () => { state.stage = el.stage.value; render(); });
+      el.lethal.addEventListener('change', () => { state.lethal = el.lethal.checked; render(); });
+
+      document.querySelectorAll('[data-tier]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.troopTier = btn.dataset.tier;
+          document.querySelectorAll('[data-tier]').forEach((b) => b.classList.toggle('is-active', b === btn));
+          render();
+        });
+      });
+
+      function syncLiveRate(data) {
+        if (data && typeof data.exPerDiv === 'number' && isFinite(data.exPerDiv) && data.exPerDiv > 10) {
+          state.exPerDiv = Math.round(data.exPerDiv * 10) / 10;
+          render();
+        }
+      }
+
+      window.addEventListener('exile:live-prices', (ev) => syncLiveRate(ev && ev.detail));
+      if (window.EXILE_LIVE_PRICES) syncLiveRate(window.EXILE_LIVE_PRICES);
+
+      render();
+    })();
+  </script>
+</body>
+</html>

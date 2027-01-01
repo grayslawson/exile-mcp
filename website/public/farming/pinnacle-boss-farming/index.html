@@ -1,0 +1,1626 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PoE 2 1.0.1 Pinnacle Boss Farming: Run vs Sell EV &amp; Max-Hit Guide | exile-mcp</title>
+  <meta name="description" content="Path of Exile 2 (1.0.1) Pinnacle Boss farming guide comparing all 8 bosses side-by-side: live key costs, Run vs Sell EV math, 100-run Kulemak sample, dry-streak variance odds, and PoE 2 10x Armour, 50% Block cap, and 2x Chaos-to-ES survival checks.">
+  <meta name="theme-color" content="#08080e">
+  <link rel="canonical" href="https://exilemcp.com/farming/pinnacle-boss-farming/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="exile-mcp">
+  <meta property="og:url" content="https://exilemcp.com/farming/pinnacle-boss-farming/">
+  <meta property="og:title" content="PoE 2 1.0.1 Pinnacle Boss Farming: Run vs Sell EV &amp; Max-Hit Guide | exile-mcp">
+  <meta property="og:description" content="All 8 PoE 2 1.0.1 Pinnacle Bosses compared: live Currency Exchange key prices, Run vs Sell ROI thresholds, variance math, and exact 10x Armour slam &amp; 2x Chaos-to-ES survival gates.">
+  <meta property="og:image" content="https://exilemcp.com/og/bosses.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PoE 2 1.0.1 Pinnacle Boss Farming: Run vs Sell EV &amp; Max-Hit Guide">
+  <meta name="twitter:description" content="Should you run or sell Pinnacle Boss keys in PoE 2 1.0.1? Side-by-side breakdown of all 8 bosses, live key prices, binomial dry-streak odds, and Max-Hit slam math.">
+  <meta name="twitter:image" content="https://exilemcp.com/og/bosses.png">
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "headline": "PoE 2 1.0.1 Pinnacle Boss Farming: Run vs Sell EV & Max-Hit Guide",
+        "description": "Side-by-side Path of Exile 2 (1.0.1) Pinnacle Boss farming reference covering all 8 bosses, live hydrated entry key costs, Run vs Sell EV thresholds, binomial variance traps, and PoE 2 10x Armour, 50% Block cap, and 2x Chaos-to-ES survival gates.",
+        "url": "https://exilemcp.com/farming/pinnacle-boss-farming/",
+        "mainEntityOfPage": "https://exilemcp.com/farming/pinnacle-boss-farming/",
+        "image": "https://exilemcp.com/og/bosses.png",
+        "datePublished": "2026-12-31",
+        "dateModified": "2026-12-31",
+        "author": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "exile-mcp",
+          "url": "https://exilemcp.com",
+          "logo": {
+            "@type": "ImageObject",
+            "url": "https://exilemcp.com/mark.svg"
+          }
+        },
+        "about": [
+          "Path of Exile 2 1.0.1 Pinnacle Bosses",
+          "Run vs Sell Expected Value",
+          "PoE 2 Armour Formula and Chaos-to-ES Max Hit"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Which PoE 2 1.0.1 Pinnacle Boss has the lowest variance for steady profit?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Empowered Vessel of Kulemak has the smoothest baseline return because its Ancient Bone drops cover most or all of the invitation cost. Across the verified 100-run Farm of Exile sample, Kulemak dropped Ancient Jawbone at 36%, Ancient Rib at 35%, Ancient Collarbone at 29%, and raw Divine Orbs at 16%, before counting Undying Hate or the guaranteed Grip of Kulemak ring."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "When should you sell Pinnacle Boss keys instead of running them in PoE 2 1.0.1?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sell keys liquid on the Trade2 Currency Exchange whenever net expected ROI sits below -15%, when progression buyers bid fragment sets above drop EV (common on Crisis Fragments and Simulacrum), or when your bankroll cannot absorb a 20-run dry streak without stalling upgrades. Also sell if your build fails an unblocked slam check, because bricking a single 11 div Crisis Fragment set wipes out hours of farming."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why is a 10-run Pinnacle Boss sample statistically meaningless for lottery drops?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Binomial variance swamps small sample sizes. On a 6% drop like The Adorned, running 10 Trialmaster sets leaves a 53.9% chance of seeing zero drops. On an 8% drop like Hand of Wisdom and Action from Xesht, 10 runs still leaves a 43.4% chance of hitting nothing. Lottery bosses require 30 to 50 runs of bankroll before your realized return tracks expected value."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How much Armour, Block, and Chaos Resistance do you need to avoid one-shots on Pinnacle slams?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "PoE 2 calculates Armour mitigation as Armour / (Armour + 10 * HitDamage), hard-capped at 90% total Physical Damage Reduction. A 5,200 Physical slam from The Arbiter of Ash reduces 15,000 Armour to just 22.4% DR and requires 52,000 Armour to reach 50% DR. Unified Attack and Spell Block caps at 50% by default, so half of all slams connect at full damage. Against Chaos slams like King in the Mists, Chaos removes 2x Energy Shield before hitting Life at 1x, making Chaos Resistance mandatory on hybrid and ES builds."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --pg-bg: #08080e;
+      --pg-surface: #10111a;
+      --pg-surface-2: #151724;
+      --pg-card: #0c0d15;
+      --pg-gold: #d6ad60;
+      --pg-gold-bright: #f2c977;
+      --pg-teal: #5ad2c5;
+      --pg-teal-soft: #8eece2;
+      --pg-emerald: #58d6a3;
+      --pg-crimson: #e04f7f;
+      --pg-crimson-soft: #ff9abb;
+      --pg-amber: #f0b955;
+      --pg-violet: #b098ff;
+      --pg-text: #f3ecdd;
+      --pg-dim: #cfc5b0;
+      --pg-ash: #8f90a6;
+      --pg-line: rgba(243, 236, 221, 0.09);
+      --pg-line-strong: rgba(243, 236, 221, 0.17);
+      --pg-gold-line: rgba(214, 173, 96, 0.28);
+      --pg-gold-line-strong: rgba(214, 173, 96, 0.52);
+    }
+
+    body {
+      background:
+        radial-gradient(ellipse 76% 40% at 78% 1%, rgba(214, 173, 96, 0.105), transparent 62%),
+        radial-gradient(ellipse 52% 34% at 10% 28%, rgba(224, 79, 127, 0.05), transparent 64%),
+        radial-gradient(ellipse 54% 38% at 90% 74%, rgba(90, 210, 197, 0.05), transparent 64%),
+        var(--pg-bg);
+      color: var(--pg-text);
+    }
+
+    .guide-page {
+      padding-block: 6.2rem 4.4rem;
+    }
+
+    .breadcrumb {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.42rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--pg-ash);
+      margin-bottom: 0.9rem;
+    }
+
+    .breadcrumb a {
+      color: var(--pg-dim);
+      text-decoration: none;
+    }
+
+    .breadcrumb a:hover {
+      color: var(--pg-gold-bright);
+    }
+
+    .guide-hero {
+      max-width: 60rem;
+      margin-bottom: 1.4rem;
+    }
+
+    .guide-hero h1 {
+      margin: 0.45rem 0 0.75rem;
+      line-height: 1.12;
+    }
+
+    .guide-lead {
+      font-size: 1.03rem;
+      line-height: 1.66;
+      color: var(--pg-dim);
+      margin: 0 0 1.2rem;
+      max-width: 72ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      margin-bottom: 1.35rem;
+    }
+
+    .btn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+      padding: 0.56rem 1.05rem;
+      border-radius: 999px;
+      border: 1px solid var(--pg-line-strong);
+      background: rgba(16, 17, 26, 0.92);
+      color: var(--pg-text);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: border-color 0.15s, background 0.15s, color 0.15s, transform 0.12s;
+    }
+
+    .btn-pill:hover {
+      border-color: var(--pg-gold-line-strong);
+      color: var(--pg-gold-bright);
+      background: rgba(214, 173, 96, 0.11);
+      transform: translateY(-1px);
+    }
+
+    .btn-pill.is-gold {
+      border-color: rgba(214, 173, 96, 0.56);
+      background: linear-gradient(180deg, rgba(214, 173, 96, 0.24), rgba(214, 173, 96, 0.1));
+      color: var(--pg-gold-bright);
+    }
+
+    .btn-pill.is-teal {
+      border-color: rgba(90, 210, 197, 0.45);
+      background: rgba(90, 210, 197, 0.1);
+      color: var(--pg-teal-soft);
+    }
+
+    /* Freshness Strip & Jump Nav */
+    .freshness-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.7rem 1.15rem;
+      padding: 0.75rem 1.05rem;
+      border-radius: 0.9rem;
+      border: 1px solid var(--pg-gold-line);
+      background: linear-gradient(90deg, rgba(16, 17, 26, 0.96), rgba(21, 23, 36, 0.9));
+      margin-bottom: 1.15rem;
+    }
+
+    .freshness-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem 0.95rem;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+      padding: 0.24rem 0.68rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      border: 1px solid rgba(240, 185, 85, 0.45);
+      background: rgba(240, 185, 85, 0.11);
+      color: var(--pg-amber);
+    }
+
+    .status-pill[data-live-state="live"] {
+      border-color: rgba(88, 214, 163, 0.5);
+      background: rgba(88, 214, 163, 0.12);
+      color: var(--pg-emerald);
+    }
+
+    .status-pill::before {
+      content: "";
+      width: 0.46rem;
+      height: 0.46rem;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 8px currentColor;
+      flex: none;
+    }
+
+    .meta-kv {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--pg-ash);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    .meta-kv strong {
+      color: var(--pg-text);
+      font-weight: 600;
+    }
+
+    .toc-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 1.65rem;
+    }
+
+    .toc-pill {
+      padding: 0.32rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid var(--pg-line-strong);
+      background: rgba(12, 13, 21, 0.82);
+      color: var(--pg-dim);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
+    }
+
+    .toc-pill:hover {
+      border-color: var(--pg-gold-line-strong);
+      color: var(--pg-gold-bright);
+      background: rgba(214, 173, 96, 0.1);
+    }
+
+    /* Live Key Strip */
+    .key-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+
+    @media (max-width: 1020px) {
+      .key-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 540px) {
+      .key-grid { grid-template-columns: 1fr; }
+    }
+
+    .key-card {
+      position: relative;
+      padding: 0.9rem 1rem;
+      border-radius: 0.85rem;
+      border: 1px solid var(--pg-line-strong);
+      background: linear-gradient(180deg, rgba(16, 17, 26, 0.96), rgba(10, 11, 17, 0.98));
+      overflow: hidden;
+    }
+
+    .key-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--pg-gold), transparent);
+    }
+
+    .key-card.is-emerald::before { background: linear-gradient(90deg, var(--pg-emerald), transparent); }
+    .key-card.is-crimson::before { background: linear-gradient(90deg, var(--pg-crimson), transparent); }
+    .key-card.is-teal::before { background: linear-gradient(90deg, var(--pg-teal), transparent); }
+
+    .key-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--pg-ash);
+      margin-bottom: 0.28rem;
+    }
+
+    .key-card-boss {
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: var(--pg-text);
+      margin-bottom: 0.2rem;
+    }
+
+    .key-card-price {
+      font-family: var(--font-mono);
+      font-size: 1.18rem;
+      font-weight: 700;
+      color: var(--pg-gold-bright);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .key-card-sub {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--pg-ash);
+      margin-top: 0.16rem;
+    }
+
+    /* Guide Sections */
+    .guide-section {
+      background: linear-gradient(180deg, rgba(16, 17, 26, 0.95), rgba(10, 11, 17, 0.98));
+      border: 1px solid var(--pg-line-strong);
+      border-radius: 1rem;
+      padding: 1.45rem;
+      margin-bottom: 1.4rem;
+      scroll-margin-top: 5.5rem;
+    }
+
+    .guide-section.is-gold {
+      border-color: var(--pg-gold-line);
+    }
+
+    .sec-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--pg-teal-soft);
+      margin: 0 0 0.3rem;
+    }
+
+    .guide-section h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.26rem, 2.2vw, 1.62rem);
+      color: var(--pg-gold-bright);
+      margin: 0 0 0.55rem;
+      line-height: 1.25;
+    }
+
+    .guide-section h3 {
+      font-family: var(--font-display);
+      font-size: 1.04rem;
+      color: var(--pg-text);
+      margin: 0 0 0.45rem;
+    }
+
+    .guide-section p {
+      font-size: 0.94rem;
+      line-height: 1.66;
+      color: var(--pg-dim);
+      margin: 0 0 0.9rem;
+    }
+
+    .guide-section p:last-child {
+      margin-bottom: 0;
+    }
+
+    .guide-section a {
+      color: var(--pg-teal-soft);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .guide-section a:hover {
+      color: var(--pg-gold-bright);
+    }
+
+    .guide-section code {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--pg-gold-bright);
+      background: rgba(6, 7, 12, 0.82);
+      border: 1px solid var(--pg-line);
+      padding: 0.08rem 0.34rem;
+      border-radius: 0.32rem;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--pg-line-strong);
+      border-radius: 0.85rem;
+      background: rgba(8, 9, 15, 0.92);
+      margin: 1rem 0 1.2rem;
+    }
+
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 760px;
+      font-size: 0.85rem;
+    }
+
+    table.data-table thead th {
+      text-align: left;
+      padding: 0.72rem 0.82rem;
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      font-weight: 600;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--pg-ash);
+      background: rgba(16, 17, 26, 0.98);
+      border-bottom: 1px solid var(--pg-line-strong);
+      white-space: nowrap;
+    }
+
+    table.data-table thead th.is-num,
+    table.data-table tbody td.is-num {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    table.data-table thead th.is-center,
+    table.data-table tbody td.is-center {
+      text-align: center;
+    }
+
+    table.data-table tbody td {
+      padding: 0.72rem 0.82rem;
+      border-bottom: 1px solid rgba(243, 236, 221, 0.065);
+      vertical-align: top;
+      color: var(--pg-dim);
+      line-height: 1.48;
+    }
+
+    table.data-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    table.data-table tbody tr:hover {
+      background: rgba(214, 173, 96, 0.045);
+    }
+
+    .cell-title {
+      display: block;
+      font-weight: 700;
+      color: var(--pg-text);
+      font-size: 0.9rem;
+    }
+
+    .cell-sub {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--pg-ash);
+      margin-top: 0.14rem;
+    }
+
+    .cell-price {
+      display: block;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--pg-gold-bright);
+      font-size: 0.84rem;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.18rem 0.54rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+
+    .badge-run {
+      color: var(--pg-emerald);
+      background: rgba(88, 214, 163, 0.13);
+      border-color: rgba(88, 214, 163, 0.45);
+    }
+
+    .badge-var {
+      color: var(--pg-amber);
+      background: rgba(240, 185, 85, 0.12);
+      border-color: rgba(240, 185, 85, 0.44);
+    }
+
+    .badge-sell {
+      color: var(--pg-crimson-soft);
+      background: rgba(224, 79, 127, 0.13);
+      border-color: rgba(224, 79, 127, 0.46);
+    }
+
+    .badge-tag {
+      color: var(--pg-teal-soft);
+      background: rgba(90, 210, 197, 0.1);
+      border-color: rgba(90, 210, 197, 0.35);
+    }
+
+    /* Boss Cards & Multi-column Grids */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.95rem;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.9rem;
+    }
+
+    @media (max-width: 920px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    .boss-card {
+      padding: 1.05rem 1.12rem;
+      border-radius: 0.85rem;
+      border: 1px solid var(--pg-line-strong);
+      background: rgba(8, 9, 15, 0.86);
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .boss-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+    }
+
+    .boss-card h3 {
+      margin: 0;
+      font-size: 1rem;
+      color: var(--pg-gold-bright);
+    }
+
+    .boss-stat-line {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--pg-ash);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem 0.75rem;
+    }
+
+    .boss-stat-line strong {
+      color: var(--pg-text);
+    }
+
+    .boss-card p {
+      font-size: 0.87rem;
+      line-height: 1.58;
+      margin: 0;
+    }
+
+    /* Callouts & Formula Boxes */
+    .callout {
+      padding: 0.92rem 1.1rem;
+      border-radius: 0.78rem;
+      border: 1px solid var(--pg-gold-line);
+      border-left: 3px solid var(--pg-gold);
+      background: rgba(214, 173, 96, 0.07);
+      font-size: 0.88rem;
+      line-height: 1.6;
+      color: var(--pg-dim);
+      margin: 1rem 0;
+    }
+
+    .callout.is-crimson {
+      border-color: rgba(224, 79, 127, 0.35);
+      border-left-color: var(--pg-crimson);
+      background: rgba(224, 79, 127, 0.07);
+    }
+
+    .callout.is-teal {
+      border-color: rgba(90, 210, 197, 0.35);
+      border-left-color: var(--pg-teal);
+      background: rgba(90, 210, 197, 0.065);
+    }
+
+    .formula-box {
+      padding: 0.95rem 1.1rem;
+      border-radius: 0.82rem;
+      border: 1px solid var(--pg-line-strong);
+      background: rgba(6, 7, 12, 0.9);
+      margin: 0.75rem 0 1rem;
+    }
+
+    .formula-eq {
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--pg-gold-bright);
+      margin-bottom: 0.38rem;
+      overflow-x: auto;
+    }
+
+    .formula-caption {
+      font-size: 0.83rem;
+      color: var(--pg-dim);
+      margin: 0;
+    }
+
+    .verdict-card {
+      padding: 1rem 1.08rem;
+      border-radius: 0.85rem;
+      border: 1px solid var(--pg-line-strong);
+      background: rgba(8, 9, 15, 0.86);
+    }
+
+    .verdict-card h3 {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .verdict-card p {
+      font-size: 0.87rem;
+      margin: 0;
+    }
+
+    /* Cross-Link Tool Cards */
+    .tool-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.85rem;
+      margin-top: 0.9rem;
+    }
+
+    @media (max-width: 1020px) {
+      .tool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 560px) {
+      .tool-grid { grid-template-columns: 1fr; }
+    }
+
+    .tool-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.45rem;
+      padding: 1rem 1.05rem;
+      border-radius: 0.85rem;
+      border: 1px solid var(--pg-line-strong);
+      background: rgba(8, 9, 15, 0.9);
+      text-decoration: none !important;
+      transition: border-color 0.16s, transform 0.14s, background 0.16s;
+    }
+
+    .tool-card:hover {
+      border-color: var(--pg-gold-line-strong);
+      background: rgba(21, 23, 36, 0.96);
+      transform: translateY(-2px);
+    }
+
+    .tool-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--pg-teal-soft);
+    }
+
+    .tool-card strong {
+      font-family: var(--font-display);
+      font-size: 0.97rem;
+      color: var(--pg-text);
+    }
+
+    .tool-card span.tool-desc {
+      font-size: 0.81rem;
+      line-height: 1.48;
+      color: var(--pg-ash);
+    }
+
+    /* FAQ */
+    .faq-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.9rem;
+      margin-top: 0.8rem;
+    }
+
+    @media (max-width: 840px) {
+      .faq-grid { grid-template-columns: 1fr; }
+    }
+
+    .faq-card {
+      padding: 1rem 1.12rem;
+      border-radius: 0.85rem;
+      border: 1px solid var(--pg-line-strong);
+      background: rgba(8, 9, 15, 0.9);
+    }
+
+    .faq-card h3 {
+      font-family: var(--font-display);
+      font-size: 0.96rem;
+      color: var(--pg-gold-bright);
+      margin: 0 0 0.45rem;
+      line-height: 1.38;
+    }
+
+    .faq-card p {
+      font-size: 0.86rem;
+      line-height: 1.58;
+      margin: 0;
+    }
+
+    .provenance-foot {
+      margin-top: 1.1rem;
+      padding: 0.78rem 0.98rem;
+      border-radius: 0.72rem;
+      border: 1px solid var(--pg-line);
+      background: rgba(6, 7, 12, 0.65);
+      font-size: 0.78rem;
+      line-height: 1.55;
+      color: var(--pg-ash);
+    }
+
+    .provenance-foot strong {
+      color: var(--pg-dim);
+    }
+  </style>
+</head>
+<body data-pagefind-body>
+  <a class="skip-link" href="#main">Skip to Pinnacle Boss farming guide</a>
+
+  <header class="nav-dock" data-pagefind-ignore>
+    <div class="nav-island">
+      <a class="brand" href="/">
+        <img src="/mark.svg" width="26" height="26" alt="exile-mcp mark">
+        <span>EXILE-MCP</span>
+      </a>
+
+      <nav class="nav-links" id="primary-nav" aria-label="Primary navigation">
+        <a href="/docs/">Docs &amp; Wiki</a>
+        <a href="/farming/" class="active" aria-current="page">Farming</a>
+        <a href="/crafting/">Crafting</a>
+        <a href="/builds/">Builds</a>
+        <a href="/war/">War Map</a>
+
+        <div class="nav-dropdown">
+          <button class="nav-dropdown-btn" type="button" aria-haspopup="true">
+            Tools
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="nav-dropdown-menu" role="menu">
+            <a href="/bosses/" role="menuitem">
+              <strong>Pinnacle Boss EV Matrix</strong>
+              <span>Live Run vs Sell EV &amp; slam survival checker</span>
+            </a>
+            <a href="/pob/" role="menuitem">
+              <strong>PoB2 Paste Auditor</strong>
+              <span>Zero-upload DPS inflation &amp; 1.0.1 legality checker</span>
+            </a>
+            <a href="/prices/" role="menuitem">
+              <strong>Live Market Prices</strong>
+              <span>15m cached 1.0.1 ex per div &amp; 93 items</span>
+            </a>
+            <a href="/war/" role="menuitem">
+              <strong>Live Conquerors War Map</strong>
+              <span>Real-time GGG castle control &amp; frontlines</span>
+            </a>
+            <a href="/regex/" role="menuitem">
+              <strong>PoE 2 Regex Studio</strong>
+              <span>0-FP Waystone, Tablet &amp; Vendor regex</span>
+            </a>
+            <a href="/craft/" role="menuitem">
+              <strong>Mid-Craft Coach &amp; ilvl</strong>
+              <span>Paste Ctrl+C items for dilution &amp; EV checks</span>
+            </a>
+            <a href="/spirit/" role="menuitem">
+              <strong>Spirit Knapsack &amp; Runes</strong>
+              <span>0/1 Spirit solver &amp; resist/attribute gap fixer</span>
+            </a>
+            <a href="/anoint/" role="menuitem">
+              <strong>Anoint Recipe Finder</strong>
+              <span>959 Liquid Emotion recipes &amp; live cost ranker</span>
+            </a>
+            <a href="/spectres/" role="menuitem">
+              <strong>Bind Spectre Database</strong>
+              <span>642 Spectres &amp; Spirit pool count calculator</span>
+            </a>
+            <a href="/armour/" role="menuitem">
+              <strong>Armour DR Calculator</strong>
+              <span>A / (A + 10·Hit) curve &amp; Pinnacle slam presets</span>
+            </a>
+            <a href="/filter/" role="menuitem">
+              <strong>1.0 Loot Filter Healer</strong>
+              <span>Fix legacy EA/PoE 1 filter breaks in-browser</span>
+            </a>
+            <a href="/check/" role="menuitem">
+              <strong>1.0 Live Catalog Checker</strong>
+              <span>Verify live vs. removed currencies &amp; omens</span>
+            </a>
+            <a href="/bench/" role="menuitem">
+              <strong>1.0.1 Benchmarks &amp; H2H</strong>
+              <span>Verified scores &amp; tradeoffs</span>
+            </a>
+          </div>
+        </div>
+
+        <a href="/blog/">Blog</a>
+
+        <div class="nav-drawer-actions">
+          <a class="nav-drawer-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+          <a class="nav-drawer-github" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="nav-discord" href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer" aria-label="Join Discord">Discord</a>
+        <a class="nav-cta" href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button type="button" class="nav-mobile-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="guide-page">
+    <div class="wrap">
+      <nav class="breadcrumb" aria-label="Breadcrumb" data-pagefind-ignore>
+        <a href="/">Home</a>
+        <span aria-hidden="true">/</span>
+        <a href="/farming/">Farming</a>
+        <span aria-hidden="true">/</span>
+        <span>Pinnacle Boss Farming</span>
+      </nav>
+
+      <header class="guide-hero">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Path of Exile 2 · Patch 1.0.1 · Conquerors of Wraeclast</p>
+        <h1>PoE 2 1.0.1 Pinnacle Boss Farming: <span class="accent-gold">Run vs Sell EV</span> &amp; Max-Hit Guide</h1>
+        <p class="guide-lead">Most boss farmers lose currency for two reasons: they run fragments that progression buyers already bid above drop EV, or they bring a softcore mapper into a 5,200 Physical slam and delete an 11 div ticket. Here is the side-by-side breakdown for all 8 PoE 2 1.0.1 Pinnacle Bosses, live Currency Exchange key costs, binomial dry-streak odds, and the exact defensive thresholds that keep keys from bricking.</p>
+
+        <div class="hero-actions">
+          <a class="btn-pill is-gold" href="/bosses/">Open Interactive Run vs Sell &amp; Max-Hit Matrix</a>
+          <a class="btn-pill is-teal" href="/pob/">Audit Your PoB2 Build Before Bossing</a>
+          <a class="btn-pill" href="/prices/">Live 15m Key Prices &amp; 7d Charts</a>
+        </div>
+      </header>
+
+      <!-- Live Freshness Bar -->
+      <div class="freshness-bar" role="status" aria-live="polite">
+        <div class="freshness-left">
+          <span class="status-pill" data-live-badge data-live-state="offline">Offline snapshot</span>
+          <span class="meta-kv">League: <strong>Conquerors of Wraeclast (1.0.1)</strong></span>
+          <span class="meta-kv">Rate: <strong><span data-live-ex-per-div>356.5 ex</span> per div</strong></span>
+          <span class="meta-kv">Snapshot: <strong data-live-date>2026-12-31</strong></span>
+        </div>
+        <a class="btn-pill" style="padding:0.32rem 0.78rem;font-size:0.72rem;" href="https://www.pathofexile.com/trade2/exchange/poe2/Conquerors%20of%20Wraeclast" target="_blank" rel="noopener noreferrer">Trade2 Exchange ↗</a>
+      </div>
+
+      <!-- Jump Navigation -->
+      <nav class="toc-bar" aria-label="Guide sections" data-pagefind-ignore>
+        <a class="toc-pill" href="#live-keys">Live Key Costs</a>
+        <a class="toc-pill" href="#all-8-bosses">All 8 Bosses Side-by-Side</a>
+        <a class="toc-pill" href="#boss-notes">1.0.1 Tactical Notes</a>
+        <a class="toc-pill" href="#run-vs-sell">Run vs Sell Framework</a>
+        <a class="toc-pill" href="#variance-traps">Why 10 Runs Is Noise</a>
+        <a class="toc-pill" href="#survival-gate">Max-Hit Survival Gate</a>
+        <a class="toc-pill" href="#faq">FAQ</a>
+      </nav>
+
+      <!-- Live Key Cost Cards -->
+      <section id="live-keys" aria-label="Live hydrated Pinnacle Boss key costs">
+        <div class="key-grid">
+          <div class="key-card is-crimson">
+            <div class="key-card-top"><span>Citadel Set (3x)</span><span>Live FX</span></div>
+            <div class="key-card-boss">The Arbiter of Ash</div>
+            <div class="key-card-price" data-composite-div="crisis">11.47 div</div>
+            <div class="key-card-sub"><span data-composite-ex="crisis">4,089 ex</span> · Ancient + Faded + Weathered</div>
+          </div>
+
+          <div class="key-card is-emerald">
+            <div class="key-card-top"><span>Well of Souls</span><span>100-Run Sample</span></div>
+            <div class="key-card-boss">Vessel of Kulemak</div>
+            <div class="key-card-price" data-live-price="Kulemak's Invitation" data-live-unit="div">3.79 div</div>
+            <div class="key-card-sub"><span data-live-price="Kulemak's Invitation">1,352 ex</span> · Kulemak's Invitation</div>
+          </div>
+
+          <div class="key-card is-emerald">
+            <div class="key-card-top"><span>Ritual</span><span>Low Ticket</span></div>
+            <div class="key-card-boss">The King in the Mists</div>
+            <div class="key-card-price" data-live-price="An Audience with the King" data-live-unit="div">0.46 div</div>
+            <div class="key-card-sub"><span data-live-price="An Audience with the King">164 ex</span> · An Audience with the King</div>
+          </div>
+
+          <div class="key-card is-teal">
+            <div class="key-card-top"><span>Breach</span><span>2 Entry Paths</span></div>
+            <div class="key-card-boss">Xesht, We That Are One</div>
+            <div class="key-card-price"><span data-live-price="Breachstone" data-live-unit="div">0.97 div</span> <span style="font-size:0.78rem;color:var(--pg-ash);">/</span> <span data-live-price="Breachlord Sac" data-live-unit="div">7.31 div</span></div>
+            <div class="key-card-sub">Breachstone (<span data-live-price="Breachstone">345 ex</span>) · Sac (<span data-live-price="Breachlord Sac">2,608 ex</span>)</div>
+          </div>
+
+          <div class="key-card is-emerald">
+            <div class="key-card-top"><span>Trial of Chaos (3x)</span><span>Live FX</span></div>
+            <div class="key-card-boss">The Trialmaster</div>
+            <div class="key-card-price" data-composite-div="fate">0.75 div</div>
+            <div class="key-card-sub"><span data-composite-ex="fate">268 ex</span> · Cowardly + Deadly + Victorious</div>
+          </div>
+
+          <div class="key-card">
+            <div class="key-card-top"><span>Trial of the Sekhemas</span><span>Trade2 Item</span></div>
+            <div class="key-card-boss">Zarokh, the Temporal</div>
+            <div class="key-card-price">~1 div</div>
+            <div class="key-card-sub">Djinn Barya / Desperate Alliance (manual)</div>
+          </div>
+
+          <div class="key-card">
+            <div class="key-card-top"><span>Expedition</span><span>Runeforged Key</span></div>
+            <div class="key-card-boss">Olroth / The Aberration</div>
+            <div class="key-card-price">~3 div</div>
+            <div class="key-card-sub">The Triskelion Reforged (manual)</div>
+          </div>
+
+          <div class="key-card is-crimson">
+            <div class="key-card-top"><span>Delirium (15 Waves)</span><span>High Ticket</span></div>
+            <div class="key-card-boss">The Raven Trickster</div>
+            <div class="key-card-price" data-live-price="Simulacrum" data-live-unit="div">12.35 div</div>
+            <div class="key-card-sub"><span data-live-price="Simulacrum">4,402 ex</span> · Simulacrum → Reflection</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 1: All 8 Pinnacle Bosses Side-by-Side -->
+      <section class="guide-section is-gold" id="all-8-bosses">
+        <p class="sec-kicker">01 · Master Reference Table</p>
+        <h2>All 8 PoE 2 1.0.1 Pinnacle Bosses Side-by-Side</h2>
+        <p>Base boss HP uses PoE2DB and <code>entities-1.0.json.gz</code> with PoE 2's verified <code>29×</code> unique rarity multiplier (marked <code>PoE2DB</code>). Bosses whose 1.0 monster-life scalars are not published use community baseline estimates (<code>Est.</code>). Live entry costs hydrate automatically from <code>/data/live-prices.json</code> (15-minute poe2scout cache); plug your own unique prices into the <a href="/bosses/">Interactive Pinnacle Boss EV Matrix</a> before buying in bulk.</p>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Boss &amp; Arena</th>
+                <th>Level &amp; Base HP</th>
+                <th>Entry Key (Live Cost)</th>
+                <th>Primary Chase &amp; Floor Drops</th>
+                <th class="is-center">1.0.1 Posture</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <span class="cell-title">The Arbiter of Ash</span>
+                  <span class="cell-sub">Burning Monolith · Citadel</span>
+                </td>
+                <td>
+                  <span class="cell-title">lv 74 · 4.27M HP</span>
+                  <span class="cell-sub">PoE2DB · 30% Ele / 0% Chaos</span>
+                </td>
+                <td>
+                  <span class="cell-price" data-composite-div="crisis">11.47 div</span>
+                  <span class="cell-sub">Ancient (<span data-live-price="Ancient Crisis Fragment" data-live-unit="div">4.33 div</span>) + Faded (<span data-live-price="Faded Crisis Fragment" data-live-unit="div">3.7 div</span>) + Weathered (<span data-live-price="Weathered Crisis Fragment" data-live-unit="div">3.44 div</span>)</span>
+                </td>
+                <td><code>Morior Invictus</code>, <code>Prism of Belief</code>, <code>Sacred Flame</code>, <code>Solus Ipse</code>, <code>Sine Aequo</code>, <code>Ab Aeterno</code></td>
+                <td class="is-center"><span class="badge badge-sell">SELL UNLESS HIGH-ROLL</span></td>
+              </tr>
+
+              <tr>
+                <td>
+                  <span class="cell-title">Vessel of Kulemak (Empowered)</span>
+                  <span class="cell-sub">Well of Souls · Abyss</span>
+                </td>
+                <td>
+                  <span class="cell-title">lv 79 · 2.06M HP</span>
+                  <span class="cell-sub">PoE2DB (+10% ES) · 0% Res</span>
+                </td>
+                <td>
+                  <span class="cell-price" data-live-price="Kulemak's Invitation" data-live-unit="div">3.79 div</span>
+                  <span class="cell-sub">Kulemak's Invitation (<span data-live-price="Kulemak's Invitation">1,352 ex</span>)</span>
+                </td>
+                <td><code>Ancient Jawbone</code> (36%), <code>Ancient Rib</code> (35%), <code>Ancient Collarbone</code> (29%), raw <code>Divine Orb</code> (16%), <code>Undying Hate</code> (3%), <code>Grip of Kulemak</code></td>
+                <td class="is-center"><span class="badge badge-run">RUN · BEST FLOOR</span></td>
+              </tr>
+
+              <tr>
+                <td>
+                  <span class="cell-title">The King in the Mists</span>
+                  <span class="cell-sub">Crux of Nothingness · Ritual</span>
+                </td>
+                <td>
+                  <span class="cell-title">lv 79 · 5.60M HP</span>
+                  <span class="cell-sub">Est. · 0% Base Res</span>
+                </td>
+                <td>
+                  <span class="cell-price" data-live-price="An Audience with the King" data-live-unit="div">0.46 div</span>
+                  <span class="cell-sub">An Audience with the King (<span data-live-price="An Audience with the King">164 ex</span>)</span>
+                </td>
+                <td><code>Ingenuity</code>, <code>From Nothing</code>, Ritual quest progression toward <code>The Bodach</code> (Caer Tarth)</td>
+                <td class="is-center"><span class="badge badge-run">RUN · FAST PACE</span></td>
+              </tr>
+
+              <tr>
+                <td>
+                  <span class="cell-title">Xesht, We That Are One</span>
+                  <span class="cell-sub">Twisted Domain · Breach</span>
+                </td>
+                <td>
+                  <span class="cell-title">lv 79 · 10.38M HP</span>
+                  <span class="cell-sub">PoE2DB · 30% Ele / 0% Chaos</span>
+                </td>
+                <td>
+                  <span class="cell-price"><span data-live-price="Breachstone" data-live-unit="div">0.97 div</span> / <span data-live-price="Breachlord Sac" data-live-unit="div">7.31 div</span></span>
+                  <span class="cell-sub">Breachstone or 1.0.1 Breachlord Sac (Tul/Esh)</span>
+                </td>
+                <td><code>Hand of Wisdom and Action</code>, <code>Controlled Metamorphosis</code>, <code>Choir of the Storm</code>, <code>Beyond Reach</code></td>
+                <td class="is-center"><span class="badge badge-var">VARIANCE · CHECK KEY</span></td>
+              </tr>
+
+              <tr>
+                <td>
+                  <span class="cell-title">The Trialmaster</span>
+                  <span class="cell-sub">Trial of Chaos · Ultimatum</span>
+                </td>
+                <td>
+                  <span class="cell-title">lv 79 · 4.90M HP</span>
+                  <span class="cell-sub">Est. · 20% All Res</span>
+                </td>
+                <td>
+                  <span class="cell-price" data-composite-div="fate">0.75 div</span>
+                  <span class="cell-sub">Cowardly (<span data-live-price="Cowardly Fate">74 ex</span>) + Deadly (<span data-live-price="Deadly Fate">103 ex</span>) + Victorious (<span data-live-price="Victorious Fate">90 ex</span>)</span>
+                </td>
+                <td><code>The Adorned</code>, <code>Mahuxotl's Machination</code>, <code>Glimpse of Chaos</code> (+ floor Soul Cores)</td>
+                <td class="is-center"><span class="badge badge-var">VARIANCE · LOTTERY</span></td>
+              </tr>
+
+              <tr>
+                <td>
+                  <span class="cell-title">Zarokh, the Temporal</span>
+                  <span class="cell-sub">Trial of the Sekhemas · Sanctum</span>
+                </td>
+                <td>
+                  <span class="cell-title">lv 80 · 6.20M HP</span>
+                  <span class="cell-sub">Est. · 20% Ele / 0% Chaos</span>
+                </td>
+                <td>
+                  <span class="cell-price">Manual (~1 div)</span>
+                  <span class="cell-sub">Djinn Barya / The Desperate Alliance</span>
+                </td>
+                <td><code>The Last Flame</code> (Relic), <code>Against the Darkness</code> (with Desperate Alliance), Time-Lost Jewels &amp; Spectrums</td>
+                <td class="is-center"><span class="badge badge-run">RUN · ZERO ATLAS</span></td>
+              </tr>
+
+              <tr>
+                <td>
+                  <span class="cell-title">Olroth / The Aberration</span>
+                  <span class="cell-sub">Obscure Island &amp; Ruins of Kingsmarch</span>
+                </td>
+                <td>
+                  <span class="cell-title">lv 79 · 7.14M HP</span>
+                  <span class="cell-sub">PoE2DB (Aberration) · 30% Fire / 0% Other</span>
+                </td>
+                <td>
+                  <span class="cell-price">Manual (~3 div)</span>
+                  <span class="cell-sub">The Triskelion Reforged (from Olroth's Saga)</span>
+                </td>
+                <td><code>Olroth's Resolve</code> (Ward-to-Guard flask), Shattered Triskelion runic pool, Expedition bases &amp; currency</td>
+                <td class="is-center"><span class="badge badge-var">VARIANCE · SPECIALIST</span></td>
+              </tr>
+
+              <tr>
+                <td>
+                  <span class="cell-title">The Raven Trickster</span>
+                  <span class="cell-sub">Withered Willow · Delirium</span>
+                </td>
+                <td>
+                  <span class="cell-title">lv 79 · 7.14M HP</span>
+                  <span class="cell-sub">PoE2DB · 0% Base Res</span>
+                </td>
+                <td>
+                  <span class="cell-price" data-live-price="Simulacrum" data-live-unit="div">12.35 div</span>
+                  <span class="cell-sub">Simulacrum (<span data-live-price="Simulacrum">4,402 ex</span>) → Raven's Reflection</span>
+                </td>
+                <td><code>Megalomaniac</code> / Voices-tier jewels, <code>Liquid Emotions</code> bundle, Delirium uniques</td>
+                <td class="is-center"><span class="badge badge-sell">SELL UNLESS TANKY</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout is-teal">
+          <strong>Origin Tower Note (Arbiter of Divinity):</strong> Clearing The Arbiter of Ash unlocks the Matriarch and Patriarch Halls (<code>Phya</code> drops <code>Origin Cradle</code>, <code>Phyx</code> drops <code>Origin Spark</code>; both Halls fail permanently on death in 1.0). Combining one of each crafts an <code>Origin Core</code> (currently <strong data-live-price="Origin Core" data-live-unit="div">4.46 div</strong> / <span data-live-price="Origin Core">1,591 ex</span>) for <strong>The Arbiter of Divinity</strong> (lv 79, 7.85M combined Life+ES). Defeating the Arbiter with a repeat Origin Core does <strong>not</strong> auto-complete the Precursor Fortress in 1.0+.
+        </div>
+      </section>
+
+      <!-- Section 2: Per-Boss 1.0.1 Tactical Notes -->
+      <section class="guide-section" id="boss-notes">
+        <p class="sec-kicker">02 · Patch 1.0.1 Specifics</p>
+        <h2>Boss-by-Boss Notes &amp; What Changed in 1.0.1</h2>
+        <p>Every Pinnacle encounter has at least one mechanical or economic quirk that swings realized profit per hour. Check these before committing to a 30-run farm.</p>
+
+        <div class="grid-2">
+          <article class="boss-card">
+            <div class="boss-card-head">
+              <h3>1. The Arbiter of Ash</h3>
+              <span class="badge badge-sell">High Ticket</span>
+            </div>
+            <div class="boss-stat-line">
+              <span>HP: <strong>4.27M</strong> (lv 74)</span>
+              <span>Damage: <strong>Phys / Fire / Cold</strong></span>
+              <span>Key: <strong data-composite-div="crisis">11.47 div</strong></span>
+            </div>
+            <p>Crisis Fragment sets (<code>Ancient</code> from Doryani, <code>Faded</code> from Jamanra, <code>Weathered</code> from Count Geonor) trade at a steep premium because players buy them to unlock Matriarch/Patriarch Halls and the Origin Tower. Running for raw drops only beats selling when high-roll <code>Prism of Belief</code> (rolls 1.0 skills and Rhoa Mount since 1.0.0b) or <code>Sacred Flame</code> (50% reduced Spirit in 1.0) spike in price. Waystone Drop Chance on the Waystone itself scales fragment count from Citadels.</p>
+          </article>
+
+          <article class="boss-card">
+            <div class="boss-card-head">
+              <h3>2. Vessel of Kulemak (Empowered)</h3>
+              <span class="badge badge-run">100-Run Verified</span>
+            </div>
+            <div class="boss-stat-line">
+              <span>HP: <strong>2.06M base</strong> (lv 79)</span>
+              <span>Damage: <strong>Phys + Mixed Ele</strong></span>
+              <span>Key: <strong data-live-price="Kulemak's Invitation" data-live-unit="div">3.79 div</strong></span>
+            </div>
+            <p>In the 100-run Farm of Exile empowered sample, steady bones did the heavy lifting: <strong>36%</strong> <code>Ancient Jawbone</code>, <strong>35%</strong> <code>Ancient Rib</code>, <strong>29%</strong> <code>Ancient Collarbone</code>, and <strong>16%</strong> raw <code>Divine Orb</code>, plus <strong>3%</strong> <code>Undying Hate</code>, <strong>7%</strong> <code>Tecrod's Revenge</code>, <strong>59%</strong> <code>Darkness Enthroned</code>, and <strong>38%</strong> <code>The Unborn Lich</code>. Even excluding the guaranteed <code>Grip of Kulemak</code> ring (whose value depends on desecrated rolls), the bone floor absorbs most of the invitation cost. See the full <a href="/farming/empowered-kulemak/">Empowered Kulemak Field Manual</a> for the 3-cycle Lich steal planner.</p>
+          </article>
+
+          <article class="boss-card">
+            <div class="boss-card-head">
+              <h3>3. The King in the Mists</h3>
+              <span class="badge badge-run">Low Capital</span>
+            </div>
+            <div class="boss-stat-line">
+              <span>HP: <strong>~5.60M</strong> (lv 79)</span>
+              <span>Damage: <strong>Phys / Chaos</strong></span>
+              <span>Key: <strong data-live-price="An Audience with the King" data-live-unit="div">0.46 div</strong></span>
+            </div>
+            <p>At roughly half a div per <code>An Audience with the King</code>, Ritual bossing has the lowest capital barrier of any currency-exchange Pinnacle farm. Fast builds clear 10 to 14 runs per hour hunting <code>Ingenuity</code> and <code>From Nothing</code>. Two 1.0+ changes to note: the first kill grants <strong>3 Ritual Atlas Passive Points</strong> (down from 6 in EA), and Ritual progression also feeds into <code>The Bodach</code> at Caer Tarth (lv 79, 13.12M verified base HP, Physical and Chaos damage).</p>
+          </article>
+
+          <article class="boss-card">
+            <div class="boss-card-head">
+              <h3>4. Xesht, We That Are One</h3>
+              <span class="badge badge-var">10.38M Base HP</span>
+            </div>
+            <div class="boss-stat-line">
+              <span>HP: <strong>10.38M</strong> (lv 79)</span>
+              <span>Damage: <strong>Phys / Fire / Cold / Light</strong></span>
+              <span>Keys: <strong data-live-price="Breachstone" data-live-unit="div">0.97 div</strong> / <strong data-live-price="Breachlord Sac" data-live-unit="div">7.31 div</strong></span>
+            </div>
+            <p>Xesht carries the highest verified base HP among the core four league Pinnacles (<code>24,852 × 14.4 × 29 = 10,378,195</code>) plus 30% elemental resistances. Always check which entry key you are pricing: classic <code>Breachstone</code> vs 1.0.1 <code>Breachlord Sac</code> (dropped by Tul and Esh inside Breach Domains). First defeat grants <strong>3 Breach Atlas Passive Points</strong> in 1.0+ (down from 6). Single-target DPS dictates div per hour here more than movement speed.</p>
+          </article>
+
+          <article class="boss-card">
+            <div class="boss-card-head">
+              <h3>5. The Trialmaster</h3>
+              <span class="badge badge-var">Adorned Lottery</span>
+            </div>
+            <div class="boss-stat-line">
+              <span>HP: <strong>~4.90M</strong> (lv 79)</span>
+              <span>Damage: <strong>Phys / Fire</strong></span>
+              <span>Key: <strong data-composite-div="fate">0.75 div</strong></span>
+            </div>
+            <p>The 3x Fate fragment set (<code>Cowardly</code> + <code>Deadly</code> + <code>Victorious Fate</code>) stays cheap because Trial of Chaos farmers generate surplus fragments while farming Soul Cores. Your profit hinges on <code>The Adorned</code> (est. ~6% drop rate) and high-roll <code>Mahuxotl's Machination</code>. Never pick Escalating Damage Taken Ultimatum mods on a boss-rush loop, and factor in whether you are buying sets outright or self-farming floor Soul Cores on the way.</p>
+          </article>
+
+          <article class="boss-card">
+            <div class="boss-card-head">
+              <h3>6. Zarokh, the Temporal</h3>
+              <span class="badge badge-run">Day 1–3 Viable</span>
+            </div>
+            <div class="boss-stat-line">
+              <span>HP: <strong>~6.20M</strong> (lv 80)</span>
+              <span>Damage: <strong>Phys / Light / Cold</strong></span>
+              <span>Key: <strong>Djinn Barya / Desp. Alliance</strong></span>
+            </div>
+            <p>Trial of the Sekhemas requires zero Core Atlas passive points, making Zarokh the premier day 1 to day 3 boss farm. <code>Against the Darkness</code> drops when running <code>The Desperate Alliance</code> relic, though Patch 1.0 reduced unique radius jewels by 30%, so verify current rolled-jewel spreads before paying top dollar for relics. If your build clears slowly, 3-floor Test of Time Barya exits can beat full Zarokh kills on steady div per hour.</p>
+          </article>
+
+          <article class="boss-card">
+            <div class="boss-card-head">
+              <h3>7. Olroth / The Aberration</h3>
+              <span class="badge badge-var">Expedition Chain</span>
+            </div>
+            <div class="boss-stat-line">
+              <span>HP: <strong>7.14M</strong> (Aberration lv 79)</span>
+              <span>Damage: <strong>Phys / Cold</strong></span>
+              <span>Key: <strong>The Triskelion Reforged</strong></span>
+            </div>
+            <p><code>Olroth's Saga</code> guarantees Olroth on Obscure Island and drops <code>Olroth's Shattered Triskelion</code>, which you Runeforge into <code>The Triskelion Reforged</code> to fight <strong>The Aberration</strong> in Ruins of Kingsmarch (lv 79, <code>7,135,015</code> verified base HP, 30% Fire Res, 0% Cold/Light/Chaos). In 1.0+, <code>Olroth's Resolve</code> converts 50% of current Runic Ward into 200% Guard for 10 seconds when the flask ends. Cold and Physical mitigation are the main survival checks.</p>
+          </article>
+
+          <article class="boss-card">
+            <div class="boss-card-head">
+              <h3>8. The Raven Trickster (Simulacrum)</h3>
+              <span class="badge badge-sell">15-Wave Gauntlet</span>
+            </div>
+            <div class="boss-stat-line">
+              <span>HP: <strong>7.14M</strong> (lv 79)</span>
+              <span>Damage: <strong>Phys + Tri-Ele</strong></span>
+              <span>Key: <strong data-live-price="Simulacrum" data-live-unit="div">12.35 div</strong></span>
+            </div>
+            <p>Completing a 15-wave <code>Simulacrum</code> yields <code>Raven's Reflection</code> for The Raven Trickster in Withered Willow (lv 79, <code>7,135,015</code> base HP, 0% base resistances). Because Simulacrum sits around <strong data-live-price="Simulacrum" data-live-unit="div">12.35 div</strong>, failing wave 14 or 15 destroys an entire evening of profit. Patch 1.0+ improved mapping supply by dropping Simulacrum Splinters mid-encounter rather than making you wait for the fog to clear. Sell Simulacrums unless your build facetanks tri-elemental overlaps.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Section 3: Run vs Sell Decision Framework -->
+      <section class="guide-section is-gold" id="run-vs-sell">
+        <p class="sec-kicker">03 · Economic Decision Rules</p>
+        <h2>Run vs Sell Decision Framework</h2>
+        <p>Every boss key you drop has an opportunity cost equal to its instant liquidation value on the Trade2 Currency Exchange. Running a self-farmed <code>Kulemak's Invitation</code> is not "free": you paid <strong data-live-price="Kulemak's Invitation" data-live-unit="div">3.79 div</strong> the second you put it in the map device instead of listing it. Use three strict ROI bands to decide.</p>
+
+        <div class="grid-3">
+          <div class="verdict-card">
+            <h3><span>RUN</span><span class="badge badge-run">&ge; +15% ROI</span></h3>
+            <p>Expected drop value exceeds entry cost by at least 15%, your build clears deathless, and you hold enough currency for 20+ runs. Reinvest steady floor drops (bones, liquid emotions, raw currency) into the next batch.</p>
+          </div>
+          <div class="verdict-card">
+            <h3><span>VARIANCE</span><span class="badge badge-var">&minus;15% to +15% ROI</span></h3>
+            <p>Profit depends on high-roll uniques (<code>Ingenuity</code>, <code>The Adorned</code>, <code>Grip of Kulemak</code>) or clearspeed. Only run if your clears per hour beat the market average or you are hunting an SSF/quest unlock.</p>
+          </div>
+          <div class="verdict-card">
+            <h3><span>SELL</span><span class="badge badge-sell">&lt; &minus;15% ROI</span></h3>
+            <p>Progression buyers have bid keys above drop EV. Liquidate fragments on the Currency Exchange immediately and buy the specific rolled unique you wanted instead of gambling against negative EV.</p>
+          </div>
+        </div>
+
+        <h3 style="margin-top:1.25rem;">Why Boss Keys Trade Above Drop EV</h3>
+        <p>Fragment prices do not track pure boss-farming profit. Three non-farmer buyer groups push key prices up and crush ROI for solo runners: characters rushing Atlas Passive Points (first kills on Xesht and King in the Mists), players unlocking the Origin Tower via Crisis Fragments, and carry services that split entry costs across 5 paying leechers. Whenever carry groups or progression rushes dominate a key's order book, solo farming loses money per ticket. Check 7-day price momentum on <a href="/prices/">Live Market Prices</a> before stocking up on invitations.</p>
+
+        <h3 id="variance-traps" style="margin-top:1.25rem;">Variance Traps: Why 10 Runs Is Pure Noise</h3>
+        <p>Players constantly run 10 Trialmaster or Xesht sets, miss the jackpot, and assume drop rates got stealth-nerfed. The binomial formula <code>P(0 hits) = (1 &minus; p)^n</code> shows why 10 runs proves nothing on low-rate drops:</p>
+
+        <div class="table-wrap">
+          <table class="data-table" style="min-width:620px;">
+            <thead>
+              <tr>
+                <th>Example Drop &amp; Est. Rate</th>
+                <th class="is-num">Dry in 10 Runs</th>
+                <th class="is-num">Dry in 20 Runs</th>
+                <th class="is-num">Dry in 30 Runs</th>
+                <th class="is-num">Dry in 50 Runs</th>
+                <th>Minimum Safe Bankroll</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Undying Hate</strong> (3% · Kulemak sample)</td>
+                <td class="is-num">73.7%</td>
+                <td class="is-num">54.4%</td>
+                <td class="is-num">40.1%</td>
+                <td class="is-num">21.8%</td>
+                <td>Bonus upside only (bone floor carries EV)</td>
+              </tr>
+              <tr>
+                <td><strong>The Adorned</strong> (~6% · Trialmaster)</td>
+                <td class="is-num">53.9%</td>
+                <td class="is-num">29.0%</td>
+                <td class="is-num">15.6%</td>
+                <td class="is-num">4.5%</td>
+                <td>40–50 sets (~30–38 div)</td>
+              </tr>
+              <tr>
+                <td><strong>Hand of Wisdom and Action</strong> (~8% · Xesht)</td>
+                <td class="is-num">43.4%</td>
+                <td class="is-num">18.9%</td>
+                <td class="is-num">8.2%</td>
+                <td class="is-num">1.5%</td>
+                <td>30+ Breachstones (~30 div)</td>
+              </tr>
+              <tr>
+                <td><strong>Morior Invictus / Olroth's Resolve</strong> (~14%)</td>
+                <td class="is-num">22.1%</td>
+                <td class="is-num">4.9%</td>
+                <td class="is-num">1.1%</td>
+                <td class="is-num">0.1%</td>
+                <td>20–25 sets (huge capital on Crisis)</td>
+              </tr>
+              <tr>
+                <td><strong>Ancient Jawbone</strong> (36% · Kulemak sample)</td>
+                <td class="is-num">1.2%</td>
+                <td class="is-num">0.01%</td>
+                <td class="is-num">&lt;0.01%</td>
+                <td class="is-num">&lt;0.01%</td>
+                <td>10–15 invitations (~38–57 div)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>If losing 15 runs in a row would force you to liquidate gear, sell the keys and farm steady currency until your liquid stash covers the bankroll column above.</p>
+      </section>
+
+      <!-- Section 4: Survival Readiness Gate -->
+      <section class="guide-section" id="survival-gate">
+        <p class="sec-kicker">04 · Don't Brick Expensive Keys</p>
+        <h2>Survival Readiness Gate: 10× Armour, 50% Block Cap &amp; 2× Chaos-to-ES</h2>
+        <p>One failed portal on an 11 div Crisis Fragment set or a 12 div Simulacrum erases 10 to 15 profitable runs. Before spending currency on boss keys, verify your unblocked Max Hit against PoE 2's three defensive rules that regularly trap PoE 1 veterans and sheet-EHP readers.</p>
+
+        <h3>Gate 1: The PoE 2 10× Armour Slam Formula</h3>
+        <div class="formula-box">
+          <div class="formula-eq">Physical DR = min(0.90, Armour / (Armour + 10 × HitDamage) + FlatPDR)</div>
+          <p class="formula-caption">PoE 2 uses <code>10 × HitDamage</code> in the denominator (twice as punishing as PoE 1's <code>5 × Hit</code>) and hard-caps total Physical Damage Reduction at 90%. Bleeding and Physical DoTs bypass Armour completely.</p>
+        </div>
+
+        <p>Tooltip PDR in your character sheet measures small white-mob hits. Against a Pinnacle slam, Armour collapses fast:</p>
+
+        <div class="table-wrap">
+          <table class="data-table" style="min-width:600px;">
+            <thead>
+              <tr>
+                <th>Raw Physical Slam Component</th>
+                <th class="is-num">15,000 Armour</th>
+                <th class="is-num">30,000 Armour</th>
+                <th class="is-num">50,000 Armour</th>
+                <th>Boss Reference (T0 Base)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>2,500 Phys</strong> (Light / Mixed Hit)</td>
+                <td class="is-num">37.5% DR (1,563)</td>
+                <td class="is-num">54.5% DR (1,136)</td>
+                <td class="is-num">66.7% DR (833)</td>
+                <td>King in the Mists / Raven Barrage</td>
+              </tr>
+              <tr>
+                <td><strong>4,200 Phys</strong> (Heavy Cleave)</td>
+                <td class="is-num">26.3% DR (3,095)</td>
+                <td class="is-num">41.7% DR (2,450)</td>
+                <td class="is-num">54.3% DR (1,917)</td>
+                <td>Empowered Kulemak / Olroth</td>
+              </tr>
+              <tr>
+                <td><strong>5,200 Phys</strong> (Pinnacle Slam)</td>
+                <td class="is-num">22.4% DR (4,036)</td>
+                <td class="is-num">36.6% DR (3,298)</td>
+                <td class="is-num">49.0% DR (2,651)</td>
+                <td>The Arbiter of Ash (+ 5,200 Fire)</td>
+              </tr>
+              <tr>
+                <td><strong>7,500 Phys</strong> (Scaled T3–T4 Slam)</td>
+                <td class="is-num">16.7% DR (6,250)</td>
+                <td class="is-num">28.6% DR (5,357)</td>
+                <td class="is-num">40.0% DR (4,500)</td>
+                <td>High-Difficulty Monolith / Blood Altar</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>With 15,000 Armour, a 5,200 Physical hit from Arbiter of Ash still deals <strong>4,036 damage</strong> before you even take the 5,200 Fire half (another 1,300 damage at 75% Fire Res = <strong>5,336 total damage</strong>). Plot your exact gear curve on the <a href="/armour/">Armour DR Calculator</a> or run all 8 boss slams at once in the <a href="/bosses/#survival">Survival Readiness Checker</a>.</p>
+
+        <div class="grid-2" style="margin-top:1.1rem;">
+          <div class="boss-card">
+            <div class="boss-card-head">
+              <h3>Gate 2: 50% Unified Block Cap &amp; Weapon Swap Trap</h3>
+              <span class="badge badge-var">EHP ≠ Max Hit</span>
+            </div>
+            <p>In PoE 2 (1.0.1), Block is unified across Attacks and Spells and capped at <strong>50%</strong> by default. Hitting 50% Block doubles your PoB2 Effective Hit Pool (EHP), which tricks players into thinking a 2,800 Life character can tank a 5,000 slam. It cannot: half of all hits still land for full damage. Worse, guides that keep a shield active in Weapon Set I while bossing on a two-hander in Weapon Set II report fake EHP on the wrong weapon set. Paste any guide's export code into the <a href="/pob/">PoB2 Paste Auditor</a> to expose Weapon Set Block desync and inflated boss configs before copying the build.</p>
+          </div>
+
+          <div class="boss-card">
+            <div class="boss-card-head">
+              <h3>Gate 3: The 2× Chaos-to-ES Rule</h3>
+              <span class="badge badge-sell">Hybrid Killer</span>
+            </div>
+            <p>Chaos damage in PoE 2 removes <strong>double Energy Shield</strong> before overflowing onto Life at 1×. Your effective Chaos pool is <code>(ES / 2) + Life</code>, not <code>ES + Life</code>. Worked example on King in the Mists (<code>2,000 Phys + 4,200 Chaos</code> T0 Nova) for a hybrid build with <code>4,000 ES + 2,000 Life</code> and 50% Phys DR: the 1,000 post-mitigation Physical hit leaves 3,000 ES. At <strong>0% Chaos Res</strong>, the 4,200 Chaos hit eats all 3,000 ES (absorbing 1,500 Chaos) and slams 2,700 Chaos into 2,000 Life for a <strong>&minus;700 Life one-shot</strong> despite a 6,000 combined pool. Raising Chaos Res to <strong>25%</strong> drops post-res Chaos to 3,150, leaving 350 Life; capping Chaos Res at <strong>75%</strong> leaves 900 ES and full Life untouched.</p>
+          </div>
+        </div>
+
+        <div class="callout is-crimson" style="margin-top:1.1rem;">
+          <strong>Pre-Boss Rule:</strong> Never buy a batch of invitations until your character passes an <strong>unblocked</strong> slam test for that boss at your target Difficulty Tier. If you rely on 50% Block or manual dodge rolls to survive a one-shot, one server stutter or bad arena overlap bricks the run.
+        </div>
+      </section>
+
+      <!-- Section 5: Connected Tools -->
+      <section class="guide-section" aria-label="Interactive PoE 2 bossing tools">
+        <p class="sec-kicker">05 · Run the Numbers Live</p>
+        <h2>Interactive Tools for Your Next Bossing Session</h2>
+        <p>Every number in this guide connects to live browser calculators with zero login or uploads.</p>
+
+        <div class="tool-grid">
+          <a class="tool-card" href="/bosses/">
+            <span class="tool-kicker">Live Calculator</span>
+            <strong>Pinnacle Boss EV &amp; Max-Hit Matrix</strong>
+            <span class="tool-desc">Live 15m hydrated entry keys, editable drop prices, Difficulty Tier T0–T4 scaling, and instant slam verdicts for all 8 bosses.</span>
+          </a>
+
+          <a class="tool-card" href="/pob/">
+            <span class="tool-kicker">Build Verification</span>
+            <strong>PoB2 Paste Auditor</strong>
+            <span class="tool-desc">Decode PoB2 codes 100% locally to catch non-Pinnacle DPS configs, Weapon Set Block desync, 10× Armour traps, and Lineage duplicates.</span>
+          </a>
+
+          <a class="tool-card" href="/prices/">
+            <span class="tool-kicker">Market Trends</span>
+            <strong>Live 15m Key Prices &amp; 7d Charts</strong>
+            <span class="tool-desc">Track 7-day price trajectories for Crisis Fragments, Simulacrum, Kulemak's Invitation, Breachlord Sac, and live ex per div.</span>
+          </a>
+
+          <a class="tool-card" href="/farming/empowered-kulemak/">
+            <span class="tool-kicker">Deep Dive</span>
+            <strong>Empowered Kulemak Field Manual</strong>
+            <span class="tool-desc">3-Cycle Lich Power Steal Matrix, Grip of Kulemak roll pools, Ancient Bone Floor calculator, and ≤50-char stash regex cards.</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- Section 6: FAQ -->
+      <section class="guide-section" id="faq">
+        <p class="sec-kicker">06 · Common Questions</p>
+        <h2>PoE 2 1.0.1 Pinnacle Boss Farming FAQ</h2>
+
+        <div class="faq-grid">
+          <div class="faq-card">
+            <h3>Which PoE 2 1.0.1 Pinnacle Boss has the lowest variance for steady profit?</h3>
+            <p>Empowered Vessel of Kulemak has the smoothest baseline return because its Ancient Bone drops cover most or all of the invitation cost. Across the verified 100-run Farm of Exile sample, Kulemak dropped Ancient Jawbone at 36%, Ancient Rib at 35%, Ancient Collarbone at 29%, and raw Divine Orbs at 16%, before counting Undying Hate or the guaranteed Grip of Kulemak ring.</p>
+          </div>
+
+          <div class="faq-card">
+            <h3>When should you sell Pinnacle Boss keys instead of running them in PoE 2 1.0.1?</h3>
+            <p>Sell keys liquid on the Trade2 Currency Exchange whenever net expected ROI sits below &minus;15%, when progression buyers bid fragment sets above drop EV (common on Crisis Fragments and Simulacrum), or when your bankroll cannot absorb a 20-run dry streak without stalling upgrades. Also sell if your build fails an unblocked slam check, because bricking a single 11 div Crisis Fragment set wipes out hours of farming.</p>
+          </div>
+
+          <div class="faq-card">
+            <h3>Why is a 10-run Pinnacle Boss sample statistically meaningless for lottery drops?</h3>
+            <p>Binomial variance swamps small sample sizes. On a 6% drop like The Adorned, running 10 Trialmaster sets leaves a 53.9% chance of seeing zero drops. On an 8% drop like Hand of Wisdom and Action from Xesht, 10 runs still leaves a 43.4% chance of hitting nothing. Lottery bosses require 30 to 50 runs of bankroll before your realized return tracks expected value.</p>
+          </div>
+
+          <div class="faq-card">
+            <h3>How much Armour, Block, and Chaos Resistance do you need to avoid one-shots on Pinnacle slams?</h3>
+            <p>PoE 2 calculates Armour mitigation as <code>Armour / (Armour + 10 × HitDamage)</code>, hard-capped at 90% total Physical Damage Reduction. A 5,200 Physical slam from The Arbiter of Ash reduces 15,000 Armour to 22.4% DR and requires 52,000 Armour to reach 50% DR. Unified Attack and Spell Block caps at 50% by default, so half of all slams connect at full damage. Against Chaos slams like King in the Mists, Chaos removes 2× Energy Shield before hitting Life at 1×, making Chaos Resistance mandatory on hybrid and ES builds.</p>
+          </div>
+        </div>
+
+        <div class="provenance-foot">
+          <strong>Data Provenance &amp; Grounding:</strong> Base boss area levels, monster life multipliers, and 29× unique scaling are verified against PoE2DB and <code>entities-1.0.json.gz</code> (<code>src/boss/profiles.ts</code>). Empowered Vessel of Kulemak drop rates cite the 100-run Farm of Exile community sample (<code>src/economy/strategies.ts</code>). Live key costs hydrate via <code>/js/live-prices.js</code> from 15-minute edge-cached poe2scout snapshots (<code>/data/live-prices.json</code>, Conquerors of Wraeclast 1.0.1). All non-Kulemak drop rates and slam values are community estimates editable inline on <a href="/bosses/">/bosses/</a>.
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer" data-pagefind-ignore>
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <strong>exile-mcp</strong>
+        <span>MIT open source · GGG ToS-safe · Not affiliated with Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/bosses/">Boss EV</a>
+        <a href="/pob/">PoB2 Auditor</a>
+        <a href="/prices/">Prices</a>
+        <a href="/war/">War Map</a>
+        <a href="/regex/">Regex Studio</a>
+        <a href="/craft/">Mid-Craft Coach</a>
+        <a href="/spirit/">Spirit Solver</a>
+        <a href="/armour/">Armour DR</a>
+        <a href="/farming/">Farming</a>
+        <a href="https://discord.gg/s6dYqsBjGB" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a href="https://github.com/grayslawson/exile-mcp" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/js/live-prices.js" defer></script>
+  <script>
+    (() => {
+      'use strict';
+
+      // Mobile nav drawer
+      const toggle = document.getElementById('mobile-nav-toggle');
+      const nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        const closeNav = () => {
+          nav.classList.remove('open');
+          toggle.setAttribute('aria-expanded', 'false');
+        };
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = nav.classList.toggle('open');
+          toggle.setAttribute('aria-expanded', String(open));
+        });
+        document.addEventListener('click', (e) => {
+          if (nav.classList.contains('open') && !nav.contains(e.target) && e.target !== toggle) {
+            closeNav();
+          }
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && nav.classList.contains('open')) {
+            closeNav();
+            toggle.focus();
+          }
+        });
+      }
+
+      // Hydrate composite fragment sets (3x Crisis Fragments, 3x Fate Fragments) when live-prices.js fires
+      const COMPOSITES = {
+        crisis: ['Ancient Crisis Fragment', 'Faded Crisis Fragment', 'Weathered Crisis Fragment'],
+        fate: ['Cowardly Fate', 'Deadly Fate', 'Victorious Fate']
+      };
+
+      function fmtEx(val) {
+        if (!Number.isFinite(val) || val <= 0) return '';
+        const rounded = Math.round(val);
+        return (rounded >= 1000 ? rounded.toLocaleString('en-US') : String(rounded)) + ' ex';
+      }
+
+      function fmtDiv(val) {
+        if (!Number.isFinite(val) || val <= 0) return '';
+        const s = val >= 10 ? val.toFixed(2).replace(/\.?0+$/, '') : val.toFixed(2).replace(/\.?0+$/, '');
+        return s + ' div';
+      }
+
+      function getEx(prices, key) {
+        if (!prices || !Object.prototype.hasOwnProperty.call(prices, key)) return null;
+        const entry = prices[key];
+        const v = typeof entry === 'number' ? entry : entry && typeof entry === 'object' ? entry.ex : null;
+        return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
+      }
+
+      function updateComposites(data) {
+        if (!data || !data.prices || typeof data.exPerDiv !== 'number' || data.exPerDiv <= 0) return;
+        for (const [id, keys] of Object.entries(COMPOSITES)) {
+          let sumEx = 0;
+          let ok = true;
+          for (const k of keys) {
+            const v = getEx(data.prices, k);
+            if (v === null) { ok = false; break; }
+            sumEx += v;
+          }
+          if (!ok || sumEx <= 0) continue;
+          const divText = fmtDiv(sumEx / data.exPerDiv);
+          const exText = fmtEx(sumEx);
+          document.querySelectorAll(`[data-composite-div="${id}"]`).forEach((n) => {
+            if (divText) n.textContent = divText;
+          });
+          document.querySelectorAll(`[data-composite-ex="${id}"]`).forEach((n) => {
+            if (exText) n.textContent = exText;
+          });
+        }
+      }
+
+      window.addEventListener('exile:live-prices', (ev) => {
+        if (ev && ev.detail) updateComposites(ev.detail);
+      });
+
+      if (window.EXILE_LIVE_PRICES) {
+        updateComposites(window.EXILE_LIVE_PRICES);
+      }
+    })();
+  </script>
+</body>
+</html>

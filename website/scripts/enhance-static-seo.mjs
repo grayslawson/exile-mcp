@@ -124,6 +124,10 @@ const EXPLICIT_TITLES = {
     'PoE 2 1.0.1 Ritual Farming Guide & Omen Deferrals',
   '/farming/vaal-temple-atziri/':
     'PoE 2 1.0.1 Vaal Temple & Atziri Boss Rush Guide',
+  '/farming/offline-commanders-gold-roi/':
+    'PoE 2 1.0.1 Offline Commanders & Faction Supplies',
+  '/farming/pinnacle-boss-farming/':
+    'PoE 2 1.0.1 Pinnacle Boss Farming: Run vs Sell EV',
   '/builds/eviscerate-duelist/':
     'PoE 2 1.0.1 Eviscerate Duelist Build (<5 div Start)',
   '/builds/acolyte-of-decay-chayula/':
@@ -241,6 +245,10 @@ const EXPLICIT_DESCRIPTIONS = {
     'Scale Precursor Tablet drops in PoE 2 (1.0.1): Tablet Printer vs 4-slot juicer, all 8 unique tablets, chase mod pools, ROI calculator & trade links.',
   '/farming/splinter-farming/':
     'Unlock & farm Simulacrum Splinters (300/run) in PoE 2 (1.0.1): Atlas boss notables, Delirium tablet configs, Run-vs-Sell EV calc & pack-size matrix.',
+  '/farming/offline-commanders-gold-roi/':
+    'Compare PoE 2 (1.0.1) Offline Commanders vs active farming: gold ROI, Faction Supplies scaling, Waystone dispatch tiers & live break-even math.',
+  '/farming/pinnacle-boss-farming/':
+    'PoE 2 (1.0.1) Pinnacle Boss farming guide: live entry key costs vs drop EV, run-vs-sell break-even math, Max-Hit checks & fastest boss rush routes.',
 };
 
 const FILTER_FAQ_SCHEMA = {
@@ -911,6 +919,167 @@ ${cards}
 `;
 }
 
+const COMPANION_SECTIONS = new Set(['farming', 'crafting', 'builds', 'blog']);
+
+const CONQUERORS_GUIDE_PATHS = new Set([
+  '/blog/conquerors-of-wraeclast-1-0-1-guide/',
+  '/farming/conquerors-castle-hopping/',
+  '/farming/offline-commanders-gold-roi/',
+]);
+
+const BOSS_GUIDE_PATHS = new Set([
+  '/farming/pinnacle-boss-farming/',
+  '/farming/empowered-kulemak/',
+  '/farming/citadel-halls-rush/',
+  '/farming/sekhemas-farming/',
+  '/farming/trial-of-chaos/',
+]);
+
+const COMPANION_TOOLS = {
+  commanders: { href: '/commanders/', label: '2-Row Army & Commander Planner' },
+  war: { href: '/war/', label: 'Live War Map' },
+  prices: { href: '/prices/', label: 'Live 15m Prices' },
+  bosses: { href: '/bosses/', label: 'Pinnacle Boss Run-vs-Sell EV' },
+  pobSurvival: { href: '/pob/', label: 'PoB2 Survival Auditor' },
+  tabletRolling: { href: '/crafting/tablet-rolling/', label: '55 0-FP Tablet Regexes' },
+  waystoneRegex: { href: '/regex/', label: 'Waystone Regex Builder' },
+  craft: { href: '/craft/', label: 'Crafting EV Coach' },
+  stashRegex: { href: '/regex/', label: 'Stash Regex Builder' },
+  pobPaste: { href: '/pob/', label: 'PoB2 Paste Auditor' },
+  timeless: { href: '/timeless/', label: 'Timeless Jewel Solver' },
+  supports: { href: '/supports/', label: 'Support & Lineage Cap' },
+  filter: { href: '/filter/', label: '1.0.1 Filter Healer' },
+};
+
+const COMPANION_BAR_STYLE = `  <style data-exile-companion-style="1">
+    .exile-companion-bar {
+      box-sizing: border-box;
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem 0.65rem;
+      max-width: 100%;
+      margin: 0.75rem 0 0.9rem;
+      padding: 0.42rem 0.6rem 0.42rem 0.75rem;
+      border-radius: 10px;
+      border: 1px solid rgba(214, 173, 96, 0.34);
+      background: linear-gradient(180deg, rgba(20, 21, 33, 0.94), rgba(11, 12, 20, 0.96));
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      text-align: left;
+    }
+    .exile-companion-bar *, .exile-companion-bar *::before, .exile-companion-bar *::after {
+      box-sizing: border-box;
+    }
+    .exile-cb-label {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+      font-size: 0.64rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: #f2c977;
+      white-space: nowrap;
+      padding-right: 0.2rem;
+    }
+    .exile-cb-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.38rem;
+    }
+    .exile-cb-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.26rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid rgba(242, 201, 119, 0.28);
+      background: rgba(8, 8, 14, 0.78);
+      color: #f3ecdd;
+      font-size: 0.76rem;
+      font-weight: 600;
+      line-height: 1.25;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+    .exile-cb-link:hover {
+      border-color: rgba(242, 201, 119, 0.72);
+      background: rgba(214, 173, 96, 0.14);
+      color: #fff8eb;
+    }
+    .exile-cb-arrow {
+      color: #f2c977;
+      font-size: 0.78rem;
+      line-height: 1;
+    }
+    @media (max-width: 640px) {
+      .exile-companion-bar {
+        display: flex;
+        width: 100%;
+        padding: 0.48rem 0.6rem;
+      }
+      .exile-cb-link {
+        white-space: normal;
+        font-size: 0.74rem;
+      }
+    }
+  </style>`;
+
+function getCompanionTools(urlPath) {
+  const segments = urlPath.split('/').filter(Boolean);
+  if (segments.length < 2 || !COMPANION_SECTIONS.has(segments[0])) return null;
+
+  const normalized = urlPath.endsWith('/') ? urlPath : `${urlPath}/`;
+  if (CONQUERORS_GUIDE_PATHS.has(normalized)) {
+    return [COMPANION_TOOLS.commanders, COMPANION_TOOLS.war, COMPANION_TOOLS.prices];
+  }
+  if (BOSS_GUIDE_PATHS.has(normalized)) {
+    return [COMPANION_TOOLS.bosses, COMPANION_TOOLS.prices, COMPANION_TOOLS.pobSurvival];
+  }
+  if (segments[0] === 'farming') {
+    return [COMPANION_TOOLS.tabletRolling, COMPANION_TOOLS.waystoneRegex, COMPANION_TOOLS.prices];
+  }
+  if (segments[0] === 'crafting') {
+    return [COMPANION_TOOLS.craft, COMPANION_TOOLS.prices, COMPANION_TOOLS.stashRegex];
+  }
+  if (segments[0] === 'builds') {
+    return [COMPANION_TOOLS.pobPaste, COMPANION_TOOLS.timeless, COMPANION_TOOLS.supports];
+  }
+  return [COMPANION_TOOLS.prices, COMPANION_TOOLS.pobPaste, COMPANION_TOOLS.filter];
+}
+
+function buildCompanionBarHtml(tools, urlPath) {
+  const fromAttr = escapeAttr(urlPath);
+  const links = tools
+    .map(
+      (tool) =>
+        `    <a class="exile-cb-link" href="${escapeAttr(tool.href)}" data-umami-event="companion_tool_click" data-umami-event-target="${escapeAttr(tool.href)}" data-umami-event-from="${fromAttr}">${escapeAttr(tool.label)} <span class="exile-cb-arrow" aria-hidden="true">&rarr;</span></a>`
+    )
+    .join('\n');
+
+  return `\n<aside class="exile-companion-bar" data-pagefind-ignore aria-label="Companion interactive tools">\n  <span class="exile-cb-label">Companion Tools</span>\n  <div class="exile-cb-links">\n${links}\n  </div>\n</aside>`;
+}
+
+function injectCompanionBar(body, urlPath) {
+  if (/class\s*=\s*["'][^"']*\bexile-companion-bar\b/i.test(body)) {
+    return { html: body, injected: false };
+  }
+  const tools = getCompanionTools(urlPath);
+  if (!tools) return { html: body, injected: false };
+
+  const h1CloseMatch = body.match(/<\/h1\s*>/i);
+  if (!h1CloseMatch || h1CloseMatch.index === undefined) {
+    return { html: body, injected: false };
+  }
+  const insertAt = h1CloseMatch.index + h1CloseMatch[0].length;
+  const bar = buildCompanionBarHtml(tools, urlPath);
+  return {
+    html: `${body.slice(0, insertAt)}${bar}${body.slice(insertAt)}`,
+    injected: true,
+  };
+}
+
 function injectCrosslinks(html, urlPath) {
   if (/data-exile-crosslinks/i.test(html)) return { html, injected: false };
   const spec = getCrosslinkSpec(urlPath);
@@ -1350,6 +1519,7 @@ const stats = {
   descriptionsOptimized: 0,
   blogLinksNormalized: 0,
   crosslinksInjected: 0,
+  companionBarsInjected: 0,
 };
 
 for (const file of files) {
@@ -1625,6 +1795,17 @@ for (const file of files) {
   );
   body = normBody;
 
+  // Inject above-the-fold Companion Tool Bar immediately after first </h1> (idempotent)
+  const companion = injectCompanionBar(body, urlPath);
+  if (companion.injected) {
+    body = companion.html;
+    if (!/data-exile-companion-style/i.test(head)) {
+      additions.push(COMPANION_BAR_STYLE);
+    }
+    stats.companionBarsInjected++;
+    changed = true;
+  }
+
   // Inject bidirectional contextual cross-links in body (idempotent)
   const cross = injectCrosslinks(body, urlPath);
   if (cross.injected) {
@@ -1645,5 +1826,5 @@ console.log(
     `titleOpt=${stats.titlesOptimized} descOpt=${stats.descriptionsOptimized} blogLinks=${stats.blogLinksNormalized} ` +
     `canonical+=${stats.canonicalsAdded} description+=${stats.descriptionsAdded} ` +
     `og+=${stats.ogBlocksAdded} twitter+=${stats.twitterBlocksAdded} twitterUp=${stats.twitterUpgraded} ` +
-    `jsonLd+=${stats.jsonLdAdded} jsonLdUp=${stats.jsonLdUpgraded} faq+=${stats.faqAdded} rss+=${stats.rssAdded} crosslinks+=${stats.crosslinksInjected}`
+    `jsonLd+=${stats.jsonLdAdded} jsonLdUp=${stats.jsonLdUpgraded} faq+=${stats.faqAdded} rss+=${stats.rssAdded} crosslinks+=${stats.crosslinksInjected} companion+=${stats.companionBarsInjected}`
 );
