@@ -1108,7 +1108,7 @@ export const POE2_ENTITY_KINDS = [
 
 export const Poe2EntityArgsSchema = z.looseObject({
   kind: z.enum(POE2_ENTITY_KINDS).optional().describe("Kind"),
-  query: z.string().describe("Query"),
+  query: z.string().optional().describe("Query"),
   ilvl: z.number().int().min(1).optional().describe("ilvl"),
   limit: z.number().int().min(1).max(200).optional().describe("Limit"),
   options: z.looseObject({}).optional().describe("Options"),

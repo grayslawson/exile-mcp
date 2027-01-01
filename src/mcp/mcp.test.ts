@@ -3539,6 +3539,109 @@ Viper Cap</Item>
     expect(entModSc.isError).toBeUndefined();
     expect(entModSc.structuredContent?.results?.some((r) => r.required_rune === "Uhtred's Sidereus")).toBe(true);
 
+    // 1c. poe2_entity with kind="mod" and no base_type searches across all pools (#398)
+    const crossMod = await handle({
+      jsonrpc: "2.0",
+      id: "ent-398",
+      method: "tools/call",
+      params: {
+        name: "poe2_entity",
+        arguments: { kind: "mod", query: "dexterity", side: "suffix", limit: 5 },
+      },
+    });
+    const crossModSc = crossMod?.result as {
+      isError?: boolean;
+      structuredContent?: {
+        kind?: string;
+        count?: number;
+        note?: string;
+        results?: Array<{ base_pool?: string; pools?: string[]; pool_count?: number }>;
+      };
+    };
+    expect(crossModSc.isError).toBeUndefined();
+    expect(crossModSc.structuredContent?.kind).toBe("mod");
+    expect(crossModSc.structuredContent?.count).toBe(5);
+    expect(crossModSc.structuredContent?.note).toMatch(/base_type/i);
+    expect(crossModSc.structuredContent?.results?.[0]?.base_pool).toBeTruthy();
+    expect(crossModSc.structuredContent?.results?.[0]?.pool_count).toBeGreaterThan(0);
+
+    // 1d. poe2_entity with empty/omitted query handles browse, base_type, summary, options, and name alias (#399)
+    const browseCatalysts = await handle({
+      jsonrpc: "2.0",
+      id: "ent-399-cat",
+      method: "tools/call",
+      params: { name: "poe2_entity", arguments: { kind: "catalyst" } },
+    });
+    const browseCatSc = browseCatalysts?.result as {
+      isError?: boolean;
+      structuredContent?: { kind?: string; count?: number; note?: string };
+    };
+    expect(browseCatSc.isError).toBeUndefined();
+    expect(browseCatSc.structuredContent?.kind).toBe("catalyst");
+    expect(browseCatSc.structuredContent?.count).toBe(12);
+
+    const browseRingMods = await handle({
+      jsonrpc: "2.0",
+      id: "ent-399-base",
+      method: "tools/call",
+      params: { name: "poe2_entity", arguments: { kind: "mod", base_type: "Rings", query: "", limit: 4 } },
+    });
+    const browseRingSc = browseRingMods?.result as {
+      isError?: boolean;
+      structuredContent?: { kind?: string; count?: number; note?: string };
+    };
+    expect(browseRingSc.isError).toBeUndefined();
+    expect(browseRingSc.structuredContent?.kind).toBe("mod");
+    expect(browseRingSc.structuredContent?.count).toBe(4);
+
+    const summaryRes = await handle({
+      jsonrpc: "2.0",
+      id: "ent-399-summary",
+      method: "tools/call",
+      params: { name: "poe2_entity", arguments: {} },
+    });
+    const summarySc = summaryRes?.result as {
+      isError?: boolean;
+      structuredContent?: {
+        kind?: string;
+        count?: number;
+        counts?: { mod_pools?: number };
+        note?: string;
+      };
+    };
+    expect(summarySc.isError).toBeUndefined();
+    expect(summarySc.structuredContent?.kind).toBe("all");
+    expect(summarySc.structuredContent?.count).toBe(0);
+    expect(summarySc.structuredContent?.counts?.mod_pools).toBeGreaterThan(50);
+
+    const viaOptions = await handle({
+      jsonrpc: "2.0",
+      id: "ent-399-opts",
+      method: "tools/call",
+      params: { name: "poe2_entity", arguments: { kind: "mod", options: { base_type: "Rings", query: "life" }, limit: 3 } },
+    });
+    const viaOptionsSc = viaOptions?.result as {
+      isError?: boolean;
+      structuredContent?: { kind?: string; count?: number; results?: Array<{ base_pool?: string }> };
+    };
+    expect(viaOptionsSc.isError).toBeUndefined();
+    expect(viaOptionsSc.structuredContent?.kind).toBe("mod");
+    expect(viaOptionsSc.structuredContent?.count).toBe(3);
+    expect(viaOptionsSc.structuredContent?.results?.[0]?.base_pool).toBeUndefined();
+
+    const viaNameAlias = await handle({
+      jsonrpc: "2.0",
+      id: "ent-399-name",
+      method: "tools/call",
+      params: { name: "poe2_entity", arguments: { kind: "unique", name: "Adonia's Ego" } },
+    });
+    const viaNameSc = viaNameAlias?.result as {
+      isError?: boolean;
+      structuredContent?: { results?: Array<{ name?: string }> };
+    };
+    expect(viaNameSc.isError).toBeUndefined();
+    expect(viaNameSc.structuredContent?.results?.[0]?.name).toBe("Adonia's Ego");
+
     // 2. poe2_mod_pool with influence="chronomancy"
     const modPool = await handle({
       jsonrpc: "2.0",

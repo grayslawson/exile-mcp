@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeCraftOdds } from "../crafting/odds.js";
-import { inspectModPool } from "./modPoolInspector.js";
+import { inspectModPool, searchAllModPools } from "./modPoolInspector.js";
 import { resolveBundledModPool } from "./pools.js";
 
 describe("inspectModPool", () => {
@@ -229,5 +229,35 @@ describe("inspectModPool", () => {
         `should reject ilvl=${String(badIlvl)}`,
       ).toThrow(/Invalid item level/);
     }
+  });
+
+  it("searches across all bundled mod pools with deduplication and pool annotations", () => {
+    const dex = searchAllModPools({ query: "dexterity", side: "suffix", limit: 10 });
+    expect(dex.matched_pool_count).toBeGreaterThan(10);
+    expect(dex.total_matching).toBeGreaterThanOrEqual(dex.mods.length);
+    expect(dex.mods).toHaveLength(10);
+    const t1 = dex.mods.find((m) => m.id === "Dexterity8");
+    expect(t1).toBeDefined();
+    expect(t1?.pool_count).toBeGreaterThan(10);
+    expect(t1?.pools.length).toBeLessThanOrEqual(8);
+    expect(t1?.base_pool).toBe(t1?.pools[0]);
+    expect(dex.mods.every((m) => m.side === "suffix")).toBe(true);
+
+    // No duplicate (side, id, tier, ilvl) keys across the returned list
+    const keys = dex.mods.map((m) => `${m.side}|${m.id}|${m.tier}|${m.ilvl}`);
+    expect(new Set(keys).size).toBe(keys.length);
+
+    // Pool-specific mod returns only that pool
+    const depths = searchAllModPools({ query: "TowerAbyssDepthsChance", limit: 5 });
+    expect(depths.matched_pool_count).toBe(1);
+    expect(depths.mods[0]?.base_pool).toBe("Abyss Tablet");
+    expect(depths.mods[0]?.pool_count).toBe(1);
+    expect(depths.mods[0]?.pools).toEqual(["Abyss Tablet"]);
+
+    // Influence filter works cross-pool too (e.g. Runeforged chronomancy)
+    const chrono = searchAllModPools({ influence: "chronomancy", query: "duration", limit: 5 });
+    expect(chrono.mods.length).toBeGreaterThan(0);
+    expect(chrono.mods.every((m) => m.influence === "Chronomancy" && m.required_rune === "Uhtred's Sidereus")).toBe(true);
+    expect(chrono.provenance.toLowerCase()).toContain("community estimate");
   });
 });

@@ -6313,9 +6313,22 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             };
           }
           case "poe2_entity": {
-            const rawKind = (args.kind as string | undefined)?.trim().toLowerCase().replace(/[\s-]+/g, "_") ?? "";
-            const query = args.query as string;
-            const limitArg = args.limit as number | undefined;
+            const optsObj =
+              args.options && typeof args.options === "object" && !Array.isArray(args.options)
+                ? (args.options as Record<string, unknown>)
+                : undefined;
+            const rawKindInput = args.kind ?? optsObj?.kind;
+            const rawKind =
+              typeof rawKindInput === "string"
+                ? rawKindInput.trim().toLowerCase().replace(/[\s-]+/g, "_")
+                : "";
+            const queryCandidate = [args.query, optsObj?.query, args.name, optsObj?.name, args.term, optsObj?.term].find(
+              (v): v is string => typeof v === "string" && v.trim().length > 0,
+            );
+            const query = queryCandidate ?? "";
+            const limitArg = (args.limit ?? optsObj?.limit) as number | undefined;
+            const baseTypeRaw = args.base_type ?? optsObj?.base_type;
+            const baseTypeArg = typeof baseTypeRaw === "string" ? baseTypeRaw : undefined;
 
             if (rawKind === "ascendancy" || rawKind === "ascendancies") {
               const asc = lookupAscendancySmart(query);
@@ -6412,7 +6425,7 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
             if (rawKind === "extended_mod" || rawKind === "extended_mods" || rawKind === "mods_extended") {
               const mods = searchExtendedMods(query, {
                 limit: limitArg ?? 25,
-                slot: typeof args.base_type === "string" && args.base_type.trim() ? args.base_type.trim() : undefined,
+                slot: baseTypeArg && baseTypeArg.trim() ? baseTypeArg.trim() : undefined,
               });
               if (mods.length === 0) {
                 throw new KnowledgeQueryError(`poe2_entity: no extended_mod matched query "${query}".`);
@@ -6473,29 +6486,31 @@ export function createServerDispatch(ctx: ServerDispatchContext): ServerDispatch
               };
             }
 
-            const kind = normalizeEntityKind(args.kind);
+            const kind = normalizeEntityKind(rawKindInput);
             if (!kind) {
               throw new KnowledgeQueryError(
-                `poe2_entity: kind "${String(args.kind)}" must be one of base, unique, gem, mod, ascendancy, monster, boss, spectre, vaal_enchant, keyword, extended_mod, world_area, boss_skill, synergy, rune, catalyst, or all.`,
+                `poe2_entity: kind "${String(rawKindInput)}" must be one of base, unique, gem, mod, ascendancy, monster, boss, spectre, vaal_enchant, keyword, extended_mod, world_area, boss_skill, synergy, rune, catalyst, or all.`,
               );
             }
+            const ilvlRaw = args.ilvl ?? optsObj?.ilvl;
+            const sideRaw = args.side ?? optsObj?.side;
+            const influenceRaw = args.influence ?? optsObj?.influence;
             const result = lookupEntity({
               kind,
               query,
-              ilvl: args.ilvl as number | undefined,
+              ilvl: typeof ilvlRaw === "number" ? ilvlRaw : undefined,
               side:
-                typeof args.side === "string" &&
-                (args.side === "prefix" || args.side === "suffix" ||
-                  args.side === "all")
-                  ? args.side
+                typeof sideRaw === "string" &&
+                (sideRaw === "prefix" || sideRaw === "suffix" ||
+                  sideRaw === "all")
+                  ? sideRaw
                   : undefined,
               influence:
-                typeof args.influence === "string" && VALID_ENTITY_INFLUENCES.has(args.influence)
-                  ? (args.influence as EntityInfluenceFilter)
+                typeof influenceRaw === "string" && VALID_ENTITY_INFLUENCES.has(influenceRaw)
+                  ? (influenceRaw as EntityInfluenceFilter)
                   : undefined,
               limit: limitArg,
-              base_type:
-                typeof args.base_type === "string" ? args.base_type : undefined,
+              base_type: baseTypeArg,
             });
             const enrichedResults = result.results.map((entry) => {
               if (entry.kind === "gem") {
