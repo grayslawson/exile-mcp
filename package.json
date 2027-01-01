@@ -1,7 +1,7 @@
 {
   "name": "exile-mcp",
   "mcpName": "io.github.grayslawson/exile-mcp",
-  "version": "1.1.0",
+  "version": "1.2.0-nightly.20270101",
   "description": "MIT Path of Exile 2 (1.0.1) MCP server & CLI: crafting & tablet odds, live Trade2 pricing, 0-FP waystone regex, loot filter healer, anoints, spectres & PoB2 math.",
   "license": "MIT",
   "author": "Grayswandir",
