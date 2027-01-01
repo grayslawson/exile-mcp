@@ -4,6 +4,7 @@ import {
   normalizeEntityKind,
   type EntityLookupInput,
 } from "./entities.js";
+import { checkPoe2Copy } from "./glossary.js";
 import { KnowledgeQueryError } from "./search.js";
 
 const baseInput: EntityLookupInput = { kind: "base", query: "wand" };
@@ -86,10 +87,30 @@ describe("lookupEntity (gems)", () => {
 });
 
 describe("lookupEntity (mods)", () => {
-  it("requires base_type", () => {
-    expect(() =>
-      lookupEntity({ kind: "mod", query: "dexterity" }),
-    ).toThrow(KnowledgeQueryError);
+  it("searches across all bundled mod pools when base_type is omitted (#398)", () => {
+    const out = lookupEntity({ kind: "mod", query: "dexterity", side: "suffix", limit: 5 });
+    expect(out.kind).toBe("mod");
+    expect(out.count).toBe(5);
+    expect(out.total).toBeGreaterThanOrEqual(5);
+    expect(out.note).toMatch(/base_type/i);
+    expect(checkPoe2Copy(out.note ?? "")).toEqual({ ok: true, issues: [] });
+    for (const entry of out.results) {
+      expect(entry.kind).toBe("mod");
+      if (entry.kind === "mod") {
+        expect(entry.side).toBe("suffix");
+        expect(typeof entry.base_pool).toBe("string");
+        expect(Array.isArray(entry.pools)).toBe(true);
+        expect(entry.pool_count).toBeGreaterThan(0);
+      }
+    }
+
+    // Whitespace-only base_type also falls back to cross-pool search
+    const wsOut = lookupEntity({ kind: "mod", query: "TowerAbyssDepthsChance", base_type: "   ", limit: 3 });
+    expect(wsOut.count).toBeGreaterThan(0);
+    if (wsOut.results[0]?.kind === "mod") {
+      expect(wsOut.results[0].base_pool).toBe("Abyss Tablet");
+      expect(wsOut.results[0].pool_count).toBe(1);
+    }
   });
 
   it("returns mod tiers for a class, filtered by side and ilvl", () => {
@@ -108,6 +129,7 @@ describe("lookupEntity (mods)", () => {
       tier: 1,
       text: "Dexterity8 Dexterity +# to Dexterity",
     });
+    expect("base_pool" in out.results[0]!).toBe(false);
     expect(out.results.every((r) => r.side === "suffix")).toBe(true);
 
     const capped = lookupEntity({
@@ -116,6 +138,12 @@ describe("lookupEntity (mods)", () => {
     });
     expect(capped.results.every((r) => r.ilvl <= 70)).toBe(true);
     expect(capped.count).toBeLessThanOrEqual(out.count);
+  });
+
+  it("throws when cross-pool mod search matches nothing", () => {
+    expect(() =>
+      lookupEntity({ kind: "mod", query: "__definitely_not_a_mod__" }),
+    ).toThrow(KnowledgeQueryError);
   });
 
   it("respects limit", () => {
@@ -129,12 +157,63 @@ describe("lookupEntity (mods)", () => {
   });
 });
 
-describe("lookupEntity errors", () => {
-  it("rejects empty queries", () => {
-    expect(() => lookupEntity({ kind: "unique", query: "  " })).toThrow(
-      KnowledgeQueryError,
-    );
+describe("lookupEntity empty query browsing (#399)", () => {
+  it("returns bounded entries when kind is specified with empty or omitted query", () => {
+    const uniques = lookupEntity({ kind: "unique", query: "  ", limit: 5 });
+    expect(uniques.kind).toBe("unique");
+    expect(uniques.query).toBe("");
+    expect(uniques.count).toBe(5);
+    expect(uniques.total).toBeGreaterThan(5);
+    expect(uniques.note).toBeTruthy();
+    expect(checkPoe2Copy(uniques.note ?? "")).toEqual({ ok: true, issues: [] });
+
+    const cats = lookupEntity({ kind: "catalyst" });
+    expect(cats.kind).toBe("catalyst");
+    expect(cats.count).toBe(12);
+    expect(cats.total).toBe(12);
+
+    const crossMods = lookupEntity({ kind: "mod", limit: 4 });
+    expect(crossMods.kind).toBe("mod");
+    expect(crossMods.count).toBe(4);
+    expect(crossMods.note).toMatch(/base_type/i);
+    expect(checkPoe2Copy(crossMods.note ?? "")).toEqual({ ok: true, issues: [] });
   });
+
+  it("browses the mod pool when base_type is provided with empty or omitted query", () => {
+    const ringMods = lookupEntity({ base_type: "Rings", side: "prefix", limit: 6 });
+    expect(ringMods.kind).toBe("mod");
+    expect(ringMods.query).toBe("");
+    expect(ringMods.count).toBe(6);
+    expect(ringMods.total).toBeGreaterThan(6);
+    expect(ringMods.results.every((r) => r.kind === "mod" && r.side === "prefix")).toBe(true);
+    expect(ringMods.note).toMatch(/Rings/i);
+    expect(checkPoe2Copy(ringMods.note ?? "")).toEqual({ ok: true, issues: [] });
+  });
+
+  it("returns catalog summary guidance when query, kind, and base_type are all omitted/empty", () => {
+    const summary = lookupEntity({});
+    expect(summary.kind).toBe("all");
+    expect(summary.query).toBe("");
+    expect(summary.count).toBe(0);
+    expect(summary.total).toBeGreaterThan(0);
+    expect(summary.results).toEqual([]);
+    expect(summary.available_kinds).toEqual(["base", "unique", "gem", "mod", "rune", "catalyst", "all"]);
+    expect(summary.counts?.mod_pools).toBeGreaterThan(50);
+    expect(summary.note).toMatch(/query/i);
+    expect(checkPoe2Copy(summary.note ?? "")).toEqual({ ok: true, issues: [] });
+
+    const blank = lookupEntity({ query: "   " });
+    expect(blank.counts).toEqual(summary.counts);
+  });
+
+  it("throws descriptive error when empty-query browse filters match nothing", () => {
+    expect(() =>
+      lookupEntity({ kind: "base", query: "", ilvl: -1 }),
+    ).toThrow(/matched the given filters/);
+  });
+});
+
+describe("lookupEntity errors", () => {
 
   it("rejects unknown kind", () => {
     expect(() =>

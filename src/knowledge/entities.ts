@@ -10,8 +10,11 @@ import { translateQueryToEnglish } from "../data/i18n.js";
 import { POE2_MECHANICS_1_0 } from "../data/mechanics-1.0.js";
 import {
   inspectModPool,
+  searchAllModPools,
+  type CrossPoolModTier,
   type InspectedModTier,
 } from "../data/modPoolInspector.js";
+import { listBundledModPoolClasses } from "../data/pools.js";
 import { POE2_GUARDRAIL_MECHANICS_1_0 } from "./guardrails.js";
 import { KnowledgeQueryError } from "./search.js";
 import { validateSupportGemTier } from "./supportTiers.js";
@@ -103,12 +106,12 @@ export type EntityInfluenceFilter =
 
 export interface EntityLookupInput {
   kind?: EntityKindQuery;
-  query: string;
+  query?: string;
   ilvl?: number;
   side?: "prefix" | "suffix" | "all";
   influence?: EntityInfluenceFilter;
   limit?: number;
-  /** Item base or class scoping a mod-pool lookup. Required when `kind` is "mod". */
+  /** Item base or class scoping a mod-pool lookup. Optional; omitting searches across all bundled mod pools. */
   base_type?: string;
 }
 
@@ -157,6 +160,9 @@ export interface ModLookup {
   lineage: string | null;
   required_rune?: string;
   text: string;
+  base_pool?: string;
+  pools?: string[];
+  pool_count?: number;
 }
 
 export interface RuneLookup {
@@ -193,6 +199,16 @@ export interface EntityLookupOutput {
   count: number;
   total: number;
   results: EntityLookup[];
+  available_kinds?: EntityKindQuery[];
+  counts?: {
+    base: number;
+    unique: number;
+    gem: number;
+    rune: number;
+    catalyst: number;
+    mod_pools: number;
+  };
+  note?: string;
   provenance: string;
 }
 
@@ -270,7 +286,7 @@ function mapGem(g: EntitiesPack10["gems"][number]): GemLookup {
   return out;
 }
 
-function mapMod(m: InspectedModTier): ModLookup {
+function mapMod(m: InspectedModTier | CrossPoolModTier): ModLookup {
   const out: ModLookup = {
     kind: "mod",
     id: m.id,
@@ -284,6 +300,11 @@ function mapMod(m: InspectedModTier): ModLookup {
     text: m.text,
   };
   if (m.required_rune) out.required_rune = m.required_rune;
+  if ("base_pool" in m) {
+    out.base_pool = m.base_pool;
+    out.pools = m.pools;
+    out.pool_count = m.pool_count;
+  }
   return out;
 }
 
@@ -449,45 +470,95 @@ function buildEntityMissHint(
  * `KnowledgeQueryError` instead of guessing when nothing matches.
  */
 export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
-  const { query, ilvl, side, influence, limit, base_type } = input;
+  const { ilvl, side, influence, limit } = input;
+  const effectiveQuery = typeof input.query === "string" ? input.query.trim() : "";
+  const scopedBaseType = typeof input.base_type === "string" ? input.base_type.trim() || undefined : undefined;
   const kind = normalizeEntityKind(input.kind);
   if (!kind) {
     throw new KnowledgeQueryError(
       `poe2_entity: unknown kind "${String(input.kind)}". Must be one of base, unique, gem, mod, rune, catalyst, or all (aliases like bases, uniques, gems, mods, runes, augment, idol, soul_core, talisman, catalyst, item, skill, support, affix, modifier, stat are also accepted).`,
     );
   }
-  const tokens = tokenize(query);
-  if (tokens.length === 0) {
-    throw new KnowledgeQueryError("poe2_entity: query must not be empty.");
-  }
+  const tokens = tokenize(effectiveQuery);
   const maxResults = clampLimit(limit);
 
-  if (kind === "mod") {
-    if (!base_type) {
-      throw new KnowledgeQueryError(
-        "poe2_entity: kind 'mod' requires a base_type (item base or class) to scope the mod-pool lookup.",
-      );
+  if (kind === "mod" || (kind === "all" && tokens.length === 0 && scopedBaseType)) {
+    if (!scopedBaseType) {
+      const result = searchAllModPools({
+        side: side === "all" ? undefined : side,
+        ilvl,
+        influence,
+        query: effectiveQuery,
+        limit: maxResults,
+      });
+      if (result.mods.length === 0) {
+        throw new KnowledgeQueryError(
+          effectiveQuery
+            ? `poe2_entity: no mod matched query "${effectiveQuery}".`
+            : "poe2_entity: no mod matched the given filters.",
+        );
+      }
+      return {
+        kind: "mod",
+        query: effectiveQuery,
+        count: result.mods.length,
+        total: result.total_matching,
+        results: result.mods.map(mapMod),
+        note:
+          tokens.length === 0
+            ? `Cross-pool mod browse across ${result.matched_pool_count} bundled item class pool(s). Pass base_type (e.g. "Rings", "Body Armours (DEX)", "Warmonger Bow") to narrow to a single pool, and query to filter by mod text.`
+            : `Cross-pool mod search across ${result.matched_pool_count} bundled item class pool(s). Pass base_type (e.g. "Rings", "Body Armours (DEX)", "Warmonger Bow") to narrow to a single pool with exact pool-scoped weights.`,
+        provenance: MOD_POOLS_PROVENANCE,
+      };
     }
     const result = inspectModPool({
-      base_type,
+      base_type: scopedBaseType,
       side: side === "all" ? undefined : side,
       ilvl,
       influence,
-      query,
+      query: effectiveQuery,
       limit: maxResults,
     });
-    return {
+    const out: EntityLookupOutput = {
       kind: "mod",
-      query,
+      query: effectiveQuery,
       count: result.mods.length,
       total: result.total_matching,
       results: result.mods.map(mapMod),
       provenance: MOD_POOLS_PROVENANCE,
     };
+    if (tokens.length === 0) {
+      out.note = `Showing top mod tiers for "${result.resolved_class}" (query omitted). Pass query to filter by mod text, id, or group.`;
+    }
+    return out;
   }
 
   const pack = loadEntitiesPack10();
   const runesPack = loadRunesPack10();
+
+  if (kind === "all" && tokens.length === 0) {
+    const counts = {
+      base: pack.bases.length,
+      unique: pack.uniques.length,
+      gem: pack.gems.length,
+      rune: Object.keys(runesPack.runes).length,
+      catalyst: REAL_CATALYST_SPECS.length,
+      mod_pools: listBundledModPoolClasses().length,
+    };
+    return {
+      kind: "all",
+      query: "",
+      count: 0,
+      total: counts.base + counts.unique + counts.gem + counts.rune + counts.catalyst,
+      results: [],
+      available_kinds: ["base", "unique", "gem", "mod", "rune", "catalyst", "all"],
+      counts,
+      note:
+        'No query provided. Pass query to search by name or text (e.g. { query: "Adherent Bow" }), pass kind to browse a category (e.g. { kind: "catalyst" }), or pass base_type to browse a mod pool (e.g. { kind: "mod", base_type: "Rings" }).',
+      provenance: [ENTITIES_PROVENANCE, RUNES_PROVENANCE, CATALYSTS_PROVENANCE, MOD_POOLS_PROVENANCE].join(" "),
+    };
+  }
+
   let matches: EntityLookup[] = [];
   let includedEntities = false;
   let includedRunes = false;
@@ -541,14 +612,14 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
       matches.push(mapCatalyst(spec));
     }
   }
-  if (kind === "all" && base_type) {
+  if (kind === "all" && scopedBaseType) {
     try {
       const modResult = inspectModPool({
-        base_type,
+        base_type: scopedBaseType,
         side: side === "all" ? undefined : side,
         ilvl,
         influence,
-        query,
+        query: effectiveQuery,
         limit: maxResults,
       });
       if (modResult.mods.length > 0) {
@@ -565,16 +636,21 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
   );
   const results = matches.slice(0, maxResults);
   if (results.length === 0) {
+    if (tokens.length === 0) {
+      throw new KnowledgeQueryError(
+        `poe2_entity: no ${kind} matched the given filters.`,
+      );
+    }
     const hint = buildEntityMissHint(pack, runesPack, kind, tokens, ilvl);
     if (kind === "all") {
       throw new KnowledgeQueryError(
-        base_type
-          ? `poe2_entity: no base, unique, gem, rune, catalyst, or mod matched query "${query}".${hint}`
-          : `poe2_entity: no base, unique, gem, rune, or catalyst matched query "${query}". (Pass base_type to also search mod tiers.)${hint}`,
+        scopedBaseType
+          ? `poe2_entity: no base, unique, gem, rune, catalyst, or mod matched query "${effectiveQuery}".${hint}`
+          : `poe2_entity: no base, unique, gem, rune, or catalyst matched query "${effectiveQuery}". (Pass base_type to also search mod tiers.)${hint}`,
       );
     }
     throw new KnowledgeQueryError(
-      `poe2_entity: no ${kind} matched query "${query}".${hint}`,
+      `poe2_entity: no ${kind} matched query "${effectiveQuery}".${hint}`,
     );
   }
   const provenanceParts: string[] = [];
@@ -582,12 +658,16 @@ export function lookupEntity(input: EntityLookupInput): EntityLookupOutput {
   if (includedRunes) provenanceParts.push(RUNES_PROVENANCE);
   if (includedCatalysts) provenanceParts.push(CATALYSTS_PROVENANCE);
   if (includedMods) provenanceParts.push(MOD_POOLS_PROVENANCE);
-  return {
+  const out: EntityLookupOutput = {
     kind,
-    query,
+    query: effectiveQuery,
     count: results.length,
     total: matches.length,
     results,
     provenance: provenanceParts.join(" "),
   };
+  if (tokens.length === 0) {
+    out.note = `Showing ${results.length} of ${matches.length} ${kind} entries (query omitted). Pass query to filter by name or stats.`;
+  }
+  return out;
 }

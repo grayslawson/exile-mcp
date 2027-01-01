@@ -531,8 +531,11 @@ describe("Pilot Zod schemas validation", () => {
 
     // poe2_entity canonical schema exposes enum; runtime schema allows plural aliases & invalid_input classification.
     expect(Poe2EntityArgsSchema.safeParse({ kind: "gem", query: "Spark" }).success).toBe(true);
+    expect(Poe2EntityArgsSchema.safeParse({ kind: "mod" }).success).toBe(true);
+    expect(Poe2EntityArgsSchema.safeParse({}).success).toBe(true);
     expect(Poe2EntityArgsSchema.safeParse({ kind: "bogus", query: "Spark" }).success).toBe(false);
     expect(Poe2EntityRuntimeArgsSchema.safeParse({ kind: "ascendancies", query: "Deadeye" }).success).toBe(true);
+    expect(Poe2EntityRuntimeArgsSchema.safeParse({ kind: "mod", base_type: "Rings" }).success).toBe(true);
     expect(Poe2EntityRuntimeArgsSchema.safeParse({ kind: "bogus", query: "Spark" }).success).toBe(true);
     expect(Poe2EntityRuntimeArgsSchema.safeParse({ query: "Spark", limit: 201 }).success).toBe(false);
 
