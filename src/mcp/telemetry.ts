@@ -821,24 +821,55 @@ const CANONICAL_ACTION_TOKENS = new Set([
   "other_unrecognized",
 ]);
 
+const STRIP_OMEN_PHRASE_RE =
+  /\bomen\s+of\s+(?:(?:the|greater|cataly[sz]ing|abyssal|homogeni[sz]ing|chaotic|sinistral|dextral)(?:\s*\/\s*(?:sinistral|dextral))?\s+)?[a-z']+/gi;
+
+const PRIMARY_ACTION_TOKEN_RULES: ReadonlyArray<[RegExp, string]> = [
+  [/\btransmut/i, "transmute"],
+  [/\baugment/i, "augment"],
+  [/\bregal\b/i, "regal"],
+  [/\balchemy\b/i, "alchemy"],
+  [/\bperfect\s+essence\b|essence_perfect/i, "essence_perfect"],
+  [/\bgreater\s+essence\b|essence_greater/i, "essence_greater"],
+  [/\bperfect\s+exalt(?!ation)|exalt_perfect/i, "exalt_perfect"],
+  [/\bgreater\s+exalt(?!ation)|exalt_greater/i, "exalt_greater"],
+  [/\bperfect\s+chaos\b|chaos_perfect/i, "chaos_perfect"],
+  [/\bgreater\s+chaos\b|chaos_greater/i, "chaos_greater"],
+  [/\b(?:orb\s+of\s+annulment|annul(?!ment))\b/i, "annul"],
+  [/\bforgemark/i, "forgemark"],
+  [/\bbloodvial/i, "bloodvial"],
+  [/\bcatalyst\b/i, "catalyst"],
+  [/\bdesecrat/i, "desecrate"],
+  [/\bfractur/i, "fracture"],
+  [/\bdivine\b/i, "divine"],
+  [/\bvaal\b/i, "vaal"],
+  [/\balloy\b/i, "alloy"],
+  [/\bliquid\b/i, "liquid"],
+  [/\bflux\b/i, "flux"],
+  [/\bhinekora|\block\b/i, "lock"],
+  [/\breforg/i, "reforge"],
+  [/\bessence\b/i, "essence"],
+  [/\bexalted?\s+orb\b|\bexalt(?!ation)\b/i, "exalt"],
+  [/\bchaos\s+orb\b|\bchaos\b/i, "chaos"],
+];
+
 function canonicalizeActionToken(rawAction: string): string {
   const clean = rawAction.trim().toLowerCase();
   if (!clean) return "other_unrecognized";
   if (CANONICAL_ACTION_TOKENS.has(clean)) return clean;
+  // Prefer the primary crafting action (orb, essence, alloy, etc.) over any accompanying omen
+  // so compound steps like "Omen of Sinistral Crystallisation + Perfect Essence of Haste"
+  // attribute to "essence_perfect" rather than "omen_sinistral".
+  const withoutOmens = rawAction.replace(STRIP_OMEN_PHRASE_RE, " ");
+  for (const [re, token] of PRIMARY_ACTION_TOKEN_RULES) {
+    if (re.test(withoutOmens)) return token;
+  }
   for (const [re, token] of STEP_ACTION_LEVER_RULES) {
     if (re.test(rawAction)) return token;
   }
   if (/\bomen\s+of\s+light\b/i.test(rawAction)) return "omen_light";
   if (/\bomen\s+of\s+sanctif/i.test(rawAction)) return "omen_sanctification";
   if (/\babyssal\s+echoes\b/i.test(rawAction)) return "abyssal_echoes";
-  if (/\balloy\b/i.test(rawAction)) return "alloy";
-  if (/\bliquid\b/i.test(rawAction)) return "liquid";
-  if (/\bflux\b/i.test(rawAction)) return "flux";
-  if (/\bhinekora|\block\b/i.test(rawAction)) return "lock";
-  if (/\breforg/i.test(rawAction)) return "reforge";
-  if (/\bessence\b/i.test(rawAction)) return "essence";
-  if (/\bexalted?\s+orb\b|\bexalt\b/i.test(rawAction)) return "exalt";
-  if (/\bchaos\s+orb\b|\bchaos\b/i.test(rawAction)) return "chaos";
   return "other_unrecognized";
 }
 

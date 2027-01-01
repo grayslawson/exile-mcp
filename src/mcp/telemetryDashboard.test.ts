@@ -583,6 +583,35 @@ describe("telemetry problem signals and auto-triage filer", () => {
       expect(result.openIssues[0].number).toBe(200);
     }
 
+    // 8. poe2_craft_validate expected rule blocks (#400, #401) must NOT file blocked_craft issues,
+    // while unrecognized_craft on poe2_craft_validate and blocked_craft on planner/advisor tools MUST still file.
+    {
+      const mkCraftEv = (i: number, tool: string, summary: Record<string, unknown>) => ({
+        schemaVersion: 1,
+        kind: "tool_outcome",
+        receivedAt: seenAt,
+        installId: `install-craft-${tool}-${i}`,
+        exileMcpVersion: "1.2.0-nightly.20261231",
+        patch: "1.0.0",
+        payload: { tool, ok: true, summary },
+      });
+      const craftEvents = [
+        mkCraftEv(1, "poe2_craft_validate", { validationVerdict: "invalid", actionToken: "fracture", reasonCode: "fractured_constraint" }),
+        mkCraftEv(2, "poe2_craft_validate", { validationVerdict: "invalid", actionToken: "fracture", reasonCode: "fractured_constraint" }),
+        mkCraftEv(1, "poe2_craft_validate", { validationVerdict: "invalid", actionToken: "essence_perfect", reasonCode: "crafted_mod_cap" }),
+        mkCraftEv(2, "poe2_craft_validate", { validationVerdict: "invalid", actionToken: "essence_perfect", reasonCode: "crafted_mod_cap" }),
+        mkCraftEv(1, "poe2_craft_validate", { validationVerdict: "unverified-rules-used", actionToken: "other_unrecognized", reasonCode: "unrecognized_action" }),
+        mkCraftEv(2, "poe2_craft_validate", { validationVerdict: "unverified-rules-used", actionToken: "other_unrecognized", reasonCode: "unrecognized_action" }),
+        mkCraftEv(1, "poe2_craft_plan", { validationVerdict: "invalid-steps-removed", actionToken: "exalt", reasonCode: "no_open_prefixes" }),
+        mkCraftEv(2, "poe2_craft_plan", { validationVerdict: "invalid-steps-removed", actionToken: "exalt", reasonCode: "no_open_prefixes" }),
+      ];
+      const planned = ing.planTriageIssues(craftEvents, nowMs, { windowHours: 168 });
+      expect(planned.map((c: { kind: string; tool: string; actionToken: string }) => `${c.kind}:${c.tool}:${c.actionToken}`)).toEqual([
+        "blocked_craft:poe2_craft_plan:exalt",
+        "unrecognized_craft:poe2_craft_validate:other_unrecognized",
+      ]);
+    }
+
     // 8. Multiple closed duplicates: latest closed_at governs (skip when lastSeen <= newest closed_at)
     {
       const dir = mkDirWithEvents(oldEvents);

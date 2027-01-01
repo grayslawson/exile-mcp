@@ -1482,6 +1482,54 @@ describe("exile-mcp opt-in telemetry & report-sale", () => {
     expect("authToken" in sanitized).toBe(false);
     expect(sanitized.nested).toEqual({ ok: true });
 
+    // Compound omen + currency actions must attribute actionToken to the primary currency (#401)
+    expect(
+      extractTelemetryOutcome("poe2_craft_validate", {
+        verdict: "invalid",
+        blocked: [
+          {
+            action: "Omen of Sinistral Crystallisation + Perfect Essence of Haste",
+            reasons: ["Item already has 1/1 crafted modifier(s); PoE 2 1.0 limits items to 1 crafted modifier unless Astrid's Creativity is socketed (max 2)."],
+          },
+        ],
+      }),
+    ).toMatchObject({
+      validationVerdict: "invalid",
+      actionToken: "essence_perfect",
+      reasonCode: "crafted_mod_cap",
+    });
+    expect(
+      extractTelemetryOutcome("poe2_craft_validate", {
+        verdict: "invalid",
+        blocked: [{ action: "Omen of Sinistral Crystallisation + Transcendent Alloy", reasons: ["Item already has 1/1 crafted modifier(s)."] }],
+      }),
+    ).toMatchObject({ actionToken: "alloy", reasonCode: "crafted_mod_cap" });
+    expect(
+      extractTelemetryOutcome("poe2_craft_validate", {
+        verdict: "invalid",
+        blocked: [{ action: "Omen of Sinistral Exaltation + Perfect Exalted Orb", reasons: ["no open prefix slot"] }],
+      }),
+    ).toMatchObject({ actionToken: "exalt_perfect", reasonCode: "no_open_prefixes" });
+    expect(
+      extractTelemetryOutcome("poe2_craft_validate", {
+        verdict: "invalid",
+        blocked: [{ action: "Omen of Dextral Annulment + Orb of Annulment", reasons: ["needs a non-fractured suffix modifier"] }],
+      }),
+    ).toMatchObject({ actionToken: "annul", reasonCode: "fractured_constraint" });
+    expect(
+      extractTelemetryOutcome("poe2_craft_validate", {
+        verdict: "invalid",
+        blocked: [{ action: "Omen of Whittling + Chaos Orb", reasons: ["keeper modifier"] }],
+      }),
+    ).toMatchObject({ actionToken: "chaos" });
+    // Standalone omens without a primary currency still keep their omen token
+    expect(
+      extractTelemetryOutcome("poe2_craft_validate", {
+        verdict: "invalid",
+        blocked: [{ action: "Omen of Sinistral Annulment", reasons: ["Unrecognized action"] }],
+      }),
+    ).toMatchObject({ actionToken: "omen_sinistral", reasonCode: "unrecognized_action" });
+
     // 3. tierBand boundaries (<65 campaign, 65-78 early_maps, >=79 endgame)
     expect(extractTelemetryOutcome("poe2_craft_plan", { ilvl: 64, solver: "ssp_mdp" }).tierBand).toBe("campaign");
     expect(extractTelemetryOutcome("poe2_craft_plan", { ilvl: 65, solver: "ssp_mdp" }).tierBand).toBe("early_maps");
