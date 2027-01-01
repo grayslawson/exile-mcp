@@ -1080,6 +1080,9 @@ export function validateCraftStep(
   rules: readonly CraftingRule[] = DEFAULT_CRAFTING_RULES,
   opts: { stateless?: boolean } = {},
 ): { result: StepValidation; next: CraftItemState } {
+  if (!step || typeof step.action !== "string" || !step.action.trim()) {
+    throw new Error("Craft step must have a non-empty action string (pass a string or { action: string, omens?: string[] }).");
+  }
   // Handle compound sequential steps such as "Orb of Transmutation -> Greater Essence of Haste"
   const compoundParts = step.action
     .split(/\s*->\s*/)
@@ -2457,6 +2460,11 @@ export function validateCraftSequence(
   const out: SequenceValidation["steps"] = [];
   steps.forEach((s, i) => {
     const step = typeof s === "string" ? { action: s } : s;
+    if (!step || typeof step !== "object" || typeof step.action !== "string" || !step.action.trim()) {
+      throw new Error(
+        `poe2_craft_validate step ${i + 1} must be a non-empty string or an object with a non-empty string "action" field.`,
+      );
+    }
     const { result, next } = validateCraftStep(state, step, rules);
     state = next;
     out.push({ ...result, index: i + 1, item_after: next });

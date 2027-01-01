@@ -876,4 +876,36 @@ Bloodvial of Komaki (forgemarked suffix)`;
     expect(highRisk!.text).toMatch(/50% chance/i);
     expect(checkPoe2Copy(highRisk!.text)).toEqual({ ok: true, issues: [] });
   });
+
+  it("rejects step objects missing a non-empty action string without throwing TypeError (split)", () => {
+    expect(() =>
+      validateCraftStep(bow(), { action: undefined as unknown as string }),
+    ).toThrow(/action.*string/i);
+    expect(() =>
+      runCraftValidate({
+        item: { itemClass: "Bows", ilvl: 79, rarity: "rare", mods: [] },
+        steps: [{ orb: "Exalted Orb" }],
+      }),
+    ).toThrow(/step 1.*action/i);
+  });
+
+  it("rejects poe2_craft_validate step objects missing action at the MCP Zod schema layer", async () => {
+    const handler = createExileMcpMcpHandler();
+    const res = await handler({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "poe2_craft_validate",
+        arguments: {
+          item: { itemClass: "Bows", ilvl: 79, rarity: "rare", mods: [] },
+          steps: [{}],
+        },
+      },
+    });
+    const text = (res as { result?: { isError?: boolean; content?: Array<{ text?: string }> } }).result?.content?.[0]?.text ?? "";
+    expect((res as { result?: { isError?: boolean } }).result?.isError).toBe(true);
+    expect(text).not.toMatch(/Cannot read properties of undefined/);
+    expect(text).toMatch(/action/i);
+  });
 });
