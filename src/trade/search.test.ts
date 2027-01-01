@@ -4445,4 +4445,137 @@ describe("trade2 search error hardening (#146, #147, #148, #149, #154)", () => {
     ).toBe(true);
     for (const w of res.warnings) expect(checkPoe2Copy(w).ok).toBe(true);
   });
+
+  it("forwards trade_filters.account.input and req_filters.lvl.max on signed-in searches and preserves them across zero-result recovery (#397)", async () => {
+    const prevSess = process.env.EXILE_MCP_POESESSID;
+    process.env.EXILE_MCP_POESESSID = "valid_session_token_for_397_test";
+    invalidateTrade2SessionCache();
+    resetTrade2RateLimitState();
+
+    const sentHeaders: Array<Headers> = [];
+    const sentBodies: Array<Record<string, unknown>> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        sentHeaders.push(new Headers(init?.headers));
+        sentBodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+        if (sentBodies.length === 1) {
+          return new Response(JSON.stringify({ id: "ACC_ZERO", total: 0, result: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ id: "ACC_HIT", total: 1, result: ["item_1"] }), { status: 200 });
+      }
+      if (url.includes("/api/trade2/fetch/")) {
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                id: "item_1",
+                listing: {
+                  price: { amount: 15, currency: "exalted" },
+                  account: { name: "SellerOne#1234" },
+                },
+                item: {
+                  name: "",
+                  baseType: "Dualstring Bow",
+                  ilvl: 52,
+                  requirements: [{ name: "Level", values: [["44", 0]] }],
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+
+    try {
+      const res = await searchTrade2(
+        {
+          category: "weapon.bow",
+          min_dps: 300,
+          filters: {
+            trade_filters: {
+              filters: {
+                account: { input: "SellerOne#1234" },
+              },
+            },
+            req_filters: {
+              filters: {
+                lvl: { min: 10, max: 50 },
+              },
+            },
+          },
+          zero_result_recovery: true,
+        },
+        { fetchImpl: mockFetch, noCache: true, bypassCache: true, sleepImpl: async () => {} },
+      );
+
+      expect(sentHeaders[0]?.get("cookie")).toBe("POESESSID=valid_session_token_for_397_test");
+      expect(sentBodies.length).toBeGreaterThanOrEqual(2);
+      for (const body of sentBodies) {
+        const filters = (body.query as { filters: Record<string, { filters: Record<string, unknown> }> }).filters;
+        expect(filters.trade_filters?.filters.account).toEqual({ input: "SellerOne#1234" });
+        expect(filters.req_filters?.filters.lvl).toEqual({ min: 10, max: 50 });
+      }
+      expect(res.items[0]?.account).toBe("SellerOne#1234");
+      expect(res.trade_url).toContain("/ACC_HIT");
+      const relaxedFilters = (
+        res.recovery?.relaxed_query?.query as { filters?: Record<string, { filters?: Record<string, unknown> }> } | undefined
+      )?.filters;
+      expect(relaxedFilters?.trade_filters?.filters?.account).toEqual({ input: "SellerOne#1234" });
+      expect(relaxedFilters?.req_filters?.filters?.lvl).toEqual({ min: 10, max: 50 });
+    } finally {
+      if (prevSess === undefined) delete process.env.EXILE_MCP_POESESSID;
+      else process.env.EXILE_MCP_POESESSID = prevSess;
+      invalidateTrade2SessionCache();
+    }
+  });
+
+  it("emits clear POESESSID guidance when an anonymous account-filtered search hits code 2 complexity limit (#397)", async () => {
+    const prevSess = process.env.EXILE_MCP_POESESSID;
+    delete process.env.EXILE_MCP_POESESSID;
+    invalidateTrade2SessionCache();
+    resetTrade2RateLimitState();
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/trade2/search/")) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 2,
+              message:
+                "Query is too complex. Please reduce the amount of filters you have applied. Logging in will increase this limit.",
+            },
+          }),
+          { status: 400, headers: { "content-type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+
+    try {
+      let caught: Error | null = null;
+      try {
+        await searchTrade2(
+          { filters: { account: "SellerOne#1234" } },
+          { fetchImpl: mockFetch, noCache: true, bypassCache: true, sleepImpl: async () => {} },
+        );
+      } catch (err) {
+        caught = err instanceof Error ? err : new Error(String(err));
+      }
+      expect(caught).toBeInstanceOf(Trade2RequestError);
+      expect(caught?.message).toContain("SellerOne#1234");
+      expect(caught?.message).toContain("exile-mcp auth login");
+      expect(caught?.message).toContain("EXILE_MCP_POESESSID");
+      expect(caught?.message).toContain("https://www.pathofexile.com/trade2/search/poe2/");
+      expect((caught as Trade2RequestError).fallbackUrl).toContain("SellerOne%231234");
+      expect(checkPoe2Copy(caught?.message ?? "").ok).toBe(true);
+    } finally {
+      if (prevSess === undefined) delete process.env.EXILE_MCP_POESESSID;
+      else process.env.EXILE_MCP_POESESSID = prevSess;
+      invalidateTrade2SessionCache();
+    }
+  });
 });

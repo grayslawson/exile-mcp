@@ -2321,4 +2321,92 @@ describe("extractStatValueFromTemplate, twin stat IDs, loose-match guards, and s
       expect(c.warnings?.some((w) => /corrupted-enchant-only|cannot roll explicit/i.test(w)) ?? false).toBe(false);
     }
   });
+
+  it("normalizes trade_filters.account across nested, shorthand, and convenience aliases plus req_filters.lvl min/max (#397)", () => {
+    const getFilters = (res: ReturnType<typeof buildTrade2SearchUrl>) =>
+      (res.query.query as { filters: Record<string, { filters: Record<string, unknown> }> }).filters;
+
+    // Nested Trade2 shape: filters.trade_filters.filters.account.input + req_filters.filters.lvl
+    const nested = buildTrade2SearchUrl({
+      filters: {
+        trade_filters: {
+          filters: {
+            account: { input: "  ExileSeller#1234  " },
+          },
+        },
+        req_filters: {
+          filters: {
+            lvl: { min: 12, max: 45 },
+          },
+        },
+      },
+    });
+    expect(getFilters(nested).trade_filters?.filters.account).toEqual({ input: "ExileSeller#1234" });
+    expect(getFilters(nested).req_filters?.filters.lvl).toEqual({ min: 12, max: 45 });
+    expect(nested.filters).toEqual(expect.arrayContaining(["seller ExileSeller#1234", "req lvl 12-45"]));
+
+    // String shorthand inside trade_filters
+    const shorthand = buildTrade2SearchUrl({
+      trade_filters: {
+        account: "ShopKeep#9999",
+      },
+    });
+    expect(getFilters(shorthand).trade_filters?.filters.account).toEqual({ input: "ShopKeep#9999" });
+    expect(shorthand.filters).toContain("seller ShopKeep#9999");
+
+    // filters.account as string and as { input }
+    const filtersAccountStr = buildTrade2SearchUrl({
+      filters: { account: "Alpha#0001" },
+    });
+    expect(getFilters(filtersAccountStr).trade_filters?.filters.account).toEqual({ input: "Alpha#0001" });
+
+    const filtersAccountObj = buildTrade2SearchUrl({
+      filters: { account: { input: "Beta#0002" } },
+    });
+    expect(getFilters(filtersAccountObj).trade_filters?.filters.account).toEqual({ input: "Beta#0002" });
+
+    // Top-level convenience aliases: account, seller, seller_account
+    expect(getFilters(buildTrade2SearchUrl({ account: "Acc#1" })).trade_filters?.filters.account).toEqual({
+      input: "Acc#1",
+    });
+    expect(getFilters(buildTrade2SearchUrl({ seller: "Sel#2" })).trade_filters?.filters.account).toEqual({
+      input: "Sel#2",
+    });
+    expect(
+      getFilters(buildTrade2SearchUrl({ seller_account: "SelAcc#3" })).trade_filters?.filters.account,
+    ).toEqual({ input: "SelAcc#3" });
+
+    // Blank/whitespace account values are dropped instead of emitting empty filters
+    const blank = buildTrade2SearchUrl({
+      trade_filters: { filters: { account: { input: "   " } } },
+    });
+    expect(getFilters(blank).trade_filters?.filters.account).toBeUndefined();
+
+    // Convenience account overrides nested trade_filters.account
+    const override = buildTrade2SearchUrl({
+      account: "Winner#1",
+      filters: { trade_filters: { filters: { account: { input: "Loser#2" } } } },
+    });
+    expect(getFilters(override).trade_filters?.filters.account).toEqual({ input: "Winner#1" });
+
+    // req_filters.lvl convenience aliases + merging with nested min
+    const maxLevelAlias = buildTrade2SearchUrl({ max_level: 38 });
+    expect(getFilters(maxLevelAlias).req_filters?.filters.lvl).toEqual({ max: 38 });
+    expect(maxLevelAlias.filters).toContain("req lvl <= 38");
+
+    const minAndMax = buildTrade2SearchUrl({ min_level_req: 15, max_level_req: 50 });
+    expect(getFilters(minAndMax).req_filters?.filters.lvl).toEqual({ min: 15, max: 50 });
+    expect(minAndMax.filters).toContain("req lvl 15-50");
+
+    const minAlias = buildTrade2SearchUrl({ min_level: 20 });
+    expect(getFilters(minAlias).req_filters?.filters.lvl).toEqual({ min: 20 });
+    expect(minAlias.filters).toContain("req lvl 20+");
+
+    const mergedLvl = buildTrade2SearchUrl({
+      max_level_req: 55,
+      filters: { req_filters: { filters: { lvl: { min: 10, max: 80 } } } },
+    });
+    expect(getFilters(mergedLvl).req_filters?.filters.lvl).toEqual({ min: 10, max: 55 });
+    expect(mergedLvl.filters).toContain("req lvl 10-55");
+  });
 });

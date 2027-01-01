@@ -422,6 +422,19 @@ describe("Pilot Zod schemas validation", () => {
     expect(Poe2TradeSearchArgsSchema.safeParse({ stats: ["not-an-object"] }).success).toBe(false);
     expect(Poe2TradeSearchArgsSchema.safeParse({ map_filters: 42 }).success).toBe(false);
     expect(Poe2TradeSearchArgsSchema.safeParse({ filters: ["bad"] }).success).toBe(false);
+    expect(
+      Poe2TradeSearchArgsSchema.safeParse({
+        account: "Seller#1234",
+        max_level_req: 50,
+        seller: "Alt#5678",
+        max_level: 55,
+        filters: {
+          account: { input: "Seller#1234" },
+          trade_filters: { filters: { account: { input: "Seller#1234" } } },
+          req_filters: { filters: { lvl: { min: 10, max: 50 } } },
+        },
+      }).success,
+    ).toBe(true);
   });
 
   it("validates newly migrated core and high-value tool schemas while preserving legacy aliases", () => {
