@@ -3000,6 +3000,70 @@ describe("schema token budgets, grouped-arg backward compat, and compact-by-defa
     }
   });
 
+  it("preserves official tablet stat IDs passed as strings or objects to poe2_trade_url (#408)", async () => {
+    const handle = createExileMcpMcpHandler({ profile: "core" });
+    const ids = [
+      "pseudo.pseudo_number_of_uses_remaining",
+      "explicit.stat_4256531808",
+      "explicit.stat_4142653832",
+    ];
+    const strRes = await handle({
+      jsonrpc: "2.0",
+      id: "tablet-ids-str",
+      method: "tools/call",
+      params: { name: "poe2_trade_url", arguments: { category: "map.tablet", stats: ids } },
+    });
+    const strResult = strRes?.result as {
+      isError?: boolean;
+      structuredContent: {
+        url: string;
+        unresolved_stats?: string[];
+        warnings?: string[];
+        query: { query: { stats: Array<{ type: string; filters: Array<{ id: string; value?: unknown }> }> } };
+      };
+    };
+    expect(strResult.isError).toBeUndefined();
+    expect(strResult.structuredContent.unresolved_stats).toBeUndefined();
+    expect(strResult.structuredContent.warnings).toBeUndefined();
+    expect(strResult.structuredContent.query.query.stats).toEqual([
+      { type: "and", filters: ids.map((id) => ({ id })) },
+    ]);
+    const decodedUrl = JSON.parse(new URL(strResult.structuredContent.url).searchParams.get("q")!) as {
+      query: { stats: Array<{ type: string; filters: Array<{ id: string }> }> };
+    };
+    expect(decodedUrl.query.stats).toEqual([{ type: "and", filters: ids.map((id) => ({ id })) }]);
+
+    const objRes = await handle({
+      jsonrpc: "2.0",
+      id: "tablet-ids-obj",
+      method: "tools/call",
+      params: {
+        name: "poe2_trade_url",
+        arguments: {
+          category: "map.tablet",
+          stats: [
+            { id: "pseudo.pseudo_number_of_uses_remaining", min: 10 },
+            { id: "explicit.stat_4256531808" },
+            { id: "explicit.stat_4142653832", min: 20 },
+          ],
+        },
+      },
+    });
+    const objResult = objRes?.result as typeof strResult;
+    expect(objResult.isError).toBeUndefined();
+    expect(objResult.structuredContent.unresolved_stats).toBeUndefined();
+    expect(objResult.structuredContent.query.query.stats).toEqual([
+      {
+        type: "and",
+        filters: [
+          { id: "pseudo.pseudo_number_of_uses_remaining", value: { min: 10 } },
+          { id: "explicit.stat_4256531808" },
+          { id: "explicit.stat_4142653832", value: { min: 20 } },
+        ],
+      },
+    ]);
+  });
+
   it("compacts responses by default and returns full payloads when verbose: true", async () => {
     const handle = createExileMcpMcpHandler({ profile: "full" });
 
