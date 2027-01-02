@@ -24,12 +24,12 @@
     "url": "https://github.com/grayslawson/exile-mcp",
     "source": "github"
   },
-  "version": "1.1.0",
+  "version": "1.2.0-nightly.20270102",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "exile-mcp",
-      "version": "1.1.0",
+      "version": "1.2.0-nightly.20270102",
       "transport": {
         "type": "stdio"
       }
