@@ -2480,4 +2480,37 @@ describe("extractStatValueFromTemplate, twin stat IDs, loose-match guards, and s
     expect(getFilters(mergedLvl).req_filters?.filters.lvl).toEqual({ min: 10, max: 55 });
     expect(mergedLvl.filters).toContain("req lvl 10-55");
   });
+
+  it("supports query key on stat filter objects (regression: telemetry JSON.stringify fallback)", () => {
+    const res = buildTrade2SearchUrl({
+      base_type: "Unset Ring",
+      stats: [
+        { min: 130, query: "to maximum Life" },
+        { min: 2, query: "to Level of all Melee Skills" },
+      ],
+    });
+    expect(res.unresolved_stats).toBeUndefined();
+    expect(res.resolved_stats).toHaveLength(2);
+    expect(res.resolved_stats?.[0]).toMatchObject({
+      id: "explicit.stat_3299347043",
+      min: 130,
+    });
+    expect(res.resolved_stats?.[1]).toMatchObject({
+      id: "explicit.stat_9187492",
+      min: 2,
+    });
+  });
+
+  it("resolves '# Empty Affix Modifiers' alias to pseudo.pseudo_number_of_empty_affix_mods", () => {
+    const res = buildTrade2SearchUrl({
+      base_type: "Gold Ring",
+      rarity: "rare",
+      stats: [{ text: "# Empty Affix Modifiers", min: 1 }],
+    });
+    expect(res.unresolved_stats).toBeUndefined();
+    expect(res.resolved_stats?.[0]).toMatchObject({
+      id: "pseudo.pseudo_number_of_empty_affix_mods",
+      min: 1,
+    });
+  });
 });

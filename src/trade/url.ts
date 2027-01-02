@@ -782,7 +782,7 @@ const TRADE2_STAT_ALIASES: ReadonlyArray<readonly [id: string, aliases: readonly
   ["pseudo.pseudo_total_attributes", ["total attributes"]],
   ["pseudo.pseudo_number_of_empty_prefix_mods", ["empty prefix","empty prefixes","open prefix","open prefixes","empty prefix modifier","empty prefix modifiers","open prefix slot","open prefix slots","empty prefix slot","empty prefix slots"]],
   ["pseudo.pseudo_number_of_empty_suffix_mods", ["empty suffix","empty suffixes","open suffix","open suffixes","empty suffix modifier","empty suffix modifiers","open suffix slot","open suffix slots","empty suffix slot","empty suffix slots"]],
-  ["pseudo.pseudo_number_of_empty_affix_mods", ["empty modifier","empty modifiers","open affix","open affixes","open affix slot","open affix slots","empty affix","empty affixes","empty affix slot","empty affix slots"]],
+  ["pseudo.pseudo_number_of_empty_affix_mods", ["empty modifier","empty modifiers","# empty affix modifier","# empty affix modifiers","empty affix modifier","empty affix modifiers","open affix","open affixes","open affix slot","open affix slots","empty affix","empty affixes","empty affix slot","empty affix slots"]],
   ["pseudo.pseudo_number_of_prefix_mods", ["prefix mods","prefix modifiers","number of prefix modifiers"]],
   ["pseudo.pseudo_number_of_suffix_mods", ["suffix mods","suffix modifiers","number of suffix modifiers"]],
   ["pseudo.pseudo_number_of_affix_mods", ["affix mods","affix modifiers","number of modifiers"]],
@@ -2611,6 +2611,7 @@ function toStatFilter(
     (typeof e.stat === "string" && e.stat.trim()) ||
     (typeof e.mod === "string" && e.mod.trim()) ||
     (typeof e.name === "string" && e.name.trim()) ||
+    (typeof e.query === "string" && e.query.trim()) ||
     "";
 
   if (!rawIdentifier) {
